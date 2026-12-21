@@ -822,6 +822,8 @@ export class ContextAwareRPCService {
     workflowName: string,
     input: In,
     options?: {
+      runId?: string
+      expectedWorkflow?: { name: string; graphHash: string }
       startNode?: string
       wire?: {
         type: string

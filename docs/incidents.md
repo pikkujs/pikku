@@ -159,13 +159,24 @@ wireTriggerSource({
 wireTrigger({ name: 'stock-review', func: onStockIncident })
 ```
 
-Supply a third argument to `createIncidentHost(catalog, checkGrant, workflowGrant)`. The host denies all workflow assignments by default. The callback receives the full manager scope, the trusted trigger name and the filters. Check the current application service grant for that organization, project, stage, tenant, subject, type and event. Return `undefined` on denial or `{ since: grant.effectiveAt }` with the inclusive activation time in epoch milliseconds. Use a persisted activation time so restarts can recover missed events. An earlier time can replay history. Use one stable trigger name per workflow and service identity.
+Supply a third argument to `createIncidentHost(catalog, checkGrant, workflowGrant)`. The host denies all workflow assignments by default. The callback receives the full manager scope, the trusted trigger name and the filters. Check the current application service grant for that organization, project, stage, tenant, subject, type and event. Deny by returning `undefined`. A grant must include an activation time in epoch milliseconds and the approved workflow version.
+
+```ts
+return {
+  since: grant.effectiveAt,
+  workflow: { name: 'requestRestock', graphHash: grant.graphHash },
+}
+```
+
+Record the graph hash from the generated workflow metadata when the route is approved. Store it with the activation time. Recomputing it from the running deployment on each poll would authorize replacements automatically. The activation time is inclusive. Setting it earlier can replay history. Use one stable trigger name per workflow and service identity.
+
+The assignment and its receipt retain the approved name and graph hash. A missing version denies access. When the grant switches versions, the old assignment cannot be read or started under the new grant. Polling retires a mismatched pending assignment as obsolete once its lease expires. Inspect the old run before explicitly authorizing further work. Drain old assignments and runs before replacing a version, or keep the old trigger and workflow available while starting a separately approved trigger for new events.
 
 Keep the handler, workflow and steps internal. The workflow needs `auth: false` for a service invocation. Use sessionless steps. Each step that needs context calls `await incidentHost.assignment('stock-review', assignmentId)` under its own grant. This returns the authorized event without the operator identity or reason. A subscription gives no permission to mutate a lifecycle. Recheck permissions for application actions separately. Run application code in the application runtime.
 
 Run the trigger service and the generated `pikkuIncidentWorkflows` schedule together on the same host. The schedule calls `pollWorkflows()` to reconcile eligible committed events against receipts. A missed trigger is offered again with the same assignment ID. The separate `pikkuIncidentRecovery` schedule checks deadlines and runs provider jobs. A broken application handler cannot consume a provider job. Keep `pikku:workflow:` reserved for internal destinations.
 
-Forward both callback arguments unchanged to the server's `rpc.startWorkflow`. The assignment ID is the workflow run ID, so a lost start receipt can be retried on a durable workflow service. A different run ID requires reconciliation. A delivered workflow receipt confirms handoff. Inspect the referenced workflow run for step failures and completion. Use the assignment ID to deduplicate external effects in each step. See the [executable example](../verifiers/telemetry-sinks/src/response.ts).
+Forward both callback arguments unchanged to the server's `rpc.startWorkflow`. The assignment ID is the workflow run ID, so a lost start receipt can be retried on a durable workflow service. A new start checks the name and graph hash against the installed workflow. A retry of an existing run checks the stored version and trigger origin, so a lost receipt can still be recovered after deployment. A different run ID requires reconciliation. A delivered workflow receipt confirms handoff. Inspect the referenced workflow run for step failures and completion. Use the assignment ID to deduplicate external effects in each step. See the [executable example](../verifiers/telemetry-sinks/src/response.ts).
 
 ## Delivery and operations
 

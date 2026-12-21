@@ -897,10 +897,25 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       onRunCreated?: (runId: string) => void
       /** Start the run under this id; if it already exists, that run is the answer. */
       runId?: string
+      expectedWorkflow?: { name: string; graphHash: string }
     }
   ): Promise<{ runId: string }> {
-    if (options?.runId && (await this.getRun(options.runId))) {
-      return { runId: options.runId }
+    const expected = options?.expectedWorkflow
+    const existing = options?.runId ? await this.getRun(options.runId) : null
+    if (existing) {
+      if (
+        expected &&
+        (expected.name !== name ||
+          !expected.graphHash ||
+          existing.workflow !== name ||
+          existing.graphHash !== expected.graphHash ||
+          existing.wire?.type !== wire.type ||
+          existing.wire?.id !== wire.id)
+      )
+        throw new Error(
+          'Workflow version or origin differs from the requested run'
+        )
+      return { runId: existing.id }
     }
     wire = {
       ...wire,
@@ -909,6 +924,13 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     const resolved = resolveWorkflowMeta(name)
     const workflowMeta = resolved?.meta
     const packageName = resolved?.packageName ?? null
+    if (
+      expected &&
+      (expected.name !== name ||
+        !expected.graphHash ||
+        workflowMeta?.graphHash !== expected.graphHash)
+    )
+      throw new Error('Workflow version differs from the approved version')
 
     if (!workflowMeta) {
       throw new WorkflowNotFoundError(name)
