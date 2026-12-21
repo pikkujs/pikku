@@ -170,10 +170,13 @@ export class MongoDBWorkflowStorage {
         const claim = await this.runs.findOneAndUpdate(
           { $and: [{ _id }, claimable()] } as any,
           [{ $set: { deletingAt: '$$NOW', deletingBy: token } }],
-          { projection: { incarnation: 1 }, returnDocument: 'before' }
+          {
+            projection: { incarnation: 1, deletingAt: 1 },
+            returnDocument: 'after',
+          }
         )
         if (!claim) continue
-        if (!(await this.deleteChildren(_id, token, claim.incarnation))) {
+        if (!(await this.deleteChildren(_id, token, claim))) {
           continue
         }
         const run = await this.runs.findOneAndDelete(
@@ -199,18 +202,28 @@ export class MongoDBWorkflowStorage {
    * Each pass first renews the claim under `token`; `false` means the claim
    * was lost and nothing more may be deleted. Steps are matched on the
    * run's `incarnation`, so a cleaner that stalled past its lease and resumes
-   * after the id was reused finds none of the new run's steps. Steps with no
-   * incarnation are taken too: they were written by a version that did not
-   * stamp one (a run from before, or an older worker during a rolling
-   * upgrade), and left behind they would outlive their run and show up under
-   * a reused id.
+   * after the id was reused finds none of the new run's steps.
+   *
+   * Steps with no incarnation are taken too: they were written by a version
+   * that did not stamp one (a run from before, or an older worker during a
+   * rolling upgrade), and left behind they would outlive their run and show up
+   * under a reused id. Only those created up to half a lease after the claim,
+   * though. Another call can free the id no sooner than a whole lease after it,
+   * so a reused id's steps are all later, with the other half to spare for a
+   * worker whose clock is off.
    */
   private async deleteChildren(
     runId: string,
     token: string,
-    incarnation: string | undefined
+    claim: { incarnation?: string; deletingAt?: Date }
   ): Promise<boolean> {
-    const untagged = { incarnation: { $exists: false } }
+    const { incarnation } = claim
+    const untagged = {
+      incarnation: { $exists: false },
+      createdAt: {
+        $lt: new Date(claim.deletingAt!.getTime() + this.claimLeaseMs / 2),
+      },
+    }
     const instance = incarnation
       ? { $or: [{ incarnation }, untagged] }
       : untagged

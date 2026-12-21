@@ -5,6 +5,7 @@ import { BadRequestError } from '@pikku/core/errors'
 import { CANCELLED_CLEANUP_GRACE_MS } from '@pikku/core/workflow'
 import type {
   PikkuWorkflowService,
+  WorkflowRunPageOptions,
   WorkflowRunService,
   WorkflowSummary,
 } from '@pikku/core/workflow'
@@ -757,34 +758,65 @@ export const defineWorkflowSummaryTests = (
         }),
         /cursor/
       )
-      // The right sort, but keys no page hands out: no run id at the end, a
-      // start time that is no time at all (as a number or as text), and a
-      // status that is not text. Each is refused rather than read as an
-      // empty page.
-      const forge = (cursor: unknown[]) =>
+      const encode = (cursor: unknown) =>
         btoa(JSON.stringify(cursor))
           .replace(/\+/g, '-')
           .replace(/\//g, '_')
           .replace(/=+$/, '')
-      for (const [forged, sort] of [
-        [forge(['createdAt', 'desc', [0]]), undefined],
-        [forge(['createdAt', 'desc', ['not-a-date', 'run-id']]), undefined],
-        [forge(['createdAt', 'desc', [true, 'run-id']]), undefined],
-        [
-          forge(['status', 'asc', [7, 'not-a-date', 'run-id']]),
-          { column: 'status', direction: 'asc' },
-        ],
-      ] as const) {
-        await assert.rejects(
+      const refused = (sort: WorkflowRunPageOptions['sort'], cursor: unknown) =>
+        assert.rejects(
           runService.listRunPage({
             workflowName: workflow,
-            cursor: forged,
+            cursor: encode(cursor),
             sort,
           }),
           (error: unknown) =>
             error instanceof BadRequestError && /cursor/.test(error.message),
-          forged
+          JSON.stringify(cursor)
         )
+      // The right sort, but no run id at the end.
+      await refused(undefined, ['createdAt', 'desc', [0]])
+
+      // A cursor the store did hand out, with one sort value swapped for one
+      // it never does: refused, not read as an empty page or left to the
+      // database to reject.
+      for (const [column, position, values] of [
+        [
+          'createdAt',
+          0,
+          [
+            'not-a-date',
+            '2026-99-99garbage',
+            '2026-02-30T00:00:00',
+            true,
+            null,
+          ],
+        ],
+        ['updatedAt', 0, ['not-a-date', '2026-03-01']],
+        ['status', 0, ['zzzz', 7, null]],
+        ['status', 1, ['not-a-date']],
+        ['duration', 0, ['not-an-interval', '00:00:01']],
+      ] as const) {
+        const sort = { column, direction: 'asc' } as const
+        const { nextCursor } = await runService.listRunPage({
+          workflowName: workflow,
+          limit: 1,
+          sort,
+        })
+        const [, , key] = JSON.parse(
+          atob(nextCursor!.replace(/-/g, '+').replace(/_/g, '/'))
+        ) as [string, string, unknown[]]
+        // Unchanged, it is accepted.
+        const next = await runService.listRunPage({
+          workflowName: workflow,
+          sort,
+          cursor: encode([column, 'asc', key]),
+        })
+        assert.equal(next.rows.length, 2)
+        for (const value of values) {
+          const forged = key.map((part, i) => (i === position ? value : part))
+          await refused(sort, [column, 'asc', forged])
+        }
       }
     })
   })

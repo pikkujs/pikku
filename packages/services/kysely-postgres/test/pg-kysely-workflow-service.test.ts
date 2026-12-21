@@ -747,6 +747,42 @@ describe('cleanup comparisons in a session that is not UTC', () => {
   })
 })
 
+describe('run paging in a session with other date and interval styles', () => {
+  test('follows its own cursors, to the microsecond', async () => {
+    const { workflowService, runService } = await summaryHarness()
+    const conn = (runService as any).db as Kysely<KyselyPikkuDB>
+    const ids: string[] = []
+    for (let i = 0; i < 4; i++) {
+      const id = await workflowService.createRun('styled', {}, false, 'h', {
+        type: 'test',
+      })
+      ids.push(id)
+      // Apart by one microsecond, in start and in duration (over a day).
+      await sql`update workflow_runs set
+        created_at = timestamp '2026-03-01 10:00:00.000001' + ${sql.lit(i)} * interval '1 microsecond',
+        updated_at = timestamp '2026-03-02 11:00:00.000001' + ${sql.lit(i * 2)} * interval '1 microsecond'
+        where workflow_run_id = ${id}`.execute(conn)
+    }
+    await sql`set datestyle = 'SQL, DMY'`.execute(conn)
+    await sql`set intervalstyle = 'sql_standard'`.execute(conn)
+    for (const column of ['createdAt', 'updatedAt', 'duration'] as const) {
+      const seen: string[] = []
+      let cursor: string | undefined
+      do {
+        const page = await runService.listRunPage({
+          workflowName: 'styled',
+          limit: 1,
+          sort: { column, direction: 'asc' },
+          cursor,
+        })
+        seen.push(...page.rows.map((row) => row.id))
+        cursor = page.nextCursor ?? undefined
+      } while (cursor && seen.length < 10)
+      assert.deepEqual(seen, ids, column)
+    }
+  })
+})
+
 defineServiceTests({
   name: 'PGlite',
   services: {
