@@ -99,10 +99,23 @@ describe('starting a workflow under a caller-chosen run id', () => {
       service.startWorkflow('flow', {}, { type: 'test' }, rpc as any, {
         runId: 'fixed',
       })
-    const attempts = await Promise.allSettled([start(), start()])
-    assert(attempts.some((r) => r.status === 'fulfilled'))
+    const attempts = await Promise.all([start(), start()])
+    assert.deepEqual(attempts, [{ runId: 'fixed' }, { runId: 'fixed' }])
     assert.equal(bodyRuns, 1)
     assert.equal((await service.listRuns()).length, 1)
+  })
+
+  test('concurrent pinned starts reject a different trigger origin', async () => {
+    const start = (id: string) =>
+      service.startWorkflow('flow', {}, { type: 'trigger', id }, rpc as any, {
+        runId: 'shared',
+        expectedWorkflow: { name: 'flow', graphHash: 'flow-hash' },
+      })
+    const results = await Promise.allSettled([start('first'), start('second')])
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+    const rejected = results.find((r) => r.status === 'rejected')
+    assert.match(String(rejected?.reason), /origin/)
+    assert.equal(bodyRuns, 1)
   })
 
   test('without an id every start is its own run', async () => {

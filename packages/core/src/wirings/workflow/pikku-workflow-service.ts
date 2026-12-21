@@ -70,7 +70,10 @@ import type {
 import { RunContexts } from './workflow-run-contexts.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
 import { declareWireExtension } from './workflow-wire-extension.js'
-import { storeWorkflowVersion } from './workflow-version-store.js'
+import {
+  replayWorkflowRun,
+  storeWorkflowVersion,
+} from './workflow-version-store.js'
 import {
   jobGroupFor,
   orchestratorQueueName,
@@ -153,6 +156,12 @@ import {
   type UndispatchedSweepOptions,
   type WorkflowRecoveryPass,
 } from './workflow-recovery.js'
+
+type CreateRunOptions = {
+  deterministic?: boolean
+  plannedSteps?: WorkflowPlannedStep[]
+  runId?: string
+}
 
 /** The workflow engine; subclasses supply storage. Leases serialise runs and step claims over a shared store. */
 export abstract class PikkuWorkflowService implements WorkflowService {
@@ -262,26 +271,50 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     inline: boolean,
     graphHash: string,
     wire: WorkflowRunWire,
-    options?: {
-      deterministic?: boolean
-      plannedSteps?: WorkflowPlannedStep[]
-      /** A caller-chosen run id, so starting the same run twice is one run. */
-      runId?: string
-    }
+    options?: CreateRunOptions
   ): Promise<string> {
+    const result = await this.createRunIfAbsent(
+      workflowName,
+      input,
+      inline,
+      graphHash,
+      wire,
+      options
+    )
+    return typeof result === 'string' ? result : result.existing.id
+  }
+
+  private async createRunIfAbsent(
+    workflowName: string,
+    input: any,
+    inline: boolean,
+    graphHash: string,
+    wire: WorkflowRunWire,
+    options?: CreateRunOptions
+  ): Promise<string | { existing: WorkflowRun }> {
     wire = withRunTrace(wire)
     await storeWorkflowVersion(this, workflowName, graphHash)
-    return this.mirrored(
-      () =>
-        this.createRunImpl(
-          workflowName,
-          input,
-          inline,
-          graphHash,
-          wire,
-          options
-        ),
-      (mirror, runId) =>
+    let existing: WorkflowRun | undefined
+    const runId = await this.createRunImpl(
+      workflowName,
+      input,
+      inline,
+      graphHash,
+      wire,
+      options?.runId === undefined
+        ? options
+        : {
+            ...options,
+            onExistingRun: (run) => {
+              existing = run
+            },
+          }
+    )
+    if (existing) return { existing }
+    await writeRunMirror(
+      this.mirror,
+      () => this.logger,
+      (mirror) =>
         mirror.createRun(
           runId,
           workflowName,
@@ -292,6 +325,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           options
         )
     )
+    return runId
   }
 
   protected abstract createRunImpl(
@@ -300,12 +334,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     inline: boolean,
     graphHash: string,
     wire: WorkflowRunWire,
-    options?: {
-      deterministic?: boolean
-      plannedSteps?: WorkflowPlannedStep[]
-      /** A caller-chosen run id, so starting the same run twice is one run. */
-      runId?: string
-    }
+    options?: CreateRunOptions & { onExistingRun?: (run: WorkflowRun) => void }
   ): Promise<string>
 
   abstract getRun(id: string): Promise<WorkflowRun | null>
@@ -901,21 +930,9 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     }
   ): Promise<{ runId: string }> {
     const expected = options?.expectedWorkflow
-    const existing = options?.runId ? await this.getRun(options.runId) : null
-    if (existing) {
-      if (
-        expected &&
-        (expected.name !== name ||
-          !expected.graphHash ||
-          existing.workflow !== name ||
-          existing.graphHash !== expected.graphHash ||
-          existing.wire?.type !== wire.type ||
-          existing.wire?.id !== wire.id)
-      )
-        throw new Error(
-          'Workflow version or origin differs from the requested run'
-        )
-      return { runId: existing.id }
+    if (options?.runId !== undefined) {
+      const existing = await this.getRun(options.runId)
+      if (existing) return replayWorkflowRun(existing, name, wire, expected)
     }
     wire = {
       ...wire,
@@ -974,7 +991,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       throw new WorkflowNotFoundError(name)
     }
 
-    const runId = await this.createRun(
+    const result = await this.createRunIfAbsent(
       name,
       input,
       shouldInline,
@@ -986,6 +1003,10 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         runId: options?.runId,
       }
     )
+
+    if (typeof result !== 'string')
+      return replayWorkflowRun(result.existing, name, wire, expected)
+    const runId = result
 
     if (walkerGraph && options?.startNode) {
       await this.updateRunState(
