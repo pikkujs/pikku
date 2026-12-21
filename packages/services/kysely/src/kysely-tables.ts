@@ -587,7 +587,13 @@ export interface PikkuMessagingTable {
 export interface PikkuIncidentGroupTable {
   groupId: string
   revision: number
-  snapshot: string
+}
+
+export interface PikkuIncidentEntryTable {
+  groupId: string
+  kind: string
+  position: number
+  value: string
 }
 
 export interface KyselyPikkuDB {
@@ -606,6 +612,7 @@ export interface KyselyPikkuDB {
   pikkuCache: PikkuCacheTable
   pikkuMessaging: PikkuMessagingTable
   pikkuIncidentGroup: PikkuIncidentGroupTable
+  pikkuIncidentEntry: PikkuIncidentEntryTable
   pikkuAttention: PikkuAttentionTable
   pikkuKey: PikkuKeyTable
   channels: ChannelsTable
