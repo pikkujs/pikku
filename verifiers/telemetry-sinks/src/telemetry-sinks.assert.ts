@@ -67,7 +67,9 @@ const orders = new IncidentManager(new MemoryIncidentStore(), {
   now: () => 20000,
   sinks,
 })
-const confirmedGroup = new IncidentManager(new MemoryIncidentStore(), {
+const reviewStore = new MemoryIncidentStore()
+let responding = true
+const confirmedGroup = new IncidentManager(reviewStore, {
   scope: { organizationId: 'shop', projectId: 'store', stageId: 'prod' },
   subject: 'review',
   type: 'review.late',
@@ -79,6 +81,7 @@ let approved: IncidentToolConfirmation | undefined
 const incidentHost = createIncidentHost(
   async () => [checkout, orders, confirmedGroup],
   async (scope, access, session) =>
+    responding &&
     scope.subject === 'review' &&
     session.userId === 'reviewer' &&
     ['incidents:respond', 'incidentTools:acknowledgeIncident'].includes(access),
@@ -293,6 +296,21 @@ test('generated MCP execution requires both scopes and a confirmed human decisio
   scopes = ['pikku:incidents:respond', 'pikku:incidents:direct']
   const stale = await direct(input.id, incident!.version + 1)
   assert.equal(stale.status, 409, await stale.text())
+  const save = reviewStore.compareAndSet.bind(reviewStore)
+  reviewStore.compareAndSet = async (...args) => {
+    if (!responding) return save(...args)
+    responding = false
+    return false
+  }
+  try {
+    const revoked = await direct(input.id, incident!.version)
+    assert.equal(responding, false)
+    assert.equal(revoked.status, 403, await revoked.text())
+    assert.equal((await confirmedGroup.incidents.get(input.id))?.state, 'open')
+  } finally {
+    reviewStore.compareAndSet = save
+    responding = true
+  }
   scopes = required
   await assert.rejects(run())
   approved = {

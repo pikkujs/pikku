@@ -150,6 +150,7 @@ const fixture = (providers = 0) => {
   const fire = async (tenant?: string) =>
     group(tenant).expect({ commandId: 'd', dueAt: 100, severity: 'high' })
   return {
+    store,
     boot,
     subscribe,
     group,
@@ -476,4 +477,85 @@ test('the workflow grant must pin a version and still match after the lease is t
   assert.equal((await group().deliveryHistory())[0].status, 'retry')
   assert.equal((await group().inbox()).length, 1)
   await assert.rejects(host.assignment('restock', seen[0]), /denied/)
+})
+
+for (const change of ['revocation', 'tenant switch', 'same scope'] as const) {
+  test(
+    'direct response retries check the current grant and original tenant on ' +
+      change,
+    async () => {
+      const { store, group, fire } = fixture()
+      await fire()
+      const [incident] = (await group().incidents.list()).items
+      let tenant = 'shop'
+      let allowed = true
+      const host = createIncidentHost(
+        async () => [group(tenant)],
+        async (_, access, session) =>
+          allowed &&
+          access === 'incidents:respond' &&
+          session.userId === 'owner'
+      )
+      const binding = await host.bind(group().context(), { userId: 'owner' })
+      const save = store.compareAndSet.bind(store)
+      let attempts = 0
+      store.compareAndSet = async (...args) => {
+        if (++attempts > 1) return save(...args)
+        if (change === 'revocation') allowed = false
+        if (change === 'tenant switch') tenant = 'other'
+        return false
+      }
+      const before = await group().history()
+      const result = binding.incidents.acknowledge(incident.id, {
+        commandId: 'ack',
+        principalId: 'caller',
+        reason: 'Responding',
+        expectedVersion: incident.version,
+      })
+      if (change === 'same scope') {
+        assert.equal((await result).state, 'acknowledged')
+        assert.equal(attempts, 2)
+        assert.equal((await group().history()).at(-1)?.principalId, 'owner')
+      } else {
+        await assert.rejects(result, /denied/)
+        assert.equal(attempts, 1)
+        assert.deepEqual(await group().history(), before)
+        assert.equal((await group().incidents.get(incident.id))?.state, 'open')
+        assert.deepEqual(await group('other').history(), [])
+      }
+    }
+  )
+}
+
+test('a direct issue command rechecks access after loading its snapshot', async () => {
+  const { store, group, fire } = fixture()
+  await fire()
+  const [issue] = (await group().issues.list()).items
+  let allowed = true
+  const host = createIncidentHost(
+    async () => [group()],
+    async (_, access) => allowed && access === 'issues:manage'
+  )
+  const binding = await host.bind(group().context(), { userId: 'owner' })
+  const read = store.read.bind(store)
+  store.read = async (key) => {
+    const snapshot = await read(key)
+    allowed = false
+    return snapshot
+  }
+  await assert.rejects(
+    binding.issues.ignore(
+      issue.id,
+      {
+        commandId: 'ignore',
+        principalId: 'forged',
+        reason: 'Being reviewed',
+        expectedVersion: issue.version,
+      },
+      500
+    ),
+    /denied/
+  )
+  assert.equal(allowed, false)
+  assert.deepEqual(await group().issues.get(issue.id), issue)
 })
