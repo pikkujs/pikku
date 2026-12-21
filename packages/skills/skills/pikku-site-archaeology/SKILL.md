@@ -93,7 +93,11 @@ once `behaviour.json` is written, however long that takes: it, not your own fetc
 - **Payments the site takes**: `behaviour.json` `payments` (a payment provider's links or scripts on the site's own pages,
   such as `buy.stripe.com`, `js.stripe.com`, PayPal or a shop's checkout), or pages that sell something through the site
   builder's own checkout (Wix Bookings, Events or Pricing Plans, Squarespace Commerce, a Shopify cart), even with
-  `payments` empty. Ask which payment provider they use, listing what the capture saw per provider. Default: keep the existing checkout or payment links and leave the replacement open. A
+  `payments` empty. Ask which payment provider they use, listing what the capture saw per provider. Default: keep the existing checkout or payment links and leave the replacement open.
+  In Appi Studio, offer Stripe as two answers, so choosing it also says whose account the app starts on: "Stripe, with a
+  test sandbox set up for me" (needs an Appi account; it is made when the app is first published to a test stage in the
+  cloud, and they claim it later) and "Stripe, with my own account" (they add their own keys). Never ask for a key in the
+  chat. A
   provider seen only inside another provider's embed (an Acuity or other booking frame loading Stripe) does not ask by itself.
 
 End the turn with that question and do not file. File after the answer. A sibling host they plan in is captured with
