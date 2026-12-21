@@ -559,3 +559,48 @@ test('a direct issue command rechecks access after loading its snapshot', async 
   assert.equal(allowed, false)
   assert.deepEqual(await group().issues.get(issue.id), issue)
 })
+
+for (const resource of ['issues', 'incidents'] as const) {
+  for (const method of ['list', 'get'] as const) {
+    for (const change of [
+      'revocation',
+      'tenant switch',
+      'same scope',
+    ] as const) {
+      test(`${resource}.${method} checks access after loading on ${change}`, async () => {
+        const { store, group, fire } = fixture()
+        await fire()
+        const page = await group()[resource].list()
+        let loaded = false
+        const host = createIncidentHost(
+          async () => [
+            group(loaded && change === 'tenant switch' ? 'other' : 'shop'),
+          ],
+          async (_, access) =>
+            access === `${resource}:read` &&
+            !(loaded && change === 'revocation')
+        )
+        const binding = await host.bind(group().context(), { userId: 'owner' })
+        const read = store.read.bind(store)
+        store.read = async (key) => {
+          const snapshot = await read(key)
+          loaded = true
+          return snapshot
+        }
+        const result =
+          method === 'list'
+            ? binding[resource].list()
+            : binding[resource].get(page.items[0].id)
+        if (change === 'same scope') {
+          assert.deepEqual(
+            await result,
+            method === 'list' ? page : page.items[0]
+          )
+        } else {
+          await assert.rejects(result, /Incident access denied/)
+        }
+        assert.equal(loaded, true)
+      })
+    }
+  }
+}
