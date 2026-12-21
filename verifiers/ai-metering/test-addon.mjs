@@ -119,13 +119,17 @@ test('embedded Vercel chat uses one durable authority with no proxy hop', async 
   const first = await provision('one')
   const other = await provision('two')
   const base = new VercelAgentRunner({ fixture: (name) => provider.chat(name) })
-  const chat = (actor, model, idempotencyKey) =>
+  const chat = (actor, model, idempotencyKey, measureInput) =>
     base
       .withMetering(
-        languageModelMeter(actor, () => ({
-          idempotencyKey,
-          fingerprint: 'f'.repeat(64),
-        }))
+        languageModelMeter(
+          actor,
+          () => ({
+            idempotencyKey,
+            fingerprint: 'f'.repeat(64),
+          }),
+          measureInput
+        )
       )
       .run({
         model: 'fixture/' + model,
@@ -160,7 +164,29 @@ test('embedded Vercel chat uses one durable authority with no proxy hop', async 
     code: 'price_unavailable',
   })
   assert.deepEqual(requests, ['sample'])
-  await chat(restarted, 'second', 'other-model')
+  await restarted.createBudget({
+    idempotencyKey: 'strict',
+    rule: {
+      id: 'strict',
+      model: 'fixture/second',
+      period: '1d',
+      enforcement: 'reserved',
+      limitMicros: 360,
+    },
+  })
+  await assert.rejects(chat(restarted, 'second', 'missing-measurement'), {
+    code: 'invalid_request',
+  })
+  await assert.rejects(
+    chat(restarted, 'second', 'too-large', () => 101),
+    { code: 'invalid_request' }
+  )
+  assert.deepEqual(requests, ['sample'])
+  await chat(restarted, 'second', 'other-model', ({ prompt }) => {
+    assert.ok(prompt.some((m) => m.role === 'user'))
+    // This synthetic endpoint always bills exactly 100 input tokens.
+    return 100
+  })
   await chat(other.account, 'sample', 'request')
   assert.deepEqual(requests, ['sample', 'second', 'sample'])
   const events = await db.selectFrom('aiEvent').selectAll().execute()

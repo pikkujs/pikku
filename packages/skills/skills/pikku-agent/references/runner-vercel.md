@@ -38,7 +38,11 @@ still use `withApiKey` in either order. Keep the shared runner unscoped.
 `authorize(request)` checks the resolved model, provider, upstream model,
 streaming, tools and structured output. Throw to prevent dispatch. The
 returned attempt may set `maxOutputTokens` and an asynchronous
-`beforeDispatch` hook for durable intent. Its `settle(evidence)` receives one
+`beforeDispatch` hook for durable intent. Supply `timeoutMs` for a provider
+deadline. For a strict reservation, the optional trusted local `measureInput`
+callback sees the final prompt, tool schemas, tool choice and response format.
+Return an upper bound covering the entire provider request, including framing.
+The dispatch hook receives only that count. Never log the input. Its `settle(evidence)` receives one
 terminal outcome and can return a committed `{ costMicros }` in USD. Failed
 and cancelled attempts can carry billable usage. Reconcile ambiguous outcomes
 before releasing funds. Avoid retrying a failed settlement by repeating the

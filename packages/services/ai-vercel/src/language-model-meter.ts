@@ -1,3 +1,12 @@
+import {
+  count,
+  counters,
+  record,
+  projectUsage,
+  terminalGuard,
+  type ToolCall,
+  type OriginalUsage,
+} from './provider-evidence.js'
 import type {
   LanguageModelV4,
   LanguageModelV4CallOptions,
@@ -38,93 +47,29 @@ export type LanguageModelEvidence = {
   reportedCost?: string
 }
 
+/** Ephemeral input for a trusted, provider-specific upper-bound check. Never persisted. */
+export type LanguageModelInput = Readonly<
+  Pick<
+    LanguageModelV4CallOptions,
+    'prompt' | 'tools' | 'toolChoice' | 'responseFormat'
+  >
+>
+
 export type LanguageModelMeter = {
   authorize(request: LanguageModelRequest): Promise<{
     maxOutputTokens?: number
     /** Persist the dispatch intent immediately before the single provider call. */
-    beforeDispatch?(): Promise<void>
+    beforeDispatch?(inputTokenBound?: number): Promise<void>
+    /** Opt in only for a trusted local counter. Accounting sees the bound alone. */
+    measureInput?(input: LanguageModelInput): number | Promise<number>
+    /** Abort the provider when the admitted time expires. */
+    timeoutMs?: number
     /** A committed receipt may supply the cost for the existing step result. */
     settle(
       evidence: LanguageModelEvidence
     ): Promise<{ costMicros: number } | void>
   }>
 }
-
-const record = (value: unknown): Record<string, unknown> | undefined =>
-  value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-
-const count = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-
-// The SDK substitutes zero for omitted totals in a partially populated Chat response.
-// Require the original pair when present. Explicit zeros are valid.
-function counters(
-  usage: LanguageModelV4Usage,
-  original?: Record<string, unknown>
-): LanguageModelUsage | undefined {
-  const raw = original ?? usage.raw
-  const input = usage.inputTokens
-  const output = usage.outputTokens
-  if (
-    original &&
-    !('prompt_tokens' in original) &&
-    !('input_tokens' in original)
-  )
-    return
-  if (
-    raw &&
-    ('prompt_tokens' in raw ||
-      'completion_tokens' in raw ||
-      ('total_tokens' in raw && !('input_tokens' in raw)))
-  ) {
-    if (
-      !count(raw.prompt_tokens) ||
-      !count(raw.completion_tokens) ||
-      raw.prompt_tokens !== input.total ||
-      raw.completion_tokens !== output.total
-    )
-      return
-  }
-  if (raw && 'input_tokens' in raw) {
-    if (
-      !count(raw.input_tokens) ||
-      !count(raw.output_tokens) ||
-      raw.output_tokens !== output.total
-    )
-      return
-    const ordinary =
-      'cache_creation_input_tokens' in raw || 'cache_read_input_tokens' in raw
-    if (raw.input_tokens !== (ordinary ? input.noCache : input.total)) return
-  }
-  if (!count(input.total) || !count(output.total)) return
-  if (
-    raw?.total_tokens != null &&
-    raw.total_tokens !== input.total + output.total
-  )
-    return
-  const split = record(raw?.cache_creation)
-  const result: LanguageModelUsage = {
-    inputTokens: input.total,
-    outputTokens: output.total,
-  }
-  for (const [key, value] of [
-    ['uncachedTokens', input.noCache],
-    ['cacheReadTokens', input.cacheRead],
-    ['cacheWriteTokens', input.cacheWrite],
-    ['reasoningTokens', output.reasoning],
-    ['cacheWrite5mTokens', split?.ephemeral_5m_input_tokens],
-    ['cacheWrite1hTokens', split?.ephemeral_1h_input_tokens],
-  ] as const) {
-    if (value === undefined) continue
-    if (!count(value)) return
-    result[key] = value
-  }
-  return result
-}
-
-type ToolCall = Extract<LanguageModelV4StreamPart, { type: 'tool-call' }>
 
 async function toolValidator(tools: AgentRunnerParams['tools']) {
   const seen = new Set<string>()
@@ -195,11 +140,20 @@ export async function meteredLanguageCall(
     dispatched: false,
   }
   const controller = new AbortController()
-  const signal = params.abortSignal
-    ? AbortSignal.any([params.abortSignal, controller.signal])
-    : controller.signal
+  const signals = [controller.signal]
+  if (params.abortSignal) signals.push(params.abortSignal)
+  if (
+    count(attempt.timeoutMs) &&
+    attempt.timeoutMs > 0 &&
+    attempt.timeoutMs <= 2147483647
+  )
+    signals.push(AbortSignal.timeout(attempt.timeoutMs))
+  else if (attempt.timeoutMs !== undefined)
+    controller.abort(new Error('Invalid meter deadline'))
+  const signal = AbortSignal.any(signals)
   let reader: ReadableStreamDefaultReader<LanguageModelV4StreamPart> | undefined
-  let original: Record<string, unknown> | undefined
+  let original: OriginalUsage | undefined
+  const guard = terminalGuard()
   let failed = false
   let finished = false
   let upstreamEnded = false
@@ -209,27 +163,11 @@ export async function meteredLanguageCall(
   }
   const raw = (value: unknown) => {
     const frame = record(value)
+    if (frame && !guard.observe(frame)) failed = true
     const source = record(frame?.response) ?? frame
     const usage = record(source?.usage)
     if (!usage) return
-    const projected: Record<string, unknown> = {}
-    for (const key of [
-      'prompt_tokens',
-      'completion_tokens',
-      'input_tokens',
-      'output_tokens',
-      'total_tokens',
-      'cache_creation_input_tokens',
-      'cache_read_input_tokens',
-    ] as const) {
-      if (key in usage) projected[key] = count(usage[key]) ? usage[key] : null
-    }
-    const split = record(usage.cache_creation)
-    if (split)
-      projected.cache_creation = {
-        ephemeral_5m_input_tokens: split.ephemeral_5m_input_tokens,
-        ephemeral_1h_input_tokens: split.ephemeral_1h_input_tokens,
-      }
+    const projected = projectUsage(usage)
     if (original && JSON.stringify(original) !== JSON.stringify(projected))
       evidence.error = 'conflicting_usage'
     original = projected
@@ -272,12 +210,28 @@ export async function meteredLanguageCall(
       (!count(maxOutputTokens) || !maxOutputTokens)
     )
       throw new Error('Invalid output limit')
-    await attempt.beforeDispatch?.()
+    const bound = await attempt.measureInput?.({
+      prompt: options.prompt,
+      tools: options.tools,
+      toolChoice: options.toolChoice,
+      responseFormat: options.responseFormat,
+    })
+    if (attempt.measureInput && !count(bound))
+      throw new Error('Invalid input token bound')
+    signal.throwIfAborted()
+    await attempt.beforeDispatch?.(bound)
     signal.throwIfAborted()
     evidence.dispatched = true
     return {
       ...options,
-      ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+      ...(maxOutputTokens === undefined
+        ? {}
+        : {
+            maxOutputTokens: Math.min(
+              options.maxOutputTokens ?? maxOutputTokens,
+              maxOutputTokens
+            ),
+          }),
     }
   }
   const invalid = () =>
@@ -293,11 +247,15 @@ export async function meteredLanguageCall(
       requestId(result.response?.id)
       raw(result.response?.body)
       finish(result.finishReason, result.usage)
+      signal.throwIfAborted()
+      const calls = result.content.filter(
+        (part): part is ToolCall => part.type === 'tool-call'
+      )
       if (
         failed ||
-        result.content.some(
-          (part) => part.type === 'tool-call' && !validTool(part)
-        )
+        !guard.valid(result.finishReason.unified, calls) ||
+        (calls.length > 0 && (!evidence.usage || evidence.error)) ||
+        calls.some((call) => !validTool(call))
       )
         throw invalid()
       return result
@@ -327,8 +285,15 @@ export async function meteredLanguageCall(
                 throw error
               })
               if (done) {
+                signal.throwIfAborted()
                 upstreamEnded = true
-                if (failed || !terminal) throw invalid()
+                if (
+                  failed ||
+                  !terminal ||
+                  !guard.valid(terminal.finishReason.unified, calls) ||
+                  (calls.length > 0 && (!evidence.usage || evidence.error))
+                )
+                  throw invalid()
                 for (const call of calls) output.enqueue(call)
                 output.enqueue(terminal)
                 output.close()

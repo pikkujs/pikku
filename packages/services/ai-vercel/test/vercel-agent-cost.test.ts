@@ -519,3 +519,90 @@ test('abort before SDK dispatch never invokes a provider even when the signal tr
   assert.equal(calls.length, 0)
   assert.deepEqual(outcomes, [{ outcome: 'cancelled', dispatched: false }])
 })
+
+describe('metered dispatch bounds', () => {
+  for (const stream of [false, true]) {
+    test(
+      'a trusted input bound runs after prompt assembly on ' +
+        (stream ? 'stream' : 'generate'),
+      async () => {
+        const { fetch, calls } = fixture()
+        const receipts: LanguageModelEvidence[] = []
+        let measured = false
+        const runner = new VercelAgentRunner({
+          proxy: (name: string) =>
+            createOpenAI({ apiKey: 'fixture', fetch }).chat(name),
+        }).withMetering({
+          authorize: async () => ({
+            measureInput: (input) => {
+              assert.ok(input.prompt.some((message) => message.role === 'user'))
+              measured = true
+              return 500
+            },
+            beforeDispatch: async (bound) => {
+              assert.equal(bound, 500)
+              throw new Error('prompt outside reservation')
+            },
+            settle: async (ev) => {
+              receipts.push(ev)
+            },
+          }),
+        })
+        await assert.rejects(
+          stream ? runner.stream(params(), noop) : runner.run(params()),
+          /prompt outside reservation/
+        )
+        assert.equal(measured, true)
+        assert.equal(calls.length, 0)
+        assert.deepEqual(receipts, [{ dispatched: false, outcome: 'failed' }])
+      }
+    )
+    test(
+      'the provider receives the deadline and a late success cannot run tools on ' +
+        (stream ? 'stream' : 'generate'),
+      async () => {
+        const receipts: LanguageModelEvidence[] = []
+        let sent = 0
+        let timedOut = false
+        const provider = createOpenAI({
+          apiKey: 'fixture',
+          baseURL: 'https://fixture.invalid',
+          fetch: async (_url, init) => {
+            sent++
+            await new Promise<void>((resolve) => {
+              const timer = setTimeout(resolve, 300)
+              init?.signal?.addEventListener(
+                'abort',
+                () => {
+                  timedOut = true
+                  clearTimeout(timer)
+                  resolve()
+                },
+                { once: true }
+              )
+            })
+            throw new Error('provider stopped')
+          },
+        })
+        const runner = new VercelAgentRunner({
+          proxy: (name: string) => provider.chat(name),
+        }).withMetering({
+          authorize: async () => ({
+            timeoutMs: 50,
+            settle: async (ev) => {
+              receipts.push(ev)
+            },
+          }),
+        })
+        await assert.rejects(
+          stream ? runner.stream(params(), noop) : runner.run(params())
+        )
+        assert.equal(timedOut, true)
+        assert.equal(sent, 1)
+        assert.equal(receipts.length, 1)
+        assert.equal(receipts[0]?.dispatched, true)
+        assert.equal(receipts[0]?.outcome, 'cancelled')
+      }
+    )
+  }
+})
