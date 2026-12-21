@@ -2444,7 +2444,10 @@
         "ai": "^7.1.10",
       },
       "devDependencies": {
+        "@ai-sdk/openai": "^4.0.138",
         "@pikku/cli": "workspace:*",
+        "@pikku/kysely": "workspace:*",
+        "@pikku/kysely-node-sqlite": "workspace:*",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
       },

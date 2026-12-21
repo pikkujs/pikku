@@ -8,7 +8,8 @@
   },
   "scripts": {
     "tsc": "tsc --noEmit",
-    "test": "node ../../packages/cli/dist/bin/pikku.js && tsc --noEmit && bun test ./test-agent.ts"
+    "test": "node ../../packages/cli/dist/bin/pikku.js && tsc --noEmit && bun test ./test-agent.ts",
+    "test:addon": "node test-addon.mjs"
   },
   "dependencies": {
     "@pikku/core": "workspace:*",
@@ -16,6 +17,9 @@
     "ai": "^7.1.10"
   },
   "devDependencies": {
+    "@ai-sdk/openai": "^4.0.138",
+    "@pikku/kysely": "workspace:*",
+    "@pikku/kysely-node-sqlite": "workspace:*",
     "@pikku/cli": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26"
