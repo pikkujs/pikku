@@ -15,7 +15,7 @@ export interface ListInput<
   limit?: number
   /** Ordered sort criteria — first entry is primary. */
   sort?: Array<{ column: S; direction: 'asc' | 'desc' }>
-  /** Conditions on fields; a row is listed when it meets them. */
+  /** Conditions on fields. An array means all of them, an object means any of them. */
   filter?: Filter<F>
   /** Unstructured text search across server-configured fields. */
   search?: string

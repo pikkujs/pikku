@@ -107,6 +107,8 @@ type Built<T> = T extends (...args: never[]) => infer R
  *
  * @example snippet: tablesDeclaration
  */
+// `S` is inferred from the sibling columns first, so expression callbacks are
+// checked against the row.
 export function defineTables<
   const S extends Record<string, Shape>,
   const T extends RequiredColumns,
