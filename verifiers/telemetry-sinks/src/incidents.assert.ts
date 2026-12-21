@@ -146,7 +146,13 @@ test('the inspected checkout policy survives a restart and an incomplete recover
     at: i * 1000,
     outcome: 'fault' as const,
   }))
-  await service.issues.report(faults[0])
+  const checkout = { ...faults[0], input: { order: 'private' } }
+  await service.issues.report(checkout)
+  await service.issues.report({ ...checkout, eventId: 'retry' })
+  await assert.rejects(
+    launch('one').issues.report({ ...faults[1], eventId: 'retry' }),
+    /Conflicting terminal outcome/
+  )
   assert.equal((await service.issues.list()).items.length, 1)
   assert.deepEqual(await service.inbox(), [])
   await Promise.all([

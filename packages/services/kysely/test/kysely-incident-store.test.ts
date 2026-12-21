@@ -61,6 +61,28 @@ test('two managers converge on one incident, with a durable pending page across 
       })
     )
   )
+  const redeliver = (operationId: string) => {
+    const fact = {
+      operationId,
+      eventId: 'redelivery',
+      outcome: 'fault' as const,
+      at: 10000,
+      input: 'private checkout',
+    }
+    return start().issues.report(fact)
+  }
+  const race = await Promise.allSettled(['one', 'two'].map(redeliver))
+  assert.equal(race.filter((r) => r.status === 'fulfilled').length, 1)
+  const lost = race.findIndex((r) => r.status === 'rejected')
+  await assert.rejects(
+    redeliver(lost === 0 ? 'one' : 'two'),
+    /Conflicting terminal outcome/
+  )
+  const row = await db
+    .selectFrom('pikkuIncidentGroup')
+    .select('snapshot')
+    .executeTakeFirstOrThrow()
+  assert.ok(!JSON.stringify(row.snapshot).includes('private checkout'))
   assert.equal((await start().inbox()).length, 1)
   assert.equal((await start().issues.list()).items[0].occurrences, 2)
   await start().flush()

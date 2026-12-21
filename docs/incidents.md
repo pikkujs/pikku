@@ -43,14 +43,16 @@ Use `applyIncidentThreshold(policies, change)` to build a candidate for an isola
 Persist authorized revisions in the host. Pass the original policies and their ordered `thresholdRevisions` to each manager, including after a restart. Each revision has a unique version and a strictly increasing effective time per rule. Keep changes scoped to the same deployment, subject and authorized partition.
 
 ```ts
-const thresholdRevisions = [{
-  policy: 'rapidFailures',
-  rule: 'burst',
-  metric: 'errors',
-  threshold: 8,
-  version: 'review-2',
-  effectiveAt: 1800000000000,
-}] as const
+const thresholdRevisions = [
+  {
+    policy: 'rapidFailures',
+    rule: 'burst',
+    metric: 'errors',
+    threshold: 8,
+    version: 'review-2',
+    effectiveAt: 1800000000000,
+  },
+] as const
 ```
 
 A rule selects the revision in effect at its most recent eligible outcome in the final window. For counts this requires a fault, for p95 a success, and for error rates either outcome. Earlier samples in the window still count. A timer or replay of old data alone cannot activate a new threshold. Each revised match carries `thresholdVersion` alongside the episode's original policy version. The host enforces authorization, revision checks, audit retention and limits on changes.
@@ -87,7 +89,7 @@ Set `scaffold.incidents` to `true` in the CLI config and return `incidentHost` i
 
 ## Ingest and recover
 
-Call `manager.reportBatch(facts)` with up to 1,000 terminal outcomes. Provide event ID, operation ID, event time in epoch milliseconds, outcome and optional duration. Supply a sanitized low-cardinality cause. Use opaque evidence references. A repeated operation with a conflicting outcome, duration or timestamp fails the batch. The manager evaluates events with the same timestamp together so their order cannot change a rate threshold. One fault opens an issue. The evaluator combines matches using the highest severity. Inspect a proposal without writing by calling `evaluateIncidents(policies, samples, asOf, complete, baselineMs)`.
+Call `manager.issues.report(fact)` for a single terminal outcome or `manager.reportBatch(facts)` for up to 1,000 outcomes. Provide event ID, operation ID, event time in epoch milliseconds, outcome and optional duration. Supply a sanitized low-cardinality cause. Use opaque evidence references. A duration must be finite and nonnegative. A repeated operation with a conflicting outcome, duration or timestamp fails the entire batch. Each retained event ID belongs to one operation. Redelivery with another event ID records the extra ID on the original sample and counts the operation once. Reuse the original event ID whenever possible to bound storage. The manager evaluates events with the same timestamp together so their order cannot change a rate threshold. One fault opens an issue. The evaluator combines matches using the highest severity. Inspect a proposal without writing by calling `evaluateIncidents(policies, samples, asOf, complete, baselineMs)`.
 
 A single rolling count needs only positive evidence. Sustained counts require complete windows. Error rates require a minimum request count. Latency uses successful durations and nearest-rank p95. A relative threshold also needs a positive baseline. Multiple consecutive windows align to UTC intervals. Late evidence older than 60 seconds cannot independently page. The store retains a day of samples when processing new batches and rejects older intake. Never replay a backfill against live destinations.
 
@@ -135,8 +137,10 @@ export const assignment = z.object({ assignmentId: z.string() })
 export const onStockIncident = pikkuSessionlessFunc({
   input: assignment,
   func: async ({ incidentHost }, { assignmentId }, { rpc }) => {
-    await incidentHost!.handoff('stock-review', assignmentId, (input, options) =>
-      rpc.startWorkflow('requestRestock', input, options)
+    await incidentHost!.handoff(
+      'stock-review',
+      assignmentId,
+      (input, options) => rpc.startWorkflow('requestRestock', input, options)
     )
   },
 })

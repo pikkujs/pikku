@@ -25,6 +25,8 @@ For production supply a durable store such as `KyselyIncidentStore`. Enable `sca
 
 ```
 
+For a terminal outcome call `manager.issues.report(fact)`. Keep both the event ID and the operation ID stable across retries. A conflicting event ID, a changed terminal result or an invalid duration rejects the entire batch.
+
 For a single finding use a trusted producer with a manager scoped to the partition and qualified issue type. Call `manager.issues.report(definition, { eventId, occurredAt, data })` with an opaque ID and a timestamp in epoch milliseconds. A newer complete check supersedes an older event. Report receipts survive restarts. Keep partitions within 4,096 reports per rolling day in the reference store.
 
 Use a scheduled producer for a partitioned domain check. Pass its results to `manager.reconcile`. Empty complete snapshots count toward recovery. Record an unsuccessful check with `complete: false`. Use a separate manager per deadline generation with `expect` and `fulfil`.
