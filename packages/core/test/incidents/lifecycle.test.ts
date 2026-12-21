@@ -352,3 +352,54 @@ test('one timestamp in a complete batch has one denominator regardless of orderi
     assert.equal((await service.incidents.list()).items.length, 0)
   }
 })
+
+test('new count thresholds require fresh matching traffic and retain the original episode on restart', async () => {
+  const store = new MemoryIncidentStore()
+  const original = new IncidentManager(store, settings)
+  await original.reportBatch(burst.slice(0, 3))
+  const update = {
+    policy: 'rapidFailures',
+    rule: 'burst',
+    metric: 'errors' as const,
+    threshold: 3,
+    effectiveAt: 5000,
+    version: 'v2',
+  }
+  const manager = () =>
+    new IncidentManager(store, { ...settings, thresholdRevisions: [update] })
+  await manager().reportBatch([burst[3], { ...burst[7], outcome: 'success' }])
+  assert.equal((await manager().inbox()).length, 0)
+  await manager().reportBatch([burst[5]])
+  const [incident] = await manager().inbox()
+  assert.equal(incident.decision.matches[0].thresholdVersion, 'v2')
+  assert.equal(incident.decision.matches[0].faults, 5)
+  const later = new IncidentManager(store, {
+    ...settings,
+    thresholdRevisions: [
+      update,
+      { ...update, version: 'v3', effectiveAt: 8000, threshold: 2 },
+    ],
+  })
+  const result = await later.reportBatch([burst[8]])
+  assert.equal(result.matches[0].thresholdVersion, 'v3')
+  assert.deepEqual(await later.inbox(), [incident])
+  assert.equal(
+    (await later.history()).filter((e) => e.event === 'incident.declared')
+      .length,
+    1
+  )
+  for (const bad of [
+    { version: 'v2', effectiveAt: 6000 },
+    { version: 'v3', effectiveAt: 4000 },
+    { version: 'v3', effectiveAt: 6000, threshold: 0 },
+    { version: 'v3', effectiveAt: 6000, policy: 'constructor' },
+  ]) {
+    assert.throws(
+      () =>
+        new IncidentManager(store, {
+          ...settings,
+          thresholdRevisions: [update, { ...update, ...bad }],
+        })
+    )
+  }
+})
