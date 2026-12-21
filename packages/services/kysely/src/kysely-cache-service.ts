@@ -10,6 +10,8 @@ import { requirePikkuSchema } from './schema/index.js'
 import { cacheSchema } from './schema/cache.schema.js'
 import { INSERTED, upsert } from './kysely-upsert.js'
 
+const DELETE_BATCH = 500
+
 /**
  * A cache on the `pikku_cache` table: the easy start for an app that already
  * has a database. Move to Redis or Cloudflare KV once keys get hot or many
@@ -17,7 +19,8 @@ import { INSERTED, upsert } from './kysely-upsert.js'
  *
  * Every row has an expiry. An expired row reads as a miss and is deleted when
  * read, and `init()` starts a sweep every `sweepIntervalMs` (default one
- * minute) until `stop()`. It deletes all expired rows, then the rows closest to
+ * minute) until `stop()`; `sweepIntervalMs: 0` starts no timer, for hosts that
+ * call `sweep()` themselves. It deletes all expired rows, then the rows closest to
  * expiry beyond `maxEntries` (default 10,000).
  *
  * `bigint` columns come back as strings from some drivers, hence `Number(...)`.
@@ -43,13 +46,15 @@ export class KyselyCacheService implements CacheService {
     if (this.initialized) return
     await requirePikkuSchema(this.db, cacheSchema)
     this.initialized = true
+    const interval = this.options.sweepIntervalMs ?? 60_000
+    if (interval <= 0) return
     this.timer = setInterval(() => {
       // A failed sweep is tried again on the next tick.
       this.sweep().catch((error) =>
         console.error('KyselyCacheService sweep failed', error)
       )
-    }, this.options.sweepIntervalMs ?? 60_000)
-    this.timer.unref()
+    }, interval)
+    this.timer.unref?.()
   }
 
   public async stop(): Promise<void> {
@@ -103,8 +108,8 @@ export class KyselyCacheService implements CacheService {
     await this.db.deleteFrom('pikkuCache').where('key', '=', key).execute()
   }
 
-  /** Deletes the expired rows, then the rows closest to expiry past `maxEntries`. */
-  private async sweep(): Promise<void> {
+  /** Deletes expired rows, then the rows closest to expiry past `maxEntries`. */
+  async sweep(): Promise<void> {
     await this.deleteExpired()
     const max = this.options.maxEntries ?? 10_000
     const { count } = await this.db
@@ -119,14 +124,16 @@ export class KyselyCacheService implements CacheService {
       .orderBy('expiresAt')
       .limit(extra)
       .execute()
-    await this.db
-      .deleteFrom('pikkuCache')
-      .where(
-        'key',
-        'in',
-        keys.map((row) => row.key)
-      )
-      .execute()
+    for (let i = 0; i < keys.length; i += DELETE_BATCH) {
+      await this.db
+        .deleteFrom('pikkuCache')
+        .where(
+          'key',
+          'in',
+          keys.slice(i, i + DELETE_BATCH).map((row) => row.key)
+        )
+        .execute()
+    }
   }
 
   /** Deletes every expired row and returns how many there were. */
