@@ -55,6 +55,8 @@ export const EnableOxlintOutput = z.object({
   dryRun: z.boolean(),
   root: z.string(),
   packageManager: z.string(),
+  /** What lints this app, as the user would run it. */
+  lintCommand: z.string(),
   /** What was done (or, with --dry-run, would be done). */
   actions: z.array(z.string()),
   /** Line diffs of the files touched, only with --dry-run. */
@@ -466,6 +468,7 @@ export const runEnableOxlint = async (
     dryRun,
     root,
     packageManager: 'bun',
+    lintCommand: linter ? BUN_LINT_SCRIPT : LINT_SCRIPT,
     actions: [],
     diffs: [],
     manual: [],
@@ -583,11 +586,20 @@ export const runEnableOxlint = async (
       !LINT_COMMAND.test(pkg.scripts.lint)
     ) {
       out.manual.push(
-        `scripts.lint is "${pkg.scripts.lint}", not the linter: left unchanged; run \`${linter ? BUN_LINT_SCRIPT : LINT_SCRIPT}\` alongside it`
+        `scripts.lint is "${pkg.scripts.lint}", not the linter: left unchanged; run \`${out.lintCommand}\` alongside it`
       )
     }
   }
 
+  if (
+    out.ok &&
+    !doInstall &&
+    !writes.length &&
+    !pikkuConfigAfter &&
+    !pkgAfter
+  ) {
+    out.actions.push('oxlint is already enabled')
+  }
   if (dryRun) {
     for (const w of writes) {
       out.diffs.push({ file: rel(w.file), diff: lineDiff(w.before, w.after) })
@@ -654,6 +666,11 @@ export const renderEnableOxlint = (
   if (o.lintFindings !== null) {
     console.log(
       `lint: ${o.lintFindings} oxlint finding(s) in app source, not fixed (run \`pikku validate\` to list them)`
+    )
+  }
+  if (o.ok && !o.dryRun) {
+    console.log(
+      `Run ${o.lintCommand} in the project. Add the lint check to CI and run pikku validate to review any findings.`
     )
   }
   if (!o.ok) process.exitCode = 1

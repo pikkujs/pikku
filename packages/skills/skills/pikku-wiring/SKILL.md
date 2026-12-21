@@ -86,8 +86,8 @@ delay with a queue job or `workflow.sleep`, repeat with a scheduled task, or dec
 | **Gateway**   | An inbound integration from a third-party product — Slack is the shipped adapter                                                                   | `references/gateway-slack.md`                                                       |
 
 Realtime and Channel are the pair most often confused. If the shape is "server
-pushes typed events to subscribers", use Realtime — `pikku enable events`
-generates the channel, the SSE route and the cleanup for you. Reach for Channel
+pushes typed events to subscribers", use Realtime. Wire a `pikkuSubscribeFunc`
+on an SSE route as shown in `references/realtime.md`. Reach for Channel
 only when the client also sends structured messages you need to route on.
 
 ## What differs, and where it bites
@@ -155,7 +155,7 @@ cron expression can decide which tasks fire. `pikku-deploy` has the comparison.
 | Turn it on            | Codegen writes                                                   | Never hand-write                                  |
 | --------------------- | ---------------------------------------------------------------- | ------------------------------------------------- |
 | `pikku enable rpc`    | `rpc-public.gen.ts` — the `POST /rpc/:rpcName` route             | A second route on the same path collides          |
-| `pikku enable events` | `events.gen.ts` — the `/events` channel and `GET /events/:topic` | A hand-rolled `/events` misses disconnect cleanup |
+| `pikku enable events` | `events.gen.ts` for compatibility, with no route                 | Never accept arbitrary topic names from clients   |
 | `wireCLI`             | `<program>-channel.gen.ts` — the same commands over a channel    | It is regenerated on every build                  |
 
 Enabling the RPC endpoint says the endpoint exists, not who may call it — each
