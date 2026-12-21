@@ -6,6 +6,7 @@ import {
   runPageSort,
   runRow,
   runStoppedAt,
+  type RunCursorValueCheck,
   type WorkflowRunPage,
   type WorkflowRunPageOptions,
   type WorkflowRunSortColumn,
@@ -84,6 +85,25 @@ const keyFromRow = (db: Kysely<any>, key: Key, value: unknown) => {
   return value == null ? null : String(value)
 }
 
+/**
+ * A sort value this listing hands out, as `keyFromRow` reads it: a timestamp
+ * as the column's own text, which every dialect starts with the date; the
+ * status as text; and a duration as a number, or on Postgres as the
+ * interval's text.
+ */
+const cursorValueCheck =
+  (db: Kysely<any>): RunCursorValueCheck =>
+  (value, index, column) => {
+    const key = KEYS[column][index]
+    if (key === 'duration' && !isPostgres(db)) {
+      return typeof value === 'number' && Number.isFinite(value)
+    }
+    if (key === 'createdAt' || key === 'updatedAt') {
+      return typeof value === 'string' && /^\d{4}-\d\d-\d\d/.test(value)
+    }
+    return typeof value === 'string'
+  }
+
 const keyParam = (db: Kysely<any>, key: Key, value: unknown) =>
   key === 'duration' && isPostgres(db)
     ? sql`cast(${value} as interval)`
@@ -127,7 +147,7 @@ export const listRunPage = async (
 ): Promise<WorkflowRunPage> => {
   const anyDb = db as Kysely<any>
   const sort = runPageSort(options.sort)
-  const cursor = decodeRunCursor(options.cursor, sort)
+  const cursor = decodeRunCursor(options.cursor, sort, cursorValueCheck(anyDb))
   const pageSize = runPageSize(options.limit)
   // An explicit empty selection is no status at all; absent is every status.
   if (options.statuses && options.statuses.length === 0) {

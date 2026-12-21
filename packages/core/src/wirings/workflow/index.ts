@@ -42,13 +42,17 @@ export {
   runPageSort,
   encodeRunCursor,
   decodeRunCursor,
+  numericRunCursorValue,
   runErrorMessage,
   runStoppedAt,
   runDurationMs,
   runRow,
   runPageOf,
 } from './workflow-run-page.js'
-export type { WorkflowRunCursor } from './workflow-run-page.js'
+export type {
+  WorkflowRunCursor,
+  RunCursorValueCheck,
+} from './workflow-run-page.js'
 export { leaseAttemptsExhausted } from './workflow-step-claim.js'
 export {
   assertWorkflowRunOwner,

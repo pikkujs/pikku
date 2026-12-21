@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { BadRequestError } from '@pikku/core/errors'
 import { CANCELLED_CLEANUP_GRACE_MS } from '@pikku/core/workflow'
 import type {
   PikkuWorkflowService,
@@ -756,15 +757,35 @@ export const defineWorkflowSummaryTests = (
         }),
         /cursor/
       )
-      // The right sort, but a key no page hands out: no run id at the end.
-      const forged = btoa(JSON.stringify(['createdAt', 'desc', [0]]))
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/, '')
-      await assert.rejects(
-        runService.listRunPage({ workflowName: workflow, cursor: forged }),
-        /cursor/
-      )
+      // The right sort, but keys no page hands out: no run id at the end, a
+      // start time that is no time at all (as a number or as text), and a
+      // status that is not text. Each is refused rather than read as an
+      // empty page.
+      const forge = (cursor: unknown[]) =>
+        btoa(JSON.stringify(cursor))
+          .replace(/\+/g, '-')
+          .replace(/\//g, '_')
+          .replace(/=+$/, '')
+      for (const [forged, sort] of [
+        [forge(['createdAt', 'desc', [0]]), undefined],
+        [forge(['createdAt', 'desc', ['not-a-date', 'run-id']]), undefined],
+        [forge(['createdAt', 'desc', [true, 'run-id']]), undefined],
+        [
+          forge(['status', 'asc', [7, 'not-a-date', 'run-id']]),
+          { column: 'status', direction: 'asc' },
+        ],
+      ] as const) {
+        await assert.rejects(
+          runService.listRunPage({
+            workflowName: workflow,
+            cursor: forged,
+            sort,
+          }),
+          (error: unknown) =>
+            error instanceof BadRequestError && /cursor/.test(error.message),
+          forged
+        )
+      }
     })
   })
 }

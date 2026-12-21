@@ -2,6 +2,7 @@ import type { SerializedError } from '@pikku/core/errors'
 import {
   leaseAttemptsExhausted,
   PikkuWorkflowService,
+  WorkflowRunNotFoundError,
   WorkflowStepFunctionMismatchError,
   WorkflowStepLeaseExpiredError,
   WorkflowStepSupersededError,
@@ -259,9 +260,12 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     // The step belongs to this run instance, so a cleanup of an earlier run
     // that held the same id cannot take it.
     const owner = await this.runs.findOne(
-      { _id: runId },
+      { _id: runId, ...LIVE_RUNS },
       { projection: { incarnation: 1 } }
     )
+    if (!owner) {
+      throw new WorkflowRunNotFoundError(runId)
+    }
 
     await this.steps.insertOne({
       _id: stepId,
@@ -283,6 +287,23 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     })
 
     await this.insertHistoryRecord(stepId, 1, 'pending')
+    // A cleanup that claimed the run between the read and the insert may
+    // already have swept its children, and the id may even have been reused.
+    // Check again now the step is written: a claim set before this check is
+    // seen here, and one set after it finds the step in its own sweep.
+    const stillOwned = await this.runs.countDocuments(
+      {
+        _id: runId,
+        ...LIVE_RUNS,
+        incarnation: owner.incarnation ?? { $exists: false },
+      } as any,
+      { limit: 1 }
+    )
+    if (stillOwned === 0) {
+      await this.stepHistory.deleteMany({ workflowStepId: stepId })
+      await this.steps.deleteOne({ _id: stepId })
+      throw new WorkflowRunNotFoundError(runId)
+    }
     await this.countStorage(() => this.storage.addToRun(runId, jsonBytes(data)))
 
     return {

@@ -48,7 +48,10 @@ export const emptyWorkflowStatusCounts = (): WorkflowStatusCounts =>
  * How long a `cancelled` run is kept out of `clearRuns` after its last update.
  * Cancelling stores `cancelled` before compensation starts; until the unwind
  * moves the run to `compensating`, the run only looks settled. Cleanup leaves
- * it alone for this long, so it never deletes a run whose undo is pending.
+ * it alone for this long, which protects an unwind that starts within this
+ * window. It is a time bound, not a guarantee: an unwind delayed longer than
+ * this (for example by a slow run mirror) is not protected, and its run can
+ * be deleted first. Closing that needs a stored unwind-pending state.
  */
 export const CANCELLED_CLEANUP_GRACE_MS = 5 * 60 * 1000
 
