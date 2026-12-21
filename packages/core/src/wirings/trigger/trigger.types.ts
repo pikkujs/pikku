@@ -22,6 +22,7 @@ export interface TriggerInvokeOptions {
 }
 
 export interface PikkuTrigger<TOutput = unknown> {
+  readonly name?: string
   invoke: (data: TOutput, options?: TriggerInvokeOptions) => void
 }
 

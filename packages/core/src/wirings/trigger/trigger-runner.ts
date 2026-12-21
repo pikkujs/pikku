@@ -112,6 +112,7 @@ export async function setupTrigger<TInput = unknown, TOutput = unknown>({
 
   const wire: PikkuRawWire = {
     trigger: {
+      name,
       invoke: (data: unknown, options?: TriggerInvokeOptions) => {
         const pikkuUserId = options?.pikkuUserId
         if (

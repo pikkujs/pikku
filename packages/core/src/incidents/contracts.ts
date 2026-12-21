@@ -184,6 +184,17 @@ export type IncidentAccess =
   | 'investigations:request'
 export type IncidentSubscription = { event: IncidentEventType; type: string }
 
+export type IncidentWorkflowGrant = (
+  scope: IncidentScope & { subject: string; type: string },
+  name: string,
+  filter: IncidentSubscription
+) => Promise<{ since: number } | undefined>
+export type IncidentWorkflowStart = (
+  input: { assignmentId: string },
+  options: { runId: string; wire: { type: 'trigger'; id: string } }
+) => Promise<{ runId: string }>
+export type IncidentAssignment = Omit<IncidentEvent, 'principalId' | 'reason'>
+
 export interface IncidentHost {
   authorize(
     target: IncidentTarget,
@@ -195,10 +206,18 @@ export interface IncidentHost {
     session: CoreUserSession
   ): Promise<{ issues: IssueService; incidents: IncidentService }>
   due(): Promise<string[]>
+  pollWorkflows(): Promise<void>
   claim(assignmentId: string): Promise<string>
   dispatch(assignmentId: string, lease: string): Promise<void>
+  handoff(
+    name: string,
+    assignmentId: string,
+    start: IncidentWorkflowStart
+  ): Promise<void>
+  assignment(name: string, assignmentId: string): Promise<IncidentAssignment>
   subscribe(
     filter: IncidentSubscription,
-    emit: (assignment: { assignmentId: string }) => void
+    emit: (assignment: { assignmentId: string }) => void,
+    name: string
   ): Promise<() => void | Promise<void>>
 }
