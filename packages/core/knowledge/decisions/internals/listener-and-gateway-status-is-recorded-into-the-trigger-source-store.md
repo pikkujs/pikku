@@ -66,7 +66,7 @@ with the start it belongs to, so a start the store missed is repaired.
 `local-trigger-and-gateway-services-assume-a-single-process.md`, but a rolling
 restart of a single instance still overlaps. So the newest start owns the row:
 every `state` a running listener sends carries its `startedAt`, and a store
-ignores the lifecycle fields of one older than what it holds. Otherwise the old
+ignores the lifecycle fields of one older than the start or error it holds. Otherwise the old
 process's `stopped` would land on the new one's `running` and stay there.
 
 **What this rules out:** a write per event, a status read that fails the app

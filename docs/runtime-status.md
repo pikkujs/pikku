@@ -92,7 +92,7 @@ requests costs the same, not one write each. A start, stop or failure is written
 at once.
 
 Each source or gateway has at most one write out at a time, so its writes land
-in order, and what waits behind it is one merged patch, not a queue. A write
+in order (unless one was given up on and lands late), and what waits behind it is one merged patch, not a queue. A write
 that fails, or has no answer after 10 seconds, is warned about once and its
 values go out again with the next window. A failing store never reaches the
 trigger or the request. On shutdown `stop()` waits at most 2 seconds for
@@ -102,7 +102,8 @@ When a rolling restart overlaps, the newest start owns the row: a `state` from a
 process that started earlier is ignored, so the old one stopping does not mark
 the new one `stopped`. This compares `startedAt` between processes, so it relies
 on their clocks agreeing. A listener that fails to start has no `startedAt` and
-is always written.
+is always written, and an older process firing or stopping afterwards does not
+replace that failure; the next start does.
 
 With `KyselyTriggerSourceStore`, `lastFiredAt`, `lastMessageAt` and `verifiedAt`
 only move forward: a held older time from another instance cannot overwrite a

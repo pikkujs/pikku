@@ -222,6 +222,24 @@ describe('runtime status recorder', () => {
     assert.equal(row!.startedAt, new Date(1000).toISOString())
   })
 
+  test('an old process stopping does not hide that the new one failed to start', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const before = createRuntimeStatusRecorder(store)!
+    before.listenerStarted('poller')
+    await before.flush()
+    mock.timers.tick(1000)
+    const after = createRuntimeStatusRecorder(store)!
+    after.listenerFailed('poller', new Error('bad creds'))
+    await after.flush()
+
+    before.listenerFired('poller')
+    before.listenerStopped('poller')
+    await before.flush()
+    const [row] = await store.listListenerStatuses()
+    assert.equal(row!.state, 'failed')
+    assert.equal(row!.error!.message, 'bad creds')
+  })
+
   test('a failed write is retried when the window closes, without another event', async () => {
     const store = new InMemoryTriggerSourceStore()
     const record = store.recordListenerStatus.bind(store)

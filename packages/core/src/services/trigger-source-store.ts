@@ -97,8 +97,8 @@ export interface TriggerSourceStore {
   deleteTriggerSource(name: string): Promise<void>
   /**
    * Merges `patch` into the listener's row, creating it. A `state` sent with a
-   * `startedAt` older than the stored one is from a process that has since been
-   * replaced: its `state`, `startedAt` and `error` are ignored, so an old
+   * `startedAt` older than the stored start or error is from a process that has
+   * since been replaced: its `state`, `startedAt` and `error` are ignored, so an old
    * process stopping during a rolling restart leaves the new one `running`.
    */
   recordListenerStatus?(name: string, patch: ListenerStatusPatch): Promise<void>
@@ -190,7 +190,9 @@ export class InMemoryTriggerSourceStore implements TriggerSourceStore {
     }
     const { state, startedAt, error, ...rest } = patch
     const superseded =
-      state && startedAt && row.startedAt && startedAt < row.startedAt
+      state &&
+      startedAt &&
+      [row.startedAt, row.error?.at].some((at) => at && startedAt < at)
     this.listeners.set(name, { ...row, ...(superseded ? rest : patch) })
   }
 
