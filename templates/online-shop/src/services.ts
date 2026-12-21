@@ -1,8 +1,5 @@
 import {
-  IncomingWebhookService,
-  InMemoryCacheService,
   TemplateEmailService,
-  NoopAuditService,
   createInvocationAudit,
 } from '@pikku/core/services'
 import { createAuditedKysely } from '@pikku/kysely'
@@ -10,7 +7,6 @@ import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { TypedSecretService } from '#pikku/secrets/pikku-secrets.gen.js'
 import { TypedVariablesService } from '#pikku/variables/pikku-variables.gen.js'
 import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
-import { shopAnalyticsIdentity } from './analytics/identity.js'
 import type { Kysely } from 'kysely'
 import * as emails from '@pikku/example-online-shop-emails'
 import type { DB } from '#pikku/db/schema.gen.js'
@@ -28,9 +24,7 @@ export const createSingletonServices = pikkuServices(
       emails,
       delegate: existingServices?.emailService,
     })
-    // The durable audit sink. In a deployed stage cloud injects the platform's
-    // audit service; locally it falls back to a no-op so nothing is persisted.
-    const audit = existingServices?.audit ?? new NoopAuditService()
+    const audit = existingServices?.audit
     // kysely is injected by pikku dev (node:sqlite) or the CF Worker workflow (libsql).
     // The template never constructs its own dialect — dialects are cloud/runtime
     // concerns — so it must always be provided by the runtime.
@@ -40,6 +34,11 @@ export const createSingletonServices = pikkuServices(
       )
     }
     const kysely: Kysely<DB> = existingServices.kysely
+    if (!existingServices.cache) {
+      throw new Error(
+        'cache service was not injected by the runtime (pikku dev / cloud)'
+      )
+    }
 
     // Per-user credential store (wire.getCredential) — needed by addons imported
     // with --auth per-user/delegated. A deployed stage injects it: credentials are
@@ -63,25 +62,12 @@ export const createSingletonServices = pikkuServices(
       emailService,
       audit,
       kysely,
-      cache: new TypedCacheService(
-        existingServices?.cache ??
-          new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
-      ),
-      analyticsIdentity: shopAnalyticsIdentity,
+      cache: new TypedCacheService(existingServices.cache),
       // Constructed once here rather than read per call: the payment provider's
       // credentials belong to service construction, and functions cannot reach
       // `secrets` at all (every function-facing services type is bounded by
       // SecretlessServices).
       ...(credentialService ? { credentialService } : {}),
-      // Webhook sources queue what they receive, so they need the runtime's queue.
-      ...(existingServices?.queueService &&
-      !existingServices.incomingWebhookService
-        ? {
-            incomingWebhookService: new IncomingWebhookService(
-              existingServices.queueService
-            ),
-          }
-        : {}),
     }
   }
 )

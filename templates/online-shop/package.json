@@ -35,6 +35,7 @@
   "scripts": {
     "build": "pikku all && pikku db migrate && tsc --noEmit",
     "tsc": "tsc --noEmit",
+    "dev": "pikku dev --platform-services ./src/platform.ts",
     "pikku": "pikku all && pikku db migrate",
     "test": "bun test test --pass-with-no-tests",
     "emails:build": "bun run --cwd packages/emails build"

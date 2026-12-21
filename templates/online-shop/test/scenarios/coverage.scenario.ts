@@ -100,7 +100,7 @@ export const everyFunctionRuns = pikkuScenario<void, { checked: number }>({
     // Through the starter, not the workflow: a workflow invoked over plain RPC
     // gets no workflow context. This is the first thing ever to run the eight
     // checkout steps in a test.
-    const checkout = await scenario.do(
+    await scenario.do(
       'starts the checkout workflow',
       'startCheckout',
       {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -265,7 +266,12 @@ export const capturesPage = pikkuScenarioStep({
     const bytes = await virtualUser.screenshot()
 
     const dir = resolve(outDir)
-    await putText(createScriptContent(dir), 'screenshots', `${name}.png`, bytes)
+    await putText(
+      createScriptContent(dir, randomUUID()),
+      'screenshots',
+      `${name}.png`,
+      bytes
+    )
     // The content store keeps files under `<dir>/private/<bucket>/<key>`.
     const file = join(dir, 'private', 'screenshots', `${name}.png`)
 
