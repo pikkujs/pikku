@@ -20,6 +20,7 @@ import type {
   IncidentScope,
   IncidentSubscription,
   IncidentWorkflowStart,
+  IncidentWorkflowVersion,
   IncidentService,
   IncidentSeverity,
   IncidentThresholdRevision,
@@ -1122,6 +1123,7 @@ export class IncidentManager {
       deliveryId: job.id,
       eventId: job.event.id,
       destination: job.destination,
+      ...(job.workflow && { workflow: job.workflow }),
       status,
       at: this.now(),
       ...meta,
@@ -1158,7 +1160,7 @@ export class IncidentManager {
   async offerWorkflow(
     name: string,
     filter: IncidentSubscription,
-    since: number
+    { since, workflow }: { since: number; workflow: IncidentWorkflowVersion }
   ) {
     const destination = 'pikku:workflow:' + requireText(name)
     const find = (state: IncidentState) => {
@@ -1173,7 +1175,12 @@ export class IncidentManager {
       if (pending) {
         if (pending.status === 'leased' && pending.nextAt > this.now())
           return {}
-        if (!match(pending.event) || obsoleteDelivery(state, pending.event))
+        if (
+          !match(pending.event) ||
+          obsoleteDelivery(state, pending.event) ||
+          pending.workflow?.name !== workflow.name ||
+          pending.workflow.graphHash !== workflow.graphHash
+        )
           return { stale: pending }
         return { id: pending.nextAt <= this.now() ? pending.id : undefined }
       }
@@ -1202,6 +1209,10 @@ export class IncidentManager {
         id: id(),
         destination,
         event: next.event,
+        workflow: {
+          name: requireText(workflow.name),
+          graphHash: requireText(workflow.graphHash),
+        },
         attempts: 0,
         nextAt: this.now(),
         status: 'pending' as const,
@@ -1223,7 +1234,7 @@ export class IncidentManager {
           !job.ambiguous &&
           !obsoleteDelivery(state, job.event)))
     )
-      return job.event
+      return { event: job.event, workflow: job.workflow }
     const receipt = state.receipts?.find(
       (r) =>
         r.destination === destination &&
@@ -1232,7 +1243,8 @@ export class IncidentManager {
     )
     if (receipt) {
       const event = state.history.find((e) => e.id === receipt.eventId)
-      if (event && !obsoleteDelivery(state, event)) return event
+      if (event && !obsoleteDelivery(state, event))
+        return { event, workflow: receipt.workflow }
     }
   }
   async handoff(
@@ -1241,6 +1253,9 @@ export class IncidentManager {
     start: IncidentWorkflowStart
   ) {
     const destination = 'pikku:workflow:' + requireText(name)
+    const assignment = await this.workflowEvent(name, assignmentId, false)
+    const expectedWorkflow = assignment?.workflow
+    if (!expectedWorkflow) return
     const lease = await this.claimJob(assignmentId, destination)
     if (lease)
       await this.dispatchJob(assignmentId, lease, {
@@ -1249,7 +1264,11 @@ export class IncidentManager {
         async write() {
           const { runId } = await start(
             { assignmentId },
-            { runId: assignmentId, wire: { type: 'trigger', id: name } }
+            {
+              runId: assignmentId,
+              expectedWorkflow,
+              wire: { type: 'trigger', id: name },
+            }
           )
           return { reference: runId }
         },

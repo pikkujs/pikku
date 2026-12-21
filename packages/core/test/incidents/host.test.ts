@@ -102,6 +102,7 @@ test('host checks permissions again on use, binds authenticated identities and d
 })
 
 const filter = { type: 'delivery.late', event: 'incident.declared' } as const
+const workflow = { name: 'requestRestock', graphHash: 'requestRestock-hash' }
 const fixture = (providers = 0) => {
   const store = new MemoryIncidentStore()
   const sinks = new IncidentSinks()
@@ -127,6 +128,7 @@ const fixture = (providers = 0) => {
       now: () => now,
     })
   let since: number | undefined = 100
+  let approved = workflow
   const boot = () =>
     createIncidentHost(
       async () => [group(), group('other')],
@@ -137,7 +139,7 @@ const fixture = (providers = 0) => {
         route.event === filter.event &&
         route.type === filter.type &&
         since !== undefined
-          ? { since }
+          ? { since, workflow: approved }
           : undefined
     )
   const subscribe = async (emit: (data: { assignmentId: string }) => void) => {
@@ -152,7 +154,8 @@ const fixture = (providers = 0) => {
     subscribe,
     group,
     fire,
-    grant: (start?: number) => {
+    grant: (start?: number, next = workflow) => {
+      approved = next
       since = start
     },
     advance: () => {
@@ -374,7 +377,7 @@ test('multiple subscriptions receive independent assignments, even if a trigger 
   const host = createIncidentHost(
     async () => [group()],
     async () => false,
-    async () => ({ since: 0 })
+    async () => ({ since: 0, workflow })
   )
   const seen = new Set<string>()
   const stop = await host.subscribe(
@@ -401,4 +404,76 @@ test('multiple subscriptions receive independent assignments, even if a trigger 
   await host.pollWorkflows()
   assert.equal(seen.size, 2)
   assert.equal((await group().deliveries()).length, 2)
+})
+
+test('a trigger cannot redirect queued or delivered work to a replacement workflow version', async () => {
+  for (const delivered of [false, true]) {
+    const { fire, group, boot, subscribe, grant } = fixture()
+    await fire()
+    const seen: string[] = []
+    const host = await subscribe(({ assignmentId }) => seen.push(assignmentId))
+    await host.pollWorkflows()
+    const [id] = seen
+    assert(id)
+    let starts = 0
+    const start: IncidentWorkflowStart = async (_, options) => {
+      starts++
+      assert.deepEqual(options.expectedWorkflow, workflow)
+      return { runId: id }
+    }
+    if (delivered) await boot().handoff('restock', id, start)
+    for (const replacement of [
+      { ...workflow, graphHash: 'new' },
+      { ...workflow, name: 'other' },
+    ]) {
+      grant(100, replacement)
+      await assert.rejects(boot().handoff('restock', id, start), /denied/)
+      await assert.rejects(boot().assignment('restock', id), /denied/)
+    }
+    await host.pollWorkflows()
+    assert.deepEqual(seen, [id])
+    assert.equal(starts, delivered ? 1 : 0)
+    const [receipt] = await group().deliveryHistory()
+    assert.equal(receipt.status, delivered ? 'delivered' : 'obsolete')
+    assert.deepEqual(receipt.workflow, workflow)
+    assert.equal((await group().inbox()).length, 1)
+  }
+})
+
+test('the workflow grant must pin a version and still match after the lease is taken', async () => {
+  const { fire, group } = fixture()
+  await fire()
+  const seen: string[] = []
+  let approved = { ...workflow, graphHash: '' }
+  const host = createIncidentHost(
+    async () => [group()],
+    async () => false,
+    async () => {
+      if ((await group().deliveries()).some((d) => d.status === 'leased'))
+        approved = { ...workflow, graphHash: 'replacement' }
+      return { since: 0, workflow: approved }
+    }
+  )
+  await host.subscribe(
+    filter,
+    ({ assignmentId }) => seen.push(assignmentId),
+    'restock'
+  )
+  await host.pollWorkflows()
+  approved = { ...workflow, name: ' ' }
+  await host.pollWorkflows()
+  assert.deepEqual(seen, [])
+  assert.deepEqual(await group().deliveries(), [])
+  approved = workflow
+  await host.pollWorkflows()
+  assert.equal(seen.length, 1)
+  let started = false
+  await host.handoff('restock', seen[0], async () => {
+    started = true
+    return { runId: seen[0] }
+  })
+  assert.equal(started, false)
+  assert.equal((await group().deliveryHistory())[0].status, 'retry')
+  assert.equal((await group().inbox()).length, 1)
+  await assert.rejects(host.assignment('restock', seen[0]), /denied/)
 })

@@ -43,7 +43,7 @@ Register destinations in `IncidentSinks`. Set `paging: true` for on-call alerts 
 
 ## Application workflows
 
-Use the generated `incidentEvents` source with `wireTriggerSource` input `{ event, type }` and a matching `wireTrigger` name. Configure a separate grant in the third argument of `createIncidentHost`. Check the scoped service identity, name and filter. Return `{ since: effectiveAt }` from a stored grant or `undefined` to deny. Run the trigger service with the `pikkuIncidentWorkflows` scheduler.
+Use the generated `incidentEvents` source with `wireTriggerSource` input `{ event, type }` and a matching `wireTrigger` name. Configure a separate grant in the third argument of `createIncidentHost`. Check the scoped service identity, name and filter. Return `{ since: grant.effectiveAt, workflow: { name: 'requestRestock', graphHash: grant.graphHash } }` from a stored grant or `undefined` to deny. Persist the generated graph hash at approval time. Drain existing work before replacing the grant. A missing or changed version blocks old assignments. Run the trigger service with the `pikkuIncidentWorkflows` scheduler.
 
 In the internal sessionless handler call `incidentHost.handoff(name, assignmentId, (input, options) => rpc.startWorkflow('requestRestock', input, options))`. Forward the options so retries reuse the same workflow run. Use an internal workflow with `auth: false`. Inside a sessionless step, reload the authorized event with `incidentHost.assignment(name, assignmentId)`. Recheck action permissions and deduplicate side effects on the assignment ID. Monitor the workflow run after handoff. No external provider is required.
 

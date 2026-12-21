@@ -12,6 +12,8 @@ A step gets its initial attempt plus `retries` more attempts. A parallel sibling
 
 Call `new WorkflowCancelledException(workflow.runId, reason)` to cancel with a message. The first argument is the run ID. A single argument leaves the cancellation message at its default.
 
+For incident-triggered workflows, pass both arguments from `incidentHost.handoff` unchanged into the server's `rpc.startWorkflow`. The options carry the stable run ID, trigger origin and approved workflow name and graph hash. An existing run can answer a retry across a deployment only when its saved version and origin match.
+
 A compiled workflow pins versioned step functions. Keep the older implementation available while runs still reference it. If a run suspends with `RPC_NOT_FOUND`, redeploy the missing version and resume that run. Completed steps reuse their saved results.
 
 The rule (`dispatchStep`):

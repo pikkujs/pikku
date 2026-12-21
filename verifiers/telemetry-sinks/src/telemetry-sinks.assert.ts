@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { before, describe, test } from 'node:test'
 
 import '../.pikku/pikku-bootstrap.gen.js'
+import { pikkuState } from '@pikku/core/state'
 import { fetch } from '@pikku/core/http'
 import { createAnalyticsSinks } from '@pikku/core/analytics'
 import { createRuntimeTelemetry } from '@pikku/core/otlp'
@@ -70,7 +71,14 @@ const incidentHost = createIncidentHost(
     name === 'checkout-review' &&
     scope.subject === 'checkout' &&
     filter.event === 'incident.declared'
-      ? { since: 0 }
+      ? {
+          since: 0,
+          workflow: {
+            name: 'checkoutReview',
+            graphHash: pikkuState(null, 'workflows', 'meta').checkoutReview!
+              .graphHash!,
+          },
+        }
       : undefined
 )
 
@@ -146,6 +154,11 @@ test('generated incidentEvents starts a typed workflow without a provider', asyn
   assert.equal(delivery?.status, 'delivered')
   const run = await workflowService.getRun(delivery.deliveryId)
   assert.equal(run?.workflow, 'checkoutReview')
+  assert.ok(run?.graphHash)
+  assert.deepEqual(delivery.workflow, {
+    name: run.workflow,
+    graphHash: run.graphHash,
+  })
   assert.equal(run?.status, 'completed')
   assert.deepEqual(run?.output, { incidentId: (await checkout.inbox())[0].id })
   await runScheduledTask({ name: 'pikkuIncidentWorkflows' })

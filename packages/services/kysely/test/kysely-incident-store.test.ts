@@ -188,7 +188,7 @@ test('two SQL workers recover one workflow assignment without any provider', asy
     createIncidentHost(
       async () => [manager()],
       async () => false,
-      async () => ({ since: 0 })
+      async () => ({ since: 0, workflow: { name: 'review', graphHash: 'v1' } })
     )
   await manager().expect({
     commandId: 'deadline',
@@ -213,6 +213,10 @@ test('two SQL workers recover one workflow assignment without any provider', asy
   await Promise.all(
     ids.map((id) =>
       boot().handoff('order-review', id, async (_, options) => {
+        assert.deepEqual(options.expectedWorkflow, {
+          name: 'review',
+          graphHash: 'v1',
+        })
         starts.push(options.runId)
         return { runId: options.runId }
       })

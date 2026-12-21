@@ -184,14 +184,19 @@ export type IncidentAccess =
   | 'investigations:request'
 export type IncidentSubscription = { event: IncidentEventType; type: string }
 
+export type IncidentWorkflowVersion = { name: string; graphHash: string }
 export type IncidentWorkflowGrant = (
   scope: IncidentScope & { subject: string; type: string },
   name: string,
   filter: IncidentSubscription
-) => Promise<{ since: number } | undefined>
+) => Promise<{ since: number; workflow: IncidentWorkflowVersion } | undefined>
 export type IncidentWorkflowStart = (
   input: { assignmentId: string },
-  options: { runId: string; wire: { type: 'trigger'; id: string } }
+  options: {
+    runId: string
+    expectedWorkflow: IncidentWorkflowVersion
+    wire: { type: 'trigger'; id: string }
+  }
 ) => Promise<{ runId: string }>
 export type IncidentAssignment = Omit<IncidentEvent, 'principalId' | 'reason'>
 

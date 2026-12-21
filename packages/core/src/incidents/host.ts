@@ -56,7 +56,7 @@ export function createIncidentHost(
       if ((await manager.deliveries()).some((d) => d.id === id)) return manager
     }
   }
-  const since = async (
+  const approval = async (
     manager: IncidentManager,
     name: string,
     filter: IncidentSubscription
@@ -64,19 +64,36 @@ export function createIncidentHost(
     const allowed = await workflowGrant?.(manager.context(), name, {
       ...filter,
     })
-    return allowed && Number.isSafeInteger(allowed.since) && allowed.since >= 0
-      ? allowed.since
-      : undefined
+    if (!allowed || !Number.isSafeInteger(allowed.since) || allowed.since < 0)
+      return
+    const { name: workflowName, graphHash } = allowed.workflow ?? {}
+    if (
+      typeof workflowName !== 'string' ||
+      !workflowName.trim() ||
+      workflowName.length > 512 ||
+      typeof graphHash !== 'string' ||
+      !graphHash.trim() ||
+      graphHash.length > 512
+    )
+      return
+    return { since: allowed.since, workflow: { name: workflowName, graphHash } }
   }
   const assignment = async (name: string, id: string, read: boolean) => {
     for (const manager of await catalog()) {
-      const event = await manager.workflowEvent(name, id, read)
-      if (event?.schemaVersion !== 1) continue
-      const start = await since(manager, name, {
+      const stored = await manager.workflowEvent(name, id, read)
+      if (!stored?.workflow || stored.event.schemaVersion !== 1) continue
+      const { event, workflow } = stored
+      const grant = await approval(manager, name, {
         type: event.type,
         event: event.event,
       })
-      if (start !== undefined && event.at >= start) return { manager, event }
+      if (
+        grant &&
+        event.at >= grant.since &&
+        workflow.name === grant.workflow.name &&
+        workflow.graphHash === grant.workflow.graphHash
+      )
+        return { manager, event }
     }
     throw new ForbiddenError('Incident workflow access denied')
   }
@@ -196,8 +213,8 @@ export function createIncidentHost(
         for (const [name, { filter, emit }] of subscriptions) {
           if (manager.context().type !== filter.type) continue
           try {
-            const start = await since(manager, name, filter)
-            if (start === undefined) continue
+            const start = await approval(manager, name, filter)
+            if (!start) continue
             const assignmentId = await manager.offerWorkflow(
               name,
               filter,

@@ -4,6 +4,7 @@ import type {
   IncidentDecision,
   IncidentEvent,
   IncidentEventType,
+  IncidentWorkflowVersion,
   Issue,
   TerminalOutcome,
   RecoveryCondition,
@@ -13,6 +14,7 @@ export interface IncidentDelivery {
   id: string
   destination: string
   event: IncidentEvent
+  workflow?: IncidentWorkflowVersion
   paging?: boolean
   attempts: number
   nextAt: number
@@ -27,6 +29,7 @@ export interface DeliveryReceipt {
   deliveryId: string
   destination: string
   eventId: string
+  workflow?: IncidentWorkflowVersion
   at: number
   status:
     'delivered' | 'obsolete' | 'ambiguous' | 'replayed' | 'retry' | 'failed'
