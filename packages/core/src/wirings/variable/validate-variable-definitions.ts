@@ -52,6 +52,7 @@ export function validateAndBuildVariableDefinitionsMeta(
           schema: def.schema,
           optional: def.optional,
           docsUrl: def.docsUrl,
+          hostProvided: def.hostProvided,
           sourceFile: def.sourceFile,
         }
       }
@@ -69,6 +70,7 @@ export function validateAndBuildVariableDefinitionsMeta(
         schema: def.schema,
         optional: def.optional,
         docsUrl: def.docsUrl,
+        hostProvided: def.hostProvided,
         sourceFile: def.sourceFile,
       }
     }
