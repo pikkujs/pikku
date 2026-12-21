@@ -37,6 +37,7 @@ import { assertKnownConfigKeys } from './config-keys.js'
 import { assertContentConfig } from './content-buckets.js'
 import { normalizeEnvironments } from './normalize-environments.js'
 import { DEFAULT_ADDON_REGISTRY } from './remote-addon-sync.js'
+import { byName } from './by-name.js'
 
 // Frontend glue a person still places in the frontend's own source. The
 // clients themselves are SDK outputs and not config keys (REMOVED_CLIENT_FILES).
@@ -104,7 +105,8 @@ export async function findConfigFileOrNull(): Promise<string | null> {
   let dir = process.cwd()
   const { root } = parsePath(dir)
   while (true) {
-    const files = await readdir(dir)
+    // The first match wins, so two config files must not be a coin toss.
+    const files = (await readdir(dir)).sort()
     const match = files.find((f) => /pikku\.config\.(ts|js|json)$/.test(f))
     if (match) return join(dir, match)
     // Stop if we've reached the git repo root or the filesystem root
@@ -134,7 +136,7 @@ export async function findConfigFilesBelow(
   const walk = async (dir: string, level: number): Promise<void> => {
     let entries
     try {
-      entries = await readdir(dir, { withFileTypes: true })
+      entries = (await readdir(dir, { withFileTypes: true })).sort(byName)
     } catch {
       return
     }

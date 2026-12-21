@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { registryUrl } from '../../utils/remote-addon-sync.js'
+import { byName } from '../../utils/by-name.js'
 
 export type AddonStatus = 'wired' | 'installed' | 'available'
 /** wired/installed: the project already has one (use it, no question). exact: one clear match. several: ask. none: nothing found. */
@@ -73,7 +74,7 @@ export function scanProjectAddons(root: string): {
   const packagesDir = join(root, 'packages')
   const srcDirs: string[] = []
   if (existsSync(packagesDir))
-    for (const entry of readdirSync(packagesDir)) {
+    for (const entry of readdirSync(packagesDir).sort()) {
       const dir = join(packagesDir, entry)
       if (!statSync(dir).isDirectory()) continue
       readPkg(dir)
@@ -83,7 +84,9 @@ export function scanProjectAddons(root: string): {
   let budget = 2000
   const walk = (dir: string) => {
     if (budget <= 0 || !existsSync(dir)) return
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort(
+      byName
+    )) {
       if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
       const path = join(dir, entry.name)
       if (entry.isDirectory()) walk(path)

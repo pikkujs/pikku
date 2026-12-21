@@ -372,9 +372,9 @@ const pageOfRoute = (
  * names, else `src/routes`, else `src/pages`.
  */
 export const routesDirOf = (appDir: string): string | null => {
-  const viteConfig = readdirSync(appDir).find((file) =>
-    /^vite\.config\.[cm]?[jt]s$/.test(file)
-  )
+  const viteConfig = readdirSync(appDir)
+    .sort()
+    .find((file) => /^vite\.config\.[cm]?[jt]s$/.test(file))
   const configured = viteConfig
     ? /routesDirectory:\s*['"`]([^'"`]+)['"`]/.exec(
         readFileSync(join(appDir, viteConfig), 'utf8')

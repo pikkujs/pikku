@@ -55,6 +55,7 @@ function sourceFiles(dir: string): string[] {
           !f.includes('node_modules') &&
           !f.includes('.gen.')
       )
+      .sort()
       .map((f) => join(dir, f))
   } catch {
     return []

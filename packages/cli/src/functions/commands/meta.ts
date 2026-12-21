@@ -71,6 +71,7 @@ const frontendDirs = (config: any): string[] => {
   const appsDir = join(config.rootDir, 'apps')
   return existsSync(appsDir)
     ? readdirSync(appsDir)
+        .sort()
         .map((app) => join(appsDir, app))
         .filter((dir) => existsSync(join(dir, 'src')))
     : []
@@ -131,7 +132,9 @@ const readProjectFacts = async (config: any, state: any): Promise<string[]> => {
 const messageDirs = (config: any): string[] => {
   const appsDir = join(config.rootDir, 'apps')
   const apps = existsSync(appsDir)
-    ? readdirSync(appsDir).map((app) => join(appsDir, app))
+    ? readdirSync(appsDir)
+        .sort()
+        .map((app) => join(appsDir, app))
     : []
   return [
     ...new Set([

@@ -22,6 +22,7 @@ import {
 import { serializeSdkSources } from './addon-sdk-sources.js'
 import { packTarGz } from './sdk-tarball.js'
 import { addonExposedIds } from './addon-exposed.js'
+import { byName } from './by-name.js'
 
 /**
  * A backend's SDKs.
@@ -124,11 +125,13 @@ const toSpecifier = (
 
 const filesIn = (dir: string): string[] =>
   existsSync(dir)
-    ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-        entry.isDirectory()
-          ? filesIn(join(dir, entry.name))
-          : [join(dir, entry.name)]
-      )
+    ? readdirSync(dir, { withFileTypes: true })
+        .sort(byName)
+        .flatMap((entry) =>
+          entry.isDirectory()
+            ? filesIn(join(dir, entry.name))
+            : [join(dir, entry.name)]
+        )
     : []
 
 /**
