@@ -630,3 +630,46 @@ test('the factory receives a logger, variables and secrets when no host passes t
   assert.strictEqual(typeof services.variables.get, 'function')
   assert.strictEqual(typeof services.secrets.getSecret, 'function')
 })
+
+test('on Bun an app with no oxlint installed is linted, and passes the setup check', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'pikku-validate-bun-'))
+  try {
+    await mkdir(join(app, 'src'))
+    await writeFile(join(app, 'pikku.config.json'), '{}')
+    await writeFile(join(app, 'package.json'), '{"name":"app"}')
+    await writeFile(
+      join(app, 'tsconfig.json'),
+      '{"compilerOptions":{"strict":true,"noEmit":true},"include":["src"]}'
+    )
+    await writeFile(
+      join(app, '.oxlintrc.json'),
+      JSON.stringify(newOxlintConfig())
+    )
+    await writeFile(
+      join(app, 'src/webhook.ts'),
+      [
+        'declare function verify(sig: string): Promise<boolean>',
+        "export const handle = (sig: string) => (!verify(sig) ? 'no' : 'yes')",
+        '',
+      ].join('\n')
+    )
+    const validate = import.meta.resolve('@pikku/cli/validate')
+    const { stdout, stderr } = spawnSync(
+      'bun',
+      [
+        '-e',
+        `const { runValidate } = await import(${JSON.stringify(validate)})
+const { findings } = await runValidate(${JSON.stringify(app)})
+console.log('IDS ' + findings.map((f) => f.id).filter((id) => id.startsWith('oxlint-')).join(' '))`,
+      ],
+      { cwd: root, encoding: 'utf8' }
+    )
+    assert.match(
+      stdout,
+      /^IDS oxlint-typescript-no-misused-promises$/m,
+      stdout + stderr
+    )
+  } finally {
+    await rm(app, { recursive: true, force: true })
+  }
+})

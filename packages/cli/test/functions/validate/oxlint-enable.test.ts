@@ -10,7 +10,7 @@ import {
   mergeOxlintConfig,
   newOxlintConfig,
   renderEnableOxlint,
-  runEnableOxlint,
+  runEnableOxlint as enableOxlint,
   type InstallFn,
 } from '../../../src/functions/validate/oxlint-enable.js'
 import {
@@ -18,6 +18,10 @@ import {
   strictOverrides,
   type OxlintExec,
 } from '../../../src/functions/validate/oxlint-checks.js'
+
+/** The command as it runs on Node, with the app's own oxlint; the `bun lint` test names its own. */
+const runEnableOxlint: typeof enableOxlint = (root, options = {}) =>
+  enableOxlint(root, { linter: null, ...options })
 
 const write = async (root: string, rel: string, contents: string) => {
   const path = join(root, rel)
@@ -502,6 +506,12 @@ describe('helpers', () => {
     assert.equal(fixLintScript('oxlint src', false), 'oxlint --type-aware src')
     assert.equal(fixLintScript('oxlint src', true), undefined)
     assert.equal(fixLintScript('oxlint --type-aware', false), undefined)
+    assert.equal(
+      fixLintScript('bun lint src', false),
+      'bun lint --type-aware src'
+    )
+    assert.equal(fixLintScript('bun lint --type-aware', false), undefined)
+    assert.equal(fixLintScript(undefined, true, true), 'bun lint --type-aware')
     assert.equal(fixLintScript('eslint .', false), undefined)
   })
 
@@ -548,6 +558,31 @@ describe('runEnableOxlint', () => {
           .find((d) => d.file === 'package.json')!
           .diff.includes('oxlint --type-aware')
       )
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('on Bun a bare app is set up with bun lint and nothing is installed', async (t) => {
+    const root = await makeApp()
+    try {
+      const { install, calls } = fakeInstall(root)
+      const first = await enableOxlint(root, { install })
+      assert.equal(first.ok, true, JSON.stringify(first))
+      assert.equal(first.lintFindings, 0)
+      assert.equal(calls.length, 0)
+      const pkg = await json(root, 'package.json')
+      assert.equal(pkg.scripts.lint, 'bun lint --type-aware')
+      assert.deepEqual(pkg.devDependencies, {})
+      const text = await readFile(join(root, 'package.json'), 'utf8')
+      assert.equal((await enableOxlint(root, { install })).ok, true)
+      const output = t.mock.method(console, 'log', () => {})
+      renderEnableOxlint(undefined, first)
+      assert.match(
+        output.mock.calls.at(-1)!.arguments[0],
+        /Run bun lint --type-aware/
+      )
+      assert.equal(await readFile(join(root, 'package.json'), 'utf8'), text)
     } finally {
       await cleanup(root)
     }

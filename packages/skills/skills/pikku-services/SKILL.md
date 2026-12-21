@@ -70,7 +70,7 @@ stay private. See `docs/cache.md`.
   startup work goes in a `pikkuServerLifecycle` hook, which receives the
   singletons and reads through `variables` too.
 - **Never `fs`, `child_process` or `process.argv` in app code either.**
-  `pikku validate` reports each of them through the app's oxlint, so a
+  `pikku validate` reports each of them through the app's lint rules, so a
   function that needs one has the wrong shape:
 
   | Instead of                                                                                                 | Use                                                                    | `lint` key                |

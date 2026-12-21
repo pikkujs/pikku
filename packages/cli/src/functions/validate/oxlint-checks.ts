@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import semver from 'semver'
 import type { ValidateFinding } from './virtual-user-checks.js'
 import { applyRuleSeverity } from './rule-severity.js'
 import {
@@ -553,7 +554,7 @@ export const defaultExec: OxlintExec = (file, args, { cwd, timeoutMs }) =>
         killSignal: 'SIGKILL',
         maxBuffer: 512 * 1024 * 1024,
         // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
-        env: { ...process.env, NO_COLOR: '1' },
+        env: { ...process.env, NO_COLOR: '1', BUN_BE_BUN: '1' },
       },
       (error, stdout, stderr) => {
         const e = error as
@@ -700,6 +701,36 @@ export const loadProject = async (root: string): Promise<Project | null> => {
     installDir,
   }
 }
+
+/** What lints an app: an executable and the arguments that come before the run's own. */
+export type Linter = { file: string; args: string[]; shown: string }
+
+/**
+ * `bun lint`, which reads the app's oxlint config, has the type-aware rules
+ * built in and prints what oxlint prints, so an app on Bun installs nothing.
+ * `--no-script` keeps Bun from running the app's own `lint` script instead, and
+ * `--flavor=oxlint` from picking up an ESLint config beside the oxlint one.
+ * Undefined on Node and on a Bun older than 1.5, where the app's own oxlint runs.
+ */
+export const bunLinter = (
+  version: string | undefined = process.versions.bun
+): Linter | undefined =>
+  version && semver.gte(semver.coerce(version) ?? '0.0.0', '1.5.0')
+    ? {
+        file: process.execPath,
+        args: ['lint', '--no-script', '--flavor=oxlint'],
+        shown: 'bun lint --no-script --flavor=oxlint',
+      }
+    : undefined
+
+const ownOxlint = (root: string, bin: string): Linter => ({
+  file: bin,
+  args: [],
+  shown: rel(root, bin),
+})
+
+/** A script that runs the linter, whichever way it is started. */
+export const LINT_COMMAND = /\boxlint\b|\bbun lint\b/
 
 export type Located = {
   /** Absolute path of the oxlint executable, if one is installed. */
@@ -875,7 +906,9 @@ const DEFEATING_HINT = Object.entries(DEFEATING_OPTIONS)
   .join(', ')
 
 /**
- * Check 1 — oxlint is installed and configured for the rules that matter.
+ * Check 1 — there is a linter, and it is configured for the rules that matter.
+ *
+ * On Bun the linter is `bun lint` and nothing has to be installed.
  *
  * Reports `oxlint-not-installed`, `oxlint-config-missing`,
  * `oxlint-rule-missing` and `oxlint-type-aware-off`. The resolved config comes
@@ -888,18 +921,21 @@ const DEFEATING_HINT = Object.entries(DEFEATING_OPTIONS)
 export const runOxlintSetupChecks = async (
   root: string,
   exec: OxlintExec = defaultExec,
-  platform = false
+  platform = false,
+  builtIn: Linter | undefined | null = bunLinter()
 ): Promise<ValidateFinding[]> => {
   const project = await loadProject(root)
   if (!project) return []
   const findings: ValidateFinding[] = []
   const pkgPath = join(project.installDir, 'package.json')
   const located = await locateOxlint(project)
+  const linter =
+    builtIn ?? (located.bin ? ownOxlint(root, located.bin) : undefined)
 
   // (a) installed and declared
   const problems: string[] = []
   const names: string[] = []
-  for (const name of OXLINT_PACKAGES) {
+  for (const name of builtIn ? [] : OXLINT_PACKAGES) {
     const installed =
       name === 'oxlint' ? !!located.bin : located.tsgolintInstalled
     if (!located.declared[name]) {
@@ -943,8 +979,8 @@ export const runOxlintSetupChecks = async (
 
   let resolved: ResolvedConfig | undefined
   let resolveError: string | undefined
-  if (config && located.bin) {
-    const result = await exec(located.bin, ['--print-config'], {
+  if (config && linter) {
+    const result = await exec(linter.file, [...linter.args, '--print-config'], {
       cwd: config.dir,
       timeoutMs: 60_000,
     })
@@ -1027,7 +1063,7 @@ export const runOxlintSetupChecks = async (
       )
     )
     const scriptTypeAware = scripts.some(
-      (s) => /\boxlint\b/.test(s) && s.includes('--type-aware')
+      (s) => LINT_COMMAND.test(s) && s.includes('--type-aware')
     )
     if (resolved.options?.typeAware !== true && !scriptTypeAware) {
       findings.push({
@@ -1051,14 +1087,14 @@ export const runOxlintSetupChecks = async (
       )
     )
     if (strict) findings.push(...strictFindings(root, config.file, resolved))
-  } else if (config && located.bin && resolveError !== undefined) {
+  } else if (config && linter && resolveError !== undefined) {
     findings.push({
       id: 'oxlint-rule-missing',
       severity: 'error',
       message: `could not resolve the oxlint config ${rel(root, config.file)}, so ${OXLINT_REQUIRED_RULES.join(' and ')} cannot be shown to be on: ${resolveError.split('\n')[0]}`,
       path: config.file,
       fixHint: [
-        `Run \`${rel(root, located.bin)} --print-config\` in ${rel(root, config.dir)} and fix what it reports (a directory with both .oxlintrc.json and .oxlintrc.jsonc, an unreadable extends, an oxlint too old for --print-config).`,
+        `Run \`${linter.shown} --print-config\` in ${rel(root, config.dir)} and fix what it reports (a directory with both .oxlintrc.json and .oxlintrc.jsonc, an unreadable extends, an oxlint too old for --print-config).`,
         'The resolved config must enable, at "error":',
         CONFIG_SNIPPET,
       ].join('\n'),
@@ -1211,9 +1247,9 @@ const rank = (f: ValidateFinding, required: Set<string>): number =>
   (required.has(f.id) ? 0 : 1)
 
 /**
- * Check 2 — run the app's own oxlint, type-aware, over the project's source directories.
+ * Check 2 — run `bun lint`, or on Node the app's own oxlint, type-aware, over the project's source directories.
  *
- * Runs last. Skipped (with an info finding saying why) when check 1 found
+ * Runs last. On Node, skipped (with an info finding saying why) when check 1 found
  * oxlint or oxlint-tsgolint not installed, since there is nothing to run.
  * Generated output is excluded, and no fix flag is ever passed: `--fix` leaves
  * these rules alone and `--fix-dangerously` rewrites a bare `verify(sig)` to
@@ -1226,7 +1262,8 @@ const rank = (f: ValidateFinding, required: Set<string>): number =>
  */
 export const runOxlintRun = async (
   root: string,
-  exec: OxlintExec = defaultExec
+  exec: OxlintExec = defaultExec,
+  builtIn: Linter | undefined | null = bunLinter()
 ): Promise<ValidateFinding[]> => {
   const project = await loadProject(root)
   if (!project) return []
@@ -1250,7 +1287,12 @@ export const runOxlintRun = async (
     )
 
   const located = await locateOxlint(project)
-  if (!located.bin || !located.tsgolintInstalled) {
+  const linter =
+    builtIn ??
+    (located.bin && located.tsgolintInstalled
+      ? ownOxlint(root, located.bin)
+      : undefined)
+  if (!linter) {
     return skip(
       `${[!located.bin && 'oxlint', !located.tsgolintInstalled && 'oxlint-tsgolint'].filter(Boolean).join(' and ')} not installed`
     )
@@ -1265,9 +1307,9 @@ export const runOxlintRun = async (
       ? project.config.validate.oxlint.timeoutSeconds
       : OXLINT_DEFAULT_TIMEOUT_SECONDS
   const args = oxlintRunArgs({ ...project, srcDirs }, cwd)
-  const command = `${rel(root, located.bin)} ${args.join(' ')}`
+  const command = `${linter.shown} ${args.join(' ')}`
 
-  const result = await exec(located.bin, args, {
+  const result = await exec(linter.file, [...linter.args, ...args], {
     cwd,
     timeoutMs: timeoutSeconds * 1000,
   })

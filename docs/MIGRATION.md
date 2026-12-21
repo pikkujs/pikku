@@ -869,6 +869,16 @@ To find the affected code, run `pikku validate`. Each finding names the file and
 
 To find affected code, run `pikku validate`.
 
+### On Bun, validate lints with `bun lint`
+
+When Pikku runs on Bun 1.5 or newer, `pikku validate` lints with the linter built into Bun. It reads the same `.oxlintrc.json`, and finding ids do not change. You can remove `oxlint` and `oxlint-tsgolint` if nothing else in your project uses them, and point your script at Bun:
+
+```json
+"lint": "bun lint --type-aware"
+```
+
+Keep a JS plugin such as `@shadcn/lint` installed: Bun loads it from your project. On Node nothing changes, and both packages are still required.
+
 ### Opt in to the strict oxlint preset with `lint.strict`
 
 Nothing changes unless you opt in. `pikku enable oxlint --strict` merges a strict preset into `.oxlintrc.json` (adding the `import` plugin and two `overrides` entries) and sets `"lint": { "strict": true }` in `pikku.config.json`. From then on `pikku validate` reports `oxlint-strict` when the resolved config lacks a preset rule at its level or one of the `typescript`, `unicorn` and `import` plugins, and reports each use as an oxlint finding. Set `"strict": false` (the default) to stop requiring it. oxlint 1.88.0 built-in rules only.

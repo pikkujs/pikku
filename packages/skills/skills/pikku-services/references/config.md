@@ -251,7 +251,7 @@ This profile uses the main package or the standalone root. It does not require t
 }
 ```
 
-The four `enforce*` keys are enforced by the app's own oxlint, which `pikku validate` requires and runs. All default to `"error"`; `pikku enable oxlint` writes the rules.
+The four `enforce*` keys are enforced by the linter `pikku validate` runs, from the app's `.oxlintrc.json`. On Bun 1.5 or newer that is the built-in `bun lint`, so nothing is installed; on Node it is the app's own `oxlint` and `oxlint-tsgolint`, which validate then requires. All default to `"error"`; `pikku enable oxlint` writes the rules.
 
 - `enforceContentService`: `no-restricted-imports` on `fs`, `node:fs`, `fs/promises`, `node:fs/promises`, `fs-extra`, `graceful-fs`, plus `typescript/no-require-imports`. Use the `content` service, which is keyed, project-scoped, and signs reads and writes.
 - `enforceVariablesService`: `no-restricted-properties` on `process.env` and on `process` of `globalThis`, `global` and `self` (this catches `{ ...process.env }`, `const { env } = process` and `globalThis.process.env`, also through `global` and `self`; `node/no-process-env` no longer satisfies it). Use the `variables` service for non-secret values and the `secrets` service for secrets.
