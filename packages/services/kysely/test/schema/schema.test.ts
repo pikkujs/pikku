@@ -553,6 +553,20 @@ describe('compiling into a schema', () => {
 })
 
 describe('requiredPikkuSchemas', () => {
+  test('each project selects incident and messaging storage through its own host', () => {
+    const runtime = (...services: string[]) =>
+      requiredPikkuSchemas(new Set(services))
+        .map((schema) => schema.name)
+        .filter((name) => name === 'messaging' || name === 'incidents')
+    assert.deepEqual(runtime(), [])
+    assert.deepEqual(runtime('incidentHost'), ['incidents'])
+    assert.deepEqual(runtime('messagingHost'), ['messaging'])
+    assert.deepEqual(runtime('incidentHost', 'messagingHost').sort(), [
+      'incidents',
+      'messaging',
+    ])
+  })
+
   test('a project that reaches no service still gets the ungated schemas', () => {
     const names = requiredPikkuSchemas(new Set()).map((s) => s.name)
     assert.deepEqual(names, ['session', 'secret', 'deployment'])

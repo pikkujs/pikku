@@ -1,6 +1,6 @@
 import type { PikkuSchema } from './pikku-schema.types.js'
 
-export const messagingSchema: PikkuSchema = {
+export const messagingSchema = {
   name: 'messaging',
   ownedBy: ['messagingHost'],
   tables: {
@@ -8,10 +8,18 @@ export const messagingSchema: PikkuSchema = {
       columns: {
         partitionKey: { type: 'key', required: true },
         recordId: { type: 'key', required: true },
-        revision: { type: 'bigint', required: true },
-        value: { type: 'text', required: true },
-        createdAt: { type: 'bigint', required: true },
-        dueAt: { type: 'bigint' },
+        revision: {
+          type: 'bigint',
+          required: true,
+          security: 'private',
+        },
+        value: { type: 'text', required: true, security: 'pii' },
+        createdAt: {
+          type: 'bigint',
+          required: true,
+          security: 'private',
+        },
+        dueAt: { type: 'bigint', security: 'private' },
       },
       primaryKey: ['partitionKey', 'recordId'],
       indexes: [
@@ -23,4 +31,4 @@ export const messagingSchema: PikkuSchema = {
       ],
     },
   },
-}
+} satisfies PikkuSchema
