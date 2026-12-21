@@ -11,7 +11,7 @@ export const pikkuBackendNew = pikkuSessionlessFunc<{ name: string }, void>({
     logger.info(`Created backend ${name} on port ${port}.`)
     logger.info(
       first
-        ? 'Run bun install, pikku all and pikku db generate. Review the migrations, then run pikku db migrate.'
+        ? 'Run bun install, pikku bootstrap, pikku all and pikku db generate. Review the migrations, then run pikku db migrate.'
         : `This backend selects the "${name}" tag. Check backends.${name}.filter before deployment. Run pikku all to generate its SDK.`
     )
   },

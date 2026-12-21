@@ -58,6 +58,10 @@ migration before applying it with `pikku db migrate` locally.
 
 The command configures the backend. Build only the requested sign-in UI
 in the selected frontend. Google-only login needs no password or reset page.
+On a fresh backend, provision the authorized account from a trusted server
+script using `createAuthUser` from `@pikku/better-auth`. For email sign-in,
+use `await createAuthUser(auth, { email, password })` with a password provided
+securely at runtime. Keep public registration disabled.
 Verify that an authorized account can sign in and a signed-out request to a
 protected function is refused.
 

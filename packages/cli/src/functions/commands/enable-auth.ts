@@ -25,6 +25,9 @@ export const enableAuth = pikkuSessionlessFunc({
       'Public sign-up is disabled. ' +
         `Configure BETTER_AUTH_SECRET${enabled.includes('google') ? ' and GOOGLE_OAUTH (clientId, clientSecret)' : ''}. ` +
         'Run bun install, pikku bootstrap, pikku all and pikku db generate. Review the migration before pikku db migrate.\n' +
+        (enabled.includes('email-password')
+          ? 'On a fresh backend, provision an authorized account server-side with createAuthUser(auth, { email, password }) from @pikku/better-auth. Keep credentials out of source control.\n'
+          : '') +
         'Connect the Better Auth client to /api/auth in the chosen frontend. No pages are installed. Sign in with an existing account and verify the session via GET /api/auth/get-session.'
     )
   },

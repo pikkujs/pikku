@@ -1,41 +1,45 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { join, matchesGlob } from 'node:path'
 import { pikkuVoidFunc } from '#pikku/function'
+import { commitSetup, type SetupEdit } from '../../utils/commit-setup.js'
 import { PikkuCLIConfigError } from '../../utils/pikku-cli-config-error.js'
-import { findSourceFiles } from '../../utils/find-source-files.js'
-import {
-  findMainEntry,
-  projectSourceDirs,
-} from '../../utils/project-packages.js'
+import { findMainEntry } from '../../utils/project-packages.js'
 import { resolveScaffoldFeature } from '../../utils/resolve-scaffold-feature.js'
 import { scaffoldUsage, type ScaffoldCommand } from './enable-usage.js'
 
 async function enableFeature(
   feature: ScaffoldCommand,
   logger: { info: (msg: string) => void },
-  config: { configDir: string; globalHTTPPrefix?: string }
+  config: { configDir: string; globalHTTPPrefix?: string },
+  prepare?: () => Promise<SetupEdit | undefined>
 ) {
   const configPath = join(config.configDir, 'pikku.config.json')
-  const json = JSON.parse(await readFile(configPath, 'utf8'))
+  const original = await readFile(configPath, 'utf8')
+  const json = JSON.parse(original)
   json.scaffold ??= {}
   const settings = resolveScaffoldFeature(feature, json.scaffold[feature])
   if (settings.enabled) {
     logger.info(`scaffold.${feature} is already enabled`)
   } else {
-    if (feature === 'analytics') {
-      if (!Object.keys(json.backends ?? {}).length) {
-        throw new PikkuCLIConfigError(
-          'Analytics requires a backend. Run pikku backend new api first.'
-        )
-      }
-      const created = await ensureEvents(config.configDir)
-      if (created)
-        logger.info(`Created ${created} with an example page_viewed event.`)
+    if (feature === 'analytics' && !Object.keys(json.backends ?? {}).length) {
+      throw new PikkuCLIConfigError(
+        'Analytics requires a backend. Run pikku backend new api first.'
+      )
     }
+    const sample = await prepare?.()
     json.scaffold.pikkuDir ??= 'pikku'
     json.scaffold[feature] = true
-    await writeFile(configPath, JSON.stringify(json, null, 2) + '\n', 'utf8')
+    commitSetup(config.configDir, [
+      ...(sample ? [sample] : []),
+      {
+        path: configPath,
+        before: original,
+        after: JSON.stringify(json, null, 2) + '\n',
+      },
+    ])
+    if (sample)
+      logger.info(`Created ${sample.path} with an example page_viewed event.`)
     logger.info(`Enabled scaffold.${feature} in ${configPath}`)
   }
 
@@ -90,12 +94,7 @@ export const enableWebhook = pikkuVoidFunc({
   func: async ({ logger, config }) => enableFeature('webhook', logger, config),
 })
 
-async function ensureEvents(root: string) {
-  const sources = await findSourceFiles(root, projectSourceDirs(root), [])
-  for (const file of sources) {
-    if (/\bdefineAnalyticsEvents\s*\(/.test(await readFile(file, 'utf8')))
-      return
-  }
+function sampleDeclaration(root: string, ignoreFiles: string[] = []) {
   const src = join(root, 'packages/functions/src')
   if (
     findMainEntry(root) !== join('packages', 'functions') ||
@@ -105,16 +104,19 @@ async function ensureEvents(root: string) {
       'Declare defineAnalyticsEvents in your backend source before enabling analytics.'
     )
   }
-  const dir = join(src, 'definitions')
-  await mkdir(dir, { recursive: true })
-  const file = join(dir, 'analytics.ts')
+  const declaration = 'src/definitions/analytics.ts'
+  if (ignoreFiles.some((pattern) => matchesGlob(declaration, pattern))) {
+    throw new PikkuCLIConfigError(
+      'ignoreFiles excludes the analytics sample. Declare defineAnalyticsEvents in an inspected backend file first.'
+    )
+  }
+  const file = join(root, 'packages/functions', declaration)
   if (existsSync(file)) {
     throw new PikkuCLIConfigError(
       `Add a defineAnalyticsEvents declaration to ${file} before enabling analytics.`
     )
   }
-  await writeFile(file, sampleEvents, { flag: 'wx' })
-  return file
+  return { path: file, after: sampleEvents }
 }
 
 const sampleEvents = `import { z } from 'zod'
@@ -126,6 +128,10 @@ export const analyticsEvents = defineAnalyticsEvents({
 `
 
 export const enableAnalytics = pikkuVoidFunc({
-  func: async ({ logger, config }) =>
-    enableFeature('analytics', logger, config),
+  func: async ({ logger, config, getInspectorState }) =>
+    enableFeature('analytics', logger, config, async () => {
+      const state = await getInspectorState(false, false, false, true)
+      if (!state.analytics?.length)
+        return sampleDeclaration(config.configDir, config.ignoreFiles)
+    }),
 })
