@@ -1,4 +1,6 @@
 import type { CoreUserSession } from '../types/core.types.js'
+import { BadRequestError, ForbiddenError } from '../errors/index.js'
+import type { MessageReceipt } from './message.js'
 import type { MessageCatalog } from './registry.js'
 import type {
   MessageRouter,
@@ -29,13 +31,45 @@ export interface MessageDelivery {
   }[]
 }
 
+/** The messaging operations open to one signed-in caller. Each checks the caller's current grants. */
+export interface MessagingSession {
+  messages(): Promise<{ id: string; name: string; description: string }[]>
+  providers(): Promise<{ id: string; idempotent: boolean }[]>
+  configuration(): Promise<{
+    revision: number
+    configuration: MessagingConfiguration
+  }>
+  configure(input: {
+    configuration: MessagingConfiguration
+    expectedRevision: number
+  }): Promise<{ revision: number }>
+  send(input: MessageRequest): Promise<MessageReceipt>
+  deliveries(): Promise<MessageDelivery[]>
+  delivery(id: string): Promise<MessageDelivery | null>
+  retry(id: string, targetId: string): Promise<void>
+  reconcile(
+    id: string,
+    targetId: string,
+    review: MessageReconciliation
+  ): Promise<void>
+}
+
+/** Serves the generated messaging functions and dispatches queued messages. */
+export interface MessagingHost {
+  authorize(access: MessagingAccess, session: CoreUserSession): Promise<boolean>
+  /** The operations for this caller. Throws a 403 when the session has no messaging scope. */
+  bind(session: CoreUserSession): Promise<MessagingSession>
+  /** Dispatch the messages that are due in every partition of this worker. */
+  flush(): Promise<void>
+}
+
 export function createMessagingHost(options: {
   catalog: MessageCatalog
   /** Resolve from a trusted session and verify current membership. */
   resolve(session: CoreUserSession): Promise<MessageRouter | undefined>
   /** Enumerate only partitions served by this worker. */
   partitions(): Iterable<MessageRouter> | AsyncIterable<MessageRouter>
-}) {
+}): MessagingHost {
   const { catalog } = options
   return {
     async authorize(access: MessagingAccess, session: CoreUserSession) {
@@ -46,11 +80,12 @@ export function createMessagingHost(options: {
     async bind(session: CoreUserSession) {
       const principalId = session.userId
       const router = principalId && (await options.resolve(session))
-      if (!router || !principalId) throw new Error('Messaging access denied')
+      if (!router || !principalId)
+        throw new ForbiddenError('Messaging access denied')
       return {
         async messages() {
           if (!(await router.can(principalId, 'read')))
-            throw new Error('Messaging access denied')
+            throw new ForbiddenError('Messaging access denied')
           return Array.from(
             catalog.definitions,
             ([id, { name, description }]) => ({ id, name, description })
@@ -58,7 +93,7 @@ export function createMessagingHost(options: {
         },
         async providers() {
           if (!(await router.can(principalId, 'read')))
-            throw new Error('Messaging access denied')
+            throw new ForbiddenError('Messaging access denied')
           return Array.from(catalog.providers, ([id, { idempotent }]) => ({
             id,
             idempotent,
@@ -76,7 +111,8 @@ export function createMessagingHost(options: {
             input.expectedRevision
           ),
         async send(input: MessageRequest) {
-          if (!input.idempotencyKey) throw new Error('Missing idempotency key')
+          if (!input.idempotencyKey)
+            throw new BadRequestError('Missing idempotency key')
           return router.send(catalog, principalId, input.message, input.data, {
             destination: input.destination,
             idempotencyKey: input.idempotencyKey,
@@ -135,4 +171,3 @@ export function createMessagingHost(options: {
     },
   }
 }
-export type MessagingHost = ReturnType<typeof createMessagingHost>

@@ -277,3 +277,40 @@ test('resolving the stock issue manually cannot substitute for healthy checks on
     1
   )
 })
+
+test('a finding after the closing snapshot was taken is not superseded', async () => {
+  let now = 1000
+  const manager = new IncidentManager(new MemoryIncidentStore(), {
+    scope,
+    subject: 'west',
+    type: 'warehouse.outOfStock',
+    policies: {},
+    policyVersion: '1',
+    now: () => now,
+  })
+  const check = (observedAt: number, skus: string[]) =>
+    manager.reconcile(
+      stock,
+      {
+        snapshotId: String(observedAt),
+        observedAt,
+        partition: 'west',
+        complete: true,
+        findings: skus.map((sku) => ({ sku })),
+      },
+      'high'
+    )
+  const report = (occurredAt: number) =>
+    manager.issues.report(stock, {
+      eventId: 'movement-' + occurredAt,
+      occurredAt,
+      data: { sku: 'b' },
+    })
+  await check(1000, ['a'])
+  now = 3000
+  await check(2000, [])
+  await check(2500, [])
+  assert.equal((await manager.incidents.list()).items[0].state, 'resolved')
+  assert.equal((await report(2400)).status, 'superseded')
+  assert.equal((await report(2700)).status, 'accepted')
+})

@@ -305,7 +305,9 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   virtualUserScheduleStore?: VirtualUserScheduleStore
   /** Collects coverage (`pikku dev --coverage` only) */
   coverageService?: CoverageService
+  /** Serves the functions `scaffold.messaging` generates. */
   messagingHost?: MessagingHost
+  /** Serves the functions `scaffold.incidents` generates. */
   incidentHost?: IncidentHost
   /** The durable sink for audit events. A function writes through `auditLog` instead. */
   audit?: AuditService

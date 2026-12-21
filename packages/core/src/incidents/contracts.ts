@@ -27,6 +27,7 @@ export type RecoveryCondition = {
   consecutive: number
   p95Below?: IncidentDuration
 }
+/** When repeated failures call for an investigation or an incident, and what proves recovery. Attach it with `incidentPolicy`. */
 export interface IncidentPolicy {
   readonly name: string
   readonly description: string

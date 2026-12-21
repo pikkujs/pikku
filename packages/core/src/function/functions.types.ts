@@ -359,6 +359,7 @@ export type CorePikkuFunctionConfig<
    * Internal calls are never counted.
    */
   rateLimit?: RateLimitConfig | false
+  /** When this function's failures become an incident. Each policy is an exported `defineIncidentPolicy`. */
   incidentPolicy?: readonly IncidentPolicy[]
   /** Under an agent's `explicit` approval policy, calling this pauses for a human to approve it. */
   approvalRequired?: boolean

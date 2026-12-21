@@ -1,5 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { isSecretValue, type Safe } from '../classification/secret-value.js'
+import { BadRequestError } from '../errors/index.js'
 
 export interface MessageContent {
   title?: string
@@ -52,13 +53,22 @@ export function assertPlain(value: unknown, depth = 0): void {
   for (const child of Object.values(value)) assertPlain(child, depth + 1)
 }
 
+/** {@link assertPlain} for a value the caller supplied, answered with a 400. */
+export function assertPlainInput(value: unknown) {
+  try {
+    assertPlain(value)
+  } catch (error) {
+    throw new BadRequestError((error as Error).message)
+  }
+}
+
 export async function parseMessage<S extends StandardSchemaV1>(
   definition: MessageDefinition<S>,
   input: unknown
 ): Promise<StandardSchemaV1.InferOutput<S>> {
-  assertPlain(input)
+  assertPlainInput(input)
   const result = await definition.schema['~standard'].validate(input)
-  if (result.issues) throw new Error('Invalid message data')
+  if (result.issues) throw new BadRequestError('Invalid message data')
   assertPlain(result.value)
   return result.value
 }
