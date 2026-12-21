@@ -9,10 +9,10 @@ import type {
 import type { IncidentManager } from './manager.js'
 import type { IncidentState } from './store.js'
 
-export const confirmations = new WeakMap<
+export const commandChecks = new WeakMap<
   IncidentCommand,
   {
-    audit: NonNullable<IncidentState['commands'][number]['confirmation']>
+    audit?: NonNullable<IncidentState['commands'][number]['confirmation']>
     recheck: () => Promise<void>
   }
 >()
@@ -66,7 +66,7 @@ export async function applyConfirmation(
     reason: decision.reason,
   }
   const { confirmationId, confirmedBy, confirmedAt, expiresAt } = decision
-  confirmations.set(command, {
+  commandChecks.set(command, {
     audit: { tool, confirmationId, confirmedBy, confirmedAt, expiresAt },
     async recheck() {
       const latest = await reload()

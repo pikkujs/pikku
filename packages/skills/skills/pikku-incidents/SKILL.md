@@ -19,7 +19,7 @@ Set `incidentPolicy: [rapidFailures]` on a function. Keep definitions literal fo
 
 ```
 
-For production supply a durable store such as `KyselyIncidentStore`. Enable `scaffold.incidents` and provide an `incidentHost` in singleton services. Bind grants to current membership, project, stage, tenant, subject and action. This example only permits one reader.
+For production supply a durable store such as `KyselyIncidentStore`. Enable `scaffold.incidents` and provide an `incidentHost` in singleton services. Bind grants to current membership, project, stage, tenant, subject and action. The host repeats the grant lookup after each read for a direct command, including write retries. Keep that lookup read-only and check current membership every time. A different tenant or group cannot inherit the in-flight command. This example only permits one reader.
 
 ```ts snippet:incidentHost
 

@@ -10,7 +10,7 @@ import type {
   IncidentWorkflowGrant,
 } from './contracts.js'
 import type { IncidentManager } from './manager.js'
-import { applyConfirmation, toolAccess } from './confirmed.js'
+import { applyConfirmation, commandChecks, toolAccess } from './confirmed.js'
 import { ForbiddenError } from '../errors/index.js'
 
 type Grant = (
@@ -18,6 +18,20 @@ type Grant = (
   access: IncidentAccess,
   session: CoreUserSession
 ) => Promise<boolean>
+
+function sameGroup(
+  a: ReturnType<IncidentManager['context']>,
+  b: ReturnType<IncidentManager['context']>
+) {
+  return (
+    a.organizationId === b.organizationId &&
+    a.projectId === b.projectId &&
+    a.stageId === b.stageId &&
+    a.tenantId === b.tenantId &&
+    a.subject === b.subject &&
+    a.type === b.type
+  )
+}
 
 /** @example snippet: incidentHost */
 export function createIncidentHost(
@@ -137,12 +151,7 @@ export function createIncidentHost(
         async () => {
           const latest = await load()
           const scope = (await current()).context()
-          if (
-            scope.organizationId !== original.organizationId ||
-            scope.tenantId !== original.tenantId ||
-            scope.type !== original.type
-          )
-            throw denied()
+          if (!sameGroup(scope, original)) throw denied()
           return latest
         }
       )
@@ -161,10 +170,23 @@ export function createIncidentHost(
         if (!manager) throw new ForbiddenError('Incident access denied')
         return manager
       }
-      const bindCommand = (command: IncidentCommand) => ({
-        ...command,
-        principalId: session.userId!,
-      })
+      const execute = async <T>(
+        access: IncidentAccess,
+        command: IncidentCommand,
+        run: (manager: IncidentManager, bound: IncidentCommand) => Promise<T>
+      ) => {
+        const bound = { ...command, principalId: session.userId! }
+        const manager = await authorize(access)
+        const original = manager.context()
+        commandChecks.set(bound, {
+          async recheck() {
+            const current = await authorize(access)
+            if (!sameGroup(current.context(), original))
+              throw new ForbiddenError('Incident access denied')
+          },
+        })
+        return run(manager, bound)
+      }
       return {
         issues: {
           list: async (q) => (await authorize('issues:read')).issues.list(q),
@@ -172,53 +194,43 @@ export function createIncidentHost(
           report: async () => {
             throw new ForbiddenError('A trusted producer is required')
           },
-          resolve: async (id, c) =>
-            (await authorize('issues:manage')).issues.resolve(
-              id,
-              bindCommand(c)
+          resolve: (id, c) =>
+            execute('issues:manage', c, ({ issues }, cmd) =>
+              issues.resolve(id, cmd)
             ),
-          ignore: async (id, c, until) =>
-            (await authorize('issues:manage')).issues.ignore(
-              id,
-              bindCommand(c),
-              until
+          ignore: (id, c, until) =>
+            execute('issues:manage', c, ({ issues }, cmd) =>
+              issues.ignore(id, cmd, until)
             ),
-          requestInvestigation: async (id, c) =>
-            (
-              await authorize('investigations:request')
-            ).issues.requestInvestigation(id, bindCommand(c)),
+          requestInvestigation: (id, c) =>
+            execute('investigations:request', c, ({ issues }, cmd) =>
+              issues.requestInvestigation(id, cmd)
+            ),
         },
         incidents: {
           list: async (q) =>
             (await authorize('incidents:read')).incidents.list(q),
           get: async (id) =>
             (await authorize('incidents:read')).incidents.get(id),
-          declare: async (id, c, s) =>
-            (await authorize('incidents:declare')).incidents.declare(
-              id,
-              bindCommand(c),
-              s
+          declare: (id, c, s) =>
+            execute('incidents:declare', c, ({ incidents }, cmd) =>
+              incidents.declare(id, cmd, s)
             ),
-          acknowledge: async (id, c) =>
-            (await authorize('incidents:respond')).incidents.acknowledge(
-              id,
-              bindCommand(c)
+          acknowledge: (id, c) =>
+            execute('incidents:respond', c, ({ incidents }, cmd) =>
+              incidents.acknowledge(id, cmd)
             ),
-          escalate: async (id, c, s) =>
-            (await authorize('incidents:respond')).incidents.escalate(
-              id,
-              bindCommand(c),
-              s
+          escalate: (id, c, s) =>
+            execute('incidents:respond', c, ({ incidents }, cmd) =>
+              incidents.escalate(id, cmd, s)
             ),
-          resolve: async (id, c) =>
-            (await authorize('incidents:respond')).incidents.resolve(
-              id,
-              bindCommand(c)
+          resolve: (id, c) =>
+            execute('incidents:respond', c, ({ incidents }, cmd) =>
+              incidents.resolve(id, cmd)
             ),
-          requestFix: async (id, c) =>
-            (await authorize('incidents:requestFix')).incidents.requestFix(
-              id,
-              bindCommand(c)
+          requestFix: (id, c) =>
+            execute('incidents:requestFix', c, ({ incidents }, cmd) =>
+              incidents.requestFix(id, cmd)
             ),
         },
       }

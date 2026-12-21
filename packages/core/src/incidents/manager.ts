@@ -1,4 +1,4 @@
-import { confirmations } from './confirmed.js'
+import { commandChecks } from './confirmed.js'
 import { BadRequestError, ConflictError } from '../errors/index.js'
 import { decodeBase64UrlText, encodeBase64UrlText } from '../crypto-utils.js'
 import type { IncidentRecoveryEvidence } from './telemetry.js'
@@ -991,7 +991,7 @@ export class IncidentManager {
     extra: unknown,
     run: (state: IncidentState) => T
   ) {
-    const review = confirmations.get(cmd)
+    const review = commandChecks.get(cmd)
     const confirmation = review?.audit
     const payload = JSON.stringify([
       event,
