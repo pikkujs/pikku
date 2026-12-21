@@ -1,7 +1,7 @@
 ---
 type: decision
 title: Listener and gateway status is recorded into the trigger source store, in its own tables, and coalesced
-description: The trigger runner and gateway runner write started, last-fired, last-message, verified and refused facts through optional TriggerSourceStore methods, at most one lastFiredAt/lastMessageAt write per 30 seconds, last writer wins, and nothing at all with no store
+description: The trigger runner and gateway runner write started, last-fired, last-message, verified and refused facts through optional TriggerSourceStore methods, repeated facts at most once per 30 seconds, one write out per source, the newest start owning the state, and nothing at all with no store
 tags: trigger, gateway, services
 ---
 
@@ -42,23 +42,32 @@ chain of a webhook, websocket and listener gateway: a 401 or 403 (judged by
 `rejected` with its message, anything else, including a handler that failed, is
 an accepted message.
 
-**Debounce.** `lastFiredAt` and `lastMessageAt` are the only per-event writes.
-The first in a 30-second window (`RUNTIME_STATUS_DEBOUNCE_MS`) is written at
-once; later ones keep only the newest time and are written when the window ends
-by an `unref`'d timer, and `stop()` flushes what is held. Start, stop, error,
-verification and refusal are rare and written immediately. Each write patches
-only its own columns, so `lastFiredAt` never overwrites `state`.
+**Debounce.** `lastFiredAt`, `lastMessageAt`, `verifiedAt` and `rejected` are
+the per-event writes. The first in a 30-second window
+(`RUNTIME_STATUS_DEBOUNCE_MS`) is written at once; later ones keep only the
+newest value and are written when the window ends by an `unref`'d timer, or by
+the next event if the platform dropped the timer, and `stop()` flushes what is
+held. Start, stop and failure are rare and written immediately.
 
-**Failure.** A write that throws is swallowed and warned about once; a store
-that is down cannot stop a trigger starting or a message being handled.
+**One merged patch, one write out.** Each source holds a single pending patch
+and has at most one write in flight. That keeps its writes in order and bounds
+memory by the number of wired sources, with no queue or global cap that one
+stalled source could fill for the rest. A write that fails or gets no answer in
+10 seconds puts its values back under the pending patch for the next window.
+
+**Failure.** A failed write is warned about once; a store that is down cannot
+stop a trigger starting or a message being handled. A firing restates `running`
+with the start it belongs to, so a start the store missed is repaired.
 `KyselyTriggerSourceStore.init` checks the two tables separately from
 `pikku_trigger_source`: an app that has upgraded but not yet run
 `pikku db migrate` keeps its webhook sources and records no status.
 
-**Several instances.** Last writer wins. Two instances of the same listener
-(which `local-trigger-and-gateway-services-assume-a-single-process.md` already
-rules out) overwrite each other's `state` and times; the recorder keeps no
-cross-process view, and the status is "what some instance last wrote".
+**Several processes.** Two instances of one listener are already ruled out by
+`local-trigger-and-gateway-services-assume-a-single-process.md`, but a rolling
+restart of a single instance still overlaps. So the newest start owns the row:
+every `state` a running listener sends carries its `startedAt`, and a store
+ignores the lifecycle fields of one older than what it holds. Otherwise the old
+process's `stopped` would land on the new one's `running` and stay there.
 
 **What this rules out:** a write per event, a status read that fails the app
 when the store lacks the methods, and putting listener or gateway rows in the

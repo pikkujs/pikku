@@ -129,8 +129,8 @@ With a `triggerSourceStore` wired, the gateway runner records per gateway:
   adapter checks the signature inside `verifyWebhook`, so a signed event that
   passes counts as well as the `url_verification` handshake, and `verifiedAt`
   stays fresh with normal traffic.
-- `lastMessageAt`: a message reached the handler (not that it was handled
-  successfully; coalesced to one write per 30s).
+- `lastMessageAt`: a message was received and not refused (not that it was
+  handled successfully; coalesced to one write per 30s).
 - `rejected`: the last refusal, with its reason cut to 200 characters. A forged
   or unsigned POST (the adapter throws `UnauthorizedError`) is recorded, as is a
   401 or 403 from middleware or the handler. A bare GET probe is not.

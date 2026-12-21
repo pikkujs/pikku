@@ -58,7 +58,12 @@ type GatewayStatus = {
   returned its teardown, and `startedAt` is that moment. If the function throws
   while starting it is `failed` with the message. On `stop()` it becomes
   `stopped`; a teardown that throws makes it `failed` instead.
-- `lastFiredAt` moves each time the source calls `trigger.invoke`.
+- `lastFiredAt` moves each time the source calls `trigger.invoke`. A firing also
+  restates `running` and `startedAt`, so a start the store missed (it was down,
+  or not migrated yet) is put right by the next firing.
+- A process that is killed writes nothing, so its listeners stay `running` until
+  something starts or stops them. `running` with an old `lastFiredAt` is not
+  proof the process is alive.
 - A gateway's `verifiedAt` is the last time its adapter's `verifyWebhook`
   accepted a request: a handshake that succeeded (GET challenge or a POST one),
   or any POST it let through without throwing. An adapter that checks the
@@ -66,10 +71,10 @@ type GatewayStatus = {
   keeps `verifiedAt` fresh with ordinary signed traffic, not only when the
   Request URL is reconfigured. An adapter whose `verifyWebhook` checks nothing
   on a POST also moves it, so there it only means "the adapter did not refuse".
-- `lastMessageAt` moves when a message reached the gateway's handler (it got
-  past the gateway's middleware and the function gate). It means "reached the
-  handler", not "handled": a handler that then failed still moves it, and there
-  is no handler-failure signal. A screen must not read it as "healthy".
+- `lastMessageAt` moves when a parsed message went through the gateway without a
+  401 or 403. That includes one the handler failed on, and one the gateway's
+  middleware answered itself or failed on with another error, so it means
+  "received", not "handled". A screen must not read it as "healthy".
 - `rejected` is the last request refused: `verifyWebhook` throwing (a bad or
   missing signature), a failed GET handshake, or a 401 or 403 from the gateway's
   middleware, the function gate or the handler body. The reason is the error's
@@ -83,20 +88,25 @@ once every 30 seconds per source or gateway: the first goes out at once, and
 later ones inside the window are folded into one write at its end carrying the
 newest value (for `rejected`, the newest reason). So they can be up to 30
 seconds stale, a busy source costs two writes a window, and a flood of forged
-requests costs the same, not one write each. Writes in flight are capped at
-100; past that a write is dropped and warned about once. A failing store is
-warned about once and never reaches the trigger or the request. On shutdown
-`stop()` waits at most 2 seconds for outstanding writes, then warns once and
-carries on.
+requests costs the same, not one write each. A start, stop or failure is written
+at once.
+
+Each source or gateway has at most one write out at a time, so its writes land
+in order, and what waits behind it is one merged patch, not a queue. A write
+that fails, or has no answer after 10 seconds, is warned about once and its
+values go out again with the next window. A failing store never reaches the
+trigger or the request. On shutdown `stop()` waits at most 2 seconds for
+outstanding writes, then warns once and carries on.
+
+When a rolling restart overlaps, the newest start owns the row: a `state` from a
+process that started earlier is ignored, so the old one stopping does not mark
+the new one `stopped`. This compares `startedAt` between processes, so it relies
+on their clocks agreeing. A listener that fails to start has no `startedAt` and
+is always written.
 
 With `KyselyTriggerSourceStore`, `lastFiredAt`, `lastMessageAt` and `verifiedAt`
 only move forward: a held older time from another instance cannot overwrite a
-newer one. `state` is not ordered the same way: two writes for one listener
-that overlap in flight can commit out of order on a pooled connection, so a
-`stopped` can briefly be overtaken by a `running`; the next start or stop
-corrects it. Timestamps follow the existing `pikku_trigger_source.updated_at`
-convention: Postgres `timestamp` without time zone (read back in the reader's
-local zone, so keep app processes in one zone or UTC) and MySQL whole seconds.
+newer one. The columns are `timestamptz` on Postgres; MySQL keeps whole seconds.
 
 If the status tables are missing, or checking for them fails, the Kysely store
 warns once and keeps status off, then looks again after 30 seconds (doubling to

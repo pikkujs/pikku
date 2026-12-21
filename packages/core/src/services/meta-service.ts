@@ -225,8 +225,8 @@ export interface MetaService {
   getTriggerSourceMeta(): Promise<TriggerSourceMeta>
   /**
    * The triggers declared `disabled` and every listener source by name, which
-   * the runtime trigger meta leaves out. Read from a file that is not shipped
-   * with a build, so an app without it answers empty lists.
+   * the runtime trigger meta leaves out. Read from a verbose meta file of names
+   * only; an app generated without it answers empty lists.
    */
   getTriggerDeclarationsMeta?(): Promise<TriggerDeclarationsMeta>
   getFunctionsMeta(opts?: MetaLocaleOptions): Promise<FunctionsMeta>

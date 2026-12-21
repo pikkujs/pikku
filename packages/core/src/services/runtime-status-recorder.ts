@@ -1,19 +1,21 @@
-import type { TriggerSourceStore } from './trigger-source-store.js'
+import type {
+  GatewayStatusPatch,
+  ListenerStatusPatch,
+  TriggerSourceStore,
+} from './trigger-source-store.js'
 
-/** How long a firing, message, verification or refusal is held before it is written: one write per source per window. */
+/** How long a repeated firing, message, verification or refusal is held before it is written: one write per source per window. */
 export const RUNTIME_STATUS_DEBOUNCE_MS = 30_000
+/** How long one write may go unanswered before it is given up on and its values are written again. */
+export const RUNTIME_STATUS_WRITE_TIMEOUT_MS = 10_000
 /** How long `flush()` waits for the store before giving up, so a stalled connection cannot hold shutdown. */
 export const RUNTIME_STATUS_FLUSH_TIMEOUT_MS = 2_000
-/** Writes allowed in flight at once; past it a write is dropped, not queued, so a stalled store cannot grow memory without bound. */
-export const RUNTIME_STATUS_MAX_INFLIGHT = 100
 /** A refusal's reason is user-influenced text (middleware messages), so it is cut before it is stored. */
 export const RUNTIME_STATUS_MAX_REASON = 200
 const MAX_ERROR_MESSAGE = 500
 
 const truncate = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text
-
-type Warn = (message: string) => void
 
 /**
  * What the trigger and gateway runners tell the store they saw. Every method is
@@ -36,10 +38,19 @@ export interface RuntimeStatusRecorder {
   flush(): Promise<void>
 }
 
-type Held = {
-  payload: unknown
-  write: (payload: any) => void
-  timer: ReturnType<typeof setTimeout>
+type Patch = ListenerStatusPatch & GatewayStatusPatch
+type Write = { patch: Patch; startedAt: number; settled: Promise<void> }
+
+/** What one listener or gateway still has to write, and the write it is waiting on. */
+type Source = {
+  send: (patch: Patch) => Promise<void> | undefined
+  pending: Patch | undefined
+  /** When `pending` may go out. */
+  dueAt: number
+  /** When each field was last sent, which is what opens its window. */
+  sentAt: Partial<Record<keyof Patch, number>>
+  write: Write | undefined
+  timer: ReturnType<typeof setTimeout> | undefined
 }
 
 const messageOf = (error: unknown) =>
@@ -48,9 +59,11 @@ const messageOf = (error: unknown) =>
 // knowledge: decisions/internals/listener-and-gateway-status-is-recorded-into-the-trigger-source-store.md
 /**
  * Records runtime status into a {@link TriggerSourceStore}'s optional status
- * methods. A repeated `lastFiredAt` / `lastMessageAt` for one name inside
- * `debounceMs` is coalesced: the first goes straight out, later ones keep only
- * the newest time and go out when the window closes.
+ * methods. Each source holds one merged patch and has at most one write out, so
+ * its writes stay in order and memory is bounded by the number of sources.
+ * Lifecycle changes go out at once; a repeated time or refusal waits for its
+ * `debounceMs` window to close. A write that fails or times out puts its
+ * values back, to go out with the next window.
  *
  * Returns `undefined` when the store implements neither status method, so a
  * caller on the hot path pays one `undefined` check.
@@ -59,162 +72,226 @@ export const createRuntimeStatusRecorder = (
   store: TriggerSourceStore | undefined,
   options: {
     debounceMs?: number
+    writeTimeoutMs?: number
     flushTimeoutMs?: number
-    maxInflight?: number
     now?: () => Date
-    warn?: Warn
+    warn?: (message: string) => void
   } = {}
 ): RuntimeStatusRecorder | undefined => {
   if (!store?.recordListenerStatus && !store?.recordGatewayStatus) {
     return undefined
   }
   const debounceMs = options.debounceMs ?? RUNTIME_STATUS_DEBOUNCE_MS
-  const now = options.now ?? (() => new Date())
+  const writeTimeoutMs =
+    options.writeTimeoutMs ?? RUNTIME_STATUS_WRITE_TIMEOUT_MS
   const flushTimeoutMs =
     options.flushTimeoutMs ?? RUNTIME_STATUS_FLUSH_TIMEOUT_MS
-  const maxInflight = options.maxInflight ?? RUNTIME_STATUS_MAX_INFLIGHT
-  const warn = options.warn
-  const inflight = new Set<Promise<void>>()
-  const lastWritten = new Map<string, number>()
-  const held = new Map<string, Held>()
-  let warned = false
-  let warnedFlush = false
-  let warnedDropped = false
+  const isoNow = () => (options.now?.() ?? new Date()).toISOString()
+  const sources = new Map<string, Source>()
+  /** The start time of every listener running in this process. */
+  const running = new Map<string, string>()
 
-  // Writes for one source go out in the order they were issued, so a pooled
-  // driver cannot commit `stopped` before the `running` write it follows.
-  const tails = new Map<string, Promise<void>>()
+  const warned = new Set<string>()
+  const warnOnce = (kind: string, message: string) => {
+    if (warned.has(kind)) return
+    warned.add(kind)
+    options.warn?.(message)
+  }
 
-  const run = (key: string, write: () => Promise<void> | undefined) => {
-    if (inflight.size >= maxInflight) {
-      if (!warnedDropped) {
-        warnedDropped = true
-        warn?.(
-          `Runtime status writes are backing up (${inflight.size} unanswered); dropping new ones until the store answers`
-        )
-      }
-      return
+  const wakeAt = (source: Source, at: number) => {
+    clearTimeout(source.timer)
+    source.timer = setTimeout(
+      () => advance(source),
+      Math.max(0, at - Date.now())
+    )
+    source.timer.unref?.()
+  }
+
+  /** Puts an unwritten patch back under whatever has happened since. */
+  const giveBack = (source: Source, write: Write, reason: string) => {
+    source.write = undefined
+    source.pending = { ...write.patch, ...source.pending }
+    source.dueAt = Math.min(source.dueAt, Date.now() + debounceMs)
+    warnOnce('write', `Could not record runtime status: ${reason}`)
+  }
+
+  /**
+   * Sends what is due, or sets the timer for when it will be. Every event calls
+   * this too, so a timer the platform dropped only delays a write until then.
+   */
+  const advance = (source: Source): void => {
+    const now = Date.now()
+    if (source.write) {
+      const deadline = source.write.startedAt + writeTimeoutMs
+      if (now < deadline) return wakeAt(source, deadline)
+      giveBack(source, source.write, `no answer in ${writeTimeoutMs}ms`)
     }
-    let pending: Promise<void> | undefined
-    const previous = tails.get(key)
+    clearTimeout(source.timer)
+    if (!source.pending) return
+    if (now < source.dueAt) return wakeAt(source, source.dueAt)
+
+    const patch = source.pending
+    source.pending = undefined
+    source.dueAt = Infinity
+    for (const field of Object.keys(patch) as (keyof Patch)[]) {
+      source.sentAt[field] = now
+    }
+    let sent: Promise<void> | undefined
     try {
-      pending = previous ? previous.then(write) : write()
+      sent = source.send(patch)
     } catch (error) {
-      pending = Promise.reject(error)
+      sent = Promise.reject(error)
     }
-    if (!pending) return
-    const tracked: Promise<void> = pending
-      .catch((error) => {
-        if (!warned) {
-          warned = true
-          warn?.(`Could not record runtime status: ${messageOf(error)}`)
+    // A write that was timed out may still settle; by then it is not ours.
+    const write: Write = {
+      patch,
+      startedAt: now,
+      settled: Promise.resolve(sent).then(
+        () => {
+          if (source.write !== write) return
+          source.write = undefined
+          advance(source)
+        },
+        (error) => {
+          if (source.write !== write) return
+          giveBack(source, write, messageOf(error))
+          advance(source)
         }
-      })
-      .finally(() => {
-        inflight.delete(tracked)
-        if (tails.get(key) === tracked) tails.delete(key)
-      })
-    inflight.add(tracked)
-    tails.set(key, tracked)
+      ),
+    }
+    source.write = write
+    wakeAt(source, now + writeTimeoutMs)
+  }
+
+  /** `debounced` is the field whose window holds the patch back; without one it goes out at once. */
+  const record = (
+    key: string,
+    send: Source['send'],
+    patch: Patch,
+    debounced?: keyof Patch
+  ) => {
+    let source = sources.get(key)
+    if (!source) {
+      source = {
+        send,
+        pending: undefined,
+        dueAt: Infinity,
+        sentAt: {},
+        write: undefined,
+        timer: undefined,
+      }
+      sources.set(key, source)
+    }
+    source.pending = { ...source.pending, ...patch }
+    const sentAt = debounced && source.sentAt[debounced]
+    source.dueAt = Math.min(
+      source.dueAt,
+      sentAt === undefined ? 0 : sentAt + debounceMs
+    )
+    advance(source)
   }
 
   const listener = (
     name: string,
-    patch: Parameters<
-      NonNullable<TriggerSourceStore['recordListenerStatus']>
-    >[1]
-  ) => run(`listener:${name}`, () => store.recordListenerStatus?.(name, patch))
+    patch: ListenerStatusPatch,
+    debounced?: keyof ListenerStatusPatch
+  ) =>
+    record(
+      `listener:${name}`,
+      (merged) => store.recordListenerStatus?.(name, merged),
+      patch,
+      debounced
+    )
   const gateway = (
     name: string,
-    patch: Parameters<NonNullable<TriggerSourceStore['recordGatewayStatus']>>[1]
-  ) => run(`gateway:${name}`, () => store.recordGatewayStatus?.(name, patch))
+    patch: GatewayStatusPatch,
+    debounced: keyof GatewayStatusPatch
+  ) =>
+    record(
+      `gateway:${name}`,
+      (merged) => store.recordGatewayStatus?.(name, merged),
+      patch,
+      debounced
+    )
 
-  /**
-   * `write` runs now for the first call in a window, and once more at its end
-   * for any that followed, with the newest payload.
-   */
-  const coalesced = <T>(
-    key: string,
-    payload: T,
-    write: (payload: T) => void
-  ) => {
-    const existing = held.get(key)
-    if (existing) {
-      existing.payload = payload
-      return
-    }
-    const last = lastWritten.get(key)
-    const elapsed = last === undefined ? debounceMs : Date.now() - last
-    if (elapsed >= debounceMs) {
-      lastWritten.set(key, Date.now())
-      write(payload)
-      return
-    }
-    const timer = setTimeout(() => release(key), debounceMs - elapsed)
-    timer.unref?.()
-    held.set(key, { payload, write, timer })
-  }
-
-  const release = (key: string) => {
-    const entry = held.get(key)
-    if (!entry) return
-    held.delete(key)
-    clearTimeout(entry.timer)
-    lastWritten.set(key, Date.now())
-    entry.write(entry.payload)
+  /** The start a listener's stop or failed teardown belongs to; it is no longer running after this. */
+  const endOf = (name: string): ListenerStatusPatch => {
+    const startedAt = running.get(name)
+    running.delete(name)
+    return startedAt ? { startedAt } : {}
   }
 
   return {
     listenerStarted: (name) => {
-      const at = now().toISOString()
-      listener(name, { state: 'running', startedAt: at, error: null })
+      const startedAt = isoNow()
+      running.set(name, startedAt)
+      listener(name, { state: 'running', startedAt, error: null })
     },
-    listenerFired: (name) =>
-      coalesced(`listener:${name}`, now().toISOString(), (at) =>
-        listener(name, { lastFiredAt: at })
-      ),
+    listenerFired: (name) => {
+      // Restates `running`, so a start that was never stored is repaired. Not
+      // for a source that fires before its start or after its stop.
+      const startedAt = running.get(name)
+      listener(
+        name,
+        {
+          lastFiredAt: isoNow(),
+          ...(startedAt
+            ? { state: 'running' as const, startedAt, error: null }
+            : {}),
+        },
+        'lastFiredAt'
+      )
+    },
     listenerFailed: (name, error) =>
       listener(name, {
+        ...endOf(name),
         state: 'failed',
         error: {
-          at: now().toISOString(),
+          at: isoNow(),
           message: truncate(messageOf(error), MAX_ERROR_MESSAGE),
         },
       }),
-    listenerStopped: (name) => listener(name, { state: 'stopped' }),
+    listenerStopped: (name) =>
+      listener(name, { ...endOf(name), state: 'stopped' }),
     gatewayVerified: (name) =>
-      coalesced(`gateway-verified:${name}`, now().toISOString(), (at) =>
-        gateway(name, { verifiedAt: at })
-      ),
+      gateway(name, { verifiedAt: isoNow() }, 'verifiedAt'),
     gatewayMessage: (name) =>
-      coalesced(`gateway:${name}`, now().toISOString(), (at) =>
-        gateway(name, { lastMessageAt: at })
-      ),
+      gateway(name, { lastMessageAt: isoNow() }, 'lastMessageAt'),
     gatewayRejected: (name, reason) =>
-      coalesced(
-        `gateway-rejected:${name}`,
+      gateway(
+        name,
         {
-          at: now().toISOString(),
-          reason: truncate(reason, RUNTIME_STATUS_MAX_REASON),
+          rejected: {
+            at: isoNow(),
+            reason: truncate(reason, RUNTIME_STATUS_MAX_REASON),
+          },
         },
-        (rejected) => gateway(name, { rejected })
+        'rejected'
       ),
     flush: async () => {
-      for (const key of [...held.keys()]) release(key)
+      for (const source of sources.values()) {
+        if (!source.pending) continue
+        source.dueAt = 0
+        advance(source)
+      }
+      const writes = () =>
+        [...sources.values()].flatMap((source) => source.write?.settled ?? [])
       let timer: ReturnType<typeof setTimeout> | undefined
       const deadline = new Promise<'late'>((resolve) => {
         timer = setTimeout(() => resolve('late'), flushTimeoutMs)
         timer.unref?.()
       })
       const settled = (async () => {
-        while (inflight.size > 0) await Promise.all([...inflight])
+        for (let out = writes(); out.length > 0; out = writes()) {
+          await Promise.all(out)
+        }
         return 'done' as const
       })()
       const outcome = await Promise.race([settled, deadline])
-      if (timer) clearTimeout(timer)
-      if (outcome === 'late' && !warnedFlush) {
-        warnedFlush = true
-        warn?.(
+      clearTimeout(timer)
+      if (outcome === 'late') {
+        warnOnce(
+          'flush',
           `Runtime status writes did not settle within ${flushTimeoutMs}ms; shutting down without them`
         )
       }

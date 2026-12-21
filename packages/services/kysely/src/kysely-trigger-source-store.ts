@@ -16,8 +16,8 @@ import type {
   PikkuListenerStatusTable,
   PikkuTriggerSourceTable,
 } from './kysely-tables.js'
-import { PikkuSchemaMissingError, requirePikkuSchema } from './schema/index.js'
-import { upsert } from './kysely-upsert.js'
+import { hasPikkuSchema, requirePikkuSchema } from './schema/index.js'
+import { isMysql, upsert } from './kysely-upsert.js'
 import { triggerSourceSchema } from './schema/trigger-source.schema.js'
 import { runtimeStatusSchema } from './schema/runtime-status.schema.js'
 
@@ -83,13 +83,21 @@ export type KyselyTriggerSourceStoreOptions = {
 const RECHECK_CEILING_MS = 10 * 60_000
 
 /**
- * A timestamp that only moves forward: an older write that arrives late (a
- * held firing from another instance) cannot overwrite a newer one.
+ * `value`, unless the stored `clock` column is already past `at`: what an older
+ * write that arrives late, or one from a replaced process, may not overwrite.
+ * Columns are qualified by table because Postgres finds a bare one ambiguous
+ * with `excluded` in an upsert.
  */
-const newest = (column: string, value: Date | null) =>
-  value === null
-    ? value
-    : sql`case when ${sql.ref(column)} is null or ${sql.ref(column)} < ${value} then ${value} else ${sql.ref(column)} end`
+const unlessPast = (
+  table: 'pikkuListenerStatus' | 'pikkuGatewayStatus',
+  clock: string,
+  at: Date,
+  column: string,
+  value: unknown
+) => {
+  const stored = sql.ref(`${table}.${clock}`)
+  return sql`case when ${stored} is null or ${stored} <= ${at} then ${value} else ${sql.ref(`${table}.${column}`)} end`
+}
 
 export class KyselyTriggerSourceStore implements TriggerSourceStore {
   private initialized = false
@@ -127,18 +135,16 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
    */
   private async checkStatusTables(): Promise<void> {
     try {
-      await requirePikkuSchema(this.db, runtimeStatusSchema)
-      this.statusTables = true
-      return
+      this.statusTables = await hasPikkuSchema(this.db, runtimeStatusSchema)
+      if (this.statusTables) return
+      if (!this.warnedMissing) {
+        this.warnedMissing = true
+        this.warn(
+          'Runtime status is off: the pikku_listener_status and pikku_gateway_status tables are missing. Run `pikku db generate` then `pikku db migrate`.'
+        )
+      }
     } catch (error) {
-      if (error instanceof PikkuSchemaMissingError) {
-        if (!this.warnedMissing) {
-          this.warnedMissing = true
-          this.warn(
-            'Runtime status is off: the pikku_listener_status and pikku_gateway_status tables are missing. Run `pikku db generate` then `pikku db migrate`.'
-          )
-        }
-      } else if (!this.warnedUnreadable) {
+      if (!this.warnedUnreadable) {
         this.warnedUnreadable = true
         this.warn(
           `Runtime status is off: could not check for its tables (${error instanceof Error ? error.message : String(error)}). Will retry.`
@@ -252,14 +258,13 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
     patch: ListenerStatusPatch
   ): Promise<void> {
     if (!(await this.statusReady())) return
-    const columns = {
+    const startedAt = date(patch.startedAt ?? null)
+    // MySQL rounds to whole seconds, which could store a start later than the
+    // one this process goes on to stop with.
+    if (startedAt && isMysql(this.db)) startedAt.setMilliseconds(0)
+    const lifecycle = {
       ...(patch.state !== undefined ? { state: patch.state } : {}),
-      ...(patch.startedAt !== undefined
-        ? { startedAt: date(patch.startedAt) }
-        : {}),
-      ...(patch.lastFiredAt !== undefined
-        ? { lastFiredAt: date(patch.lastFiredAt) }
-        : {}),
+      ...(patch.startedAt !== undefined ? { startedAt } : {}),
       ...(patch.error !== undefined
         ? {
             errorAt: date(patch.error?.at ?? null),
@@ -267,17 +272,37 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
           }
         : {}),
     }
+    const lastFiredAt = date(patch.lastFiredAt ?? null)
+    const columns = {
+      ...lifecycle,
+      ...(patch.lastFiredAt !== undefined ? { lastFiredAt } : {}),
+    }
     if (Object.keys(columns).length === 0) return
+    const table = 'pikkuListenerStatus'
     await upsert(
       this.db,
-      this.db
-        .insertInto('pikkuListenerStatus')
-        .values({ name, state: 'stopped', ...columns }),
+      this.db.insertInto(table).values({ name, state: 'stopped', ...columns }),
       ['name'],
       {
         ...columns,
-        ...(columns.lastFiredAt
-          ? { lastFiredAt: newest('lastFiredAt', columns.lastFiredAt) }
+        ...(patch.state !== undefined && startedAt
+          ? Object.fromEntries(
+              Object.entries(lifecycle).map(([column, value]) => [
+                column,
+                unlessPast(table, 'startedAt', startedAt, column, value),
+              ])
+            )
+          : {}),
+        ...(lastFiredAt
+          ? {
+              lastFiredAt: unlessPast(
+                table,
+                'lastFiredAt',
+                lastFiredAt,
+                'lastFiredAt',
+                lastFiredAt
+              ),
+            }
           : {}),
       }
     ).execute()
@@ -320,10 +345,26 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
       {
         ...columns,
         ...(columns.verifiedAt
-          ? { verifiedAt: newest('verifiedAt', columns.verifiedAt) }
+          ? {
+              verifiedAt: unlessPast(
+                'pikkuGatewayStatus',
+                'verifiedAt',
+                columns.verifiedAt,
+                'verifiedAt',
+                columns.verifiedAt
+              ),
+            }
           : {}),
         ...(columns.lastMessageAt
-          ? { lastMessageAt: newest('lastMessageAt', columns.lastMessageAt) }
+          ? {
+              lastMessageAt: unlessPast(
+                'pikkuGatewayStatus',
+                'lastMessageAt',
+                columns.lastMessageAt,
+                'lastMessageAt',
+                columns.lastMessageAt
+              ),
+            }
           : {}),
       }
     ).execute()

@@ -167,21 +167,118 @@ describe('runtime status recorder', () => {
     assert.equal(row!.rejected!.reason.length, 200)
   })
 
-  test('writes past the in-flight bound are dropped, not queued', async () => {
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+  test('a firing repairs a start that was never stored', async () => {
     const store = new InMemoryTriggerSourceStore()
+    const record = store.recordListenerStatus.bind(store)
+    store.recordListenerStatus = async () => {}
+    const status = createRuntimeStatusRecorder(store)!
+    status.listenerStarted('poller')
+    await status.flush()
+
+    store.recordListenerStatus = record
+    mock.timers.tick(5)
+    status.listenerFired('poller')
+    await status.flush()
+    assert.deepEqual(await store.listListenerStatuses(), [
+      {
+        name: 'poller',
+        state: 'running',
+        startedAt: new Date(0).toISOString(),
+        lastFiredAt: new Date(5).toISOString(),
+        error: null,
+      },
+    ])
+  })
+
+  test('a held firing does not undo the stop that follows it, nor does a late one', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const status = createRuntimeStatusRecorder(store)!
+    status.listenerStarted('poller')
+    status.listenerFired('poller')
+    status.listenerFired('poller')
+    status.listenerStopped('poller')
+    status.listenerFired('poller')
+    await status.flush()
+    const [row] = await store.listListenerStatuses()
+    assert.equal(row!.state, 'stopped')
+  })
+
+  test('an old process stopping after a new one started leaves it running', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const before = createRuntimeStatusRecorder(store)!
+    before.listenerStarted('poller')
+    await before.flush()
+    mock.timers.tick(1000)
+    const after = createRuntimeStatusRecorder(store)!
+    after.listenerStarted('poller')
+    await after.flush()
+
+    before.listenerStopped('poller')
+    await before.flush()
+    const [row] = await store.listListenerStatuses()
+    assert.equal(row!.state, 'running')
+    assert.equal(row!.startedAt, new Date(1000).toISOString())
+  })
+
+  test('a failed write is retried when the window closes, without another event', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const record = store.recordListenerStatus.bind(store)
     let calls = 0
-    store.recordListenerStatus = () => {
-      calls++
-      return new Promise<void>(() => {})
+    store.recordListenerStatus = async (name, patch) => {
+      if (++calls === 1) throw new Error('blip')
+      await record(name, patch)
     }
+    const status = createRuntimeStatusRecorder(store, { debounceMs: 1000 })!
+    status.listenerStarted('poller')
+    await settle()
+    assert.equal(calls, 1)
+    mock.timers.tick(1000)
+    await settle()
+    const [row] = await store.listListenerStatuses()
+    assert.equal(row!.state, 'running')
+  })
+
+  test('a write that never settles is given up on, and its values go out again', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const record = store.recordListenerStatus.bind(store)
+    let calls = 0
+    store.recordListenerStatus = (name, patch) =>
+      ++calls === 1 ? new Promise<void>(() => {}) : record(name, patch)
     const warnings: string[] = []
     const status = createRuntimeStatusRecorder(store, {
-      maxInflight: 5,
-      warn: (m) => warnings.push(m),
+      debounceMs: 1000,
+      writeTimeoutMs: 500,
+      warn: (message) => warnings.push(message),
     })!
-    for (let i = 0; i < 50; i++) status.listenerStarted(`l${i}`)
-    assert.equal(calls, 5)
+    status.listenerStarted('poller')
+    for (let i = 0; i < 200; i++) status.listenerFired('poller')
+    assert.equal(calls, 1, 'one write out at a time')
+
+    mock.timers.tick(500)
+    mock.timers.tick(1000)
+    await settle()
+    const [row] = await store.listListenerStatuses()
+    assert.equal(row!.state, 'running')
+    assert.equal(row!.lastFiredAt, new Date(0).toISOString())
+    assert.equal(calls, 2)
     assert.equal(warnings.length, 1)
+  })
+
+  test('an event writes what an overdue timer never did', async () => {
+    const store = new InMemoryTriggerSourceStore()
+    const status = createRuntimeStatusRecorder(store, { debounceMs: 1000 })!
+    status.gatewayMessage('slack')
+    await settle()
+    status.gatewayMessage('slack')
+    // The platform drops the timer: time passes and it never fires.
+    mock.timers.reset()
+    mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 5000 })
+    status.gatewayMessage('slack')
+    await settle()
+    const [row] = await store.listGatewayStatuses()
+    assert.equal(row!.lastMessageAt, new Date(5000).toISOString())
   })
 })
 

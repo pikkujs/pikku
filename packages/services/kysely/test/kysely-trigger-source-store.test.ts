@@ -1,18 +1,17 @@
-import { describe, test, beforeEach } from 'node:test'
+import { describe, test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   CamelCasePlugin,
-  DummyDriver,
   Kysely,
-  MysqlAdapter,
-  MysqlIntrospector,
-  MysqlQueryCompiler,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
   SqliteDialect,
+  type CompiledQuery,
+  type DatabaseConnection,
 } from 'kysely'
 import Database from 'better-sqlite3'
+import { PGlite } from '@electric-sql/pglite'
 import { SerializePlugin } from '../src/serialize-plugin.js'
 import type { KyselyPikkuDB } from '../src/kysely-tables.js'
 import { KyselyTriggerSourceStore } from '../src/kysely-trigger-source-store.js'
@@ -219,47 +218,122 @@ describe('runtime status', () => {
     assert.equal(gateway!.verifiedAt, '2026-01-01T00:10:00.000Z')
     assert.equal(gateway!.lastMessageAt, '2026-01-01T00:10:00.000Z')
   })
-
-  const compiled = async (dialect: 'pg' | 'mysql') => {
-    const statements: string[] = []
-    const db = new Kysely<KyselyPikkuDB>({
-      dialect: {
-        createAdapter: () =>
-          dialect === 'pg' ? new PostgresAdapter() : new MysqlAdapter(),
-        createDriver: () => new DummyDriver(),
-        createIntrospector: (k) =>
-          dialect === 'pg'
-            ? new PostgresIntrospector(k)
-            : new MysqlIntrospector(k),
-        createQueryCompiler: () =>
-          dialect === 'pg'
-            ? new PostgresQueryCompiler()
-            : new MysqlQueryCompiler(),
-      },
-      plugins: [new CamelCasePlugin()],
-      log: (event) => {
-        if (event.level === 'query') statements.push(event.query.sql)
-      },
-    })
-    const dummy = new KyselyTriggerSourceStore(db)
-    ;(dummy as any).statusTables = true
-    await dummy.recordListenerStatus('poller', {
-      lastFiredAt: '2026-01-01T00:00:00.000Z',
-    })
-    return statements[0]!
-  }
-
-  test('postgres and mysql keep the greater timestamp too', async () => {
-    assert.equal(
-      await compiled('pg'),
-      'insert into "pikku_listener_status" ("name", "state", "last_fired_at") values ($1, $2, $3) on conflict ("name") do update set "last_fired_at" = case when "last_fired_at" is null or "last_fired_at" < $4 then $5 else "last_fired_at" end'
-    )
-    assert.equal(
-      await compiled('mysql'),
-      'insert into `pikku_listener_status` (`name`, `state`, `last_fired_at`) values (?, ?, ?) on duplicate key update `last_fired_at` = case when `last_fired_at` is null or `last_fired_at` < ? then ? else `last_fired_at` end'
-    )
-  })
 })
+
+const pgliteDb = () => {
+  const pg = new PGlite()
+  const connection: DatabaseConnection = {
+    executeQuery: async <R>(query: CompiledQuery) => {
+      const result = await pg.query<R>(query.sql, [...query.parameters])
+      return { rows: result.rows }
+    },
+    streamQuery: async function* () {},
+  }
+  return new Kysely<KyselyPikkuDB>({
+    dialect: {
+      createAdapter: () => new PostgresAdapter(),
+      createDriver: () => ({
+        init: async () => {},
+        acquireConnection: async () => connection,
+        beginTransaction: async () => void (await pg.exec('BEGIN')),
+        commitTransaction: async () => void (await pg.exec('COMMIT')),
+        rollbackTransaction: async () => void (await pg.exec('ROLLBACK')),
+        releaseConnection: async () => {},
+        destroy: async () => pg.close(),
+      }),
+      createIntrospector: (db) => new PostgresIntrospector(db),
+      createQueryCompiler: () => new PostgresQueryCompiler(),
+    },
+    plugins: [new CamelCasePlugin()],
+  })
+}
+
+const sqliteDb = () =>
+  new Kysely<KyselyPikkuDB>({
+    dialect: new SqliteDialect({ database: new Database(':memory:') }),
+    plugins: [new CamelCasePlugin(), new SerializePlugin()],
+  })
+
+const at = (minute: number) =>
+  new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString()
+
+for (const [dialect, connect] of Object.entries({
+  sqlite: sqliteDb,
+  postgres: pgliteDb,
+})) {
+  describe(`runtime status on ${dialect}`, () => {
+    let db: Kysely<KyselyPikkuDB>
+    let status: KyselyTriggerSourceStore
+
+    beforeEach(async () => {
+      db = connect()
+      await applyPikkuSchemas(db, [triggerSourceSchema, runtimeStatusSchema])
+      status = new KyselyTriggerSourceStore(db)
+      await status.init()
+    })
+    afterEach(() => db.destroy())
+
+    test('timestamps are stored and never move backwards', async () => {
+      for (const minute of [10, 5]) {
+        await status.recordListenerStatus('poller', { lastFiredAt: at(minute) })
+        await status.recordGatewayStatus('slack', {
+          verifiedAt: at(minute),
+          lastMessageAt: at(minute),
+        })
+      }
+      const read = async () => {
+        const [listener] = await status.listListenerStatuses()
+        const [gateway] = await status.listGatewayStatuses()
+        return [
+          listener!.lastFiredAt,
+          gateway!.verifiedAt,
+          gateway!.lastMessageAt,
+        ]
+      }
+      assert.deepEqual(await read(), [at(10), at(10), at(10)])
+
+      await status.recordListenerStatus('poller', { lastFiredAt: at(15) })
+      await status.recordGatewayStatus('slack', {
+        verifiedAt: at(15),
+        lastMessageAt: at(15),
+      })
+      assert.deepEqual(await read(), [at(15), at(15), at(15)])
+    })
+
+    test('an older process stopping leaves the newer start running', async () => {
+      const start = (minute: number) =>
+        status.recordListenerStatus('poller', {
+          state: 'running',
+          startedAt: at(minute),
+          error: null,
+        })
+      await start(1)
+      await start(2)
+      await status.recordListenerStatus('poller', {
+        state: 'failed',
+        startedAt: at(1),
+        lastFiredAt: at(3),
+        error: { at: at(3), message: 'teardown refused' },
+      })
+      assert.deepEqual(await status.listListenerStatuses(), [
+        {
+          name: 'poller',
+          state: 'running',
+          startedAt: at(2),
+          lastFiredAt: at(3),
+          error: null,
+        },
+      ])
+
+      await status.recordListenerStatus('poller', {
+        state: 'stopped',
+        startedAt: at(2),
+      })
+      const [own] = await status.listListenerStatuses()
+      assert.equal(own!.state, 'stopped')
+    })
+  })
+}
 
 describe('status tables that appear later or cannot be checked', () => {
   const newDb = () =>
