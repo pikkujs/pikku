@@ -34,11 +34,6 @@ export const createSingletonServices = pikkuServices(
       )
     }
     const kysely: Kysely<DB> = existingServices.kysely
-    if (!existingServices.cache) {
-      throw new Error(
-        'cache service was not injected by the runtime (pikku dev / cloud)'
-      )
-    }
 
     // Per-user credential store (wire.getCredential) — needed by addons imported
     // with --auth per-user/delegated. A deployed stage injects it: credentials are
@@ -62,7 +57,9 @@ export const createSingletonServices = pikkuServices(
       emailService,
       audit,
       kysely,
-      cache: new TypedCacheService(existingServices.cache),
+      cache: existingServices.cache
+        ? new TypedCacheService(existingServices.cache)
+        : undefined,
       // Constructed once here rather than read per call: the payment provider's
       // credentials belong to service construction, and functions cannot reach
       // `secrets` at all (every function-facing services type is bounded by

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -10,6 +9,8 @@ import {
 } from '@pikku/playwright'
 import { pikkuScenarioStep } from '#pikku/scenarios'
 import { createScriptContent, putText } from './script-content.js'
+
+const WRITE_ONLY_KEY_NEVER_SIGNS_A_URL = 'write-only-never-signs-a-url'
 
 /**
  * The generic browser vocabulary. Keep
@@ -267,7 +268,7 @@ export const capturesPage = pikkuScenarioStep({
 
     const dir = resolve(outDir)
     await putText(
-      createScriptContent(dir, randomUUID()),
+      createScriptContent(dir, WRITE_ONLY_KEY_NEVER_SIGNS_A_URL),
       'screenshots',
       `${name}.png`,
       bytes

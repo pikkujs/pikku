@@ -62,7 +62,13 @@ export const auth = pikkuBetterAuth(
         // Better Auth builds `url` from its baseURL + the client's redirectTo, so
         // the app only supplies the message. Errors are logged, never swallowed:
         // a reset the user never receives must be visible in the logs.
-        sendResetPassword: async ({ user, url }) => {
+        sendResetPassword: async ({
+          user,
+          url,
+        }: {
+          user: { email: string }
+          url: string
+        }) => {
           await emailService.send({
             to: user.email,
             template: {
