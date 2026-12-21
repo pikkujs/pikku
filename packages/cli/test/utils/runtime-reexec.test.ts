@@ -15,6 +15,28 @@ beforeEach(async () => {
 afterEach(() => rm(project, { recursive: true, force: true }))
 
 test(
+  'a pikku started on node becomes bun, so a signal to it reaches the CLI',
+  {
+    skip:
+      existsSync(bin) && process.platform !== 'win32'
+        ? false
+        : 'not built, or no way to replace a process',
+  },
+  async () => {
+    await writeFile(join(project, 'bunfig.toml'), 'preload = ["./pid.ts"]\n')
+    await writeFile(
+      join(project, 'pid.ts'),
+      "console.log('PID>' + process.pid + '<')\n"
+    )
+    const { pid, stdout, stderr } = spawnSync('node', [bin, '--help'], {
+      cwd: project,
+      encoding: 'utf8',
+    })
+    assert.match(stdout, new RegExp(`PID>${pid}<`), stdout + stderr)
+  }
+)
+
+test(
   'a pikku started on node lets the pikku it starts hand over to bun too',
   { skip: existsSync(bin) ? false : 'not built' },
   async () => {

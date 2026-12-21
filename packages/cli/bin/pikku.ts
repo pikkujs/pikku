@@ -5,10 +5,10 @@ process.on('warning', (w) => {
   process.stderr.write(`${w.name}: ${w.message}\n`)
 })
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'fs'
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'fs'
 import { CLIError, formatCLIError, wantsStackTrace } from '@pikku/core/cli'
 import { fileURLToPath, pathToFileURL } from 'url'
-import { dirname, join } from 'path'
+import { delimiter, dirname, join, resolve } from 'path'
 import {
   decideRuntime,
   bunMissingMessage,
@@ -108,16 +108,38 @@ const reportFatal = (error: unknown): void => {
 process.on('uncaughtException', reportFatal)
 process.on('unhandledRejection', reportFatal)
 
+const findBun = (): string | undefined =>
+  (process.env.PATH ?? '')
+    .split(delimiter)
+    .map((dir) => resolve(dir, 'bun'))
+    .find((path) => {
+      try {
+        accessSync(path, constants.X_OK)
+        return statSync(path).isFile()
+      } catch {
+        return false
+      }
+    })
+
 /**
  * Run this same entry under bun, as the whole of this process: its stdio, its
  * exit code, and the signals sent to it. Resolves only if bun is not there.
  */
 const reexecUnderBun = (): Promise<void> =>
   new Promise((resolveMissing) => {
-    const child = spawn('bun', [__filename, ...process.argv.slice(2)], {
-      stdio: 'inherit',
-      env: { ...process.env, [RUNTIME_REEXEC_ENV]: '1' },
-    })
+    const args = [__filename, ...process.argv.slice(2)]
+    const env = { ...process.env, [RUNTIME_REEXEC_ENV]: '1' }
+    // Becoming bun keeps the pid, so whoever stops this process stops the CLI,
+    // SIGKILL included. Windows and Node before 22.15 cannot, and start a child.
+    const bun = findBun()
+    if (bun && process.platform !== 'win32' && process.execve) {
+      try {
+        process.execve(bun, ['bun', ...args], env)
+      } catch {
+        // Not something the OS can run directly; the child below may manage.
+      }
+    }
+    const child = spawn('bun', args, { stdio: 'inherit', env })
     // Ctrl-C already reaches bun through the terminal's process group, so this
     // process only has to outlive it; a second SIGINT would read as "force quit".
     const forwarded = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
