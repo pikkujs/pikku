@@ -47,25 +47,33 @@ const bundlers = {
 }
 
 for (const [name, bundle] of Object.entries(bundlers)) {
-  test(`a host bundled with ${name} loads the catalogue and a connector`, async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'pikku-broker-bundle-'))
-    try {
-      const input = join(dir, 'entry.mjs')
-      const output = join(dir, 'out', 'bundle.mjs')
-      await writeFile(input, entry)
-      await bundle(input, output)
-      // Run it the way it is deployed (bun) and with node.
-      for (const runtime of [process.execPath, 'node']) {
-        const run = spawnSync(runtime, [output], { cwd: dir, encoding: 'utf8' })
-        assert.equal(run.status, 0, `${runtime}: ${run.stderr}`)
-        const loaded = JSON.parse(run.stdout)
-        assert.equal(loaded.connectors, connectors.length)
-        assert.ok(loaded.connectors > 0)
-        assert.ok(loaded.functions > 0)
-        assert.equal(loaded.valuesGet, true)
+  // A bundle and two cold starts: more than the default 5s when CI runs suites side by side.
+  test(
+    `a host bundled with ${name} loads the catalogue and a connector`,
+    { timeout: 60_000 },
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'pikku-broker-bundle-'))
+      try {
+        const input = join(dir, 'entry.mjs')
+        const output = join(dir, 'out', 'bundle.mjs')
+        await writeFile(input, entry)
+        await bundle(input, output)
+        // Run it the way it is deployed (bun) and with node.
+        for (const runtime of [process.execPath, 'node']) {
+          const run = spawnSync(runtime, [output], {
+            cwd: dir,
+            encoding: 'utf8',
+          })
+          assert.equal(run.status, 0, `${runtime}: ${run.stderr}`)
+          const loaded = JSON.parse(run.stdout)
+          assert.equal(loaded.connectors, connectors.length)
+          assert.ok(loaded.connectors > 0)
+          assert.ok(loaded.functions > 0)
+          assert.equal(loaded.valuesGet, true)
+        }
+      } finally {
+        await rm(dir, { recursive: true, force: true })
       }
-    } finally {
-      await rm(dir, { recursive: true, force: true })
     }
-  })
+  )
 }
