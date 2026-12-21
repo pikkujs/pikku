@@ -135,3 +135,12 @@ reach a live endpoint:
 ```typescript
 new VercelAgentRunner({ '*': createMockLlmProvider() })
 ```
+
+### Recovering an interrupted metered call
+
+Schedule `sweepExpired` on the accounting host. Missing evidence after
+dispatch keeps the attempt unresolved and preserves the hold. A later
+receipt goes to `reconcileAttempt` with a stable report line reference,
+expected revision and reason. Never re-run inference to obtain missing
+usage. Fresh evidence can settle an unresolved attempt or adjust a settled
+one. Honor the provider request identity and the price pinned at admission.

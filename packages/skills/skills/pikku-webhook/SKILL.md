@@ -223,3 +223,20 @@ exhaustion is logged by the queue runner — there is no `onFailure` hook.
 - Signing is body-only with no timestamp, so it does not defend against replay
   on its own. If a receiver needs replay protection, put a nonce or timestamp
   **inside** the payload, where it is covered by the signature.
+
+## AI accounting events
+
+For `@pikku/addon-ai` supply the host's `webhookService` and a tenant-scoped
+`webhooks.resolve(tenantId, ref)` to `createGateway`. Resolve approved
+destinations and signing keys in the host. A subscription selects event
+types and a destination reference. Only a tenant operator can manage it.
+Enable `scaffold.webhook` for the queue worker. Use `KyselyWebhookService`
+for delivery history, and schedule bounded `drainPublications` calls in
+the host. Keep the queue and HTTP work outside the settlement transaction.
+
+Verify the original body with `verifyUsageWebhook`. Its envelope contains
+a signing key ID, timestamp, subscription ID and the same event exposed by
+`listUsageEvents`. Persist one receipt per installation and event ID even if
+a pull and a webhook arrive together. Reject conflicting duplicates. A queue
+acknowledgement can be lost after acceptance, so a replay can carry a new
+delivery ID for an existing event. Never use a broker job ID as a charge ID.
