@@ -1,5 +1,10 @@
 export type * from './contracts.js'
 export {
+  usesLatencyHistory,
+  previewIncidentLatency,
+  type IncidentLatencyHistory,
+} from './windows.js'
+export {
   applyIncidentThreshold,
   defineIncidentPolicy,
   evaluateIncidents,

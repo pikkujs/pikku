@@ -134,6 +134,26 @@ Call `manager.issues.report(fact)` for a single terminal outcome or `manager.rep
 
 A single rolling count needs only positive evidence. Sustained counts require complete windows. Error rates require a minimum request count. Latency uses successful durations and nearest-rank p95. A relative threshold also needs a positive baseline. Multiple consecutive windows align to UTC intervals. Late evidence older than 60 seconds cannot independently page. The store retains a day of samples when processing new batches and rejects older intake. Never replay a backfill against live destinations.
 
+For relative latency, supply a trusted positive `baselineMs` or opt into automatic history by passing `latencyCoverage` to the manager. Use a stable identifier for the verified producer roster. Rotate it when coverage, deployment or stage ownership changes. Set only one baseline source. An automatic rule looks like this.
+
+```ts
+const slowCheckout = defineIncidentPolicy({
+  name: 'Checkout delay',
+  description: 'Sustained slowdown against the preceding week.',
+  rules: [{
+    id: 'slow',
+    action: 'incident',
+    severity: 'high',
+    when: { p95: '1s', baselineMultiple: 2, within: '5m', consecutive: 3, minRequests: 100 },
+  }],
+  recovery: { within: '5m', consecutive: 1, minRequests: 100, p95Below: '1s', errorRateBelow: 0.01 },
+})
+```
+
+`usesLatencyHistory(when)` recognizes a relative p95 rule with three five-minute windows and a minimum of at least 100 successful operations per window. Call `advanceFromTelemetry` at least once per completed window and persist the group snapshot even while its issue history is empty. The reference uses the median of at least 24 covered, fault-free five-minute p95 values with at least 100 successes each. It looks back seven days from the start of the three evaluation windows. A missing reference means collect only. During degradation the reference stays fixed. The match records `baselineMs` alongside the measured p95.
+
+`previewIncidentLatency(history, until)` prepares an isolated incident state for replaying the latest interval. Seed a separate store under the authorized group key with this state and feed it the same verified evidence. The preview excludes the last evaluated window and copies no issues, commands or deliveries. Use the same coverage identifier and policy version. Older intervals need a historical snapshot.
+
 Call `advance(watermark, true)` only when the producer proves all relevant windows complete. Use `false` for gaps, sampling or outages. Every declaring policy must have a recovery condition or a host default. The manager validates and copies `defaultRecovery` when it starts. Require at least one complete window with at least one eligible request. If an older stored condition is invalid, the incident stays open with unknown recovery until a responder reviews it. Manual resolution records unknown recovery. Verified automatic resolution also resolves linked issues. Policy thresholds and raw timing should be exercised against sanitized local fixtures before activation.
 
 A host with an independently verified HTTP producer roster can call `readIncidentRecovery` to prove an interval. Report the observed failures first. Then call `advanceFromTelemetry` for active groups and for subjects with rate, latency or sustained policies, including groups with only successful requests. The verified interval includes its start and excludes its end. Rate and p95 rules use the requests from that interval. A shorter interval cannot establish a full window. A fault at or after the boundary blocks recovery while leaving an earlier proven breach actionable. The exclusive boundary must be no more than one minute old.
