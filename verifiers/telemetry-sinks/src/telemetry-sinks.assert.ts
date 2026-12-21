@@ -196,7 +196,8 @@ test('the generated recovery scheduler delivers a provider job without a human s
 test('generated listIssues resumes by activity and rechecks access on every page', async () => {
   const { listIssues } = await import('./scaffold/incidents/incidents.gen.js')
   const target = { projectId: 'store', stageId: 'prod', subject: 'inventory' }
-  const manager = new IncidentManager(new MemoryIncidentStore(), {
+  const store = new MemoryIncidentStore()
+  const manager = new IncidentManager(store, {
     scope: {
       organizationId: 'shop',
       projectId: target.projectId,
@@ -235,7 +236,14 @@ test('generated listIssues resumes by activity and rechecks access on every page
   assert.equal(page.items[0].cause, 'billing')
   assert.ok(page.nextCursor)
   assert.equal((await read(page.nextCursor)).items[0].cause, 'shipping')
-  allowed = false
+  const load = store.read.bind(store)
+  store.read = async (key) => {
+    const snapshot = await load(key)
+    allowed = false
+    return snapshot
+  }
+  await assert.rejects(read(page.nextCursor), /Incident access denied/)
+  assert.equal(allowed, false)
   await assert.rejects(read(page.nextCursor), /Incident access denied/)
 })
 

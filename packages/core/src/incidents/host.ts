@@ -170,6 +170,24 @@ export function createIncidentHost(
         if (!manager) throw new ForbiddenError('Incident access denied')
         return manager
       }
+      const recheck = async (
+        access: IncidentAccess,
+        original: ReturnType<IncidentManager['context']>
+      ) => {
+        const current = await authorize(access)
+        if (!sameGroup(current.context(), original))
+          throw new ForbiddenError('Incident access denied')
+      }
+      const read = async <T>(
+        access: 'issues:read' | 'incidents:read',
+        load: (manager: IncidentManager) => Promise<T>
+      ) => {
+        const manager = await authorize(access)
+        const original = manager.context()
+        const result = await load(manager)
+        await recheck(access, original)
+        return result
+      }
       const execute = async <T>(
         access: IncidentAccess,
         command: IncidentCommand,
@@ -179,18 +197,14 @@ export function createIncidentHost(
         const manager = await authorize(access)
         const original = manager.context()
         commandChecks.set(bound, {
-          async recheck() {
-            const current = await authorize(access)
-            if (!sameGroup(current.context(), original))
-              throw new ForbiddenError('Incident access denied')
-          },
+          recheck: () => recheck(access, original),
         })
         return run(manager, bound)
       }
       return {
         issues: {
-          list: async (q) => (await authorize('issues:read')).issues.list(q),
-          get: async (id) => (await authorize('issues:read')).issues.get(id),
+          list: (q) => read('issues:read', (manager) => manager.issues.list(q)),
+          get: (id) => read('issues:read', (manager) => manager.issues.get(id)),
           report: async () => {
             throw new ForbiddenError('A trusted producer is required')
           },
@@ -208,10 +222,10 @@ export function createIncidentHost(
             ),
         },
         incidents: {
-          list: async (q) =>
-            (await authorize('incidents:read')).incidents.list(q),
-          get: async (id) =>
-            (await authorize('incidents:read')).incidents.get(id),
+          list: (q) =>
+            read('incidents:read', (manager) => manager.incidents.list(q)),
+          get: (id) =>
+            read('incidents:read', (manager) => manager.incidents.get(id)),
           declare: (id, c, s) =>
             execute('incidents:declare', c, ({ incidents }, cmd) =>
               incidents.declare(id, cmd, s)
