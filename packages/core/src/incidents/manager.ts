@@ -530,27 +530,25 @@ export class IncidentManager {
       }
       for (const key of keys) this.finding(state, key, observedAt, severity)
       if (!complete) return
+      const incident = active(state)
+      const pending = new Set(incident?.issueIds)
       for (const issue of state.issues) {
         if (
           keys.has(issue.cause) ||
-          issue.state === 'resolved' ||
+          (issue.state === 'resolved' && !pending.has(issue.id)) ||
           issue.lastSeen >= observedAt
         )
           continue
         healthy[issue.cause] = (previous?.healthy[issue.cause] ?? 0) + 1
-        if (healthy[issue.cause] >= threshold) {
+        if (healthy[issue.cause] < threshold) continue
+        pending.delete(issue.id)
+        if (issue.state !== 'resolved') {
           issue.version++
           issue.state = 'resolved'
           this.emit(state, 'issue.resolved', issue)
         }
       }
-      const incident = active(state)
-      if (
-        incident?.issueIds.every((id) =>
-          state.issues.some((i) => i.id === id && i.state === 'resolved')
-        )
-      )
-        this.close(state, incident)
+      if (incident && pending.size === 0) this.close(state, incident)
     })
   }
   private checkDeadline(state: IncidentState) {
