@@ -1,6 +1,18 @@
-import { assertPlain, parseMessage, type MessageOptions } from './message.js'
-import { BadRequestError, ConflictError } from '../errors/index.js'
 import {
+  assertPlain,
+  assertPlainInput,
+  parseMessage,
+  type MessageOptions,
+} from './message.js'
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  PayloadTooLargeError,
+} from '../errors/index.js'
+import {
+  asApplicationSend,
   checkId,
   type EnqueueMessage,
   type MessageCatalog,
@@ -109,7 +121,7 @@ function unique(rows: { id: string }[]) {
     rows.length > 1000 ||
     new Set(rows.map((r) => checkId(r.id))).size !== rows.length
   )
-    throw new Error('Invalid messaging configuration')
+    throw new BadRequestError('Invalid messaging configuration')
 }
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
@@ -223,7 +235,7 @@ export class MessageRouter {
         ...detail,
       }))
     )
-      throw new Error('Messaging access denied')
+      throw new ForbiddenError('Messaging access denied')
   }
   private async settings() {
     const row = await this.store.read(this.scope, configKey)
@@ -245,17 +257,17 @@ export class MessageRouter {
     expectedRevision: number
   ) {
     await this.require(principalId, 'configure')
-    assertPlain(configuration)
+    assertPlainInput(configuration)
     const snapshot = structuredClone(configuration)
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
-      throw new Error('Invalid configuration revision')
+      throw new BadRequestError('Invalid configuration revision')
     const { connections, destinations, routes } = snapshot
     unique(connections)
     unique(destinations)
     unique(routes)
     for (const c of connections) {
       if (!catalog.providers.has(c.provider))
-        throw new Error('Unknown messaging provider')
+        throw new BadRequestError('Unknown messaging provider')
       await this.require(principalId, 'configure', {
         connection: c.id,
         provider: c.provider,
@@ -264,9 +276,13 @@ export class MessageRouter {
     }
     for (const d of destinations) {
       const binding = targetBinding(snapshot, d.id)
-      if (!binding) throw new Error('Unknown messaging connection')
+      if (!binding) throw new BadRequestError('Unknown messaging connection')
       const provider = catalog.providers.get(binding.connection.provider)!
-      provider.destination(d.target)
+      try {
+        provider.destination(d.target)
+      } catch {
+        throw new BadRequestError(`Invalid target for destination '${d.id}'`)
+      }
     }
     for (const r of routes) {
       if (
@@ -279,11 +295,11 @@ export class MessageRouter {
             !checkId(r.when.field) ||
             !['number', 'string', 'boolean'].includes(typeof r.when.equals)))
       )
-        throw new Error('Invalid message route')
+        throw new BadRequestError('Invalid message route')
     }
     const value = JSON.stringify(snapshot)
     if (value.length > 256000)
-      throw new Error('Messaging configuration too large')
+      throw new PayloadTooLargeError('Messaging configuration too large')
     if (
       !(await this.store.compareAndSet(
         this.scope,
@@ -292,13 +308,15 @@ export class MessageRouter {
         { value, dueAt: null, createdAt: this.now() }
       ))
     )
-      throw new Error('Messaging configuration conflict')
+      throw new ConflictError('Messaging configuration conflict')
     return { revision: expectedRevision + 1 }
   }
 
   sender(principalId: string): EnqueueMessage {
     const enqueue: EnqueueMessage = (catalog, message, data, options) =>
-      this.enqueue(catalog, principalId, message, data, options)
+      asApplicationSend(() =>
+        this.enqueue(catalog, principalId, message, data, options)
+      )
     return Object.assign(enqueue, { idempotent: true })
   }
   async send(
@@ -309,7 +327,7 @@ export class MessageRouter {
     options: MessageOptions = {}
   ) {
     const definition = catalog.definitions.get(message)
-    if (!definition) throw new Error('Unknown message')
+    if (!definition) throw new BadRequestError('Unknown message')
     return this.enqueue(
       catalog,
       principalId,
@@ -328,7 +346,7 @@ export class MessageRouter {
   ) {
     const { destination, idempotencyKey } = options
     const definition = catalog.definitions.get(message)
-    if (!definition) throw new Error('Unknown message')
+    if (!definition) throw new BadRequestError('Unknown message')
     if (destination !== undefined) checkId(destination)
     await this.require(principalId, 'send', { message })
     if (destination)
@@ -342,7 +360,7 @@ export class MessageRouter {
       const old = await this.store.read(this.scope, deliveryId)
       if (!old) return false
       if ((JSON.parse(old.value) as Job).fingerprint !== fingerprint)
-        throw new Error('Conflicting message idempotency key')
+        throw new ConflictError('Conflicting message idempotency key')
       return true
     }
     if (await replay()) return { deliveryId }
@@ -352,13 +370,15 @@ export class MessageRouter {
       destination ? [destination] : routes.flatMap((r) => r.destinations)
     )
     if (!recipients.size || recipients.size > 100)
-      throw new Error('No matching destinations or fanout exceeds limit')
+      throw new BadRequestError(
+        'No matching destinations or fanout exceeds limit'
+      )
     const targets: Target[] = []
     const now = this.now()
     const distinct = new Set<string>()
     for (const id of recipients) {
       const binding = targetBinding(configuration, id)
-      if (!binding) throw new Error('Unknown message destination')
+      if (!binding) throw new BadRequestError('Unknown message destination')
       const { connection: c, destination: d } = binding
       await this.require(principalId, 'send', {
         message,
@@ -392,12 +412,13 @@ export class MessageRouter {
       })
     }
     const row = save({ principalId, message, fingerprint, targets }, now)
-    if (row.value.length > 256000) throw new Error('Message delivery too large')
+    if (row.value.length > 256000)
+      throw new PayloadTooLargeError('Message delivery too large')
     if (
       !(await this.store.compareAndSet(this.scope, deliveryId, 0, row)) &&
       !(await replay())
     )
-      throw new Error('Delivery conflict')
+      throw new ConflictError('Delivery conflict')
     return { deliveryId }
   }
   private async update<T>(
@@ -405,10 +426,10 @@ export class MessageRouter {
     fn: (job: Job) => T | undefined | Promise<T | undefined>
   ) {
     if (!/^(?:[a-f0-9]{64}|[a-f0-9-]{36})$/.test(checkId(id)))
-      throw new Error('Invalid delivery id')
+      throw new BadRequestError('Invalid delivery id')
     for (let i = 0; i < 16; i++) {
       const row = await this.store.read(this.scope, id)
-      if (!row) throw new Error('Unknown delivery')
+      if (!row) throw new NotFoundError('Unknown delivery')
       const job = JSON.parse(row.value) as Job
       const result = await fn(job)
       if (result === undefined) return
@@ -422,12 +443,12 @@ export class MessageRouter {
       )
         return result
     }
-    throw new Error('Message delivery conflict')
+    throw new ConflictError('Message delivery conflict')
   }
   async get(principalId: string, id: string) {
     await this.require(principalId, 'read')
     if (!/^(?:[a-f0-9]{64}|[a-f0-9-]{36})$/.test(checkId(id)))
-      throw new Error('Invalid delivery id')
+      throw new BadRequestError('Invalid delivery id')
     const row = await this.store.read(this.scope, id)
     if (!row) return
     const job = JSON.parse(row.value) as Job
@@ -463,7 +484,7 @@ export class MessageRouter {
         !target.idempotent ||
         target.attempts >= 10
       )
-        throw new Error('Delivery cannot be retried')
+        throw new ConflictError('Delivery cannot be retried')
       target.dueAt = this.now()
       transition(target, 'pending', target.dueAt, principalId)
       return true

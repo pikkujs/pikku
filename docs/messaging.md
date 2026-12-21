@@ -123,14 +123,16 @@ const messagingHost = createMessagingHost({
 
 The resolver must check current membership and return one router for the authenticated session or undefined. The worker enumerates trusted partitions independently of requests. The scheduler calls `flush()` once per minute. For urgent delivery also invoke it from a worker on enqueue. Keep the scheduler for recovery. Each pass attempts up to 100 recipients per partition, rotating through due deliveries and processing up to eight jobs concurrently.
 
-| System role          | Scopes                                               | Functions                                                                              |
-| -------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| pikkuMessagingViewer | messaging:read                                       | listMessages, listMessagingProviders, listMessageDeliveries, getMessageDelivery        |
-| pikkuMessagingSender | messaging:send                                       | sendMessage                                                                            |
-| pikkuMessagingReviewer | messaging:read, messaging:reconcile | Viewer operations, reconcileMessageDelivery |
-| pikkuMessagingAdmin  | messaging:read, messaging:configure, messaging:retry | Viewer operations, getMessagingConfiguration, configureMessaging, retryMessageDelivery |
+| System role            | Scopes                                               | Functions                                                                              |
+| ---------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| pikkuMessagingViewer   | messaging:read                                       | listMessages, listMessagingProviders, listMessageDeliveries, getMessageDelivery        |
+| pikkuMessagingSender   | messaging:send                                       | sendMessage                                                                            |
+| pikkuMessagingReviewer | messaging:read, messaging:reconcile                  | Viewer operations, reconcileMessageDelivery                                            |
+| pikkuMessagingAdmin    | messaging:read, messaging:configure, messaging:retry | Viewer operations, getMessagingConfiguration, configureMessaging, retryMessageDelivery |
 
 Only viewer operations are offered as MCP tools. Delivery status includes principal IDs, destination IDs, provider references and attempt history. Keep IDs opaque and omit sensitive information from references. Configuration includes addresses and credential references. Sending requires a message ID, data and an idempotency key. A destination override requires a separate target grant in the router. Administration alone never confers send privileges. The application must enforce current permissions in the router for coarse operations and the specific resources requested, including at dispatch.
+
+The generated functions answer 403 without a grant, 404 for an unknown delivery to retry or reconcile, 409 for a stale `expectedRevision`, a reused idempotency key or a delivery that cannot be retried, 413 for an oversized configuration or message, and 400 for other invalid input. `messaging.send` in application code throws a plain error instead, so an application mistake is a 500 and never blames the visitor.
 
 ## Chat delivery
 

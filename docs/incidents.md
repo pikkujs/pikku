@@ -93,11 +93,11 @@ Set `scaffold.incidents` to `true` in the CLI config and return `incidentHost` i
 
 Each option below defaults to false. Setting `scaffold.incidents` to `true` generates internal RPC functions and workers. A project that previously exposed these preview RPC functions needs to opt back in with `expose`.
 
-| Option under `scaffold.incidents` | Surface |
-| --- | --- |
-| `expose` | Expose the regular functions through public RPC when the project enables that endpoint. Direct mutations require their action scope and `pikku:incidents:direct`. |
-| `mcp` | Offer `listIssues`, `getIssue`, `listIncidents` and `getIncident` as MCP tools. |
-| `mcpCommands` | Offer six separate MCP tools that execute existing human decisions. These tools stay outside public RPC. |
+| Option under `scaffold.incidents` | Surface                                                                                                                                                           |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `expose`                          | Expose the regular functions through public RPC when the project enables that endpoint. Direct mutations require their action scope and `pikku:incidents:direct`. |
+| `mcp`                             | Offer `listIssues`, `getIssue`, `listIncidents` and `getIncident` as MCP tools.                                                                                   |
+| `mcpCommands`                     | Offer six separate MCP tools that execute existing human decisions. These tools stay outside public RPC.                                                          |
 
 For a delegated responder with read access use this configuration.
 
@@ -105,14 +105,14 @@ For a delegated responder with read access use this configuration.
 { "scaffold": { "incidents": { "mcp": true, "mcpCommands": true } } }
 ```
 
-| MCP tool | Action scope | Additional scope |
-| --- | --- | --- |
+| MCP tool                        | Action scope                   | Additional scope                           |
+| ------------------------------- | ------------------------------ | ------------------------------------------ |
 | `confirmedRequestInvestigation` | `pikku:investigations:request` | `pikku:incidentTools:requestInvestigation` |
-| `confirmedDeclareIncident` | `pikku:incidents:declare` | `pikku:incidentTools:declareIncident` |
-| `confirmedAcknowledgeIncident` | `pikku:incidents:respond` | `pikku:incidentTools:acknowledgeIncident` |
-| `confirmedEscalateIncident` | `pikku:incidents:respond` | `pikku:incidentTools:escalateIncident` |
-| `confirmedResolveIncident` | `pikku:incidents:respond` | `pikku:incidentTools:resolveIncident` |
-| `confirmedRequestFix` | `pikku:incidents:requestFix` | `pikku:incidentTools:requestFix` |
+| `confirmedDeclareIncident`      | `pikku:incidents:declare`      | `pikku:incidentTools:declareIncident`      |
+| `confirmedAcknowledgeIncident`  | `pikku:incidents:respond`      | `pikku:incidentTools:acknowledgeIncident`  |
+| `confirmedEscalateIncident`     | `pikku:incidents:respond`      | `pikku:incidentTools:escalateIncident`     |
+| `confirmedResolveIncident`      | `pikku:incidents:respond`      | `pikku:incidentTools:resolveIncident`      |
+| `confirmedRequestFix`           | `pikku:incidents:requestFix`   | `pikku:incidentTools:requestFix`           |
 
 Grant only the required scopes. The responder and administrator roles allow direct commands. Avoid those roles, ancestor grants and wildcards for a delegated client. The host's resource check receives both access names without the `pikku:` prefix. It must check current authority on the selected partition.
 
@@ -140,13 +140,27 @@ For relative latency, supply a trusted positive `baselineMs` or opt into automat
 const slowCheckout = defineIncidentPolicy({
   name: 'Checkout delay',
   description: 'Sustained slowdown against the preceding week.',
-  rules: [{
-    id: 'slow',
-    action: 'incident',
-    severity: 'high',
-    when: { p95: '1s', baselineMultiple: 2, within: '5m', consecutive: 3, minRequests: 100 },
-  }],
-  recovery: { within: '5m', consecutive: 1, minRequests: 100, p95Below: '1s', errorRateBelow: 0.01 },
+  rules: [
+    {
+      id: 'slow',
+      action: 'incident',
+      severity: 'high',
+      when: {
+        p95: '1s',
+        baselineMultiple: 2,
+        within: '5m',
+        consecutive: 3,
+        minRequests: 100,
+      },
+    },
+  ],
+  recovery: {
+    within: '5m',
+    consecutive: 1,
+    minRequests: 100,
+    p95Below: '1s',
+    errorRateBelow: 0.01,
+  },
 })
 ```
 
@@ -184,11 +198,13 @@ A positive report opens or updates an issue and breaks that key's healthy streak
 
 Use opaque event IDs. The reference store retains up to 4,096 event receipts per partition within a rolling 24-hour window. A duplicate returns its original receipt, including after resolution. Reusing an ID with a different key or occurrence time fails. Future events, expired events and overflow are rejected. Partition high-volume producers before reaching this limit.
 
-A scheduled stock check can call `manager.reconcile(definition, snapshot, severity)`. Set `type` to the qualified issue name and `subject` to the partition. The definition supplies a parser and key fields. Each finding is the parsed input shape. The manager stores a digest of its key. Use a new snapshot ID and increasing observation time. Partial snapshots break the healthy streak. Two complete checks without the key clear it by default. Resolving a linked issue manually never counts as a healthy observation for the incident. Call `expect({ commandId, dueAt, severity })` on a manager dedicated to one delivery generation. A receipt through `fulfil(commandId)` at the deadline wins. A late receipt preserves the missed deadline and its resolution.
+A scheduled stock check can call `manager.reconcile(definition, snapshot, severity)`. Set `type` to the qualified issue name and `subject` to the partition. The definition supplies a parser and key fields. Each finding is the parsed input shape. The manager stores a digest of its key. Use a new snapshot ID and increasing observation time. Partial snapshots break the healthy streak. Two complete checks without the key clear it by default. A snapshot closes the incident up to its observation time, so a later movement still opens an issue even if it is reported after the snapshot is processed. Resolving a linked issue manually never counts as a healthy observation for the incident. Call `expect({ commandId, dueAt, severity })` on a manager dedicated to one delivery generation. A receipt through `fulfil(commandId)` at the deadline wins. A late receipt preserves the missed deadline and its resolution.
 
 ## Investigation requests
 
 Request an investigation on an open issue with `issues.requestInvestigation(issueId, command)`. This requires the investigation grant. Requests for an already pending review return the current issue. Automatic requests require the latest triage decision to still call for investigation. A human can request review when the rule returns to monitoring. Ignoring or resolving the issue, replacing the request, or opening an incident in that group supersedes pending work. Closing the incident or reopening the issue leaves the old request superseded. Request a fresh review when needed.
+
+Ignoring an issue hides it from automatic investigation until it expires. It does not silence the group. Further failures still count toward the policy, and a matching incident rule or a snapshot with a severity still declares an incident and pages the responder. To stop a page, change the rule or its threshold.
 
 Subscribe to the issue's own event type. A group of type `runtime.degraded` can contain an investigation for `runtime.fault` or `runtime.latency`. Check the group in the grant's scope and the requested type and event in its filter. Investigation requests alone authorize no model spend.
 

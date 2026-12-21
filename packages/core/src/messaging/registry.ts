@@ -6,6 +6,7 @@ import {
   parseMessage,
 } from './message.js'
 import type { DeliveryContext } from './provider.js'
+import { BadRequestError, PikkuError } from '../errors/index.js'
 
 export interface RegisteredProvider {
   readonly idempotent: boolean
@@ -30,8 +31,23 @@ export type EnqueueMessage = ((
 
 export function checkId(id: string) {
   if (typeof id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}$/.test(id))
-    throw new Error('Invalid messaging identifier')
+    throw new BadRequestError('Invalid messaging identifier')
   return id
+}
+
+/**
+ * For sends made by application code. A bad message or a missing grant there is
+ * the application's fault, so it must not answer the visitor's request with a
+ * 4xx.
+ */
+export async function asApplicationSend<T>(send: () => Promise<T>) {
+  try {
+    return await send()
+  } catch (error) {
+    if (error instanceof PikkuError)
+      throw new Error(error.message, { cause: error })
+    throw error
+  }
 }
 
 export interface MessagingRegistry extends MessageSender {
@@ -80,7 +96,8 @@ export function createMessaging(
       const id = ids.get(message)
       if (!id) throw new Error('Unregistered message')
       if (!enqueue) throw new Error('Messaging delivery is not configured')
-      return enqueue(catalog, id, await parseMessage(message, data), request)
+      const parsed = await asApplicationSend(() => parseMessage(message, data))
+      return enqueue(catalog, id, parsed, request)
     }
     catalog(): MessageCatalog {
       return {

@@ -690,7 +690,12 @@ export class IncidentManager {
           this.emit(state, 'issue.resolved', issue)
         }
       }
-      if (incident && pending.size === 0) this.close(state, incident)
+      if (incident && pending.size === 0) {
+        const closedThrough = Math.max(state.closedThrough, observedAt)
+        this.close(state, incident)
+        // The snapshot says nothing about what happened after it was taken.
+        state.closedThrough = closedThrough
+      }
     })
   }
   private checkDeadline(state: IncidentState) {
