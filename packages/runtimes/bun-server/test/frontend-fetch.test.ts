@@ -14,8 +14,8 @@ import {
 import type { Logger } from '@pikku/core/services'
 import { PikkuBunServer } from '../src/pikku-bun-server.js'
 
-/** Past the latest moment Bun's 10s default cuts a quiet connection, about 12s. */
-const QUIET_MS = 13_000
+/** Past the latest moment Bun's 10s default cuts a quiet connection, about 14s. */
+const QUIET_MS = 16_000
 
 /**
  * Writes `first`, then `next` once something answers, and reports what came back

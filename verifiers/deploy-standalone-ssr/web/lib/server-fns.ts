@@ -44,10 +44,10 @@ export const slowReport = createServerFn({ method: 'GET' }).handler(
   }
 )
 
-/** Past the latest moment Bun's 10s default cuts a quiet connection, about 12s. */
+/** Past the latest moment Bun's 10s default cuts a quiet connection, about 14s. */
 export const lateReport = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await new Promise((resolve) => setTimeout(resolve, 13_000))
+    await new Promise((resolve) => setTimeout(resolve, 16_000))
     return ['late', 'content', 'arrived'].join('-')
   }
 )
