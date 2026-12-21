@@ -144,11 +144,17 @@ export interface AgentInputAttachment {
  * before use, so it cannot address another user's threads.
  */
 export interface AgentInput {
+  /** What the person says to the agent. */
   message: string
+  /** The conversation this message belongs to. Reuse it to continue one. */
   threadId: string
+  /** Whose memory to use, within the caller's own. */
   resourceId: string
+  /** Images and files sent with the message. */
   attachments?: AgentInputAttachment[]
+  /** Overrides the agent's model for this run. */
   model?: string
+  /** Overrides the agent's temperature for this run. */
   temperature?: number
   /** Structured context injected into the system instructions for this request.
    *  Use to provide upfront state (e.g. current org/project/branch/deployment)

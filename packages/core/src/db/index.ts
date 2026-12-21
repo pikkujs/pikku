@@ -163,6 +163,7 @@ export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
   stored?: boolean
   /** A database CHECK predicate on PostgreSQL and MySQL. */
   check?: RowCheck
+  /** The value a row gets when an insert leaves the column out. */
   default?: ColumnDefault
   /** Set when an `UPDATE` leaves the column alone. */
   onUpdate?: ColumnOnUpdate
@@ -217,12 +218,15 @@ export type ColumnDeclaration = ColumnFields &
  * postgres, and binary data as a `Uint8Array`.
  */
 export type DeclareOnlyColumnDeclaration = ColumnFields & {
+  /** Optional: read from the column the migrations create. */
   type?: ColumnType
 }
 
 /** An index over one or more columns. */
 export interface IndexDeclaration {
+  /** The indexed columns, in order. */
   columns: readonly string[]
+  /** Refuses two rows with the same values in these columns. */
   unique?: boolean
   /**
    * A raw SQL predicate per engine making this a partial index, in physical
@@ -239,7 +243,9 @@ export interface IndexDeclaration {
  * database, so declaring it does not rename it.
  */
 export interface NamedConstraint {
+  /** The constrained columns, in order. */
   columns: readonly string[]
+  /** The name it has in the database. */
   name: string
 }
 
@@ -257,12 +263,15 @@ interface TableFields {
    * `<table>_<columns>_key` unless given a name.
    */
   unique?: readonly (readonly string[] | NamedConstraint)[]
+  /** Indexes over one or more columns. */
   indexes?: readonly IndexDeclaration[]
 }
 
 /** A table `pikku db generate` writes SQL for. */
 export interface ManagedTableDeclaration extends TableFields {
+  /** The table's columns, keyed by the name queries use. */
   columns: Record<string, ColumnDeclaration>
+  /** Leave out, or `false`: Pikku writes the SQL for this table. */
   declareOnly?: false
   /**
    * The name this table had in the migrations, so `pikku db generate` writes
@@ -283,7 +292,9 @@ export interface ManagedTableDeclaration extends TableFields {
  * against the table the migrations create.
  */
 export interface DeclareOnlyTableDeclaration extends TableFields {
+  /** The columns to type and annotate, keyed by the name queries use. */
   columns: Record<string, DeclareOnlyColumnDeclaration>
+  /** Marks a table something else creates. */
   declareOnly: true
 }
 

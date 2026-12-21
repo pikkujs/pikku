@@ -86,6 +86,9 @@ pub struct Options {
     pub subpaths: Option<Vec<String>>,
     /// `None` when no map was given.
     pub snippets: Option<Vec<Snippet>>,
+    /// Says the directory is the package being documented rather than a project
+    /// that uses one, so the keys it declares are listed.
+    pub own_members: bool,
 }
 
 /// collect-surface.ts's UnknownSnippetError.
@@ -285,6 +288,8 @@ pub struct Session<'a> {
     pub prog: &'a Program,
     pub root: String,
     pub snippets: Option<Vec<Snippet>>,
+    /// Lists keys `is_project_owned` would otherwise drop.
+    pub own_members: bool,
 }
 
 pub fn first_decl(sym: Option<P<Symbol>>) -> Option<P<Node>> {
@@ -662,7 +667,7 @@ pub fn collect(package_dir: &str, options: Options) -> Result<Vec<Entrypoint>, C
     prog.bind_source_files();
     let checker = prog.get_type_checker(&Context::background());
 
-    let mut s = Session { c: checker, prog, root: root.clone(), snippets: options.snippets };
+    let mut s = Session { c: checker, prog, root: root.clone(), snippets: options.snippets, own_members: options.own_members };
     let statuses = collect_error_statuses(prog);
 
     for (i, entry) in entries.iter_mut().enumerate() {
@@ -795,6 +800,7 @@ struct CollectSurfaceParams {
     imports_subpath: String,
     subpaths: Option<Vec<String>>,
     snippets: Option<Vec<(String, String)>>,
+    own_members: bool,
 }
 
 pub fn collect_surface_params(params: &[u8]) -> Result<Box<RawValue>, Error> {
@@ -807,6 +813,7 @@ pub fn collect_surface_params(params: &[u8]) -> Result<Box<RawValue>, Error> {
         imports_subpath: p.imports_subpath,
         subpaths: p.subpaths,
         snippets: p.snippets.map(|s| s.into_iter().map(|(name, code)| Snippet { name, code }).collect()),
+        own_members: p.own_members,
     };
     match collect(&p.package_dir, opts) {
         Ok(entries) => {

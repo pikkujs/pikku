@@ -9,6 +9,7 @@ export type CoreCache<S = unknown> = {
   schema: S
   /** How long an entry lives: a duration (`'5min'`, `'1hour'`) or whole seconds. At least 60 seconds. */
   ttl: string | number
+  /** What the cache holds, for people reading the project. */
   description?: string
 }
 

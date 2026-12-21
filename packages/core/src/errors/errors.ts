@@ -330,8 +330,11 @@ export type FieldRule =
  * A module with rules of its own widens `Rule`, as collections do.
  */
 export interface FieldProblem<Rule extends string = FieldRule> {
+  /** Where the value sits in the input, outermost key first. */
   path: string[]
+  /** The rule the value broke. */
   rule: Rule
+  /** The bound that was crossed, where the rule has one. */
   limit?: number
 }
 
@@ -621,7 +624,9 @@ addError(AIProviderNotConfiguredError, {
  */
 export class AgentOutputValidationError extends PikkuError {
   constructor(
+    /** The agent that answered, when it has a name. */
     public readonly agentName: string | undefined,
+    /** What did not match, one line each. */
     public readonly issues: readonly string[]
   ) {
     super(
@@ -721,9 +726,13 @@ export type NetworkRefusalReason =
 
 /** Who was refused and why, as carried by {@link NetworkHostNotAllowedError}. */
 export interface NetworkHostRefusal {
+  /** The host that was refused. */
   host: string
+  /** Which rule refused it. */
   reason: NetworkRefusalReason
+  /** The addon that made the request, when one did. */
   addon?: string
+  /** The package that made the request, when it is known. */
   package?: string
 }
 
@@ -735,9 +744,13 @@ export interface NetworkHostRefusal {
  * @group Error
  */
 export class NetworkHostNotAllowedError extends PikkuError {
+  /** The host that was refused. */
   public readonly host: string
+  /** Which rule refused it. */
   public readonly reason: NetworkRefusalReason
+  /** The addon that made the request, when one did. */
   public readonly addon?: string
+  /** The package that made the request, when it is known. */
   public readonly package?: string
 
   constructor(refusal: NetworkHostRefusal, explanation: string) {

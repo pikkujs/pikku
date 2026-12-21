@@ -83,6 +83,8 @@ const known = <Entry>(
 /**
  * The latest stored run of a widget for a project, or `undefined` when it has
  * never run. Reads the store only: nothing is checked at view time.
+ *
+ * @example snippet: getAttention
  */
 export const getAttention = async <Widget extends string = string>(
   services: any,
@@ -134,6 +136,8 @@ const appServices = (services: any) => {
  * The project is remembered, so the schedule keeps it fresh from here on.
  * It runs with the app's singleton services (config, database, logger), the
  * same ones the scheduled refresh gets, even when called from an addon.
+ *
+ * @example snippet: refreshAttention
  */
 export const refreshAttention = async <Widget extends string = string>(
   services: any,
