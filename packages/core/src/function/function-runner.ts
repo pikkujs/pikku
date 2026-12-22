@@ -1,3 +1,4 @@
+import { createUserCredentialWireProps } from './credential-wire-props.js'
 import { traceCacheService } from './trace-cache-service.js'
 import { beginChanges } from './abort-scope.js'
 import {
@@ -54,7 +55,6 @@ import { verifyScopes, withLiveScopes } from '../scopes.js'
 import { assertFeatureAvailable } from '../wirings/flag/assert-feature-available.js'
 import {
   PikkuCredentialWireService,
-  createLazyCredentialWireProps,
   createWireServicesCredentialWireProps,
 } from '../services/credential-wire-service.js'
 import {
@@ -468,19 +468,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
       resolvedWire,
       credentialWireService
         ? createWireServicesCredentialWireProps(credentialWireService)
-        : createLazyCredentialWireProps(
-            () =>
-              new PikkuCredentialWireService(
-                resolvedSingletonServices.credentialService,
-                resolvedWire,
-                undefined,
-                {
-                  resolutions: buildCredentialResolutions(
-                    declaredCredentials,
-                    undefined
-                  ),
-                }
-              )
+        : createUserCredentialWireProps(
+            resolvedSingletonServices.credentialService,
+            resolvedWire,
+            funcPackageName ?? null
           )
     )
   }

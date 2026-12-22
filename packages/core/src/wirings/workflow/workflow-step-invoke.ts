@@ -1,4 +1,6 @@
-import type { PikkuRawWire } from '../../types/core.types.js'
+import type { CoreUserSession, PikkuRawWire } from '../../types/core.types.js'
+import { createUserCredentialWireProps } from '../../function/credential-wire-props.js'
+import { PikkuSessionService } from '../../services/user-session-service.js'
 import type { WorkflowStepInput } from './workflow-queue-workers.js'
 import { startStepLeaseRefresh } from './workflow-step-lease.js'
 import { resolveRunSession } from './workflow-graph-session.js'
@@ -63,6 +65,31 @@ export interface InternalStepRequest {
   graphNode?: GraphNodeRef
 }
 
+/**
+ * The rpc an agent step of an owned run is called through. An agent reads its
+ * caller from the session service and `getCredential`, not from `wire.session`,
+ * so both are built here for the run's owner. Neither is ever the starter's.
+ */
+const ownedAgentRpc = async (
+  ownerId: string,
+  resolved: CoreUserSession | undefined,
+  wire: PikkuRawWire
+): Promise<PikkuRPC> => {
+  const services = getSingletonServices()!
+  const session = resolved ?? (await services.sessionStore?.get(ownerId))
+  // No store: a tool that sets the session must not write to the owner's.
+  const sessionService = new PikkuSessionService<CoreUserSession>()
+  if (session) sessionService.setInitial(session)
+  const ownedWire: PikkuRawWire = { ...wire, session, pikkuUserId: ownerId }
+  Object.assign(
+    ownedWire,
+    createUserCredentialWireProps(services.credentialService, ownedWire, null)
+  )
+  return rpcFactory.getContextRPCService(services, ownedWire, {
+    sessionService,
+  })
+}
+
 export const invokeStepRpc = async (
   service: StepInvoker,
   runId: string,
@@ -80,15 +107,12 @@ export const invokeStepRpc = async (
   const ownerId = run?.wire?.pikkuUserId
   const owned = !!ownerId
   if (pikkuState(null, 'agent', 'agentsMeta')[rpcName]) {
-    const rpc =
-      session || owned
-        ? rpcFactory.getContextRPCService(getSingletonServices()!, {
-            ...runTraceWire(run?.wire?.traceparent),
-            session,
-            pikkuUserId: run?.wire?.pikkuUserId,
-            workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
-          })
-        : rpcService
+    const rpc = ownerId
+      ? await ownedAgentRpc(ownerId, session, {
+          ...runTraceWire(run?.wire?.traceparent),
+          workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
+        })
+      : rpcService
     return (await rpc.agent.run(rpcName, data)).result
   }
   const nodeWire = graphNode

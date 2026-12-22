@@ -9,9 +9,13 @@ import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory
 import { InMemoryQueueService } from '../../../src/wirings/queue/in-memory-queue-service.js'
 import { InMemorySessionStore } from '../../../src/services/in-memory-session-store.js'
 import { MissingSessionError } from '../../../src/errors/errors.js'
+import '../../../src/wirings/agent/index.js'
 import { invokeStepRpc } from '../../../src/wirings/workflow/workflow-step-invoke.js'
 import { rpcService } from '../../../src/wirings/rpc/rpc-runner.js'
 import { defineBodyWorkflow } from '../../support/body-workflow.js'
+
+// Importing the agent runtime registers it; `resetPikkuState` clears that.
+const agentRpcFactory = pikkuState(null, 'agent', 'rpcFactory')
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} } as any
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -119,6 +123,7 @@ const orchestratorJobs = async () =>
 
 beforeEach(() => {
   resetPikkuState()
+  pikkuState(null, 'agent', 'rpcFactory', agentRpcFactory)
   ws = new InMemoryWorkflowService()
   queueService = new InMemoryQueueService()
   executions = {}
@@ -410,5 +415,128 @@ describe('a remote step of a service-account run', () => {
 
     assert.equal(sent.length, 1)
     assert.match(JSON.stringify(sent[0]), /"serviceAccount":"svc"/)
+  })
+})
+
+describe('an agent step of an owned run acts as the run owner', () => {
+  const runAgentStep = async (
+    ownerSession: Record<string, unknown> | undefined,
+    withStore = true
+  ) => {
+    const threadOwners: string[] = []
+    const keys: string[] = []
+    const store = new InMemorySessionStore()
+    if (ownerSession) await store.set('alice', ownerSession as any)
+    const agentRunner = {
+      run: async () => ({
+        text: 'ok',
+        toolCalls: [],
+        toolResults: [],
+        usage: { inputTokens: 0, outputTokens: 0 },
+        finishReason: 'stop',
+      }),
+      withApiKey: (key: string) => {
+        keys.push(key)
+        return agentRunner
+      },
+    }
+    const services = {
+      logger,
+      workflowService: ws,
+      ...(withStore ? { sessionStore: store } : {}),
+      credentialService: {
+        getAll: async (userId: string) => ({
+          AI_API_KEY: { apiKey: `key-of-${userId}` },
+        }),
+        get: async () => null,
+      },
+      agentRunner,
+      agentStorage: {
+        getThread: async () => {
+          throw new Error('no thread')
+        },
+        createThread: async (
+          resourceId: string,
+          options: { threadId: string }
+        ) => {
+          threadOwners.push(resourceId)
+          return { id: options.threadId, resourceId }
+        },
+        getMessages: async () => [],
+        saveMessages: async () => {},
+        getWorkingMemory: async () => null,
+        saveWorkingMemory: async () => {},
+      },
+      agentRunState: {
+        createRun: async () => 'agent-run',
+        updateRun: async () => {},
+      },
+    } as any
+    setSingletonServices(services)
+    const agent = {
+      name: 'helper',
+      description: 'test agent',
+      instructions: 'help',
+      model: 'test/test-model',
+    }
+    pikkuState(null, 'agent', 'agentsMeta')['helper'] = {
+      ...agent,
+      inputSchema: null,
+      outputSchema: null,
+      workingMemorySchema: null,
+    } as any
+    pikkuState(null, 'agent', 'agents').set('helper', agent as any)
+
+    const runId = await ws.createRun('flow', {}, true, 'hash', {
+      type: 'test',
+      pikkuUserId: 'alice',
+    } as any)
+    await ws.insertStepState(runId, 'ask', 'helper', {})
+    // The starter is someone else, with a session and a key of their own.
+    const starter = { userId: 'bob' }
+    const starterRpc = rpcService.getContextRPCService(
+      services,
+      {
+        session: starter,
+        pikkuUserId: 'bob',
+        getCredential: async () => ({ apiKey: 'key-of-bob' }),
+      } as any,
+      {
+        sessionService: {
+          get: () => starter,
+          setInitial() {},
+          sessionChanged: false,
+        } as any,
+      }
+    )
+    const result = invokeStepRpc(
+      ws,
+      runId,
+      'ask',
+      await ws.getStepState(runId, 'ask'),
+      'helper',
+      { message: 'hi', threadId: 't1', resourceId: 'chat' },
+      starterRpc as any
+    )
+    return { result, threadOwners, keys }
+  }
+
+  test('with a store, it has the session, threads and credentials of the owner', async () => {
+    const { result, threadOwners, keys } = await runAgentStep({
+      userId: 'alice',
+    })
+
+    assert.equal(await result, 'ok')
+    assert.deepEqual(threadOwners, ['alice:chat'])
+    assert.deepEqual([...new Set(keys)], ['key-of-alice'])
+  })
+
+  test('with no store, or no stored session, it is refused although the starter had a session', async () => {
+    for (const withStore of [false, true]) {
+      const { result, threadOwners } = await runAgentStep(undefined, withStore)
+
+      await assert.rejects(result, MissingSessionError)
+      assert.deepEqual(threadOwners, [])
+    }
   })
 })
