@@ -15,7 +15,13 @@ export {
 export type { AgentRPCOptions, AgentRPCFactory } from './agent.types.js'
 export { wrapChannelWithAGUI } from './agent-agui.js'
 export { runAgent, resumeAgentSync } from './agent-runner.js'
-export { resolveModelAlias } from './agent-model-config.js'
+export {
+  defineModel,
+  resolveModelAlias,
+  type AgentModelResolver,
+  type ModelCapability,
+  type ModelDefinition,
+} from './agent-model-config.js'
 export { streamAgent, resumeAgent, interruptAgent } from './agent-stream.js'
 export {
   voiceInput,

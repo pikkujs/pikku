@@ -50,7 +50,12 @@ export const pikkuAgentTypes = pikkuSessionlessFunc<void, void>({
       ),
       agentMapImportPath,
       scopesImportPath,
-      scorerNamesImportPath
+      scorerNamesImportPath,
+      getFileImportRelativePath(
+        agentTypesFile,
+        config.modelAliasesFile,
+        packageMappings
+      )
     )
     await writeFileInDir(logger, agentTypesFile, content)
   },

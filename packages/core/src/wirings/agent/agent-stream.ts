@@ -66,7 +66,7 @@ import {
   type StreamAgentOptions,
   type StreamContext,
 } from './agent-prepare.js'
-import { resolveModelConfig } from './agent-model-config.js'
+import { resolveAgentModel } from './agent-model-config.js'
 import type { AgentRunStateService } from '../../services/agent-run-state-service.js'
 import type { AgentRunnerService } from '../../services/agent-runner-service.js'
 import {
@@ -1638,7 +1638,13 @@ async function continueAfterToolResult(
     )
   ).tools
 
-  const resolved = resolveModelConfig(resolvedName, agent)
+  const resolved = await resolveAgentModel(resolvedName, agent, {
+    packageName,
+    resolver: singletonServices.agentModelResolver,
+    tools: resumeTools.length > 0,
+    stream: true,
+    json_schema: !!meta?.outputSchema,
+  })
   const maxSteps = resolved.maxSteps ?? 10
 
   const runnerParams: AgentRunnerParams = {

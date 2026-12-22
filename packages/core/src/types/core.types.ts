@@ -47,6 +47,7 @@ import type {
   VirtualUserClientOf,
   VirtualUserClients,
 } from '../services/virtual-users-service.js'
+import type { AgentModelResolver } from '../wirings/agent/agent-model-config.js'
 import type { AgentRunnerService } from '../services/agent-runner-service.js'
 import type { AIEmbeddingService } from '../services/ai-embedding-service.js'
 import type { AgentRunStateService } from '../services/agent-run-state-service.js'
@@ -254,6 +255,8 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   content?: ContentService
   /** Talks to the AI model, one step at a time. */
   agentRunner?: AgentRunnerService
+  /** Selects a target for an alias declared with defineModel. */
+  agentModelResolver?: AgentModelResolver
   /** Turns text into vectors for semantic search. */
   aiEmbedding?: AIEmbeddingService
   /** Keeps agent runs between steps, so one waiting for an approval can resume. */

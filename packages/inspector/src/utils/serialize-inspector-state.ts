@@ -204,6 +204,7 @@ export interface SerializableInspectorState {
   }
   agents: {
     invokedAgentsByFile?: Array<[string, string[]]>
+    models?: InspectorState['agents']['models']
     agentsMeta: InspectorState['agents']['agentsMeta']
     files: [string, { path: string; exportedName: string }][]
   }
@@ -471,6 +472,7 @@ export function serializeInspectorState(
       surfaces: state.mcpEndpoints.surfaces,
     },
     agents: {
+      models: state.agents?.models,
       agentsMeta: state.agents?.agentsMeta ?? {},
       files: Array.from(state.agents?.files?.entries() ?? []),
       invokedAgentsByFile: Array.from(
@@ -724,6 +726,7 @@ export function deserializeInspectorState(
       surfaces: data.mcpEndpoints.surfaces ?? {},
     },
     agents: {
+      models: data.agents?.models,
       agentsMeta: data.agents?.agentsMeta || {},
       files: new Map(data.agents?.files || []),
       invokedAgentsByFile: new Map(

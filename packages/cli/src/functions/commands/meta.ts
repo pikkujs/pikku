@@ -10,6 +10,7 @@ import { databaseContext } from '../db/db-context.js'
 import { workspaceRoot } from '../../utils/workspace-root.js'
 import {
   agentRows,
+  modelRows,
   agentRunnerFacts,
   agentSummaries,
   layoutFacts,
@@ -103,6 +104,7 @@ const readProjectFacts = async (config: any, state: any): Promise<string[]> => {
   return formatProjectFacts({
     agents: agentSummaries(state.agents?.agentsMeta),
     models: config.models ?? {},
+    modelDefinitions: state.agents?.models,
     configFile: config.configFile
       ? relative(rootDir, config.configFile)
       : 'pikku.config.json',
@@ -817,6 +819,7 @@ const readProjectRows = async (
     ...messageDirs(config).flatMap((dir) =>
       translationRows(dir, config.rootDir)
     ),
+    ...modelRows(state.agents?.models ?? {}),
     ...Object.entries(config.models ?? {}).map(([alias, model]) => ({
       kind: 'model',
       name: alias,

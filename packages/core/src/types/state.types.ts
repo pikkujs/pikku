@@ -33,6 +33,7 @@ import type {
   MCPPromptMeta,
   MCPWireNames,
 } from '../wirings/mcp/mcp.types.js'
+import type { ModelDefinition } from '../wirings/agent/agent-model-config.js'
 import type {
   CoreAgent,
   AgentsMeta,
@@ -217,6 +218,7 @@ export interface PikkuPackageState {
     scorersMeta: ScorerMeta
     /** Alias -> `provider/model`, from the `models` table in pikku.config.json. */
     modelAliases: Record<string, string>
+    modelDefinitions?: Record<string, ModelDefinition>
     /**
      * Set by `@pikku/core/agent` on import. Absent in a deployment unit that
      * holds no agent, which is what keeps the agent runtime out of its bundle.
