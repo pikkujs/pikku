@@ -8,3 +8,5 @@ Opt into request-scoped language model accounting with `VercelAgentRunner.withMe
 Verify raw provider terminal frames before releasing tools, preserve absent counter breakdowns and accept an optional local input measurement and request deadline.
 
 Document fenced recovery and signed, replay-safe delivery for AI accounting hosts.
+
+Document standalone routing, scoped management and single-writer rollback.

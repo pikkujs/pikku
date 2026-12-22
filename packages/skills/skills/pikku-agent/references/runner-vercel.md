@@ -144,3 +144,20 @@ receipt goes to `reconcileAttempt` with a stable report line reference,
 expected revision and reason. Never re-run inference to obtain missing
 usage. Fresh evidence can settle an unresolved attempt or adjust a settled
 one. Honor the provider request identity and the price pinned at admission.
+
+### Calling a standalone Pikku gateway
+
+Keep the existing runner and point its OpenAI provider at the gateway's
+`/v1` base URL with a scoped inference key. Select the Chat or Responses
+adapter according to the alias capabilities. The gateway owns admission
+and settlement for that call. Leave the client-side meter off and disable
+automatic retries. A 409 receipt identifies the previous attempt without
+reconstructing its output. Never send an operator key to the inference
+listener or rely on message metadata for billing identity.
+
+Use a separate tenant-scoped credential for the optional management RPC
+listener. Keep provisioning and writer transfer local. To move authority,
+drain active requests and delivery leases, take a writer checkpoint, and
+transfer to a fresh writer ID on the same database. Verify the feed cursor,
+pending publications and held amounts before allowing traffic. Roll back
+with another fresh ID so a stale replica cannot start writing again.
