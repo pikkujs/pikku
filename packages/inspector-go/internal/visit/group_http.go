@@ -550,7 +550,12 @@ func (s *Context) populateTypesLookup(pikkuFuncId string, call *ast.Node) {
 func (s *Context) ensureInlineWiringFunction(pikkuFuncId, fallbackName string, funcInit *ast.Node, isHelper bool) {
 	s.ensureFunctionMetadata(pikkuFuncId, fallbackName, funcInit, isHelper)
 	if m := s.State.Functions.Meta.At(pikkuFuncId); m != nil && m.Sessionless == nil && ast.IsCallExpression(funcInit) && ast.IsIdentifier(funcInit.Expression()) {
-		m.Sessionless = tsutil.BoolPtr(s.resolveCalleeName(funcInit, isPikkuFunc) != "pikkuFunc")
+		callee := s.resolveCalleeName(funcInit, isPikkuOrListFunc)
+		auth := m.Auth
+		if a := funcInit.Arguments(); auth == nil && len(a) > 0 && ast.IsObjectLiteralExpression(a[0]) {
+			auth = tsutil.GetPropertyValue(a[0], "auth").Bool
+		}
+		m.Sessionless = tsutil.BoolPtr(callee != "pikkuFunc" && !isSessionedList(callee, auth))
 	}
 }
 

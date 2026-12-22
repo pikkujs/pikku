@@ -417,6 +417,9 @@ export function pikkuSubscribeFunc(config: any) {
  * the row and the sortable columns. \`usePikkuInfiniteQuery\` reads it a page at a
  * time (\`pikku doc hooks\`).
  *
+ * It needs a session, like any \`pikkuFunc\`. Set \`auth: false\` on it to make
+ * the list public.
+ *
  * @example snippet: listFunction
  */
 export const pikkuListFunc = <

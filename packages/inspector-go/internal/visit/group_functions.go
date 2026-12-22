@@ -323,7 +323,8 @@ func (s *Context) addFunctions(node *ast.Node) {
 		}
 		// A harness workflow has no body: like any workflow, only an explicit
 		// `auth: false` opens it.
-		if wrapper == harnessWorkflowWrapper {
+		// So is a list function whose handler cannot be read.
+		if wrapper == harnessWorkflowWrapper || isListFunc {
 			minimal.Auth = m.Auth
 			minimal.Sessionless = tsutil.BoolPtr(m.Auth != nil && !*m.Auth)
 		}
@@ -525,12 +526,12 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 
 	if s.Options.ClassificationCheck && handler != nil {
-		s.checkClassification(name, handler, wrapper != "pikkuFunc")
+		s.checkClassification(name, handler, wrapper != "pikkuFunc" && !isSessionedList(wrapper, m.Auth))
 	}
 
 	// A subscribe function authorises like pikkuFunc: it wants a session until a
 	// route wires it auth: false (a public topic).
-	sessionless := wrapper != "pikkuFunc" && !isSubscribe
+	sessionless := wrapper != "pikkuFunc" && !isSubscribe && !isSessionedList(wrapper, m.Auth)
 	if isWorkflowWrapper(wrapper) {
 		// A workflow is a function, so unset auth wants a session. Only an explicit
 		// `auth: false` opens it.

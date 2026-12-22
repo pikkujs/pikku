@@ -150,3 +150,10 @@ func (s *Context) resolveCalleeName(call *ast.Node, isKnown func(string) bool) s
 func isBetterAuth(name string) bool      { return name == "betterAuth" }
 func isPikkuBetterAuth(name string) bool { return name == "pikkuBetterAuth" }
 func isPikkuFunc(name string) bool       { return name == "pikkuFunc" }
+func isPikkuOrListFunc(name string) bool { return name == "pikkuFunc" || name == "pikkuListFunc" }
+
+// isSessionedList says whether wrapper is a list function that wants a session.
+// It does like a pikkuFunc, and only its own `auth: false` opens it.
+func isSessionedList(wrapper string, auth *bool) bool {
+	return wrapper == "pikkuListFunc" && (auth == nil || *auth)
+}
