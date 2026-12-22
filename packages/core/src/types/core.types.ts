@@ -9,6 +9,7 @@ export type { TraceContext }
 import type { IncomingWebhookService } from '../services/incoming-webhook-service.js'
 import type { TriggerSourceStore } from '../services/trigger-source-store.js'
 import type { LeaseService } from '../services/lease-service.js'
+import type { AtomicStoreService } from '../services/atomic-store-service.js'
 import type { RateLimitService } from '../services/rate-limit-service.js'
 import type { CacheService } from '../cache/cache-service.js'
 import type { TypedCacheService } from '../services/typed-cache-service.js'
@@ -286,6 +287,8 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   leaseService?: LeaseService
   /** Counts hits against a limit. Required once a rate limiter is set. */
   rateLimitService?: RateLimitService
+  /** Runs compiled operations on the configured store. */
+  atomicStore?: AtomicStoreService
   /**
    * The caches declared with `defineCache`: the generated `TypedCacheService`
    * over a backend. There is no default; `services.ts` constructs it, and a

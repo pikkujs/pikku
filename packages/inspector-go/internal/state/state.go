@@ -33,6 +33,7 @@ type State struct {
 	AddonRequiredParentServicesByNamespace map[string][]string     `json:"-"`
 	AddonCreatedServices                   Strings                 `json:"addonCreatedServices"`
 	AddonServicesFactorySeen               bool                    `json:"addonServicesFactorySeen"`
+	AtomicFunctions                        []Raw                   `json:"atomicFunctions,omitempty"`
 	Analytics                              []*AnalyticsDeclaration `json:"analytics,omitempty"`
 	OutgoingWebhooks                       []*OutgoingWebhook      `json:"outgoingWebhooks,omitempty"`
 	AddonServerlessIncompatible            Map[Strings]            `json:"addonServerlessIncompatible"`

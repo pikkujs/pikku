@@ -826,7 +826,14 @@ export interface InspectorServiceTypes {
   secretAliases: string[]
 }
 
+export interface AtomicSyntax {
+  kind: string
+  text?: string
+  children?: AtomicSyntax[]
+}
+
 export interface InspectorState {
+  atomicFunctions?: { name: string; sourceFile: string; config: AtomicSyntax }[]
   /** Set when this package calls `definePlugin`: the screens it ships. */
   studio?: StudioMeta
   /** The `definePlugin` metadata of the addons this project wires with `ui: true`, by namespace. */

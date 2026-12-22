@@ -1,0 +1,148 @@
+import { createHash } from 'node:crypto'
+import {
+  createAtomicStore,
+  type AtomicStoreService,
+  type AtomicFunction,
+  type CompiledAtomicFunction,
+} from '@pikku/core/services'
+
+// Valkey isolates an invocation but cannot roll back commands after a Lua
+// error. Check types, increments and the result before issuing any writes.
+const runtime = `
+local function integer(x)
+  assert(type(x)=='number' and math.abs(x)<=9007199254740991 and x==math.floor(x),'expected safe integer')
+  return x
+end
+local function boolean(x)
+  assert(type(x)=='boolean','expected boolean condition')
+  return x
+end
+local function text(x)
+  assert(type(x)=='string','expected string')
+  return x
+end
+local function list(x)
+  assert(type(x)=='table' and #x<=64,'expected at most 64 items')
+  for k in pairs(x) do assert(type(k)=='number' and k>=1 and k<=#x,'expected list') end
+  return x
+end
+-- cjson rounds large integers to 14 significant digits.
+local function encode(x)
+  if type(x)=='number' then return string.format('%.0f',integer(x)) end
+  if type(x)~='table' then return cjson.encode(x) end
+  local fields={}
+  for k,v in pairs(x) do
+    fields[#fields+1]=cjson.encode(text(k))..':'..encode(v)
+  end
+  return '{'..table.concat(fields,',')..'}'
+end
+local function execute(keys,args,body)
+  local time=redis.call('TIME')
+  local now=time[1]*1000+math.floor(time[2]/1000)
+  local pending,types,fields={},{},{}
+  local function stage(kind,key,field,...)
+    local current=types[key] or redis.call('TYPE',key).ok
+    assert(current=='none' or current==kind,'incompatible key type')
+    types[key]=kind
+    if kind=='hash' then
+      fields[key]=fields[key] or {}
+      assert(not fields[key][field],'duplicate field write')
+      fields[key][field]=true
+    end
+    pending[#pending+1]={...}
+  end
+  local store={}
+  function store.exists(k) return redis.call('EXISTS',k)==1 end
+  function store.read(k,f) return redis.call('HGET',k,text(f)) or cjson.null end
+  function store.get(k,f)
+    local raw=redis.call('HGET',k,text(f))
+    if not raw then return 0 end
+    local x=integer(tonumber(raw))
+    assert(raw==string.format('%.0f',x),'invalid counter')
+    return x
+  end
+  function store.active(k) return redis.call('ZCOUNT',k,'('..now,'+inf') end
+  function store.lease(k,m,ttl)
+    assert(integer(ttl)>0,'expected positive duration')
+    stage('zset',k,m,'ZADD',k,integer(now+ttl),text(m))
+  end
+  function store.release(k,m) stage('zset',k,m,'ZREM',k,text(m)) end
+  function store.set(k,f,v) stage('hash',k,f,'HSET',k,text(f),text(v)) end
+  function store.del(k,f) stage('hash',k,f,'HDEL',k,text(f)) end
+  function store.increment(k,f,v)
+    local total=integer(store.get(k,f)+integer(v))
+    store.set(k,f,string.format('%.0f',total))
+  end
+  function store.decrement(k,f,v) store.increment(k,f,-integer(v)) end
+  function store.append(k,f,v) stage('stream',k,f,'XADD',k,'*',text(f),text(v)) end
+  local result=body(store,keys,cjson.decode(args[1]))
+  local encoded=encode(result)
+  for _,cmd in ipairs(pending) do assert(redis.acl_check_cmd(unpack(cmd)), 'write denied') end
+  for _,cmd in ipairs(pending) do redis.call(unpack(cmd)) end
+  return encoded
+end
+`
+
+/** Use a host-owned connection. Install one immutable library for this set of operations. */
+export async function createValkeyAtomicStore(
+  send: (command: string, args: string[]) => Promise<unknown>,
+  operations: readonly CompiledAtomicFunction[],
+  keyPrefix = 'pikku:atomic'
+): Promise<AtomicStoreService> {
+  const version = createHash('sha256')
+    .update(runtime)
+    .update(JSON.stringify(operations.map((op) => op.lua)))
+    .digest('hex')
+    .slice(0, 24)
+  const library = 'pikku_' + version
+  const registered = new Map<
+    AtomicFunction,
+    { id: string; keys: CompiledAtomicFunction['keys'] }
+  >()
+  let code = `#!lua name=${library}\n${runtime}`
+  for (const [i, op] of operations.entries()) {
+    const id = library + '_' + i
+    registered.set(op.definition, { id, keys: op.keys })
+    code += `
+redis.register_function('${id}',function(keys,args)
+  return execute(keys,args,function(store,keys,data)
+${op.lua}
+  end)
+end)
+`
+  }
+  async function installed() {
+    const result = await send('FUNCTION', ['LIST', 'LIBRARYNAME', library])
+    return Array.isArray(result) && result.length === 1
+  }
+  if (operations.length && !(await installed())) {
+    try {
+      await send('FUNCTION', ['LOAD', code])
+    } catch (error) {
+      // Another replica may have installed this exact version concurrently.
+      if (!(await installed())) throw error
+    }
+  }
+  return createAtomicStore(async (operation, input) => {
+    const program = registered.get(operation)
+    if (!program)
+      throw new Error('Unregistered atomic function: ' + operation.name)
+    const keys = program.keys.map((spec) => {
+      const key =
+        typeof spec === 'string'
+          ? spec
+          : (input as Record<string, unknown>)[spec.input]
+      if (typeof key !== 'string' || !key)
+        throw new TypeError('Expected a non-empty atomic store key')
+      return keyPrefix + ':' + key
+    })
+    const reply = await send('FCALL', [
+      program.id,
+      String(keys.length),
+      ...keys,
+      JSON.stringify(input),
+    ])
+    if (typeof reply !== 'string') throw new Error('Invalid atomic reply')
+    return JSON.parse(reply)
+  })
+}

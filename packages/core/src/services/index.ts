@@ -242,3 +242,11 @@ export type {
   AuditQueryResult,
 } from './audit-service.js'
 export { SecretAccessDeniedError, withoutSecrets } from './secretless.js'
+export {
+  createAtomicStore,
+  pikkuAtomicFunc,
+  type AtomicFunction,
+  type AtomicStore,
+  type AtomicStoreService,
+  type CompiledAtomicFunction,
+} from './atomic-store-service.js'

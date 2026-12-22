@@ -41,6 +41,8 @@ pub struct State {
     pub addon_created_services: Strings,
     pub addon_services_factory_seen: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub atomic_functions: Vec<Raw>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub analytics: Vec<AnalyticsDeclaration>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub outgoing_webhooks: Vec<OutgoingWebhook>,

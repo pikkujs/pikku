@@ -126,6 +126,10 @@ impl Context<'_> {
         }
         let expression = node.expression().unwrap();
         let wrapper = self.resolve_callee_name(node, &is_function_helper);
+        if wrapper == "pikkuAtomicFunc" {
+            self.visit_atomic(node);
+            return;
+        }
         // Refused by add_workflow (PKU643); it is not a function to register.
         if wrapper.is_empty() || wrapper == "pikkuWorkflowComplexFunc" {
             return;
