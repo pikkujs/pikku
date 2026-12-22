@@ -835,7 +835,11 @@ const _getPikkuCLIConfig = async (
     // Gateways
     const gatewayDir = join(result.outDir, 'gateway')
     if (!result.gatewaysTypesFile) {
-      result.gatewaysTypesFile = join(gatewayDir, 'pikku-gateway-types.gen.ts')
+      result.gatewaysTypesFile = join(
+        result.outDir,
+        'messaging',
+        'pikku-messaging-types.gen.ts'
+      )
     }
     if (!result.gatewaysWiringFile) {
       result.gatewaysWiringFile = join(

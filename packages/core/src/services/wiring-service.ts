@@ -26,7 +26,7 @@ import type {
   GroupMeta,
   PermissionDefinitionMeta,
 } from './index.js'
-import type { GatewaysMeta } from '../wirings/gateway/index.js'
+import type { MessagingMeta } from '../wirings/gateway/index.js'
 
 const belongsToAddon = (
   name: string | undefined,
@@ -219,9 +219,9 @@ export interface McpItemMeta {
 }
 
 export interface GatewayItemMeta {
-  pikkuFuncId: string
+  pikkuFuncId?: string
   name: string
-  type: 'webhook' | 'websocket' | 'listener'
+  type: 'webhook' | 'websocket' | 'listener' | 'outbound'
   route?: string
   platform?: string
   packageName?: string
@@ -504,7 +504,7 @@ export class WiringService {
     }
 
     const gatewayMeta = Object.values(
-      (gatewayMetaRaw || {}) as GatewaysMeta
+      (gatewayMetaRaw || {}) as MessagingMeta
     ) as GatewayItemMeta[]
     gatewayMeta.sort((a, b) => a.name.localeCompare(b.name))
 

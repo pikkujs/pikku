@@ -12,7 +12,7 @@ const TOP_LEVEL_WIRINGS: [&str; 13] = [
     "wireRemoteAddon",
     "wireChannel",
     "wireCLI",
-    "wireGateway",
+    "wireMessaging",
     "wireHTTP",
     "wireHTTPRoutes",
     "wireMCPPrompt",

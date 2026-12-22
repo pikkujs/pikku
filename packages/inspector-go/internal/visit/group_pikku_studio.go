@@ -477,7 +477,7 @@ func readStudioSetupStep(owner studioSetupOwner, n *ast.Node, fail func(string))
 }
 
 // readStudioSetupEntry is `{ title, setup: [...] }`: a gateway, keyed by the
-// platform of the wireGateway it sets up, or a webhook trigger source, keyed by
+// platform of the wireMessaging it sets up, or a webhook trigger source, keyed by
 // its name.
 func readStudioSetupEntry(owner studioSetupOwner, n *ast.Node, fail func(string)) (studioEntry, bool) {
 	var e studioEntry

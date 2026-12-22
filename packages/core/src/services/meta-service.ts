@@ -37,7 +37,7 @@ import type {
 } from '../function/function-meta.types.js'
 import type { MiddlewareMetadata } from '../middleware/middleware.types.js'
 import type { AgentsMeta } from '../wirings/agent/agent.types.js'
-import type { GatewaysMeta } from '../wirings/gateway/gateway.types.js'
+import type { MessagingMeta } from '../wirings/gateway/gateway.types.js'
 import {
   applyMetaOverrides,
   canonicalLocale,
@@ -176,7 +176,7 @@ export interface MetaService {
   getQueueMeta(): Promise<QueueWorkersMeta>
   getCliMeta(): Promise<CLIMeta>
   getMcpMeta(): Promise<MCPMeta>
-  getGatewayMeta(opts?: MetaLocaleOptions): Promise<GatewaysMeta>
+  getGatewayMeta(opts?: MetaLocaleOptions): Promise<MessagingMeta>
   getRpcMeta(): Promise<RPCMetaRecord>
   getWorkflowMeta(opts?: MetaLocaleOptions): Promise<WorkflowsMeta>
   getVirtualUsersMeta(): Promise<Record<string, ResolvedVirtualUser>>
@@ -415,7 +415,7 @@ export class LocalMetaService implements MetaService {
   private queueMetaCache: QueueWorkersMeta | null = null
   private cliMetaCache: CLIMeta | null = null
   private mcpMetaCache: MCPMeta | null = null
-  private gatewayMetaCache: GatewaysMeta | null = null
+  private gatewayMetaCache: MessagingMeta | null = null
   private rpcMetaCache: RPCMetaRecord | null = null
   private workflowMetaCache: WorkflowsMeta | null = null
   private virtualUsersMetaCache: Record<string, ResolvedVirtualUser> | null =
@@ -776,7 +776,7 @@ export class LocalMetaService implements MetaService {
     return this.mcpMetaCache!
   }
 
-  async getGatewayMeta(opts?: MetaLocaleOptions): Promise<GatewaysMeta> {
+  async getGatewayMeta(opts?: MetaLocaleOptions): Promise<MessagingMeta> {
     if (opts?.locale)
       return this.localized('gateway', opts.locale, () => this.getGatewayMeta())
     if (this.gatewayMetaCache) return this.gatewayMetaCache

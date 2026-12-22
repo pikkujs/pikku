@@ -9,7 +9,7 @@ tags: [inspector, studio, gateway]
 
 Studio walks a person through connecting a chat-app gateway. The steps are data
 a package declares in `definePlugin({ gateways })`, keyed by the `platform` of
-the `wireGateway`, so they are read statically like every other field and no
+the `wireMessaging`, so they are read statically like every other field and no
 backend runtime code carries them.
 
 **Why a check at all.** A gateway nobody can set up in Studio is a gateway that
@@ -27,7 +27,7 @@ visitor, because the answer needs the gateways of the whole project and the
 its setup does not count. The check is in both engines, and the Rust one reads
 the same state.
 
-**What is not checked.** A `wireGateway` with no `platform` has no key to look
+**What is not checked.** A `wireMessaging` with no `platform` has no key to look
 up. The `secret` of a `keys` step in an addon's `definePlugin` is not checked
 against the project's secrets: the addon's secrets are its own, lent with
 `secretGrants`.

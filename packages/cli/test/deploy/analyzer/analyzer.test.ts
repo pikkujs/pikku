@@ -1753,7 +1753,7 @@ function stateWithGateways(): InspectorState {
   } as unknown as InspectorState
 }
 
-describe('analyzeDeployment - wireGateway', () => {
+describe('analyzeDeployment - wireMessaging', () => {
   // The wrappers used to become two units of their own, holding neither the
   // handler they call nor the services it builds, and the gateway itself never
   // reached the manifest.

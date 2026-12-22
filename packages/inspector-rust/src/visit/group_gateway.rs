@@ -18,7 +18,7 @@ pub fn register(r: &mut Registry) {
 
 impl Context<'_> {
     pub fn add_gateway(&mut self, node: P<Node>) {
-        let Some(obj) = wiring_call(node, "wireGateway") else { return };
+        let Some(obj) = wiring_call(node, "wireMessaging") else { return };
         let name = tsutil::get_property_value(obj, "name").as_string();
         let typ = tsutil::get_property_value(obj, "type");
         let route = tsutil::get_property_value(obj, "route");
@@ -29,6 +29,16 @@ impl Context<'_> {
             return;
         }
         let Some(func_init) = self.get_property_assignment_initializer(obj, "func", true) else {
+            if !typ.truthy() && !name.is_empty() && self.get_property_assignment_initializer(obj, "adapter", true).is_some() {
+                self.state.gateways.files.add(file_name_of(node));
+                let mut o = JsObject::new();
+                o.set_str("name", &name);
+                o.set_str("type", "outbound");
+                o.set("gateway", Some(Value::Bool(true)));
+                o.set_common(&cm);
+                self.state.gateways.meta.set(name, o.raw());
+                return;
+            }
             self.log.critical(codes::MISSING_FUNC, format!("No valid 'func' property for gateway '{}'.", or_null(&name)));
             return;
         };

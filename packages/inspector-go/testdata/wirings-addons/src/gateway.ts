@@ -1,8 +1,8 @@
-import { wireGateway } from '@pikku/core/gateway'
+import { wireMessaging } from '@pikku/core/messaging'
 import { chatHandler } from './functions.js'
 import { pikkuSessionlessFunc } from './pikku.js'
 
-wireGateway({
+wireMessaging({
   name: 'whatsapp',
   type: 'webhook',
   route: '/gateways/whatsapp',
@@ -12,25 +12,25 @@ wireGateway({
   tags: ['chat'],
 })
 
-wireGateway({
+wireMessaging({
   name: 'chat-ws',
   type: 'websocket',
   func: pikkuSessionlessFunc<{ text: string }, void>(async () => {}),
   description: 'Live chat',
 })
 
-wireGateway({
+wireMessaging({
   name: 'listener',
   type: 'listener',
   func: chatHandler,
   auth: 'yes',
 })
-wireGateway({
+wireMessaging({
   name: 'off',
   type: 'webhook',
   route: '/off',
   func: chatHandler,
   disabled: true,
 })
-wireGateway({ name: 'nofunc', type: 'webhook' })
-wireGateway({ name: 'notype', func: chatHandler })
+wireMessaging({ name: 'nofunc', type: 'webhook' })
+wireMessaging({ name: 'notype', func: chatHandler })

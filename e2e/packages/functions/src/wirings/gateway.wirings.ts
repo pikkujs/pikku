@@ -1,14 +1,14 @@
-import { wireGateway } from '@pikku/core/gateway'
+import { wireMessaging } from '@pikku/core/messaging'
 import type {
-  GatewayAdapter,
-  GatewayInboundMessage,
-  GatewayOutboundMessage,
-} from '@pikku/core/gateway'
+  MessagingAdapter,
+  InboundMessage,
+  OutboundMessage,
+} from '@pikku/core/messaging'
 import { e2eGatewayResponder } from '../functions/gateway.functions.js'
 
-const e2eGatewayAdapter: GatewayAdapter = {
+const e2eGatewayAdapter: MessagingAdapter = {
   name: 'e2e-webhook',
-  parse: (data: unknown): GatewayInboundMessage | null => {
+  parse: (data: unknown): InboundMessage | null => {
     if (!data || typeof data !== 'object') {
       return null
     }
@@ -21,12 +21,12 @@ const e2eGatewayAdapter: GatewayAdapter = {
       raw: data,
     }
   },
-  send: async (_senderId: string, _message: GatewayOutboundMessage) => {},
+  send: async (_senderId: string, _message: OutboundMessage) => {},
   init: async () => {},
   close: async () => {},
 }
 
-wireGateway({
+wireMessaging({
   name: 'e2e-webhook',
   type: 'webhook',
   route: '/webhooks/e2e-gateway',

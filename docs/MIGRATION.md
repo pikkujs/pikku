@@ -1924,11 +1924,24 @@ Logs export the message text only. Object fields leave only with `PIKKU_OTLP_LOG
 
 **Find:** search for `.pikku/runs` and for imports of `run-telemetry`. Anything that read the samples should read the exported spans instead.
 
+## Messaging wiring
+
+Use `wireMessaging` from `#pikku/messaging` in apps and `@pikku/core/messaging` in libraries.
+Run `pikku update --update` to migrate named imports, calls and re-exports
+from `@pikku/core/gateway` and `#pikku/gateway`, then run `pikku all` to
+regenerate the project. This covers both `wireGateway` and `wireMessagingGateway`.
+Use the direct `wireMessaging(...)` spelling so the inspector can find the wiring.
+
+The new type names are `MessagingAdapter`, `InboundMessage` and `OutboundMessage`.
+The codemod recognizes `wire.gateway.send` in Pikku callbacks and converts it
+to `wire.messaging.reply`. Check namespace imports, destructured handlers and
+custom wrappers manually. Replace `wire.gateway.gatewayName` with `wire.messaging.name`.
+
 ## Gateway setup moves into `definePlugin`
 
-`definePlugin` takes `gateways`, keyed by a `wireGateway`'s `platform`, so a package declares how Studio sets up its chat-app gateways without any code at runtime; see [pikku-studio-screens.md](./pikku-studio-screens.md#gateway-setup). Two checks are new:
+`definePlugin` takes `gateways`, keyed by a `wireMessaging`'s `platform`, so a package declares how Studio sets up its chat-app gateways without any code at runtime; see [pikku-studio-screens.md](./pikku-studio-screens.md#gateway-setup). Two checks are new:
 
-- `PKU372`: a `wireGateway` with a `platform` that no `definePlugin` sets up is a warning, and a failure under `pikku all --strict-meta`, so `pikku validate --strict --codegen` now fails on it. Add the platform's `gateways` entry to the `definePlugin` of an addon wired with `ui: true` (an addon's `definePlugin` is only read for a `wireAddon` with `ui: true`), or to the app's own `definePlugin`.
+- `PKU372`: a `wireMessaging` with a `platform` that no `definePlugin` sets up is a warning, and a failure under `pikku all --strict-meta`, so `pikku validate --strict --codegen` now fails on it. Add the platform's `gateways` entry to the `definePlugin` of an addon wired with `ui: true` (an addon's `definePlugin` is only read for a `wireAddon` with `ui: true`), or to the app's own `definePlugin`.
 - `PKU373`: a `keys` step of the app's own `definePlugin` that names a secret no `defineSecret` declares is a warning, and a failure under `--strict-meta`. The typed `definePlugin` also types `secret` as one of the declared secret ids (any string when the app declares none). Declare the secret, or fix the name.
 - `PKU345` also refuses an empty `setup: []`.
 - `PKU371`: a second `definePlugin` in one package silently replaced the first. It is now a build error naming both files; merge them into one call.

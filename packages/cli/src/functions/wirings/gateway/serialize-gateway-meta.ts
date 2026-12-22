@@ -1,7 +1,7 @@
-import type { GatewaysMeta } from '@pikku/core/gateway'
+import type { MessagingMeta } from '@pikku/core/messaging'
 import { serializeMetaTS } from '../../../utils/serialize-meta-ts.js'
 
-export const serializeGatewayMeta = (gatewayMeta: GatewaysMeta) => {
+export const serializeGatewayMeta = (gatewayMeta: MessagingMeta) => {
   return gatewayMeta
 }
 
@@ -14,7 +14,7 @@ export const serializeGatewayMetaTS = (
     supportsImportAttributes,
     pikkuStateNamespace: 'gateway',
     pikkuStateKey: 'meta',
-    metaTypeImport: '@pikku/core/gateway',
-    metaTypeName: 'GatewaysMeta',
+    metaTypeImport: '@pikku/core/messaging',
+    metaTypeName: 'MessagingMeta',
   })
 }

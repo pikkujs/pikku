@@ -13,15 +13,15 @@
 //~    Do NOT enumerate secret fields in chat — the defineSecret below surfaces
 //~    them as blocked-until-set in the Secrets dashboard automatically.
 import { z } from 'zod'
-import type { GatewayInboundMessage } from '@pikku/core/gateway'
-import { wireGateway } from '@pikku/core/gateway'
+import type { InboundMessage } from '@pikku/core/messaging'
+import { wireMessaging } from '@pikku/core/messaging'
 import { defineSecret } from '#pikku/secrets'
-import { SlackGatewayAdapter, SlackGatewayHelper } from '@pikku/gateway-slack'
+import { SlackGatewayAdapter } from '@pikku/gateway-slack'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 //~ SECRET — in real code the zod schema lives in lib/slack-secret-schema.ts
 //~ with NO wire* calls in that file (mixing them is a PKU490 codegen error);
-//~ the defineSecret + wireGateway go together in wires/gateway/slack.wiring.ts.
+//~ the defineSecret + wireMessaging go together in wires/gateway/slack.wiring.ts.
 //~ accessToken = the bot token (xoxb-…), signingSecret = the app's signing
 //~ secret; the adapter REJECTS unsigned/forged webhooks with it.
 export const slackSecretsSchema = z.object({
@@ -39,20 +39,13 @@ defineSecret({
   schema: slackSecretsSchema,
 })
 
-//~ The adapter instance is kept module-level because replies need it:
-//~ SlackGatewayAdapter.send() is a NO-OP (no channel context), so returning
-//~ { text } from the handler does NOTHING on Slack — always reply through
-//~ SlackGatewayHelper, which binds team/channel/thread from the message.
-let slackAdapter: SlackGatewayAdapter
-
 //~ HANDLER — senderId is the Slack user ID (e.g. U0123…). The runner already
 //~ filtered bot echoes/edits; only real user messages and @mentions arrive here.
 export const onSlackMessage = pikkuSessionlessFunc({
   expose: false,
   description: 'Handle an inbound Slack message',
-  func: async ({ kysely, logger }, message: GatewayInboundMessage) => {
+  func: async ({ kysely, logger }, message: InboundMessage) => {
     const senderId = message.senderId
-    const slack = new SlackGatewayHelper(message, slackAdapter)
 
     //~ LINK SENDER → APP USER — same two policies as the whatsapp scaffold
     //~ (the brief decides; KEEP ONE):
@@ -89,14 +82,12 @@ export const onSlackMessage = pikkuSessionlessFunc({
 
     //~ POLICY B — CLOSED (user must already exist):
     // if (!userId) {
-    //   await slack.sendText('This Slack account is not linked yet — connect it in the app first.')
-    //   return
+    //   return { text: 'This Slack account is not linked yet — connect it in the app first.' }
     // }
 
-    //~ DOMAIN LOGIC — act on message.text for userId, then reply IN-THREAD via
-    //~ the helper (never `return { text }` — see the no-op note above):
+    //~ The runner binds the workspace, channel and thread from the inbound event.
     logger.info(`slack gateway: ${userId} said ${message.text}`)
-    await slack.sendText(`Got it, <@${senderId}>!`)
+    return { text: `Got it, <@${senderId}>!` }
   },
 })
 
@@ -105,19 +96,18 @@ export const onSlackMessage = pikkuSessionlessFunc({
 //~ The adapter is a FACTORY resolved lazily at the first webhook: credentials
 //~ only exist after boot. Signature verification is enforced by the adapter on
 //~ EVERY request (invalid/missing/stale → 401) before your handler runs.
-wireGateway({
+wireMessaging({
   name: 'slack',
   type: 'webhook',
   route: '/gateways/slack',
   adapter: async ({ secrets }) => {
     const creds = slackSecretsSchema.parse((await secrets.getSecret('SLACK_CREDENTIALS')).reveal())
-    slackAdapter = new SlackGatewayAdapter({
+    return new SlackGatewayAdapter({
       signingSecret: creds.signingSecret,
       //~ single-workspace app: one bot token. Multi-workspace → look the token
       //~ up per teamId from your own table here instead.
       tokenResolver: async () => creds.accessToken,
     })
-    return slackAdapter
   },
   func: onSlackMessage,
   auth: false,

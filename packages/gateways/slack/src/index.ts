@@ -1,7 +1,7 @@
 /**
  * Slack gateway adapter for Pikku.
  *
- * Provides a `GatewayAdapter` implementation that bridges Slack Events API
+ * Provides a `MessagingAdapter` implementation that bridges Slack Events API
  * with Pikku's gateway system, plus helpers for OAuth, slash commands,
  * and message formatting.
  *

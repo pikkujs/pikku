@@ -21,8 +21,8 @@
 //~ 3. Register `<your public origin>` + the route below as the webhook URL in the
 //~    Meta dashboard. Meta sends a GET challenge first; the adapter answers it
 //~    automatically once WHATSAPP_CREDENTIALS is set.
-import type { GatewayInboundMessage } from '@pikku/core/gateway'
-import { wireGateway } from '@pikku/core/gateway'
+import type { InboundMessage } from '@pikku/core/messaging'
+import { wireMessaging } from '@pikku/core/messaging'
 import {
   WhatsAppGatewayAdapter,
   WhatsappService,
@@ -31,14 +31,14 @@ import {
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 //~ HANDLER — a normal pikkuSessionlessFunc. The runner parses the Meta payload
-//~ into a GatewayInboundMessage (senderId = the sender's phone number) BEFORE
+//~ into a InboundMessage (senderId = the sender's phone number) BEFORE
 //~ calling you; returning { text } auto-sends the reply back over WhatsApp.
 //~ No zod input/output here — gateway handlers are wired by the runner, and the
-//~ input type IS GatewayInboundMessage.
+//~ input type IS InboundMessage.
 export const onWhatsAppMessage = pikkuSessionlessFunc({
   expose: false,
   description: 'Handle an inbound WhatsApp message',
-  func: async ({ kysely, logger }, message: GatewayInboundMessage) => {
+  func: async ({ kysely, logger }, message: InboundMessage) => {
     const senderId = message.senderId
     const contactName = (message.metadata?.contactName as string | undefined) ?? senderId
 
@@ -100,7 +100,7 @@ export const onWhatsAppMessage = pikkuSessionlessFunc({
 //~ after boot; pikku resolves it lazily on the first webhook and caches it.
 //~ Route is served at /api/gateways/whatsapp (webhook gateways are auth:false
 //~ and register GET (Meta challenge) + POST).
-wireGateway({
+wireMessaging({
   name: 'whatsapp',
   type: 'webhook',
   route: '/gateways/whatsapp',
@@ -116,6 +116,6 @@ wireGateway({
 
 //~ PROACTIVE sends (outside a reply — e.g. from a workflow or cron): call the
 //~ addon's `messagesSend` function via rpc like any other addon function
-//~ (`rpc.invoke('messagesSend', { to, text })`), or use wire.gateway.send inside
+//~ (`rpc.invoke('messagesSend', { to, text })`), or use wire.messaging.reply inside
 //~ the handler for multi-message replies. NEVER hand-roll fetch to
 //~ graph.facebook.com.

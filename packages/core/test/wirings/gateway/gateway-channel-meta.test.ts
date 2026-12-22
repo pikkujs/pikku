@@ -2,11 +2,11 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
-import { wireGateway } from '../../../src/wirings/gateway/gateway-runner.js'
+import { wireMessaging } from '../../../src/wirings/gateway/gateway-runner.js'
 
 const wireWebsocketGateway = (name: string) => {
   resetPikkuState()
-  wireGateway({
+  wireMessaging({
     name,
     type: 'websocket',
     route: `/${name}`,

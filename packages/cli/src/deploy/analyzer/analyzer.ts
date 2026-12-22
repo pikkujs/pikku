@@ -13,7 +13,7 @@ import { relative } from 'node:path'
 import type { FunctionMeta } from '@pikku/core/services'
 import type { ChannelMeta } from '@pikku/core/channel'
 import type { HTTPWiringsMeta } from '@pikku/core/http'
-import type { GatewaysMeta } from '@pikku/core/gateway'
+import type { MessagingMeta } from '@pikku/core/messaging'
 import {
   isHarnessFunction,
   isScenarioFunction,
@@ -1522,12 +1522,12 @@ export function unroutedHttpWirings(
  * and vanish once deployed.
  */
 export function unservedGateways(
-  gatewaysMeta: GatewaysMeta | undefined,
+  gatewaysMeta: MessagingMeta | undefined,
   manifest: Pick<DeploymentManifest, 'gateways'>
-): GatewaysMeta[string][] {
+): MessagingMeta[string][] {
   const served = new Set(manifest.gateways.map((g) => g.name))
   return values(gatewaysMeta ?? {}).filter(
-    (gateway) => !served.has(gateway.name)
+    (gateway) => gateway.type !== 'outbound' && !served.has(gateway.name)
   )
 }
 

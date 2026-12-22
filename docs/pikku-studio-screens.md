@@ -317,7 +317,7 @@ data does not carry renders the placeholder's name. Keep the two in step.
 A package that ships a chat-app gateway adapter declares how Studio walks a
 person through connecting it, in the same `definePlugin`, never in the
 gateway's runtime code. `gateways` is keyed by the `platform` of the
-`wireGateway` it sets up:
+`wireMessaging` it sets up:
 
 ```ts
 import { definePlugin } from '#pikku/addon/screens'
@@ -359,7 +359,7 @@ The main app declares its own gateways the same way, in its own
 `definePlugin` (`src/studio.ts`) imported from `#pikku/screens`, and wires
 addons with `ui: true` so that Studio reads the ones they ship.
 
-A `wireGateway` with a `platform` that no `definePlugin` of the app or of an
+A `wireMessaging` with a `platform` that no `definePlugin` of the app or of an
 addon wired with `ui: true` sets up gives Studio nothing to show, so
 `pikku all` warns with PKU372, and fails under `--strict-meta` (which
 `pikku validate --strict --codegen` passes). A gateway with no `platform` has
@@ -527,7 +527,7 @@ addon's `studio` metadata. It fails the build on:
 | PKU371           | the package calls `definePlugin` more than once; the message names both files                                                                                                                                                                                                                                                                                                      |
 | PKU373           | a `keys` step in the app's own `definePlugin` names a `secret` that no `defineSecret` declares; a warning, a failure under `--strict-meta` (an addon's steps are not checked: its secrets are its own, lent with `secretGrants`)                                                                                                                                                   |
 | PKU374 to PKU378 | triggers and trigger sources: see the table under [Triggers and trigger sources](#triggers-and-trigger-sources)                                                                                                                                                                                                                                                                    |
-| PKU372           | a `wireGateway` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `gateways`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                             |
+| PKU372           | a `wireMessaging` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `gateways`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                             |
 
 A key missing from any other locale's catalog is a warning.
 

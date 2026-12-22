@@ -68,11 +68,11 @@ See `assets/addon-template/src/screens.ts.tmpl`. Every field is read from the AS
 ## Gateway setup (`gateways`)
 
 An addon that ships a chat-app gateway adapter declares how Studio connects it in the same `definePlugin`, keyed by the
-`platform` of the `wireGateway`: `gateways: { slack: { title: 'slack_gateway__title', setup: [ ... ] } }`. Steps are
+`platform` of the `wireMessaging`: `gateways: { slack: { title: 'slack_gateway__title', setup: [ ... ] } }`. Steps are
 `{ kind: 'keys', secret, text }`, `{ kind: 'address', text, values? }`, `{ kind: 'check', expect: 'verified' | 'message', text }`
 `{ kind: 'link', text }` (a QR code, for a `listener`) and `{ kind: 'manual', text, values? }` (something only a person can do at the provider's console). `title` and `text` are message keys (PKU358 if missing); a provider's UI
 names (`values: { field: 'Request URL' }`) are interpolated, never translated. Never put setup in the adapter or gateway runtime code.
-The main app does the same in its own `src/studio.ts`, importing `definePlugin` from `#pikku/screens`. A `wireGateway` whose `platform`
+The main app does the same in its own `src/studio.ts`, importing `definePlugin` from `#pikku/screens`. A `wireMessaging` whose `platform`
 has no entry in this app or in an addon wired with `ui: true` warns (PKU372) and fails under `--strict-meta` (an addon's `definePlugin` is only read when wired with `ui: true`); a `keys` step's `secret` must be a declared `defineSecret` id in the app's own definePlugin (PKU373); `setup: []` is PKU345; a package with two `definePlugin` calls fails (PKU371).
 
 ## Trigger wording and webhook source setup (`wireTrigger`, `triggerSources`)

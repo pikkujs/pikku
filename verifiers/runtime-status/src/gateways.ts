@@ -1,10 +1,10 @@
-import { wireGateway } from '#pikku/gateway'
+import { wireMessaging } from '#pikku/messaging'
 import { MockGatewayAdapter, SignedGatewayAdapter } from './mock-adapter.js'
 
 export const slackAdapter = new SignedGatewayAdapter()
 export const listenerAdapter = new MockGatewayAdapter()
 
-wireGateway({
+wireMessaging({
   name: 'slack',
   type: 'webhook',
   route: '/slack',
@@ -12,7 +12,7 @@ wireGateway({
   func: { func: async () => ({ text: 'ok' }) },
 })
 
-wireGateway({
+wireMessaging({
   name: 'telegram',
   type: 'listener',
   adapter: listenerAdapter,

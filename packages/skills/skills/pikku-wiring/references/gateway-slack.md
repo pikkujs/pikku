@@ -36,9 +36,9 @@ throws for that event. `WebClient`s are cached per team, so call
 **Methods:**
 
 - `verifyWebhook(data, request?)` — asserts the signature, then answers the `url_verification` challenge. It **fails closed**: no request access, missing headers, a stale timestamp, or an HMAC mismatch all throw `UnauthorizedError` before parse or the handler runs
-- `parse(data)` — normalizes an `event_callback` into a `GatewayInboundMessage`, or returns `null` for anything to ignore
-- `createBoundSend(teamId, channelId, threadTs?)` — the real send path
-- `send(senderId, message)` — **a deliberate no-op.** The generic signature carries no channel context, and the gateway runner calls it for auto-send, so it swallows rather than throws. A reply written through it silently never reaches Slack
+- `parse(data)` — normalizes an `event_callback` into a `InboundMessage`, or returns `null` for anything to ignore
+- `createBoundSend(teamId, channelId, threadTs?)` — binds an explicit destination
+- `send(senderId, message, inbound)` — the runner passes the inbound event to preserve its workspace, channel and thread. In a `wireMessaging` handler use `await wire.messaging.reply({ text })` or return `{ text }` for one automatic reply.
 - `getClientForTeam(teamId)` / `invalidateClient(teamId)` / `close()`
 
 `parse` returns `null` — meaning the event is dropped — for anything that isn't a

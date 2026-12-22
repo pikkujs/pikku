@@ -1,5 +1,5 @@
 import type { GatewayService } from '../../services/gateway-service.js'
-import type { GatewayAdapter } from './gateway.types.js'
+import type { MessagingAdapter } from './gateway.types.js'
 import { pikkuState, getSingletonServices } from '../../pikku-state.js'
 import {
   createListenerMessageHandler,
@@ -13,7 +13,7 @@ import { runtimeStatusFor } from '../../services/runtime-status-recorder.js'
  * Assumes a single process: running it in several would open each listener more than once.
  */
 export class LocalGatewayService implements GatewayService {
-  private activeAdapters = new Map<string, GatewayAdapter>()
+  private activeAdapters = new Map<string, MessagingAdapter>()
 
   async start(): Promise<void> {
     const singletonServices = getSingletonServices()

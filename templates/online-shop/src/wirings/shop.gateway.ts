@@ -1,9 +1,9 @@
 import type {
-  GatewayAdapter,
-  GatewayInboundMessage,
-  GatewayOutboundMessage,
-} from '@pikku/core/gateway'
-import { wireGateway } from '@pikku/core/gateway'
+  MessagingAdapter,
+  InboundMessage,
+  OutboundMessage,
+} from '@pikku/core/messaging'
+import { wireMessaging } from '@pikku/core/messaging'
 import { handleChatMessage } from '../functions/gateway/handle-chat-message.function.js'
 
 /**
@@ -18,10 +18,10 @@ import { handleChatMessage } from '../functions/gateway/handle-chat-message.func
  */
 
 // @snippet start gatewayAdapter
-// A gateway adapter normalizes platform-specific payloads into GatewayInboundMessage.
-const webChatAdapter: GatewayAdapter = {
+// A gateway adapter normalizes platform-specific payloads into InboundMessage.
+const webChatAdapter: MessagingAdapter = {
   name: 'webchat',
-  parse(data: unknown): GatewayInboundMessage | null {
+  parse(data: unknown): InboundMessage | null {
     const msg = data as Record<string, unknown>
     if (!msg.text) return null
     return {
@@ -30,11 +30,11 @@ const webChatAdapter: GatewayAdapter = {
       raw: data,
     }
   },
-  async send(_senderId: string, _message: GatewayOutboundMessage) {
+  async send(_senderId: string, _message: OutboundMessage) {
     // Where a real adapter answers the visitor — over the socket for a web chat,
     // via the platform's API for Slack or WhatsApp.
   },
-  async init(_onMessage: (msg: GatewayInboundMessage) => Promise<void>) {
+  async init(_onMessage: (msg: InboundMessage) => Promise<void>) {
     // Where a real adapter subscribes to the platform and calls `onMessage` for
     // each inbound message. Empty here, which is why nothing yet reaches the
     // handler: this is the seam to fill in per platform.
@@ -46,7 +46,7 @@ const webChatAdapter: GatewayAdapter = {
 // @snippet start gatewayWebsocket
 // WebSocket transport — browser clients connect directly.
 // The adapter handles upgrade handshake and binary framing.
-wireGateway({
+wireMessaging({
   name: 'webchat',
   type: 'websocket',
   route: '/chat',

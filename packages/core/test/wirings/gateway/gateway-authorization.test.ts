@@ -1,7 +1,7 @@
 import { test, describe, beforeEach } from 'node:test'
 import * as assert from 'assert'
 import {
-  wireGateway,
+  wireMessaging,
   createListenerMessageHandler,
 } from '../../../src/wirings/gateway/gateway-runner.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
@@ -13,23 +13,23 @@ import {
 } from '../../../src/permissions.js'
 import { addTagMiddleware } from '../../../src/middleware-runner.js'
 import type {
-  GatewayAdapter,
-  GatewayInboundMessage,
-  GatewayOutboundMessage,
+  MessagingAdapter,
+  InboundMessage,
+  OutboundMessage,
 } from '../../../src/wirings/gateway/gateway.types.js'
 
-const createMockAdapter = (): GatewayAdapter & {
-  sentMessages: Array<{ senderId: string; message: GatewayOutboundMessage }>
+const createMockAdapter = (): MessagingAdapter & {
+  sentMessages: Array<{ senderId: string; message: OutboundMessage }>
 } => {
   const sentMessages: Array<{
     senderId: string
-    message: GatewayOutboundMessage
+    message: OutboundMessage
   }> = []
 
   return {
     name: 'mock',
     sentMessages,
-    parse(data: unknown): GatewayInboundMessage | null {
+    parse(data: unknown): InboundMessage | null {
       const d = data as Record<string, any>
       if (!d?.text) return null
       return { senderId: d.senderId ?? 'sender-1', text: d.text, raw: data }
@@ -91,7 +91,7 @@ const seedCompiledMeta = () => {
 /**
  * What the inspector records for a gateway and the function it was wired with.
  * These tests wire gateways by hand, so nothing populates it otherwise — and it
- * has to be in place before `wireGateway`, exactly as the generated bootstrap
+ * has to be in place before `wireMessaging`, exactly as the generated bootstrap
  * loads every meta file before any wiring file.
  */
 const seedDeclaredHandler = (
@@ -131,7 +131,7 @@ describe('gateway handler authorization', () => {
     test('a denying permission on the handler blocks it', async () => {
       const calls: string[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'perm-deny',
         type: 'webhook',
         route: '/webhooks/perm-deny',
@@ -157,7 +157,7 @@ describe('gateway handler authorization', () => {
     test('a passing permission on the handler allows it', async () => {
       const calls: string[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'perm-allow',
         type: 'webhook',
         route: '/webhooks/perm-allow',
@@ -183,7 +183,7 @@ describe('gateway handler authorization', () => {
     test('handler scopes are enforced and fail closed without a session', async () => {
       const calls: string[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'scope-gate',
         type: 'webhook',
         route: '/webhooks/scope-gate',
@@ -211,7 +211,7 @@ describe('gateway handler authorization', () => {
 
       addGlobalPermission([async () => false])
 
-      wireGateway({
+      wireMessaging({
         name: 'global-deny',
         type: 'webhook',
         route: '/webhooks/global-deny',
@@ -236,7 +236,7 @@ describe('gateway handler authorization', () => {
     test('a handler with no authorization declared still runs', async () => {
       const calls: string[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'open',
         type: 'webhook',
         route: '/webhooks/open',
@@ -265,7 +265,7 @@ describe('gateway handler authorization', () => {
         sessionless: false,
       })
 
-      wireGateway({
+      wireMessaging({
         name: 'declared-session',
         type: 'webhook',
         route: '/webhooks/declared-session',
@@ -298,7 +298,7 @@ describe('gateway handler authorization', () => {
         sessionless: true,
       })
 
-      wireGateway({
+      wireMessaging({
         name: 'declared-sessionless',
         type: 'webhook',
         route: '/webhooks/declared-sessionless',
@@ -323,7 +323,7 @@ describe('gateway handler authorization', () => {
     test('gateway-level auth: true requires a session', async () => {
       const calls: string[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'gw-auth',
         type: 'webhook',
         route: '/webhooks/gw-auth',
@@ -349,7 +349,7 @@ describe('gateway handler authorization', () => {
     test('handler-level auth: true requires a session', async () => {
       const calls: string[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'handler-auth',
         type: 'webhook',
         route: '/webhooks/handler-auth',
@@ -389,7 +389,7 @@ describe('gateway handler authorization', () => {
         { tags: ['audited'], middleware: [{ type: 'tag', tag: 'audited' }] }
       )
 
-      wireGateway({
+      wireMessaging({
         name: 'tagged',
         type: 'webhook',
         route: '/webhooks/tagged',
@@ -418,7 +418,7 @@ describe('gateway handler authorization', () => {
     test('the adapter still auto-sends the handler reply', async () => {
       const adapter = createMockAdapter()
 
-      wireGateway({
+      wireMessaging({
         name: 'reply',
         type: 'webhook',
         route: '/webhooks/reply',
@@ -441,7 +441,7 @@ describe('gateway handler authorization', () => {
     test('a session set by gateway middleware satisfies the handler gate', async () => {
       const seen: any[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'mw-session',
         type: 'webhook',
         route: '/webhooks/mw-session',
@@ -477,7 +477,7 @@ describe('gateway handler authorization', () => {
     test('handler middleware still runs, and only once', async () => {
       const order: string[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'mw',
         type: 'webhook',
         route: '/webhooks/mw',
@@ -529,7 +529,7 @@ describe('gateway handler authorization', () => {
         },
       }
 
-      wireGateway(config as any)
+      wireMessaging(config as any)
 
       const handler = createListenerMessageHandler(
         config.name,
@@ -561,7 +561,7 @@ describe('gateway handler authorization', () => {
         },
       }
 
-      wireGateway(config as any)
+      wireMessaging(config as any)
 
       const handler = createListenerMessageHandler(
         config.name,

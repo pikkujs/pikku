@@ -1,31 +1,35 @@
 import { test, describe, beforeEach } from 'node:test'
 import * as assert from 'assert'
 import {
-  wireGateway,
+  wireMessaging,
   createListenerMessageHandler,
 } from '../../../src/wirings/gateway/gateway-runner.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { httpRouter } from '../../../src/wirings/http/routers/http-router.js'
 import { fetch } from '../../../src/wirings/http/http-runner.js'
 import type {
-  GatewayAdapter,
-  GatewayInboundMessage,
-  GatewayOutboundMessage,
+  MessagingAdapter,
+  InboundMessage,
+  OutboundMessage,
 } from '../../../src/wirings/gateway/gateway.types.js'
+import {
+  createMessaging,
+  createTextProvider,
+} from '../../../src/messaging/index.js'
 import type { CorePikkuMiddleware } from '../../../src/middleware/middleware.types.js'
 const createMockAdapter = (
   opts: {
     name?: string
-    parseResult?: GatewayInboundMessage | null
+    parseResult?: InboundMessage | null
     verifyResult?: { verified: true; response: unknown } | { verified: false }
   } = {}
-): GatewayAdapter & {
-  sentMessages: Array<{ senderId: string; message: GatewayOutboundMessage }>
+): MessagingAdapter & {
+  sentMessages: Array<{ senderId: string; message: OutboundMessage }>
   simulateMessage: (data: unknown) => Promise<void>
 } => {
   const sentMessages: Array<{
     senderId: string
-    message: GatewayOutboundMessage
+    message: OutboundMessage
   }> = []
 
   let onMessage: ((data: unknown) => Promise<void>) | undefined
@@ -33,7 +37,7 @@ const createMockAdapter = (
   return {
     name: opts.name ?? 'mock',
     sentMessages,
-    parse(data: unknown): GatewayInboundMessage | null {
+    parse(data: unknown): InboundMessage | null {
       if (opts.parseResult !== undefined) return opts.parseResult
       const d = data as Record<string, any>
       if (!d?.text) return null
@@ -84,7 +88,7 @@ const setupState = () => {
   } as any)
 }
 
-// Mirrors what the inspector compiles for a wireGateway call.
+// Mirrors what the inspector compiles for a wireMessaging call.
 const seedCompiledMeta = () => {
   const httpMeta = pikkuState(null, 'http', 'meta') as any
   const funcMeta = pikkuState(null, 'function', 'meta') as any
@@ -109,9 +113,79 @@ const seedCompiledMeta = () => {
   }
 }
 
-describe('wireGateway', () => {
+describe('wireMessaging', () => {
   beforeEach(() => {
     setupState()
+  })
+
+  test('outbound wiring reaches an early registry and refuses duplicate names', async () => {
+    const registry = createMessaging()
+    const adapter = createTextProvider({
+      destination: (value) => String(value),
+      async send({ to, text }) {
+        return { reference: `${to}:${text}` }
+      },
+    })
+    const direct = wireMessaging({ name: 'alerts', adapter })
+    assert.deepEqual(await direct.send({ to: 'ops', text: 'ready' }), {
+      reference: 'ops:ready',
+    })
+    assert.equal(registry.catalog().providers.get('alerts'), direct)
+    assert.equal(registry.catalog().providers.size, 1)
+    assert.throws(
+      () => wireMessaging({ name: 'alerts', adapter }),
+      /Duplicate messaging/
+    )
+    assert.throws(() => registry.add('alerts', adapter), /Duplicate/)
+    assert.equal(pikkuState(null, 'gateway', 'gateways').size, 0)
+  })
+
+  test('explicit and returned replies carry conversation context alongside managed delivery', async () => {
+    const inbound = {
+      senderId: 'U1',
+      text: 'hello',
+      raw: {},
+      metadata: { thread: 'thread-1' },
+    }
+    const adapter = createMockAdapter({ parseResult: inbound })
+    const replies: unknown[] = []
+    adapter.send = async (_, message, context) => {
+      replies.push([message.text, context])
+    }
+    const provider = createTextProvider({
+      destination: (value) => String(value),
+      async send({ to }) {
+        return { reference: to }
+      },
+    })
+    const direct = wireMessaging({
+      name: 'chat',
+      type: 'webhook',
+      route: '/chat',
+      adapter,
+      provider,
+      func: {
+        func: async (_services, _data, wire) => {
+          await wire.messaging.reply({ text: 'first' })
+          return { text: 'second' }
+        },
+      },
+    })
+    assert.equal(createMessaging().catalog().providers.get('chat'), direct)
+    seedCompiledMeta()
+    httpRouter.initialize()
+    const response = await fetch(
+      new Request('http://localhost/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      })
+    )
+    assert.equal(response.status, 200)
+    assert.deepEqual(replies, [
+      ['first', inbound],
+      ['second', inbound],
+    ])
   })
 
   describe('type: webhook', () => {
@@ -119,14 +193,14 @@ describe('wireGateway', () => {
       const adapter = createMockAdapter()
       const funcCalls: any[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'test-webhook',
         type: 'webhook',
         route: '/webhooks/test',
         adapter,
         func: {
           func: async (_services: any, data: any, wire: any) => {
-            funcCalls.push({ data, gateway: wire.gateway })
+            funcCalls.push({ data, gateway: wire.messaging })
             return { text: 'reply' }
           },
         },
@@ -148,10 +222,10 @@ describe('wireGateway', () => {
       assert.equal(funcCalls[0].data.senderId, 'user-1')
       assert.equal(funcCalls[0].data.text, 'hello')
 
-      assert.equal(funcCalls[0].gateway.gatewayName, 'test-webhook')
+      assert.equal(funcCalls[0].gateway.name, 'test-webhook')
       assert.equal(funcCalls[0].gateway.senderId, 'user-1')
       assert.equal(funcCalls[0].gateway.platform, 'mock')
-      assert.equal(typeof funcCalls[0].gateway.send, 'function')
+      assert.equal(typeof funcCalls[0].gateway.reply, 'function')
 
       assert.equal(adapter.sentMessages.length, 1)
       assert.equal(adapter.sentMessages[0].senderId, 'user-1')
@@ -162,7 +236,7 @@ describe('wireGateway', () => {
       const adapter = createMockAdapter({ name: 'factory-mock' })
       const factoryCalls: any[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'test-factory',
         type: 'webhook',
         route: '/webhooks/factory',
@@ -206,7 +280,7 @@ describe('wireGateway', () => {
         verifyResult: { verified: true, response: { challenge: 'abc' } },
       })
 
-      wireGateway({
+      wireMessaging({
         name: 'test-factory-verify',
         type: 'webhook',
         route: '/webhooks/factory-verify',
@@ -231,7 +305,7 @@ describe('wireGateway', () => {
       const adapter = createMockAdapter({ parseResult: null })
       const funcCalls: any[] = []
 
-      wireGateway({
+      wireMessaging({
         name: 'test-ignore',
         type: 'webhook',
         route: '/webhooks/ignore',
@@ -258,7 +332,7 @@ describe('wireGateway', () => {
       assert.equal(funcCalls.length, 0)
     })
 
-    test('runs middleware before func with wire.gateway available', async () => {
+    test('runs middleware before func with wire.messaging available', async () => {
       const adapter = createMockAdapter()
       const middlewareCalls: any[] = []
 
@@ -268,14 +342,14 @@ describe('wireGateway', () => {
         next
       ) => {
         middlewareCalls.push({
-          gateway: (wire as any).gateway,
+          gateway: wire.messaging,
           hasSession: !!wire.session,
         })
         await wire.setSession?.({ userId: 'resolved-user' } as any)
         await next()
       }
 
-      wireGateway({
+      wireMessaging({
         name: 'test-middleware',
         type: 'webhook',
         route: '/webhooks/mw',
@@ -309,7 +383,7 @@ describe('wireGateway', () => {
         verifyResult: { verified: true, response: 'challenge-token-123' },
       })
 
-      wireGateway({
+      wireMessaging({
         name: 'test-verify',
         type: 'webhook',
         route: '/webhooks/verify',
@@ -337,7 +411,7 @@ describe('wireGateway', () => {
         verifyResult: { verified: false },
       })
 
-      wireGateway({
+      wireMessaging({
         name: 'test-verify-fail',
         type: 'webhook',
         route: '/webhooks/verify-fail',
@@ -366,7 +440,7 @@ describe('wireGateway', () => {
         },
       })
 
-      wireGateway({
+      wireMessaging({
         name: 'test-slack-verify',
         type: 'webhook',
         route: '/webhooks/slack',
@@ -393,19 +467,19 @@ describe('wireGateway', () => {
       assert.deepEqual(body, { challenge: 'abc123' })
     })
 
-    test('wire.gateway.send() sends proactive messages', async () => {
+    test('wire.messaging.reply() sends proactive messages', async () => {
       const adapter = createMockAdapter()
       let capturedGateway: any
 
-      wireGateway({
+      wireMessaging({
         name: 'test-proactive',
         type: 'webhook',
         route: '/webhooks/proactive',
         adapter,
         func: {
           func: async (_services: any, _data: any, wire: any) => {
-            capturedGateway = wire.gateway
-            await wire.gateway.send({ text: 'proactive msg' })
+            capturedGateway = wire.messaging
+            await wire.messaging.reply({ text: 'proactive msg' })
           },
         },
       })
@@ -432,7 +506,7 @@ describe('wireGateway', () => {
 
       assert.throws(
         () =>
-          wireGateway({
+          wireMessaging({
             name: 'no-route',
             type: 'webhook',
             adapter,
@@ -447,7 +521,7 @@ describe('wireGateway', () => {
     test('stores gateway config in pikkuState', () => {
       const adapter = createMockAdapter()
 
-      wireGateway({
+      wireMessaging({
         name: 'test-listener',
         type: 'listener',
         adapter,
@@ -471,13 +545,13 @@ describe('wireGateway', () => {
         adapter,
         func: {
           func: async (_services: any, data: any, wire: any) => {
-            funcCalls.push({ data, gateway: wire.gateway })
+            funcCalls.push({ data, gateway: wire.messaging })
             return { text: 'listener-reply' }
           },
         },
       }
 
-      wireGateway(config)
+      wireMessaging(config)
 
       const singletonServices = pikkuState(null, 'package', 'singletonServices')
       const handleMessage = createListenerMessageHandler(
@@ -515,7 +589,7 @@ describe('wireGateway', () => {
         },
       }
 
-      wireGateway(config)
+      wireMessaging(config)
 
       const singletonServices = pikkuState(null, 'package', 'singletonServices')
       const handleMessage = createListenerMessageHandler(
@@ -534,7 +608,7 @@ describe('wireGateway', () => {
     test('webhook gateway adds gateway meta to pikkuState', () => {
       const adapter = createMockAdapter()
 
-      wireGateway({
+      wireMessaging({
         name: 'test-meta',
         type: 'webhook',
         route: '/webhooks/meta',
@@ -554,7 +628,7 @@ describe('wireGateway', () => {
     test('registers channel config', () => {
       const adapter = createMockAdapter()
 
-      wireGateway({
+      wireMessaging({
         name: 'test-ws',
         type: 'websocket',
         route: '/gateway/ws',
@@ -571,7 +645,7 @@ describe('wireGateway', () => {
 
       assert.throws(
         () =>
-          wireGateway({
+          wireMessaging({
             name: 'no-route-ws',
             type: 'websocket',
             adapter,

@@ -21,7 +21,7 @@ import { runQueueJob } from '../../../src/wirings/queue/queue-runner.js'
 import { runScheduledTask } from '../../../src/wirings/scheduler/scheduler-runner.js'
 import {
   createListenerMessageHandler,
-  wireGateway,
+  wireMessaging,
 } from '../../../src/wirings/gateway/gateway-runner.js'
 import { rpcService } from '../../../src/wirings/rpc/rpc-runner.js'
 import { PikkuTriggerService } from '../../../src/wirings/trigger/pikku-trigger-service.js'
@@ -535,7 +535,7 @@ export class TraceChain {
         } as never)
         return
       case 'gateway':
-        wireGateway(this.gatewayConfig(entry, func) as never)
+        wireMessaging(this.gatewayConfig(entry, func) as never)
         return
       case 'queue-job':
         pikkuState(null, 'queue', 'meta')[`job-${index}`] = {

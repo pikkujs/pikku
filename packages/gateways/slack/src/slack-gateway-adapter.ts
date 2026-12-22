@@ -1,9 +1,9 @@
 import type {
-  GatewayAdapter,
-  GatewayInboundMessage,
-  GatewayOutboundMessage,
+  MessagingAdapter,
+  InboundMessage,
+  OutboundMessage,
   WebhookVerificationResult,
-} from '@pikku/core/gateway'
+} from '@pikku/core/messaging'
 import type { PikkuHTTPRequest } from '@pikku/core/http'
 import { UnauthorizedError } from '@pikku/core/errors'
 import { WebClient } from '@slack/web-api'
@@ -62,19 +62,19 @@ export interface SlackGatewayAdapterOptions {
 }
 
 /**
- * Pikku GatewayAdapter implementation for Slack.
+ * Pikku MessagingAdapter implementation for Slack.
  *
  * Single adapter handles all workspaces — uses a tokenResolver
  * to look up the bot token per team_id from each event payload.
  *
  * Handles:
  * - Slack url_verification challenge (via verifyWebhook)
- * - Parsing Slack event_callback payloads into GatewayInboundMessage
+ * - Parsing Slack event_callback payloads into InboundMessage
  * - Sending responses via Slack Web API (chat.postMessage)
  * - Thread-aware messaging (replies in the same thread)
  * - File/attachment support
  */
-export class SlackGatewayAdapter implements GatewayAdapter {
+export class SlackGatewayAdapter implements MessagingAdapter {
   name = 'slack'
 
   private clientCache = new Map<string, WebClient>()
@@ -159,10 +159,10 @@ export class SlackGatewayAdapter implements GatewayAdapter {
   }
 
   /**
-   * Parse a Slack event_callback into a normalized GatewayInboundMessage.
+   * Parse a Slack event_callback into a normalized InboundMessage.
    * Returns null for events we should ignore (bot messages, subtypes, etc.)
    */
-  parse(data: unknown): GatewayInboundMessage | null {
+  parse(data: unknown): InboundMessage | null {
     const payload = data as Record<string, unknown>
 
     // Only handle event_callback
@@ -217,19 +217,21 @@ export class SlackGatewayAdapter implements GatewayAdapter {
     }
   }
 
-  /**
-   * Send a message back to Slack via the Web API.
-   * The senderId is the Slack user ID, but we need channel/thread from metadata.
-   * Use createBoundSend() in your handler for proper channel context.
-   */
+  /** Slack replies belong to a workspace, channel and thread, not just a user. */
   async send(
     _senderId: string,
-    _message: GatewayOutboundMessage
+    message: OutboundMessage,
+    inbound: InboundMessage
   ): Promise<void> {
-    // The generic send() doesn't have channel context.
-    // Handlers should use createBoundSend() or SlackGatewayHelper instead.
-    // This is called by the gateway runner for auto-send, so we need
-    // to handle it gracefully.
+    const { teamId, channelId, threadTs } = inbound.metadata ?? {}
+    if (
+      typeof teamId !== 'string' ||
+      typeof channelId !== 'string' ||
+      typeof threadTs !== 'string'
+    ) {
+      throw new Error('Slack reply requires a workspace, channel and thread')
+    }
+    await this.createBoundSend(teamId, channelId, threadTs)(message)
   }
 
   /**
@@ -240,8 +242,8 @@ export class SlackGatewayAdapter implements GatewayAdapter {
     teamId: string,
     channelId: string,
     threadTs?: string
-  ): (message: GatewayOutboundMessage) => Promise<void> {
-    return async (message: GatewayOutboundMessage) => {
+  ): (message: OutboundMessage) => Promise<void> {
+    return async (message: OutboundMessage) => {
       const client = await this.getClient(teamId)
       const options: Record<string, unknown> = {
         channel: channelId,

@@ -1,21 +1,20 @@
 import type {
-  GatewayAdapter,
-  GatewayInboundMessage,
-  GatewayOutboundMessage,
+  MessagingAdapter,
+  InboundMessage,
+  OutboundMessage,
   WebhookVerificationResult,
-} from '#pikku/gateway'
+} from '#pikku/messaging'
 import { UnauthorizedError } from '@pikku/core/errors'
 
 /**
  * Mock gateway adapter for testing all three transport types.
  * Handles both object and string (JSON) data inputs.
  */
-export class MockGatewayAdapter implements GatewayAdapter {
+export class MockGatewayAdapter implements MessagingAdapter {
   name = 'mock'
-  sentMessages: Array<{ senderId: string; message: GatewayOutboundMessage }> =
-    []
+  sentMessages: Array<{ senderId: string; message: OutboundMessage }> = []
 
-  parse(data: unknown): GatewayInboundMessage | null {
+  parse(data: unknown): InboundMessage | null {
     // Handle string data (e.g., from WebSocket messages)
     const d =
       typeof data === 'string' ? tryParseJSON(data) : ((data as any) ?? null)
@@ -27,7 +26,7 @@ export class MockGatewayAdapter implements GatewayAdapter {
     }
   }
 
-  async send(senderId: string, message: GatewayOutboundMessage): Promise<void> {
+  async send(senderId: string, message: OutboundMessage): Promise<void> {
     this.sentMessages.push({ senderId, message })
   }
 

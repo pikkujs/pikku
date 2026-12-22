@@ -14,7 +14,7 @@ import { pikkuSessionlessFunc } from '#pikku/function'
  * Two gateways of different types sharing one handler is the smell. A gateway
  * handler is written against the messages of exactly one source.
  */
-// @coverage-unreachable a websocket gateway's message handler is never invoked in a generated app: `wireGateway` registers the channel with an inline empty `onMessage` and puts the real handler in channel meta, but codegen does not emit the gateway channel, so route resolution finds nothing and runs the stub. Framework gap, not a template one.
+// @coverage-unreachable a websocket gateway's message handler is never invoked in a generated app: `wireMessaging` registers the channel with an inline empty `onMessage` and puts the real handler in channel meta, but codegen does not emit the gateway channel, so route resolution finds nothing and runs the stub. Framework gap, not a template one.
 export const handleChatMessage = pikkuSessionlessFunc({
   expose: false,
   description: 'Handle an inbound webchat message from the websocket gateway.',
