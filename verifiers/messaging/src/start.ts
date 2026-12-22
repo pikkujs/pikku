@@ -2,8 +2,13 @@ import { readFileSync } from 'node:fs'
 import { createConfig, createSingletonServices } from './services.js'
 import '../.pikku/pikku-bootstrap.gen.js'
 
-import { wireMessaging } from '#pikku/messaging'
+import {
+  wireMessaging,
+  type InboundMessage,
+  type PikkuMessaging,
+} from '#pikku/messaging'
 import { createMessaging } from '@pikku/core/messaging'
+import type { Services } from './types/application-types.js'
 import { fetch } from '@pikku/core/http'
 import { LocalMessagingService } from '@pikku/core/services/local-messaging'
 import { runLocalChannel } from '@pikku/core/channel/local'
@@ -64,7 +69,11 @@ const listenerAdapter = new MockMessagingAdapter()
 
 // Shared handler function — logs messaging info and echoes text
 const createHandler = () => ({
-  func: async (services: any, data: any, wire: any) => {
+  func: async (
+    services: Pick<Services, 'logger'>,
+    data: InboundMessage,
+    wire: { messaging: PikkuMessaging }
+  ) => {
     services.logger.info({
       type: 'messaging-handler',
       messagingName: wire.messaging.name,
@@ -108,7 +117,7 @@ wireMessaging({
   route: '/webhooks/proactive',
   adapter: proactiveAdapter,
   func: {
-    func: async (_services: any, _data: any, wire: any) => {
+    func: async (_services, _data, wire) => {
       await wire.messaging.reply({ text: 'proactive message' })
       // Return nothing — no auto-send
     },
@@ -151,10 +160,6 @@ async function main(): Promise<void> {
       const alerts = messaging.catalog().providers.get('alerts')
       if (!alerts) throw new Error('Missing outbound provider')
       const { alerts: direct } = await import('./outbound.js')
-      if (false) {
-        // @ts-expect-error a numeric address cannot be passed to this connector
-        await direct.send({ to: 42, text: 'ready' })
-      }
       const receipt = await direct.send({ to: 'ops', text: 'direct' })
       assertEqual(receipt.reference, 'ops:direct', 'direct receipt')
       assertEqual(direct, alerts, 'same provider for routing and direct sends')

@@ -40,6 +40,39 @@ wireMessaging({
 Use `wire.messaging.reply({ text })` or return `{ text }` in the handler.
 Both send to the originating conversation, including its Slack thread.
 
+## Share handlers across providers
+
+A portable handler accepts `InboundMessage` and returns `OutboundMessage` or
+nothing. All providers expose `senderId`, `text` and the original event as
+`raw: unknown`. Attachments and metadata are optional.
+
+For provider-specific behavior, use the types exported by the adapter. The
+adapter's `parse` result determines the allowed handler input. Its `send`
+message parameter determines which replies the handler can return.
+
+```ts
+import { pikkuSessionlessFunc } from '#pikku/function'
+import type { SlackInboundMessage, SlackOutboundMessage } from '@pikku/messaging-slack'
+
+export const channelInfo = pikkuSessionlessFunc<SlackInboundMessage, SlackOutboundMessage>({
+  func: async (_, message) => ({
+    text: message.metadata.channelId,
+    richContent: { blocks: [{ type: 'divider' }] },
+  }),
+})
+```
+
+Wiring this handler to WhatsApp is a type error. An inline handler also
+gets a typed `wire.messaging.reply`. A separately declared Pikku function can
+run on other transports, so its `wire.messaging` is optional. Return a typed
+reply for native content in a standalone function.
+
+Adapter authors implement `MessagingAdapter<Input, Reply>`. Extend
+`InboundMessage` with the metadata your parser guarantees and use
+`OutboundMessage<NativeContent>` for your reply. Keep the concrete adapter
+type when you pass it to `wireMessaging`. For an annotated factory use
+`PikkuMessagingAdapterFactory<typeof adapter>` from `#pikku/messaging`.
+
 ## A declared message
 
 ```ts

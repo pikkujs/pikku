@@ -140,3 +140,19 @@ test('replies keep the channel and thread even for parallel messages from the sa
     { team: 'T1', channel: 'C1', thread: '123', message: { text: 'one' } },
   ])
 })
+
+test('ignores events that cannot identify the original Slack thread', () => {
+  const adapter = createAdapter()
+  const event = {
+    type: 'message',
+    user: 'U1',
+    text: 'hello',
+    channel: 'C1',
+    ts: '123',
+  }
+  const parse = (data: unknown) =>
+    adapter.parse({ type: 'event_callback', team_id: 'T1', event: data })
+  assert.equal(parse({ ...event, channel: undefined }), null)
+  assert.equal(parse({ ...event, ts: 123 }), null)
+  assert.equal(parse({ ...event, thread_ts: 42 })?.metadata.threadTs, '123')
+})

@@ -6,8 +6,27 @@ import type {
 } from '@pikku/core/messaging'
 import type { PikkuHTTPRequest } from '@pikku/core/http'
 import { UnauthorizedError } from '@pikku/core/errors'
-import { WebClient } from '@slack/web-api'
+import { WebClient, type ChatPostMessageArguments } from '@slack/web-api'
 import { verifySlackSignature } from './slack-signature.js'
+
+/** Slack conversation context available on every parsed message. */
+export type SlackMessageMetadata = {
+  teamId: string
+  channelId: string
+  threadTs: string
+  messageTs: string
+  eventType: 'message' | 'app_mention'
+}
+
+/** A message that can be answered in its original Slack thread. */
+export interface SlackInboundMessage extends InboundMessage {
+  metadata: SlackMessageMetadata
+}
+
+/** Slack accepts a text reply, Block Kit content or both. */
+export type SlackOutboundMessage = OutboundMessage<{
+  blocks: Extract<ChatPostMessageArguments, { blocks: unknown }>['blocks']
+}>
 
 /**
  * Slack event payload types
@@ -74,7 +93,10 @@ export interface SlackMessagingAdapterOptions {
  * - Thread-aware messaging (replies in the same thread)
  * - File/attachment support
  */
-export class SlackMessagingAdapter implements MessagingAdapter {
+export class SlackMessagingAdapter implements MessagingAdapter<
+  SlackInboundMessage,
+  SlackOutboundMessage
+> {
   name = 'slack'
 
   private clientCache = new Map<string, WebClient>()
@@ -162,7 +184,7 @@ export class SlackMessagingAdapter implements MessagingAdapter {
    * Parse a Slack event_callback into a normalized InboundMessage.
    * Returns null for events we should ignore (bot messages, subtypes, etc.)
    */
-  parse(data: unknown): InboundMessage | null {
+  parse(data: unknown): SlackInboundMessage | null {
     const payload = data as Record<string, unknown>
 
     // Only handle event_callback
@@ -174,7 +196,7 @@ export class SlackMessagingAdapter implements MessagingAdapter {
     const event = eventPayload.event
 
     // Only handle message events (and app_mention)
-    if (event.type !== 'message' && event.type !== 'app_mention') {
+    if (!event || (event.type !== 'message' && event.type !== 'app_mention')) {
       return null
     }
 
@@ -188,7 +210,18 @@ export class SlackMessagingAdapter implements MessagingAdapter {
       return null
     }
 
-    if (!event.user || !event.text) {
+    if (
+      typeof eventPayload.team_id !== 'string' ||
+      !eventPayload.team_id ||
+      typeof event.channel !== 'string' ||
+      !event.channel ||
+      typeof event.ts !== 'string' ||
+      !event.ts ||
+      typeof event.user !== 'string' ||
+      !event.user ||
+      typeof event.text !== 'string' ||
+      !event.text
+    ) {
       return null
     }
 
@@ -210,7 +243,10 @@ export class SlackMessagingAdapter implements MessagingAdapter {
       metadata: {
         teamId: eventPayload.team_id,
         channelId: event.channel,
-        threadTs: event.thread_ts || event.ts,
+        threadTs:
+          typeof event.thread_ts === 'string' && event.thread_ts
+            ? event.thread_ts
+            : event.ts,
         messageTs: event.ts,
         eventType: event.type,
       },
@@ -220,8 +256,8 @@ export class SlackMessagingAdapter implements MessagingAdapter {
   /** Slack replies belong to a workspace, channel and thread, not just a user. */
   async send(
     _senderId: string,
-    message: OutboundMessage,
-    inbound: InboundMessage
+    message: SlackOutboundMessage,
+    inbound: SlackInboundMessage
   ): Promise<void> {
     const { teamId, channelId, threadTs } = inbound.metadata ?? {}
     if (
@@ -242,23 +278,21 @@ export class SlackMessagingAdapter implements MessagingAdapter {
     teamId: string,
     channelId: string,
     threadTs?: string
-  ): (message: OutboundMessage) => Promise<void> {
-    return async (message: OutboundMessage) => {
+  ): (message: SlackOutboundMessage) => Promise<void> {
+    return async (message: SlackOutboundMessage) => {
       const client = await this.getClient(teamId)
-      const options: Record<string, unknown> = {
-        channel: channelId,
-        thread_ts: threadTs,
+      const conversation = { channel: channelId, thread_ts: threadTs }
+      if (message.richContent) {
+        await client.chat.postMessage({
+          ...conversation,
+          text: message.text,
+          blocks: message.richContent.blocks,
+        })
+      } else if (message.text) {
+        await client.chat.postMessage({ ...conversation, text: message.text })
+      } else {
+        throw new Error('Slack replies require text or blocks')
       }
-
-      if (message.text) {
-        options.text = message.text
-      }
-
-      if (message.richContent?.blocks) {
-        options.blocks = message.richContent.blocks
-      }
-
-      await client.chat.postMessage(options as any)
     }
   }
 

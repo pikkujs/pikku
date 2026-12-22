@@ -21,6 +21,6 @@ export const handleChatMessage = pikkuSessionlessFunc({
     logger.info({ event: 'webchat_message', length: text.length })
     // A real shop would answer here — hand the text to the assistant agent, or
     // queue it for a human. Deliberately not the payment handler.
-    return { received: true }
+    return { text: 'Thanks for your message.' }
   },
 })

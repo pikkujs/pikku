@@ -1,12 +1,14 @@
 import type {
   CommonWireMeta,
   CoreSingletonServices,
+  PikkuWire,
+  SecretlessServices,
 } from '../../types/core.types.js'
+import type { CorePikkuMiddlewareGroup } from '../../middleware/middleware.types.js'
 import type {
-  CorePikkuMiddleware,
-  CorePikkuMiddlewareGroup,
-} from '../../middleware/middleware.types.js'
-import type { CorePikkuFunctionConfig } from '../../function/functions.types.js'
+  CorePikkuFunctionConfig,
+  CorePikkuPermission,
+} from '../../function/functions.types.js'
 import type { OutboundAdapter } from './registry.js'
 import type { PikkuHTTPRequest } from '../http/http.types.js'
 
@@ -37,7 +39,7 @@ export interface InboundMessage {
   raw: unknown
   /** Files and media that came with the message. */
   attachments?: MessagingAttachment[]
-  /** Anything else the adapter wants to carry through to the wiring. */
+  /** Each adapter can require its own fields by extending this message. */
   metadata?: Record<string, unknown>
 }
 
@@ -45,11 +47,11 @@ export interface InboundMessage {
  * A reply can contain plain text or the provider's
  * own rich content.
  */
-export interface OutboundMessage {
+export interface OutboundMessage<RichContent extends object = never> {
   /** The reply as plain text. Every provider can render this. */
   text?: string
-  /** The provider's own rich payload, e.g. Slack blocks. Passed through as-is. */
-  richContent?: Record<string, unknown>
+  /** Supplied by a provider-specific reply type, e.g. Slack Block Kit. */
+  richContent?: RichContent
   /** Files and media to send alongside. */
   attachments?: MessagingAttachment[]
 }
@@ -74,17 +76,16 @@ export type WebhookVerificationResult =
  * What a messaging integration implements: parse an incoming event into a
  * message, send one back, and open and close the connection.
  */
-export interface MessagingAdapter {
+export interface MessagingAdapter<
+  Input extends InboundMessage = InboundMessage,
+  Reply extends OutboundMessage<object> = OutboundMessage,
+> {
   /** Identifies the platform in wirings and logs, e.g. `'slack'`. */
   name: string
   /** Return null to ignore the event, e.g. a delivery receipt. */
-  parse(data: unknown): InboundMessage | null
+  parse(data: unknown): Input | null
   /** The original message carries conversation context, such as a channel or thread. */
-  send(
-    senderId: string,
-    message: OutboundMessage,
-    inbound: InboundMessage
-  ): Promise<void>
+  send(senderId: string, message: Reply, inbound: Input): Promise<void>
   /** Called by MessagingService.start(); must call onMessage per incoming event. */
   init(onMessage: (data: unknown) => Promise<void>): Promise<void>
   /** Called by MessagingService.stop(); release the connection init() opened. */
@@ -97,12 +98,15 @@ export interface MessagingAdapter {
 }
 
 /** Builds a messaging adapter from the singleton services, for an adapter that needs a token or client. Called once per registration. */
-export type MessagingAdapterFactory = (
-  services: CoreSingletonServices
-) => MessagingAdapter | Promise<MessagingAdapter>
+export type MessagingAdapterFactory<
+  Adapter extends MessagingAdapter = MessagingAdapter,
+  Services = CoreSingletonServices,
+> = (services: Services) => Adapter | Promise<Adapter>
 
 /** Conversation context available on wire.messaging while handling an inbound message. */
-export interface PikkuMessaging {
+export interface PikkuMessaging<
+  Reply extends OutboundMessage<object> = OutboundMessage,
+> {
   /** Registration that received the message. */
   name: string
   /** Sender identity reported by the platform. */
@@ -110,16 +114,41 @@ export interface PikkuMessaging {
   /** Messaging platform or adapter name. */
   platform: string
   /** Send a reply to the originating conversation. */
-  reply(msg: OutboundMessage): Promise<void>
+  reply(msg: Reply): Promise<void>
 }
 
 /** 'webhook' the platform POSTs to us, 'websocket' the client connects to us, 'listener' no route at all. */
 export type MessagingTransportType = 'webhook' | 'websocket' | 'listener'
 
-/** The configuration `wireMessaging` takes: transport, route, adapter, handler and middleware. */
+type Received<A extends MessagingAdapter> = NonNullable<ReturnType<A['parse']>>
+// Adapters may omit unused send parameters, e.g. a socket that replies via its channel.
+type ReplyFor<A extends MessagingAdapter> = Parameters<
+  A['send']
+>[1] extends undefined
+  ? OutboundMessage
+  : Parameters<A['send']>[1]
+
+// Infer the contract from the adapter alone. Letting the function contribute
+// to inference can widen the message until an incompatible handler fits.
+type MessagingHandler<
+  A extends MessagingAdapter,
+  Services,
+  Wire,
+> = CorePikkuFunctionConfig<
+  (
+    services: Services,
+    data: Received<A>,
+    wire: Wire & { messaging: PikkuMessaging<ReplyFor<A>> }
+  ) => Promise<ReplyFor<A> | void>,
+  CorePikkuPermission<Received<A>, any, any>
+>
+
+/** The transport, adapter and handler for an inbound conversation. */
 export type InboundMessagingWiring<
-  PikkuFunctionConfig = CorePikkuFunctionConfig<any, any>,
-  PikkuMiddleware extends CorePikkuMiddleware = CorePikkuMiddleware,
+  Adapter extends MessagingAdapter = MessagingAdapter,
+  Singleton = CoreSingletonServices,
+  Services = SecretlessServices<Singleton>,
+  Wire = PikkuWire,
 > = Partial<
   Pick<CommonWireMeta, 'title' | 'summary' | 'description' | 'errors'>
 > & {
@@ -132,11 +161,11 @@ export type InboundMessagingWiring<
   /** Which service this speaks to — slack, whatsapp, discord. It selects the adapter's dialect, not the transport. */
   platform?: string
   /** Translates between the platform's message format and pikku's. A factory is called with services, for an adapter that needs a token or a client. */
-  adapter: MessagingAdapter | MessagingAdapterFactory
+  adapter: Adapter | MessagingAdapterFactory<Adapter, Singleton>
   /** Use the same name for managed and direct outbound delivery. */
   provider?: OutboundAdapter
   /** The function to run per inbound message. It receives the normalised message, not the platform's raw payload. */
-  func: PikkuFunctionConfig
+  func: MessagingHandler<NoInfer<Adapter>, Services, Wire>
   /** Wraps every inbound message: signature verification, tracing, rate limiting. */
   middleware?: CorePikkuMiddlewareGroup<any, any>
   /** Filters this registration in and out of a build — see the `tags` option on `pikku all`. It has no effect at runtime. */
@@ -158,7 +187,37 @@ export type OutboundMessagingWiring = {
 }
 
 /** Either an inbound conversation, optionally with a provider, or a standalone provider. */
-export type MessagingWiring = InboundMessagingWiring | OutboundMessagingWiring
+export type MessagingWiring<
+  Adapter extends MessagingAdapter = MessagingAdapter,
+  Singleton = CoreSingletonServices,
+  Services = SecretlessServices<Singleton>,
+  Wire = PikkuWire,
+> =
+  | InboundMessagingWiring<Adapter, Singleton, Services, Wire>
+  | OutboundMessagingWiring
+
+/** Register a provider, a conversation, or both, preserving the direct sender type. */
+export interface WireMessaging<Singleton = CoreSingletonServices> {
+  <P extends OutboundAdapter>(
+    config: OutboundMessagingWiring & { adapter: P }
+  ): P
+  <
+    A extends MessagingAdapter,
+    P extends OutboundAdapter | undefined = undefined,
+    Services = SecretlessServices<Singleton>,
+    Wire = PikkuWire,
+  >(
+    config: InboundMessagingWiring<A, Singleton, Services, Wire> & {
+      provider?: P
+    }
+  ): P extends OutboundAdapter ? P : void
+}
+
+// A running app stores registrations from different adapters together.
+// The concrete adapter and its handler have already been checked as a pair.
+export type RegisteredMessagingWiring = Omit<InboundMessagingWiring, 'func'> & {
+  func: CorePikkuFunctionConfig<any, any>
+}
 
 type InboundMessagingMeta = CommonWireMeta & {
   name: string

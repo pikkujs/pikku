@@ -10,7 +10,7 @@ export const serializeMessagingTypes = (
  * Messaging type definitions for tree-shaking optimization
  */
 
-${addon ? '' : `import { wireMessaging as wireMessagingCore } from '@pikku/core/messaging'\n`}import type { MessagingAdapter } from '@pikku/core/messaging'
+${addon ? '' : `import { wireMessaging as wireMessagingCore } from '@pikku/core/messaging'\nimport type { WireMessaging } from '@pikku/core/messaging'\n`}import type { MessagingAdapter, MessagingAdapterFactory } from '@pikku/core/messaging'
 ${singletonServicesTypeImport}
 
 ${singletonServicesTypeName !== 'SingletonServices' ? `type SingletonServices = ${singletonServicesTypeName}` : ''}
@@ -18,7 +18,7 @@ ${singletonServicesTypeName !== 'SingletonServices' ? `type SingletonServices = 
 export type {
   MessagingAdapter, MessagingAdapterFactory, InboundMessage, OutboundMessage,
   MessagingAttachment, MessagingTransportType, WebhookVerificationResult,
-  MessagingWiring, InboundMessagingWiring, OutboundMessagingWiring, PikkuMessaging,
+  WireMessaging, MessagingWiring, InboundMessagingWiring, OutboundMessagingWiring, PikkuMessaging,
   OutboundAdapter, RegisteredProvider, DeliveryContext, MessageDefinition, MessageContent,
 } from '@pikku/core/messaging'
 
@@ -27,9 +27,8 @@ export type {
  * The core factory type is handed \`CoreSingletonServices\`; this one receives
  * the services your project actually registered.
  */
-export type PikkuMessagingAdapterFactory = (
-  services: SingletonServices
-) => MessagingAdapter | Promise<MessagingAdapter>
+export type PikkuMessagingAdapterFactory<A extends MessagingAdapter = MessagingAdapter> =
+  MessagingAdapterFactory<A, SingletonServices>
 
 ${
   addon
@@ -38,7 +37,7 @@ ${
  * Registers outbound delivery, an inbound handler or both.
  * @example snippet: messagingWebsocket
  */
-export const wireMessaging = wireMessagingCore
+export const wireMessaging: WireMessaging<SingletonServices> = wireMessagingCore
 `
 }`
 }

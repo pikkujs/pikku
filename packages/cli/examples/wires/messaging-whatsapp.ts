@@ -21,26 +21,26 @@
 //~ 3. Register `<your public origin>` + the route below as the webhook URL in the
 //~    Meta dashboard. Meta sends a GET challenge first; the adapter answers it
 //~    automatically once WHATSAPP_CREDENTIALS is set.
-import type { InboundMessage } from '@pikku/core/messaging'
-import { wireMessaging } from '@pikku/core/messaging'
+import { wireMessaging } from '#pikku/messaging'
 import {
   WhatsAppMessagingAdapter,
+  type WhatsAppInboundMessage,
   WhatsappService,
   whatsappSecretsSchema,
 } from '@pikku/addon-whatsapp'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 //~ HANDLER — a normal pikkuSessionlessFunc. The runner parses the Meta payload
-//~ into a InboundMessage (senderId = the sender's phone number) BEFORE
+//~ into a WhatsAppInboundMessage (senderId = the sender's phone number) BEFORE
 //~ calling you; returning { text } auto-sends the reply back over WhatsApp.
 //~ No zod input/output here — messaging handlers are wired by the runner, and the
-//~ input type IS InboundMessage.
+//~ input type IS WhatsAppInboundMessage.
 export const onWhatsAppMessage = pikkuSessionlessFunc({
   expose: false,
   description: 'Handle an inbound WhatsApp message',
-  func: async ({ kysely, logger }, message: InboundMessage) => {
+  func: async ({ kysely, logger }, message: WhatsAppInboundMessage) => {
     const senderId = message.senderId
-    const contactName = (message.metadata?.contactName as string | undefined) ?? senderId
+    const contactName = message.metadata.contactName ?? senderId
 
     //~ LINK SENDER → APP USER. TWO POLICIES — the product brief decides which
     //~ (the planner asks when messaging is in scope). KEEP ONE, DELETE THE OTHER.
