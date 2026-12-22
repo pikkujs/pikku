@@ -1130,7 +1130,7 @@ export type PikkuCLIInput = {
     enforcePermissionGate?: 'off' | 'warn' | 'error'
     /**
      * Whether `pikku validate` requires the app's oxlint to reject
-     * `if (!session) throw ...` in a function that already requires a session
+     * `if (!session) throw ...` in a `pikkuFunc`, which always has a session
      * (`pikku/no-session-guard`) at this level. Defaults to 'error'; set
      * 'off' to opt out.
      */

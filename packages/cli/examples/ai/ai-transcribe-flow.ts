@@ -40,7 +40,6 @@ CREATE TABLE recording (
 // ===== FILE: packages/functions/src/functions/create-recording.function.ts =====
 import { z } from 'zod'
 import { pikkuFunc } from '#pikku/function'
-import { BadGatewayError, ServiceUnavailableError } from '#pikku/error'
 
 //~ Called AFTER the file-upload scaffold's requestFileUpload + client PUT. Saves the
 //~ row in 'processing' and starts the durable workflow — the caller gets the row back
@@ -91,6 +90,7 @@ export const createRecording = pikkuFunc({
 // ===== FILE: packages/functions/src/functions/transcribe-recording-step.function.ts =====
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/function'
+import { BadGatewayError, ServiceUnavailableError } from '#pikku/error'
 import { BUCKET } from '../lib/file-keys.js'
 
 //~ Provider-prefixed ASR model the proxy routes — pinned, never freehand a model id

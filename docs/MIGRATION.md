@@ -871,7 +871,9 @@ The `@pikku/cli/oxlint` plugin has three more rules, each under its own key, all
 | ---------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------- |
 | `lint.enforceTypedErrors`    | `new Error` thrown from a function, or made for `executeTakeFirstOrThrow` | a typed error from `#pikku/error`                    |
 | `lint.enforcePermissionGate` | `new ForbiddenError` thrown from a function                               | a `permissions` check                                |
-| `lint.enforceNoSessionGuard` | `if (!session) throw` where the runner already requires a session         | nothing; or `pikkuSessionlessFunc` if it is optional |
+| `lint.enforceNoSessionGuard` | `if (!session) throw` in a `pikkuFunc`, which always has a session        | nothing; or `pikkuSessionlessFunc` if it is optional |
+
+The session rule covers `pikkuFunc` only: a `pikkuListFunc`, and a `pikkuSubscribeFunc` on an `auth: false` route, can run without a session, so a guard there is a real check. Keep it.
 
 They do not see a handler declared apart from its `pikku*Func` call, an error built first and thrown later, or anything in `pikkuVoidFunc`. A permission may throw its own `ForbiddenError` to keep a specific message. Where a check cannot run before the function, disable the rule on that line with a reason. Run `pikku enable oxlint`.
 

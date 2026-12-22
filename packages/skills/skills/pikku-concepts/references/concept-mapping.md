@@ -517,11 +517,14 @@ const isTodoOwner = pikkuPermission(
 const updateTodo = pikkuFunc({
   permissions: { owner: isTodoOwner },
   func: async ({ todoStore }, { id, title }) => {
-    if (!todoStore.getTodo(id)) throw new NotFoundError('Todo not found')
-    return { todo: todoStore.update(id, { title }) }
+    const todo = todoStore.update(id, { title })
+    if (!todo) throw new NotFoundError('Todo not found')
+    return { todo }
   },
 })
 ```
+
+A missing todo fails `isTodoOwner`, so the caller gets a 403 that does not reveal whether it exists. The `NotFoundError` covers a todo deleted after that check.
 
 Pikku catches these errors and maps them to appropriate HTTP status codes automatically.
 

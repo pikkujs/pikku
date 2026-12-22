@@ -97,17 +97,22 @@ const preferExecuteTakeFirstOrThrow = {
   },
 }
 
-/** Wrappers the runner always refuses without a session, even with \`auth: false\`. */
-const SESSION_WRAPPERS = new Set([
-  'pikkuFunc',
-  'pikkuListFunc',
-  'pikkuSubscribeFunc',
-])
+/**
+ * The only wrapper the runner always refuses without a session, even with
+ * `auth: false`. A list function is sessionless, and a subscribe function
+ * becomes so on an `auth: false` route.
+ */
+const SESSION_WRAPPER = 'pikkuFunc'
 
 /** Wrappers whose throw reaches a caller. */
-const CALLED_WRAPPERS = new Set([...SESSION_WRAPPERS, 'pikkuSessionlessFunc'])
+const CALLED_WRAPPERS = new Set([
+  SESSION_WRAPPER,
+  'pikkuListFunc',
+  'pikkuSubscribeFunc',
+  'pikkuSessionlessFunc',
+])
 
-/** \`pikkuX(fn)\` or \`pikkuX({ func: fn })\` gives \`pikkuX\` for \`fn\`. */
+/** `pikkuX(fn)` or `pikkuX({ func: fn })` gives `pikkuX` for `fn`. */
 const wrapperOf = (fn: Node): string | undefined => {
   let value = fn
   if (value.parent?.type === 'Property' && value.parent.key.name === 'func') {
@@ -119,13 +124,13 @@ const wrapperOf = (fn: Node): string | undefined => {
     : undefined
 }
 
-/** Whether \`node\` is written inside the handler of one of \`wrappers\`. */
-const inHandler = (node: Node, wrappers: Set<string>): boolean => {
+/** Whether `node` is written inside the handler of a called function. */
+const inHandler = (node: Node): boolean => {
   for (let at = node.parent; at; at = at.parent) {
     if (
       (at.type === 'ArrowFunctionExpression' ||
         at.type === 'FunctionExpression') &&
-      wrappers.has(wrapperOf(at) ?? '')
+      CALLED_WRAPPERS.has(wrapperOf(at) ?? '')
     ) {
       return true
     }
@@ -133,7 +138,7 @@ const inHandler = (node: Node, wrappers: Set<string>): boolean => {
   return false
 }
 
-/** Whether a \`catch\` around \`node\` handles it before it leaves the function. */
+/** Whether a `catch` around `node` handles it before it leaves the function. */
 const isCaught = (node: Node): boolean => {
   for (let at = node; at.parent; at = at.parent) {
     if (
@@ -147,30 +152,38 @@ const isCaught = (node: Node): boolean => {
   return false
 }
 
-/** Whether \`session\` at \`node\` is the one on the wire of a session function. */
+/** Whether `def` is a parameter whose pattern is the handler's third, the wire. */
+const isWireParameter = (def: any, pattern: Node): boolean =>
+  def?.type === 'Parameter' &&
+  def.node.params[2] === pattern &&
+  wrapperOf(def.node) === SESSION_WRAPPER
+
+/** Whether `session` at `node` is the one on the wire of a session function. */
 const isWireSession = (source: any, node: Node): boolean => {
   const def = lookUp(source, node, 'session')?.defs[0]
   if (!def) return false
-  // \`(services, data, { session })\`
+  // `(services, data, { session })`
   if (def.type === 'Parameter') {
     const property = def.name.parent
     return (
       property?.type === 'Property' &&
       property.key.name === 'session' &&
-      SESSION_WRAPPERS.has(wrapperOf(def.node) ?? '') &&
-      def.node.params[2] === property.parent
+      isWireParameter(def, property.parent)
     )
   }
-  // \`const { session } = wire\`
+  // `const { session } = wire`
   const declarator = def.node
-  return (
-    declarator?.id?.type === 'ObjectPattern' &&
-    declarator.init?.type === 'Identifier' &&
-    lookUp(source, node, declarator.init.name)?.defs[0]?.type === 'Parameter'
-  )
+  if (
+    declarator?.id?.type !== 'ObjectPattern' ||
+    declarator.init?.type !== 'Identifier'
+  ) {
+    return false
+  }
+  const wire = lookUp(source, declarator, declarator.init.name)?.defs[0]
+  return isWireParameter(wire, wire?.name)
 }
 
-/** The variable \`name\` means at \`node\`. */
+/** The variable `name` means at `node`. */
 const lookUp = (source: any, node: Node, name: string): any => {
   for (let scope = source.getScope(node); scope; scope = scope.upper) {
     const found = scope.set.get(name)
@@ -179,7 +192,7 @@ const lookUp = (source: any, node: Node, name: string): any => {
   return undefined
 }
 
-/** Thrown here, or made by the factory handed to \`executeTakeFirstOrThrow\`. */
+/** Thrown here, or made by the factory handed to `executeTakeFirstOrThrow`. */
 const isThrown = (node: Node): boolean => {
   const { parent } = node
   if (parent?.type === 'ThrowStatement') return true
@@ -199,7 +212,7 @@ const noThrown = (name: string, description: string, message: string) => ({
         node.callee.name === name &&
         isThrown(node) &&
         !isCaught(node) &&
-        inHandler(node, CALLED_WRAPPERS)
+        inHandler(node)
       ) {
         context.report({ node, message })
       }
@@ -234,7 +247,6 @@ const noSessionGuard = {
         if (
           isMissingTest(node.test, 'session') &&
           thrownBy(node.consequent) &&
-          inHandler(node, SESSION_WRAPPERS) &&
           isWireSession(context.sourceCode, node)
         ) {
           context.report({
