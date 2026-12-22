@@ -77,9 +77,10 @@ const KNOWN_AREA_CYCLES = [
  * imports so that `resetPikkuState()` can empty the caches built from the
  * registry, and the cache backend an app picks in bootstrap
  * (`InMemoryCacheService`, with `cache-service.ts` and `cache-max-entries.ts`)
- * plus `typed-cache-service.ts`, the base of the generated `TypedCacheService`.
+ * plus `typed-cache-service.ts`, the base of the generated `TypedCacheService`,
+ * and `atomic-store-service.ts`, which declares `pikkuAtomicFunc`.
  */
-const SERVICES_MODULE_BUDGET = 52
+const SERVICES_MODULE_BUDGET = 53
 
 const sourceFiles = (directory: string): string[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
