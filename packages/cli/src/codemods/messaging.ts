@@ -8,10 +8,10 @@ const description =
   'Messaging wirings and adapters moved from gateway to messaging'
 export const slackPackageMove = {
   from: '@pikku/gateway-slack',
-  to: '@pikku/messaging-slack',
+  to: '@pikku/addon-slack',
 }
 const paths = {
-  [slackPackageMove.from]: slackPackageMove.to,
+  [slackPackageMove.from]: `${slackPackageMove.to}/messaging`,
   '@pikku/core/services/local-gateway': '@pikku/core/services/local-messaging',
   '@pikku/core/gateway': '@pikku/core/messaging',
   '#pikku/gateway': '#pikku/messaging',

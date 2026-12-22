@@ -134,18 +134,36 @@ describe('runUpdate', () => {
       ...base,
       rootDir: root,
       fetchPackument: async (name: string) =>
-        name === '@pikku/messaging-slack'
-          ? packument({ latest: '0.12.13' })
-          : null,
+        name === '@pikku/addon-slack' ? packument({ latest: '0.1.12' }) : null,
     }
     const report = await runUpdate(options)
     assert.equal(report.summary.outdated, 1)
     assert.match(readFileSync(file, 'utf8'), /gateway-slack/)
     await runUpdate({ ...options, apply: true })
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).dependencies, {
-      '@pikku/messaging-slack': '^0.12.13',
+      '@pikku/addon-slack': '^0.1.12',
     })
     assert.deepEqual((await runUpdate({ ...options, apply: true })).written, [])
+  })
+
+  test('drops the old Slack dependency when the addon is already declared', async () => {
+    const root = scratch()
+    const file = join(root, 'package.json')
+    writeJson(file, {
+      dependencies: {
+        '@pikku/addon-slack': '~0.1.10',
+        '@pikku/gateway-slack': '^0.12.12',
+      },
+    })
+    await runUpdate({
+      ...base,
+      rootDir: root,
+      apply: true,
+      fetchPackument: async () => packument({ latest: '0.1.12' }),
+    })
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).dependencies, {
+      '@pikku/addon-slack': '~0.1.12',
+    })
   })
 
   test('reports an outdated range without touching package.json', async () => {

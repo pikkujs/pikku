@@ -12,7 +12,6 @@
       "packages/addon/*",
       "packages/frontend/*",
       "packages/services/*",
-      "packages/messaging/*",
       "packages/runtimes/*",
       "packages/deploy/*",
       "recipes/*",
