@@ -382,6 +382,7 @@ jobs:
             addon-workspace,
             addon-dependencies,
             addon-dist-types,
+            ai-metering,
             analytics,
             analytics-bundle,
             cache,
