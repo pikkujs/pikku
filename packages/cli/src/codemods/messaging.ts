@@ -6,7 +6,13 @@ import type { Codemod } from './types.js'
 const id = 'wire-messaging'
 const description =
   'Messaging wirings and adapters moved from gateway to messaging'
+export const slackPackageMove = {
+  from: '@pikku/gateway-slack',
+  to: '@pikku/messaging-slack',
+}
 const paths = {
+  [slackPackageMove.from]: slackPackageMove.to,
+  '@pikku/core/services/local-gateway': '@pikku/core/services/local-messaging',
   '@pikku/core/gateway': '@pikku/core/messaging',
   '#pikku/gateway': '#pikku/messaging',
 }
@@ -28,8 +34,40 @@ const modules = moveModules(id, description, paths)
 const renamed = moveExports(
   id,
   description,
-  Object.keys(paths).flatMap((module) =>
-    Object.entries(names).map(([name, next]) => ({
+  Object.entries({
+    '@pikku/core/gateway': names,
+    '#pikku/gateway': names,
+    '@pikku/core/services/local-gateway': {
+      LocalGatewayService: 'LocalMessagingService',
+    },
+    '@pikku/core/services': {
+      GatewayService: 'MessagingService',
+      GatewayStatus: 'MessagingStatus',
+      GatewayStatusPatch: 'MessagingStatusPatch',
+    },
+    '@pikku/core/services/wiring-service': {
+      GatewayItemMeta: 'MessagingItemMeta',
+    },
+    '@pikku/core/addon': {
+      StudioGateway: 'StudioMessaging',
+      StudioGatewayStep: 'StudioMessagingStep',
+    },
+    '@pikku/inspector': {
+      StudioGatewayMeta: 'StudioMessagingMeta',
+      StudioGatewayStepMeta: 'StudioMessagingStepMeta',
+    },
+    '@pikku/addon-whatsapp': {
+      WhatsAppGatewayAdapter: 'WhatsAppMessagingAdapter',
+    },
+    '@pikku/addon-whatsapp-baileys': {
+      BaileysGatewayAdapter: 'BaileysMessagingAdapter',
+    },
+    [slackPackageMove.from]: {
+      SlackGatewayAdapter: 'SlackMessagingAdapter',
+      SlackGatewayHelper: 'SlackMessagingHelper',
+    },
+  }).flatMap(([module, changes]) =>
+    Object.entries(changes).map(([name, next]) => ({
       module,
       name,
       to: { name: next },
@@ -69,6 +107,7 @@ export const messagingRenamed: Codemod = {
       file.endsWith('.tsx') ? Lang.Tsx : Lang.TypeScript,
       updated
     ).root()
+    const plugins = new Set<string>()
     const callbacks = new Set<string>()
     for (const statement of root.findAll({
       rule: { kind: 'import_statement' },
@@ -80,6 +119,8 @@ export const messagingRenamed: Codemod = {
         rule: { kind: 'import_specifier' },
       })) {
         const name = spec.field('name')?.text()
+        if (name === 'definePlugin')
+          plugins.add(spec.field('alias')?.text() ?? name)
         if (name && /^(wireMessaging|pikku\w*(Func|Middleware))$/.test(name))
           callbacks.add(spec.field('alias')?.text() ?? name)
       }
@@ -103,6 +144,22 @@ export const messagingRenamed: Codemod = {
           ...(method?.text() === 'gatewayName' ? [method.replace('name')] : []),
         ]
       })
+    if (plugins.size) {
+      for (const call of root.findAll({ rule: { kind: 'call_expression' } })) {
+        if (!plugins.has(call.field('function')?.text() ?? '')) continue
+        const options = call
+          .field('arguments')
+          ?.children()
+          .find((node) => node.isNamed())
+        if (options?.kind() !== 'object') continue
+        const keys = options
+          .children()
+          .flatMap((entry) => entry.field('key') ?? [])
+        if (keys.some((key) => key.text() === 'messaging')) continue
+        const key = keys.find((key) => key.text() === 'gateways')
+        if (key) edits.push(key.replace('messaging'))
+      }
+    }
     return edits.length ? root.commitEdits(edits) : updated
   },
 }

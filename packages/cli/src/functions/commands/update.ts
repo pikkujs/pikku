@@ -1,3 +1,4 @@
+import { slackPackageMove } from '../../codemods/messaging.js'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -330,13 +331,25 @@ type ManifestRecord = {
  */
 const writeManifest = (
   path: string,
-  edits: Array<{ field: DependencyField; package: string; range: string }>
+  edits: Array<{
+    field: DependencyField
+    package: string
+    range: string
+    renameTo?: string
+  }>
 ): void => {
   const raw = readFileSync(path, 'utf-8')
   const json = JSON.parse(raw)
   for (const edit of edits) {
     if (json[edit.field]?.[edit.package] !== undefined) {
-      json[edit.field][edit.package] = edit.range
+      if (edit.renameTo) {
+        if (edit.renameTo in json[edit.field])
+          throw new Error(
+            `Both ${edit.package} and ${edit.renameTo} are declared in ${path}`
+          )
+        delete json[edit.field][edit.package]
+      }
+      json[edit.field][edit.renameTo ?? edit.package] = edit.range
     }
   }
   const indentMatch = raw.match(/\n(\s+)"/)
@@ -467,6 +480,7 @@ export const runUpdate = async ({
   tag,
   registry,
   fetchPackument,
+  codemods = true,
   remoteAddons,
 }: {
   rootDir: string
@@ -475,6 +489,7 @@ export const runUpdate = async ({
   install: boolean
   tag: string
   registry: string
+  codemods?: boolean
   fetchPackument?: FetchPackument
   remoteAddons?: RemoteAddonUpdateOptions
 }): Promise<UpdateResult> => {
@@ -495,12 +510,14 @@ export const runUpdate = async ({
     }
   }
 
+  const targetPackage = (name: string) =>
+    codemods && name === slackPackageMove.from ? slackPackageMove.to : name
   const names = new Set<string>()
   for (const manifest of manifests) {
     for (const field of VERSIONED_FIELDS) {
       for (const [name, range] of Object.entries(manifest.json[field] ?? {})) {
         if (isPikkuPackage(name) && typeof range === 'string') {
-          names.add(name)
+          names.add(targetPackage(name))
         }
       }
     }
@@ -522,7 +539,8 @@ export const runUpdate = async ({
           continue
         }
         const installedVersion = resolveInstalled(manifest.dir, name)
-        const latest = packuments.get(name)?.['dist-tags']?.[tag] ?? null
+        const latest =
+          packuments.get(targetPackage(name))?.['dist-tags']?.[tag] ?? null
         const entry: UpdateEntry = {
           package: name,
           manifest: manifest.relative,
@@ -543,7 +561,9 @@ export const runUpdate = async ({
           if (rewritten === null) {
             entry.status = 'manual'
             entry.reason = `'${range}' is not a plain caret, tilde, >= or exact range`
-          } else if (rewritten !== range) {
+          } else if (rewritten !== range || targetPackage(name) !== name) {
+            if (targetPackage(name) !== name)
+              entry.reason = `renamed to ${targetPackage(name)}`
             entry.status = 'outdated'
             entry.target = rewritten
           } else if (installedVersion && semver.lt(installedVersion, latest)) {
@@ -605,7 +625,7 @@ export const runUpdate = async ({
       }
       const version = pikkuTargets.get(name)
       const versionMeta = version
-        ? packuments.get(name)?.versions?.[version]
+        ? packuments.get(targetPackage(name))?.versions?.[version]
         : undefined
       for (const [peer, required] of Object.entries(
         versionMeta?.peerDependencies ?? {}
@@ -680,6 +700,9 @@ export const runUpdate = async ({
           field: entry.field,
           package: entry.package,
           range: entry.target!,
+          ...(targetPackage(entry.package) !== entry.package
+            ? { renameTo: targetPackage(entry.package) }
+            : {}),
         }))
       if (updatePeers) {
         for (const peer of peers) {
@@ -751,6 +774,7 @@ export const pikkuUpdate = pikkuSessionlessFunc<UpdateInput, UpdateResult>({
       apply,
       updatePeers,
       install: input?.install !== false,
+      codemods: input?.codemods,
       tag: input?.tag || 'latest',
       registry:
         input?.registry ||

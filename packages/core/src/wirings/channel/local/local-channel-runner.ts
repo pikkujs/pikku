@@ -250,7 +250,7 @@ export const runLocalChannel = async ({
         try {
           const result = await onMessage(data)
           // Guarded exactly as the connect path above is. A handler with nothing
-          // to say is normal — a gateway websocket's generated message handler
+          // to say is normal — a messaging websocket's generated message handler
           // always returns undefined — and sending that raised `send requires a
           // non-empty message`, which surfaced as a channel that accepted a
           // connection and then silently delivered nothing.

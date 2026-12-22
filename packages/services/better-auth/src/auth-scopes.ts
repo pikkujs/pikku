@@ -195,12 +195,12 @@ export const ADMIN_SCOPE_TREE = {
           },
         },
       },
-      gateways: {
-        description: 'Messaging gateways',
+      messaging: {
+        description: 'Messaging',
         scopes: {
           read: {
             description:
-              'See when each gateway last verified, accepted a message, or refused a request',
+              'See when each messaging integration last verified, accepted a message, or refused a request',
           },
         },
       },

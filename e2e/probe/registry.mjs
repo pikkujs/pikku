@@ -41,7 +41,7 @@ export async function verifySurface(dir, { baseline, events, close }, traces) {
     'team-room',
     'status-page',
   ])
-  check('gateways', meta('gateway/pikku-gateway-wirings-meta'), ['team-relay'])
+  check('messaging', meta('messaging/pikku-messaging-wirings-meta'), ['team-relay'])
   check('triggers', meta('trigger/pikku-trigger-wirings-meta'), [
     'task-overdue',
     'bank:payment.received',

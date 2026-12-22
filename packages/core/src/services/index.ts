@@ -46,8 +46,8 @@ export {
 export {
   InMemoryTriggerSourceStore,
   type DeclaredTriggerSource,
-  type GatewayStatus,
-  type GatewayStatusPatch,
+  type MessagingStatus,
+  type MessagingStatusPatch,
   type ListenerState,
   type ListenerStatus,
   type ListenerStatusPatch,
@@ -146,7 +146,7 @@ export type {
 } from './scheduler-service.js'
 export { SchedulerService } from './scheduler-service.js'
 export type { TriggerService } from './trigger-service.js'
-export type { GatewayService } from './gateway-service.js'
+export type { MessagingService } from './messaging-service.js'
 export type {
   DeploymentService,
   DeploymentConfig,

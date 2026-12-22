@@ -832,31 +832,31 @@ const _getPikkuCLIConfig = async (
       result.httpTypesFile = join(httpDir, 'pikku-http-types.gen.ts')
     }
 
-    // Gateways
-    const gatewayDir = join(result.outDir, 'gateway')
-    if (!result.gatewaysTypesFile) {
-      result.gatewaysTypesFile = join(
+    // Messaging
+    const messagingDir = join(result.outDir, 'messaging')
+    if (!result.messagingTypesFile) {
+      result.messagingTypesFile = join(
         result.outDir,
         'messaging',
         'pikku-messaging-types.gen.ts'
       )
     }
-    if (!result.gatewaysWiringFile) {
-      result.gatewaysWiringFile = join(
-        gatewayDir,
-        'pikku-gateway-wirings.gen.ts'
+    if (!result.messagingWiringFile) {
+      result.messagingWiringFile = join(
+        messagingDir,
+        'pikku-messaging-wirings.gen.ts'
       )
     }
-    if (!result.gatewaysWiringMetaFile) {
-      result.gatewaysWiringMetaFile = join(
-        gatewayDir,
-        'pikku-gateway-wirings-meta.gen.ts'
+    if (!result.messagingWiringMetaFile) {
+      result.messagingWiringMetaFile = join(
+        messagingDir,
+        'pikku-messaging-wirings-meta.gen.ts'
       )
     }
-    if (!result.gatewaysWiringMetaJsonFile) {
-      result.gatewaysWiringMetaJsonFile = join(
-        gatewayDir,
-        'pikku-gateway-wirings-meta.gen.json'
+    if (!result.messagingWiringMetaJsonFile) {
+      result.messagingWiringMetaJsonFile = join(
+        messagingDir,
+        'pikku-messaging-wirings-meta.gen.json'
       )
     }
 

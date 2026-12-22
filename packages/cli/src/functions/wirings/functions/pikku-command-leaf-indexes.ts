@@ -26,7 +26,7 @@ export const leafEntries = [
   ['error', ['errorTypesFile']],
   ['http', ['httpTypesFile']],
   ['channel', ['channelsTypesFile']],
-  ['messaging', ['gatewaysTypesFile']],
+  ['messaging', ['messagingTypesFile']],
   ['trigger', ['triggersTypesFile']],
   ['scheduler', ['schedulersTypesFile']],
   ['queue', ['queueTypesFile']],
@@ -120,9 +120,16 @@ export const pikkuLeafIndexes = pikkuSessionlessFunc<void, void>({
       await rm(join(dirname(entryFile), 'index.ts'), { force: true })
     }
 
-    await rm(join(config.outDir, 'gateway', 'pikku-gateway-types.gen.ts'), {
-      force: true,
-    })
+    // Earlier CLIs generated a separate leaf. TypeScript still compiles its
+    // obsolete imports after the source migration unless we retire the files.
+    for (const file of [
+      'pikku-gateway-types.gen.ts',
+      'pikku-gateway-wirings.gen.ts',
+      'pikku-gateway-wirings-meta.gen.ts',
+      'pikku-gateway-wirings-meta.gen.json',
+    ]) {
+      await rm(join(config.outDir, 'gateway', file), { force: true })
+    }
 
     // `console/pikku-node-types.gen.ts` held only `NodeCategory` and
     // `NodeRPCName`, which nothing derived from. A project generated before it

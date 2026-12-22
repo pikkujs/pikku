@@ -65,13 +65,13 @@ See `assets/addon-template/src/screens.ts.tmpl`. Every field is read from the AS
 - `layout: 'bare'`: no host shell. `replaces: true`: take over a core screen (first-party addons only; the host enforces it).
 - Exactly one of `component: () => import('./screens/X.js')` (a literal lazy import) or `app` (see Heavy screens). Anything else is PKU345.
 
-## Gateway setup (`gateways`)
+## Messaging setup (`messaging`)
 
-An addon that ships a chat-app gateway adapter declares how Studio connects it in the same `definePlugin`, keyed by the
-`platform` of the `wireMessaging`: `gateways: { slack: { title: 'slack_gateway__title', setup: [ ... ] } }`. Steps are
+An addon that ships a chat-app messaging adapter declares how Studio connects it in the same `definePlugin`, keyed by the
+`platform` of the `wireMessaging`: `messaging: { slack: { title: 'slack_messaging__title', setup: [ ... ] } }`. Steps are
 `{ kind: 'keys', secret, text }`, `{ kind: 'address', text, values? }`, `{ kind: 'check', expect: 'verified' | 'message', text }`
 `{ kind: 'link', text }` (a QR code, for a `listener`) and `{ kind: 'manual', text, values? }` (something only a person can do at the provider's console). `title` and `text` are message keys (PKU358 if missing); a provider's UI
-names (`values: { field: 'Request URL' }`) are interpolated, never translated. Never put setup in the adapter or gateway runtime code.
+names (`values: { field: 'Request URL' }`) are interpolated, never translated. Never put setup in the adapter or messaging runtime code.
 The main app does the same in its own `src/studio.ts`, importing `definePlugin` from `#pikku/screens`. A `wireMessaging` whose `platform`
 has no entry in this app or in an addon wired with `ui: true` warns (PKU372) and fails under `--strict-meta` (an addon's `definePlugin` is only read when wired with `ui: true`); a `keys` step's `secret` must be a declared `defineSecret` id in the app's own definePlugin (PKU373); `setup: []` is PKU345; a package with two `definePlugin` calls fails (PKU371).
 
@@ -80,7 +80,7 @@ has no entry in this app or in an addon wired with `ui: true` warns (PKU372) and
 Studio shows a trigger in words, and a webhook source with the steps to connect it. The words are on the wiring, plain English: `wireTrigger({ name, title?, description, func })`,
 a few words in `title` and one sentence in `description`. A wired trigger with no `description` warns (PKU376) and fails under `--strict-meta`; a `title` is not required.
 `definePlugin` has no `triggers` field. The setup is structure and lives in `definePlugin`, keyed by the webhook source's `name`: `triggerSources: { bank: { title, setup: [ ... ] } }`.
-A source's steps are the gateway steps without `link`: `{ kind: 'keys', secret, text }`, whose `secret` is the source's
+A source's steps are the messaging steps without `link`: `{ kind: 'keys', secret, text }`, whose `secret` is the source's
 **credential** (`credential` on the source, `<name>WebhookSecret` by default) or a secret the app declares with `defineSecret`, `{ kind: 'address', text, values? }`,
 `{ kind: 'check', expect: 'message', text }` and `{ kind: 'manual', text, values? }`; `title` and `text` are message keys (PKU358 if missing) and `setup: []` is PKU345. Import `definePlugin` from `#pikku/screens`
 and tsc checks the keys: a `triggerSources` key must be a webhook source. A trigger no source fires warns (PKU374), a
@@ -164,7 +164,7 @@ Then build the host and check that the route and nav entry exist. Mechanics are 
 | Code   | Meaning                                                                                    |
 | ------ | ------------------------------------------------------------------------------------------ |
 | PKU345 | a `definePlugin` field is not a literal; `component` must be `() => import('<literal>')`   |
-| PKU346 | `wireAddon({ ui: true })` but the package declares no screens, things, widgets or gateways |
+| PKU346 | `wireAddon({ ui: true })` but the package declares no screens, things, widgets or messaging |
 | PKU357 | two screens of the addon share a path                                                      |
 | PKU358 | a title key is missing from `messages/en.json`                                             |
 | PKU359 | `nav.badge` names no function of the addon                                                 |

@@ -6,7 +6,7 @@ const clean = {
   bundleErrors: [],
   codegenErrors: [],
   unroutedWirings: [],
-  unservedGateways: [],
+  unservedMessaging: [],
 }
 
 describe('describeBuildFailure', () => {
@@ -14,15 +14,15 @@ describe('describeBuildFailure', () => {
     assert.equal(describeBuildFailure(clean), null)
   })
 
-  test('names each gateway no unit serves, with its route', () => {
+  test('names each messaging registration no unit serves, with its route', () => {
     const message = describeBuildFailure({
       ...clean,
-      unservedGateways: [
+      unservedMessaging: [
         { name: 'chat', type: 'websocket', route: '/chat' },
         { name: 'discord', type: 'listener' },
       ],
     })
-    assert.match(message ?? '', /2 gateway\(s\)/)
+    assert.match(message ?? '', /2 messaging registrations/)
     assert.match(message ?? '', /chat \(websocket \/chat\)/)
     assert.match(message ?? '', /discord \(listener\)/)
   })

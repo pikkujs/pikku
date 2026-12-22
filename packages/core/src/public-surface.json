@@ -626,7 +626,7 @@
   "./services/in-memory-queue": ["InMemoryQueueService"],
   "./services/in-memory-trigger": ["InMemoryTriggerService"],
   "./services/in-memory-workflow": ["InMemoryWorkflowService"],
-  "./services/local-gateway": ["LocalGatewayService"],
+  "./services/local-messaging": ["LocalMessagingService"],
   "./services/v8-coverage": ["V8CoverageService"],
   "./services/istanbul-coverage": ["IstanbulCoverageService"],
   "./services/local-content": [

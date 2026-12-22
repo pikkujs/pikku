@@ -46,11 +46,11 @@ import type {
   AttentionFuncMeta,
   PikkuAttentionFunc,
 } from '../wirings/attention-func/attention-func.types.js'
-import type { OutboundAdapter } from '../messaging/registry.js'
+import type { OutboundAdapter } from '../wirings/messaging/registry.js'
 import type {
   InboundMessagingWiring,
   MessagingMeta,
-} from '../wirings/gateway/gateway.types.js'
+} from '../wirings/messaging/messaging.types.js'
 import type {
   CoreQueueWorker,
   QueueWorkersMeta,
@@ -223,8 +223,8 @@ export interface PikkuPackageState {
      */
     rpcFactory?: AgentRPCFactory
   }
-  gateway: {
-    gateways: Map<string, InboundMessagingWiring>
+  messaging: {
+    wirings: Map<string, InboundMessagingWiring>
     providers: Map<string, OutboundAdapter>
     meta: MessagingMeta
   }

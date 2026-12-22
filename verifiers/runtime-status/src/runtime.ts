@@ -1,5 +1,5 @@
 /**
- * Boots the generated app, runs its trigger sources and gateways, and prints
+ * Boots the generated app, runs its trigger sources and messaging, and prints
  * what the trigger source store was told, as JSON on the last line.
  */
 import { createConfig, createSingletonServices } from './services.js'
@@ -8,9 +8,9 @@ import '../.pikku/pikku-bootstrap.gen.js'
 
 import { fetch } from '@pikku/core/http'
 import { InMemoryTriggerService } from '@pikku/core/services/in-memory-trigger'
-import { LocalGatewayService } from '@pikku/core/services/local-gateway'
+import { LocalMessagingService } from '@pikku/core/services/local-messaging'
 import { invokers } from './triggers.js'
-import { listenerAdapter } from './gateways.js'
+import { listenerAdapter } from './messaging.js'
 
 const post = (body: unknown, signature?: string) =>
   fetch(
@@ -29,9 +29,9 @@ const triggerSourceStore = new InMemoryTriggerSourceStore()
 await createSingletonServices(config, { triggerSourceStore })
 
 const triggers = new InMemoryTriggerService()
-const gateways = new LocalGatewayService()
+const messaging = new LocalMessagingService()
 await triggers.start()
-await gateways.start()
+await messaging.start()
 
 invokers.ticker!({ n: 1 })
 await new Promise((resolve) => setTimeout(resolve, 50))
@@ -57,14 +57,14 @@ statuses.probe = (await fetch(new Request('http://localhost/slack'))).status
 await listenerAdapter.simulateMessage({ senderId: 'bob', text: 'hello' })
 
 await triggers.stop()
-await gateways.stop()
+await messaging.stop()
 
 console.log(
   'REPORT ' +
     JSON.stringify({
       http: statuses,
       listeners: await triggerSourceStore.listListenerStatuses(),
-      gateways: await triggerSourceStore.listGatewayStatuses(),
+      messaging: await triggerSourceStore.listMessagingStatuses(),
     })
 )
 process.exit(0)

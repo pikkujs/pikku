@@ -11,7 +11,8 @@ for managed delivery. Register each name once and create the host's catalog
 after bootstrap has loaded the wirings.
 
 ```ts
-import { createEmailProvider, wireMessaging } from '#pikku/messaging'
+import { wireMessaging } from '#pikku/messaging'
+import { createEmailProvider } from '@pikku/core/messaging'
 
 export const mail = wireMessaging({
   name: 'email',

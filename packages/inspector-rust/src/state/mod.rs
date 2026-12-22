@@ -55,7 +55,7 @@ pub struct State {
     pub functions: Functions,
     pub http: Http,
     pub channels: FilesFirst,
-    pub gateways: MetaFiles,
+    pub messaging: MetaFiles,
     pub triggers: Triggers,
     pub scheduled_tasks: MetaFiles,
     pub queue_workers: QueueWorkers,

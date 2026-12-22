@@ -182,8 +182,8 @@ export type AllPlan = {
     queueWorkersWiring: string
     channelsWiringMeta: string
     channelsWiring: string
-    gatewaysWiringMeta: string
-    gatewaysWiring: string
+    messagingWiringMeta: string
+    messagingWiring: string
     mcpWiringsMeta: string
     mcpWirings: string
     cliWiringMeta: string
@@ -262,8 +262,8 @@ export const pikkuAllPlan = pikkuSessionlessFunc<void, AllPlan>({
       queueWorkersWiring: config.queueWorkersWiringFile,
       channelsWiringMeta: config.channelsWiringMetaFile,
       channelsWiring: config.channelsWiringFile,
-      gatewaysWiringMeta: config.gatewaysWiringMetaFile,
-      gatewaysWiring: config.gatewaysWiringFile,
+      messagingWiringMeta: config.messagingWiringMetaFile,
+      messagingWiring: config.messagingWiringFile,
       mcpWiringsMeta: config.mcpWiringsMetaFile,
       mcpWirings: config.mcpWiringsFile,
       cliWiringMeta: config.cliWiringMetaFile,

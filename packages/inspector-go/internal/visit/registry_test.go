@@ -33,7 +33,7 @@ func TestRegisteredGroups(t *testing.T) {
 		PhaseRoutes: {
 			"checkAddonBans", "checkEventHubImports", "addAuth", "addSecret", "addCredential", "addScope", "addSystemRole", "addFeatureFlag", "addVirtualUsers",
 			"addVariable", "addKeyPair", "addCache", "addHTTPRoute", "addHTTPRoutes", "addSchedule", "addTrigger", "addQueueWorker", "addChannel",
-			"addGateway", "addCLI", "addCLIRenderers",
+			"addMessaging", "addCLI", "addCLIRenderers",
 			"addMCPResource", "addMCPPrompt", "addWorkflowGraph", "addFeature", "addAgent", "addAgentScorer", "addHarness",
 			"checkDisabledReferences",
 		},

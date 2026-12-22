@@ -50,7 +50,7 @@ pub mod function_throws;
 pub mod group_functions;
 pub mod group_functions_list;
 pub mod declared_unknowns;
-pub mod group_gateway;
+pub mod group_messaging;
 pub mod group_mcp;
 pub mod group_functions_node;
 pub mod group_auth;
@@ -285,7 +285,7 @@ pub fn register_groups(r: &mut Registry) {
     group_scope::register(r);
     group_system_role::register(r);
     group_channel::register(r);
-    group_gateway::register(r);
+    group_messaging::register(r);
     group_mcp::register(r);
     group_agent::register(r);
     group_harness::register(r);

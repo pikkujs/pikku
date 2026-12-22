@@ -18,7 +18,7 @@ covers only the `namespace:function` RPC form. An addon function is reachable
 without any namespace resolution: the inspector's `resolveAddonName` writes the
 addon's package name onto the wiring meta whenever a wiring's `func` is an
 identifier imported from a wired addon, and every runner (`http-runner`,
-`mcp-runner`, channel, scheduler, queue, cli, trigger, gateway) then passes that
+`mcp-runner`, channel, scheduler, queue, cli, trigger, messaging) then passes that
 `packageName` straight to `runPikkuFunc`. `refHTTP` / `refChannel` / `refCLI`
 contracts do the same through `registerHTTPRouteMeta`. A gate at namespace
 resolution would leave every one of those doors open while reading as complete,

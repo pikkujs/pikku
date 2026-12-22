@@ -74,7 +74,7 @@ swept sections, `validationPass`, and 4 diagnostics.
   `compileroptions.go` and the option tables), so it changes no order.
   Measured with `inspector-parity/scripts/typesmap-diff.py`: 1120 of the 1130 `customTypes`
   entries Go writes over the 64 projects are byte-equal in Rust (the other ten
-  are entries of unported groups: agents' `TodoAssistantOutput`, gateway
+  are entries of unported groups: agents' `TodoAssistantOutput`, messaging
   outputs), and all 37 `map` entries.
   What tsrs does not expose, and the workaround
   (`tsutil/typeorder.rs`, `unionorder.rs`): `get_string_literal_type` and
@@ -191,7 +191,7 @@ swept sections, `validationPass`, and 4 diagnostics.
   On the decode path (`finalize --stdin`) `FunctionMeta` remembers which of
   `services.services` / `inputs` / `outputs` were absent or `null` (`NilSlices`)
   and writes `null` for them while they stay empty, which is what Go's typed
-  re-encode does for the partial entries (gateway / channel connect handlers).
+  re-encode does for the partial entries (messaging / channel connect handlers).
   Visitor ports that create such entries in-process still use `verbatim`.
 
 ## Finalize
@@ -342,12 +342,12 @@ Things that were not obvious:
 Verification: `inspector-parity/scripts/helper-parity.ts` (196k+ cases) and
 `tests/helpers_golden.rs` (Go's own goldens). See `scripts/README.md`.
 
-## Channel, CLI, gateway, MCP and agent groups
+## Channel, CLI, messaging, MCP and agent groups
 
 Ported: `group_channel.rs`, `group_cli.rs` (addCLI, addCLIRenderers, `update_channel_and_cli_references`),
-`group_gateway.rs`, `group_mcp.rs` (resource and prompt; the tool branch is `boundary::add_mcp_tool`),
+`group_messaging.rs`, `group_mcp.rs` (resource and prompt; the tool branch is `boundary::add_mcp_tool`),
 `group_agent.rs` (addAgent, addAgentScorer). Tests: `tests/agents_mcp.rs` (Go's `agents_mcp_test.go` plus the
-fixture golden for channels, gateways, cli, agents, scorers, mcpEndpoints) and unit tests in `group_cli.rs`.
+fixture golden for channels, messaging, cli, agents, scorers, mcpEndpoints) and unit tests in `group_cli.rs`.
 
 * `Context.cli_config_type_warned` (Go `cliConfigTypeWarned`) was added to `visit::Context`.
 * These groups read `addon_package(ns)` (Go `s.addons[ns].pkg`): `None` means "no such addon namespace" for a CLI

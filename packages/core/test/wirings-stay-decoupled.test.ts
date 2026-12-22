@@ -35,7 +35,7 @@ const ALLOWED: Record<string, string[]> = {
   // deliberately absent: the runner reaches the facade through state, because a
   // value import here pins the agent runtime into every deployment unit.
   rpc: ['addon'],
-  gateway: ['http'],
+  messaging: ['http'],
   mcp: ['rpc'],
   trigger: ['rpc'],
   // A workflow step is dispatched to a queue, invoked over rpc, or slept on.

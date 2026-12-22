@@ -678,10 +678,10 @@ fn duplicate_node_ids_finds_a_step_named_like_a_generated_id() {
     assert!(convert_dsl_to_graph::duplicate_node_ids(&ok).is_empty());
 }
 
-fn gateway_state(studio: Option<&str>, addon_studio: Option<&str>) -> State {
+fn messaging_state(studio: Option<&str>, addon_studio: Option<&str>) -> State {
     let mut st = State::default();
-    st.gateways.meta.set("slack-in", raw(r#"{"name":"slack-in","platform":"slack"}"#));
-    st.gateways.meta.set("plain", raw(r#"{"name":"plain"}"#));
+    st.messaging.meta.set("slack-in", raw(r#"{"name":"slack-in","platform":"slack"}"#));
+    st.messaging.meta.set("plain", raw(r#"{"name":"plain"}"#));
     if let Some(s) = studio {
         st.studio = raw(s);
     }
@@ -691,69 +691,69 @@ fn gateway_state(studio: Option<&str>, addon_studio: Option<&str>) -> State {
     st
 }
 
-fn gateway_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
+fn messaging_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
     let mut log = Logger::new();
     let opts = Options { strict_meta, ..Default::default() };
-    gateway_setup::validate_gateway_setup(&mut log, st, &opts);
+    messaging_setup::validate_messaging_setup(&mut log, st, &opts);
     log.entries()
 }
 
 #[test]
-fn a_gateway_with_no_setup_is_a_warning_and_a_critical_under_strict_meta() {
-    let st = gateway_state(Some(r#"{"title":"t","gateways":[{"platform":"discord"}]}"#), None);
-    let loose = gateway_diagnostics(&st, false);
-    assert!(loose.len() == 1 && loose[0].level == Level::Warn && loose[0].code.as_deref() == Some(codes::GATEWAY_SETUP_MISSING), "{loose:?}");
+fn a_messaging_with_no_setup_is_a_warning_and_a_critical_under_strict_meta() {
+    let st = messaging_state(Some(r#"{"title":"t","messaging":[{"platform":"discord"}]}"#), None);
+    let loose = messaging_diagnostics(&st, false);
+    assert!(loose.len() == 1 && loose[0].level == Level::Warn && loose[0].code.as_deref() == Some(codes::MESSAGING_SETUP_MISSING), "{loose:?}");
     assert!(loose[0].message.contains("'slack-in'") && loose[0].message.contains("'slack'"), "{loose:?}");
-    let strict = gateway_diagnostics(&st, true);
+    let strict = messaging_diagnostics(&st, true);
     assert!(strict.len() == 1 && strict[0].level == Level::Critical, "{strict:?}");
 }
 
 #[test]
-fn a_gateway_setup_in_the_app_or_in_an_addon_satisfies_it_and_a_gateway_without_a_platform_needs_none() {
-    let own = gateway_state(Some(r#"{"title":"t","gateways":[{"platform":"slack"}]}"#), None);
-    assert!(gateway_diagnostics(&own, true).is_empty());
-    let addon = gateway_state(None, Some(r#"{"slack":{"title":"t","gateways":[{"platform":"slack"}]}}"#));
-    assert!(gateway_diagnostics(&addon, true).is_empty());
+fn a_messaging_setup_in_the_app_or_in_an_addon_satisfies_it_and_a_messaging_without_a_platform_needs_none() {
+    let own = messaging_state(Some(r#"{"title":"t","messaging":[{"platform":"slack"}]}"#), None);
+    assert!(messaging_diagnostics(&own, true).is_empty());
+    let addon = messaging_state(None, Some(r#"{"slack":{"title":"t","messaging":[{"platform":"slack"}]}}"#));
+    assert!(messaging_diagnostics(&addon, true).is_empty());
 }
 
-fn gateway_secret_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
+fn messaging_secret_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
     let mut log = Logger::new();
     let opts = Options { strict_meta, ..Default::default() };
-    gateway_setup::validate_gateway_secrets(&mut log, st, &opts);
+    messaging_setup::validate_messaging_secrets(&mut log, st, &opts);
     log.entries()
 }
 
-const KEYS_STUDIO: &str = r#"{"title":"t","gateways":[{"platform":"slack","title":"g","setup":[{"kind":"keys","secret":"SLACK_CREDENTIALS","text":"k"},{"kind":"check","expect":"verified","text":"c"}]}]}"#;
+const KEYS_STUDIO: &str = r#"{"title":"t","messaging":[{"platform":"slack","title":"g","setup":[{"kind":"keys","secret":"SLACK_CREDENTIALS","text":"k"},{"kind":"check","expect":"verified","text":"c"}]}]}"#;
 
 #[test]
 fn a_keys_step_secret_no_define_secret_declares_is_a_warning_and_a_critical_under_strict_meta() {
-    let st = gateway_state(Some(KEYS_STUDIO), None);
-    let loose = gateway_secret_diagnostics(&st, false);
+    let st = messaging_state(Some(KEYS_STUDIO), None);
+    let loose = messaging_secret_diagnostics(&st, false);
     assert!(
-        loose.len() == 1 && loose[0].level == Level::Warn && loose[0].code.as_deref() == Some(codes::GATEWAY_SECRET_NOT_DECLARED),
+        loose.len() == 1 && loose[0].level == Level::Warn && loose[0].code.as_deref() == Some(codes::MESSAGING_SECRET_NOT_DECLARED),
         "{loose:?}"
     );
     assert!(loose[0].message.contains("'SLACK_CREDENTIALS'") && loose[0].message.contains("'slack'"), "{loose:?}");
-    let strict = gateway_secret_diagnostics(&st, true);
+    let strict = messaging_secret_diagnostics(&st, true);
     assert!(strict.len() == 1 && strict[0].level == Level::Critical, "{strict:?}");
 }
 
 #[test]
 fn a_declared_secret_satisfies_a_keys_step_and_an_addons_setup_is_not_checked() {
-    let mut st = gateway_state(Some(KEYS_STUDIO), None);
+    let mut st = messaging_state(Some(KEYS_STUDIO), None);
     st.secrets.definitions.push(raw(r#"{"secretId":"SLACK_CREDENTIALS"}"#));
-    assert!(gateway_secret_diagnostics(&st, true).is_empty());
-    let addon = gateway_state(
+    assert!(messaging_secret_diagnostics(&st, true).is_empty());
+    let addon = messaging_state(
         None,
-        Some(r#"{"slack":{"title":"t","gateways":[{"platform":"slack","setup":[{"kind":"keys","secret":"ADDON_OWN","text":"k"}]}]}}"#),
+        Some(r#"{"slack":{"title":"t","messaging":[{"platform":"slack","setup":[{"kind":"keys","secret":"ADDON_OWN","text":"k"}]}]}}"#),
     );
-    assert!(gateway_secret_diagnostics(&addon, true).is_empty());
+    assert!(messaging_secret_diagnostics(&addon, true).is_empty());
 }
 
 #[test]
 fn the_missing_setup_message_names_where_a_define_plugin_is_read() {
-    let st = gateway_state(None, None);
-    let got = gateway_diagnostics(&st, false);
+    let st = messaging_state(None, None);
+    let got = messaging_diagnostics(&st, false);
     assert!(got.len() == 1 && got[0].message.contains("wired with `ui: true`") && !got[0].message.contains("src/studio.ts"), "{got:?}");
 }
 

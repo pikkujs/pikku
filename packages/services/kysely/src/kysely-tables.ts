@@ -311,8 +311,8 @@ export interface PikkuListenerStatusTable {
   errorMessage: string | null
 }
 
-/** What the gateway runner last recorded for one wired gateway. */
-export interface PikkuGatewayStatusTable {
+/** What the messaging runner last recorded for one messaging registration. */
+export interface PikkuMessagingStatusTable {
   name: string
   verifiedAt: Date | null
   lastMessageAt: Date | null
@@ -606,7 +606,7 @@ export interface KyselyPikkuDB {
   pikkuFeatureFlagOverrides: PikkuFeatureFlagOverridesTable
   pikkuTriggerSource: PikkuTriggerSourceTable
   pikkuListenerStatus: PikkuListenerStatusTable
-  pikkuGatewayStatus: PikkuGatewayStatusTable
+  pikkuMessagingStatus: PikkuMessagingStatusTable
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
   pikkuCache: PikkuCacheTable

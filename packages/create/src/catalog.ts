@@ -129,8 +129,8 @@ export const RECIPES: readonly Recipe[] = [
   ]),
   recipe('functions', 'Only the shared functions, without a runtime', []),
   recipe(
-    'gateway-whatsapp',
-    'A WhatsApp gateway template using Baileys (listener)',
+    'messaging-whatsapp',
+    'A WhatsApp messaging template using Baileys (listener)',
     []
   ),
 ]

@@ -2,7 +2,7 @@
 /**
  * Keeps the committed Go goldens honest.
  *
- *   bun golden-check.ts [goBin] [--update] [--only addon-load,trigger_feature,gateway_setup,trigger_setup,webhook_events,harness,workflow_edge,workflow_spec,workflow_expr,live_scopes]
+ *   bun golden-check.ts [goBin] [--update] [--only addon-load,trigger_feature,messaging_setup,trigger_setup,webhook_events,harness,workflow_edge,workflow_spec,workflow_expr,live_scopes]
  *
  * The Rust cargo tests compare against committed files, each a slice of
  * what the Go inspector prints for a small fixture:
@@ -10,7 +10,7 @@
  *   fixtures/addon-load/go.golden.json        tests/addons_checks.rs
  *   fixtures/trigger_feature/expected.go.json tests/trigger_feature_fixture.rs
  *   fixtures/harness/expected.go.json         tests/harness_fixture.rs
- *   fixtures/gateway_setup/expected.go.json   tests/gateway_setup_fixture.rs
+ *   fixtures/messaging_setup/expected.go.json   tests/messaging_setup_fixture.rs
  *   fixtures/trigger_setup/expected.go.json   tests/trigger_setup_fixture.rs
  *   fixtures/webhook_events/expected.go.json  tests/addons_checks.rs
  *   fixtures/workflow_edge/golden.json        tests/workflow_fixtures.rs
@@ -218,7 +218,7 @@ const SPECS: Spec[] = [
     },
   },
   srcFixture('trigger_feature'),
-  srcFixture('gateway_setup'),
+  srcFixture('messaging_setup'),
   srcFixture('trigger_setup'),
   {
     name: 'webhook_events',

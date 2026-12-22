@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import type { Safe } from '../classification/secret-value.js'
-import type { MessageDefinition, MessageSender } from '../messaging/index.js'
+import type { MessageDefinition, MessageSender } from '../wirings/messaging/index.js'
 import type { IncidentEvent } from './contracts.js'
 import type { IncidentSink } from './store.js'
 

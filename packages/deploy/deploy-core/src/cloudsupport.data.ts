@@ -174,7 +174,7 @@ export const CLOUDSUPPORT: CloudSupportData = {
           'These subpaths use the filesystem, coverage tooling or the host resolver, so they are Node-only. Carried over from the declaration in pikkujs/pikku#1962 (pikku-edge); not re-audited since.',
       },
     ],
-    '@pikku/gateway-slack': [
+    '@pikku/messaging-slack': [
       {
         versions: '*',
         cloud: {

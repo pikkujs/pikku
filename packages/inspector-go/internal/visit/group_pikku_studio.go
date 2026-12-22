@@ -259,8 +259,8 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	var title string
 	screens := []jsObject{}
 	paths := []string{}
-	var widgets, things, arranged, gateways, triggerSources []studioEntry
-	var hasWidgets, hasThings, hasArranged, hasGateways, hasTriggerSources bool
+	var widgets, things, arranged, messaging, triggerSources []studioEntry
+	var hasWidgets, hasThings, hasArranged, hasMessaging, hasTriggerSources bool
 	for _, p := range studioProps(obj) {
 		key, ok := p.key, p.ok
 		if !ok || key == "" {
@@ -301,9 +301,9 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 			for _, e := range arranged {
 				paths = append(paths, e.path)
 			}
-		case "gateways":
-			hasGateways = true
-			gateways = studioReadMap(init, "gateways", "platform", fail, readStudioGateway)
+		case "messaging":
+			hasMessaging = true
+			messaging = studioReadMap(init, "messaging", "platform", fail, readStudioMessaging)
 		case "triggerSources":
 			hasTriggerSources = true
 			triggerSources = studioReadMap(init, "triggerSources", "source", fail, readStudioTriggerSource)
@@ -321,7 +321,7 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 		}
 		_ = json.Unmarshal(s.State.Studio, &first)
 		s.Log.Critical(diag.StudioPluginDuplicate, fmt.Sprintf(
-			"definePlugin is called twice in this package: in %s and in %s. A package declares its Studio screens, widgets, things, gateways and trigger sources in one definePlugin call; merge the second into the first",
+			"definePlugin is called twice in this package: in %s and in %s. A package declares its Studio screens, widgets, things, messaging and trigger sources in one definePlugin call; merge the second into the first",
 			first.File, file))
 		return
 	}
@@ -369,8 +369,8 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	if hasArranged {
 		o.set("arrangedScreens", entries(arranged))
 	}
-	if hasGateways {
-		o.set("gateways", entries(gateways))
+	if hasMessaging {
+		o.set("messaging", entries(messaging))
 	}
 	if hasTriggerSources {
 		o.set("triggerSources", entries(triggerSources))
@@ -378,18 +378,18 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	s.State.Studio = o.raw()
 }
 
-var studioGatewayKinds = []string{"keys", "address", "check", "link", "manual"}
+var studioMessagingKinds = []string{"keys", "address", "check", "link", "manual"}
 var studioTriggerSourceKinds = []string{"keys", "address", "check", "manual"}
-var studioGatewayExpects = []string{"verified", "message"}
+var studioMessagingExpects = []string{"verified", "message"}
 
 // studioSetupOwner is what a setup belongs to, which words its refusals and
-// decides the step kinds it takes: a gateway or a webhook trigger source.
+// decides the step kinds it takes: a messaging platform or a webhook trigger source.
 type studioSetupOwner struct {
 	noun  string
 	kinds []string
 }
 
-var studioGatewayOwner = studioSetupOwner{"gateway", studioGatewayKinds}
+var studioMessagingOwner = studioSetupOwner{"messaging", studioMessagingKinds}
 var studioTriggerSourceOwner = studioSetupOwner{"trigger source", studioTriggerSourceKinds}
 
 // readStudioSetupStep is one `{ kind, text, ... }` of a setup.
@@ -423,8 +423,8 @@ func readStudioSetupStep(owner studioSetupOwner, n *ast.Node, fail func(string))
 				secret = v.Text()
 			}
 		case "expect":
-			expect, read = studioOneOf(v, studioGatewayExpects)
-			expected = "one of " + quotedList(studioGatewayExpects)
+			expect, read = studioOneOf(v, studioMessagingExpects)
+			expected = "one of " + quotedList(studioMessagingExpects)
 		case "values":
 			values, read = readStudioStringRecord(v)
 			expected = "an object literal of string literals"
@@ -476,13 +476,17 @@ func readStudioSetupStep(owner studioSetupOwner, n *ast.Node, fail func(string))
 	return o.raw(), true
 }
 
-// readStudioSetupEntry is `{ title, setup: [...] }`: a gateway, keyed by the
+// readStudioSetupEntry is `{ title, setup: [...] }`: a messaging setup, keyed by the
 // platform of the wireMessaging it sets up, or a webhook trigger source, keyed by
 // its name.
 func readStudioSetupEntry(owner studioSetupOwner, n *ast.Node, fail func(string)) (studioEntry, bool) {
+	noun := owner.noun
+	if noun == "messaging" {
+		noun = "messaging integration"
+	}
 	var e studioEntry
 	if !ast.IsObjectLiteralExpression(n) {
-		fail("A definePlugin " + owner.noun + " must be an object literal, got: " + tsutil.NodeText(n))
+		fail("A definePlugin " + noun + " must be an object literal, got: " + tsutil.NodeText(n))
 		return e, false
 	}
 	var title string
@@ -490,7 +494,7 @@ func readStudioSetupEntry(owner studioSetupOwner, n *ast.Node, fail func(string)
 	ok := true
 	for _, f := range studioProps(n) {
 		if !f.ok || f.key == "" {
-			fail("A " + owner.noun + "'s field must be a literal, got: " + tsutil.NodeText(f.node))
+			fail("A " + noun + "'s field must be a literal, got: " + tsutil.NodeText(f.node))
 			ok = false
 			continue
 		}
@@ -500,12 +504,12 @@ func readStudioSetupEntry(owner studioSetupOwner, n *ast.Node, fail func(string)
 			if ast.IsStringLiteral(v) {
 				title = v.Text()
 			} else {
-				fail("A " + owner.noun + "'s title must be a literal, got: " + tsutil.NodeText(v))
+				fail("A " + noun + "'s title must be a literal, got: " + tsutil.NodeText(v))
 				ok = false
 			}
 		case "setup":
 			if !ast.IsArrayLiteralExpression(v) {
-				fail("A " + owner.noun + "'s setup must be an array literal, got: " + tsutil.NodeText(v))
+				fail("A " + noun + "'s setup must be an array literal, got: " + tsutil.NodeText(v))
 				ok = false
 				continue
 			}
@@ -518,7 +522,7 @@ func readStudioSetupEntry(owner studioSetupOwner, n *ast.Node, fail func(string)
 				}
 			}
 		default:
-			fail(fmt.Sprintf("A %s has no field '%s'; its fields are title and setup", owner.noun, f.key))
+			fail(fmt.Sprintf("A %s has no field '%s'; its fields are title and setup", noun, f.key))
 			ok = false
 		}
 	}
@@ -526,11 +530,11 @@ func readStudioSetupEntry(owner studioSetupOwner, n *ast.Node, fail func(string)
 		return e, false
 	}
 	if title == "" || steps == nil {
-		fail("A definePlugin " + owner.noun + " needs a literal title and a setup array: " + tsutil.NodeText(n))
+		fail("A definePlugin " + noun + " needs a literal title and a setup array: " + tsutil.NodeText(n))
 		return e, false
 	}
 	if len(steps) == 0 {
-		fail("A " + owner.noun + "'s setup needs at least one step; an empty setup gives Studio nothing to walk through: " + tsutil.NodeText(n))
+		fail("A " + noun + "'s setup needs at least one step; an empty setup gives Studio nothing to walk through: " + tsutil.NodeText(n))
 		return e, false
 	}
 	e.head.set("title", title)
@@ -539,14 +543,14 @@ func readStudioSetupEntry(owner studioSetupOwner, n *ast.Node, fail func(string)
 }
 
 func (o studioSetupOwner) secretOf() string {
-	if o.noun == "gateway" {
+	if o.noun == "messaging" {
 		return "the adapter reads"
 	}
 	return "holding the webhook's signing secret"
 }
 
-func readStudioGateway(n *ast.Node, fail func(string)) (studioEntry, bool) {
-	return readStudioSetupEntry(studioGatewayOwner, n, fail)
+func readStudioMessaging(n *ast.Node, fail func(string)) (studioEntry, bool) {
+	return readStudioSetupEntry(studioMessagingOwner, n, fail)
 }
 
 func readStudioTriggerSource(n *ast.Node, fail func(string)) (studioEntry, bool) {
@@ -1441,12 +1445,12 @@ type studioView struct {
 		Actions []studioActionView `json:"actions"`
 	} `json:"things"`
 	ArrangedScreens []studioScreenView `json:"arrangedScreens"`
-	Gateways        []struct {
+	Messaging       []struct {
 		Title string `json:"title"`
 		Setup []struct {
 			Text string `json:"text"`
 		} `json:"setup"`
-	} `json:"gateways"`
+	} `json:"messaging"`
 	TriggerSources []struct {
 		Title string `json:"title"`
 		Setup []struct {
@@ -1492,7 +1496,7 @@ func (studio studioView) messageKeys() []string {
 		keys = append(keys, studioSlotKeys(screen.Slots)...)
 		keys = append(keys, studioActionKeys(screen.Actions)...)
 	}
-	for _, g := range studio.Gateways {
+	for _, g := range studio.Messaging {
 		keys = append(keys, g.Title)
 		for _, step := range g.Setup {
 			keys = append(keys, step.Text)

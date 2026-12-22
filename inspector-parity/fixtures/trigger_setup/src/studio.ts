@@ -7,7 +7,7 @@ declare const dynamicTitle: string
 definePlugin({
   title: 'plugin_title',
   screens: [],
-  gateways: {
+  messaging: {
     slack: { title: 'bank_source__title', setup: [{ kind: 'manual', text: 'bank_manual', values: { menu: 'Apps' } }] },
   },
   triggerSources: {

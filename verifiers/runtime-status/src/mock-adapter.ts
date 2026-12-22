@@ -7,10 +7,10 @@ import type {
 import { UnauthorizedError } from '@pikku/core/errors'
 
 /**
- * Mock gateway adapter for testing all three transport types.
+ * Mock messaging adapter for testing all three transport types.
  * Handles both object and string (JSON) data inputs.
  */
-export class MockGatewayAdapter implements MessagingAdapter {
+export class MockMessagingAdapter implements MessagingAdapter {
   name = 'mock'
   sentMessages: Array<{ senderId: string; message: OutboundMessage }> = []
 
@@ -72,7 +72,7 @@ export class MockGatewayAdapter implements MessagingAdapter {
  * the runner itself has to notice the refusal. An ordinary signed event comes
  * back `verified: false`; a handshake with the right token comes back verified.
  */
-export class SignedGatewayAdapter extends MockGatewayAdapter {
+export class SignedMessagingAdapter extends MockMessagingAdapter {
   override name = 'signed-mock'
 
   override verifyWebhook(

@@ -108,9 +108,9 @@ func TestDefinePluginTriggerRefusals(t *testing.T) {
 	}
 }
 
-func TestManualStepIsAGatewayStepToo(t *testing.T) {
+func TestManualStepIsAMessagingStepToo(t *testing.T) {
 	_, all := inspect(t, map[string]string{
-		"src/studio.ts":    plugin(`slack: { title: 'slack_gateway__title', setup: [{ kind: 'manual', text: 'slack_keys', values: { menu: 'Apps' } }] },`),
+		"src/studio.ts":    plugin(`slack: { title: 'slack_messaging__title', setup: [{ kind: 'manual', text: 'slack_keys', values: { menu: 'Apps' } }] },`),
 		"messages/en.json": catalog,
 	}, false)
 	if got := withCode(all, diag.AddonScreensNotStatic); len(got) != 0 {

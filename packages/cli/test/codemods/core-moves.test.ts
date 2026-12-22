@@ -13,7 +13,7 @@ describe('codemods in order, over what addons ship', () => {
       ),
       `import { SecretService } from '@pikku/core/services'
 import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
-import { LocalGatewayService } from '@pikku/core/services/local-gateway'
+import { LocalMessagingService } from '@pikku/core/services/local-messaging'
 `
     )
   })
@@ -123,6 +123,38 @@ wireMessagingGateway({ name: 'chat', func: handler })
       .replaceAll('wireMessagingGateway', 'wireMessaging')
       .replace('#pikku/gateway', '#pikku/messaging')
       .replace('context.gateway.send', 'context.messaging.reply')
+    assert.equal(run(source), expected)
+    assert.equal(run(expected), expected)
+  })
+
+  test('migrates the WhatsApp webhook and linked-device adapters', () => {
+    const source = `import { WhatsAppGatewayAdapter } from '@pikku/addon-whatsapp'
+import { BaileysGatewayAdapter } from '@pikku/addon-whatsapp-baileys'
+import type { StudioGatewayMeta } from '@pikku/inspector'
+export const adapters = [WhatsAppGatewayAdapter, BaileysGatewayAdapter]
+`
+    const expected = source.replaceAll('Gateway', 'Messaging')
+    assert.equal(run(source), expected)
+    assert.equal(run(expected), expected)
+  })
+
+  test('migrates listener services, Slack and only the top-level plugin setup key', () => {
+    const source = `import { LocalGatewayService } from '@pikku/core/services/local-gateway'
+import type { GatewayItemMeta } from '@pikku/core/services/wiring-service'
+import { SlackGatewayAdapter } from '@pikku/gateway-slack'
+import { definePlugin as plugin } from '#pikku/screens'
+const unrelated = { gateways: {} }
+export default plugin({ gateways: { slack: { gateways: [] } } })
+new LocalGatewayService()
+new SlackGatewayAdapter()
+`
+    const expected = source
+      .replaceAll('LocalGatewayService', 'LocalMessagingService')
+      .replace('local-gateway', 'local-messaging')
+      .replaceAll('GatewayItemMeta', 'MessagingItemMeta')
+      .replaceAll('SlackGatewayAdapter', 'SlackMessagingAdapter')
+      .replace('gateway-slack', 'messaging-slack')
+      .replace('plugin({ gateways:', 'plugin({ messaging:')
     assert.equal(run(source), expected)
     assert.equal(run(expected), expected)
   })

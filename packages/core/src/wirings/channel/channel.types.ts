@@ -82,8 +82,8 @@ export interface ChannelMeta {
    * traffic it was never protecting.
    */
   auth?: boolean
-  /** Set when the channel was wired by a gateway rather than declared directly. */
-  gateway?: boolean
+  /** Set when the channel was wired by a messaging rather than declared directly. */
+  messaging?: boolean
   summary?: string
   description?: string
   errors?: string[]

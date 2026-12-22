@@ -10,7 +10,7 @@ import {
   defineMessage,
   MessageRouter,
   type MessageRecord,
-} from '../../src/messaging/index.js'
+} from '../../src/wirings/messaging/index.js'
 
 const notice = defineMessage({
   name: 'Notice',

@@ -73,10 +73,10 @@ export interface PikkuCLICoreOutputFiles {
   httpMapDeclarationFile: string
   httpTypesFile: string
 
-  // Gateways
-  gatewaysWiringFile: string
-  gatewaysWiringMetaFile: string
-  gatewaysWiringMetaJsonFile: string
+  // Messaging
+  messagingWiringFile: string
+  messagingWiringMetaFile: string
+  messagingWiringMetaJsonFile: string
 
   // Channels
   channelsWiringFile: string
@@ -168,7 +168,7 @@ export interface PikkuCLICoreOutputFiles {
   eventsSchemasFile?: string
 
   // Triggers
-  gatewaysTypesFile: string
+  messagingTypesFile: string
   triggersTypesFile: string
   triggersWiringFile: string
   triggersWiringMetaFile: string

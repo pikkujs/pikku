@@ -1,5 +1,5 @@
 //! Port of Go `cmd/pikku-inspect/agents_mcp_test.go`, plus the fixture's golden
-//! (`inspect.golden.json`) for the keys the channel, CLI, gateway, MCP and agent
+//! (`inspect.golden.json`) for the keys the channel, CLI, messaging, MCP and agent
 //! groups own. `testdata/agents-mcp` is self-contained (local stand-ins for the
 //! `#pikku` wrappers), so it needs no install or codegen.
 
@@ -114,14 +114,14 @@ fn mcp_endpoints() {
     );
 }
 
-/// The keys the channel, CLI, gateway, MCP and agent groups write must equal
+/// The keys the channel, CLI, messaging, MCP and agent groups write must equal
 /// Go's golden for the fixture (the golden is finalized: finalize-only fields
 /// are not compared because none of these sections receive any).
 #[test]
 fn owned_keys_equal_the_golden() {
     let (_, st, root) = inspect();
     let golden: Value = serde_json::from_slice(&std::fs::read(fixture_root().join("inspect.golden.json")).unwrap()).unwrap();
-    for key in ["channels", "gateways", "cli", "agents", "scorers", "mcpEndpoints"] {
+    for key in ["channels", "messaging", "cli", "agents", "scorers", "mcpEndpoints"] {
         let got = st.get(key).unwrap_or(&Value::Null).to_string().replace(&root, "<fixture>");
         let want = golden["state"].get(key).unwrap_or(&Value::Null).to_string();
         assert_eq!(got, want, "state.{key} differs from Go's golden");

@@ -139,11 +139,11 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       'Wires a function to an event a source emits, rather than to a caller that asks for it.',
   },
-  gateway: {
+  messaging: {
     step: 'wire it up',
     skill: 'pikku-wiring',
     summary:
-      'Wires a function behind a gateway that receives requests on behalf of another system.',
+      'Registers outbound delivery, an inbound conversation handler or both.',
   },
   mcp: {
     step: 'wire it up',

@@ -40,8 +40,8 @@ describe('templates and recipes', () => {
       (name) =>
         !fs.existsSync(path.join(repoRoot, 'recipes', name, 'package.json'))
     )
-    // gateway-whatsapp has no recipe directory yet; it is listed for the picker.
-    assert.deepEqual(missing, ['gateway-whatsapp'])
+    // messaging-whatsapp has no recipe directory yet; it is listed for the picker.
+    assert.deepEqual(missing, ['messaging-whatsapp'])
   })
 
   test('the online shop is a stripped Bun template from its own repository', () => {

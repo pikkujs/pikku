@@ -1,5 +1,5 @@
-import type { MessageSender } from '../messaging/message.js'
-import type { MessagingHost } from '../messaging/host.js'
+import type { MessageSender } from '../wirings/messaging/message.js'
+import type { MessagingHost } from '../wirings/messaging/host.js'
 import type { IncidentHost } from '../incidents/contracts.js'
 import type { AbortScope } from '../function/abort-scope.js'
 import type { TraceContext } from '../trace.js'
@@ -37,7 +37,7 @@ import type {
 } from '../wirings/workflow/workflow.types.js'
 import type { PikkuGraphWire } from '../wirings/workflow/graph/workflow-graph.types.js'
 import type { PikkuTrigger } from '../wirings/trigger/trigger.types.js'
-import type { PikkuMessaging } from '../wirings/gateway/gateway.types.js'
+import type { PikkuMessaging } from '../wirings/messaging/messaging.types.js'
 import type { SchedulerService } from '../services/scheduler-service.js'
 import type { DeploymentService } from '../services/deployment-service.js'
 import type { AgentStorageService } from '../services/agent-storage-service.js'
@@ -95,7 +95,7 @@ export type PikkuWiringTypes =
   | 'cli'
   | 'workflow'
   | 'agent'
-  | 'gateway'
+  | 'messaging'
 
 /**
  * Runtime pool tuning for the Postgres adapter. The connection string stays

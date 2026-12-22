@@ -22,7 +22,7 @@ import { runScheduledTask } from '../../../src/wirings/scheduler/scheduler-runne
 import {
   createListenerMessageHandler,
   wireMessaging,
-} from '../../../src/wirings/gateway/gateway-runner.js'
+} from '../../../src/wirings/messaging/messaging-runner.js'
 import { rpcService } from '../../../src/wirings/rpc/rpc-runner.js'
 import { PikkuTriggerService } from '../../../src/wirings/trigger/pikku-trigger-service.js'
 import { buildToolDefs } from '../../../src/wirings/agent/agent-prepare.js'
@@ -534,8 +534,8 @@ export class TraceChain {
           [entry]: { middleware: [], renderers: {} },
         } as never)
         return
-      case 'gateway':
-        wireMessaging(this.gatewayConfig(entry, func) as never)
+      case 'messaging':
+        wireMessaging(this.messagingConfig(entry, func) as never)
         return
       case 'queue-job':
         pikkuState(null, 'queue', 'meta')[`job-${index}`] = {
@@ -572,7 +572,7 @@ export class TraceChain {
     }
   }
 
-  private gatewayConfig(entry: string, func: (...args: any[]) => any) {
+  private messagingConfig(entry: string, func: (...args: any[]) => any) {
     return {
       name: entry,
       type: 'listener' as const,
@@ -823,8 +823,8 @@ export class TraceChain {
           onOutput: () => {},
         })
         return
-      case 'gateway': {
-        const config = this.gatewayConfig(
+      case 'messaging': {
+        const config = this.messagingConfig(
           entry,
           pikkuState(null, 'function', 'functions').get(entry)!.func
         )
