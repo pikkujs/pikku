@@ -186,6 +186,26 @@ The generated input schema of a `pikkuListFunc` no longer merges the fields of `
 
 `pikku verify` also fails with `PKU492` when a generated input or output schema contains an `unknown` that the source did not write, or any `never`. Write `unknown` explicitly in the type or Zod schema where it is meant; a `never` always fails, even when declared.
 
+### A list function needs a session
+
+A `pikkuListFunc` ran without a session, although its types say `session` is present. An exposed one with no `auth`, `scopes` or `permissions` answered callers who were not signed in. It now needs a session, like a `pikkuFunc`.
+
+For a list that is meant to be public, set `auth: false` on the function:
+
+```ts
+export const listProducts = pikkuListFunc<{}, Product>({
+  expose: true,
+  auth: false,
+  func: async ({ kysely }, input) => { ... },
+})
+```
+
+`session` is still typed as present on a public list, so check it before reading it. A route with `auth: false` on an exported list function that does not say so itself now fails the build. A list written inline in a route follows the route's `auth`, like an inline `pikkuFunc`.
+
+Callers with no session are refused too: a scheduled job, a queue worker, a sessionless function that calls `rpc.invoke('someList')`, and a list on a message route of an `auth: false` channel. These build, and fail with `MissingSessionError` when they run. An installed addon keeps its old behaviour until it is rebuilt with this version.
+
+A helper of your own around `pikkuListFunc` is still registered as sessionless, as one around `pikkuFunc` is. `pikku all` reports it as PKU574 when it is exposed. Search for `pikkuListFunc`.
+
 ### `WiringService` moved to `@pikku/core`; `agentCredentialCheck` moved to `@pikku/addon-admin`
 
 `WiringService`, `readAllMeta` and the `AllMeta` types now live in `@pikku/core/services/wiring-service` (MIT). `@pikku/addon-console` no longer exports them and the `@pikku/addon-console/services` entry is removed; import from `@pikku/core/services/wiring-service` instead.

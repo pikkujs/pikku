@@ -12,6 +12,12 @@ export const rpcTest = pikkuSessionlessFunc<{ in: number }>({
   expose: true,
 })
 
+export const listPublicItems = pikkuListFunc<{}, { id: string }>({
+  auth: false,
+  func: async () => ({ rows: [], nextCursor: null }),
+  expose: true,
+})
+
 export const listItems = pikkuListFunc<
   { category?: string },
   { id: string; label: string },

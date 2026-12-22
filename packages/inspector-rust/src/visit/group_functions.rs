@@ -10,6 +10,7 @@ use tsrs_core::P;
 use super::group_functions_node::NodeConfig;
 use super::group_harness::HARNESS_GATE_WRAPPER;
 use super::group_workflow::HARNESS_WORKFLOW_WRAPPER;
+use super::util_callee::is_sessioned_list;
 use super::util_props::extract_used_wires;
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::{Level, codes};
@@ -414,8 +415,9 @@ impl Context<'_> {
             stub.inputs = vec![];
             stub.outputs = vec![];
             // A harness workflow has no body: like any workflow, only an
-            // explicit `auth: false` opens it.
-            if wrapper == HARNESS_WORKFLOW_WRAPPER {
+            // explicit `auth: false` opens it. So is a list function whose
+            // handler cannot be read.
+            if wrapper == HARNESS_WORKFLOW_WRAPPER || is_list_func {
                 stub.auth = m.auth;
                 stub.sessionless = Some(m.auth == Some(false));
             }
@@ -642,12 +644,12 @@ impl Context<'_> {
         }
 
         if let (true, Some(h)) = (self.options.classification_check, handler) {
-            self.check_classification(&name, h, wrapper != "pikkuFunc");
+            self.check_classification(&name, h, wrapper != "pikkuFunc" && !is_sessioned_list(&wrapper, m.auth));
         }
 
         // A subscribe function authorises like pikkuFunc: it wants a session until a
         // route wires it auth: false (a public topic).
-        let mut sessionless = wrapper != "pikkuFunc" && !is_subscribe;
+        let mut sessionless = wrapper != "pikkuFunc" && !is_subscribe && !is_sessioned_list(&wrapper, m.auth);
         if is_workflow_wrapper(&wrapper) {
             // A workflow is a function, so unset auth wants a session. Only an
             // explicit `auth: false` opens it.
