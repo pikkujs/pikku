@@ -33,10 +33,15 @@ Human-owned runs have no fallback for an app with no session store, but only
 work that needs a session needs one. The run's own work decides:
 
 - A workflow, DSL or graph, declared `auth: false` runs without a store.
-- A step or graph node whose function is sessionless (`pikkuSessionlessFunc`,
-  or `auth: false`) runs without a store, even in a run with an owner. It needs
-  no session; without a store it is handed none. (With a store,
-  `resolveSession` still loads the owner's session for it.)
+- A step or graph node whose function is a `pikkuSessionlessFunc` runs without a
+  store, even in a run with an owner. It needs no session; without a store it is
+  handed none. (With a store, `resolveSession` still loads the owner's session
+  for it.) `auth: false` on a `pikkuFunc` does not make it sessionless: see
+  [auth: false on a session function](auth-false-on-a-session-function-warns-and-still-requires-one.md).
+- A step that runs an agent is called as the run's owner. Its session service
+  holds the session resolved for this execution or the owner's from the store,
+  and `getCredential` reads the owner's credentials. An agent that needs a
+  session is refused when there is none.
 - A workflow that needs a session (`auth` unset or `true`) stops with
   `workflows that need a session require a sessionStore` before it runs.
 - A step that needs a session, in a run with an owner and no store, stops with
