@@ -52,7 +52,7 @@ message parameter determines which replies the handler can return.
 
 ```ts
 import { pikkuSessionlessFunc } from '#pikku/function'
-import type { SlackInboundMessage, SlackOutboundMessage } from '@pikku/messaging-slack'
+import type { SlackInboundMessage, SlackOutboundMessage } from '@pikku/addon-slack/messaging'
 
 export const channelInfo = pikkuSessionlessFunc<SlackInboundMessage, SlackOutboundMessage>({
   func: async (_, message) => ({

@@ -343,11 +343,9 @@ const writeManifest = (
   for (const edit of edits) {
     if (json[edit.field]?.[edit.package] !== undefined) {
       if (edit.renameTo) {
-        if (edit.renameTo in json[edit.field])
-          throw new Error(
-            `Both ${edit.package} and ${edit.renameTo} are declared in ${path}`
-          )
         delete json[edit.field][edit.package]
+        // Already declared: that entry is updated on its own, in its own style.
+        if (edit.renameTo in json[edit.field]) continue
       }
       json[edit.field][edit.renameTo ?? edit.package] = edit.range
     }

@@ -9,7 +9,7 @@
 ## Installation
 
 ```bash
-yarn add @pikku/messaging-slack @slack/web-api
+yarn add @pikku/addon-slack
 ```
 
 ## API Reference
@@ -17,7 +17,7 @@ yarn add @pikku/messaging-slack @slack/web-api
 ### `SlackMessagingAdapter`
 
 ```typescript
-import { SlackMessagingAdapter } from '@pikku/messaging-slack'
+import { SlackMessagingAdapter } from '@pikku/addon-slack/messaging'
 
 const adapter = new SlackMessagingAdapter({
   signingSecret: string,
@@ -64,7 +64,7 @@ Also: `send(message)`, `replyBlocks(blocks)`, and the `channelId` / `threadTs` /
 ### Slash Commands
 
 ```typescript
-import { parseSlashCommand, respondToSlashCommand } from '@pikku/messaging-slack'
+import { parseSlashCommand, respondToSlashCommand } from '@pikku/addon-slack/messaging'
 
 const command = parseSlashCommand(data)
 // { raw, subcommand, args, argsList, teamId, userId, channelId, triggerId, responseUrl }
@@ -87,7 +87,7 @@ import {
   buildSlackInstallUrl,
   exchangeSlackOAuthCode,
   RECOMMENDED_BOT_SCOPES,
-} from '@pikku/messaging-slack'
+} from '@pikku/addon-slack/messaging'
 
 const installUrl = buildSlackInstallUrl({
   clientId: config.slackClientId,
@@ -106,7 +106,7 @@ const tokens = await exchangeSlackOAuthCode({
 ### Signature Verification
 
 ```typescript
-import { verifySlackSignature } from '@pikku/messaging-slack'
+import { verifySlackSignature } from '@pikku/addon-slack/messaging'
 
 verifySlackSignature(signingSecret, signature, timestamp, body): Promise<boolean>
 ```
@@ -144,7 +144,7 @@ nothing is recorded. See `docs/runtime-status.md`.
 ### Slack Bot Messaging
 
 ```typescript
-import { SlackMessagingAdapter } from '@pikku/messaging-slack'
+import { SlackMessagingAdapter } from '@pikku/addon-slack/messaging'
 
 const slackMessaging = new SlackMessagingAdapter({
   signingSecret: config.slackSigningSecret,
