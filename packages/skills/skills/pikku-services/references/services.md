@@ -89,7 +89,7 @@ Every hook is optional. Order is `beforeStart` → server starts → `afterStart
 
 Export **exactly one** `pikkuServerLifecycle` from anywhere in the project source; the inspector finds it by the wrapper call, so the filename is free (`src/lifecycle.ts` by convention). It must be an exported `const` initialized with a direct call to `pikkuServerLifecycle` — a re-export or a conditional wrapper is invisible to the inspector.
 
-**Only `pikku dev` and `pikku serve` run these hooks.** If you bootstrap your own server (Express, Fastify, uWS, Lambda, Cloudflare, Next.js), no runtime adapter invokes them — put the work in your entrypoint instead.
+The CLI runs these hooks in `pikku dev` and `pikku serve`. The standalone provider also generates calls to them in the binary. Check the provider before relying on a process lifetime in a serverless environment.
 
 ### Auto-Generated Service Manifest
 

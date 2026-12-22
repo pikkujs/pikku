@@ -25,6 +25,7 @@ If you wrote this code in this context, stop and hand it to a separate agent wit
 1. **Scope.** A diff or a whole app. For a diff, also read what the change touches: its callers, the generated routes and the permissions it relies on. Most diff bugs live outside the diff.
 2. **Floor.** Run `pikku all`, the type check, lint, format, `pikku validate` and the tests. Read the output, not the exit code. Failures are findings, a check the project lacks is a finding, and passing earns nothing.
 3. **Inventory.** List what is in scope with `pikku meta context --json`, because file names mislead. Mark generated scaffold and addon code. Helper, config and middleware files that define no function get a row too, because bugs hide there with nothing to flag them. This list is what you must cover: rows in the report must add up to it, and a grouped row names every function it covers. Check its counts against the source: an empty capability there does not prove the feature is absent.
+   For a server or addon, include each package's launch and build scripts, host registrations, service factories and integration test setup. Follow each path through to a real caller.
 4. **Keep a working file.** Add a line per function to a notes file beside your copy as each verdict lands, with what you attacked. Long reviews lose context, and the file is what you resume from. A verdict you cannot find there, you have not made. After any reset, reread the file and redo every function it does not cover. If you cannot, mark those `not reviewed`, never gold.
 5. **Read every one in full.** Follow helpers, permissions and middleware to their source. For each query, read its schema too: column comments, constraints and what the column means now versus at the time of the event.
 6. **Attack it,** using the references below. Keep going after the first bug in a function, since the next one is often worse. Gold is the verdict that needs the most evidence: it means you tried the attacks and they failed, so name them in your notes.
@@ -46,6 +47,7 @@ Read the files the code in scope calls for. A gold verdict needs the first row e
 | Anything billed per use, such as model calls | [metered work](references/metered-work.md) |
 | Lists, reports, loops, anything sized by input | [scale](references/scale.md) |
 | Channels, subscriptions | [realtime](references/realtime.md) |
+| Server, services, addon or embedding tests | [host integration](references/host-integration.md) |
 | Agents, addons | [agents and addons](references/agents-and-addons.md) |
 
 ## Verdicts
@@ -80,7 +82,7 @@ Write `REVIEW.md` to the path you were given, otherwise beside your copy. Leave 
 2. Floor checks
 3. A verdict per function, with a reason for anything but gold
 4. Bugs, worst first, then any bug that predates a diff. Anything that loses money, leaks data or lets someone act as another user is a bug here, even if you first wrote it as a table row
-5. Test gaps
+5. Test gaps, including which production host, auth and persistence paths the tests reached or replaced
 6. What you could not run
 7. Rule candidates: findings a script or `pikku all` could catch
 

@@ -22,6 +22,12 @@ request-scoped logger or audit buffer is a wire service, and startup work that
 needs the singletons goes in `pikkuServerLifecycle` rather than in a module's
 top level.
 
+## Where to construct services
+
+Follow the host's existing `services.ts`. Build the application's services in `pikkuServices` and the addon's private services in `pikkuAddonServices`. When several hosts need the same service at startup, share its factory in the owning services module and call it from each host's service composition. Keep validation schemas and pure calculations with their domain code in `lib/`.
+
+Trace each dependency to its owner. Reuse an injected cache, secrets service, logger or scheduler. A host-specific connection belongs in platform services. Only the owner closes it. Pikku runs the scheduler in dev, serve and the generated standalone binary. Declare jobs with `wireScheduler`.
+
 ## Services the runtime injects
 
 `pikku dev` and `pikku serve` build a set of singletons before your
@@ -74,10 +80,7 @@ See `docs/atomic-functions.md` for the supported subset and deployment limits.
 ## Where a value may be read
 
 - **Never `process.env` inside a Pikku function.** Use `services.variables.get()`
-  or `services.secrets`. `process.env` belongs to server bootstrap (`start.ts`)
-  — and under `pikku dev` / `pikku serve` there is no `start.ts` at all, so
-  startup work goes in a `pikkuServerLifecycle` hook, which receives the
-  singletons and reads through `variables` too.
+  or `services.secrets`. A URL that can carry credentials belongs in `defineSecret` even if a local example has no password. Non-sensitive settings such as a cache prefix belong in `defineVariable`. A schema alone declares neither.
 - **Never `fs`, `child_process` or `process.argv` in app code either.**
   `pikku validate` reports each of them through the app's lint rules, so a
   function that needs one has the wrong shape:
@@ -89,7 +92,7 @@ See `docs/atomic-functions.md` for the supported subset and deployment limits.
   | `child_process`, `execa`, `cross-spawn`, `shelljs`, `Bun.spawn`, `Bun.$`                                   | the Supervisor, which owns the process and its output                  | `enforceSupervisor`       |
   | `process.argv`, `Bun.argv`, `Deno.args`, `commander`, `yargs`, `minimist`, `parseArgs`                     | a `pikku` CLI command, which receives typed input                      | `enforceCliCommands`      |
 
-  Opting out: `start.ts`, `server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are already
+  Opting out: `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are already
   exempt by the `overrides` entry `pikku enable oxlint` writes. One line
   elsewhere takes a plain comment, `// oxlint-disable-next-line
 no-restricted-properties -- why`. These rules apply to apps and addons, not library packages. A whole

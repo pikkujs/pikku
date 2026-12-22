@@ -24,6 +24,12 @@ An addon is a reusable function package shared across projects: functions, servi
 
 Discover first (`pikku meta … --json`, `pikku info functions --verbose`, `pikku info tags --verbose`). Find the source that owns the behaviour; do not start from generated output, `.pikku`, `node_modules`, vendored packages or build artifacts. Make the smallest source change, never hand-edit SDKs, schema output or typegen, validate narrowly first, then `pikku all` when functions, wirings, schemas or clients may have changed. If validation fails, fix the source cause and rerun.
 
+## Embedding in a host
+
+Trace a sibling addon from `wireAddon` through the host's service factory and auth middleware. Use the same extension point. Check which variables the host middleware reads in the addon's scope and grant just those it needs. The host supplies infrastructure and credentials. Build addon services in `services.ts`. Keep management operations behind explicitly exposed Pikku RPCs.
+
+Test embedding through the host's own registration, service factory, session handling and test database. Exercise an allowed caller and a denied caller. A small fixture can prove an isolated contract. It cannot prove the integration when it replaces the host, invents sessions or stubs the ownership query.
+
 ## Security rules
 
 - **`auth`, `tags` and `scopes` on `wireAddon` only ever tighten.** `auth: false` is not honoured, because it would weaken the wiring's own gate: the addon-level setting can require a session but never waive one. The same package wired twice under two namespaces is governed by the union of both instances' scopes and tags.
@@ -46,7 +52,7 @@ Discover first (`pikku meta … --json`, `pikku info functions --verbose`, `pikk
 - **No `process.env`**, including `{ ...process.env }`, `const { env } = process` and `globalThis.process.env` (also through `global` and `self`). Use the `variables` service for values and `secrets` for secrets, declared as above.
 - **No `process.argv`** (`Bun.argv`, `Deno.args`, `globalThis.process.argv`, `commander`, `yargs`, `minimist`, `parseArgs`). Expose a `pikku` CLI command, which receives typed input.
 
-`start.ts`, `server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are exempt. Anywhere else, a one-line `// oxlint-disable-next-line <rule> -- reason` is the only way out. Do not set `lint.enforce*` to `"off"` to make an addon pass. These keys apply to apps and addons, not to library packages: a library or developer-tool package that `pikku validate` checks sets the key it cannot meet to `"off"` in its own `pikku.config.json`.
+`**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are exempt. Anywhere else, a one-line `// oxlint-disable-next-line <rule> -- reason` is the only way out. Do not set `lint.enforce*` to `"off"` to make an addon pass. These keys apply to apps and addons, not to library packages: a library or developer-tool package that `pikku validate` checks sets the key it cannot meet to `"off"` in its own `pikku.config.json`.
 
 ## Writing an addon
 

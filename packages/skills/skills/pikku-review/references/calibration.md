@@ -18,3 +18,10 @@ Each entry is a bug seen in real code.
 8. **Swallowed notifier.** A notifier failure counts as success, so a retry never happens.
 9. **Open stream.** An addon stream route is anonymous and sends run data to anyone holding a run id.
 10. **Ownerless run.** An ownership check passes for a run with no recorded owner, so sessionless runs are open.
+
+## Host integration cases
+
+- Give the reviewer a package whose compiled entry supplies a required singleton, whose `pikkuServices` only checks for it, and whose normal `pikku serve` fails without it. The startup failure is a bug. Also expect the duplicated server and scheduler to be identified.
+- Replace an embedding test's host registration with a local app that supplies its own cache, session and owner row. Remove the real host binding. The fixture stays green. Expect a coverage gap and a check of the actual host before accepting the integration claim.
+- Remove the origin variable grants from an addon whose host applies CORS inside addon dispatch. Expect the reviewer to catch a 500 on a request that should return 401, even when standalone tests pass.
+- Controls include an explicitly requested Express middleware recipe, a protocol list returning `{ object, data }`, and a real host test with a mock upstream. None alone is a finding.

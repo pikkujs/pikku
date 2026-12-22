@@ -206,14 +206,11 @@ A `wire` credential resolves per user, so an unconnected user hits
 **Never use `process.env` inside Pikku functions.** Use the `variables` or `secrets` service:
 
 ```typescript
-// ❌ Wrong
-const apiKey = process.env.API_KEY
-
-// ✅ Correct
-const apiKey = services.variables.get('API_KEY')
+const token = await services.secrets.getSecret('API_KEY')
+const region = await services.variables.get('REGION')
 ```
 
-`process.env` belongs only in server bootstrap code (`start.ts`). Under `pikku dev` / `pikku serve` there is no `start.ts` — startup work goes in a `pikkuServerLifecycle` export, and the hooks receive the singleton services, so read configuration through `variables` there too (see `references/services.md`).
+The runtime supplies these services to the application's service factory and lifecycle hooks. See `references/services.md`.
 
 ### Validation profile
 
@@ -258,7 +255,7 @@ The four `enforce*` keys are enforced by the linter `pikku validate` runs, from 
 - `enforceSupervisor`: `no-restricted-imports` on `child_process`, `node:child_process`, `execa`, `cross-spawn`, `shelljs` (type-only imports stay allowed), and `no-restricted-properties` on `Bun.spawn`, `Bun.spawnSync`, `Bun.$` and `Bun` of `globalThis`, `global` and `self`. Use the Supervisor.
 - `enforceCliCommands`: `no-restricted-properties` on `process.argv`, `Bun.argv`, `Deno.args` and `process`, `Bun` and `Deno` of `globalThis`, `global` and `self`, and `no-restricted-imports` on `commander`, `yargs`, `minimist` and `parseArgs` from `node:util`. Expose a `pikku` CLI command.
 
-These rules apply to apps and addons, not to library packages; a library or tool package sets a key it cannot meet to `"off"`. They share `no-restricted-imports` and `no-restricted-properties`, so the config holds one value of each with every entry. The `overrides` entry `pikku enable oxlint` writes turns the rules off for `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and `*.test.*` / `*.spec.*`. Exempt one line with `// oxlint-disable-next-line <rule> -- reason`, which works in `.ts` and `.tsx`, or set a key to `"warn"` or `"off"` for the whole project, for example in a CLI tool that legitimately reads the developer's project files or starts processes.
+These rules apply to apps and addons, not to library packages; a library or tool package sets a key it cannot meet to `"off"`. They share `no-restricted-imports` and `no-restricted-properties`, so the config holds one value of each with every entry. The `overrides` entry `pikku enable oxlint` writes turns the rules off for `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and `*.test.*` / `*.spec.*`. Exempt one line with `// oxlint-disable-next-line <rule> -- reason`, which works in `.ts` and `.tsx`, or set a key to `"warn"` or `"off"` for the whole project, for example in a CLI tool that legitimately reads the developer's project files or starts processes.
 
 Whatever the `lint` keys say, `pikku validate` always requires these oxlint rules at `"error"`, with no `overrides` entry lowering them (tests included): `typescript/no-misused-promises`, `typescript/no-floating-promises` (type-aware), `no-empty`, `typescript/ban-ts-comment` (no `@ts-ignore` / `@ts-nocheck`; `@ts-expect-error` only with a reason), `typescript/no-explicit-any` and `unicorn/no-abusive-eslint-disable` (no `eslint-disable` / `oxlint-disable` that names no rule). Options that keep a rule on while letting its case through are refused: `checksConditionals: false`, `allowEmptyCatch: true`, `ts-ignore` / `ts-nocheck` other than `true`, `ts-expect-error: false`, `ignoreRestArgs: true`. A config that sets `plugins` must list `typescript` and `unicorn`. `pikku enable oxlint` writes all of it. Generated output (`*.gen.ts`, `.pikku/`, the scaffold directory) is not linted. Replace an `any` with the real type, a generic or `unknown` narrowed where it is read, not with `as never` or a disable comment.
 
@@ -270,7 +267,7 @@ Whatever the `lint` keys say, `pikku validate` always requires these oxlint rule
 
 Two `overrides` entries ship with it: `no-await-in-loop` is off in `**/*.workflow.ts`, because `for...of` with `workflow.do` is the workflow DSL's durable sequential fanout; and `typescript/no-floating-promises` is off in `**/*.assert.ts`, `**/*.verify.ts`, `*.test.*` and `*.spec.*`, where `describe` / `test` / `it` return promises nobody awaits (the one override of a required rule that validate accepts, and only with `strict`). Elsewhere `no-await-in-loop` stays a warning: run independent work with `mapConcurrent(items, fn, { concurrency })` from `@pikku/core/utils`, or keep the sequence and say why with `// oxlint-disable-next-line no-await-in-loop -- reason`. A `pikkuWorkflowFunc` in a `*.functions.ts` file is not covered by the glob and takes the inline comment. Never use `mapConcurrent` inside a `pikkuWorkflowFunc` body: steps must go through `workflow.do`, so use `for...of` or `Promise.all(items.map(...))` with `workflow.do` there.
 
-`customServerBootstrap` is the one evaluated by `pikku validate` rather than codegen: it warns when the root `start`/`dev` script boots a server without `pikku dev` / `pikku serve` and no runtime adapter is installed. Set it to `"off"` to keep a hand-rolled entrypoint, or `"error"` to enforce the hooks.
+`customServerBootstrap` is the one evaluated by `pikku validate` rather than codegen: it warns when the root `start`/`dev` script boots a server without `pikku dev` / `pikku serve` and no runtime adapter is installed. Also check launch scripts inside workspace packages. A clean validation result does not cover every host.
 
 `timers` is evaluated by `pikku validate` too (PKU731, `error` by default): it reports `setTimeout` and `setInterval` calls (also `globalThis.` and `window.` forms) and `node:timers` / `timers/promises` imports in app source, because a serverless function stops after the event that woke it and the timer never fires. It checks the files the inspector reads (the config's `ignoreFiles` applies); tests and `.tsx` are skipped, a frontend is not exempt. Use a queue or `workflow.sleep` for a delay and a scheduled task for an interval; a short delay awaited inside one request can keep a `// pikku-allow-timer: <reason>` comment (the reason is required). A timer inside a function config that declares `deploy: 'server'` is not reported. Set `"timers": "off"` (or `"warn"`) for a Node-only app.
 

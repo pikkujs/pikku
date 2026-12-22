@@ -42,21 +42,7 @@ yarn add @pikku/cloudflare
 
 ## Worker entry
 
-`@pikku/cloudflare` ships the handler factories the deploy codegen emits — use
-them rather than hand-rolling an `ExportedHandler`. Each returns a
-`WorkerEntrypoint` class that sets services up on every invocation (cached after
-the first) and adds an RPC-callable `runRpc(name, args)`:
-
-```typescript
-import { createCloudflareHandler } from '@pikku/cloudflare'
-import { createConfig, createSingletonServices } from './services.js'
-import './.pikku/pikku-bootstrap.gen.js'
-
-export default createCloudflareHandler(
-  { createConfig, createSingletonServices },
-  ['fetch', 'scheduled']
-)
-```
+The deploy provider emits the handler for each unit. The `cloudflare-workers` recipe demonstrates the Worker integration.
 
 | Factory                                            | For                                              |
 | -------------------------------------------------- | ------------------------------------------------ |
@@ -71,18 +57,7 @@ export default createCloudflareHandler(
 
 ## Service setup — do not hand-roll this
 
-Cloudflare passes env bindings per-request, so services are built from `env`
-rather than at module load. `setupServices(env, factories)` is exported from
-`@pikku/cloudflare` and is what the factories call:
-
-```typescript
-import { setupServices } from '@pikku/cloudflare'
-
-const services = await setupServices(env, {
-  createConfig,
-  createSingletonServices,
-})
-```
+The generated worker calls `setupServices` with the bindings available at request time.
 
 Beyond building `LocalVariablesService` / `LocalSecretService` and caching the
 result, it calls `setSingletonServices()` — and the core runners (`fetchData`,
@@ -113,16 +88,7 @@ means only one of them ever runs — give each its own expression, or invoke
 
 ## WebSocket (Durable Objects)
 
-The ready-made DO class is exported; re-export it under the binding name and
-point the worker at it:
-
-```typescript
-export { PikkuWebSocketHibernationServer as WebSocketHibernationServer } from '@pikku/cloudflare'
-export default createCloudflareWebSocketHandler({
-  createConfig,
-  createSingletonServices,
-})
-```
+The `cloudflare-websocket` recipe shows the Durable Object binding.
 
 Subclass `CloudflareWebSocketHibernationServer` only when you need something
 `getParams()` cannot express — it is abstract with one method returning
