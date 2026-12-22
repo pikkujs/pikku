@@ -165,3 +165,38 @@ test('an Error caught inside the function is left alone', async () => {
   )
   assert.deepEqual(await lint(code, 'no-plain-error'), [])
 })
+
+for (const [name, body] of Object.entries({
+  'a branch of a conditional':
+    "throw d.x ? new Error('x') : new NotFoundError()",
+  'a cast': "throw new Error('x') as any",
+})) {
+  test(`a bare Error thrown through ${name} is reported`, async () => {
+    const code = handler('pikkuFunc', body)
+    assert.equal((await lint(code, 'no-plain-error')).length, 1)
+  })
+}
+
+for (const [name, body] of Object.entries({
+  'handled by .catch()':
+    "return s.retry(async () => {\n  throw new Error('again')\n}).catch(() => null)",
+  'of a local class named Error':
+    'class Error extends NotFoundError {}\nthrow new Error()',
+})) {
+  test(`an Error ${name} is left alone`, async () => {
+    const code = handler('pikkuFunc', body)
+    assert.deepEqual(await lint(code, 'no-plain-error'), [])
+  })
+}
+
+test('a session that is not, or no longer, the one on the wire is left alone', async () => {
+  for (const body of [
+    'const { inner: session } = wire',
+    'const { inner: { session } } = wire',
+    'const { ...session } = wire',
+    'let { session } = wire\n  session = await s.find()',
+  ]) {
+    const code = `export const f = pikkuFunc(async (s: any, d: any, wire: any) => {\n  ${body}\n  if (!session) throw new NotFoundError()\n})\n`
+    assert.deepEqual(await lint(code, 'no-session-guard'), [])
+  }
+})

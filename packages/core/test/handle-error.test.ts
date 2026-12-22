@@ -572,6 +572,25 @@ describe('handleHTTPError', () => {
     assert.deepStrictEqual(logger._logs, [{ level: 'error', args: ['down'] }])
   })
 
+  test('should log the id of an unknown error at error level', () => {
+    const logger = createMockLogger()
+
+    handleHTTPError(
+      new Error('boom'),
+      createMockHTTP() as any,
+      'tracker-500',
+      logger as any,
+      [],
+      true,
+      false
+    )
+
+    assert.deepStrictEqual(logger._logs, [
+      { level: 'error', args: ['boom'] },
+      { level: 'error', args: ['Error id: tracker-500'] },
+    ])
+  })
+
   test('should not log a client error at error level', () => {
     const logger = createMockLogger()
 

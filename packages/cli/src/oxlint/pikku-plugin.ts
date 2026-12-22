@@ -138,9 +138,18 @@ const inHandler = (node: Node): boolean => {
   return false
 }
 
+/** Whether `node` is the promise of `node.catch(...)`. */
+const hasCatchCall = (node: Node): boolean =>
+  node.parent?.type === 'MemberExpression' &&
+  node.parent.object === node &&
+  node.parent.property.name === 'catch' &&
+  node.parent.parent?.type === 'CallExpression' &&
+  node.parent.parent.callee === node.parent
+
 /** Whether a `catch` around `node` handles it before it leaves the function. */
 const isCaught = (node: Node): boolean => {
   for (let at = node; at.parent; at = at.parent) {
+    if (hasCatchCall(at)) return true
     if (
       at.parent.type === 'TryStatement' &&
       at.parent.block === at &&
@@ -160,21 +169,19 @@ const isWireParameter = (def: any, pattern: Node): boolean =>
 
 /** Whether `session` at `node` is the one on the wire of a session function. */
 const isWireSession = (source: any, node: Node): boolean => {
-  const def = lookUp(source, node, 'session')?.defs[0]
-  if (!def) return false
-  // `(services, data, { session })`
-  if (def.type === 'Parameter') {
-    const property = def.name.parent
-    return (
-      property?.type === 'Property' &&
-      property.key.name === 'session' &&
-      isWireParameter(def, property.parent)
-    )
+  const variable = lookUp(source, node, 'session')
+  const def = variable?.defs[0]
+  const property = def?.name.parent
+  if (property?.type !== 'Property' || property.key.name !== 'session') {
+    return false
   }
+  if (variable.references.some((r: any) => r.isWrite() && !r.init)) return false
+  // `(services, data, { session })`
+  if (def.type === 'Parameter') return isWireParameter(def, property.parent)
   // `const { session } = wire`
   const declarator = def.node
   if (
-    declarator?.id?.type !== 'ObjectPattern' ||
+    declarator?.id !== property.parent ||
     declarator.init?.type !== 'Identifier'
   ) {
     return false
@@ -195,6 +202,12 @@ const lookUp = (source: any, node: Node, name: string): any => {
 /** Thrown here, or made by the factory handed to `executeTakeFirstOrThrow`. */
 const isThrown = (node: Node): boolean => {
   const { parent } = node
+  if (
+    parent?.type === 'TSAsExpression' ||
+    (parent?.type === 'ConditionalExpression' && parent.test !== node)
+  ) {
+    return isThrown(parent)
+  }
   if (parent?.type === 'ThrowStatement') return true
   return (
     parent?.type === 'ArrowFunctionExpression' &&
@@ -211,6 +224,9 @@ const noThrown = (name: string, description: string, message: string) => ({
       if (
         node.callee.name === name &&
         isThrown(node) &&
+        !lookUp(context.sourceCode, node, name)?.defs.some(
+          (def: any) => def.type !== 'ImportBinding'
+        ) &&
         !isCaught(node) &&
         inHandler(node)
       ) {

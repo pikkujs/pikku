@@ -54,7 +54,7 @@ export const handleHTTPError = (
     http?.response?.status(500)
 
     if (traceId) {
-      logger.warn(`Error id: ${traceId}`)
+      logger.error(`Error id: ${traceId}`)
       const errorBody: Record<string, unknown> = { errorId: traceId }
       if (exposeErrors && !isProduction() && e instanceof Error) {
         errorBody.message = e.message
