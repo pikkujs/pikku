@@ -1,6 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn"],
+  "jsPlugins": ["@pikku/cli/oxlint"],
   "env": {
     "es2022": true
   },
@@ -11,6 +12,10 @@
     "typescript/ban-ts-comment": "error",
     "typescript/no-explicit-any": "error",
     "unicorn/no-abusive-eslint-disable": "error",
+    "pikku/prefer-execute-take-first-or-throw": "error",
+    "pikku/no-plain-error": "error",
+    "pikku/no-forbidden-in-function": "error",
+    "pikku/no-session-guard": "error",
     "no-restricted-imports": [
       "error",
       {
@@ -201,7 +206,11 @@
       "rules": {
         "no-restricted-imports": "off",
         "typescript/no-require-imports": "off",
-        "no-restricted-properties": "off"
+        "no-restricted-properties": "off",
+        "pikku/prefer-execute-take-first-or-throw": "off",
+        "pikku/no-plain-error": "off",
+        "pikku/no-forbidden-in-function": "off",
+        "pikku/no-session-guard": "off"
       }
     }
   ],
