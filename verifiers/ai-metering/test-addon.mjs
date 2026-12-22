@@ -119,11 +119,11 @@ test('embedded Vercel chat uses one durable authority with no proxy hop', async 
   const first = await provision('one')
   const other = await provision('two')
   const base = new VercelAgentRunner({ fixture: (name) => provider.chat(name) })
-  const chat = (actor, model, idempotencyKey, measureInput) =>
+  const chat = (account, model, idempotencyKey, measureInput) =>
     base
       .withMetering(
         languageModelMeter(
-          actor,
+          account,
           () => ({
             idempotencyKey,
             fingerprint: 'f'.repeat(64),
