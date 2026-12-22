@@ -519,7 +519,6 @@ export const createSingletonServices: CreateSingletonServices<
           undefined)
         : undefined
       const inspectStart = Date.now()
-      unfilteredStateIsSetupOnly = setupOnly
       const tsGenerationAtInspect = getTsWriteGeneration()
       unfilteredState = await inspectNative(logger, wiringFiles, {
         setupOnly,
@@ -558,6 +557,7 @@ export const createSingletonServices: CreateSingletonServices<
             : undefined,
         manifest,
       })
+      unfilteredStateIsSetupOnly = setupOnly
 
       logger.debug(`Inspector took ${Date.now() - inspectStart}ms`)
       // One row per inspector pass under PIKKU_TIMING, next to the step table

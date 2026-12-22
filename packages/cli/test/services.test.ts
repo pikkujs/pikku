@@ -126,3 +126,34 @@ describe('loadInspectorStateFile', () => {
     assert.equal(loaded.rootDir, state.rootDir)
   })
 })
+
+describe('getInspectorState', () => {
+  test('a failed full inspection cannot promote the cached setup pass', async () => {
+    const dir = await inProjectlessDir()
+    const { getInspectorBinary, setInspectorBinary } =
+      await import('@pikku/inspector/native')
+    const binary = getInspectorBinary()
+    const services = await createSingletonServices({
+      rootDir: dir,
+      sourceDirs: [],
+      filters: {},
+      configPath: join(dir, 'pikku.config.json'),
+      addonPackages: [],
+    } as any)
+    await services.getInspectorState(false, true, false, true)
+    try {
+      setInspectorBinary(() => {
+        throw new Error('full inspection failed')
+      })
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await assert.rejects(
+          services.getInspectorState(false, false, false, true),
+          /full inspection failed/
+        )
+      }
+    } finally {
+      setInspectorBinary(binary)
+    }
+    await services.getInspectorState(false, false, false, true)
+  })
+})
