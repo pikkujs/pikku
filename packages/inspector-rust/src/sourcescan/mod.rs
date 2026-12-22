@@ -20,6 +20,7 @@ pub mod messageusage;
 pub mod modspec;
 pub mod pikkucall;
 pub mod remoteaddon;
+pub mod slides;
 pub mod sourcechecks;
 pub mod stubscan;
 pub mod syntax;

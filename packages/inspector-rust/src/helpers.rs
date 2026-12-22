@@ -17,6 +17,7 @@ use crate::sourcescan::{
 /// The helper methods, in Go's `helpers.Methods` order.
 pub const METHODS: &[&str] = &[
     "collectSurface",
+    "readSlides",
     "readJsxLiteralText",
     "readJsxLiteralTextBatch",
     "readModuleSpecifiers",
@@ -198,6 +199,10 @@ pub fn dispatch(method: &str, params: &[u8]) -> (Box<RawValue>, Option<Error>) {
 fn run(method: &str, params: &[u8]) -> Result<Box<RawValue>, Error> {
     match method {
         "collectSurface" => crate::surface::collect_surface_params(params),
+        "readSlides" => {
+            let p: SourceFileParams = decode(params)?;
+            json(crate::sourcescan::slides::read_slides(&p.file_name, &p.content).map_err(plain)?)
+        }
         "readJsxLiteralText" => {
             let p: SourceFileParams = decode(params)?;
             json(jsxtext::read_jsx_literal_text(&p.file_name, &p.content))

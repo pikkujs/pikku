@@ -30,6 +30,15 @@ const state = await inspect(logger, routeFiles, { rootDir })
 
 Diagnostics come back as `CodedDiagnostic` values with a stable `ErrorCode`.
 
+## Slide declarations
+
+Call `readSlides(fileName, source)` from `@pikku/inspector/native` after
+configuring the engine. It returns a deck title, optional theme and an ordered
+list of slide ids, component names, import paths and source lines. It preserves
+literal notes, hidden flags and transitions. It refuses computed configuration
+with the file and line. The inspector reads the declaration without executing
+components or adding the deck to the application build.
+
 ## Docs
 
 https://pikku.dev/docs

@@ -110,7 +110,7 @@ type scanHooksParams struct {
 // Methods lists the method names Dispatch answers.
 var Methods = []string{
 	"collectSurface",
-	"readJsxLiteralText", "readJsxLiteralTextBatch",
+	"readSlides", "readJsxLiteralText", "readJsxLiteralTextBatch",
 	"readModuleSpecifiers", "readModuleSpecifiersBatch", "readModuleBindingsBatch",
 	"readTsconfigOutDir",
 	"scanFrontend", "scanHooks",
@@ -177,6 +177,12 @@ func dispatch(method string, params json.RawMessage) (any, error) {
 			}
 		}
 		return surface.Collect(p.PackageDir, opts)
+	case "readSlides":
+		var p sourceFile
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return sourcescan.ReadSlides(p.FileName, p.Content)
 	case "readJsxLiteralText":
 		var p sourceFile
 		if err := decode(params, &p); err != nil {

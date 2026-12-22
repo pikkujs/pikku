@@ -21,6 +21,7 @@ export type {
   InspectorGoAnalysisOptions,
 } from './protocol.js'
 export {
+  readSlides,
   readJsxLiteralText,
   readJsxLiteralTextBatch,
   readModuleSpecifiers,
@@ -46,6 +47,7 @@ export {
   InspectorHelperError,
 } from './helpers.js'
 export type {
+  SlidesDeclaration,
   AsI18nArgumentHit,
   AsI18nStubHit,
   JsxLiteralPropHit,

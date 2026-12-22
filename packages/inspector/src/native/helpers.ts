@@ -330,3 +330,24 @@ export const scanFrontend = (
 /** scanHooks from the CLI's mocks/stub-scan, without an import check. */
 export const scanHooks = (file: string, text: string): HookCall[] =>
   callSync('scanHooks', { file, text })
+
+/** A declaration read without executing the slide modules. Lines are one-based. */
+export type SlidesDeclaration = {
+  title: string
+  theme?: string
+  slides: Array<{
+    id: string
+    component: string
+    source: string
+    line: number
+    notes?: string
+    hidden?: boolean
+    transition?: string
+  }>
+}
+
+/** Inspect one deck separately from app generation. A nonliteral declaration is refused with its file and line. */
+export const readSlides = (
+  fileName: string,
+  content: string
+): SlidesDeclaration => callSync('readSlides', { fileName, content })

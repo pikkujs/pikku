@@ -10,6 +10,8 @@ A rule that was chosen, and what it rules out.
 
 <!-- pikku:knowledge-index -->
 
+- [Deck inspection runs outside app generation](deck-inspection-runs-outside-app-generation.md) — Both native engines read a single literal pikkuSlides call in a claimed artifact on demand
+
 - [A channel with auth false marks its connect and disconnect handlers sessionless](a-channel-with-auth-false-marks-its-connect-and-disconnect-sessionless.md) — The inspector synthesises metadata for a channel's connect and disconnect functions and sets sessionless from the channel's auth
 - [A compiled DSL workflow is written back as source, and the source must compile to the same graph](a-compiled-dsl-workflow-is-written-back-as-source-and-must-compile-to-the-same-graph.md) — graphToDslWorkflow prints a workflow graph as a pikkuWorkflowFunc or pikkuScenario body, refuses a graph the compiler could not have produced, and a verifier compiles the output with the real inspector and compares
 - [A declared scope id never shadows a definition](a-declared-scope-id-never-shadows-a-definition.md) — A bare declareScopes id is added only when no definition already holds it, so an addon's richer scope tree is kept
