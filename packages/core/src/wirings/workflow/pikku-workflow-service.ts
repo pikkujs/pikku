@@ -1235,9 +1235,9 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       throw new WorkflowRunNotFoundError(runId)
     }
     if (isRunSettled(run.status)) {
-      if (run.status !== 'completed') {
-        getSingletonServices()?.logger.warn(
-          `Workflow run ${runId} is ${run.status}; ignoring a redelivered orchestrator job`
+      if (run.status !== 'completed' && run.status !== 'cancelled') {
+        this.logger?.warn(
+          `Workflow run ${runId} is already ${run.status}; an orchestrator job for it was skipped`
         )
       }
       return
