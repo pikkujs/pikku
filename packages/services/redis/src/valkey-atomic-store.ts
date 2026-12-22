@@ -26,13 +26,27 @@ local function list(x)
   for k in pairs(x) do assert(type(k)=='number' and k>=1 and k<=#x,'expected list') end
   return x
 end
+local function limit(n,maximum)
+  assert(integer(n)>0 and n<=maximum,'invalid limit')
+  return n
+end
+local function counter(raw)
+  if not raw then return 0 end
+  local x=integer(tonumber(raw))
+  assert(raw==string.format('%.0f',x),'invalid counter')
+  return x
+end
 -- cjson rounds large integers to 14 significant digits.
-local function encode(x)
+local function encode(x,arrays)
   if type(x)=='number' then return string.format('%.0f',integer(x)) end
   if type(x)~='table' then return cjson.encode(x) end
+  if arrays[x] then
+    if #x==0 then return '[]' end
+    return cjson.encode(x)
+  end
   local fields={}
   for k,v in pairs(x) do
-    fields[#fields+1]=cjson.encode(text(k))..':'..encode(v)
+    fields[#fields+1]=cjson.encode(text(k))..':'..encode(v,arrays)
   end
   return '{'..table.concat(fields,',')..'}'
 end
@@ -51,15 +65,25 @@ local function execute(keys,args,body)
     end
     pending[#pending+1]={...}
   end
-  local store={}
+  local store,arrays={},{}
   function store.exists(k) return redis.call('EXISTS',k)==1 end
   function store.read(k,f) return redis.call('HGET',k,text(f)) or cjson.null end
   function store.get(k,f)
-    local raw=redis.call('HGET',k,text(f))
-    if not raw then return 0 end
-    local x=integer(tonumber(raw))
-    assert(raw==string.format('%.0f',x),'invalid counter')
-    return x
+    return counter(redis.call('HGET',k,text(f)))
+  end
+  function store.fieldCount(k) return redis.call('HLEN',k) end
+  function store.streamLength(k) return redis.call('XLEN',k) end
+  function store.counters(k,n)
+    assert(store.fieldCount(k)<=limit(n,4096),'counter limit exceeded')
+    local values=redis.call('HGETALL',k)
+    local result={}
+    for i=1,#values,2 do result[values[i]]=counter(values[i+1]) end
+    return result
+  end
+  function store.expired(k,n)
+    local ids=redis.call('ZRANGEBYSCORE',k,'-inf',now,'LIMIT',0,limit(n,1000))
+    arrays[ids]=true
+    return ids
   end
   function store.active(k) return redis.call('ZCOUNT',k,'('..now,'+inf') end
   function store.lease(k,m,ttl)
@@ -67,7 +91,10 @@ local function execute(keys,args,body)
     stage('zset',k,m,'ZADD',k,integer(now+ttl),text(m))
   end
   function store.release(k,m) stage('zset',k,m,'ZREM',k,text(m)) end
-  function store.set(k,f,v) stage('hash',k,f,'HSET',k,text(f),text(v)) end
+  function store.set(k,f,v)
+    if v==cjson.null then return store.del(k,f) end
+    stage('hash',k,f,'HSET',k,text(f),text(v))
+  end
   function store.del(k,f) stage('hash',k,f,'HDEL',k,text(f)) end
   function store.increment(k,f,v)
     local total=integer(store.get(k,f)+integer(v))
@@ -75,8 +102,19 @@ local function execute(keys,args,body)
   end
   function store.decrement(k,f,v) store.increment(k,f,-integer(v)) end
   function store.append(k,f,v) stage('stream',k,f,'XADD',k,'*',text(f),text(v)) end
+  function store.appendFields(k,values,n)
+    assert(integer(n)>0,'invalid stream length')
+    local args={}
+    for field,value in pairs(values) do
+      assert(#args<128,'too many stream fields')
+      args[#args+1]=text(field)
+      args[#args+1]=type(value)=='number' and string.format('%.0f',integer(value)) or text(value)
+    end
+    assert(#args>0,'empty stream entry')
+    stage('stream',k,false,'XADD',k,'MAXLEN','~',string.format('%.0f',n),'*',unpack(args))
+  end
   local result=body(store,keys,cjson.decode(args[1]))
-  local encoded=encode(result)
+  local encoded=encode(result,arrays)
   for _,cmd in ipairs(pending) do assert(redis.acl_check_cmd(unpack(cmd)), 'write denied') end
   for _,cmd in ipairs(pending) do redis.call(unpack(cmd)) end
   return encoded

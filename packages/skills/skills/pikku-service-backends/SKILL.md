@@ -78,9 +78,16 @@ deployed build gets the host's content, queue or cache backend, or none.
 | `SessionStore`, `AgentRunService`, `DeploymentService` | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
 | `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                           | `@pikku/mongodb`                                        |
 | `AtomicStoreService` | `createValkeyAtomicStore` with the generated atomic functions | `@pikku/redis` |
+| `AIGatewayCacheService` | `RedisAIGatewayCacheService.create` with the generated atomic functions | `@pikku/redis` |
+| `AIGatewayUsageService` | `KyselyAIGatewayUsageService` with a host-owned database | `@pikku/kysely` |
 | `LeaseService`                                         | `RedisLeaseService`                                        | `@pikku/redis`                                          |
 
-SQL is the third option for every store interface in that table —
+Keep gateway policy and `pikkuAtomicFunc` declarations in the application or addon.
+The host supplies the cache and optional usage writer when required. Share the
+cache namespace across replicas. Acknowledge receipts only after a successful
+write. Replaying a receipt must preserve its payload.
+
+SQL also supports several of these store interfaces.
 `KyselyChannelStore`, `KyselyWorkflowService`, `KyselySecretService` and friends
 live in `@pikku/kysely` and are covered by `pikku-kysely`, because using them
 means writing queries.
