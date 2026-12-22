@@ -189,6 +189,21 @@ for (const [name, body] of Object.entries({
   })
 }
 
+test('an Error imported from elsewhere is left alone', async () => {
+  const code = `import { Error } from './errors.js'\n${handler('pikkuFunc', "throw new Error('x')")}`
+  assert.deepEqual(await lint(code, 'no-plain-error'), [])
+})
+
+test('an interface named Error does not hide a bare Error', async () => {
+  const code = `interface Error { extra?: string }\n${handler('pikkuFunc', "throw new Error('x')")}`
+  assert.equal((await lint(code, 'no-plain-error')).length, 1)
+})
+
+test('a ForbiddenError declared in the file is still reported', async () => {
+  const code = `class ForbiddenError extends PikkuError {}\n${handler('pikkuFunc', 'throw new ForbiddenError()')}`
+  assert.equal((await lint(code, 'no-forbidden-in-function')).length, 1)
+})
+
 test('a session that is not, or no longer, the one on the wire is left alone', async () => {
   for (const body of [
     'const { inner: session } = wire',

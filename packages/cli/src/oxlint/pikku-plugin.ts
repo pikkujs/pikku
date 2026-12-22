@@ -99,8 +99,7 @@ const preferExecuteTakeFirstOrThrow = {
 
 /**
  * The only wrapper the runner always refuses without a session, even with
- * `auth: false`. A list function is sessionless, and a subscribe function
- * becomes so on an `auth: false` route.
+ * `auth: false`. A list or subscribe function can be public.
  */
 const SESSION_WRAPPER = 'pikkuFunc'
 
@@ -217,6 +216,10 @@ const isThrown = (node: Node): boolean => {
   )
 }
 
+/** Whether `name` at `node` is a value the file declares or imports. */
+const isOwnClass = (source: any, node: Node, name: string): boolean =>
+  !!lookUp(source, node, name)?.defs.some((def: any) => def.type !== 'Type')
+
 const noThrown = (name: string, description: string, message: string) => ({
   meta: { type: 'problem' as const, docs: { description } },
   create(context: any) {
@@ -224,9 +227,7 @@ const noThrown = (name: string, description: string, message: string) => ({
       if (
         node.callee.name === name &&
         isThrown(node) &&
-        !lookUp(context.sourceCode, node, name)?.defs.some(
-          (def: any) => def.type !== 'ImportBinding'
-        ) &&
+        !(name === 'Error' && isOwnClass(context.sourceCode, node, name)) &&
         !isCaught(node) &&
         inHandler(node)
       ) {
