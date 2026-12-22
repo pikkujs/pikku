@@ -38,7 +38,7 @@ export async function resolveRunSession(
   if (graph?.auth === false) return
   if (!services?.sessionStore)
     throw new MissingSessionError(
-      'workflows that need a session require a sessionStore (e.g. @pikku/better-auth)'
+      'workflows that need a session require a sessionStore (for example KyselySessionStore from @pikku/kysely, RedisSessionStore from @pikku/redis, MongoDBSessionStore from @pikku/mongodb, or InMemorySessionStore from @pikku/core)'
     )
   if (graph) return services.sessionStore.get(userId)
 }

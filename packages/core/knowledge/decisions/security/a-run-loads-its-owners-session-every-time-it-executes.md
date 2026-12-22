@@ -31,7 +31,7 @@ account name, session, credential or scope list.
 
 Human-owned runs have no fallback for an app with no session store. A run with an owner
 whose work needs a session stops with `workflows that need a session require a
-sessionStore`. Use a store, for example `@pikku/better-auth`. No stand-in
+sessionStore`. Use a store, for example `KyselySessionStore` from `@pikku/kysely`, `RedisSessionStore` from `@pikku/redis`, `MongoDBSessionStore` from `@pikku/mongodb`, or core's `InMemorySessionStore`. (`@pikku/better-auth` exports no `SessionStore`.) No stand-in
 session is built from the user id.
 
 **What this rules out:** a pre-check made on the workflow's behalf by a route or

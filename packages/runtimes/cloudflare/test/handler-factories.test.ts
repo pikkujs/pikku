@@ -178,6 +178,69 @@ describe('cloudflare dispatch routes', () => {
   }
 })
 
+describe('cloudflare queue-job outcomes', () => {
+  const deliver = async (queueName: string, func: any) => {
+    const { wireQueueWorker } = await import('@pikku/core/queue')
+    const funcId = `queue_${queueName}`
+    pikkuState(null, 'queue', 'meta')[queueName] = {
+      pikkuFuncId: funcId,
+      name: queueName,
+    } as any
+    pikkuState(null, 'function', 'meta')[funcId] = {
+      pikkuFuncId: funcId,
+      inputSchemaName: null,
+      outputSchemaName: null,
+      sessionless: true,
+    } as any
+    wireQueueWorker({ name: queueName, func: { func, auth: false } } as any)
+    const Handler = createCloudflareHandler(
+      {
+        createConfig: async () => ({}),
+        createSingletonServices: async () =>
+          ({
+            logger: {
+              info: () => {},
+              warn: () => {},
+              error: () => {},
+              debug: () => {},
+            },
+          }) as any,
+      },
+      ['queue']
+    )
+    return new Handler(
+      {} as any,
+      { PIKKU_DISPATCH_SECRET: 'dispatch-secret' } as any
+    ).fetch(
+      new Request('https://unit.example.com/__pikku/queue-job', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-pikku-dispatch': 'dispatch-secret',
+        },
+        body: JSON.stringify({ queueName, data: {}, jobId: 'j1' }),
+      })
+    )
+  }
+
+  test('a discarded job is acknowledged without a retry', async () => {
+    const response = await deliver(
+      'discarded-job',
+      async (_services: any, _data: any, wire: any) => {
+        await wire.queue.discard('run settled')
+      }
+    )
+    assert.equal(response.status, 422)
+  })
+
+  test('an ordinary failure is retried', async () => {
+    const response = await deliver('failing-job', async () => {
+      throw new Error('boom')
+    })
+    assert.equal(response.status, 503)
+  })
+})
+
 const { createCloudflareQueueHandler, createCloudflareHandler: createHandler } =
   await import('../src/handler-factories.js')
 
