@@ -506,16 +506,20 @@ if (!canEdit(user, todo)) {
 **Pikku:**
 
 ```typescript
-import { NotFoundError, ForbiddenError } from '#pikku/error'
+import { NotFoundError } from '#pikku/error'
+import { pikkuPermission } from '#pikku/auth'
 
-const updateTodo = pikkuFunc(async (services, { id, title }, wire) => {
-  const todo = services.todoStore.getTodo(id)
-  if (!todo) throw new NotFoundError('Todo not found')
+const isTodoOwner = pikkuPermission(
+  async ({ todoStore }, { id }: { id: string }, { session }) =>
+    todoStore.getTodo(id)?.userId === session.userId
+)
 
-  const { session } = wire
-  if (todo.userId !== session.userId) throw new ForbiddenError()
-
-  return { todo: services.todoStore.update(id, { title }) }
+const updateTodo = pikkuFunc({
+  permissions: { owner: isTodoOwner },
+  func: async ({ todoStore }, { id, title }) => {
+    if (!todoStore.getTodo(id)) throw new NotFoundError('Todo not found')
+    return { todo: todoStore.update(id, { title }) }
+  },
 })
 ```
 

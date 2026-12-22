@@ -133,6 +133,52 @@ const inHandler = (node: Node, wrappers: Set<string>): boolean => {
   return false
 }
 
+/** Whether a \`catch\` around \`node\` handles it before it leaves the function. */
+const isCaught = (node: Node): boolean => {
+  for (let at = node; at.parent; at = at.parent) {
+    if (
+      at.parent.type === 'TryStatement' &&
+      at.parent.block === at &&
+      at.parent.handler
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Whether \`session\` at \`node\` is the one on the wire of a session function. */
+const isWireSession = (source: any, node: Node): boolean => {
+  const def = lookUp(source, node, 'session')?.defs[0]
+  if (!def) return false
+  // \`(services, data, { session })\`
+  if (def.type === 'Parameter') {
+    const property = def.name.parent
+    return (
+      property?.type === 'Property' &&
+      property.key.name === 'session' &&
+      SESSION_WRAPPERS.has(wrapperOf(def.node) ?? '') &&
+      def.node.params[2] === property.parent
+    )
+  }
+  // \`const { session } = wire\`
+  const declarator = def.node
+  return (
+    declarator?.id?.type === 'ObjectPattern' &&
+    declarator.init?.type === 'Identifier' &&
+    lookUp(source, node, declarator.init.name)?.defs[0]?.type === 'Parameter'
+  )
+}
+
+/** The variable \`name\` means at \`node\`. */
+const lookUp = (source: any, node: Node, name: string): any => {
+  for (let scope = source.getScope(node); scope; scope = scope.upper) {
+    const found = scope.set.get(name)
+    if (found) return found
+  }
+  return undefined
+}
+
 /** Thrown here, or made by the factory handed to \`executeTakeFirstOrThrow\`. */
 const isThrown = (node: Node): boolean => {
   const { parent } = node
@@ -152,6 +198,7 @@ const noThrown = (name: string, description: string, message: string) => ({
       if (
         node.callee.name === name &&
         isThrown(node) &&
+        !isCaught(node) &&
         inHandler(node, CALLED_WRAPPERS)
       ) {
         context.report({ node, message })
@@ -164,13 +211,13 @@ const noThrown = (name: string, description: string, message: string) => ({
 const noPlainError = noThrown(
   'Error',
   'Disallow throwing a bare Error from a function.',
-  'A bare `Error` reaches the caller as a 500. Throw a typed error from `#pikku/error`, such as `NotFoundError`, `ConflictError` or `BadRequestError`.'
+  'A bare `Error` carries no status, so a caller gets a 500. Throw a typed error from `#pikku/error`: `NotFoundError`, `ConflictError` or `BadRequestError` for the caller’s mistake, `ServiceUnavailableError`, `BadGatewayError` or `InternalServerError` for the server’s.'
 )
 
 const noForbiddenInFunction = noThrown(
   'ForbiddenError',
   'Require authorization in `permissions`, not in the function body.',
-  'Authorization belongs in `permissions`, not the function body. For a check that cannot run before the function, disable this rule on the line with a reason.'
+  'Authorization belongs in `permissions`, not the function body. A permission may throw its own `ForbiddenError` with a message. For a check that cannot run before the function, disable this rule on the line with a reason.'
 )
 
 const noSessionGuard = {
@@ -187,7 +234,8 @@ const noSessionGuard = {
         if (
           isMissingTest(node.test, 'session') &&
           thrownBy(node.consequent) &&
-          inHandler(node, SESSION_WRAPPERS)
+          inHandler(node, SESSION_WRAPPERS) &&
+          isWireSession(context.sourceCode, node)
         ) {
           context.report({
             node,
