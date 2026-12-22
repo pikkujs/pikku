@@ -1,11 +1,8 @@
 import { validationProfile } from './validation-profile.js'
-import { readImports } from '@pikku/inspector/native'
+import { readModuleBindingsBatch } from '@pikku/inspector/native'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
-import {
-  collectSurface,
-  readModuleSpecifiersOf,
-} from '../../inspector-helpers.js'
+import { collectSurface } from '../../inspector-helpers.js'
 import { findPikkuRoot } from '@pikku/code-edit/verify'
 import { collectAppSources } from './app-sources.js'
 import { readJsonSafe } from './shared-checks.js'
@@ -207,25 +204,19 @@ export const runCoreImportChecks = async (
     if (content.includes('@pikku/core') || content.includes('@pikku/test'))
       sources.push({ fileName, content })
   }
-  const specifiersOf = readModuleSpecifiersOf(sources)
+  const bindings = readModuleBindingsBatch(sources)
   for (const [index, { fileName: file }] of sources.entries()) {
-    let imports: ReturnType<typeof readImports>['imports'] | undefined
-    for (const specifier of specifiersOf[index]!) {
+    for (const { module: specifier, names } of bindings[index]!) {
       if (!isCoreImport(specifier) || isAllowed(specifier)) continue
       let leaf = LEAF_FOR_SUBPATH.get(specifier)
       const partial = partialLeaves.get(specifier)
-      if (partial && !(partial.hostOnly && pikkuConfig?.addon)) {
-        imports ??= readImports(sources[index]!.content, true).imports
-        const matches = imports.filter((entry) => entry.module === specifier)
-        if (
-          matches.length &&
-          matches.every(
-            ({ names }) =>
-              names.length &&
-              names.every((name) => partial.names.includes(name))
-          )
-        )
-          leaf = partial.leaf
+      if (
+        partial &&
+        !(partial.hostOnly && pikkuConfig?.addon) &&
+        names.length &&
+        names.every((name) => partial.names.includes(name))
+      ) {
+        leaf = partial.leaf
       }
       const alias = SCENARIO_SUBPATHS.has(specifier)
         ? (scenarioEntry ??= await scenarioAlias(dir))
@@ -238,14 +229,10 @@ export const runCoreImportChecks = async (
           (entry) => entry.subpath === alias
         )?.symbols
         if (!exported) continue
-        imports ??= readImports(sources[index]!.content, true).imports
         if (
-          !imports.some(
-            (i) =>
-              i.module === specifier &&
-              i.names.some((name) =>
-                exported.some((symbol) => symbol.name === name)
-              )
+          !names.length ||
+          !names.every((name) =>
+            exported.some((symbol) => symbol.name === name)
           )
         )
           continue

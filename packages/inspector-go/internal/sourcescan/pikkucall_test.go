@@ -41,7 +41,7 @@ func TestFindPikkuCallMatchesTypeScriptReference(t *testing.T) {
 
 func TestReadImportsReportsInsertionPointsInUTF16(t *testing.T) {
 	content := "// 😀\nimport { a, b } from 'x'\nimport {} from 'empty'\nimport def from 'd'\nconst s = '😀'\n"
-	got := ReadImports(content, false)
+	got := ReadImports(content)
 	at := func(n int) *int { return &n }
 	want := ImportsInfo{
 		LastImportEnd: 73,

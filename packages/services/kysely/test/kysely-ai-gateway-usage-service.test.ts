@@ -19,7 +19,8 @@ test('replay verifies existing receipts and rolls back an entire conflicting bat
     .execute()
   const store = new KyselyAIGatewayUsageService(db)
   const receipt = { id: 'a', payload: 'first' }
-  await store.write([receipt])
+  const delivery = { ...receipt, cursor: '12-1' }
+  await store.write([delivery])
   await store.write([receipt, receipt])
   await assert.rejects(
     store.write([

@@ -35,8 +35,22 @@ test('gateway storage fails closed for eviction or an unrelated pending record',
       cmd === 'CONFIG'
         ? ['maxmemory-policy', 'allkeys-lru']
         : ['{"id":"other"}'],
-    []
+    [],
+    'test'
   )
   await assert.rejects(cache.durability(), /noeviction/)
   await assert.rejects(cache.pending(['job']), /Invalid pending attempt/)
+})
+
+test('gateway cache requires a host namespace before accessing Valkey', async () => {
+  for (const prefix of ['', ' ', undefined]) {
+    await assert.rejects(
+      RedisAIGatewayCacheService.create(
+        async () => assert.fail('unexpected command'),
+        [],
+        prefix!
+      ),
+      /gateway prefix/i
+    )
+  }
 })

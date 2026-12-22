@@ -55,11 +55,17 @@ greppable. Call it at the point the value reaches the thing that needs it:
 
 ```typescript
 // services.ts — allowed
-const createSingletonServices = pikkuServices(async (config, { secrets }) => ({
-  stripe: new StripeService(
-    (await secrets.getSecret('STRIPE_CONFIG')).reveal()
-  ),
-}))
+import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
+import type { StripeService } from './services/stripe.js'
+
+export const createSingletonServices = pikkuServices(async (config, { secrets }) => {
+  let stripe: StripeService | undefined
+  if (requiredSingletonServices.stripe) {
+    const { StripeService } = await import('./services/stripe.js')
+    stripe = new StripeService((await secrets.getSecret('STRIPE_CONFIG')).reveal())
+  }
+  return { config, stripe }
+})
 
 // functions/*.ts — ask the service, never the secret store
 export const charge = pikkuFunc({
@@ -87,10 +93,17 @@ Every runtime passes `variables` (a `LocalVariablesService` over
 over those variables), so `pikkuServices` builds neither; doing so is PKU726.
 
 ```typescript
-const createSingletonServices = pikkuServices(async (config, { secrets }) => ({
-  config,
-  billing: new BillingClient((await secrets.getSecret('BILLING_KEY')).reveal()),
-}))
+import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
+import type { BillingClient } from './services/billing.js'
+
+export const createSingletonServices = pikkuServices(async (config, { secrets }) => {
+  let billing: BillingClient | undefined
+  if (requiredSingletonServices.billing) {
+    const { BillingClient } = await import('./services/billing.js')
+    billing = new BillingClient((await secrets.getSecret('BILLING_KEY')).reveal())
+  }
+  return { config, billing }
+})
 ```
 
 ### Usage Patterns
@@ -105,22 +118,19 @@ defineSecret({
   }),
 })
 
-// In your services factory — fully typed
+// Inside the requiredSingletonServices.stripe branch in services.ts
 const config = (await secrets.getSecret('STRIPE_CONFIG')).reveal()
 // config.apiKey       → string (autocompleted)
 // config.webhookSecret → string (autocompleted)
 
-// Declare variables
-defineVariable({
-  name: 'FEATURE_FLAGS',
-  schema: z.object({
-    darkMode: z.boolean(),
-    maxUploadMB: z.number().default(10),
-  }),
+const FeatureFlags = z.object({
+  darkMode: z.boolean(),
+  maxUploadMB: z.number().default(10),
 })
+defineVariable({ name: 'FEATURE_FLAGS', schema: FeatureFlags })
 
-// Read it — typed and validated
-const flags = await variables.get('FEATURE_FLAGS')
+// Parse the stored value to validate it and apply defaults.
+const flags = FeatureFlags.parse(await variables.get('FEATURE_FLAGS'))
 // flags.darkMode    → boolean
 // flags.maxUploadMB → number
 ```
@@ -204,12 +214,17 @@ A `wire` credential resolves per user, so an unconnected user hits
 **Never use `process.env` inside Pikku functions.** Read non-sensitive settings through `variables`. For credentials, construct a client in the service factory and use that client inside functions.
 
 ```typescript
-export const createSingletonServices = pikkuServices(
-  async (config, { secrets }) => ({
-    config,
-    api: new ApiClient((await secrets.getSecret('API_KEY')).reveal()),
-  })
-)
+import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
+import type { ApiClient } from './services/api.js'
+
+export const createSingletonServices = pikkuServices(async (config, { secrets }) => {
+  let api: ApiClient | undefined
+  if (requiredSingletonServices.api) {
+    const { ApiClient } = await import('./services/api.js')
+    api = new ApiClient((await secrets.getSecret('API_KEY')).reveal())
+  }
+  return { config, api }
+})
 
 export const getAvailability = pikkuFunc({
   func: async ({ api, variables }) =>

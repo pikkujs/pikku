@@ -21,6 +21,19 @@ export const inventorySnapshot = pikkuAtomicFunc({
   },
 })
 
+export const countExpired = pikkuAtomicFunc({
+  name: 'Count expired holds',
+  description: 'Record the size of a nonempty batch of expired holds.',
+  input: z.strictObject({ limit: z.int() }),
+  output: z.boolean(),
+  func: async (store, { limit }) => {
+    const ids = await store.expired('holds', limit)
+    if (ids.length === 0) return false
+    await store.increment('metrics', 'expired', ids.length)
+    return true
+  },
+})
+
 export const labelItem = pikkuAtomicFunc({
   name: 'Label item',
   description: 'Record a versioned label change, including removal.',

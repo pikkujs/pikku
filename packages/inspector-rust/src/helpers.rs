@@ -21,6 +21,7 @@ pub const METHODS: &[&str] = &[
     "readJsxLiteralTextBatch",
     "readModuleSpecifiers",
     "readModuleSpecifiersBatch",
+    "readModuleBindingsBatch",
     "readTsconfigOutDir",
     "scanFrontend",
     "scanHooks",
@@ -108,8 +109,6 @@ struct RootParams {
 #[serde(default)]
 struct ContentParams {
     content: String,
-    #[serde(default, rename = "importedNames")]
-    imported_names: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -211,6 +210,10 @@ fn run(method: &str, params: &[u8]) -> Result<Box<RawValue>, Error> {
             let p: SourceFileParams = decode(params)?;
             json(modspec::read_module_specifiers(&p.file_name, &p.content))
         }
+        "readModuleBindingsBatch" => {
+            let p: Batch = decode(params)?;
+            json(p.files.iter().map(|f| modspec::read_module_bindings(&f.file_name, &f.content)).collect::<Vec<_>>())
+        }
         "readModuleSpecifiersBatch" => {
             let p: Batch = decode(params)?;
             json(p.files.iter().map(|f| modspec::read_module_specifiers(&f.file_name, &f.content)).collect::<Vec<_>>())
@@ -259,7 +262,7 @@ fn run(method: &str, params: &[u8]) -> Result<Box<RawValue>, Error> {
         }
         "readImports" => {
             let p: ContentParams = decode(params)?;
-            json(pikkucall::read_imports(&p.content, p.imported_names))
+            json(pikkucall::read_imports(&p.content))
         }
         "scanMessageUsage" => {
             let p: RootParams = decode(params)?;

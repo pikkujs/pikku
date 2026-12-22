@@ -2,7 +2,7 @@
 name: pikku-review
 description: >-
   Adversarial review of Pikku code against the gold standard: every function, workflow, agent and
-  generated route in scope read in full and given a gold, fix or bug verdict with evidence. TRIGGER
+  generated route in scope read in full and given a gold, strict, fix, blocking or bug verdict with evidence. TRIGGER
   when: asked to review, audit, critique or scrutinize a Pikku diff, function, wiring, workflow or
   app, to say whether code is gold standard, or to check code before it merges or ships. DO NOT
   TRIGGER for: writing or fixing the code (review only reports), a non-technical second opinion (use
@@ -59,7 +59,8 @@ Read the files the code in scope calls for. A gold verdict needs the first row e
 - **gold:** you would use it as the example, as written. It needs no reason, and do not invent a complaint to look thorough.
 - **strict:** one thing a tool should catch or a matter of taste, such as a loose output schema. Count these apart, because they say little about the code.
 - **fix:** it works, but it has a named weakness someone would copy. "This could use a test" belongs in test gaps, not here.
-- **bug:** a concrete input or sequence gives a wrong result. If you cannot state one, it is `fix` or nothing.
+- **blocking** applies to violations of the critical service and `lib/` rules above even when runtime behaviour is correct. Identify the rule, the symbol and where it belongs.
+- **bug** requires a concrete input or sequence that gives a wrong result. Use this verdict when a critical violation also causes a demonstrated bug.
 
 When a weakness loses money, leaks data, ignores a user's choice or lets someone act as another user, and you can state the scenario, it is a `bug`, not a `fix`. Leave it to the disprove step to knock it down.
 
@@ -70,7 +71,7 @@ A comment is a claim, not evidence. Check it against the code or a run before re
 ## Every finding needs
 
 - `file:line`
-- The scenario: inputs and state, then the wrong result
+- The scenario and observed result, or the violated rule and supporting code for a `blocking` finding
 - `run` (you executed it, and how) or `read` (you only traced it)
 - Whether a fix changes behaviour, and what would prove it still works
 
@@ -82,10 +83,10 @@ A defect in Pikku rather than the app goes through `pikku-report`. If your revie
 
 Write `REVIEW.md` to the path you were given, otherwise beside your copy. Leave the reviewed repo clean. Include:
 
-1. The answer, first and plain: for a diff, **merge** or **do not merge**; for an app, **gold** or **not gold**. Only a bug the diff causes or makes worse, or a floor check it fails, blocks a merge. So a clean diff with a few `fix` notes is still **merge**, and a bug that was already there goes under its own heading. Then totals: gold, strict, fix and bug, out of how many
+1. The answer, first and plain: for a diff, **merge** or **do not merge**; for an app, **gold** or **not gold**. Choose **do not merge** if the diff introduces or worsens a `bug` or `blocking` finding, or fails a floor check. List pre-existing issues separately. A few `fix` notes alone still allow **merge**. Count gold, strict, fix, blocking and bug verdicts against the total reviewed.
 2. Floor checks
 3. A verdict per function, with a reason for anything but gold
-4. Bugs, worst first, then any bug that predates a diff. Anything that loses money, leaks data or lets someone act as another user is a bug here, even if you first wrote it as a table row
+4. Bugs and blocking findings, worst first, then any bug that predates a diff. Anything that loses money, leaks data or lets someone act as another user is a bug here, even if you first wrote it as a table row
 5. Test gaps, including which production host, auth and persistence paths the tests reached or replaced
 6. What you could not run
 7. Rule candidates: findings a script or `pikku all` could catch

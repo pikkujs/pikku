@@ -15,7 +15,8 @@ Read the implementation and imports of every changed `lib/` module. A helper com
 1. Locate the service class under `src/services/` and its type in the application's service declarations. Flag a missing class, an implementation in `lib/` or a group of methods returned inline.
 2. Trace the constructor to `services.ts` in the owning app or addon. Check `requiredSingletonServices.<name>` or `requiredWireServices.<name>` from `#pikku/pikku-services.gen.js` **before** importing heavy implementations, reading credentials or opening connections. A configuration check alone still starts configured services in units that never use them.
 3. For platform infrastructure, check the platform factory's `requiredServices` context. Follow the actual names from the consuming unit through the parent and addon manifests. An injected dependency can have a different name from the service that requires it.
-4. Prove the negative case. Run a unit with the requirement absent and configuration present. A client import, secret lookup, open socket or background worker in that unit is a blocking finding. Also check that an active unit can start and stop cleanly. Record separate evidence for bundle exclusion and skipped initialization.
+4. Follow dependencies through constructors and lifecycle hooks. Check a unit that uses a database only through an API client and a unit that starts a service only in a hook.
+5. Prove the negative case. Run a configured unit with no direct, transitive or lifecycle requirement. A client import, secret lookup, open socket or background worker in that unit is a blocking finding. Also check that an active unit can start and stop cleanly. Record separate evidence for bundle exclusion and skipped initialization.
 
 ## Host and addon boundaries
 

@@ -4,4 +4,4 @@
 '@pikku/inspector-rs': patch
 ---
 
-Let validation check imported exports before suggesting generated imports, including when a project renames a binding.
+Let validation check each import and re-export before suggesting generated imports, including when a project renames a binding.

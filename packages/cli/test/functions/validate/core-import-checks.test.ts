@@ -366,6 +366,26 @@ describe('core import checks', () => {
       })
     }
 
+    test('matches each import and re-export against its own original names', async () => {
+      const root = await project()
+      await write(
+        root,
+        'src/a.ts',
+        `
+        import { stopSingletonServices } from '@pikku/core/lifecycle'
+        export { onShutdownSignals as pikkuPlatformServices } from '@pikku/core/lifecycle'
+        export { pikkuPlatformServices as platform } from '@pikku/core/lifecycle'
+        export * from '@pikku/core/lifecycle'
+        import { onShutdownSignals } from '@pikku/core/lifecycle'
+      `
+      )
+      const findings = await runCoreImportChecks(root)
+      assert.deepEqual(
+        findings.map(({ fixHint }) => fixHint.includes('#pikku/setup')),
+        [true, false, true, false, false]
+      )
+    })
+
     test('an addon cannot import the host lifecycle controls', async () => {
       const root = await project('{ "addon": { "displayName": "X" } }')
       await write(

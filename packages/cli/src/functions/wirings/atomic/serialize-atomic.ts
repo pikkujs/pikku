@@ -174,6 +174,7 @@ export function compileAtomic({
         return expr(parts(n, n.kind, 1)[0])
       case 'PropertyAccessExpression': {
         const [owner, field] = parts(n, n.kind, 2)
+        if (id(field) === 'length') return `store.length(${expr(owner)})`
         return `${expr(owner)}[${quote(id(field))}]`
       }
       case 'BinaryExpression': {

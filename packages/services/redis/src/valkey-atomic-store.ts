@@ -80,6 +80,10 @@ local function execute(keys,args,body)
     for i=1,#values,2 do result[values[i]]=counter(values[i+1]) end
     return result
   end
+  function store.length(value)
+    if arrays[value] then return #value end
+    return value['length']
+  end
   function store.expired(k,n)
     local ids=redis.call('ZRANGEBYSCORE',k,'-inf',now,'LIMIT',0,limit(n,1000))
     arrays[ids]=true

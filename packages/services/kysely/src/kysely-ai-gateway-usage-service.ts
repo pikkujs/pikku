@@ -17,7 +17,9 @@ export class KyselyAIGatewayUsageService implements AIGatewayUsageService {
     if (!rows.length) return
     try {
       await this.db.transaction().execute(async (tx) => {
-        const insert = tx.insertInto('aiGatewayUsage').values(rows)
+        const insert = tx
+          .insertInto('aiGatewayUsage')
+          .values(rows.map(({ id, payload }) => ({ id, payload })))
         await insertOrIgnore(tx, insert, ['id']).execute()
         const saved = await tx
           .selectFrom('aiGatewayUsage')

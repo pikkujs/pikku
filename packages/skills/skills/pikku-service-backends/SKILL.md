@@ -83,8 +83,7 @@ deployed build gets the host's content, queue or cache backend, or none.
 | `LeaseService`                                         | `RedisLeaseService`                                        | `@pikku/redis`                                          |
 
 Keep gateway policy and `pikkuAtomicFunc` declarations in the application or addon.
-The host supplies the cache and optional usage writer when required. Share the
-cache namespace across replicas. Acknowledge receipts only after a successful
+The host supplies the cache and optional usage writer when required. Pass a stable cache prefix to `RedisAIGatewayCacheService.create`. Share it across replicas of one gateway. Give independent gateways distinct prefixes on a shared database so each can only acknowledge its own receipts. Acknowledge receipts only after a successful
 write. Replaying a receipt must preserve its payload.
 
 SQL also supports several of these store interfaces.

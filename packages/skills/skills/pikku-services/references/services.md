@@ -115,10 +115,10 @@ export type RequiredSingletonServices = Pick<
 There are three layers: platform services, singletons and wire services. The
 first belongs to whoever runs the app. A hosting platform or local tool names one
 module that exports `createPlatformServices`, typed with `pikkuPlatformServices`
-from `@pikku/core/lifecycle`:
+from `#pikku/setup`.
 
 ```typescript
-import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { pikkuPlatformServices } from '#pikku/setup'
 
 export const createPlatformServices = pikkuPlatformServices(
   async (env, services, { requiredServices }) => ({
@@ -193,7 +193,7 @@ const getUser = pikkuFunc({
 
 **Never write a `if (!service) throw ...` existence guard in a function body.** It is dead code, and it defeats the platform.
 
-Optionality lives in exactly one place — `services.ts` / the `SingletonServices` declaration — and it means _"this may not be created"_, not _"this may be missing at call time"_. A service is optional precisely because **nothing destructures it**, and the generated `requiredSingletonServices` manifest therefore never marks it for creation. The moment any wired function destructures it, Pikku creates it and guarantees it is there.
+Optionality lives in exactly one place — `services.ts` / the `SingletonServices` declaration — and it means _"this may not be created"_, not _"this may be missing at call time"_. The generated manifest records direct consumers. The factory must also construct dependencies of required services and services used only by lifecycle hooks. For example, guard a database needed by an API client with `requiredSingletonServices.database || requiredSingletonServices.api`.
 
 The types enforce this rather than merely documenting it. The inspector records the services destructured by every wired `func`, `permissions` **and** `middleware`, and emits them as `RequiredSingletonServices`. The generated function types then default their service parameter to:
 

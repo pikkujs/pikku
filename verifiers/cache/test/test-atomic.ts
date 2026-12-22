@@ -2,11 +2,15 @@ import { LocalVariablesService } from '@pikku/core/services'
 import assert from 'node:assert/strict'
 import { createValkeyAtomicStore } from '@pikku/redis'
 import { Redis } from 'ioredis'
-import { inventorySnapshot, labelItem } from '../src/inventory.atomic.js'
+import {
+  countExpired,
+  inventorySnapshot,
+  labelItem,
+} from '../src/inventory.atomic.js'
 import { reserveStock } from '../src/stock.atomic.js'
 import { atomicFunctions } from '../.pikku/atomic/pikku-atomic.gen.js'
 
-assert.equal(atomicFunctions.length, 3)
+assert.equal(atomicFunctions.length, 4)
 const reserve = atomicFunctions.find((op) => op.definition === reserveStock)
 assert.match(reserve!.lua, /store.decrement/)
 
@@ -51,7 +55,12 @@ if (url) {
       pending: 0,
       events: 0,
     })
+    const count = () => store.run(countExpired, { limit: 2 })
+    assert.equal(await count(), false)
+    assert.equal(await redis.exists(prefix + ':metrics'), 0)
     await redis.zadd(prefix + ':holds', 0, 'a', 1, 'b', max, 'later')
+    assert.equal(await count(), true)
+    assert.equal(await redis.hget(prefix + ':metrics', 'expired'), '2')
     await redis.hset(key, 'other', 5)
     await assert.rejects(snapshot(1), /counter limit/)
     await assert.rejects(snapshot(0), /limit/)
@@ -95,7 +104,7 @@ if (url) {
   } finally {
     await redis.del(
       key,
-      ...['holds', 'labels', 'history', 'versions'].map(
+      ...['metrics', 'holds', 'labels', 'history', 'versions'].map(
         (suffix) => prefix + ':' + suffix
       )
     )

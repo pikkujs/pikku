@@ -119,6 +119,13 @@ export const readModuleSpecifiersBatch = (
 ): string[][] =>
   files.length === 0 ? [] : callSync('readModuleSpecifiersBatch', { files })
 
+/** One entry per import or re-export, using the original names. A distinct helper
+ * ensures older binaries cannot silently return local aliases instead. */
+export const readModuleBindingsBatch = (
+  files: SourceFileInput[]
+): { module: string; names: string[] }[][] =>
+  files.length === 0 ? [] : callSync('readModuleBindingsBatch', { files })
+
 export type SyntaxError = { code: number; start: number }
 
 /** The parse diagnostics for `content`, read as `fileName`'s extension says (TypeScript by default): what `ts.transpileModule` reports as syntactic. */
@@ -198,11 +205,9 @@ export type ImportInfo = {
 
 /** Every import declaration of `content` in source order, with where a named import would be added and where the last one ends. */
 export const readImports = (
-  content: string,
-  /** Read the original exports, including default imports, instead of local named bindings. */
-  importedNames = false
+  content: string
 ): { lastImportEnd: number; imports: ImportInfo[] } =>
-  callSync('readImports', { content, importedNames })
+  callSync('readImports', { content })
 
 export type MessageSite = { file: string; line: number; text: string }
 

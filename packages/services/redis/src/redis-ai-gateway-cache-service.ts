@@ -18,11 +18,14 @@ export class RedisAIGatewayCacheService implements AIGatewayCacheService {
     readonly atomicStore: AtomicStoreService
   ) {}
 
+  /** Replicas share a prefix. Independent gateways on the same database must use distinct prefixes. */
   static async create(
     send: Send,
     operations: readonly CompiledAtomicFunction[],
-    prefix = 'ai-gateway'
+    prefix: string
   ) {
+    if (typeof prefix !== 'string' || !prefix.trim())
+      throw new Error('A gateway prefix is required')
     const command: Send = async (name, args) => {
       try {
         return await send(name, args)
