@@ -1,3 +1,4 @@
+import { checkId, type OutboundAdapter } from '../../messaging/registry.js'
 import { pikkuState } from '../../pikku-state.js'
 import { NotFoundError, UnauthorizedError } from '../../errors/errors.js'
 import { addFunction, runPikkuFunc } from '../../function/function-runner.js'
@@ -5,13 +6,18 @@ import { runMiddleware } from '../../middleware-runner.js'
 import { httpRouter } from '../http/routers/http-router.js'
 import type { CoreHTTPFunctionWiring } from '../http/http.types.js'
 import type {
-  CoreGateway,
-  GatewayAdapter,
-  GatewayOutboundMessage,
-  PikkuGateway,
+  InboundMessagingWiring,
+  MessagingWiring,
+  OutboundMessagingWiring,
+  MessagingAdapter,
+  OutboundMessage,
+  PikkuMessaging,
 } from './gateway.types.js'
 
-const resolvedAdapters = new WeakMap<CoreGateway, Promise<GatewayAdapter>>()
+const resolvedAdapters = new WeakMap<
+  InboundMessagingWiring,
+  Promise<MessagingAdapter>
+>()
 
 const refusalReason = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
@@ -61,7 +67,7 @@ const bridgeMiddlewareSession = async (wire: PikkuRawWire): Promise<void> => {
  * hand rather than through codegen has no entry, and falls back to the
  * sessionless default below.
  */
-const declaredHandlerMeta = (config: CoreGateway) => {
+const declaredHandlerMeta = (config: InboundMessagingWiring) => {
   const declaredFuncId = pikkuState(null, 'gateway', 'meta')[config.name]
     ?.pikkuFuncId
   return declaredFuncId
@@ -70,7 +76,7 @@ const declaredHandlerMeta = (config: CoreGateway) => {
 }
 
 // knowledge: decisions/security/gateway-handlers-run-through-the-function-runner-gate.md
-const registerGatewayHandler = (config: CoreGateway): string => {
+const registerGatewayHandler = (config: InboundMessagingWiring): string => {
   const funcId = gatewayHandlerFuncId(config.name)
   const funcMeta = pikkuState(null, 'function', 'meta')
   const declared = declaredHandlerMeta(config)
@@ -91,7 +97,7 @@ const registerGatewayHandler = (config: CoreGateway): string => {
  * compile-time input everywhere — nothing at runtime maps a tag to its
  * middleware group.
  */
-const gatewayInheritedMiddleware = (config: CoreGateway) =>
+const gatewayInheritedMiddleware = (config: InboundMessagingWiring) =>
   pikkuState(null, 'gateway', 'meta')[config.name]?.middleware
 
 /**
@@ -100,9 +106,9 @@ const gatewayInheritedMiddleware = (config: CoreGateway) =>
  * @internal
  */
 export const resolveGatewayAdapter = (
-  config: CoreGateway,
+  config: InboundMessagingWiring,
   services: CoreSingletonServices
-): Promise<GatewayAdapter> => {
+): Promise<MessagingAdapter> => {
   let resolved = resolvedAdapters.get(config)
   if (!resolved) {
     resolved =
@@ -127,7 +133,7 @@ import { runtimeStatusFor } from '../../services/runtime-status-recorder.js'
 // own span so the run stitcher can retain both, including the declared ID.
 const invokeGatewayHandler = async (
   wire: PikkuRawWire,
-  config: CoreGateway,
+  config: InboundMessagingWiring,
   handlerFuncId: string,
   singletonServices: CoreSingletonServices,
   parsed: unknown,
@@ -153,6 +159,9 @@ const invokeGatewayHandler = async (
 }
 
 /**
+ * Registers an outbound provider for direct and managed sends when only name and
+ * adapter are given. Set provider alongside the inbound wiring to support both.
+ *
  * Wires a messaging gateway (Slack, WhatsApp, a web chat, ...) so each inbound message runs `func`
  * with the adapter-normalised message.
  *
@@ -170,10 +179,27 @@ const invokeGatewayHandler = async (
  * @throws Error when `type` is unknown, or `route` is missing for `webhook`/`websocket`.
  * @example snippet: gatewayWebsocket
  */
-export const wireGateway = (config: CoreGateway): void => {
-  pikkuState(null, 'gateway', 'gateways').set(config.name, config)
+export function wireMessaging<P extends OutboundAdapter>(
+  config: OutboundMessagingWiring & { adapter: P }
+): P
+export function wireMessaging<P extends OutboundAdapter>(
+  config: InboundMessagingWiring & { provider: P }
+): P
+export function wireMessaging(config: MessagingWiring): void
+export function wireMessaging(config: MessagingWiring): OutboundAdapter | void {
+  const provider = config.type === undefined ? config.adapter : config.provider
+  const providers = pikkuState(null, 'gateway', 'providers')
+  const gateways = pikkuState(null, 'gateway', 'gateways')
+  if (providers.has(config.name) || gateways.has(config.name))
+    throw new Error(`Duplicate messaging wiring '${config.name}'`)
+  if (provider) checkId(config.name)
+  if (config.type === undefined) {
+    providers.set(config.name, config.adapter)
+    return config.adapter
+  }
 
-  switch (config.type) {
+  const { type, name } = config
+  switch (type) {
     case 'webhook':
       wireWebhookGateway(config)
       break
@@ -181,16 +207,16 @@ export const wireGateway = (config: CoreGateway): void => {
       wireWebsocketGateway(config)
       break
     case 'listener':
-      wireListenerGateway(config)
       break
     default:
-      throw new Error(
-        `Unknown gateway type '${config.type}' for gateway '${config.name}'`
-      )
+      throw new Error(`Unknown gateway type '${type}' for gateway '${name}'`)
   }
+  gateways.set(name, config)
+  if (provider) providers.set(name, provider)
+  return provider
 }
 
-const wireWebhookGateway = (config: CoreGateway): void => {
+const wireWebhookGateway = (config: InboundMessagingWiring): void => {
   const { name, route, adapter } = config
   if (!route) {
     throw new Error(`Webhook gateway '${name}' requires a route`)
@@ -246,7 +272,7 @@ const wireWebhookGateway = (config: CoreGateway): void => {
   httpRouter.reset()
 }
 
-const createWebhookPostHandler = (config: CoreGateway) => {
+const createWebhookPostHandler = (config: InboundMessagingWiring) => {
   const { name, middleware: userMiddleware } = config
   const handlerFuncId = registerGatewayHandler(config)
   const inheritedMiddleware = gatewayInheritedMiddleware(config)
@@ -281,13 +307,14 @@ const createWebhookPostHandler = (config: CoreGateway) => {
       return { ok: true }
     }
 
-    const gateway: PikkuGateway = {
-      gatewayName: name,
+    const gateway: PikkuMessaging = {
+      name,
       senderId: parsed.senderId,
       platform: adapter.name,
-      send: (msg: GatewayOutboundMessage) => adapter.send(parsed.senderId, msg),
+      reply: (msg: OutboundMessage) =>
+        adapter.send(parsed.senderId, msg, parsed),
     }
-    wire.gateway = gateway
+    wire.messaging = gateway
 
     // Gateway middleware runs outside the gate so it can establish the session the gate checks.
     const invoke = () =>
@@ -309,13 +336,13 @@ const createWebhookPostHandler = (config: CoreGateway) => {
     )
 
     if (result && (result.text || result.richContent || result.attachments)) {
-      await adapter.send(parsed.senderId, result as GatewayOutboundMessage)
+      await gateway.reply(result as OutboundMessage)
     }
     return { ok: true }
   }
 }
 
-const createWebhookVerifyHandler = (config: CoreGateway) => {
+const createWebhookVerifyHandler = (config: InboundMessagingWiring) => {
   return async (
     services: CoreSingletonServices,
     _data: unknown,
@@ -354,13 +381,11 @@ const createWebhookVerifyHandler = (config: CoreGateway) => {
   }
 }
 
-const wireWebsocketGateway = (config: CoreGateway): void => {
+const wireWebsocketGateway = (config: InboundMessagingWiring): void => {
   const { name, route } = config
   if (!route) {
     throw new Error(`WebSocket gateway '${name}' requires a route`)
   }
-
-  pikkuState(null, 'gateway', 'gateways').set(config.name, config)
 
   const channelsMeta = pikkuState(null, 'channel', 'meta')
   const channels = pikkuState(null, 'channel', 'channels')
@@ -401,14 +426,14 @@ const wireWebsocketGateway = (config: CoreGateway): void => {
     auth: false,
     func: async (services: any, _data: unknown, wire: PikkuWire) => {
       const adapter = await resolveGatewayAdapter(config, services)
-      wire.gateway = {
-        gatewayName: name,
+      wire.messaging = {
+        name,
         senderId: '',
         platform: adapter.name,
-        send: async (msg: GatewayOutboundMessage) => {
+        reply: async (msg: OutboundMessage) => {
           await wire.channel?.send(msg)
         },
-      } satisfies PikkuGateway
+      } satisfies PikkuMessaging
     },
   })
 
@@ -419,15 +444,15 @@ const wireWebsocketGateway = (config: CoreGateway): void => {
       const parsed = adapter.parse(data)
       if (!parsed) return
 
-      const gateway: PikkuGateway = {
-        gatewayName: name,
+      const gateway: PikkuMessaging = {
+        name,
         senderId: parsed.senderId,
         platform: adapter.name,
-        send: async (msg: GatewayOutboundMessage) => {
+        reply: async (msg: OutboundMessage) => {
           await wire.channel?.send(msg)
         },
       }
-      wire.gateway = gateway
+      wire.messaging = gateway
 
       const invoke = () =>
         invokeGatewayHandler(
@@ -448,7 +473,7 @@ const wireWebsocketGateway = (config: CoreGateway): void => {
       )
 
       if (result && (result.text || result.richContent || result.attachments)) {
-        await wire.channel?.send(result)
+        await gateway.reply(result)
       }
     },
   })
@@ -465,14 +490,10 @@ const wireWebsocketGateway = (config: CoreGateway): void => {
   httpRouter.reset()
 }
 
-const wireListenerGateway = (config: CoreGateway): void => {
-  pikkuState(null, 'gateway', 'gateways').set(config.name, config)
-}
-
 /** The returned callback is what a GatewayService passes to `adapter.init()`. */
 export const createListenerMessageHandler = (
   name: string,
-  config: CoreGateway,
+  config: InboundMessagingWiring,
   singletonServices: CoreSingletonServices
 ): ((rawData: unknown) => Promise<void>) => {
   const userMiddleware = config.middleware as CorePikkuMiddleware[] | undefined
@@ -486,13 +507,14 @@ export const createListenerMessageHandler = (
 
     // Here rather than left to the function runner: middleware runs first.
     const wire: PikkuRawWire = traceWire()
-    const gateway: PikkuGateway = {
-      gatewayName: name,
+    const gateway: PikkuMessaging = {
+      name,
       senderId: parsed.senderId,
       platform: adapter.name,
-      send: (msg: GatewayOutboundMessage) => adapter.send(parsed.senderId, msg),
+      reply: (msg: OutboundMessage) =>
+        adapter.send(parsed.senderId, msg, parsed),
     }
-    wire.gateway = gateway
+    wire.messaging = gateway
 
     const invoke = () =>
       invokeGatewayHandler(
@@ -517,7 +539,7 @@ export const createListenerMessageHandler = (
     )
 
     if (result && (result.text || result.richContent || result.attachments)) {
-      await adapter.send(parsed.senderId, result as GatewayOutboundMessage)
+      await gateway.reply(result as OutboundMessage)
     }
   }
 }

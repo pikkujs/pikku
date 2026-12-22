@@ -387,7 +387,7 @@ export type StudioTriggerSourceStep<
 
 /**
  * How Studio walks a person through connecting one chat-app gateway: the
- * steps, in order. Its key in `gateways` is the `platform` of the `wireGateway`
+ * steps, in order. Its key in `gateways` is the `platform` of the `wireMessaging`
  * it sets up.
  */
 export type StudioGateway<

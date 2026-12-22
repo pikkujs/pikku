@@ -1,3 +1,4 @@
+export * from '../wirings/gateway/index.js'
 export { defineMessage, renderText } from './message.js'
 export type {
   MessageDefinition,
@@ -22,6 +23,7 @@ export type {
   MessagingRegistry,
   MessageCatalog,
   RegisteredProvider,
+  OutboundAdapter,
   EnqueueMessage,
 } from './registry.js'
 export { MessageRouter } from './router.js'

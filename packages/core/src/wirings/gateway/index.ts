@@ -1,11 +1,14 @@
-export { wireGateway } from './gateway-runner.js'
+export { wireMessaging } from './gateway-runner.js'
 export type {
-  GatewayAdapter,
-  GatewayAdapterFactory,
-  GatewayInboundMessage,
-  GatewayOutboundMessage,
-  GatewaysMeta,
-  GatewayTransportType,
-  CoreGateway,
+  MessagingAdapter,
+  MessagingAdapterFactory,
+  InboundMessage,
+  OutboundMessage,
+  MessagingMeta,
+  MessagingTransportType,
+  InboundMessagingWiring,
+  OutboundMessagingWiring,
+  MessagingWiring,
+  PikkuMessaging,
   WebhookVerificationResult,
 } from './gateway.types.js'

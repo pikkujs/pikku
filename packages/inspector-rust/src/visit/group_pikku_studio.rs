@@ -1342,7 +1342,7 @@ fn read_studio_setup_step(owner: StudioSetupOwner, n: P<Node>, fails: &mut Vec<S
 }
 
 /// `{ title, setup: [...] }`: a gateway, keyed by the platform of the
-/// wireGateway it sets up, or a webhook trigger source, keyed by its name.
+/// wireMessaging it sets up, or a webhook trigger source, keyed by its name.
 fn read_studio_setup_entry(owner: StudioSetupOwner, n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
     let noun = owner.noun;
     if !ast::is_object_literal_expression(n) {

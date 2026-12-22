@@ -29,7 +29,7 @@ When nothing was declared — no inspector entry, as when a gateway is wired by
 hand — the handler falls back to `sessionless: true`. Gateway inbound traffic is
 authenticated by the platform adapter (webhook signature verification, platform
 tokens), not by a user session, so defaulting to session-required would reject
-every legitimate webhook. `CoreGateway.auth` and the handler's own `auth: true`
+every legitimate webhook. `InboundMessagingWiring.auth` and the handler's own `auth: true`
 opt back into requiring a session. `scopes` and `permissions` are enforced
 whenever declared, session or not.
 
@@ -38,4 +38,4 @@ transport as an optimisation, and "simplifying" the synthetic function
 registration away. It also rules out fabricating the handler's metadata rather
 than inheriting it, and flipping the _fallback_ to session-required as a
 hardening measure — that breaks every webhook that declared nothing, rather than
-securing it; require auth per gateway via `CoreGateway.auth` instead.
+securing it; require auth per gateway via `InboundMessagingWiring.auth` instead.

@@ -26,7 +26,7 @@ export const leafEntries = [
   ['error', ['errorTypesFile']],
   ['http', ['httpTypesFile']],
   ['channel', ['channelsTypesFile']],
-  ['gateway', ['gatewaysTypesFile']],
+  ['messaging', ['gatewaysTypesFile']],
   ['trigger', ['triggersTypesFile']],
   ['scheduler', ['schedulersTypesFile']],
   ['queue', ['queueTypesFile']],
@@ -57,7 +57,7 @@ export const leafEntries = [
  * still has the files an earlier run wrote, which would otherwise keep the leaf
  * looking alive to `existsSync` forever.
  */
-const ADDON_RETIRED_LEAVES = new Set(['queue', 'scheduler', 'gateway'])
+const ADDON_RETIRED_LEAVES = new Set(['queue', 'scheduler', 'messaging'])
 
 export const pikkuLeafIndexes = pikkuSessionlessFunc<void, void>({
   func: async ({ logger, config }) => {
@@ -119,6 +119,10 @@ export const pikkuLeafIndexes = pikkuSessionlessFunc<void, void>({
       await rm(entryFile, { force: true })
       await rm(join(dirname(entryFile), 'index.ts'), { force: true })
     }
+
+    await rm(join(config.outDir, 'gateway', 'pikku-gateway-types.gen.ts'), {
+      force: true,
+    })
 
     // `console/pikku-node-types.gen.ts` held only `NodeCategory` and
     // `NodeRPCName`, which nothing derived from. A project generated before it

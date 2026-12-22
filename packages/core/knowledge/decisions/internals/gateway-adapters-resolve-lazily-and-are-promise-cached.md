@@ -1,15 +1,15 @@
 ---
 type: decision
 title: Gateway adapters resolve lazily and are promise-cached
-description: wireGateway accepts an adapter factory because real adapters need boot-time secrets, which forces the webhook GET route to be registered unconditionally
+description: wireMessaging accepts an adapter factory because real adapters need boot-time secrets, which forces the webhook GET route to be registered unconditionally
 tags: gateway
 ---
 
 # Gateway adapters resolve lazily and are promise-cached
 
-`wireGateway` runs at module load, before secrets and services exist. Real
+`wireMessaging` runs at module load, before secrets and services exist. Real
 platform adapters (WhatsApp Cloud API, Slack, …) need both, so
-`CoreGateway.adapter` accepts a `GatewayAdapterFactory` as well as an instance.
+`InboundMessagingWiring.adapter` accepts a `MessagingAdapterFactory` as well as an instance.
 `resolveGatewayAdapter` in
 `packages/core/src/wirings/gateway/gateway-runner.ts` invokes the factory on the
 first inbound request (webhook/websocket) or on gateway start (listener). The
@@ -25,7 +25,7 @@ whenever the adapter is a function, and only conditionally
 `NotFoundError` at request time if the resolved adapter turns out not to support
 verification.
 
-**What this rules out:** calling the factory eagerly inside `wireGateway` to
+**What this rules out:** calling the factory eagerly inside `wireMessaging` to
 "simplify" route registration, caching the resolved adapter instead of the
 promise, and narrowing the GET route registration to `adapter.verifyWebhook` for
 all adapters — the last silently drops webhook verification for every

@@ -111,3 +111,32 @@ describe('SlackGatewayAdapter.verifyWebhook', () => {
     )
   })
 })
+
+test('replies keep the channel and thread even for parallel messages from the same user', async () => {
+  const adapter = createAdapter()
+  const sent: unknown[] = []
+  adapter.createBoundSend = (team, channel, thread) => async (message) => {
+    sent.push({ team, channel, thread, message })
+  }
+  const parse = (channel: string, ts: string, thread_ts?: string) =>
+    adapter.parse({
+      type: 'event_callback',
+      team_id: 'T1',
+      event: {
+        type: 'message',
+        user: 'U1',
+        text: 'hello',
+        channel,
+        ts,
+        thread_ts,
+      },
+    })!
+  const first = parse('C1', '123')
+  const second = parse('C2', '456', '444')
+  await adapter.send(second.senderId, { text: 'two' }, second)
+  await adapter.send(first.senderId, { text: 'one' }, first)
+  assert.deepEqual(sent, [
+    { team: 'T1', channel: 'C2', thread: '444', message: { text: 'two' } },
+    { team: 'T1', channel: 'C1', thread: '123', message: { text: 'one' } },
+  ])
+})

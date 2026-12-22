@@ -87,11 +87,11 @@ const cases: Array<{
     kept: ['pikkuMCPToolFunc', 'pikkuMCPPromptFunc', 'pikkuMCPResourceFunc'],
   },
   {
-    leaf: 'gateway',
+    leaf: 'messaging',
     app: () => serializeGatewayTypes(PATH, 'SingletonServices'),
     addon: () =>
       serializeGatewayTypes(PATH, 'SingletonServices', { addon: true }),
-    wiring: ['wireGateway'],
+    wiring: ['wireMessaging'],
     kept: [],
   },
 ]

@@ -1,5 +1,5 @@
 /**
- * Generates type definitions for gateway wirings
+ * Generates type definitions for messaging wirings
  */
 export const serializeGatewayTypes = (
   singletonServicesTypeImport: string,
@@ -7,55 +7,31 @@ export const serializeGatewayTypes = (
   { addon = false }: { addon?: boolean } = {}
 ) => {
   return `/**
- * Gateway-specific type definitions for tree-shaking optimization
+ * Messaging type definitions for tree-shaking optimization
  */
 
-${addon ? '' : `import { wireGateway as wireGatewayCore } from '@pikku/core/gateway'\n`}import type { CoreGateway, GatewayAdapter, GatewayInboundMessage, GatewayOutboundMessage, GatewayTransportType, WebhookVerificationResult } from '@pikku/core/gateway'
+${addon ? '' : `import { wireMessaging as wireMessagingCore } from '@pikku/core/messaging'\n`}import type { MessagingAdapter } from '@pikku/core/messaging'
 ${singletonServicesTypeImport}
 
 ${singletonServicesTypeName !== 'SingletonServices' ? `type SingletonServices = ${singletonServicesTypeName}` : ''}
 
-export type { GatewayAdapter, GatewayInboundMessage, GatewayOutboundMessage, GatewayTransportType, WebhookVerificationResult }
+export type * from '@pikku/core/messaging'
+export { createMessaging, createEmailProvider, createTextProvider, defineMessagingProvider, defineMessage, renderText, MessageRouter, createMessagingHost } from '@pikku/core/messaging'
 
 /**
- * Builds a {@link GatewayAdapter} from your application's services.
+ * Builds a {@link MessagingAdapter} from your application's services.
  * The core factory type is handed \`CoreSingletonServices\`; this one receives
  * the services your project actually registered.
  */
-export type PikkuGatewayAdapterFactory = (
+export type PikkuMessagingAdapterFactory = (
   services: SingletonServices
-) => GatewayAdapter | Promise<GatewayAdapter>
-
-/**
- * Type definition for gateway wirings.
- * Declares a gateway name, its transport and its target pikku function.
- */
-export type GatewayWiring = CoreGateway
+) => MessagingAdapter | Promise<MessagingAdapter>
 
 ${
   addon
     ? ''
-    : `
-/**
- * Registers a gateway with the Pikku framework.
- * Runs everywhere — inspector extracts at build time.
- *
- * @param gateway - Gateway definition with name, transport type and function
- *
- * @example
- * \`\`\`typescript
- * wireGateway({
- *   name: 'stripe',
- *   type: 'webhook',
- *   func: handleStripeEvent
- * })
- * \`\`\`
- */
-export const wireGateway = (
-  gateway: GatewayWiring
-) => {
-  wireGatewayCore(gateway as any)
-}
+    : `/** Registers outbound delivery, an inbound handler or both. */
+export const wireMessaging = wireMessagingCore
 `
 }`
 }

@@ -1,7 +1,4 @@
-import type {
-  GatewayInboundMessage,
-  GatewayOutboundMessage,
-} from '@pikku/core/gateway'
+import type { InboundMessage, OutboundMessage } from '@pikku/core/messaging'
 import type { SlackGatewayAdapter } from './slack-gateway-adapter.js'
 
 /**
@@ -31,9 +28,9 @@ export interface SlackMessageMetadata {
  */
 export class SlackGatewayHelper {
   readonly metadata: SlackMessageMetadata
-  private sendFn: (message: GatewayOutboundMessage) => Promise<void>
+  private sendFn: (message: OutboundMessage) => Promise<void>
 
-  constructor(message: GatewayInboundMessage, adapter: SlackGatewayAdapter) {
+  constructor(message: InboundMessage, adapter: SlackGatewayAdapter) {
     this.metadata = message.metadata as unknown as SlackMessageMetadata
     this.sendFn = adapter.createBoundSend(
       this.metadata.teamId,
@@ -45,7 +42,7 @@ export class SlackGatewayHelper {
   /**
    * Send a message to the same channel and thread.
    */
-  async send(message: GatewayOutboundMessage): Promise<void> {
+  async send(message: OutboundMessage): Promise<void> {
     await this.sendFn(message)
   }
 
@@ -57,17 +54,17 @@ export class SlackGatewayHelper {
   }
 
   /**
-   * Create a GatewayOutboundMessage with text.
+   * Create a OutboundMessage with text.
    * Use as a return value from the handler func for auto-send.
    */
-  reply(text: string): GatewayOutboundMessage {
+  reply(text: string): OutboundMessage {
     return { text }
   }
 
   /**
-   * Create a GatewayOutboundMessage with Slack Blocks.
+   * Create a OutboundMessage with Slack Blocks.
    */
-  replyBlocks(blocks: unknown[]): GatewayOutboundMessage {
+  replyBlocks(blocks: unknown[]): OutboundMessage {
     return { richContent: { blocks } }
   }
 

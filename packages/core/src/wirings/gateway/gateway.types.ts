@@ -7,6 +7,7 @@ import type {
   CorePikkuMiddlewareGroup,
 } from '../../middleware/middleware.types.js'
 import type { CorePikkuFunctionConfig } from '../../function/functions.types.js'
+import type { OutboundAdapter } from '../../messaging/registry.js'
 import type { PikkuHTTPRequest } from '../http/http.types.js'
 
 export interface GatewayAttachment {
@@ -21,7 +22,7 @@ export interface GatewayAttachment {
  * One message arriving from a gateway, normalised: who sent it, in which
  * conversation, and what they said.
  */
-export interface GatewayInboundMessage {
+export interface InboundMessage {
   /** Platform-specific: a phone number, a Slack user id, and so on. */
   senderId: string
   /** What they said, as plain text, with the provider's markup stripped. */
@@ -38,7 +39,7 @@ export interface GatewayInboundMessage {
  * One message to send back through a gateway — plain text, or the provider's
  * own rich content.
  */
-export interface GatewayOutboundMessage {
+export interface OutboundMessage {
   /** The reply as plain text. Every provider can render this. */
   text?: string
   /** The provider's own rich payload, e.g. Slack blocks. Passed through as-is. */
@@ -67,13 +68,17 @@ export type WebhookVerificationResult =
  * What a gateway integration implements: parse an incoming event into a
  * message, send one back, and open and close the connection.
  */
-export interface GatewayAdapter {
+export interface MessagingAdapter {
   /** Identifies the gateway in wirings and logs, e.g. `'slack'`. */
   name: string
   /** Return null to ignore the event, e.g. a delivery receipt. */
-  parse(data: unknown): GatewayInboundMessage | null
-  /** Deliver a reply back to the sender the message came from. */
-  send(senderId: string, message: GatewayOutboundMessage): Promise<void>
+  parse(data: unknown): InboundMessage | null
+  /** The original message carries conversation context, such as a channel or thread. */
+  send(
+    senderId: string,
+    message: OutboundMessage,
+    inbound: InboundMessage
+  ): Promise<void>
   /** Called by GatewayService.start(); must call onMessage per incoming event. */
   init(onMessage: (data: unknown) => Promise<void>): Promise<void>
   /** Called by GatewayService.stop(); release the connection init() opened. */
@@ -86,22 +91,22 @@ export interface GatewayAdapter {
 }
 
 /** Builds a gateway adapter from the singleton services, for an adapter that needs a token or client. Called once per gateway. */
-export type GatewayAdapterFactory = (
+export type MessagingAdapterFactory = (
   services: CoreSingletonServices
-) => GatewayAdapter | Promise<GatewayAdapter>
+) => MessagingAdapter | Promise<MessagingAdapter>
 
-export interface PikkuGateway {
-  gatewayName: string
+export interface PikkuMessaging {
+  name: string
   senderId: string
   platform: string
-  send(msg: GatewayOutboundMessage): Promise<void>
+  reply(msg: OutboundMessage): Promise<void>
 }
 
 /** 'webhook' the platform POSTs to us, 'websocket' the client connects to us, 'listener' no route at all. */
-export type GatewayTransportType = 'webhook' | 'websocket' | 'listener'
+export type MessagingTransportType = 'webhook' | 'websocket' | 'listener'
 
-/** The configuration `wireGateway` takes: transport, route, adapter, handler and middleware. */
-export type CoreGateway<
+/** The configuration `wireMessaging` takes: transport, route, adapter, handler and middleware. */
+export type InboundMessagingWiring<
   PikkuFunctionConfig = CorePikkuFunctionConfig<any, any>,
   PikkuMiddleware extends CorePikkuMiddleware = CorePikkuMiddleware,
 > = Partial<
@@ -110,13 +115,15 @@ export type CoreGateway<
   /** Unique across the project. It is how the gateway is addressed in `pikku meta` and in logs. */
   name: string
   /** How the platform reaches us: a `webhook` it posts to, a `websocket` it holds open, or a `listener` we open outward. */
-  type: GatewayTransportType
+  type: MessagingTransportType
   /** Required for 'webhook' and 'websocket'; unused for 'listener'. */
   route?: string
   /** Which service this speaks to — slack, whatsapp, discord. It selects the adapter's dialect, not the transport. */
   platform?: string
   /** Translates between the platform's message format and pikku's. A factory is called with services, for an adapter that needs a token or a client. */
-  adapter: GatewayAdapter | GatewayAdapterFactory
+  adapter: MessagingAdapter | MessagingAdapterFactory
+  /** Use the same name for managed and direct outbound delivery. */
+  provider?: OutboundAdapter
   /** The function to run per inbound message. It receives the normalised message, not the platform's raw payload. */
   func: PikkuFunctionConfig
   /** Wraps every inbound message: signature verification, tracing, rate limiting. */
@@ -127,9 +134,18 @@ export type CoreGateway<
   auth?: boolean
 }
 
-export type GatewayMeta = CommonWireMeta & {
+export type OutboundMessagingWiring = {
   name: string
-  type: GatewayTransportType
+  adapter: OutboundAdapter
+  type?: never
+  func?: never
+}
+
+export type MessagingWiring = InboundMessagingWiring | OutboundMessagingWiring
+
+type InboundMessagingMeta = CommonWireMeta & {
+  name: string
+  type: MessagingTransportType
   route?: string
   platform?: string
   auth?: boolean
@@ -137,4 +153,15 @@ export type GatewayMeta = CommonWireMeta & {
 }
 
 /** Inspector-generated metadata for every wired gateway, keyed by name. */
-export type GatewaysMeta = Record<string, GatewayMeta>
+export type MessagingMeta = Record<
+  string,
+  | InboundMessagingMeta
+  | {
+      name: string
+      type: 'outbound'
+      gateway: true
+      pikkuFuncId?: never
+      middleware?: never
+      route?: never
+    }
+>

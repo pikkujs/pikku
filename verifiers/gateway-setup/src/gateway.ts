@@ -1,7 +1,7 @@
-import { wireGateway } from '#pikku/gateway'
+import { wireMessaging } from '#pikku/messaging'
 import { MockGatewayAdapter } from './mock-adapter.js'
 
-wireGateway({
+wireMessaging({
   name: 'slack-in',
   type: 'webhook',
   route: '/webhooks/slack',

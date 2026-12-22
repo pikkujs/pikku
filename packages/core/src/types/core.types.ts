@@ -37,7 +37,7 @@ import type {
 } from '../wirings/workflow/workflow.types.js'
 import type { PikkuGraphWire } from '../wirings/workflow/graph/workflow-graph.types.js'
 import type { PikkuTrigger } from '../wirings/trigger/trigger.types.js'
-import type { PikkuGateway } from '../wirings/gateway/gateway.types.js'
+import type { PikkuMessaging } from '../wirings/gateway/gateway.types.js'
 import type { SchedulerService } from '../services/scheduler-service.js'
 import type { DeploymentService } from '../services/deployment-service.js'
 import type { AgentStorageService } from '../services/agent-storage-service.js'
@@ -459,7 +459,7 @@ export type PikkuWire<
   workflowStep: WorkflowStepWire
   graph: PikkuGraphWire
   trigger: PikkuTrigger<TriggerOutput>
-  gateway: PikkuGateway
+  messaging: PikkuMessaging
   session: HasInitialSession extends true
     ? UserSession
     : UserSession | undefined

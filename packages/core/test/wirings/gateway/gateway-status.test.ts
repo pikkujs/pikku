@@ -2,7 +2,7 @@ import { test, describe, beforeEach } from 'node:test'
 import { createHmac } from 'node:crypto'
 import * as assert from 'assert'
 import {
-  wireGateway,
+  wireMessaging,
   createListenerMessageHandler,
 } from '../../../src/wirings/gateway/gateway-runner.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
@@ -14,10 +14,10 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from '../../../src/errors/errors.js'
-import type { GatewayAdapter } from '../../../src/wirings/gateway/gateway.types.js'
+import type { MessagingAdapter } from '../../../src/wirings/gateway/gateway.types.js'
 import type { CorePikkuMiddleware } from '../../../src/middleware/middleware.types.js'
 
-const adapter = (verified?: boolean): GatewayAdapter => ({
+const adapter = (verified?: boolean): MessagingAdapter => ({
   name: 'mock',
   parse: (data: any) =>
     data?.text
@@ -41,7 +41,7 @@ const adapter = (verified?: boolean): GatewayAdapter => ({
  * is checked inside `verifyWebhook`, which throws on a bad one and returns
  * `verified: false` for an ordinary signed event.
  */
-const signedAdapter = (): GatewayAdapter => ({
+const signedAdapter = (): MessagingAdapter => ({
   ...adapter(),
   verifyWebhook: (data: any, request: any) => {
     const expected = createHmac('sha256', 'secret')
@@ -109,7 +109,7 @@ const wire = (
   route: string,
   opts: { verified?: boolean; middleware?: CorePikkuMiddleware[] } = {}
 ) => {
-  wireGateway({
+  wireMessaging({
     name: 'slack',
     type: 'webhook',
     route,
@@ -200,7 +200,7 @@ describe('gateway status', () => {
 
   test('a listener gateway records messages and refusals the same way', async () => {
     const forbid: CorePikkuMiddleware = async (_s, wire) => {
-      if ((wire as any).gateway?.senderId === 'bad') {
+      if ((wire as any).messaging?.senderId === 'bad') {
         throw new ForbiddenError('not allowed')
       }
     }
@@ -211,7 +211,7 @@ describe('gateway status', () => {
       middleware: [forbid],
       func: { func: async () => {} },
     }
-    wireGateway(config as any)
+    wireMessaging(config as any)
     const handle = createListenerMessageHandler(
       'wa',
       config as any,
@@ -234,7 +234,7 @@ describe('gateway status', () => {
 
   describe('an adapter that checks the signature inside verifyWebhook', () => {
     const wireSigned = () => {
-      wireGateway({
+      wireMessaging({
         name: 'slack',
         type: 'webhook',
         route: '/hook',

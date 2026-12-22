@@ -65,7 +65,7 @@ export type ListenerStatusPatch = Partial<Omit<ListenerStatus, 'name'>>
 
 /** What the gateway runner last recorded for one wired gateway. */
 export type GatewayStatus = {
-  /** The `wireGateway` name. */
+  /** The `wireMessaging` name. */
   name: string
   /** When a platform's `verifyWebhook` handshake last succeeded. */
   verifiedAt: string | null

@@ -96,10 +96,10 @@ export const verifierWebhookReply = pikkuSessionlessFunc<
 )
 writeFileSync(
   GATEWAY_WIRING_FILE,
-  `import { wireGateway } from '#pikku/gateway'
+  `import { wireMessaging } from '#pikku/messaging'
 import { verifierWebhookReply } from '../functions/verifier-gateway.functions.js'
 
-wireGateway({
+wireMessaging({
   name: 'verifier-webhook',
   type: 'webhook',
   route: '${GATEWAY_ROUTE}',
@@ -454,7 +454,7 @@ check('every worker unit has entry.ts', () => {
   }
 })
 
-// --- wireGateway (#1906) ---
+// --- wireMessaging (#1906) ---
 const manifestGateways = ((deploymentManifest as Record<string, unknown>)
   ?.gateways ?? []) as Array<{ name: string; route: string; unitName: string }>
 const unitBootstrap = (unitName: string) =>

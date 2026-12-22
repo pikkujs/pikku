@@ -1,12 +1,9 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
-import type {
-  GatewayInboundMessage,
-  GatewayOutboundMessage,
-} from '@pikku/core/gateway'
+import type { InboundMessage, OutboundMessage } from '@pikku/core/messaging'
 
 export const e2eGatewayResponder = pikkuSessionlessFunc<
-  GatewayInboundMessage,
-  GatewayOutboundMessage
+  InboundMessage,
+  OutboundMessage
 >({
   title: 'E2E Gateway Responder',
   description: 'Responds to the e2e webhook gateway fixture',

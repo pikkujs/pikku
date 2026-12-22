@@ -1,7 +1,7 @@
 import { createConfig, createSingletonServices } from './services.js'
 import '../.pikku/pikku-bootstrap.gen.js'
 
-import { wireGateway } from '#pikku/gateway'
+import { createMessaging, wireMessaging } from '#pikku/messaging'
 import { fetch } from '@pikku/core/http'
 import { LocalGatewayService } from '@pikku/core/services/local-gateway'
 import { runLocalChannel } from '@pikku/core/channel/local'
@@ -65,9 +65,9 @@ const createHandler = () => ({
   func: async (services: any, data: any, wire: any) => {
     services.logger.info({
       type: 'gateway-handler',
-      gatewayName: wire.gateway.gatewayName,
+      gatewayName: wire.messaging.name,
       senderId: data.senderId,
-      platform: wire.gateway.platform,
+      platform: wire.messaging.platform,
       text: data.text,
     })
     return { text: `echo: ${data.text}` }
@@ -75,7 +75,7 @@ const createHandler = () => ({
 })
 
 // Wire all three gateway types
-wireGateway({
+wireMessaging({
   name: 'test-webhook',
   type: 'webhook',
   route: '/webhooks/test',
@@ -83,7 +83,7 @@ wireGateway({
   func: createHandler(),
 })
 
-wireGateway({
+wireMessaging({
   name: 'test-ws',
   type: 'websocket',
   route: '/gateway/ws',
@@ -91,7 +91,7 @@ wireGateway({
   func: createHandler(),
 })
 
-wireGateway({
+wireMessaging({
   name: 'test-listener',
   type: 'listener',
   adapter: listenerAdapter,
@@ -100,14 +100,14 @@ wireGateway({
 
 // A separate gateway whose handler sends proactively
 const proactiveAdapter = new MockGatewayAdapter()
-wireGateway({
+wireMessaging({
   name: 'test-proactive',
   type: 'webhook',
   route: '/webhooks/proactive',
   adapter: proactiveAdapter,
   func: {
     func: async (_services: any, _data: any, wire: any) => {
-      await wire.gateway.send({ text: 'proactive message' })
+      await wire.messaging.reply({ text: 'proactive message' })
       // Return nothing — no auto-send
     },
   },
@@ -120,6 +120,34 @@ wireGateway({
 async function main(): Promise<void> {
   const config = await createConfig()
   const singletonServices = await createSingletonServices(config)
+
+  await runTest(
+    'outbound-only registration reaches the messaging registry',
+    async () => {
+      const messaging = createMessaging()
+      const alerts = messaging.catalog().providers.get('alerts')
+      if (!alerts) throw new Error('Missing outbound provider')
+      const { alerts: direct } = await import('./outbound.js')
+      if (false) {
+        // @ts-expect-error a numeric address cannot be passed to this connector
+        await direct.send({ to: 42, text: 'ready' })
+      }
+      const receipt = await direct.send({ to: 'ops', text: 'direct' })
+      assertEqual(receipt.reference, 'ops:direct', 'direct receipt')
+      assertEqual(direct, alerts, 'same provider for routing and direct sends')
+      const result = await alerts.deliver(
+        'ops',
+        { text: 'ready' },
+        {
+          scope: 'test',
+          deliveryId: '1',
+          connectionId: 'test',
+          credentialId: 'default',
+        }
+      )
+      assertEqual(result.reference, 'ops:ready', 'outbound receipt')
+    }
+  )
 
   console.log('\nGateway Verifier')
   console.log('================')
@@ -193,7 +221,7 @@ async function main(): Promise<void> {
     assertEqual(response.status, 401, 'HTTP status')
   })
 
-  await runTest('POST populates wire.gateway for middleware', async () => {
+  await runTest('POST populates wire.messaging for middleware', async () => {
     webhookAdapter.clear()
     const logger = singletonServices.logger as any
     logger.clear()
@@ -217,7 +245,7 @@ async function main(): Promise<void> {
     assertEqual(handlerLog.platform, 'mock', 'platform in handler')
   })
 
-  await runTest('wire.gateway.send() sends proactive messages', async () => {
+  await runTest('wire.messaging.reply() sends proactive messages', async () => {
     const request = new Request('http://localhost/webhooks/proactive', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -282,7 +310,7 @@ async function main(): Promise<void> {
     assertEqual(listenerAdapter.sentMessages.length, 0, 'no messages sent')
   })
 
-  await runTest('populates wire.gateway in handler', async () => {
+  await runTest('populates wire.messaging in handler', async () => {
     listenerAdapter.clear()
     const logger = singletonServices.logger as any
     logger.clear()

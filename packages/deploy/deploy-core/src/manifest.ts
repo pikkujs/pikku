@@ -146,7 +146,7 @@ export interface ChannelDefinition {
 }
 
 /**
- * A `wireGateway` the deployment serves. Only webhook gateways have one: a
+ * A `wireMessaging` the deployment serves. Only webhook gateways have one: a
  * websocket gateway rides a channel the provider would have to host, and a
  * listener opens its connection outward from a long-lived process, so neither
  * maps onto a unit's route table.

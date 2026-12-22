@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { cp, mkdir, rm, writeFile, copyFile } from 'node:fs/promises'
 import type { InspectorState } from '@pikku/inspector'
 import { PikkuError } from '@pikku/core/errors'
-import type { GatewaysMeta } from '@pikku/core/gateway'
+import type { MessagingMeta } from '@pikku/core/messaging'
 
 import {
   analyzeDeployment,
@@ -60,7 +60,7 @@ export interface BuildLogger {
   debug(msg: string): void
 }
 
-type UnservedGateway = Pick<GatewaysMeta[string], 'name' | 'type' | 'route'>
+type UnservedGateway = Pick<MessagingMeta[string], 'name' | 'type' | 'route'>
 
 export interface BuildPipelineResult {
   manifest: DeploymentManifest
@@ -72,7 +72,7 @@ export interface BuildPipelineResult {
   bundleErrors: Array<{ unitName: string; error: string }>
   codegenErrors: Array<{ unitName: string; error: string }>
   unroutedWirings: HttpRouteInfo[]
-  /** `wireGateway`s no unit serves — websocket and listener gateways. */
+  /** `wireMessaging`s no unit serves — websocket and listener gateways. */
   unservedGateways: UnservedGateway[]
 }
 

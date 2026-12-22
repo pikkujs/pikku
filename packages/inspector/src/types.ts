@@ -1,7 +1,7 @@
 import type { SecretUsage, SurfaceUsageCounts } from './utils/usage-types.js'
 import type { AddonDependency } from './utils/addon-dependencies.js'
 import type { ChannelMessageMeta, ChannelsMeta } from '@pikku/core/channel'
-import type { GatewaysMeta } from '@pikku/core/gateway'
+import type { MessagingMeta } from '@pikku/core/messaging'
 import type { HTTPWiringsMeta } from '@pikku/core/http'
 import type { ScheduledTasksMeta } from '@pikku/core/scheduler'
 import type {
@@ -408,7 +408,7 @@ export type InspectorOptions = Partial<{
   /**
    * Fail the build on quality gates the runtime can live without: an agent tool
    * with no description (the runtime falls back to the tool's own name), and a
-   * `pikkuPermission` that never reads its data (PKU586), a `wireGateway`
+   * `pikkuPermission` that never reads its data (PKU586), a `wireMessaging`
    * whose `platform` no `definePlugin` sets up (PKU372), a `wireTrigger` no
    * source fires (PKU374), a wired trigger with no `description` (PKU376),
    * a webhook source with no `triggerSources` entry (PKU377) and a setup's
@@ -882,7 +882,7 @@ export interface InspectorState {
   functions: InspectorFunctionState
   channels: InspectorChannelState
   gateways: {
-    meta: GatewaysMeta
+    meta: MessagingMeta
     files: Set<string>
   }
   triggers: {

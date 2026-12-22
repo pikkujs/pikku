@@ -6,6 +6,7 @@ import {
   parseMessage,
 } from './message.js'
 import type { DeliveryContext } from './provider.js'
+import { pikkuState } from '../pikku-state.js'
 import { BadRequestError, PikkuError } from '../errors/index.js'
 
 export interface RegisteredProvider {
@@ -18,6 +19,10 @@ export interface RegisteredProvider {
     context: DeliveryContext
   ): Promise<{ reference?: string }>
 }
+export type OutboundAdapter = RegisteredProvider & {
+  send: (...args: never[]) => unknown
+}
+
 export interface MessageCatalog {
   readonly definitions: ReadonlyMap<string, MessageDefinition>
   readonly providers: ReadonlyMap<string, RegisteredProvider>
@@ -51,10 +56,7 @@ export async function asApplicationSend<T>(send: () => Promise<T>) {
 }
 
 export interface MessagingRegistry extends MessageSender {
-  add<
-    const K extends string,
-    P extends RegisteredProvider & { send: (...args: never[]) => unknown },
-  >(
+  add<const K extends string, P extends OutboundAdapter>(
     key: K,
     provider: P
   ): this & Record<K, P>
@@ -77,11 +79,17 @@ export function createMessaging(
   }
   const catalog: MessageCatalog = { definitions, providers }
   class Registry {
+    // Bootstrap may import the wiring after the module constructing this registry.
+    syncProviders() {
+      for (const [name, provider] of pikkuState(null, 'gateway', 'providers')) {
+        if (providers.get(name) !== provider) this.add(name, provider)
+      }
+    }
     readonly idempotent = enqueue?.idempotent === true
-    add<
-      const K extends string,
-      P extends RegisteredProvider & { send: (...args: never[]) => unknown },
-    >(key: K, provider: P): this & Record<K, P> {
+    add<const K extends string, P extends OutboundAdapter>(
+      key: K,
+      provider: P
+    ): this & Record<K, P> {
       if (key in this || key === 'then')
         throw new Error('Duplicate or reserved messaging provider')
       providers.set(checkId(key), provider)
@@ -97,14 +105,18 @@ export function createMessaging(
       if (!id) throw new Error('Unregistered message')
       if (!enqueue) throw new Error('Messaging delivery is not configured')
       const parsed = await asApplicationSend(() => parseMessage(message, data))
+      this.syncProviders()
       return enqueue(catalog, id, parsed, request)
     }
     catalog(): MessageCatalog {
+      this.syncProviders()
       return {
         definitions: new Map(definitions),
         providers: new Map(providers),
       }
     }
   }
-  return new Registry()
+  const registry = new Registry()
+  registry.syncProviders()
+  return registry
 }

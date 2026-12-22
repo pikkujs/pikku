@@ -17,7 +17,7 @@ func init() {
 }
 
 func (s *Context) addGateway(node *ast.Node) {
-	obj := wiringCall(node, "wireGateway")
+	obj := wiringCall(node, "wireMessaging")
 	if obj == nil {
 		return
 	}
@@ -31,6 +31,16 @@ func (s *Context) addGateway(node *ast.Node) {
 		return
 	}
 	funcInit := s.getPropertyAssignmentInitializer(obj, "func", true)
+	if funcInit == nil && !typ.Truthy() && name != "" && s.getPropertyAssignmentInitializer(obj, "adapter", true) != nil {
+		s.State.Gateways.Files.Add(ast.GetSourceFileOfNode(node).FileName())
+		var o jsObject
+		o.set("name", name)
+		o.set("type", "outbound")
+		o.set("gateway", true)
+		o.setCommon(cm)
+		s.State.Gateways.Meta.Set(name, o.raw())
+		return
+	}
 	if funcInit == nil {
 		s.Log.Critical(diag.MissingFunc, fmt.Sprintf("No valid 'func' property for gateway '%s'.", orNull(name)))
 		return

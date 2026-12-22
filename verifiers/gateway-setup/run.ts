@@ -6,7 +6,7 @@
  *                                  step as written; src/studio.ts imports the
  *                                  typed definePlugin from #pikku/screens,
  *                                  which a main app now gets too, and tsc passes
- *   2. a wireGateway whose
+ *   2. a wireMessaging whose
  *      platform has no entry     → a warning (PKU372), and a failure under
  *                                  --strict-meta
  *   3. a second definePlugin     → PKU371, naming both files
@@ -81,6 +81,20 @@ const expectFailure = (code: string, ...flags: string[]) => {
 }
 
 try {
+  withFile(
+    join(here, 'src/gateway.ts'),
+    (text) =>
+      text
+        .replaceAll('wireMessaging', 'wireGateway')
+        .replace('#pikku/messaging', '#pikku/gateway'),
+    () => {
+      const output = expectFailure('wire-messaging')
+      if (!output.includes('pikku update --update'))
+        fail('missing the command to migrate wireGateway', output)
+    }
+  )
+  console.log('✓ pikku all explains how to migrate wireGateway')
+
   // 1. The declaration builds, its steps reach the meta, and the main app's
   //    typed definePlugin type-checks it.
   const baseline = pikkuAll('--strict-meta')

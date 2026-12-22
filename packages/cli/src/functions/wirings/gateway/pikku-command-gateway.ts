@@ -42,7 +42,7 @@ export const pikkuGateway = pikkuSessionlessFunc<void, boolean | undefined>({
       logger,
       gatewaysWiringFile,
       serializeFileImports(
-        'wireGateway',
+        'wireMessaging',
         gatewaysWiringFile,
         gateways.files,
         packageMappings

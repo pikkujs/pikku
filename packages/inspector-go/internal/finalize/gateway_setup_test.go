@@ -14,10 +14,10 @@ import (
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/state"
 )
 
-const slackGateway = `import { wireGateway } from '#pikku/gateway'
+const slackGateway = `import { wireMessaging } from '#pikku/messaging'
 declare const handler: any
 declare const adapter: any
-wireGateway({ name: 'slack-in', type: 'webhook', route: '/slack', platform: 'slack', adapter, func: handler })
+wireMessaging({ name: 'slack-in', type: 'webhook', route: '/slack', platform: 'slack', adapter, func: handler })
 `
 
 const gatewaySetup = `    slack: {

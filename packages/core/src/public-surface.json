@@ -338,7 +338,8 @@
     "createTextProvider",
     "defineMessage",
     "defineMessagingProvider",
-    "renderText"
+    "renderText",
+    "wireMessaging"
   ],
   "./incidents": [
     "IncidentManager",
@@ -380,7 +381,6 @@
     "encodeCacheValue",
     "validateAndBuildCacheDefinitionsMeta"
   ],
-  "./gateway": ["wireGateway"],
   "./cli": [
     "CLIError",
     "defineCLICommands",
