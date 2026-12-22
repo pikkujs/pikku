@@ -54,6 +54,7 @@ export interface SerializableInspectorState {
   addonRequiredParentServices: string[]
   addonCreatedServices: string[]
   addonServicesFactorySeen: boolean
+  atomicFunctions?: InspectorState['atomicFunctions']
   analytics?: InspectorState['analytics']
   outgoingWebhooks?: InspectorState['outgoingWebhooks']
   addonServerlessIncompatible: Array<[string, string[]]>
@@ -378,6 +379,7 @@ export function serializeInspectorState(
     addonRequiredParentServices: state.addonRequiredParentServices,
     addonCreatedServices: state.addonCreatedServices,
     addonServicesFactorySeen: state.addonServicesFactorySeen,
+    atomicFunctions: state.atomicFunctions,
     analytics: state.analytics,
     outgoingWebhooks: state.outgoingWebhooks,
     addonServerlessIncompatible: Array.from(
@@ -635,6 +637,7 @@ export function deserializeInspectorState(
     addonRequiredParentServices: data.addonRequiredParentServices || [],
     addonCreatedServices: data.addonCreatedServices || [],
     addonServicesFactorySeen: data.addonServicesFactorySeen ?? false,
+    atomicFunctions: data.atomicFunctions,
     analytics: data.analytics,
     outgoingWebhooks: data.outgoingWebhooks,
     addonServerlessIncompatible: new Map(

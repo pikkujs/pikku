@@ -77,6 +77,7 @@ deployed build gets the host's content, queue or cache backend, or none.
 | `PikkuWorkflowService`, `WorkflowRunService`           | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
 | `SessionStore`, `AgentRunService`, `DeploymentService` | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
 | `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                           | `@pikku/mongodb`                                        |
+| `AtomicStoreService` | `createValkeyAtomicStore` with the generated atomic functions | `@pikku/redis` |
 | `LeaseService`                                         | `RedisLeaseService`                                        | `@pikku/redis`                                          |
 
 SQL is the third option for every store interface in that table —

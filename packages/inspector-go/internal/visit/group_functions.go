@@ -64,6 +64,10 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 	expression := node.Expression()
 	wrapper := s.resolveCalleeName(node, isFunctionHelper)
+	if wrapper == "pikkuAtomicFunc" {
+		s.visitAtomic(node)
+		return
+	}
 	// Refused by addWorkflow (PKU643); it is not a function to register.
 	if wrapper == "" || wrapper == "pikkuWorkflowComplexFunc" {
 		return

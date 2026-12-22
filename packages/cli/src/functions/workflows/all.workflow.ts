@@ -347,6 +347,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       workflow.do('VirtualUsers', 'pikkuVirtualUsers', {}),
       workflow.do('Variables', 'pikkuVariables', null),
       workflow.do('Caches', 'pikkuCaches', {}),
+      workflow.do('Atomic functions', 'pikkuAtomicFunctions', null),
       workflow.do('Outgoing webhooks', 'pikkuOutgoingWebhooks', null),
       workflow.do('Addon types', 'pikkuAddonTypes', {}),
       workflow.do('Screens', 'pikkuScreens', null),

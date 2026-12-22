@@ -51,6 +51,15 @@ gets one from a platform services module. Building it in `pikkuServices`, a
 `pikku.cache.hit` after validation to count hits and misses. Keys and values
 stay private. See `docs/cache.md`.
 
+## Atomic functions
+
+For a conditional update shared across replicas, export a `pikkuAtomicFunc`
+from `@pikku/core/services`. Use a flat destructured input, awaited store reads,
+guard returns before writes, and a final return. The inspector compiles only
+bounded operations. Keep external calls outside the body. Run `pikku all`,
+then call `atomicStore.run(operation, input)` on the host's injected service.
+See `docs/atomic-functions.md` for the supported subset and deployment limits.
+
 ## Pick the reference
 
 | You are…                                                                     | Read                                                         |
