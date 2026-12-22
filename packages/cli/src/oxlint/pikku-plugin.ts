@@ -97,9 +97,115 @@ const preferExecuteTakeFirstOrThrow = {
   },
 }
 
+/** Wrappers the runner always refuses without a session, even with \`auth: false\`. */
+const SESSION_WRAPPERS = new Set([
+  'pikkuFunc',
+  'pikkuListFunc',
+  'pikkuSubscribeFunc',
+])
+
+/** Wrappers whose throw reaches a caller. */
+const CALLED_WRAPPERS = new Set([...SESSION_WRAPPERS, 'pikkuSessionlessFunc'])
+
+/** \`pikkuX(fn)\` or \`pikkuX({ func: fn })\` gives \`pikkuX\` for \`fn\`. */
+const wrapperOf = (fn: Node): string | undefined => {
+  let value = fn
+  if (value.parent?.type === 'Property' && value.parent.key.name === 'func') {
+    value = value.parent.parent
+  }
+  const call = value.parent
+  return call?.type === 'CallExpression' && call.arguments[0] === value
+    ? call.callee.name
+    : undefined
+}
+
+/** Whether \`node\` is written inside the handler of one of \`wrappers\`. */
+const inHandler = (node: Node, wrappers: Set<string>): boolean => {
+  for (let at = node.parent; at; at = at.parent) {
+    if (
+      (at.type === 'ArrowFunctionExpression' ||
+        at.type === 'FunctionExpression') &&
+      wrappers.has(wrapperOf(at) ?? '')
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Thrown here, or made by the factory handed to \`executeTakeFirstOrThrow\`. */
+const isThrown = (node: Node): boolean => {
+  const { parent } = node
+  if (parent?.type === 'ThrowStatement') return true
+  return (
+    parent?.type === 'ArrowFunctionExpression' &&
+    parent.body === node &&
+    parent.parent?.type === 'CallExpression' &&
+    parent.parent.callee.property?.name === 'executeTakeFirstOrThrow'
+  )
+}
+
+const noThrown = (name: string, description: string, message: string) => ({
+  meta: { type: 'problem' as const, docs: { description } },
+  create(context: any) {
+    const check = (node: Node) => {
+      if (
+        node.callee.name === name &&
+        isThrown(node) &&
+        inHandler(node, CALLED_WRAPPERS)
+      ) {
+        context.report({ node, message })
+      }
+    }
+    return { NewExpression: check, CallExpression: check }
+  },
+})
+
+const noPlainError = noThrown(
+  'Error',
+  'Disallow throwing a bare Error from a function.',
+  'A bare `Error` reaches the caller as a 500. Throw a typed error from `#pikku/error`, such as `NotFoundError`, `ConflictError` or `BadRequestError`.'
+)
+
+const noForbiddenInFunction = noThrown(
+  'ForbiddenError',
+  'Require authorization in `permissions`, not in the function body.',
+  'Authorization belongs in `permissions`, not the function body. For a check that cannot run before the function, disable this rule on the line with a reason.'
+)
+
+const noSessionGuard = {
+  meta: {
+    type: 'problem' as const,
+    docs: {
+      description:
+        'Disallow `if (!session) throw` where the runner already requires a session.',
+    },
+  },
+  create(context: any) {
+    return {
+      IfStatement(node: Node) {
+        if (
+          isMissingTest(node.test, 'session') &&
+          thrownBy(node.consequent) &&
+          inHandler(node, SESSION_WRAPPERS)
+        ) {
+          context.report({
+            node,
+            message:
+              'This function never runs without a session, so the check can go. Use `pikkuSessionlessFunc` if it should.',
+          })
+        }
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'pikku' },
   rules: {
     'prefer-execute-take-first-or-throw': preferExecuteTakeFirstOrThrow,
+    'no-plain-error': noPlainError,
+    'no-forbidden-in-function': noForbiddenInFunction,
+    'no-session-guard': noSessionGuard,
   },
 }

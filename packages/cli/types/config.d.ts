@@ -1115,6 +1115,27 @@ export type PikkuCLIInput = {
      */
     enforceThrowingQueries?: 'off' | 'warn' | 'error'
     /**
+     * Whether `pikku validate` requires the app's oxlint to reject a bare
+     * `new Error` thrown from a function, which reaches the caller as a 500
+     * (`pikku/no-plain-error`) at this level. Defaults to 'error'; set 'off'
+     * to opt out.
+     */
+    enforceTypedErrors?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's oxlint to reject
+     * `ForbiddenError` thrown in a function body instead of a `permissions`
+     * check (`pikku/no-forbidden-in-function`) at this level. Defaults to
+     * 'error'; set 'off' to opt out.
+     */
+    enforcePermissionGate?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's oxlint to reject
+     * `if (!session) throw ...` in a function that already requires a session
+     * (`pikku/no-session-guard`) at this level. Defaults to 'error'; set
+     * 'off' to opt out.
+     */
+    enforceNoSessionGuard?: 'off' | 'warn' | 'error'
+    /**
      * Opt in to the strict oxlint preset. While true, `pikku validate`
      * requires the app's oxlint to enforce it: at `error`
      * `typescript/no-floating-promises`, `no-misused-promises`,

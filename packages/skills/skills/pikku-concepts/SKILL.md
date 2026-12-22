@@ -98,6 +98,14 @@ The function never imports Express, never reads `req.body`, never touches `ws.se
 
 Controllers/routes → `pikkuFunc`; auth/sessions and authorization checks → `pikku-auth`, a separate install; request interception → `pikku-middleware`; DI → `pikku-services`; transports (HTTP/WS/queue/cron) → their `wire*` + skill. For the full Generic Backend → Pikku mapping table (with side-by-side code examples), read `references/concept-mapping.md`.
 
+## Inside a function body
+
+The lint rejects these, so do not write them:
+
+- `throw new Error(...)`: throw a typed error from `#pikku/error` (`NotFoundError`, `ConflictError`, `BadRequestError`), or the caller gets a 500.
+- `throw new ForbiddenError()`: authorization goes in `permissions`.
+- `if (!session) throw ...` in a `pikkuFunc`: it never runs without a session.
+
 ## Code Generation
 
 Run `npx pikku all` to generate:

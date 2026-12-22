@@ -595,6 +595,9 @@ describe('oxlint setup checks', () => {
           enforceSupervisor: 'off',
           enforceCliCommands: 'off',
           enforceThrowingQueries: 'off',
+          enforceTypedErrors: 'off',
+          enforcePermissionGate: 'off',
+          enforceNoSessionGuard: 'off',
         },
       },
     })
@@ -611,6 +614,9 @@ describe('oxlint setup checks', () => {
           ['oxlint-enforce-supervisor', 'error'],
           ['oxlint-enforce-cli-commands', 'error'],
           ['oxlint-enforce-throwing-queries', 'error'],
+          ['oxlint-enforce-typed-errors', 'error'],
+          ['oxlint-enforce-permission-gate', 'error'],
+          ['oxlint-enforce-no-session-guard', 'error'],
         ]
       )
       assert.match(findings[0]!.fixHint, /"enforceContentService": "off"/)
@@ -871,6 +877,9 @@ describe('oxlint setup checks', () => {
         enforceSupervisor: 'warn',
         enforceCliCommands: 'off',
         enforceThrowingQueries: 'off',
+        enforceTypedErrors: 'off',
+        enforcePermissionGate: 'off',
+        enforceNoSessionGuard: 'off',
       })
     ) as Record<string, unknown>
     assert.equal((mixed['no-restricted-imports'] as unknown[])[0], 'warn')
@@ -884,6 +893,9 @@ describe('oxlint setup checks', () => {
           enforceSupervisor: 'off',
           enforceCliCommands: 'off',
           enforceThrowingQueries: 'off',
+          enforceTypedErrors: 'off',
+          enforcePermissionGate: 'off',
+          enforceNoSessionGuard: 'off',
         })
       ),
       {}

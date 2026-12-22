@@ -155,6 +155,9 @@ export type PolicyKey =
   | 'enforceSupervisor'
   | 'enforceCliCommands'
   | 'enforceThrowingQueries'
+  | 'enforceTypedErrors'
+  | 'enforcePermissionGate'
+  | 'enforceNoSessionGuard'
 export type PolicyLevel = 'off' | 'warn' | 'error'
 export type PolicyLevels = Record<PolicyKey, PolicyLevel>
 
@@ -182,9 +185,16 @@ const restrictedProperties = (
 /** The oxlint plugin `@pikku/cli` ships, as an app's `jsPlugins` names it. */
 export const OXLINT_PIKKU_PLUGIN = '@pikku/cli/oxlint'
 
+/** The Pikku plugin's rules the active policies turn on. */
+export const policyPluginRules = (levels: PolicyLevels): string[] =>
+  (Object.keys(OXLINT_POLICY_RULES) as PolicyKey[])
+    .filter((key) => levels[key] !== 'off')
+    .flatMap((key) => Object.keys(OXLINT_POLICY_RULES[key].rules))
+    .filter((rule) => pluginOf(rule) === 'pikku')
+
 /** `jsPlugins` the active policies need loaded; empty when none does. */
 export const policyJsPlugins = (levels: PolicyLevels): string[] =>
-  levels.enforceThrowingQueries === 'off' ? [] : [OXLINT_PIKKU_PLUGIN]
+  policyPluginRules(levels).length > 0 ? [OXLINT_PIKKU_PLUGIN] : []
 
 type ConfigObject = {
   extends?: unknown
@@ -317,6 +327,24 @@ export const OXLINT_POLICY_RULES: Record<
       'pikku/prefer-execute-take-first-or-throw': 'error',
     },
   },
+  enforceTypedErrors: {
+    use: 'a typed error from `#pikku/error`, which gives the caller the right status',
+    rules: {
+      'pikku/no-plain-error': 'error',
+    },
+  },
+  enforcePermissionGate: {
+    use: '`permissions`, where authorization can be seen and reused',
+    rules: {
+      'pikku/no-forbidden-in-function': 'error',
+    },
+  },
+  enforceNoSessionGuard: {
+    use: 'the session the runner already requires',
+    rules: {
+      'pikku/no-session-guard': 'error',
+    },
+  },
 }
 
 export const OXLINT_TEST_FILES = [
@@ -435,6 +463,9 @@ export const policyLevels = (lint: unknown): PolicyLevels => {
     enforceSupervisor: levelOfKey('enforceSupervisor'),
     enforceCliCommands: levelOfKey('enforceCliCommands'),
     enforceThrowingQueries: levelOfKey('enforceThrowingQueries'),
+    enforceTypedErrors: levelOfKey('enforceTypedErrors'),
+    enforcePermissionGate: levelOfKey('enforcePermissionGate'),
+    enforceNoSessionGuard: levelOfKey('enforceNoSessionGuard'),
   }
 }
 
@@ -1230,7 +1261,7 @@ const policyFindings = (
         `In ${rel(root, configFile)} make sure these are set (an "overrides" entry may switch them off for specific files):`,
         JSON.stringify(
           {
-            ...(key === 'enforceThrowingQueries'
+            ...(Object.keys(policy.rules).some((r) => pluginOf(r) === 'pikku')
               ? { jsPlugins: [OXLINT_PIKKU_PLUGIN] }
               : {}),
             rules: policy.rules,

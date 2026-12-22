@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/function'
+import { NotFoundError } from '#pikku/error'
 
 export const GetItemInput = z.object({ itemId: z.string() })
 
@@ -108,7 +109,9 @@ export const getItem = pikkuSessionlessFunc({
         'category.slug as categorySlug',
       ])
       .where('item.itemId', '=', itemId)
-      .executeTakeFirstOrThrow(() => new Error(`Item not found: ${itemId}`))
+      .executeTakeFirstOrThrow(
+        () => new NotFoundError(`Item not found: ${itemId}`)
+      )
 
     return {
       ...row,

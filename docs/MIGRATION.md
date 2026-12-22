@@ -883,6 +883,18 @@ To find the affected code, run `pikku validate`. Each finding names the file and
 
 `lint.enforceThrowingQueries` (default `'error'`) requires `pikku/prefer-execute-take-first-or-throw` from the `@pikku/cli/oxlint` JS plugin, listed in the config's `jsPlugins`. It reports `executeTakeFirst()` followed at once by `if (!row) throw ...`; write `executeTakeFirstOrThrow(() => ...)` instead. It has no autofix. It matches the method name, whatever library the object comes from, and an error that reads the row is not reported. Run `pikku enable oxlint` to add it, or set the key to `'off'`. The app needs `@pikku/cli` resolvable from the directory of its oxlint config.
 
+### Three rules for function bodies
+
+The `@pikku/cli/oxlint` plugin has three more rules, each under its own key, all defaulting to `'error'`. They look only at code written inside a function's handler.
+
+| Key                          | Reports                                                                   | Write instead                                        |
+| ---------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `lint.enforceTypedErrors`    | `new Error` thrown from a function, or made for `executeTakeFirstOrThrow` | a typed error from `#pikku/error`                    |
+| `lint.enforcePermissionGate` | `new ForbiddenError` thrown from a function                               | a `permissions` check                                |
+| `lint.enforceNoSessionGuard` | `if (!session) throw` where the runner already requires a session         | nothing; or `pikkuSessionlessFunc` if it is optional |
+
+Where a check cannot run before the function, disable the rule on that line with a reason. Run `pikku enable oxlint`.
+
 ### `@ts-ignore`, `any` and a blanket lint disable fail validate
 
 `pikku validate` requires three more oxlint rules at `error` in every project, whatever `lint.strict` says: `typescript/ban-ts-comment`, `typescript/no-explicit-any` and `unicorn/no-abusive-eslint-disable`. Each one is a way to switch the type checker or the linter off from inside the code: `// @ts-ignore` and `// @ts-nocheck` hide a type error, `any` turns checking off for a value, and an `eslint-disable` / `oxlint-disable` comment naming no rule turns every rule off, the required ones included.

@@ -24,3 +24,5 @@ tags: cli, validate, lint, oxlint
 Supersedes the `node/no-process-env` detail of [Single-file lint rules live in oxlint](single-file-lint-rules-live-in-oxlint.md).
 
 **A fifth key, `enforceThrowingQueries`, is a JS plugin rule** (`pikku/prefer-execute-take-first-or-throw`, `packages/cli/src/oxlint/pikku-plugin.ts`). `bun lint --print-config` runs JS plugin rules but omits them from `rules`, so `validate` reads them from the config file and what it extends (`pluginRulesIn`). A `jsPlugins` entry that does not resolve makes the linter reject the whole config, so `pikku enable oxlint` leaves the rule out when `@pikku/cli/oxlint` cannot be resolved from the config's directory.
+
+**Three more plugin rules** (`enforceTypedErrors`, `enforcePermissionGate`, `enforceNoSessionGuard`) read only the handler written inside a `pikku*Func` call, so helpers, middleware and permissions are free. The session rule flags a bare `!session` alone: `userId` is optional on `CoreUserSession`, so `!session?.userId` narrows. A rule the installed plugin lacks makes the linter reject the config, so `enable` checks the rules, not only the export.

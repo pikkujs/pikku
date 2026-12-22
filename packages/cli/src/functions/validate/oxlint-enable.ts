@@ -15,10 +15,13 @@ import {
   strictOverrides,
   activePolicyRules,
   policyJsPlugins,
+  policyPluginRules,
   OXLINT_PIKKU_PLUGIN,
+  OXLINT_POLICY_RULES,
   missingPolicyEntries,
   policyLevels,
   type PolicyLevels,
+  type PolicyKey,
   type RestrictedProperty,
   OXLINT_REQUIRED_RULES,
   detectPackageManager,
@@ -472,12 +475,22 @@ export const installArgs = (
   return ['add', pm === 'yarn' ? '-D' : '-d', ...names]
 }
 
-/** Whether the nearest `@pikku/cli` above `dir` ships the oxlint plugin. */
-const resolvesPlugin = (dir: string): boolean => {
+/** Whether the nearest `@pikku/cli` above `dir` ships a plugin with `rules`. */
+const resolvesPlugin = (dir: string, rules: string[]): boolean => {
   for (let at = dir; ; at = dirname(at)) {
     const manifest = join(at, 'node_modules', '@pikku', 'cli', 'package.json')
     if (existsSync(manifest)) {
-      return !!JSON.parse(readFileSync(manifest, 'utf8')).exports?.['./oxlint']
+      const entry = JSON.parse(readFileSync(manifest, 'utf8')).exports?.[
+        './oxlint'
+      ]
+      if (!entry) return false
+      // a rule the plugin lacks makes the linter reject the whole config
+      const plugin = join(dirname(manifest), entry)
+      if (!existsSync(plugin)) return false
+      const source = readFileSync(plugin, 'utf8')
+      return rules.every((r) =>
+        source.includes(`'${r.slice('pikku/'.length)}'`)
+      )
     }
     if (dirname(at) === at) return false
   }
@@ -536,9 +549,9 @@ export const runEnableOxlint = async (
   // The policy rules' JS plugin resolves from the directory of the oxlint
   // config, and an entry that does not resolve stops the whole lint run.
   const pluginDir = findOxlintConfig(project)?.dir ?? project.installDir
-  const needsPlugin =
-    policyJsPlugins(policyLevels(project.config.lint)).length > 0
-  const needsCli = needsPlugin && !resolvesPlugin(pluginDir)
+  const pluginRules = policyPluginRules(policyLevels(project.config.lint))
+  const needsPlugin = pluginRules.length > 0
+  const needsCli = needsPlugin && !resolvesPlugin(pluginDir, pluginRules)
   let installNames: string[] = []
   let doInstall = false
   if (linter && !needsCli) {
@@ -690,10 +703,11 @@ export const runEnableOxlint = async (
   }
 
   // without the plugin, write the config as if its key were off
-  if (needsPlugin && !resolvesPlugin(pluginDir)) {
-    const without: PolicyLevels = {
-      ...levels,
-      enforceThrowingQueries: 'off',
+  if (needsPlugin && !resolvesPlugin(pluginDir, pluginRules)) {
+    const without = { ...levels }
+    for (const key of Object.keys(OXLINT_POLICY_RULES) as PolicyKey[]) {
+      const rules = Object.keys(OXLINT_POLICY_RULES[key].rules)
+      if (rules.some((r) => r.startsWith('pikku/'))) without[key] = 'off'
     }
     for (const w of writes) {
       const merged = w.before
@@ -709,7 +723,7 @@ export const runEnableOxlint = async (
     }
     out.ok = false
     out.manual.push(
-      `${OXLINT_PIKKU_PLUGIN} does not resolve from ${rel(pluginDir)}, so its rule was not added: install @pikku/cli there, then run \`pikku enable oxlint\` again`
+      `${OXLINT_PIKKU_PLUGIN} does not resolve from ${rel(pluginDir)} with these rules, so they were not added: install @pikku/cli there, then run \`pikku enable oxlint\` again`
     )
   }
 
