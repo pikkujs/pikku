@@ -1,9 +1,9 @@
 //~ name: messaging-slack
 //~ title: Slack messaging (Events API webhook) — bot messages linked to app users
-//~ when: The brief wants the app reachable from Slack — a workspace bot users DM or @mention, notifications with replies, a support channel. Install first: `bun add @pikku/messaging-slack @slack/web-api`.
+//~ when: The brief wants the app reachable from Slack — a workspace bot users DM or @mention, notifications with replies, a support channel. Install first: `bun add @pikku/addon-slack`.
 //~ steps:
 //~ PREREQS:
-//~ 1. `bun add @pikku/messaging-slack @slack/web-api`.
+//~ 1. `bun add @pikku/addon-slack`.
 //~ 2. Same messaging_identity migration as the whatsapp scaffold (shared table,
 //~    different channel value) — see {name: messaging-whatsapp} for the SQL.
 //~ 3. In the Slack app: set `<your public origin>` + the route below as the Event
@@ -15,7 +15,7 @@
 import { z } from 'zod'
 import { wireMessaging } from '#pikku/messaging'
 import { defineSecret } from '#pikku/secrets'
-import { SlackMessagingAdapter, type SlackInboundMessage } from '@pikku/messaging-slack'
+import { SlackMessagingAdapter, type SlackInboundMessage } from '@pikku/addon-slack/messaging'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 //~ SECRET — in real code the zod schema lives in lib/slack-secret-schema.ts
@@ -113,5 +113,5 @@ wireMessaging({
 })
 
 //~ Slash commands / proactive posts: parseSlashCommand + respondToSlashCommand
-//~ and the OAuth helpers also ship in @pikku/messaging-slack; wire a slash-command
+//~ and the OAuth helpers also ship in @pikku/addon-slack/messaging; wire a slash-command
 //~ route only when the brief asks for one.

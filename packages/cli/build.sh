@@ -18,19 +18,52 @@ rm -rf -- dist
 # recipe read from disk ships to npm and not to the `bun --compile` binaries.
 node scripts/embed-examples.mjs
 
-# Resolve latest once so the bootstrap manifest and install use the same release.
-# PIKKU_CLI_VERSION can also select a rollback or a candidate.
+# Bootstrap using the published CLI - generates all .pikku files.
+#
+# The newest published @pikku/cli is installed with nothing pinned and no
+# `overrides`. A published manifest is a consistent set by construction: every
+# range the CLI declares was resolvable when it shipped, and the packages it
+# names are published before it. Pinning part of the set is what broke this
+# build seven times (inspector, core, node-http-server, kysely, schedule, ws,
+# knowledge, code-edit): each pin froze one package while the rest of the graph
+# floated to a later release wave. Peers are resolved by npm rather than named
+# one by one, so `better-auth` and `ws` arrive on their own.
+#
+# PIKKU_CLI_VERSION selects another release, as one choice, for a rollback or
+# for testing a candidate. Nothing else here names a version.
+#
+# The check after the install fails the build at once, naming the resolved set,
+# when the install did not produce a CLI that loads.
 echo "Bootstrapping with published @pikku/cli..."
 : "${PIKKU_CLI_VERSION:=latest}"
-if [ "$PIKKU_CLI_VERSION" = latest ]; then
-  PIKKU_CLI_VERSION=$(npm view @pikku/cli@latest version)
+# PIKKU_BOOTSTRAP_CORE additionally pins @pikku/core for the bootstrap install.
+# Only for a release wave whose core already shipped a breaking change the
+# published CLI does not yet match (the CLI that matches it is what this very
+# release publishes). Unset in normal builds.
+#
+# PIKKU_BOOTSTRAP_BEFORE installs the bootstrap set as npm had it at that moment.
+# TEMPORARY default: core 0.12.174 and ten more packages were published on
+# 2026-12-22 without the CLI that matches them, so today's set does not run.
+# Drop the default once @pikku/cli 0.12.232 or later is on npm.
+: "${PIKKU_BOOTSTRAP_BEFORE=2026-12-22T17:00:00Z}"
+_bootstrap_overrides=""
+if [ -n "${PIKKU_BOOTSTRAP_CORE:-}" ]; then
+  _bootstrap_overrides=", \"overrides\": { \"@pikku/core\": \"${PIKKU_BOOTSTRAP_CORE}\" }"
 fi
 _bootstrap_dir="$PWD/.tmp/build/bootstrap"
 rm -rf -- "$_bootstrap_dir"
 mkdir -p "$_bootstrap_dir"
 trap 'rm -rf "$_bootstrap_dir"' EXIT
-node scripts/bootstrap-manifest.mjs "$PIKKU_CLI_VERSION" "${PIKKU_BOOTSTRAP_CORE:-}" > "$_bootstrap_dir/package.json"
-(cd "$_bootstrap_dir" && npm install --no-save --no-package-lock)
+cat > "$_bootstrap_dir/package.json" <<JSON
+{
+  "name": "pikku-bootstrap",
+  "private": true,
+  "dependencies": {
+    "@pikku/cli": "${PIKKU_CLI_VERSION}"
+  }${_bootstrap_overrides}
+}
+JSON
+(cd "$_bootstrap_dir" && npm install --no-save --no-package-lock ${PIKKU_BOOTSTRAP_BEFORE:+--before="$PIKKU_BOOTSTRAP_BEFORE"})
 # Fail early, with the resolved versions on screen, when the bootstrap CLI does
 # not load. The import is the module `dist/bin/pikku.js` loads to run the CLI, so
 # a package that floated onto a release its neighbours do not match dies here,

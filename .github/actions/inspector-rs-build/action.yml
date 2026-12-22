@@ -1,0 +1,46 @@
+name: Build pikku-inspect-rs
+description: >-
+  Build the Rust inspector for this runner's platform, smoke-test it, and upload
+  it as pikku-inspect-rs-<target>, which the setup action's download-inspector-rs
+  unpacks. Must run after actions/checkout.
+
+inputs:
+  target:
+    description: The prebuilt/ target this runner builds, such as linux-x64.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-rust
+      with:
+        cache-key: ${{ inputs.target }}
+    - name: Build pikku-inspect-rs
+      shell: bash
+      run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
+    - name: Place the binary where the TypeScript wrapper looks
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        mkdir -p "packages/inspector-rust/prebuilt/$TARGET"
+        cp packages/inspector-rust/target/release/pikku-inspect-rs "packages/inspector-rust/prebuilt/$TARGET/"
+    - name: Smoke-test the binary
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        out=$(printf '%s' '{"fileName":"a.ts","content":"export * from \"./b.js\""}' \
+          | "packages/inspector-rust/prebuilt/$TARGET/pikku-inspect-rs" helper readModuleSpecifiers)
+        echo "$out"
+        [ "$out" = '{"result":["./b.js"]}' ]
+    - name: Pack
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: tar cf "pikku-inspect-rs-$TARGET.tar" "packages/inspector-rust/prebuilt/$TARGET"
+    - uses: actions/upload-artifact@v7
+      with:
+        name: pikku-inspect-rs-${{ inputs.target }}
+        path: pikku-inspect-rs-${{ inputs.target }}.tar
+        retention-days: 1

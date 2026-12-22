@@ -52,7 +52,6 @@ const WORKSPACE_GROUPS = [
   'packages/addon',
   'packages/frontend',
   'packages/services',
-  'packages/messaging',
   'packages/runtimes',
   'packages/deploy',
 ]

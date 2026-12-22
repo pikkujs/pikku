@@ -18,13 +18,13 @@ SDK, not a hand-written client.
 like `dist`. `pikku-addons.lock` is committed, as `bun.lock` is, so every build
 fetches the same SDK and checks it against the lock's sha512.
 
-**The build bootstraps from the published CLI.** The build resolves the latest
-CLI once, or accepts an explicit release through `PIKKU_CLI_VERSION`. The
-published CLI generates the first set of types. Its inspector must understand
-the same metadata as its generators. During the messaging rename, CLI 0.12.231
-could install inspector 0.12.134 and then fail reading `gateways.meta`. The
-temporary bootstrap manifest keeps that release on inspector 0.12.133 and
-its matching Rust engine. Later releases use their own dependency ranges.
+**The build bootstraps from the published CLI.** The published CLI generates
+the first set of types. Its inspector must understand the same metadata as its
+generators. During the messaging rename, CLI 0.12.231 could install inspector
+0.12.134 and then fail reading `gateways.meta`. The build uses
+`PIKKU_BOOTSTRAP_BEFORE` to resolve the full dependency tree from before a
+partial release. Clear the cutoff once a matching CLI is published. Discard
+obsolete generated leaves before compiling against the current core.
 
 The local CLI then regenerates its own types. Both stages can use the SDK cache
 in `.pikku/remote`, which survives the clean step. The lock check decides

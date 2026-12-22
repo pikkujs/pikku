@@ -1977,8 +1977,8 @@ to `wire.messaging.reply`. Check namespace imports, destructured handlers and
 custom wrappers manually. Replace `wire.gateway.gatewayName` with `wire.messaging.name`.
 
 The listener service is now `LocalMessagingService` from
-`@pikku/core/services/local-messaging`. Slack apps use `@pikku/messaging-slack`
-and `SlackMessagingAdapter`. Check the package name in workspace catalogs or
+`@pikku/core/services/local-messaging`. Slack apps replace `@pikku/gateway-slack`
+with `@pikku/addon-slack`, and import `SlackMessagingAdapter` from `@pikku/addon-slack/messaging`. Check the package name in workspace catalogs or
 custom dependency ranges after updating. Update any external consumers of
 generated metadata to read `messaging`, including deployment manifests.
 
