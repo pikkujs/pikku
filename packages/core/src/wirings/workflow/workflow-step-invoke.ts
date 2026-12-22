@@ -76,15 +76,17 @@ export const invokeStepRpc = async (
 ): Promise<any> => {
   const run = knownRun ?? (await service.getRunIdentity(runId))
   const session = await resolveRunSession(run?.wire)
+  const owned = !!run?.wire?.pikkuUserId
   if (pikkuState(null, 'agent', 'agentsMeta')[rpcName]) {
-    const rpc = session
-      ? rpcFactory.getContextRPCService(getSingletonServices()!, {
-          ...runTraceWire(run?.wire?.traceparent),
-          session,
-          pikkuUserId: run?.wire?.pikkuUserId,
-          workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
-        })
-      : rpcService
+    const rpc =
+      session || owned
+        ? rpcFactory.getContextRPCService(getSingletonServices()!, {
+            ...runTraceWire(run?.wire?.traceparent),
+            session,
+            pikkuUserId: run?.wire?.pikkuUserId,
+            workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
+          })
+        : rpcService
     return (await rpc.agent.run(rpcName, data)).result
   }
   const nodeWire = graphNode
@@ -96,7 +98,7 @@ export const invokeStepRpc = async (
       workflowName: run?.workflow,
       stepId: stepState.stepId,
     }),
-    ...(session ? { session } : {}),
+    ...(session || owned ? { session } : {}),
     ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
     ...(compensatingFor
       ? {

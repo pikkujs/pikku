@@ -34,8 +34,9 @@ work that needs a session needs one. The run's own work decides:
 
 - A workflow, DSL or graph, declared `auth: false` runs without a store.
 - A step or graph node whose function is sessionless (`pikkuSessionlessFunc`,
-  or `auth: false`) runs without a store, even in a run with an owner. It is
-  handed no session.
+  or `auth: false`) runs without a store, even in a run with an owner. It needs
+  no session; without a store it is handed none. (With a store,
+  `resolveSession` still loads the owner's session for it.)
 - A workflow that needs a session (`auth` unset or `true`) stops with
   `workflows that need a session require a sessionStore` before it runs.
 - A step that needs a session, in a run with an owner and no store, stops with
@@ -43,8 +44,11 @@ work that needs a session needs one. The run's own work decides:
   The step body never runs and the run settles as failed.
 
 A step that needs a session still reloads the owner's session on every
-execution; a step is never handed a session the pass loaded. The step engine
-makes no store check of its own: it leaves that judgment to `runPikkuFunc`,
+execution. It is never handed a session from the pass or from whoever started
+the run: when the run has an owner, the step's wire always sets `session`, to
+`undefined` if need be, so a session the starter's wire carried (an inline run
+with no queue) cannot pass through. The step engine makes no store check of
+its own: it leaves that judgment to `runPikkuFunc`,
 which fails closed. Use a store, for example `KyselySessionStore` from
 `@pikku/kysely`, `RedisSessionStore` from `@pikku/redis`, or `MongoDBSessionStore` from `@pikku/mongodb`. `InMemorySessionStore` from `@pikku/core/services` is for local, single-process use only. (`@pikku/better-auth` exports no `SessionStore`.) No stand-in
 session is built from the user id.
