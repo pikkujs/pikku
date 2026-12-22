@@ -46,6 +46,19 @@ describe('workflow run state in redis', () => {
     assert.equal(error?.status, 409)
   })
 
+  test('scheduling moves a pending step, and never one that already finished', async () => {
+    const runId = await newRun()
+    const step = await ws.insertStepState(runId, 'step-1', 'rpc.fn', {})
+    await ws.setStepScheduled(step.stepId)
+    assert.equal((await ws.getStepState(runId, 'step-1')).status, 'scheduled')
+
+    await ws.setStepResult(step.stepId, { ok: true })
+    await ws.setStepScheduled(step.stepId)
+    assert.equal((await ws.getStepState(runId, 'step-1')).status, 'succeeded')
+    const [attempt] = await ws.getRunHistory(runId)
+    assert.equal(attempt!.status, 'succeeded')
+  })
+
   test('two branches setting different keys both survive', async () => {
     const runId = await newRun()
 
