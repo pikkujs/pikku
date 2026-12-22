@@ -36,9 +36,7 @@ export const getOrder = pikkuFunc({
       .selectFrom('order')
       .selectAll()
       .where('orderId', '=', orderId)
-      .executeTakeFirst()
-
-    if (!order) throw new Error('Order not found')
+      .executeTakeFirstOrThrow(() => new Error('Order not found'))
     if (order.userId !== session.userId && session.role !== 'admin') {
       throw new Error('Forbidden')
     }

@@ -1,7 +1,15 @@
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import * as assert from 'node:assert'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runValidate } from '@pikku/cli/validate'
@@ -410,6 +418,7 @@ test('a config that only has the old node/no-process-env rule is refused for eve
         'oxlint-enforce-cli-commands',
         'oxlint-enforce-content-service',
         'oxlint-enforce-supervisor',
+        'oxlint-enforce-throwing-queries',
         'oxlint-enforce-variables-service',
       ]
     )
@@ -426,6 +435,7 @@ test('turning a key off stops requiring and reporting its rules', async () => {
         enforceVariablesService: 'off',
         enforceSupervisor: 'off',
         enforceCliCommands: 'off',
+        enforceThrowingQueries: 'off',
       },
     },
     async () => {
@@ -637,6 +647,12 @@ test('on Bun an app with no oxlint installed is linted, and passes the setup che
     await mkdir(join(app, 'src'))
     await writeFile(join(app, 'pikku.config.json'), '{}')
     await writeFile(join(app, 'package.json'), '{"name":"app"}')
+    // the config's jsPlugins entry resolves through the app's own @pikku/cli
+    await mkdir(join(app, 'node_modules/@pikku'), { recursive: true })
+    await symlink(
+      fileURLToPath(new URL('../../packages/cli', import.meta.url)),
+      join(app, 'node_modules/@pikku/cli')
+    )
     await writeFile(
       join(app, 'tsconfig.json'),
       '{"compilerOptions":{"strict":true,"noEmit":true},"include":["src"]}'

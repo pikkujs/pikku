@@ -15,6 +15,7 @@ test('create-pikku writes the policy rules and exemption `pikku enable oxlint` w
       await readFile(join(dir, '.oxlintrc.json'), 'utf8')
     )
     const enabled = newOxlintConfig()
+    assert.deepEqual(created.jsPlugins, enabled.jsPlugins)
     assert.deepEqual(created.rules, enabled.rules)
     assert.deepEqual(created.overrides, enabled.overrides)
   } finally {

@@ -24,12 +24,11 @@ export const requestRefund = pikkuFunc({
   },
   // Services, then input, then the wire: `session`, `rpc`, `http`, `channel`.
   func: async ({ kysely, logger }, { orderId, reason }, { session, rpc }) => {
-    const order = await kysely
+    await kysely
       .selectFrom('order')
       .select('orderId')
       .where('orderId', '=', orderId)
-      .executeTakeFirst()
-    if (!order) throw new NotFoundError()
+      .executeTakeFirstOrThrow(() => new NotFoundError())
 
     logger.info(`${session.userId} asked to refund ${orderId}`)
     return rpc.startWorkflow('refundWorkflow', { orderId, reason })

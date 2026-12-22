@@ -19,9 +19,7 @@ export const currentCompanyId = async (
     .innerJoin('user', 'user.email', 'membership.email')
     .select('membership.companyId')
     .where('user.id', '=', userId)
-    .executeTakeFirst()
-
-  if (!row) throw new WrongCompanyError()
+    .executeTakeFirstOrThrow(() => new WrongCompanyError())
   return row.companyId
 }
 

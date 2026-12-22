@@ -108,9 +108,7 @@ export const getItem = pikkuSessionlessFunc({
         'category.slug as categorySlug',
       ])
       .where('item.itemId', '=', itemId)
-      .executeTakeFirst()
-
-    if (!row) throw new Error(`Item not found: ${itemId}`)
+      .executeTakeFirstOrThrow(() => new Error(`Item not found: ${itemId}`))
 
     return {
       ...row,
