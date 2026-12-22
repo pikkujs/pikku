@@ -8,6 +8,8 @@ import {
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { InMemoryQueueService } from '../../../src/wirings/queue/in-memory-queue-service.js'
 import { InMemorySessionStore } from '../../../src/services/in-memory-session-store.js'
+import { MissingSessionError } from '../../../src/errors/errors.js'
+import { rpcService } from '../../../src/wirings/rpc/rpc-runner.js'
 import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} } as any
@@ -16,6 +18,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 let ws: InMemoryWorkflowService
 let queueService: InMemoryQueueService
 let executions: Record<string, unknown[]>
+let afterStep: Record<string, () => unknown>
 
 const useServices = (extra: Record<string, unknown> = {}) => {
   setSingletonServices({
@@ -28,7 +31,7 @@ const useServices = (extra: Record<string, unknown> = {}) => {
 }
 
 /** A step function the real function runner executes, so it judges `auth` itself. */
-const defineStep = (name: string, needsSession: boolean) => {
+const defineStep = (name: string, needsSession: boolean, queued = true) => {
   pikkuState(null, 'rpc', 'meta')[name] = name
   pikkuState(null, 'function', 'meta')[name] = {
     name,
@@ -37,11 +40,12 @@ const defineStep = (name: string, needsSession: boolean) => {
     permissions: [],
     inputSchemaName: null,
     outputSchemaName: null,
-    workflowQueued: true,
+    workflowQueued: queued,
   } as never
   pikkuState(null, 'function', 'functions').set(name, {
     func: async (_services: unknown, _data: unknown, wire: any) => {
       executions[name]!.push(wire.session)
+      await afterStep[name]?.()
       return name
     },
     ...(needsSession ? {} : { auth: false }),
@@ -114,6 +118,7 @@ beforeEach(() => {
   ws = new InMemoryWorkflowService()
   queueService = new InMemoryQueueService()
   executions = {}
+  afterStep = {}
 })
 
 // https://github.com/pikkujs/pikku/issues/2841
@@ -172,38 +177,21 @@ describe('a workflow needs a session store only when its work needs a session', 
     })
 
     test('with a store, a step that needs a session reloads it on every execution', async () => {
-      const real = new InMemorySessionStore()
-      await real.set('alice', { userId: 'alice', org: 'acme' })
-      let reads = 0
-      const sessionStore = {
-        get: async (id: string) => {
-          reads += 1
-          return real.get(id)
-        },
-      }
-      useServices({ sessionStore })
+      const store = new InMemorySessionStore()
+      await store.set('alice', { userId: 'alice', org: 'acme' })
+      useServices({ sessionStore: store })
       defineStep('first', true)
       defineStep('second', true)
+      // The session changes while the run is in flight, between its two steps.
+      afterStep.first = () =>
+        store.set('alice', { userId: 'alice', org: 'new' })
       defineDslFlow('flow', ['first', 'second'], true)
 
       const run = await settled(await startOwned('flow'))
 
       assert.equal(run?.status, 'completed', run?.error?.message)
       assert.deepEqual(executions.first![0], { userId: 'alice', org: 'acme' })
-      assert.deepEqual(executions.second![0], { userId: 'alice', org: 'acme' })
-      // Each step execution made its own read; a step is not handed a session
-      // the pass loaded.
-      const readsBefore = reads
-
-      await real.set('alice', { userId: 'alice', org: 'other' })
-      const again = await settled(await startOwned('flow'))
-      assert.equal(again?.status, 'completed', again?.error?.message)
-      assert.deepEqual(executions.first![1], { userId: 'alice', org: 'other' })
-      assert.deepEqual(executions.second![1], { userId: 'alice', org: 'other' })
-      assert.ok(
-        reads - readsBefore >= 2,
-        `expected a read per execution, saw ${reads - readsBefore}`
-      )
+      assert.deepEqual(executions.second![0], { userId: 'alice', org: 'new' })
     })
 
     test('with a store that lost the session, a step that needs one is refused', async () => {
@@ -256,10 +244,69 @@ describe('a workflow needs a session store only when its work needs a session', 
       defineStep('stepA', false)
       defineGraphFlow('graph', ['stepA'])
 
-      const run = await settled(await startOwned('graph').catch(() => ''))
-
-      assert.notEqual(run?.status, 'completed')
-      assert.equal(executions.stepA!.length, 0)
+      await assert.rejects(
+        () => startOwned('graph'),
+        (error: Error) =>
+          error instanceof MissingSessionError &&
+          /require a sessionStore/.test(error.message)
+      )
     })
+  })
+})
+
+describe('an inline run does not inherit the session of whoever started it', () => {
+  const startInline = async (name: string, startedWith: object) => {
+    const services = {
+      logger,
+      workflowService: ws,
+    } as any
+    const rpc = rpcService.getContextRPCService(
+      { ...services, ...(setServices as any) },
+      { session: startedWith } as any
+    )
+    return (
+      await ws.startWorkflow(
+        name,
+        {},
+        { type: 'test', pikkuUserId: 'alice' } as any,
+        rpc as any,
+        { inline: true }
+      )
+    ).runId
+  }
+  let setServices: Record<string, unknown> = {}
+
+  test('with no store, a step that needs a session is refused although the starter had one', async () => {
+    setServices = {}
+    setSingletonServices({ logger, workflowService: ws } as any)
+    defineStep('secured', true, false)
+    defineDslFlow('flow', ['secured'], false)
+
+    await assert.rejects(
+      () => startInline('flow', { userId: 'alice', org: 'starter' }),
+      MissingSessionError
+    )
+
+    assert.equal(executions.secured!.length, 0, 'the step body never ran')
+  })
+
+  test('with a store, the step sees the store session, not the starter one', async () => {
+    const store = new InMemorySessionStore()
+    await store.set('alice', { userId: 'alice', org: 'stored' })
+    setServices = { sessionStore: store }
+    setSingletonServices({
+      logger,
+      workflowService: ws,
+      sessionStore: store,
+    } as any)
+    defineStep('secured', true, false)
+    defineDslFlow('flow', ['secured'], true)
+
+    const run = await ws.getRun(
+      await startInline('flow', { userId: 'alice', org: 'starter' })
+    )
+
+    assert.equal(run?.status, 'completed', run?.error?.message)
+    assert.deepEqual(executions.secured![0], { userId: 'alice', org: 'stored' })
   })
 })
