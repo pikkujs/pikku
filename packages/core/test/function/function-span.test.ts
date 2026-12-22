@@ -74,6 +74,26 @@ describe('runPikkuFunc - spans', () => {
       wire,
     } as any)
 
+  test('reused dispatch keeps the target and wire attributes per invocation', async () => {
+    const tracer = new RecordingTracer()
+    addTestFunction('proxy@v3', { func: async () => 'ok' })
+    const invoke = (wireId: string, spanFunctionId?: string) =>
+      runPikkuFunc('http', wireId, 'proxy@v3', {
+        singletonServices: { ...mockSingletonServices, tracer },
+        wire: {},
+        data: () => ({}),
+        spanFunctionId,
+      })
+    await invoke('first', 'remoteTarget')
+    await invoke('second')
+    const [first, second] = tracer.spans
+    assert.equal(first!.attributes['pikku.function.id'], 'remoteTarget')
+    assert.equal(first!.attributes['pikku.wire.id'], 'first')
+    assert.equal(second!.attributes['pikku.function.id'], 'proxy@v3')
+    assert.equal(second!.attributes['pikku.function.version'], 3)
+    assert.equal(second!.attributes['pikku.wire.id'], 'second')
+  })
+
   test('opens a span with the wire trace ids and ends it ok', async () => {
     const tracer = new RecordingTracer()
     addTestFunction('spanned', { func: async () => 'fine' })

@@ -5,7 +5,8 @@ import '../../../.pikku/pikku-bootstrap.gen.js'
 import { fetch, PikkuFetchHTTPRequest } from '@pikku/core/http'
 import { PikkuFetchHTTPResponse } from '@pikku/core/http'
 import { runLocalChannel } from '@pikku/core/channel/local'
-import { pikkuState } from '@pikku/core/state'
+import { getSingletonServices, pikkuState } from '@pikku/core/state'
+import { runPikkuFunc } from '@pikku/core/function'
 import {
   auditedStoresClosed,
   closedStamps,
@@ -37,6 +38,31 @@ describe('wire services verifier', () => {
     const before = wireServicesBuilt()
     assert.equal(await get('/wire-services/singletons-only'), 'singleton')
     assert.equal(wireServicesBuilt(), before)
+  })
+
+  test('singleton dispatch leaves the wire factory unresolved', async () => {
+    const factories = pikkuState(null, 'package', 'factories')
+    let lookups = 0
+    pikkuState(null, 'package', 'factories', {
+      ...factories,
+      get createWireServices() {
+        lookups++
+        return factories?.createWireServices
+      },
+    })
+    try {
+      const invoke = () =>
+        runPikkuFunc('rpc', 'readsSingletonsOnly', 'readsSingletonsOnly', {
+          singletonServices: getSingletonServices(),
+          data: () => undefined,
+          wire: {},
+        })
+      assert.equal(await invoke(), 'singleton')
+      assert.equal(await invoke(), 'singleton')
+      assert.equal(lookups, 0)
+    } finally {
+      pikkuState(null, 'package', 'factories', factories)
+    }
   })
 
   test('an audited function gets the factory’s replacement for a singleton', async () => {

@@ -9,7 +9,11 @@ import {
   combineChannelMiddleware,
   wrapChannelWithMiddleware,
 } from '../channel-middleware-runner.js'
-import { runPermissions, type PermissionWire } from '../permissions.js'
+import {
+  hasGlobalPermissions,
+  runPermissions,
+  type PermissionWire,
+} from '../permissions.js'
 import { secretlessView, withoutSecrets } from '../services/secretless.js'
 import {
   traceQueueService,
@@ -18,11 +22,9 @@ import {
 } from './trace-queue-service.js'
 import { createTrace } from '../trace.js'
 import { getCreateWireServices, pikkuState } from '../pikku-state.js'
-import {
-  applyDefaultsFromSchema,
-  coerceTopLevelDataFromSchema,
-  validateSchema,
-} from '../schema/index.js'
+import { getSchema, validateSchema } from '../schema/index.js'
+import { inputPlan } from '../schema/input-plan.js'
+import { functionDispatch } from './function-dispatch.js'
 import { parseInput } from '../schema/parse-input.js'
 import type {
   CoreUserSession,
@@ -400,7 +402,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
     throw new Error(`Function meta not found: ${funcName}`)
   }
 
-  const resolvedFunctionId = funcMeta.pikkuFuncId ?? funcName
+  const dispatch = functionDispatch(funcMeta, funcName, funcPackageName)
+  const resolvedFunctionId = dispatch.id
 
   const resolvedSingletonServices = funcPackageName
     ? await getOrCreatePackageSingletonServices(
@@ -411,14 +414,21 @@ export const runPikkuFunc = async <In = any, Out = any>(
     : singletonServices
 
   // knowledge: decisions/internals/the-runner-resolves-wire-services-itself.md
-  const packageCreateWireServices = funcPackageName
-    ? pikkuState(funcPackageName, 'package', 'factories')?.createWireServices
-    : undefined
-  const reusedWireServices = packageCreateWireServices
-    ? undefined
-    : providedWireServices
-  const resolvedCreateWireServices =
-    packageCreateWireServices ?? createWireServices ?? getCreateWireServices()
+  let reusedWireServices: typeof providedWireServices
+  let resolvedCreateWireServices: CreateWireServices | undefined
+  if (dispatch.services !== 'singletons') {
+    const packageFactory =
+      dispatch.services === 'addon'
+        ? pikkuState(funcPackageName, 'package', 'factories')
+            ?.createWireServices
+        : undefined
+    if (!packageFactory && providedWireServices) {
+      reusedWireServices = providedWireServices
+    } else {
+      resolvedCreateWireServices =
+        packageFactory ?? createWireServices ?? getCreateWireServices()
+    }
+  }
 
   const allChannelMiddleware = combineChannelMiddleware(wireType, wireId, {
     wireInheritedChannelMiddleware: inheritedChannelMiddleware,
@@ -565,7 +575,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
       if (
         wiringAuth === true ||
         funcConfig.auth === true ||
-        resolveAddonAuth(funcPackageName, addonInstance?.namespace)
+        (funcPackageName &&
+          resolveAddonAuth(funcPackageName, addonInstance?.namespace))
       ) {
         if (!session) {
           throw new MissingSessionError('Authentication required')
@@ -597,10 +608,9 @@ export const runPikkuFunc = async <In = any, Out = any>(
     // knowledge: decisions/security/addon-scopes-are-resolved-where-the-function-runs.md
     // The function's package, not the wire's: a `ref('ns:fn')` route stays the
     // app's, and reading the wire's left it outside the addon's floor.
-    const addonScopes = resolveAddonScopes(
-      funcPackageName,
-      addonInstance?.namespace
-    )
+    const addonScopes = funcPackageName
+      ? resolveAddonScopes(funcPackageName, addonInstance?.namespace)
+      : undefined
     const functionScopes = funcConfig.scopes ?? funcMeta.scopes
     // A live function runs on freshly resolved scopes end to end: the check
     // below, its permissions, its body and any nested call all see the same
@@ -613,7 +623,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
       invocationWire.session = effectiveSession
     }
     verifyScopes(
-      addonScopes.length > 0
+      addonScopes?.length
         ? [...addonScopes, ...(functionScopes ?? [])]
         : functionScopes,
       effectiveSession
@@ -651,18 +661,9 @@ export const runPikkuFunc = async <In = any, Out = any>(
     } else {
       const inputSchemaName = funcMeta.inputSchemaName
       if (inputSchemaName) {
-        actualData = applyDefaultsFromSchema(
-          inputSchemaName,
-          actualData,
-          funcPackageName
-        )
-        if (coerceDataFromSchema) {
-          coerceTopLevelDataFromSchema(
-            inputSchemaName,
-            actualData,
-            funcPackageName
-          )
-        }
+        const input = inputPlan(getSchema(inputSchemaName, funcPackageName))
+        actualData = input.defaults(actualData)
+        if (coerceDataFromSchema) input.coerce(actualData)
         await validateSchema(
           resolvedSingletonServices.logger,
           resolvedSingletonServices.schema,
@@ -673,17 +674,20 @@ export const runPikkuFunc = async <In = any, Out = any>(
       }
     }
 
-    await runPermissions({
-      funcPermissions: funcConfig.permissions,
-      services: secretlessView(
-        resolvedSingletonServices,
-        'a permission'
-      ) as CoreSingletonServices,
-      // knowledge: decisions/security/a-permission-gets-a-wire-it-cannot-reply-on.md
-      wire: invocationWire as PermissionWire,
-      data: actualData,
-      packageName: funcPackageName,
-    })
+    const funcPermissions = funcConfig.permissions
+    if (funcPermissions || hasGlobalPermissions(funcPackageName)) {
+      await runPermissions({
+        funcPermissions,
+        services: secretlessView(
+          resolvedSingletonServices,
+          'a permission'
+        ) as CoreSingletonServices,
+        // knowledge: decisions/security/a-permission-gets-a-wire-it-cannot-reply-on.md
+        wire: invocationWire as PermissionWire,
+        data: actualData,
+        packageName: funcPackageName,
+      })
+    }
 
     if (funcConfig.mock) {
       throw new NotImplementedError(
@@ -695,15 +699,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
     let invocationAuditLog: AuditLog | undefined
     let invocationAnalytics: AnalyticsLog | undefined
     try {
-      if (!funcMeta.singletonServicesOnly && !reusedWireServices) {
-        wireServices = (await resolvedCreateWireServices?.(
+      if (resolvedCreateWireServices) {
+        wireServices = (await resolvedCreateWireServices(
           resolvedSingletonServices,
           invocationWire
         )) as Record<string, unknown> | undefined
       }
-      const invocationWireServices = funcMeta.singletonServicesOnly
-        ? undefined
-        : (reusedWireServices ?? wireServices)
+      const invocationWireServices = reusedWireServices ?? wireServices
       let services =
         invocationWireServices && Object.keys(invocationWireServices).length > 0
           ? { ...resolvedSingletonServices, ...invocationWireServices }
@@ -850,17 +852,15 @@ export const runPikkuFunc = async <In = any, Out = any>(
     }
   }
 
-  const addonTagMiddleware = resolveAddonTagMiddleware(
-    funcPackageName,
-    addonInstance?.namespace
-  )
+  const addonTagMiddleware = funcPackageName
+    ? resolveAddonTagMiddleware(funcPackageName, addonInstance?.namespace)
+    : undefined
 
   const allMiddleware = combineMiddleware(wireType, wireId, {
     wireInheritedMiddleware: inheritedMiddleware,
-    wireMiddleware:
-      addonTagMiddleware.length > 0
-        ? [...addonTagMiddleware, ...(wireMiddleware ?? [])]
-        : wireMiddleware,
+    wireMiddleware: addonTagMiddleware?.length
+      ? [...addonTagMiddleware, ...(wireMiddleware ?? [])]
+      : wireMiddleware,
     funcInheritedMiddleware: funcMeta.middleware,
     funcMiddleware: funcConfig.middleware,
     packageName,
@@ -869,39 +869,40 @@ export const runPikkuFunc = async <In = any, Out = any>(
   // knowledge: decisions/internals/the-function-runner-owns-the-span-middleware-cannot.md
   // The span wraps the middleware chain, so its duration is the whole
   // invocation; the function body alone is `pikku.function.duration_ms`.
-  const functionVersion = parseVersionedId(resolvedFunctionId).version
-  // Contract routes (HTTP, channel, CLI) carry the package directly.
-  // Use the namespace chosen by the package service factory for those too.
-  const spanNamespace =
-    addonInstance?.namespace ??
-    (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
   const openSpan = openFunctionSpan(
     resolvedSingletonServices.tracer,
     resolvedSingletonServices.logger,
     invocationWire,
     wireType,
-    {
-      'pikku.wire.type': wireType,
-      'pikku.wire.id': wireId,
+    () => {
+      // Contract routes (HTTP, channel, CLI) carry the package directly.
+      // Use the namespace chosen by the package service factory for those too.
+      const spanNamespace =
+        addonInstance?.namespace ??
+        (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
+      const attributes: Record<string, string | number | boolean> = {
+        ...dispatch.spanAttributes,
+        'pikku.wire.type': wireType,
+        'pikku.wire.id': wireId,
+        'pikku.trace.root':
+          rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
+      }
       // Preserve the subscription on its immediate RPC target. Calls that
       // target makes are normal children, not new trigger deliveries.
-      ...(wireType === 'rpc' &&
-      !previousFunctionId &&
-      invocationWire.wireType === 'trigger' &&
-      invocationWire.wireId
-        ? { 'pikku.trigger.name': invocationWire.wireId }
-        : {}),
-      'pikku.function.id': spanFunctionId ?? resolvedFunctionId,
-      ...(functionVersion !== null
-        ? { 'pikku.function.version': functionVersion }
-        : {}),
-      ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
-      ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
-      'pikku.trace.root':
-        rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
-      ...(forcedUnderParent
-        ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }
-        : {}),
+      if (
+        wireType === 'rpc' &&
+        !previousFunctionId &&
+        invocationWire.wireType === 'trigger' &&
+        invocationWire.wireId
+      ) {
+        attributes['pikku.trigger.name'] = invocationWire.wireId
+      }
+      if (spanFunctionId != null)
+        attributes['pikku.function.id'] = spanFunctionId
+      if (spanNamespace) attributes['pikku.addon.namespace'] = spanNamespace
+      if (forcedUnderParent)
+        attributes['pikku.trace.unrecorded_parent_span_id'] = forcedUnderParent
+      return attributes
     },
     spanFunctionId
   )

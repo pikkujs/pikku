@@ -66,7 +66,8 @@ const readIdentity = (
   set('pikku.user.id', () => readUserId(wire))
   set('pikku.org.id', () => wire.session?.orgId)
   try {
-    if (wire.session?.virtualUser === true) attributes['pikku.user.virtual'] = true
+    if (wire.session?.virtualUser === true)
+      attributes['pikku.user.virtual'] = true
   } catch {}
   setImpersonation(wire, attributes)
 }
@@ -89,7 +90,9 @@ export const openFunctionSpan = (
   logger: Logger,
   wire: PikkuWire,
   wireType: PikkuWiringTypes,
-  attributes: Record<string, SpanAttributeValue>,
+  attributes:
+    | Record<string, SpanAttributeValue>
+    | (() => Record<string, SpanAttributeValue>),
   name?: string
 ): FunctionSpan | undefined => {
   const trace = wire.trace
@@ -106,7 +109,10 @@ export const openFunctionSpan = (
     // The live feed classifies a hop when its start arrives. A later update
     // cannot tell it that this RPC belongs to a workflow.
     const step = workflowStepOfTrace(trace)
-    const startAttributes = { ...stamped, ...attributes }
+    const startAttributes = {
+      ...stamped,
+      ...(typeof attributes === 'function' ? attributes() : attributes),
+    }
     if (step) {
       startAttributes['pikku.workflow.run_id'] = step.runId
       startAttributes['pikku.workflow.step'] = step.stepId
