@@ -1,3 +1,62 @@
+## 0.12.134
+
+### Patch Changes
+
+- e8b208d: A `pikkuListFunc` needs a session, as its types already said. It was registered as sessionless, so an exposed list with no `auth`, `scopes` or `permissions` answered callers who were not signed in. Set `auth: false` on the function to make a list public.
+- 21909d7: Runtime facts for a Triggers and Chat screen, all additive. `pikku all` now writes `trigger/pikku-trigger-declarations-meta-verbose.gen.json` (`{ disabledTriggers, listenerSources }`, names only; a verbose file that `pikku dist` ships like the others) because the runtime meta leaves out a `disabled` trigger and a `wireTriggerSource` whose function is not a named one; `LocalMetaService.getTriggerDeclarationsMeta()` reads it, and the inspector state now keeps both lists through `serializeInspectorState`. With a `triggerSourceStore`, the trigger runner records each listener's `state`, `startedAt`, `lastFiredAt` and last error, and the messaging runner each registration's `verifiedAt`, `lastMessageAt` and last refusal, through four new optional `TriggerSourceStore` methods (`recordListenerStatus`, `listListenerStatuses`, `recordMessagingStatus`, `listMessagingStatuses`); `lastFiredAt` and `lastMessageAt` are written at most once per 30 seconds, and an app with no store, or a store without the methods, records nothing. `KyselyTriggerSourceStore` keeps them in two new tables (`pikku_listener_status`, `pikku_messaging_status`, schema `runtime-status`: run `pikku db generate`), and keeps working without them until migrated. The admin addon gains `admin:triggerListenerStatus` and `admin:triggerDeclarations` (`admin:triggers:read`) and `admin:messagingStatus` under the new `admin:messaging:read` scope. `admin:triggerSourceList` is unchanged. The messaging runner records a refusal thrown from `verifyWebhook` (a forged Slack POST) as `rejected`, counts a request the adapter let through as verification evidence, debounces refusals, never records a bare GET probe, keeps one write out per source, retries a failed or unanswered one, and gives `flush()` a 2 second deadline; the newest start owns a listener's `state`, so an old process stopping during a rolling restart leaves the new one `running`; the Kysely store only moves its timestamps forward and retries the status-table check instead of switching status off for good. `ADMIN_SCOPE_TREE` in `@pikku/better-auth` now matches `@pikku/addon-admin`'s tree (adds `admin:messaging:read`, `virtualUsers.run` and `virtualUsers.schedule`).
+- f4dcde6: Register outbound providers and conversations with `wireMessaging` from `#pikku/messaging` or `@pikku/core/messaging`. Use `wire.messaging.reply` or return a message to reply in the originating Slack thread. Run `pikku update --update` to migrate legacy imports and recognized handler references, then run `pikku all`. The listener service is now `LocalMessagingService` from `@pikku/core/services/local-messaging`. Studio setup uses `definePlugin({ messaging })` and the admin status query uses `admin:messagingStatus` with `admin:messaging:read`. Review the runtime status table rename in the migration guide before applying schema changes.
+
+  Messaging adapters can specialize the shared input and reply contracts. Use `InboundMessage` and `OutboundMessage` for portable handlers, or the provider’s types for metadata and rich content. `wireMessaging` checks the handler against its adapter.
+
+- Updated dependencies [c4b11aa]
+- Updated dependencies [64f13c1]
+- Updated dependencies [7bbedc4]
+- Updated dependencies [2bc6cac]
+- Updated dependencies [27c278a]
+- Updated dependencies [7726ed9]
+- Updated dependencies [3441484]
+- Updated dependencies [36eb173]
+- Updated dependencies [aac5ad9]
+- Updated dependencies [a80e79d]
+- Updated dependencies [47a04c6]
+- Updated dependencies [0ab2c07]
+- Updated dependencies [5d05e5a]
+- Updated dependencies [344e6ad]
+- Updated dependencies [903fdad]
+- Updated dependencies [344f435]
+- Updated dependencies [a451499]
+- Updated dependencies [26d3590]
+- Updated dependencies [85ac3ee]
+- Updated dependencies [bccfb86]
+- Updated dependencies [3cb5bb9]
+- Updated dependencies [e279a57]
+- Updated dependencies [231b4fa]
+- Updated dependencies [8651ed6]
+- Updated dependencies [d20f288]
+- Updated dependencies [96bd3ca]
+- Updated dependencies [065b3e2]
+- Updated dependencies [25b3d31]
+- Updated dependencies [9628e5c]
+- Updated dependencies [420d61b]
+- Updated dependencies [39db7ce]
+- Updated dependencies [f6a3586]
+- Updated dependencies [8a9046a]
+- Updated dependencies [ad6757c]
+- Updated dependencies [3ab0235]
+- Updated dependencies [9628e5c]
+- Updated dependencies [14d0ce9]
+- Updated dependencies [ae38dfc]
+- Updated dependencies [a8c4427]
+- Updated dependencies [90469f4]
+- Updated dependencies [53e5999]
+- Updated dependencies [21909d7]
+- Updated dependencies [c8ecdff]
+- Updated dependencies [77ba76c]
+- Updated dependencies [9cdef78]
+- Updated dependencies [f4dcde6]
+- Updated dependencies [1787069]
+  - @pikku/core@0.12.174
+
 ## 0.12.133
 
 ### Patch Changes

@@ -36,7 +36,7 @@
     "@babel/core": "^7.29.20"
   },
   "peerDependencies": {
-    "@pikku/better-auth": "^0.12.71",
+    "@pikku/better-auth": "^0.12.72",
     "vite": "^5 || ^6 || ^7 || ^8"
   },
   "peerDependenciesMeta": {
