@@ -104,9 +104,11 @@ export const invokeStepRpc = async (
     ...(owned
       ? {
           // The wire an inline step is built from is the starter's, and so are
-          // its session accessors. An owned step reads its owner's session from
-          // the store, never the starter's.
+          // its session accessors. An owned step reads the session resolved for
+          // this execution (a service account's) or its owner's from the store,
+          // never the starter's.
           getSession: (() =>
+            session ??
             getSingletonServices()?.sessionStore?.get(
               ownerId
             )) as unknown as PikkuRawWire['getSession'],

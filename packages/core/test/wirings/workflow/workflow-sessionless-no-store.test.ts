@@ -9,6 +9,7 @@ import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory
 import { InMemoryQueueService } from '../../../src/wirings/queue/in-memory-queue-service.js'
 import { InMemorySessionStore } from '../../../src/services/in-memory-session-store.js'
 import { MissingSessionError } from '../../../src/errors/errors.js'
+import { invokeStepRpc } from '../../../src/wirings/workflow/workflow-step-invoke.js'
 import { rpcService } from '../../../src/wirings/rpc/rpc-runner.js'
 import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
@@ -359,5 +360,55 @@ describe('an inline run does not inherit the session of whoever started it', () 
       userId: 'alice',
       org: 'stored',
     })
+  })
+})
+
+describe('a remote step of a service-account run', () => {
+  test('is sent the service-account session, which is never in the store', async () => {
+    const sent: unknown[][] = []
+    const identity = {
+      userId: 'svc-user',
+      name: 'svc',
+      schedules: ['nightly'],
+      roles: ['runner'],
+      scopes: ['jobs:run'],
+    }
+    pikkuState(null, 'scheduler', 'meta')['nightly'] = {
+      serviceAccount: 'svc',
+      serviceAccountRoles: ['runner'],
+    } as never
+    const services = {
+      logger,
+      workflowService: ws,
+      sessionStore: new InMemorySessionStore(),
+      auth: async () => ({ resolveServiceAccount: async () => identity }),
+      deploymentService: {
+        invoke: async (...args: unknown[]) => {
+          sent.push(args)
+          return 'remote'
+        },
+      },
+    } as any
+    setSingletonServices(services)
+    const runId = await ws.createRun('flow', {}, false, 'hash', {
+      type: 'scheduler',
+      id: 'nightly',
+      pikkuUserId: 'svc-user',
+    } as any)
+    await ws.insertStepState(runId, 'far', 'farAway', {})
+    const rpc = rpcService.getContextRPCService(services, {} as any)
+
+    await invokeStepRpc(
+      ws,
+      runId,
+      'far',
+      await ws.getStepState(runId, 'far'),
+      'farAway',
+      {},
+      rpc as any
+    )
+
+    assert.equal(sent.length, 1)
+    assert.match(JSON.stringify(sent[0]), /"serviceAccount":"svc"/)
   })
 })
