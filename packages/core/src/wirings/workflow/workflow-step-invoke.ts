@@ -1,3 +1,4 @@
+import type { PikkuRawWire } from '../../types/core.types.js'
 import type { WorkflowStepInput } from './workflow-queue-workers.js'
 import { startStepLeaseRefresh } from './workflow-step-lease.js'
 import { resolveRunSession } from './workflow-graph-session.js'
@@ -76,7 +77,8 @@ export const invokeStepRpc = async (
 ): Promise<any> => {
   const run = knownRun ?? (await service.getRunIdentity(runId))
   const session = await resolveRunSession(run?.wire)
-  const owned = !!run?.wire?.pikkuUserId
+  const ownerId = run?.wire?.pikkuUserId
+  const owned = !!ownerId
   if (pikkuState(null, 'agent', 'agentsMeta')[rpcName]) {
     const rpc =
       session || owned
@@ -99,6 +101,19 @@ export const invokeStepRpc = async (
       stepId: stepState.stepId,
     }),
     ...(session || owned ? { session } : {}),
+    ...(owned
+      ? {
+          // The wire an inline step is built from is the starter's, and so are
+          // its session accessors. An owned step reads its owner's session from
+          // the store, never the starter's.
+          getSession: (() =>
+            getSingletonServices()?.sessionStore?.get(
+              ownerId
+            )) as unknown as PikkuRawWire['getSession'],
+          setSession: undefined,
+          clearSession: undefined,
+        }
+      : {}),
     ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
     ...(compensatingFor
       ? {

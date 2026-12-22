@@ -46,8 +46,10 @@ work that needs a session needs one. The run's own work decides:
 A step that needs a session still reloads the owner's session on every
 execution. It is never handed a session from the pass or from whoever started
 the run: when the run has an owner, the step's wire always sets `session`, to
-`undefined` if need be, so a session the starter's wire carried (an inline run
-with no queue) cannot pass through. The step engine makes no store check of
+`undefined` if need be, and `getSession` reads the owner's session from the
+store (`setSession` and `clearSession` are not offered), so a session or
+accessor the starter's wire carried (an inline run with no queue) cannot pass
+through. The step engine makes no store check of
 its own: it leaves that judgment to `runPikkuFunc`,
 which fails closed. Use a store, for example `KyselySessionStore` from
 `@pikku/kysely`, `RedisSessionStore` from `@pikku/redis`, or `MongoDBSessionStore` from `@pikku/mongodb`. `InMemorySessionStore` from `@pikku/core/services` is for local, single-process use only. (`@pikku/better-auth` exports no `SessionStore`.) No stand-in
