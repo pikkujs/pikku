@@ -216,10 +216,17 @@ type MCPEndpoints struct {
 
 // Agents follows the serializer's literal, which writes agentsMeta, files,
 // invokedAgentsByFile in that order.
+type ModelDefinition struct {
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	Capabilities []string `json:"capabilities,omitempty"`
+}
+
 type Agents struct {
-	AgentsMeta          Record[*AgentMeta] `json:"agentsMeta"`
-	Files               Map[FileExport]    `json:"files"`
-	InvokedAgentsByFile Map[*Set]          `json:"invokedAgentsByFile"`
+	Models              *Record[ModelDefinition] `json:"models,omitempty"`
+	AgentsMeta          Record[*AgentMeta]       `json:"agentsMeta"`
+	Files               Map[FileExport]          `json:"files"`
+	InvokedAgentsByFile Map[*Set]                `json:"invokedAgentsByFile"`
 }
 
 type Scorers struct {

@@ -16,7 +16,7 @@ import type {
   MCPToolMeta,
   MCPPromptMeta,
 } from '@pikku/core/mcp'
-import type { AgentsMeta } from '@pikku/core/agent'
+import type { AgentsMeta, ModelDefinition } from '@pikku/core/agent'
 import type { ScorerMeta } from '@pikku/core/agent-scorer'
 import type { HarnessesMeta, HarnessGateAgentsMeta } from '@pikku/harness'
 import type { CLIMeta } from '@pikku/core/cli'
@@ -1043,6 +1043,7 @@ export interface InspectorState {
     surfaces: Record<string, string>
   }
   agents: {
+    models?: Record<string, ModelDefinition>
     agentsMeta: AgentsMeta
     files: Map<string, { path: string; exportedName: string }>
     /**

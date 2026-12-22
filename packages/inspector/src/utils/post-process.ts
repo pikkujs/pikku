@@ -380,6 +380,7 @@ export function aggregateRequiredServices(state: InspectorState): void {
     requiredServices.add('agentRunState')
     requiredServices.add('agentRunService')
     requiredServices.add('agentRunner')
+    if (state.agents.models) requiredServices.add('agentModelResolver')
   }
 
   // Channels need eventHub for pub/sub, and so does a subscribe function (an
@@ -1128,8 +1129,7 @@ export function validateSchemaReferences(
 }
 
 /**
- * A model is either concrete (`provider/model`) or an alias, which must appear
- * in the `models` table from pikku.config.json.
+ * Declared models constrain every agent in their package. Other packages use config aliases or provider IDs.
  */
 export function validateAgentModels(
   logger: InspectorLogger,
@@ -1143,6 +1143,33 @@ export function validateAgentModels(
         ErrorCode.MISSING_MODEL,
         `AI agent '${meta.name}' is missing the 'model' property.`
       )
+      continue
+    }
+    const models = state.agents.models
+    if (models) {
+      if (!Object.hasOwn(models, model)) {
+        logger.critical(
+          ErrorCode.INVALID_MODEL,
+          `AI agent '${meta.name}' uses undeclared model '${model}'.`
+        )
+        continue
+      }
+      const capabilities = models[model]!.capabilities ?? []
+      if (
+        (meta.tools?.length || meta.agents?.length || meta.workflows?.length) &&
+        !capabilities.includes('tools')
+      ) {
+        logger.critical(
+          ErrorCode.INVALID_MODEL,
+          `AI agent '${meta.name}' requires model '${model}' to declare 'tools'.`
+        )
+      }
+      if (meta.outputSchema && !capabilities.includes('json_schema')) {
+        logger.critical(
+          ErrorCode.INVALID_MODEL,
+          `AI agent '${meta.name}' requires model '${model}' to declare 'json_schema'.`
+        )
+      }
       continue
     }
     // `hasOwn`, not a truthy lookup: every object literal inherits `toString`,

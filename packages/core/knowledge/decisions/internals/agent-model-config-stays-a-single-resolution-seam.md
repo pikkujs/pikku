@@ -1,25 +1,16 @@
 ---
 type: decision
-title: Model resolution stays a single seam even though it is currently a passthrough
-description: resolveModelConfig looks removable but is the one merge point for per-request model overrides
+title: Agent runs and resumes share model resolution
+description: Declared aliases use host bindings and explicit capabilities. Other agents keep config resolution.
 tags: agent
 ---
 
-# Model resolution stays a single seam even though it is currently a passthrough
+# Agent runs and resumes share model resolution
 
-`resolveModelConfig` in
-`packages/core/src/wirings/agent/agent-model-config.ts` returns the
-agent's `model`, `temperature` and `maxSteps` unchanged, and ignores its
-`_agentName` argument. It reads as dead indirection and is not.
+`resolveAgentModel` in `src/wirings/agent/agent-model-config.ts` runs during preparation and on both resume paths. An operator can change a binding while an agent waits for approval. A resume must therefore resolve the alias again and check the new target before the next model call.
 
-Models are declared per agent in the provider-qualified `provider/model` form
-(`openai/gpt-5-mini`); there is no config-level alias map to consult, which is
-why the current body is a copy. The function exists so that every caller —
-`prepareAgentRun`, both resume paths, and the per-request `input.model` /
-`input.temperature` overrides applied in `agent-prepare.ts` — assembles the
-effective config the same way, through one place that can grow an alias map,
-per-tenant defaults or provider fallbacks without touching them.
+The first `defineModel` opts the declaring package into a closed set of aliases. The inspector, generated union and runtime use the same export names. Looking up declarations in the agent's package keeps an addon's choices independent of the host's declarations. The host supplies the resolver and owns assignments, defaults and reporting unassigned aliases.
 
-**What this rules out:** inlining `agent.model` / `agent.temperature` at the four
-call sites and deleting the function, and dropping the unused `_agentName`
-parameter from the signature.
+The inspector checks statically known requirements. Runtime also sees the actual tool list and whether this invocation streams. It checks every capability the declaration promises, even when this invocation uses only a subset. A provider ID in a per-run override or a config alias of the same name would bypass the binding check, so neither participates in this path.
+
+With no declarations, `resolveModelConfig` and `resolveModelAlias` keep the existing provider IDs, host config table, environment overrides and per-run model selection.

@@ -9,7 +9,7 @@ export const typedAgent = pikkuAgent({
   name: 'typedAgent',
   description: 'Agent used by the rpc.agent.run type constraints.',
   goal: 'Answer the message.',
-  model: 'openai/gpt-5-mini',
+  model: 'reasoning',
   tools: [],
   maxSteps: 1,
 })

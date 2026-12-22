@@ -4,11 +4,19 @@
  */
 export const serializeModelAliases = (
   models: Record<string, string> | undefined,
-  addonName: string | null
+  addonName: string | null,
+  aliases: string[] = []
 ): string => {
   const packageArg = addonName ? `'${addonName}'` : 'null'
   const table = JSON.stringify(models ?? {}, null, 2)
+  const union = [...aliases]
+    .sort()
+    .map((alias) => JSON.stringify(alias))
+    .join(' | ')
   return `import { pikkuState } from '@pikku/core/state'
+
+/** The model names accepted by agents in this package. */
+export type ModelAlias = ${union || 'string'}
 
 pikkuState(${packageArg}, 'agent', 'modelAliases', ${table})
 `

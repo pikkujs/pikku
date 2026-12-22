@@ -288,6 +288,9 @@ pub fn aggregate_required_services(st: &mut State) {
         for s in ["agentStorage", "agentRunState", "agentRunService", "agentRunner"] {
             required.add(s);
         }
+        if st.agents.models.is_some() {
+            required.add("agentModelResolver");
+        }
     }
     // Channels and subscribe functions (an `sse: true` route has no channel)
     // both need the event hub.

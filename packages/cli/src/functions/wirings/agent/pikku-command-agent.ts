@@ -32,8 +32,33 @@ export const pikkuAgent = pikkuSessionlessFunc<void, boolean | undefined>({
     await writeFileInDir(
       logger,
       modelAliasesFile,
-      serializeModelAliases(models, addonName ?? null)
+      serializeModelAliases(
+        models,
+        addonName ?? null,
+        Object.keys(agents.models ?? {})
+      )
     )
+
+    if (agents.models || agentFiles.size) {
+      const packageArg = addonName ? `'${addonName}'` : 'null'
+      const registerModels = agents.models
+        ? `pikkuState(${packageArg}, 'agent', 'modelDefinitions', metaData.models as Record<string, ModelDefinition>)`
+        : ''
+      await writeWiringMeta({
+        logger,
+        meta: { agentsMeta: agents.agentsMeta, models: agents.models },
+        metaJsonFile: agentWiringMetaJsonFile,
+        metaFile: agentWiringMetaFile,
+        packageMappings,
+        supportsImportAttributes: schema?.supportsImportAttributes ?? false,
+        serializeMetaTS: ({ importStatement }) =>
+          `import { pikkuState } from '@pikku/core/state'
+import type { AgentsMeta${agents.models ? ', ModelDefinition' : ''} } from '@pikku/core/agent'
+${importStatement}
+pikkuState(${packageArg}, 'agent', 'agentsMeta', metaData.agentsMeta as AgentsMeta)
+${registerModels}`,
+      })
+    }
 
     if (agentFiles.size === 0 || Object.keys(agents.agentsMeta).length === 0) {
       // Still need to generate an empty agent map for the types import
@@ -78,24 +103,6 @@ export const pikkuAgent = pikkuSessionlessFunc<void, boolean | undefined>({
     }
 
     await writeFileInDir(logger, agentWiringsFile, lines.join('\n'))
-
-    const metaData = {
-      agentsMeta: agents.agentsMeta,
-    }
-
-    await writeWiringMeta({
-      logger,
-      meta: metaData,
-      metaJsonFile: agentWiringMetaJsonFile,
-      metaFile: agentWiringMetaFile,
-      packageMappings,
-      supportsImportAttributes: schema?.supportsImportAttributes ?? false,
-      serializeMetaTS: ({ importStatement }) =>
-        `import { pikkuState } from '@pikku/core/state'
-import type { AgentsMeta } from '@pikku/core/agent'
-${importStatement}
-pikkuState(${addonName ? `'${addonName}'` : 'null'}, 'agent', 'agentsMeta', metaData.agentsMeta as AgentsMeta)`,
-    })
 
     await writeCustomTypesFile(
       logger,

@@ -260,11 +260,21 @@ pub struct McpEndpoints {
     pub surfaces: Option<Record<String>>,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ModelDefinition {
+    pub name: String,
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
+}
+
 /// Follows the serializer's literal, which writes agentsMeta, files,
 /// invokedAgentsByFile in that order.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Agents {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub models: Option<Record<ModelDefinition>>,
     pub agents_meta: Record<AgentMeta>,
     pub files: Map<FileExport>,
     pub invoked_agents_by_file: Map<Set>,

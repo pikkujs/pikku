@@ -4,7 +4,8 @@ export const serializeAgentTypes = (
   authTypesImportPath: string,
   agentMapImportPath: string,
   scopesImportPath: string,
-  scorerNamesImportPath: string
+  scorerNamesImportPath: string,
+  modelAliasesImportPath = './pikku-model-aliases.gen.js'
 ) => {
   return `import { CoreAgent } from '@pikku/core/agent'
 import {
@@ -25,8 +26,12 @@ import type { AgentMemoryConfig, AgentInput } from '@pikku/core/agent'
 import type { AgentMap } from '${agentMapImportPath}'
 import type { ScopeId } from '${scopesImportPath}'
 import type { ScorerName } from '${scorerNamesImportPath}'
+import type { ModelAlias } from '${modelAliasesImportPath}'
 
+export type { ModelAlias }
+export { defineModel } from '@pikku/core/agent'
 export type { AgentInput, AgentStreamEvent } from '@pikku/core/agent'
+export type { AgentModelResolver, ModelCapability, ModelDefinition } from '@pikku/core/agent'
 
 /**
  * Running an agent outside a wired function, and resolving a model alias to the
@@ -37,7 +42,9 @@ export { runAgent, resolveModelAlias } from '@pikku/core/agent'
 type AgentConfig<
   InputSchema extends StandardSchemaV1 | undefined = undefined,
   OutputSchema extends StandardSchemaV1 | undefined = undefined
-> = Omit<CoreAgent<PikkuPermission, PikkuMiddleware, ScopeId, ScorerName>, 'tools' | 'agents' | 'workflows' | 'memory' | 'input' | 'output'> & {
+> = Omit<CoreAgent<PikkuPermission, PikkuMiddleware, ScopeId, ScorerName>, 'tools' | 'agents' | 'workflows' | 'memory' | 'input' | 'output' | 'model'> & {
+  /** Use a defineModel export name. Run pikku all after editing declarations. */
+  model: ModelAlias
   input?: InputSchema
   output?: OutputSchema
   memory?: Omit<AgentMemoryConfig, 'workingMemory'> & { workingMemory?: StandardSchemaV1 }

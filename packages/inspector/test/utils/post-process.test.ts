@@ -1306,6 +1306,19 @@ const makeModelState = (models: Record<string, string>): InspectorState =>
   }) as unknown as InspectorState
 
 describe('validateAgentModels (aliases resolve against pikku.config.json)', () => {
+  test('declared models require explicit capabilities even with a config alias', () => {
+    const { logger, criticals } = makeCriticalLogger()
+    const state = makeModelState({ triage: 'fast' })
+    state.agents.models = { fast: { name: 'Fast', description: 'Chat' } }
+    const agent = state.agents.agentsMeta.triage!
+    agent.outputSchema = 'Answer'
+    agent.workflows = ['checkout']
+    validateAgentModels(logger, state, { fast: 'test/other' })
+    assert.equal(criticals.length, 2)
+    assert.match(criticals[0]!.message, /declare 'tools'/)
+    assert.match(criticals[1]!.message, /declare 'json_schema'/)
+  })
+
   test('a provider-qualified model needs no alias', () => {
     const { logger, criticals } = makeCriticalLogger()
     validateAgentModels(logger, makeModelState({ triage: 'openai/gpt-5-mini' }))

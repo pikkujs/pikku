@@ -292,6 +292,7 @@
     "agentResume",
     "agentStream",
     "canAccessThread",
+    "defineModel",
     "interruptAgent",
     "isOwnedByPrincipal",
     "resolveModelAlias",

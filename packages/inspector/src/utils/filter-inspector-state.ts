@@ -510,6 +510,7 @@ export function filterInspectorState(
     },
     agents: {
       ...state.agents,
+      models: state.agents?.models,
       agentsMeta: JSON.parse(JSON.stringify(state.agents?.agentsMeta ?? {})),
       files: new Map(),
       invokedAgentsByFile: new Map(
