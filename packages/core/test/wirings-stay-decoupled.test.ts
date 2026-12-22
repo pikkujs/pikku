@@ -78,8 +78,9 @@ const KNOWN_AREA_CYCLES = [
  * registry, and the cache backend an app picks in bootstrap
  * (`InMemoryCacheService`, with `cache-service.ts` and `cache-max-entries.ts`)
  * plus `typed-cache-service.ts`, the base of the generated `TypedCacheService`.
+ * `atomic-store-service.ts` adds one module with no runtime imports.
  */
-const SERVICES_MODULE_BUDGET = 52
+const SERVICES_MODULE_BUDGET = 53
 
 const sourceFiles = (directory: string): string[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

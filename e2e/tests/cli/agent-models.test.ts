@@ -129,7 +129,7 @@ test('a generated agent resolves its declared alias before calling the runner', 
   `
   )
   assert.match(
-    execFileSync('bun', ['run.ts'], { cwd, encoding: 'utf8' }),
+    execFileSync('bun', ['./run.ts'], { cwd, encoding: 'utf8' }),
     /verified/
   )
 })
