@@ -471,6 +471,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     )
   }
 
+  /** Only from `pending`: a worker may already have claimed or finished it. */
   protected abstract setStepScheduledImpl(stepId: string): Promise<void>
 
   /** `attempt` fences it: a newer claim's step throws `WorkflowStepSupersededError`. */

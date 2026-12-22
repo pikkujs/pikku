@@ -376,11 +376,16 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   }
 
   protected async setStepScheduledImpl(stepId: string): Promise<void> {
-    await this.steps.updateOne(
-      { _id: stepId },
+    const { matchedCount } = await this.steps.updateOne(
+      { _id: stepId, status: 'pending' },
       { $set: { status: 'scheduled', updatedAt: new Date() } }
     )
-    await this.writeLatestHistory(stepId, 'scheduled')
+    if (matchedCount === 0) return
+    await this.stepHistory.findOneAndUpdate(
+      { workflowStepId: stepId, status: 'pending' },
+      { $set: { status: 'scheduled', scheduledAt: new Date() } as any },
+      { sort: { attempt: -1 } }
+    )
   }
 
   /**

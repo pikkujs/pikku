@@ -361,6 +361,7 @@ export class InMemoryWorkflowService
   protected async setStepScheduledImpl(stepId: string): Promise<void> {
     for (const step of this.steps.values()) {
       if (step.stepId === stepId) {
+        if (step.status !== 'pending') return
         step.status = 'scheduled'
         step.scheduledAt = new Date()
         step.updatedAt = new Date()

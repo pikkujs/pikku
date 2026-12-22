@@ -136,6 +136,15 @@ describe('InMemoryWorkflowService', () => {
       assert.ok(updated.scheduledAt)
     })
 
+    test('a step that already finished is not put back to scheduled', async () => {
+      const runId = await service.createRun('wf', {}, true, 'h', {} as any)
+      const step = await service.insertStepState(runId, 'step1', null, {})
+      await service.setStepResult(step.stepId, { output: 'done' })
+      await service.setStepScheduled(step.stepId)
+      const updated = await service.getStepState(runId, 'step1')
+      assert.strictEqual(updated.status, 'succeeded')
+    })
+
     test('should transition step to succeeded with result', async () => {
       const runId = await service.createRun('wf', {}, true, 'h', {} as any)
       const step = await service.insertStepState(runId, 'step1', null, {})

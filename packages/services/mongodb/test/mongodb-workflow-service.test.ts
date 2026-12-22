@@ -74,6 +74,17 @@ describe('a step transition reaches the history', () => {
     assert.ok(attempt!.scheduledAt, 'no scheduledAt on the queued attempt')
   })
 
+  test('a step that already finished is not put back to scheduled', async () => {
+    const { runId, step } = await seedStep()
+
+    await ws.setStepResult(step.stepId, { ok: true })
+    await ws.setStepScheduled(step.stepId)
+
+    assert.equal((await ws.getStepState(runId, 'step-1')).status, 'succeeded')
+    const [attempt] = await historyOf(runId)
+    assert.equal(attempt!.status, 'succeeded')
+  })
+
   test('succeeded carries the result', async () => {
     const { runId, step } = await seedStep()
 
