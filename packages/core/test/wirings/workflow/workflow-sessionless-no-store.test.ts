@@ -368,6 +368,67 @@ describe('an inline run does not inherit the session of whoever started it', () 
   })
 })
 
+describe('the session accessors of an owned step', () => {
+  test('getSession gives the refreshed live scopes, and no accessor is the starter one', async () => {
+    const store = new InMemorySessionStore()
+    await store.set('alice', {
+      userId: 'alice',
+      scopes: ['revoked'],
+      scopesResolvedAt: 1,
+    } as any)
+    const services = {
+      logger,
+      workflowService: ws,
+      sessionStore: store,
+      scopeService: { resolveScopes: async () => ['current'] },
+    } as any
+    setSingletonServices(services)
+    defineStep('live', true, false)
+    ;(pikkuState(null, 'function', 'meta')['live'] as any).liveScopes = true
+    let read: any
+    let accessors: unknown[] = []
+    pikkuState(null, 'function', 'functions').set('live', {
+      func: async (_services: unknown, _data: unknown, wire: any) => {
+        read = await wire.getSession()
+        accessors = [
+          wire.setSession,
+          wire.setInitialSession,
+          wire.clearSession,
+          wire.hasSessionChanged,
+        ]
+      },
+    } as any)
+    const runId = await ws.createRun('flow', {}, true, 'hash', {
+      type: 'test',
+      pikkuUserId: 'alice',
+    } as any)
+    await ws.insertStepState(runId, 'live', 'live', {})
+    const starter = () => ({ userId: 'bob' })
+    const rpc = rpcService.getContextRPCService(services, {
+      session: starter(),
+      getSession: starter,
+      setSession: starter,
+      setInitialSession: starter,
+      clearSession: starter,
+      hasSessionChanged: starter,
+    } as any)
+
+    await invokeStepRpc(
+      ws,
+      runId,
+      'live',
+      await ws.getStepState(runId, 'live'),
+      'live',
+      {},
+      rpc as any
+    )
+
+    assert.equal(read.userId, 'alice')
+    assert.deepEqual(read.scopes, ['current'])
+    assert.deepEqual(accessors, [undefined, undefined, undefined, undefined])
+  })
+})
+
 describe('a remote step of a service-account run', () => {
   test('is sent the service-account session, which is never in the store', async () => {
     const sent: unknown[][] = []

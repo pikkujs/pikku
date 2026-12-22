@@ -41,7 +41,9 @@ work that needs a session needs one. The run's own work decides:
 - A step that runs an agent is called as the run's owner. Its session service
   holds the session resolved for this execution or the owner's from the store,
   and `getCredential` reads the owner's credentials. An agent that needs a
-  session is refused when there is none.
+  session is refused when there is none. An `auth: false` agent then runs as an
+  anonymous caller, so it does not keep a thread between runs. A tool that sets
+  the session changes it for that agent run only, never in the store.
 - A workflow that needs a session (`auth` unset or `true`) stops with
   `workflows that need a session require a sessionStore` before it runs.
 - A step that needs a session, in a run with an owner and no store, stops with
@@ -51,11 +53,12 @@ work that needs a session needs one. The run's own work decides:
 A step that needs a session still reloads the owner's session on every
 execution. It is never handed a session from the pass or from whoever started
 the run: when the run has an owner, the step's wire always sets `session`, to
-`undefined` if need be, and `getSession` returns the session resolved for this
-execution (a service account's, which is never in the store) or else the owner's
-session from the store (`setSession` and `clearSession` are not offered), so a session or
-accessor the starter's wire carried (an inline run with no queue) cannot pass
-through. The step engine makes no store check of
+`undefined` if need be. `getSession` returns the session the step runs with, with
+live scopes already refreshed, or else the one resolved for this execution (a
+service account's, which is never in the store) or the owner's from the store.
+`setSession`, `setInitialSession`, `clearSession` and `hasSessionChanged` are not
+offered. So a session or session accessor the starter's wire carried (an inline
+run with no queue) cannot pass through. The step engine makes no store check of
 its own: it leaves that judgment to `runPikkuFunc`,
 which fails closed. Use a store, for example `KyselySessionStore` from
 `@pikku/kysely`, `RedisSessionStore` from `@pikku/redis`, or `MongoDBSessionStore` from `@pikku/mongodb`. `InMemorySessionStore` from `@pikku/core/services` is for local, single-process use only. (`@pikku/better-auth` exports no `SessionStore`.) No stand-in
