@@ -29,16 +29,28 @@ describe('workflow runs without a session store', async () => {
       { type: 'test', pikkuUserId: 'alice' } as any,
       rpcService.getContextRPCService(
         singletonServices as any,
-        startedWith ? ({ session: startedWith } as any) : ({} as any)
+        startedWith
+          ? ({
+              session: startedWith,
+              getSession: () => startedWith,
+            } as any)
+          : ({} as any)
       ),
       { inline: true }
     )
 
   test('an auth: false workflow with sessionless steps and an owner completes', async () => {
-    const { runId } = await start('sessionlessNoStoreWorkflow')
+    const { runId } = await start('sessionlessNoStoreWorkflow', {
+      userId: 'alice',
+      org: 'starter',
+    })
     const run = await workflowService.getRun(runId)
     assert.equal(run?.status, 'completed', run?.error?.message)
-    assert.deepEqual(run?.output, { first: 'x', second: 'x' })
+    assert.deepEqual(run?.output, {
+      first: 'x',
+      second: 'x',
+      sawSession: false,
+    })
   })
 
   test('a step that needs a session is refused', async () => {

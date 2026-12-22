@@ -18,6 +18,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 let ws: InMemoryWorkflowService
 let queueService: InMemoryQueueService
 let executions: Record<string, unknown[]>
+let readThroughAccessor: Record<string, unknown[]>
 let afterStep: Record<string, () => unknown>
 
 const useServices = (extra: Record<string, unknown> = {}) => {
@@ -45,12 +46,14 @@ const defineStep = (name: string, needsSession: boolean, queued = true) => {
   pikkuState(null, 'function', 'functions').set(name, {
     func: async (_services: unknown, _data: unknown, wire: any) => {
       executions[name]!.push(wire.session)
+      readThroughAccessor[name]!.push(await wire.getSession?.())
       await afterStep[name]?.()
       return name
     },
     ...(needsSession ? {} : { auth: false }),
   } as any)
   executions[name] = []
+  readThroughAccessor[name] = []
 }
 
 const defineDslFlow = (name: string, steps: string[], auth?: boolean) =>
@@ -119,6 +122,7 @@ beforeEach(() => {
   queueService = new InMemoryQueueService()
   executions = {}
   afterStep = {}
+  readThroughAccessor = {}
 })
 
 // https://github.com/pikkujs/pikku/issues/2841
@@ -262,7 +266,12 @@ describe('an inline run does not inherit the session of whoever started it', () 
     } as any
     const rpc = rpcService.getContextRPCService(
       { ...services, ...(setServices as any) },
-      { session: startedWith } as any
+      {
+        session: startedWith,
+        getSession: () => startedWith,
+        setSession: () => {},
+        clearSession: () => {},
+      } as any
     )
     return (
       await ws.startWorkflow(
@@ -308,5 +317,47 @@ describe('an inline run does not inherit the session of whoever started it', () 
 
     assert.equal(run?.status, 'completed', run?.error?.message)
     assert.deepEqual(executions.secured![0], { userId: 'alice', org: 'stored' })
+    assert.deepEqual(readThroughAccessor.secured![0], {
+      userId: 'alice',
+      org: 'stored',
+    })
+  })
+
+  test('with no store, a sessionless step reads no session through getSession', async () => {
+    setServices = {}
+    setSingletonServices({ logger, workflowService: ws } as any)
+    defineStep('open', false, false)
+    defineDslFlow('flow', ['open'], false)
+
+    const run = await ws.getRun(
+      await startInline('flow', { userId: 'alice', org: 'starter' })
+    )
+
+    assert.equal(run?.status, 'completed', run?.error?.message)
+    assert.equal(executions.open![0], undefined)
+    assert.equal(readThroughAccessor.open![0], undefined)
+  })
+
+  test('with a store, a sessionless step reads the store session through getSession', async () => {
+    const store = new InMemorySessionStore()
+    await store.set('alice', { userId: 'alice', org: 'stored' })
+    setServices = { sessionStore: store }
+    setSingletonServices({
+      logger,
+      workflowService: ws,
+      sessionStore: store,
+    } as any)
+    defineStep('open', false, false)
+    defineDslFlow('flow', ['open'], false)
+
+    const run = await ws.getRun(
+      await startInline('flow', { userId: 'alice', org: 'starter' })
+    )
+
+    assert.equal(run?.status, 'completed', run?.error?.message)
+    assert.deepEqual(readThroughAccessor.open![0], {
+      userId: 'alice',
+      org: 'stored',
+    })
   })
 })
