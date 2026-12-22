@@ -19,6 +19,31 @@ the generated client follows it; the patterns below ARE the realtime templates. 
 project for existing `sse`/`eventHub` code to copy, never write a custom
 `EventSource`, and never write a bespoke `sse: true` route for a plain live feed.
 
+## Collaborative editing
+
+For ordered, multi-author editing, import `createRealtimeRoom` and
+`connectRealtimeRoom` from `@pikku/core/realtime`. The online shop
+`snippets/realtime-room.ts` shows their contracts.
+
+1. Use one room owner per authorized tenant and resource. Pass a trusted server
+   session to `room.handle(session, request)`. Resolve the actor in `authorize`
+   on every call. Give agents a scoped identity. Validate the application edit
+   in `apply` and selections in `validatePresence`.
+2. Wire an authenticated HTTP function or channel to handle requests. Publish
+   invalidations in `notify` on a server-derived topic. Authorize the same
+   resource in the subscription. Send only state every member may read.
+3. Store the complete record in one atomic conditional write for recovery.
+   A stale base is refused by default. Permit stale edits only where the
+   domain can prove a safe merge. Never retry a conflict as a fresh edit.
+4. Bind the client's `exchange` to that function and `subscribe` to
+   `realtime.subscribeToSSE(path, invalidate, disconnected)` or a channel.
+   Map rejected requests to `RoomError`. Keep one client per tab, call
+   `setPresence` for selections and navigation, `edit` for committed changes,
+   and `close` on unmount. The client retries transport failures with one
+   operation id. Keep the heartbeat interval below the room TTL.
+5. Periodically sweep idle rooms. Persist your own audit history alongside
+   the commit when needed. The receipt window is bounded and presence expires.
+
 ## Pick the transport (almost always SSE)
 
 - **Server → client live updates → SSE via the event-hub.** This is the DEFAULT

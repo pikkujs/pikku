@@ -38,6 +38,7 @@
     "pikkuPermissionFactory",
     "runPikkuFunc"
   ],
+  "./realtime": ["RoomError", "connectRealtimeRoom", "createRealtimeRoom"],
   "./channel": [
     "ChannelDeploymentService",
     "ChannelRPCError",

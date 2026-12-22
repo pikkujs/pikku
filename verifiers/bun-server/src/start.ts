@@ -43,6 +43,44 @@ async function main(): Promise<void> {
 
   console.log('\n--- HTTP ---')
 
+  await runTest(
+    'realtime rooms order concurrent edits and recover lost acknowledgements',
+    async () => {
+      const counter = async (ticket: string, id = '', add = 0) => {
+        const response = await fetch(`http://localhost:${PORT}/api/counter`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ticket, tab: ticket, id, add, base: 0 }),
+        })
+        if (!response.ok) throw new Error(await response.text())
+        return (await response.json()) as {
+          total: number
+          version: number
+          accepted?: number
+          refused?: string
+        }
+      }
+      const [one, two] = await Promise.all([
+        counter('ticket-one', 'add', 2),
+        counter('ticket-two', 'add', 3),
+      ])
+      if (one.accepted === two.accepted) throw new Error('Missing total order')
+      const retry = await counter('ticket-one', 'add', 2)
+      if (
+        retry.total !== 5 ||
+        retry.version !== 2 ||
+        retry.accepted !== one.accepted
+      ) {
+        throw new Error('Replayed a committed operation')
+      }
+      if ((await counter('ticket-two')).total !== 5)
+        throw new Error('Replica diverged')
+      if ((await counter('ticket-view', 'write', 7)).refused !== 'forbidden') {
+        throw new Error('Read-only client wrote to room')
+      }
+    }
+  )
+
   await runTest('GET /api/greet returns greeting', async () => {
     const res = await fetch(`http://localhost:${PORT}/api/greet?name=World`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
