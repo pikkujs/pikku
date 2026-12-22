@@ -1,19 +1,12 @@
-import type { InboundMessage, OutboundMessage } from '@pikku/core/messaging'
-import type { SlackMessagingAdapter } from './slack-messaging-adapter.js'
+import type {
+  SlackInboundMessage,
+  SlackMessageMetadata,
+  SlackMessagingAdapter,
+  SlackOutboundMessage,
+} from './slack-messaging-adapter.js'
 
 /**
- * Metadata stored on parsed Slack messages.
- */
-export interface SlackMessageMetadata {
-  teamId: string
-  channelId: string
-  threadTs: string
-  messageTs: string
-  eventType: string
-}
-
-/**
- * Helper for working with Slack messaging messages inside handler functions.
+ * Helper for working with Slack messages inside handler functions.
  *
  * Usage in a messaging handler:
  * ```ts
@@ -28,10 +21,10 @@ export interface SlackMessageMetadata {
  */
 export class SlackMessagingHelper {
   readonly metadata: SlackMessageMetadata
-  private sendFn: (message: OutboundMessage) => Promise<void>
+  private sendFn: (message: SlackOutboundMessage) => Promise<void>
 
-  constructor(message: InboundMessage, adapter: SlackMessagingAdapter) {
-    this.metadata = message.metadata as unknown as SlackMessageMetadata
+  constructor(message: SlackInboundMessage, adapter: SlackMessagingAdapter) {
+    this.metadata = message.metadata
     this.sendFn = adapter.createBoundSend(
       this.metadata.teamId,
       this.metadata.channelId,
@@ -42,7 +35,7 @@ export class SlackMessagingHelper {
   /**
    * Send a message to the same channel and thread.
    */
-  async send(message: OutboundMessage): Promise<void> {
+  async send(message: SlackOutboundMessage): Promise<void> {
     await this.sendFn(message)
   }
 
@@ -54,17 +47,19 @@ export class SlackMessagingHelper {
   }
 
   /**
-   * Create a OutboundMessage with text.
+   * Create a reply with text.
    * Use as a return value from the handler func for auto-send.
    */
-  reply(text: string): OutboundMessage {
+  reply(text: string): SlackOutboundMessage {
     return { text }
   }
 
   /**
-   * Create a OutboundMessage with Slack Blocks.
+   * Create a reply with Slack Blocks.
    */
-  replyBlocks(blocks: unknown[]): OutboundMessage {
+  replyBlocks(
+    blocks: NonNullable<SlackOutboundMessage['richContent']>['blocks']
+  ): SlackOutboundMessage {
     return { richContent: { blocks } }
   }
 

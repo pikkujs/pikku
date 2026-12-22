@@ -7,7 +7,12 @@
  *
  * @module @pikku/messaging-slack
  */
-export { SlackMessagingAdapter } from './slack-messaging-adapter.js'
+export {
+  SlackMessagingAdapter,
+  type SlackInboundMessage,
+  type SlackOutboundMessage,
+  type SlackMessageMetadata,
+} from './slack-messaging-adapter.js'
 export { SlackMessagingHelper } from './slack-messaging-helper.js'
 export {
   parseSlashCommand,

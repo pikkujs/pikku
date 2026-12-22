@@ -10,6 +10,7 @@ export type {
   InboundMessagingWiring,
   OutboundMessagingWiring,
   MessagingWiring,
+  WireMessaging,
   PikkuMessaging,
   WebhookVerificationResult,
 } from './messaging.types.js'

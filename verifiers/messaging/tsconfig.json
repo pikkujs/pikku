@@ -5,6 +5,6 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["src/", ".pikku/*"],
+  "include": ["typing.ts", "src/", ".pikku/*"],
   "files": []
 }

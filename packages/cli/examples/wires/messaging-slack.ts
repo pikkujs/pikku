@@ -13,10 +13,9 @@
 //~    Do NOT enumerate secret fields in chat — the defineSecret below surfaces
 //~    them as blocked-until-set in the Secrets dashboard automatically.
 import { z } from 'zod'
-import type { InboundMessage } from '@pikku/core/messaging'
-import { wireMessaging } from '@pikku/core/messaging'
+import { wireMessaging } from '#pikku/messaging'
 import { defineSecret } from '#pikku/secrets'
-import { SlackMessagingAdapter } from '@pikku/messaging-slack'
+import { SlackMessagingAdapter, type SlackInboundMessage } from '@pikku/messaging-slack'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 //~ SECRET — in real code the zod schema lives in lib/slack-secret-schema.ts
@@ -44,7 +43,7 @@ defineSecret({
 export const onSlackMessage = pikkuSessionlessFunc({
   expose: false,
   description: 'Handle an inbound Slack message',
-  func: async ({ kysely, logger }, message: InboundMessage) => {
+  func: async ({ kysely, logger }, message: SlackInboundMessage) => {
     const senderId = message.senderId
 
     //~ LINK SENDER → APP USER — same two policies as the whatsapp scaffold

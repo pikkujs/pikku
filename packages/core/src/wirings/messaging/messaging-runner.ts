@@ -1,4 +1,4 @@
-import { checkId, type OutboundAdapter } from './registry.js'
+import { checkId } from './registry.js'
 import { pikkuState } from '../../pikku-state.js'
 import { NotFoundError, UnauthorizedError } from '../../errors/errors.js'
 import { addFunction, runPikkuFunc } from '../../function/function-runner.js'
@@ -6,8 +6,8 @@ import { runMiddleware } from '../../middleware-runner.js'
 import { httpRouter } from '../http/routers/http-router.js'
 import type { CoreHTTPFunctionWiring } from '../http/http.types.js'
 import type {
-  InboundMessagingWiring,
-  MessagingWiring,
+  RegisteredMessagingWiring,
+  WireMessaging,
   OutboundMessagingWiring,
   MessagingAdapter,
   OutboundMessage,
@@ -15,7 +15,7 @@ import type {
 } from './messaging.types.js'
 
 const resolvedAdapters = new WeakMap<
-  InboundMessagingWiring,
+  RegisteredMessagingWiring,
   Promise<MessagingAdapter>
 >()
 
@@ -67,7 +67,7 @@ const bridgeMiddlewareSession = async (wire: PikkuRawWire): Promise<void> => {
  * hand rather than through codegen has no entry, and falls back to the
  * sessionless default below.
  */
-const declaredHandlerMeta = (config: InboundMessagingWiring) => {
+const declaredHandlerMeta = (config: RegisteredMessagingWiring) => {
   const declaredFuncId = pikkuState(null, 'messaging', 'meta')[config.name]
     ?.pikkuFuncId
   return declaredFuncId
@@ -76,7 +76,9 @@ const declaredHandlerMeta = (config: InboundMessagingWiring) => {
 }
 
 // knowledge: decisions/security/messaging-handlers-run-through-the-function-runner-gate.md
-const registerMessagingHandler = (config: InboundMessagingWiring): string => {
+const registerMessagingHandler = (
+  config: RegisteredMessagingWiring
+): string => {
   const funcId = messagingHandlerFuncId(config.name)
   const funcMeta = pikkuState(null, 'function', 'meta')
   const declared = declaredHandlerMeta(config)
@@ -97,7 +99,7 @@ const registerMessagingHandler = (config: InboundMessagingWiring): string => {
  * compile-time input everywhere — nothing at runtime maps a tag to its
  * middleware group.
  */
-const messagingInheritedMiddleware = (config: InboundMessagingWiring) =>
+const messagingInheritedMiddleware = (config: RegisteredMessagingWiring) =>
   pikkuState(null, 'messaging', 'meta')[config.name]?.middleware
 
 /**
@@ -106,7 +108,7 @@ const messagingInheritedMiddleware = (config: InboundMessagingWiring) =>
  * @internal
  */
 export const resolveMessagingAdapter = (
-  config: InboundMessagingWiring,
+  config: RegisteredMessagingWiring,
   services: CoreSingletonServices
 ): Promise<MessagingAdapter> => {
   let resolved = resolvedAdapters.get(config)
@@ -133,7 +135,7 @@ import { runtimeStatusFor } from '../../services/runtime-status-recorder.js'
 // own span so the run stitcher can retain both, including the declared ID.
 const invokeMessagingHandler = async (
   wire: PikkuRawWire,
-  config: InboundMessagingWiring,
+  config: RegisteredMessagingWiring,
   handlerFuncId: string,
   singletonServices: CoreSingletonServices,
   parsed: unknown,
@@ -178,14 +180,9 @@ const invokeMessagingHandler = async (
  * @throws Error when `type` is unknown, or `route` is missing for `webhook`/`websocket`.
  * @example snippet: messagingWebsocket
  */
-export function wireMessaging<P extends OutboundAdapter>(
-  config: OutboundMessagingWiring & { adapter: P }
-): P
-export function wireMessaging<P extends OutboundAdapter>(
-  config: InboundMessagingWiring & { provider: P }
-): P
-export function wireMessaging(config: MessagingWiring): void
-export function wireMessaging(config: MessagingWiring): OutboundAdapter | void {
+export const wireMessaging = ((
+  config: RegisteredMessagingWiring | OutboundMessagingWiring
+) => {
   const provider = config.type === undefined ? config.adapter : config.provider
   const providers = pikkuState(null, 'messaging', 'providers')
   const wirings = pikkuState(null, 'messaging', 'wirings')
@@ -215,9 +212,9 @@ export function wireMessaging(config: MessagingWiring): OutboundAdapter | void {
   wirings.set(name, config)
   if (provider) providers.set(name, provider)
   return provider
-}
+}) as WireMessaging
 
-const wireWebhookMessaging = (config: InboundMessagingWiring): void => {
+const wireWebhookMessaging = (config: RegisteredMessagingWiring): void => {
   const { name, route, adapter } = config
   if (!route) {
     throw new Error(`Messaging webhook '${name}' requires a route`)
@@ -273,7 +270,7 @@ const wireWebhookMessaging = (config: InboundMessagingWiring): void => {
   httpRouter.reset()
 }
 
-const createWebhookPostHandler = (config: InboundMessagingWiring) => {
+const createWebhookPostHandler = (config: RegisteredMessagingWiring) => {
   const { name, middleware: userMiddleware } = config
   const handlerFuncId = registerMessagingHandler(config)
   const inheritedMiddleware = messagingInheritedMiddleware(config)
@@ -343,7 +340,7 @@ const createWebhookPostHandler = (config: InboundMessagingWiring) => {
   }
 }
 
-const createWebhookVerifyHandler = (config: InboundMessagingWiring) => {
+const createWebhookVerifyHandler = (config: RegisteredMessagingWiring) => {
   return async (
     services: CoreSingletonServices,
     _data: unknown,
@@ -382,7 +379,7 @@ const createWebhookVerifyHandler = (config: InboundMessagingWiring) => {
   }
 }
 
-const wireWebsocketMessaging = (config: InboundMessagingWiring): void => {
+const wireWebsocketMessaging = (config: RegisteredMessagingWiring): void => {
   const { name, route } = config
   if (!route) {
     throw new Error(`Messaging WebSocket '${name}' requires a route`)
@@ -494,7 +491,7 @@ const wireWebsocketMessaging = (config: InboundMessagingWiring): void => {
 /** The returned callback is what a MessagingService passes to `adapter.init()`. */
 export const createListenerMessageHandler = (
   name: string,
-  config: InboundMessagingWiring,
+  config: RegisteredMessagingWiring,
   singletonServices: CoreSingletonServices
 ): ((rawData: unknown) => Promise<void>) => {
   const userMiddleware = config.middleware as CorePikkuMiddleware[] | undefined

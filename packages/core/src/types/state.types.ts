@@ -48,7 +48,7 @@ import type {
 } from '../wirings/attention-func/attention-func.types.js'
 import type { OutboundAdapter } from '../wirings/messaging/registry.js'
 import type {
-  InboundMessagingWiring,
+  RegisteredMessagingWiring,
   MessagingMeta,
 } from '../wirings/messaging/messaging.types.js'
 import type {
@@ -224,7 +224,7 @@ export interface PikkuPackageState {
     rpcFactory?: AgentRPCFactory
   }
   messaging: {
-    wirings: Map<string, InboundMessagingWiring>
+    wirings: Map<string, RegisteredMessagingWiring>
     providers: Map<string, OutboundAdapter>
     meta: MessagingMeta
   }
