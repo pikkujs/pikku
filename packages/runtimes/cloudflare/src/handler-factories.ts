@@ -149,6 +149,12 @@ async function processQueueBatch(batch: {
       await runQueueJob({ job })
       console.log(`[QUEUE] Job completed: queue=${queueName}, id=${message.id}`)
     } catch (e: unknown) {
+      if ((e as Error)?.name === 'QueueJobDiscardedError') {
+        console.log(
+          `[QUEUE] Job discarded: queue=${queueName}, id=${message.id}, ${(e as Error).message}`
+        )
+        continue
+      }
       console.error(
         `[QUEUE] Job failed: queue=${queueName}, id=${message.id}`,
         (e as Error).message

@@ -158,7 +158,13 @@ export function createAzureHandler(
         },
       }
 
-      await runQueueJob({ job })
+      try {
+        await runQueueJob({ job })
+      } catch (e) {
+        // A discard ends the job: returning acks the message, a throw would redeliver it.
+        if ((e as Error)?.name === 'QueueJobDiscardedError') return
+        throw e
+      }
     }
   }
 
