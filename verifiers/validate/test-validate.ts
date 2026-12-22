@@ -1,3 +1,4 @@
+import './test/schema-inspection.test.js'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import * as assert from 'node:assert'
