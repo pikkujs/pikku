@@ -126,7 +126,7 @@ export const runWorkflowPass = async (
   let failure: any
   try {
     if (workflow && run.wire?.pikkuUserId) {
-      const session = await resolveRunSession(run.wire)
+      const session = await resolveRunSession(run.wire, workflowMeta)
       if (session) wire.session = session
     }
     if (extension && lifecycle) await extension.onBeforeRunFunc(lifecycle)
