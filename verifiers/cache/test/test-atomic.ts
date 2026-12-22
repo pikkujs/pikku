@@ -9,11 +9,12 @@ import {
   countExpired,
   inventorySnapshot,
   labelItem,
+  reserveItems,
 } from '../src/inventory.atomic.js'
 import { reserveStock } from '../src/stock.atomic.js'
 import { atomicFunctions } from '../.pikku/atomic/pikku-atomic.gen.js'
 
-assert.equal(atomicFunctions.length, 4)
+assert.equal(atomicFunctions.length, 5)
 const reserve = atomicFunctions.find((op) => op.definition === reserveStock)
 assert.match(reserve!.lua, /store.decrement/)
 
@@ -123,6 +124,57 @@ if (url) {
     await assert.rejects(label(max, 'overflow'))
     assert.equal(await redis.hget(prefix + ':labels', sku), 'last')
     assert.equal(await redis.xlen(prefix + ':history'), 3)
+    // Keep the measurements and operation in one transaction so another
+    // client's commands cannot affect the deltas.
+    const measured = await createValkeyAtomicStore(
+      async (command, args) => {
+        if (command !== 'FCALL') return send(command, args)
+        const records = await redis
+          .multi()
+          .info('commandstats')
+          .call(command, ...args)
+          .info('commandstats')
+          .exec()
+        assert.ok(records)
+        for (const [error] of records) if (error) throw error
+        const calls = (index: number, cmd: string) =>
+          Number(
+            String(records[index]![1]).match(
+              new RegExp('cmdstat_' + cmd + ':calls=(\\d+)')
+            )?.[1] ?? 0
+          )
+        assert.equal(
+          calls(2, 'hget') - calls(0, 'hget'),
+          2,
+          'one read per item'
+        )
+        assert.equal(
+          calls(2, 'hset') - calls(0, 'hset'),
+          1,
+          'one write for the order'
+        )
+        return records[1]![1]
+      },
+      atomicFunctions,
+      prefix
+    )
+    const items = [
+      { sku, units: 1 },
+      { sku: 'bowl', units: 3 },
+    ]
+    await redis.hset(key, sku, 3, 'bowl', 5)
+    assert.equal(await measured.run(reserveItems, { items }), true)
+    assert.deepEqual(await redis.hgetall(key), { mug: '2', bowl: '2' })
+    assert.equal(await store.run(reserveItems, { items }), false)
+    await assert.rejects(
+      store.run(reserveItems, { items: [items[0]!, items[0]!] }),
+      /duplicate field write/
+    )
+    await assert.rejects(
+      store.run(reserveItems, { items: Array(65).fill(items[0]) }),
+      /at most 64 items/
+    )
+    assert.deepEqual(await redis.hgetall(key), { mug: '2', bowl: '2' })
     console.log('Concurrent stock reservation and bounded snapshot passed')
   } finally {
     await redis.del(

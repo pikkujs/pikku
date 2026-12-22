@@ -29,7 +29,7 @@ test('atomic declarations compile only closed, bounded operations', async (t) =>
   const declaration = (name: string, body: string) =>
     `export const ${name} = declareAtomic({
       name: 'Test', description: 'Test', input: Input, output: Output,
-      func: async (store, {id, units, items}) => { ${body}; return true }
+      func: async (store, {id, units, items}) => { ${body}\nreturn true }
     })`
   await writeFile(
     file,
@@ -37,18 +37,35 @@ test('atomic declarations compile only closed, bounded operations', async (t) =>
       "import { pikkuAtomicFunc as declareAtomic } from '@pikku/core/services'",
       declaration(
         'valid',
-        "const stock = await store.get('stock', id); if(stock < units) return false; await store.decrement('stock', id, units)"
+        "const stock = await store.get('stock', id); if(stock < units || (stock === 0 && units > 0)) return false; if(id) return false; await store.decrement('stock', id, units)"
+      ),
+      declaration(
+        'batch',
+        `
+        for (const item of items) {
+          if ((await store.get('stock', item.id)) < item.units) return false
+        }
+        for (const item of items) {
+          await store.decrement('stock', item.id, item.units)
+        }
+      `
       ),
       ...Object.entries(cases).map(([name, body]) => declaration(name, body)),
     ].join('\n')
   )
   const state = await inspect(createRecordingLogger(), [file], { rootDir })
   const ops = state.atomicFunctions!
-  assert.equal(ops.length, 1 + Object.keys(cases).length)
-  const [first, ...bad] = ops
+  assert.equal(ops.length, 2 + Object.keys(cases).length)
+  const [first, batch, ...bad] = ops
+  const loop = compileAtomic(batch!)
+  assert.equal(loop.lua.match(/ipairs\(/g)?.length, 2)
+  assert.equal(loop.lua.match(/ipairs\(list\(/g)?.length, 1)
   const valid = compileAtomic(first!)
   assert.deepEqual(valid.keys, ['stock'])
   assert.match(valid.lua, /store.decrement/)
+  assert.deepEqual(valid.lua.match(/boolean\([^)]+\)/g), [
+    'boolean(data["id"])',
+  ])
   assert.equal(Object.hasOwn(state.functions.meta, 'valid'), false)
   assert.throws(
     () => compileAtomic(bad.find((entry) => entry.name === 'effect')!),

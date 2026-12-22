@@ -52,3 +52,21 @@ export const labelItem = pikkuAtomicFunc({
     return true
   },
 })
+
+export const reserveItems = pikkuAtomicFunc({
+  name: 'Reserve items',
+  description: 'Check the whole order before reserving any of its items.',
+  input: z.strictObject({
+    items: z.array(z.object({ sku: z.string(), units: z.int().positive() })),
+  }),
+  output: z.boolean(),
+  func: async (store, { items }) => {
+    for (const item of items) {
+      if ((await store.get('stock', item.sku)) < item.units) return false
+    }
+    for (const item of items) {
+      await store.decrement('stock', item.sku, item.units)
+    }
+    return true
+  },
+})
