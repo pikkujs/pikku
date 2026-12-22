@@ -40,16 +40,13 @@ export const labelItem = pikkuAtomicFunc({
   input: z.strictObject({
     sku: z.string(),
     label: z.string().nullable(),
+    stream: z.string(),
     version: z.int(),
   }),
   output: z.boolean(),
-  func: async (store, { sku, label, version }) => {
+  func: async (store, { sku, label, version, stream }) => {
     if ((await store.get('versions', sku)) !== version) return false
-    await store.appendFields(
-      'history',
-      { item: sku, version: version + 1 },
-      1000
-    )
+    await store.appendFields(stream, { item: sku, version: version + 1 }, 1000)
     await store.increment('versions', sku, 1)
     await store.set('labels', sku, label)
     return true

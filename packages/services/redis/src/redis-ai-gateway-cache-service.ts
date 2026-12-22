@@ -24,8 +24,10 @@ export class RedisAIGatewayCacheService implements AIGatewayCacheService {
     operations: readonly CompiledAtomicFunction[],
     prefix: string
   ) {
-    if (typeof prefix !== 'string' || !prefix.trim())
-      throw new Error('A gateway prefix is required')
+    if (typeof prefix !== 'string' || !/^[A-Za-z0-9_-]+$/.test(prefix))
+      throw new Error(
+        'Use a gateway prefix containing only letters, digits, underscores or hyphens'
+      )
     const command: Send = async (name, args) => {
       try {
         return await send(name, args)
@@ -36,7 +38,8 @@ export class RedisAIGatewayCacheService implements AIGatewayCacheService {
     const atomicStore = await createValkeyAtomicStore(
       command,
       operations,
-      prefix
+      prefix,
+      'receipts'
     )
     return new RedisAIGatewayCacheService(command, prefix, atomicStore)
   }

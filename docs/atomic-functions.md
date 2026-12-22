@@ -57,7 +57,7 @@ For this example the host owns a hash named `shop:stock` with a counter per SKU.
 
 Read lease IDs with `await store.expired('holds', limit)`. The store uses its own clock and returns the oldest deadlines first. The limit must be 1–1,000. Use `fieldCount` and `streamLength` for counts. For a complete set of integer counters, `await store.counters('stock', limit)` rejects a hash larger than the requested limit (1–4,096). Use `ids.length` on the returned lease list to guard writes when no leases have expired. An empty hash returns `{}` and an empty lease list returns `[]`.
 
-For a versioned edit, read the current revision and reject a stale writer before staging any writes. Passing null to `set` deletes the field. Keep the revision in a separate hash so a stale writer cannot recreate the deleted value. `appendFields(stream, fields, maxLength)` accepts 1–64 string or integer fields and approximately trims the stream to a positive maximum length. Use `append` for records that must be kept until delivery.
+For a versioned edit, read the current revision and reject a stale writer before staging any writes. Passing null to `set` deletes the field. Keep the revision in a separate hash so a stale writer cannot recreate the deleted value. `appendFields(stream, fields, maxLength)` accepts 1–64 string or integer fields and approximately trims the stream to a positive maximum length. Use `append` for records that must be kept until delivery. The Redis gateway adapter rejects `appendFields` on its `receipts` stream, including when a function chooses the stream from its input. Gateway prefixes accept only ASCII letters, digits, underscores and hyphens so a key cannot cross into a nested prefix.
 
 ## Operational limits
 

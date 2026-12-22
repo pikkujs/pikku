@@ -1,3 +1,8 @@
+import {
+  getInspectorBinary,
+  setInspectorBinary,
+  InspectorHelperError,
+} from '@pikku/inspector/native'
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
@@ -26,6 +31,27 @@ const project = async (pikkuConfig = '{}\n') => {
 }
 
 describe('core import checks', () => {
+  test('reports an incompatible inspector without aborting validation', async () => {
+    const root = await project()
+    await write(
+      root,
+      'src/a.ts',
+      "import { stopSingletonServices } from '@pikku/core/lifecycle'"
+    )
+    const binary = getInspectorBinary()
+    try {
+      setInspectorBinary(() => {
+        throw new InspectorHelperError('unknown method readModuleBindingsBatch')
+      })
+      const [finding] = await runCoreImportChecks(root)
+      assert.match(finding!.message, /readModuleBindingsBatch/)
+      assert.match(finding!.fixHint, /inspector/)
+      assert.doesNotMatch(finding!.fixHint, /#pikku/)
+    } finally {
+      setInspectorBinary(binary)
+    }
+  })
+
   test('flags a wiring name taken from core and names the leaf', async () => {
     const root = await project()
     await write(
@@ -352,6 +378,10 @@ describe('core import checks', () => {
         "import { onShutdownSignals, stopSingletonServices } from '@pikku/core/lifecycle'",
         'gap',
       ],
+      [
+        "import type { PlatformServicesContext } from '@pikku/core/lifecycle'",
+        '#pikku/setup',
+      ],
       ["import * as lifecycle from '@pikku/core/lifecycle'", 'gap'],
       [
         "import lifecycle, { pikkuPlatformServices } from '@pikku/core/lifecycle'",
@@ -433,7 +463,11 @@ describe('core import checks', () => {
       ['@pikku/core/hmac', ['timingSafeStringEqual']],
       [
         '@pikku/core/lifecycle',
-        ['pikkuPlatformServices', 'stopSingletonServices'],
+        [
+          'pikkuPlatformServices',
+          'stopSingletonServices',
+          'PlatformServicesContext',
+        ],
       ],
     ]
 

@@ -14,7 +14,7 @@ written as a real HTTP response on the raw socket rather than a silent drop.
 
 ## Services and the event hub
 
-`pikku dev`, `pikku serve` and the standalone provider install the event hub distributor for channel subscriptions. If the user explicitly needs an existing Node server, use the `ws` recipe. Check that the host calls `installEventHubDistributor()` before `createSingletonServices` and supplies the returned `services` to the factory. Before serving requests, spread the distributor services over the factory result so the final `eventHub` and registry are the same instances used for WebSocket subscriptions. Multi-instance deployments share a relay through `services.eventHubRegistry`.
+`pikku dev`, `pikku serve` and the standalone provider install the event hub distributor for channel subscriptions. If the user explicitly needs an existing Node server, use the `ws` recipe. Check that the host calls `installEventHubDistributor()` before `createSingletonServices` and supplies the returned `services` to the factory. Before serving requests, apply `Object.assign(singletonServices, eventHubServices)` to the factory result itself. Channel functions read that registered object and need the same `eventHub` and registry as WebSocket subscriptions. Multi-instance deployments share a relay through `services.eventHubRegistry`.
 
 The options type also extends `RunHTTPWiringOptions`, so per-request settings
 such as `respondWith404`, `coerceDataFromSchema` and `bubbleErrors` are accepted

@@ -107,6 +107,7 @@ local function execute(keys,args,body)
   function store.decrement(k,f,v) store.increment(k,f,-integer(v)) end
   function store.append(k,f,v) stage('stream',k,f,'XADD',k,'*',text(f),text(v)) end
   function store.appendFields(k,values,n)
+    assert(k~=args[2],'cannot trim a protected stream')
     assert(integer(n)>0,'invalid stream length')
     local args={}
     for field,value in pairs(values) do
@@ -129,7 +130,9 @@ end
 export async function createValkeyAtomicStore(
   send: (command: string, args: string[]) => Promise<unknown>,
   operations: readonly CompiledAtomicFunction[],
-  keyPrefix = 'pikku:atomic'
+  keyPrefix = 'pikku:atomic',
+  /** A logical stream reserved for untrimmed appends until delivery. */
+  untrimmedStream?: string
 ): Promise<AtomicStoreService> {
   const version = createHash('sha256')
     .update(runtime)
@@ -183,6 +186,7 @@ end)
       String(keys.length),
       ...keys,
       JSON.stringify(input),
+      ...(untrimmedStream ? [keyPrefix + ':' + untrimmedStream] : []),
     ])
     if (typeof reply !== 'string') throw new Error('Invalid atomic reply')
     return JSON.parse(reply)

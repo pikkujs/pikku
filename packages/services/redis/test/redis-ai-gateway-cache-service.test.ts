@@ -43,7 +43,7 @@ test('gateway storage fails closed for eviction or an unrelated pending record',
 })
 
 test('gateway cache requires a host namespace before accessing Valkey', async () => {
-  for (const prefix of ['', ' ', undefined]) {
+  for (const prefix of ['', ' ', 'gateway:other', undefined]) {
     await assert.rejects(
       RedisAIGatewayCacheService.create(
         async () => assert.fail('unexpected command'),

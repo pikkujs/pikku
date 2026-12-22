@@ -1,5 +1,8 @@
 import { validationProfile } from './validation-profile.js'
-import { readModuleBindingsBatch } from '@pikku/inspector/native'
+import {
+  InspectorHelperError,
+  readModuleBindingsBatch,
+} from '@pikku/inspector/native'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { collectSurface } from '../../inspector-helpers.js'
@@ -93,7 +96,11 @@ const partialLeaves = new Map<
     '@pikku/core/lifecycle',
     {
       leaf: 'setup',
-      names: ['pikkuPlatformServices', 'stopSingletonServices'],
+      names: [
+        'pikkuPlatformServices',
+        'stopSingletonServices',
+        'PlatformServicesContext',
+      ],
       hostOnly: true,
     },
   ],
@@ -204,7 +211,22 @@ export const runCoreImportChecks = async (
     if (content.includes('@pikku/core') || content.includes('@pikku/test'))
       sources.push({ fileName, content })
   }
-  const bindings = readModuleBindingsBatch(sources)
+  let bindings: ReturnType<typeof readModuleBindingsBatch>
+  try {
+    bindings = readModuleBindingsBatch(sources)
+  } catch (error) {
+    if (!(error instanceof InspectorHelperError)) throw error
+    return [
+      {
+        id: 'core-import',
+        severity,
+        path: dir,
+        message: `Could not inspect core imports. ${error.message}`,
+        fixHint:
+          'Select a working native inspector matching this CLI with readModuleBindingsBatch support, then rerun validation.',
+      },
+    ]
+  }
   for (const [index, { fileName: file }] of sources.entries()) {
     for (const { module: specifier, names } of bindings[index]!) {
       if (!isCoreImport(specifier) || isAllowed(specifier)) continue

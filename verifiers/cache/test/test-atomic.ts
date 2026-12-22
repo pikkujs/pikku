@@ -1,6 +1,9 @@
 import { LocalVariablesService } from '@pikku/core/services'
 import assert from 'node:assert/strict'
-import { createValkeyAtomicStore } from '@pikku/redis'
+import {
+  createValkeyAtomicStore,
+  RedisAIGatewayCacheService,
+} from '@pikku/redis'
 import { Redis } from 'ioredis'
 import {
   countExpired,
@@ -68,7 +71,27 @@ if (url) {
     await redis.hdel(key, 'other')
     assert.deepEqual((await snapshot(1)).expired, ['a'])
     const label = (version: number, value: string | null) =>
-      store.run(labelItem, { sku, version, label: value })
+      store.run(labelItem, { sku, version, label: value, stream: 'history' })
+    assert.ok(commands.every((command) => command === 'FCALL'))
+    const gateway = await RedisAIGatewayCacheService.create(
+      send,
+      atomicFunctions,
+      prefix
+    )
+    await redis.xadd(prefix + ':receipts', '*', 'receipt', '{"id":"keep"}')
+    const receipts = await gateway.receipts(2)
+    await assert.rejects(
+      gateway.atomicStore.run(labelItem, {
+        sku,
+        version: 0,
+        label: 'lost',
+        stream: 'receipts',
+      }),
+      /Gateway cache unavailable/
+    )
+    assert.deepEqual(await gateway.receipts(2), receipts)
+    assert.equal(await redis.exists(prefix + ':versions'), 0)
+    commands.length = 0
     assert.equal(await label(0, 'first'), true)
     assert.equal(await label(0, 'stale'), false)
     assert.deepEqual(await snapshot(10), {
@@ -104,7 +127,7 @@ if (url) {
   } finally {
     await redis.del(
       key,
-      ...['metrics', 'holds', 'labels', 'history', 'versions'].map(
+      ...['receipts', 'metrics', 'holds', 'labels', 'history', 'versions'].map(
         (suffix) => prefix + ':' + suffix
       )
     )
