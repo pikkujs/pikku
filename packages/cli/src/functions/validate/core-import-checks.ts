@@ -73,6 +73,8 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
   ['@pikku/core/function', 'function'],
   ['@pikku/core/messaging', 'messaging'],
   ['@pikku/core/http', 'http'],
+  ['@pikku/core/hmac', 'utils'],
+  ['@pikku/core/lifecycle', 'setup'],
   ['@pikku/core/mcp', 'mcp'],
   ['@pikku/core/middleware', 'middleware'],
   ['@pikku/core/queue', 'queue'],

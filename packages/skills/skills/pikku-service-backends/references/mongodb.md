@@ -81,7 +81,7 @@ import {
   MongoDBWorkflowService,
 } from '@pikku/mongodb'
 import { RedisLeaseService } from '@pikku/redis'
-import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { pikkuPlatformServices } from '#pikku/setup'
 
 // platform-services.ts, named by the host: the core services
 export const createPlatformServices = pikkuPlatformServices(

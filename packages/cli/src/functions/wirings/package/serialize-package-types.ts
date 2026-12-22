@@ -24,6 +24,7 @@ export const serializeVariableDefinitionTypes = () => {
 export const serializeUtilsTypes = () => {
   return `export { parseJson } from '@pikku/core/utils'
 export { getSchema } from '@pikku/core/schema'
+export { timingSafeStringEqual } from '@pikku/core/hmac'
 `
 }
 

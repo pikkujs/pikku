@@ -139,6 +139,8 @@ ${
   addon
     ? ''
     : `
+export { pikkuPlatformServices, stopSingletonServices } from '@pikku/core/lifecycle'
+
 /**
  * Declares the work to run around the server's life: \`beforeStart\`,
  * \`afterStart\`, \`beforeStop\` and \`afterStop\`. Each is optional and receives

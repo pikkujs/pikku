@@ -31,6 +31,14 @@ barrel), and `getSchema` from `#pikku/utils`. `core-import-checks.test.ts` pins 
 the serializer that writes the leaf. Other names on those subpaths can still be hinted at a leaf
 that lacks them; a check that reads the imported names is the follow-up.
 
+An application that supplies platform services imports `pikkuPlatformServices` from
+`#pikku/setup`. The app's integration tests can use `fetch` from `#pikku/http`,
+`runScheduledTask` from `#pikku/scheduler` and `stopSingletonServices` from
+`#pikku/setup`. These operations belong to the host. An addon can compare credentials
+with `timingSafeStringEqual` from `#pikku/utils`. Hosts and addons can read their own
+inspected models with `getModelDefinitions()` from `#pikku/agent`. It returns a copy so
+an edit to an alias cannot change the runtime's declarations.
+
 **The severity is read where it can be set.** A main package's `pikku.config.json` may hold only
 `"main": true`, so for a main package `lint.coreImport` is read from the project root's config.
 An addon and a standalone project read their own.

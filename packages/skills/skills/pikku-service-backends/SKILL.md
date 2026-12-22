@@ -22,13 +22,13 @@ A service under a `CoreSingletonServices` key (`content`, `queueService`,
 `cache`, `workflowService`, `leaseService`, `sessionStore`, `kysely`,
 `messaging`, …) is an interface Pikku calls, and its backend comes from the
 **platform layer**: a module exporting `createPlatformServices`, built with
-`pikkuPlatformServices` from `@pikku/core/lifecycle`, that the host passes
+`pikkuPlatformServices` from `#pikku/setup`, that the host passes
 (`--platform-services <module>` to `pikku dev`, `pikku serve`, `pikku deploy
 plan` or `pikku ci`, or a deploy provider's `platformServicesModule`).
 
 ```typescript
 // platform-services.ts, named by the host
-import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { pikkuPlatformServices } from '#pikku/setup'
 import { ConsoleLogger } from '@pikku/core/services'
 import { S3Content } from '@pikku/aws-services'
 

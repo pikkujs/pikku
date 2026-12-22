@@ -369,6 +369,7 @@ describe('core import checks', () => {
         '{ "addon": { "displayName": "X" } }\n',
       ],
       ['@pikku/core/schema', ['getSchema']],
+      ['@pikku/core/hmac', ['timingSafeStringEqual']],
     ]
 
     for (const [subpath, names, config] of cases) {

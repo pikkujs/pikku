@@ -42,7 +42,7 @@ const cases: Array<{
     app: () => serializeHTTPTypes(PATH, MIDDLEWARE_PATH, AUTH_PATH),
     addon: () =>
       serializeHTTPTypes(PATH, MIDDLEWARE_PATH, AUTH_PATH, { addon: true }),
-    wiring: ['wireHTTP', 'wireHTTPRoutes'],
+    wiring: ['wireHTTP', 'wireHTTPRoutes', 'fetch'],
     kept: ['defineHTTPRoutes'],
   },
   {
@@ -67,7 +67,7 @@ const cases: Array<{
     app: () => serializeSchedulerTypes(PATH, MIDDLEWARE_PATH),
     addon: () =>
       serializeSchedulerTypes(PATH, MIDDLEWARE_PATH, { addon: true }),
-    wiring: ['wireScheduler'],
+    wiring: ['wireScheduler', 'runScheduledTask'],
     kept: [],
   },
   {

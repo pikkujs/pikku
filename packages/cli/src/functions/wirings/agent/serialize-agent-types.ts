@@ -5,7 +5,8 @@ export const serializeAgentTypes = (
   agentMapImportPath: string,
   scopesImportPath: string,
   scorerNamesImportPath: string,
-  modelAliasesImportPath = './pikku-model-aliases.gen.js'
+  modelAliasesImportPath = './pikku-model-aliases.gen.js',
+  addonName?: string
 ) => {
   return `import { CoreAgent } from '@pikku/core/agent'
 import {
@@ -22,7 +23,8 @@ import type { Services, PikkuFunctionConfig } from '${functionTypesImportPath}'
 import type { PikkuPermission } from '${authTypesImportPath}'
 import type { PikkuMiddleware } from '${middlewareTypesImportPath}'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
-import type { AgentMemoryConfig, AgentInput } from '@pikku/core/agent'
+import type { AgentMemoryConfig, AgentInput, ModelDefinition } from '@pikku/core/agent'
+import { pikkuState } from '@pikku/core/state'
 import type { AgentMap } from '${agentMapImportPath}'
 import type { ScopeId } from '${scopesImportPath}'
 import type { ScorerName } from '${scorerNamesImportPath}'
@@ -32,6 +34,10 @@ export type { ModelAlias }
 export { defineModel } from '@pikku/core/agent'
 export type { AgentInput, AgentStreamEvent } from '@pikku/core/agent'
 export type { AgentModelResolver, ModelCapability, ModelDefinition } from '@pikku/core/agent'
+
+/** Snapshot of this package's inspected model declarations, keyed by export name. */
+export const getModelDefinitions = (): Readonly<Record<string, ModelDefinition>> =>
+  structuredClone(pikkuState(${JSON.stringify(addonName ?? null)}, 'agent', 'modelDefinitions') ?? {})
 
 /**
  * Running an agent outside a wired function, and resolving a model alias to the

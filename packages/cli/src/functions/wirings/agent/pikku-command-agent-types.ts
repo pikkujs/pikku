@@ -55,7 +55,8 @@ export const pikkuAgentTypes = pikkuSessionlessFunc<void, void>({
         agentTypesFile,
         config.modelAliasesFile,
         packageMappings
-      )
+      ),
+      config.addonName
     )
     await writeFileInDir(logger, agentTypesFile, content)
   },
