@@ -1,5 +1,7 @@
 import { getSingletonServices } from '../../pikku-state.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
+import { QueueJobDiscardedError } from '../queue/queue-runner.js'
+import { isRunSettled } from './workflow-constants.js'
 
 /** The job the workflow step-worker queue carries: one step of one run. */
 export interface WorkflowStepInput {
@@ -54,11 +56,24 @@ export async function pikkuWorkflowOrchestratorFunc(
       `Workflow service not initialized: cannot orchestrate workflow for runId ${runId}`
     )
   }
-  await (leaseRetry
-    ? services.workflowService.orchestrateWorkflow(runId, rpc, {
-        leaseRetry: true,
-      })
-    : services.workflowService.orchestrateWorkflow(runId, rpc))
+  try {
+    await (leaseRetry
+      ? services.workflowService.orchestrateWorkflow(runId, rpc, {
+          leaseRetry: true,
+        })
+      : services.workflowService.orchestrateWorkflow(runId, rpc))
+  } catch (error) {
+    const status = (await services.workflowService.getRun(runId))?.status
+    if (status && isRunSettled(status)) {
+      // The failure is on the run and in the queue runner's log. A redelivery
+      // would find the run settled and do nothing, so it must not be retried.
+      throw new QueueJobDiscardedError(
+        runId,
+        `run ${runId} settled as ${status}: ${error instanceof Error ? error.message : String(error)}`
+      )
+    }
+    throw error
+  }
 }
 
 export async function pikkuWorkflowSleeperFunc(

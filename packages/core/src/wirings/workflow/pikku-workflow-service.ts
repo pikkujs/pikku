@@ -1234,7 +1234,14 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     if (!run) {
       throw new WorkflowRunNotFoundError(runId)
     }
-    if (isRunSettled(run.status)) return
+    if (isRunSettled(run.status)) {
+      if (run.status !== 'completed') {
+        getSingletonServices()?.logger.warn(
+          `Workflow run ${runId} is ${run.status}; ignoring a redelivered orchestrator job`
+        )
+      }
+      return
+    }
 
     if (run.status === 'compensating') {
       const host = createUnwindHost(this.compensationApi(rpcService))

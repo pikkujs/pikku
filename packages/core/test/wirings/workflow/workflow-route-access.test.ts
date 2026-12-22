@@ -262,7 +262,7 @@ describe('a run loads its owner session every time it executes', () => {
     declare('flow', { auth: true })
     await assert.rejects(
       () => start('flow', {}, alice),
-      /require a sessionStore/
+      /require a sessionStore.*@pikku\/kysely.*@pikku\/redis.*@pikku\/mongodb/s
     )
     assert.equal(bodyRuns, 0)
   })
