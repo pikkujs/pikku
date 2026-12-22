@@ -1953,6 +1953,40 @@ describe('runPikkuFunc - secrets', () => {
       wire: {},
     })
 
+  test('stripping secrets keeps analytics lazy and scoped to one invocation', async () => {
+    let initializations = 0
+    const singletonServices = { ...singletonServicesWithSecrets }
+    Object.defineProperty(singletonServices, 'analyticsSinks', {
+      get() {
+        initializations++
+        return undefined
+      },
+    })
+    addTestFunction('maybeRecord', {
+      func: async (services: CoreServices, { record }: { record: boolean }) => {
+        if (!record) return
+        const analytics = services.analytics
+        assert.ok(analytics)
+        assert.strictEqual(services.analytics, analytics)
+        return analytics
+      },
+    })
+    const invoke = (record: boolean) =>
+      runPikkuFunc('rpc', Math.random().toString(), 'maybeRecord', {
+        singletonServices,
+        data: () => ({ record }),
+        auth: false,
+        wire: {},
+      })
+
+    await invoke(false)
+    assert.equal(initializations, 0)
+    const first = await invoke(true)
+    const second = await invoke(true)
+    assert.equal(initializations, 2)
+    assert.notStrictEqual(first, second)
+  })
+
   test('a function never receives the secrets service', async () => {
     const seen: { error?: unknown } = {}
     addSecretReadingFunction('readsSecrets', seen)
