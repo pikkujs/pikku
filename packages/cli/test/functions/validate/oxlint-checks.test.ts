@@ -1915,6 +1915,37 @@ describe('bun lint', () => {
     }
   })
 
+  for (const [name, files] of Object.entries({
+    'inherited through extends': {
+      'base.json': JSON.stringify(newOxlintConfig()),
+      '.oxlintrc.json': JSON.stringify({
+        extends: ['./base.json'],
+        ...newOxlintConfig(),
+        jsPlugins: undefined,
+      }),
+    },
+    'in oxlint.config.ts': {
+      'oxlint.config.ts': `export default ${JSON.stringify(newOxlintConfig())}`,
+    },
+  })) {
+    test(`the plugin rule ${name} counts as on`, async () => {
+      const root = await makeApp({
+        installed: false,
+        tsgolint: false,
+        declared: [],
+        config: false,
+      })
+      try {
+        for (const [file, text] of Object.entries(files)) {
+          await write(root, file, text)
+        }
+        assert.deepEqual(await setupChecks(root), [])
+      } finally {
+        await cleanup(root)
+      }
+    })
+  }
+
   test('a required rule switched off in bunfig.toml is refused', async () => {
     const root = await makeApp({
       installed: false,

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import semver from 'semver'
 import type { ValidateFinding } from './virtual-user-checks.js'
 import { applyRuleSeverity } from './rule-severity.js'
@@ -185,38 +186,56 @@ export const OXLINT_PIKKU_PLUGIN = '@pikku/cli/oxlint'
 export const policyJsPlugins = (levels: PolicyLevels): string[] =>
   levels.enforceThrowingQueries === 'off' ? [] : [OXLINT_PIKKU_PLUGIN]
 
-/**
- * The Pikku plugin's rules as an oxlint config file and what it extends set
- * them. `bun lint --print-config` runs JS plugin rules but leaves them out of
- * `rules`, so they are read from the files.
- */
-const pluginRulesIn = async (
-  file: string,
-  seen = new Set<string>()
-): Promise<Record<string, unknown>> => {
-  if (seen.has(file)) return {}
-  seen.add(file)
-  const text = await readFile(file, 'utf8').catch(() => '{}')
-  let config: { extends?: string | string[]; rules?: Record<string, unknown> }
+type ConfigObject = {
+  extends?: unknown
+  jsPlugins?: unknown[]
+  rules?: Record<string, unknown>
+}
+
+const readConfig = async (file: string): Promise<ConfigObject> => {
   try {
+    if (file.endsWith('.ts')) {
+      return (await import(pathToFileURL(file).href)).default ?? {}
+    }
     const { Bun } = globalThis as unknown as {
       Bun: { JSONC: { parse: (text: string) => unknown } }
     }
-    config = Bun.JSONC.parse(text) as typeof config
+    return Bun.JSONC.parse(await readFile(file, 'utf8')) as ConfigObject
   } catch {
     return {}
   }
+}
+
+/**
+ * The JS plugins and Pikku rules an oxlint config and what it extends set.
+ * `bun lint --print-config` runs JS plugin rules but leaves them out of
+ * `rules`, and leaves out inherited `jsPlugins`, so they are read from the
+ * files.
+ */
+const pluginSettingsIn = async (
+  config: ConfigObject,
+  dir: string,
+  seen = new Set<string>()
+): Promise<{ jsPlugins: unknown[]; rules: Record<string, unknown> }> => {
+  const jsPlugins: unknown[] = []
   const rules: Record<string, unknown> = {}
   for (const base of [config.extends ?? []].flat()) {
-    Object.assign(
-      rules,
-      await pluginRulesIn(resolve(dirname(file), base), seen)
+    const file = typeof base === 'string' ? resolve(dir, base) : undefined
+    if (file && seen.has(file)) continue
+    if (file) seen.add(file)
+    const inherited = await pluginSettingsIn(
+      file ? await readConfig(file) : (base as ConfigObject),
+      file ? dirname(file) : dir,
+      seen
     )
+    jsPlugins.push(...inherited.jsPlugins)
+    Object.assign(rules, inherited.rules)
   }
+  jsPlugins.push(...(config.jsPlugins ?? []))
   for (const [rule, value] of Object.entries(config.rules ?? {})) {
     if (pluginOf(rule) === 'pikku') rules[rule] = value
   }
-  return rules
+  return { jsPlugins, rules }
 }
 
 /**
@@ -918,7 +937,7 @@ const NO_ANY = [
 
 /** The typed shape of `oxlint --print-config` that these checks read. */
 type ResolvedConfig = {
-  jsPlugins?: string[]
+  jsPlugins?: unknown[]
   plugins?: string[] | null
   rules?: Record<string, unknown>
   options?: { typeAware?: unknown } | null
@@ -1036,11 +1055,16 @@ export const runOxlintSetupChecks = async (
     })
     try {
       resolved = JSON.parse(result.stdout) as ResolvedConfig
-      if (resolved.jsPlugins?.includes(OXLINT_PIKKU_PLUGIN)) {
-        resolved.rules = {
-          ...(await pluginRulesIn(config.file)),
-          ...resolved.rules,
-        }
+      const written = await pluginSettingsIn(
+        await readConfig(config.file),
+        config.dir
+      )
+      if (
+        [...written.jsPlugins, ...(resolved.jsPlugins ?? [])].includes(
+          OXLINT_PIKKU_PLUGIN
+        )
+      ) {
+        resolved.rules = { ...written.rules, ...resolved.rules }
       }
     } catch {
       resolveError = (
