@@ -6,6 +6,7 @@ describe('serializeAgentTypes', () => {
   test('reads model declarations only from the current package', () => {
     const emit = (addon?: string) =>
       serializeAgentTypes('f', 'm', 'a', 'map', 's', 'sc', 'aliases', addon)
+    assert.match(emit(), /export type \{ AgentMap, ModelAlias \}/)
     assert.match(emit(), /export const getModelDefinitions/)
     assert.match(emit(), /pikkuState\(null, 'agent', 'modelDefinitions'\)/)
     assert.match(

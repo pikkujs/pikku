@@ -7,3 +7,12 @@ export const reasoning = defineModel({
   capabilities: ['tools', 'stream'],
 })
 // @snippet end defineModel
+
+// @snippet start getModelDefinitions
+import { getModelDefinitions } from '#pikku/agent'
+
+export const modelsWithTools = () =>
+  Object.entries(getModelDefinitions())
+    .filter(([, model]) => model.capabilities?.includes('tools'))
+    .map(([alias, model]) => ({ alias, name: model.name }))
+// @snippet end getModelDefinitions

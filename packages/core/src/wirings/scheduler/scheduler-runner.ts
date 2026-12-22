@@ -97,6 +97,8 @@ class ScheduledTaskSkippedError extends PikkuError {
  * @param params - See {@link RunScheduledTasksParams}. A missing or invalid `traceparent` starts a new trace.
  * @throws {ScheduledTaskNotFoundError} When the task or its metadata is missing.
  * @throws The error the function threw, including the one `scheduledTask.skip()` raises, so the caller can tell a skip from a failure.
+ *
+ * @example snippet: runScheduledTask
  */
 export async function runScheduledTask({
   name,

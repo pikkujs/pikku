@@ -22,7 +22,7 @@ ${addon ? '' : '  CoreHTTPFunctionWiring,\n'}  HTTPMethod,
 ${
   addon
     ? ''
-    : `export { fetch } from '@pikku/core/http'
+    : `export { fetch, type RunHTTPWiringOptions } from '@pikku/core/http'
 
 /**
  * Type definition for HTTP API wirings with type-safe path parameters.

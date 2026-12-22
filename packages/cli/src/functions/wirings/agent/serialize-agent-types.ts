@@ -30,12 +30,15 @@ import type { ScopeId } from '${scopesImportPath}'
 import type { ScorerName } from '${scorerNamesImportPath}'
 import type { ModelAlias } from '${modelAliasesImportPath}'
 
-export type { ModelAlias }
+export type { AgentMap, ModelAlias }
 export { defineModel } from '@pikku/core/agent'
 export type { AgentInput, AgentStreamEvent } from '@pikku/core/agent'
 export type { AgentModelResolver, ModelCapability, ModelDefinition } from '@pikku/core/agent'
 
-/** Snapshot of this package's inspected model declarations, keyed by export name. */
+/**
+ * Snapshot of this package's inspected model declarations, keyed by export name.
+ * @example snippet: getModelDefinitions
+ */
 export const getModelDefinitions = (): Readonly<Record<string, ModelDefinition>> =>
   structuredClone(pikkuState(${JSON.stringify(addonName ?? null)}, 'agent', 'modelDefinitions') ?? {})
 

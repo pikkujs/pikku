@@ -71,7 +71,7 @@ ${registerModels}`,
       await writeFileInDir(
         logger,
         agentMapDeclarationFile,
-        `export type AgentMap = {}\n`
+        `/** This package declares no agents. */\nexport type AgentMap = {}\n`
       )
       return { hasMeta, hasAgents }
     }

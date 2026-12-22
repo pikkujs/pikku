@@ -139,7 +139,7 @@ ${
   addon
     ? ''
     : `
-export { pikkuPlatformServices, stopSingletonServices } from '@pikku/core/lifecycle'
+export { pikkuPlatformServices, stopSingletonServices, type PlatformServicesContext } from '@pikku/core/lifecycle'
 
 /**
  * Declares the work to run around the server's life: \`beforeStart\`,
