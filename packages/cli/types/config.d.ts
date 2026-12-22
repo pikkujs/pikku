@@ -1110,7 +1110,7 @@ export type PikkuCLIInput = {
      * `executeTakeFirst()` followed by `if (!row) throw ...`, in favour of
      * `executeTakeFirstOrThrow(() => ...)`
      * (`pikku/prefer-execute-take-first-or-throw`, from the
-     * `@pikku/cli/oxlint` JS plugin; `--fix` rewrites it) at this level.
+     * `@pikku/cli/oxlint` JS plugin) at this level.
      * Defaults to 'error'; set 'off' to opt out.
      */
     enforceThrowingQueries?: 'off' | 'warn' | 'error'

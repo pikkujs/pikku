@@ -861,7 +861,7 @@ To find the affected code, run `pikku validate`. Each finding names the file and
 
 ### A missing row is thrown by the query, not by the next line
 
-`lint.enforceThrowingQueries` (default `'error'`) requires `pikku/prefer-execute-take-first-or-throw` from the `@pikku/cli/oxlint` JS plugin, listed in the config's `jsPlugins`. It reports `executeTakeFirst()` followed at once by `if (!row) throw ...`, and `bun lint --fix` rewrites the pair to `executeTakeFirstOrThrow(() => ...)`. It matches the method name, whatever library the object comes from. An error that reads the row is not reported; a guard with a comment, a row that is reassigned, and an error whose types could stop checking inside an arrow are reported but left for you. Run `pikku enable oxlint` to add it, or set the key to `'off'`. The app needs `@pikku/cli` resolvable from the directory of its oxlint config.
+`lint.enforceThrowingQueries` (default `'error'`) requires `pikku/prefer-execute-take-first-or-throw` from the `@pikku/cli/oxlint` JS plugin, listed in the config's `jsPlugins`. It reports `executeTakeFirst()` followed at once by `if (!row) throw ...`; write `executeTakeFirstOrThrow(() => ...)` instead. It has no autofix. It matches the method name, whatever library the object comes from, and an error that reads the row is not reported. Run `pikku enable oxlint` to add it, or set the key to `'off'`. The app needs `@pikku/cli` resolvable from the directory of its oxlint config.
 
 ### `@ts-ignore`, `any` and a blanket lint disable fail validate
 
