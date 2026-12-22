@@ -46,8 +46,9 @@ work that needs a session needs one. The run's own work decides:
 A step that needs a session still reloads the owner's session on every
 execution. It is never handed a session from the pass or from whoever started
 the run: when the run has an owner, the step's wire always sets `session`, to
-`undefined` if need be, and `getSession` reads the owner's session from the
-store (`setSession` and `clearSession` are not offered), so a session or
+`undefined` if need be, and `getSession` returns the session resolved for this
+execution (a service account's, which is never in the store) or else the owner's
+session from the store (`setSession` and `clearSession` are not offered), so a session or
 accessor the starter's wire carried (an inline run with no queue) cannot pass
 through. The step engine makes no store check of
 its own: it leaves that judgment to `runPikkuFunc`,
