@@ -6,14 +6,27 @@ export interface AtomicStore {
   get(bucket: string, field: string): Promise<number>
   read(bucket: string, field: string): Promise<string | null>
   exists(key: string): Promise<boolean>
-  set(bucket: string, field: string, value: string): Promise<void>
+  /** Null removes the field. */
+  set(bucket: string, field: string, value: string | null): Promise<void>
+  fieldCount(bucket: string): Promise<number>
+  /** Read every integer field, rejecting buckets larger than limit (1–4096). */
+  counters(bucket: string, limit: number): Promise<Record<string, number>>
   del(bucket: string, field: string): Promise<void>
   increment(bucket: string, field: string, amount: number): Promise<void>
   decrement(bucket: string, field: string, amount: number): Promise<void>
   /** Members with a deadline later than the store's clock. */
   active(bucket: string): Promise<number>
+  /** Up to limit (1–1000) expired lease IDs in deadline order. */
+  expired(bucket: string, limit: number): Promise<string[]>
   lease(bucket: string, member: string, durationMs: number): Promise<void>
   release(bucket: string, member: string): Promise<void>
+  streamLength(stream: string): Promise<number>
+  /** Append up to 64 fields and approximately trim the stream to maxLength. */
+  appendFields(
+    stream: string,
+    fields: Record<string, string | number>,
+    maxLength: number
+  ): Promise<void>
   append(stream: string, field: string, value: string): Promise<void>
 }
 

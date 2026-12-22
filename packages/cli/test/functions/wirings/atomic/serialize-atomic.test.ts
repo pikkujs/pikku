@@ -11,6 +11,10 @@ test('atomic declarations compile only closed, bounded operations', async (t) =>
   t.after(() => rm(rootDir, { recursive: true, force: true }))
   const file = join(rootDir, 'operations.ts')
   const cases = {
+    missingLimit: "const ids = await store.expired('leases')",
+    lateSnapshot:
+      "await store.del('rows', id); const n = await store.fieldCount('rows')",
+    missingRetention: "await store.appendFields('events',{item:id})",
     global: 'const now = Date.now()',
     captured: 'if (units > external) return false',
     mutation: 'let total = 0',

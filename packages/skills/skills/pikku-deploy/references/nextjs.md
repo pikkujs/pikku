@@ -65,17 +65,7 @@ the Next.js error boundary take it.
 
 ## How it works
 
-`PikkuNextJS` lazy-initializes on first request:
-
-```typescript
-import { PikkuNextJS } from '@pikku/next'
-
-const pikku = new PikkuNextJS(createConfig, createSingletonServices)
-```
-
-Both arguments are positional and `createConfig` is only optional in the sense
-that passing `undefined` substitutes an empty config —
-`createSingletonServices` is required.
+The generated Next.js integration initializes on the first request.
 
 Initialization is memoized on a promise, so concurrent first requests share one
 setup; a failed setup clears the promise, so the next request retries rather

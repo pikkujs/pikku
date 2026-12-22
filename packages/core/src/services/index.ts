@@ -250,3 +250,12 @@ export {
   type AtomicStoreService,
   type CompiledAtomicFunction,
 } from './atomic-store-service.js'
+export type {
+  AIGatewayCacheService,
+  AIGatewayUsageService,
+  AIGatewayPrice,
+  AIGatewayRevision,
+  AIGatewayAttempt,
+  AIGatewayReceipt,
+  AIGatewayDelivery,
+} from './ai-gateway-service.js'

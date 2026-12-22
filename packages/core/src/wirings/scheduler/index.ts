@@ -1,4 +1,5 @@
 export {
+  type RunScheduledTasksParams,
   ScheduledTaskNotFoundError,
   runScheduledTask,
   wireScheduler,

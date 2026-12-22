@@ -20,3 +20,10 @@ Keep refusal paths before mutation. Valkey prevents another client from
 interleaving commands, but an error does not undo earlier writes. Validate
 the inputs and stage the commands first. A reply can be lost after a commit,
 so retryable operations still need an application-level identity.
+
+Use the store clock for both active and expired leases. Bound list reads and
+check the counter hash size before fetching it. A partial set of counters
+could make an exhausted budget look available. Keep revisions after deletes
+and stage the audit entry with the revision and value. Approximate trimming
+is suitable for recent edit history. Usage receipts need explicit acknowledgement
+after durable import.

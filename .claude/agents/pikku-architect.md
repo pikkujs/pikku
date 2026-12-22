@@ -50,15 +50,7 @@ All provide the same service interfaces (ChannelStore, WorkflowService, SecretSe
 
 ### Runtime Selection
 
-| Runtime            | Package                  | Best For                                        |
-| ------------------ | ------------------------ | ----------------------------------------------- |
-| Fastify            | `@pikku/fastify-*`       | General purpose, best DX, plugin ecosystem      |
-| Express            | `@pikku/express-*`       | Existing Express apps, middleware compatibility |
-| Next.js            | `@pikku/next`            | Full-stack React apps, Vercel deployment        |
-| AWS Lambda         | `@pikku/aws-lambda`      | Serverless, event-driven, cost optimization     |
-| Cloudflare Workers | `@pikku/cloudflare`      | Edge computing, global distribution             |
-| Azure Functions    | `@pikku/azure-functions` | Azure ecosystem                                 |
-| uWebSockets.js     | `@pikku/uws-*`           | Maximum performance, high-concurrency WebSocket |
+Use `pikku dev`, `pikku serve` and the standalone provider. Follow `pikku-deploy` for provider details and the matching recipe for an explicitly requested host integration.
 
 ### Content/File Storage
 
@@ -77,7 +69,7 @@ src/
   wirings/           # Transport wiring (http.wiring.ts, queue.wiring.ts)
   services.ts        # Service factories
   config.ts          # Configuration
-  start.ts           # Server bootstrap
+  lifecycle.ts       # Optional application hooks
 .pikku/              # Generated code
 pikku.config.json
 ```
@@ -89,7 +81,7 @@ packages/
   functions/         # Shared business logic
   services/          # Service implementations
 backends/
-  api/               # HTTP server (Fastify/Express)
+  api/               # Pikku HTTP backend
   worker/            # Queue worker process
   scheduler/         # Cron scheduler process
 apps/
@@ -100,7 +92,7 @@ apps/
 
 1. **Transport agnosticism** — Never let transport concerns leak into functions
 2. **Service boundaries** — One service, one responsibility. Use interfaces from `@pikku/core`
-3. **Generated types** — Always run `npx pikku prebuild`. Trust the generated manifest for tree-shaking
+3. **Generated types** — Always run `pikku all`. Trust the generated manifest for tree-shaking
 4. **Config over code** — Use `pikku.config.json` for project configuration, `createConfig()` for runtime config
 5. **Secrets in services** — `services.secrets` and `services.variables`, never `process.env` in functions
 

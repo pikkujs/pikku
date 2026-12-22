@@ -1,5 +1,5 @@
 // @snippet start platformServices
-import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { pikkuPlatformServices } from '#pikku/setup'
 import { LocalVariablesService } from '@pikku/core/services'
 
 export const createPlatformServices = pikkuPlatformServices(

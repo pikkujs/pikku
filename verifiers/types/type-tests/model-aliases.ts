@@ -1,6 +1,9 @@
-import { pikkuAgent, type ModelAlias } from '#pikku/agent'
+import { getModelDefinitions, pikkuAgent, type ModelAlias } from '#pikku/agent'
 
 const valid: ModelAlias[] = ['reasoning', 'fast']
+const definitions = getModelDefinitions()
+// @ts-expect-error The generated registry is read-only.
+definitions.fast = { name: 'Fast', description: 'Replacement' }
 for (const model of valid) {
   pikkuAgent({
     name: 'example',

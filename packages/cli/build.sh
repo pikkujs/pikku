@@ -140,10 +140,10 @@ done
 "$_bootstrap_dir/node_modules/.bin/pikku" all --outDir .pikku
 rm -rf "$_bootstrap_dir"
 
-# The published CLI still generates the contributor leaves, which import a module
-# @pikku/core no longer has; the local CLI never writes them, so tsc must not see them.
+# Older published CLIs emit leaves for modules that core has removed.
+# The local CLI never overwrites those leaves, so discard them before tsc.
 test -f package.json || { echo "Refusing to run outside package root"; exit 1; }
-rm -rf -- .pikku/contributor .pikku/backends/cli/contributor
+rm -rf -- .pikku/{contributor,gateway} .pikku/backends/cli/{contributor,gateway}
 
 # Build TypeScript (may fail if published CLI generates stale types)
 echo "Building TypeScript to dist..."

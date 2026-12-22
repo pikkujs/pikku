@@ -1,27 +1,6 @@
 # Fastify
 
-```bash
-yarn add @pikku/fastify
-```
-
-## Standalone server
-
-```typescript
-import { PikkuFastifyServer } from '@pikku/fastify'
-import './.pikku/pikku-bootstrap.gen.js'
-import { createConfig, createSingletonServices } from './services.js'
-
-const config = await createConfig()
-const singletonServices = await createSingletonServices(config)
-
-const appServer = new PikkuFastifyServer(
-  { ...config, hostname: 'localhost', port: 4002 },
-  singletonServices.logger
-)
-appServer.enableExitOnSigInt()
-await appServer.init()
-await appServer.start()
-```
+For an explicit Fastify integration use the `fastify` or `fastify-plugin` recipe.
 
 The config extends `CoreConfig` with `port`, `hostname` and an optional
 `healthCheckPath`. `app: FastifyInstance` is exposed for direct access.
@@ -37,26 +16,6 @@ The Fastify instance is constructed with no options; reach for the plugin packag
 if you need `Fastify({ … })` of your own.
 
 ## Plugin (existing Fastify app)
-
-```bash
-yarn add @pikku/fastify-plugin
-```
-
-```typescript
-import Fastify from 'fastify'
-import pikkuFastifyPlugin from '@pikku/fastify-plugin'
-import './.pikku/pikku-bootstrap.gen.js'
-
-const app = Fastify()
-app.register(pikkuFastifyPlugin, {
-  pikku: {
-    logger: singletonServices.logger,
-    logRoutes: true,
-    loadSchemas: true,
-    // plus any RunHTTPWiringOptions: maxBodySize, respondWith404, …
-  },
-})
-```
 
 Every option other than `logger` is optional, and the rest of the `pikku` object
 is `RunHTTPWiringOptions` passed straight through.

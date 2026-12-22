@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
-test('a generated agent resolves its declared alias before calling the runner', (t) => {
+const modelProject = (t: TestContext) => {
   const cwd = mkdtempSync(join(root, 'e2e', 'agent-models-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const write = (file: string, value: string) =>
@@ -56,15 +56,46 @@ test('a generated agent resolves its declared alias before calling the runner', 
   `
   )
   write(
-    'src/assistant.ts',
+    'src/models.ts',
     `
-    import { defineModel, pikkuAgent } from '#pikku/agent'
+    import { defineModel } from '#pikku/agent'
 
     export const reasoning = defineModel({
       name: 'Reasoning',
       description: 'Plan with tools.',
       capabilities: ['tools'],
     })
+  `
+  )
+  return { cwd, write }
+}
+
+test('bootstrap registers model declarations without any agents', (t) => {
+  const { cwd, write } = modelProject(t)
+  execFileSync('bun', [join(root, 'packages/cli/dist/bin/pikku.js'), 'all'], {
+    cwd,
+  })
+  write(
+    'run.ts',
+    `
+    import assert from 'node:assert/strict'
+    import './.pikku/pikku-bootstrap.gen.ts'
+    import { getModelDefinitions } from '#pikku/agent'
+    const snapshot = getModelDefinitions()
+    assert.equal(snapshot.reasoning?.description, 'Plan with tools.')
+    snapshot.reasoning.capabilities.push('stream')
+    assert.deepEqual(getModelDefinitions().reasoning.capabilities, ['tools'])
+  `
+  )
+  execFileSync('bun', ['./run.ts'], { cwd })
+})
+
+test('a generated agent resolves its declared alias before calling the runner', (t) => {
+  const { cwd, write } = modelProject(t)
+  write(
+    'src/assistant.ts',
+    `
+    import { pikkuAgent } from '#pikku/agent'
     export const assistant = pikkuAgent({
       name: 'Assistant',
       description: 'An assistant.',
@@ -129,7 +160,7 @@ test('a generated agent resolves its declared alias before calling the runner', 
   `
   )
   assert.match(
-    execFileSync('bun', ['run.ts'], { cwd, encoding: 'utf8' }),
+    execFileSync('bun', ['./run.ts'], { cwd, encoding: 'utf8' }),
     /verified/
   )
 })

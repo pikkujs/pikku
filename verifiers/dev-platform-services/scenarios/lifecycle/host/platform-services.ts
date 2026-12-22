@@ -1,5 +1,5 @@
 import { basename, dirname } from 'node:path'
-import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { pikkuPlatformServices } from '#pikku/setup'
 import { createScriptContent, putText } from '../src/script-content.js'
 
 /** A host's platform services: the app reads `hostTag` without building it. */

@@ -574,6 +574,8 @@ const openSubscribedStream = async ({
  *   bytes (default {@link DEFAULT_MAX_BODY_SIZE}); a larger body is answered with 413.
  * @param params - Options for this request; see {@link RunHTTPWiringOptions}.
  * @returns The response, including a 404 for an unmatched route and a 204 for an unmatched `OPTIONS`.
+ *
+ * @example snippet: dispatchShopRequest
  */
 export const fetch = async <In, Out>(
   request: Request,

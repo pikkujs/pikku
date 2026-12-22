@@ -14,6 +14,7 @@ ${addon ? '' : `import { wireScheduler as wireSchedulerCore } from '@pikku/core/
     addon
       ? ''
       : `import { CoreScheduledTask } from '@pikku/core/scheduler'
+export { runScheduledTask, type RunScheduledTasksParams } from '@pikku/core/scheduler'
 import type { PikkuFunctionConfig } from '${functionTypesImportPath}'
 import type { PikkuMiddleware } from '${middlewareTypesImportPath}'
 

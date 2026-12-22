@@ -50,7 +50,7 @@ the service.
 (building it there is PKU726; see the skill's "Where a backend is constructed"):
 
 ```typescript
-import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { pikkuPlatformServices } from '#pikku/setup'
 import { ConsoleLogger } from '@pikku/core/services'
 
 export const createPlatformServices = pikkuPlatformServices(

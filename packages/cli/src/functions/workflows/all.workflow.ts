@@ -300,12 +300,14 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
 
     allImports.push(plan.files.modelAliases)
 
-    if (agents) {
+    if (agents.hasMeta) {
       allImports.push(plan.files.agentWiringMeta)
+    }
+    if (agents.hasAgents) {
       allImports.push(plan.files.agentWirings)
     }
 
-    if (agents && plan.scaffoldAgent) {
+    if (agents.hasAgents && plan.scaffoldAgent) {
       await workflow.do('Public agent scaffold', 'pikkuPublicAgent', null)
     }
 
@@ -363,7 +365,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       allImports.push(plan.files.analyticsMeta)
     }
 
-    if (agents || !plan.addon) {
+    if (agents.hasAgents || !plan.addon) {
       await workflow.do('Re-inspect after agents', 'pikkuAllInspect', {
         refresh: true,
       })

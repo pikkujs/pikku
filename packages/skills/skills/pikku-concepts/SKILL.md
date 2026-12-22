@@ -17,6 +17,8 @@ installGroups: [core]
 
 Pikku is a TypeScript framework that separates business logic from transport mechanisms. You define a function once, then wire it to HTTP, WebSocket, queues, schedulers, MCP, CLI, or RPC — without the function knowing how it's being called.
 
+Use `pikku dev` locally, `pikku serve` for the built app and the standalone provider for a binary. Pikku owns startup. If the user explicitly requests a separate server integration, follow the matching recipe in `pikku-deploy`.
+
 ## Ask The Installed Pikku, Don't Guess
 
 Pikku generates `#pikku/*` imports per project and changes between versions. Anything you
@@ -153,7 +155,7 @@ src/
 │   └── queue.wiring.ts
 ├── schemas.ts           # Zod/Valibot schemas
 ├── services.ts          # Service factories (see pikku-services)
-├── lifecycle.ts         # Server lifecycle hooks (pikku dev/serve only)
+├── lifecycle.ts         # Application lifecycle hooks
 ├── middleware.ts         # Middleware definitions (see pikku-middleware)
 ├── permissions.ts       # Permission definitions (see pikku-auth)
 └── .pikku/              # Generated (gitignored)
@@ -178,7 +180,7 @@ Pikku ships runtime adapters and service packages. For the full list with use ca
 
 - `references/cli.md` — every CLI command, with its flags.
 - `references/functions.md` — function types, config keys and schemas (Standard Schema).
-- `references/bootstrap.md` — letting Pikku own the server versus bootstrapping it yourself.
+- `references/bootstrap.md` — running and packaging the app with Pikku.
 - `references/testing.md` — calling `.func` directly with mock services.
 - Env vars and secrets: `pikku-services`. Never `process.env` inside a function.
 - `references/language.md`, `references/concept-mapping.md`, `references/packages.md`.

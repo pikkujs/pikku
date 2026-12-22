@@ -22,9 +22,16 @@ const operators = new Map(
   })
 )
 const reads = new Map(
-  Object.entries({ get: 2, read: 2, exists: 1, active: 1 } satisfies Partial<
-    Record<keyof AtomicStore, number>
-  >)
+  Object.entries({
+    get: 2,
+    read: 2,
+    exists: 1,
+    active: 1,
+    expired: 2,
+    fieldCount: 1,
+    streamLength: 1,
+    counters: 2,
+  } satisfies Partial<Record<keyof AtomicStore, number>>)
 )
 const writes = new Map(
   Object.entries({
@@ -35,6 +42,7 @@ const writes = new Map(
     lease: 3,
     release: 2,
     append: 3,
+    appendFields: 3,
   } satisfies Partial<Record<keyof AtomicStore, number>>)
 )
 
@@ -166,6 +174,7 @@ export function compileAtomic({
         return expr(parts(n, n.kind, 1)[0])
       case 'PropertyAccessExpression': {
         const [owner, field] = parts(n, n.kind, 2)
+        if (id(field) === 'length') return `store.length(${expr(owner)})`
         return `${expr(owner)}[${quote(id(field))}]`
       }
       case 'BinaryExpression': {
