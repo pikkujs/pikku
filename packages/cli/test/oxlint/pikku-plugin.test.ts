@@ -130,3 +130,25 @@ test('a session guard is left where the session is optional', async () => {
     assert.deepEqual(await lint(code, 'no-session-guard'), [])
   }
 })
+
+test('a session guard on an unrelated session variable is left alone', async () => {
+  const code = handler(
+    'pikkuFunc',
+    'if (d.x) {\n  const session = await s.find()\n  if (!session) throw new NotFoundError()\n}'
+  )
+  assert.deepEqual(await lint(code, 'no-session-guard'), [])
+})
+
+test('a session guard on a session taken from the wire is reported', async () => {
+  const code =
+    'export const f = pikkuFunc(async (s: any, d: any, wire: any) => {\n  const { session } = wire\n  if (!session) throw new Error()\n})\n'
+  assert.equal((await lint(code, 'no-session-guard')).length, 1)
+})
+
+test('an Error caught inside the function is left alone', async () => {
+  const code = handler(
+    'pikkuFunc',
+    "try {\n  throw new Error('retry')\n} catch {\n  return null\n}"
+  )
+  assert.deepEqual(await lint(code, 'no-plain-error'), [])
+})

@@ -37,7 +37,7 @@ export const getOrder = pikkuFunc({
     owner: isOrderOwner,
     admin: hasProfileRole({ role: 'admin' }),
   },
-  func: async ({ kysely }, { orderId }, { session }) => {
+  func: async ({ kysely }, { orderId }) => {
     const order = await kysely
       .selectFrom('order')
       .selectAll()
