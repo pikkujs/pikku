@@ -1,7 +1,7 @@
 ---
 type: decision
 title: A run loads its owner's session every time it executes
-description: Every execution reloads the human session or verifies the stage-local automation binding and live grants
+description: Every execution of work that needs a session reloads the human session or verifies the stage-local automation binding and live grants; sessionless work runs without a store
 tags: workflow, authorization, session
 ---
 
@@ -29,9 +29,24 @@ runtime checks current grants and the original schedule binding. Replacing the a
 Only the resulting session reaches application code. The run stores no
 account name, session, credential or scope list.
 
-Human-owned runs have no fallback for an app with no session store. A run with an owner
-whose work needs a session stops with `workflows that need a session require a
-sessionStore`. Use a store, for example `KyselySessionStore` from `@pikku/kysely`, `RedisSessionStore` from `@pikku/redis`, or `MongoDBSessionStore` from `@pikku/mongodb`. `InMemorySessionStore` from `@pikku/core/services` is for local, single-process use only. (`@pikku/better-auth` exports no `SessionStore`.) No stand-in
+Human-owned runs have no fallback for an app with no session store, but only
+work that needs a session needs one. The run's own work decides:
+
+- A workflow, DSL or graph, declared `auth: false` runs without a store.
+- A step or graph node whose function is sessionless (`pikkuSessionlessFunc`,
+  or `auth: false`) runs without a store, even in a run with an owner. It is
+  handed no session.
+- A workflow that needs a session (`auth` unset or `true`) stops with
+  `workflows that need a session require a sessionStore` before it runs.
+- A step that needs a session, in a run with an owner and no store, stops with
+  `MissingSessionError` from `runPikkuFunc`, which finds no session to load.
+  The step body never runs and the run settles as failed.
+
+A step that needs a session still reloads the owner's session on every
+execution; a step is never handed a session the pass loaded. The step engine
+makes no store check of its own: it leaves that judgment to `runPikkuFunc`,
+which fails closed. Use a store, for example `KyselySessionStore` from
+`@pikku/kysely`, `RedisSessionStore` from `@pikku/redis`, or `MongoDBSessionStore` from `@pikku/mongodb`. `InMemorySessionStore` from `@pikku/core/services` is for local, single-process use only. (`@pikku/better-auth` exports no `SessionStore`.) No stand-in
 session is built from the user id.
 
 **What this rules out:** a pre-check made on the workflow's behalf by a route or
