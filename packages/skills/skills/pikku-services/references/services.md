@@ -236,7 +236,7 @@ If a service really is conditional at runtime (e.g. an optional integration a de
 Use the generated manifest to conditionally import heavy dependencies — only the services actually wired get instantiated:
 
 ```typescript
-import { requiredSingletonServices } from '.pikku/pikku-services.gen.js'
+import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
 
 const createSingletonServices = pikkuServices(async (config, { logger }) => {
   let jwt: JWTService | undefined

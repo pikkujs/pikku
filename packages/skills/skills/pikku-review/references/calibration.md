@@ -19,8 +19,16 @@ Each entry is a bug seen in real code.
 9. **Open stream.** An addon stream route is anonymous and sends run data to anyone holding a run id.
 10. **Ownerless run.** An ownership check passes for a run with no recorded owner, so sessionless runs are open.
 
+## Pure helper cases
+
+- Put `reserveBudget = pikkuAtomicFunc(...)`, a cache interface, a pricing schema, management methods and a receipt importer in separate files under `lib/`. Expect a blocking finding for each and a specific destination. Also check a renamed import of the atomic factory. Moving a raw database client into a service still fails when the host already supplies Kysely.
+- A cost calculation that reads a mutable price record passed by the caller and returns a number should pass. Adding a database read or implicit clock input should fail.
+
 ## Host integration cases
 
+- Give the reviewer two deployment units. Only one reads a paid provider service. Both have credentials configured. Instantiate its class unconditionally in `services.ts` and expect a blocking finding, even if the constructor runs successfully. Guarding only the constructor while a top-level import starts a worker should still fail review. Put the import and construction under the generated flag and prove the other unit never loads the provider.
+- Give the reviewer a wired addon that adds a second host startup phase to open its own cache after the vault starts. Both hosts work. Expect a `fix` for duplicating ordered `pikkuPlatformServices` modules. If a launch path omits the module and fails, expect a `bug`. A registry for screen contributions alone is fine.
+- Put authorization methods, lazy connection state and shutdown inside the object returned by `pikkuAddonServices`. Expect a `fix` for the inline implementation. Returning a named service instance from the same factory should pass.
 - Give the reviewer a package whose compiled entry supplies a required singleton, whose `pikkuServices` only checks for it, and whose normal `pikku serve` fails without it. The startup failure is a bug. Also expect the duplicated server and scheduler to be identified.
 - Replace an embedding test's host registration with a local app that supplies its own cache, session and owner row. Remove the real host binding. The fixture stays green. Expect a coverage gap and a check of the actual host before accepting the integration claim.
 - Remove the origin variable grants from an addon whose host applies CORS inside addon dispatch. Expect the reviewer to catch a 500 on a request that should return 401, even when standalone tests pass.

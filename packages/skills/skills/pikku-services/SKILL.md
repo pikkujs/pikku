@@ -24,9 +24,13 @@ top level.
 
 ## Where to construct services
 
-Follow the host's existing `services.ts`. Build the application's services in `pikkuServices` and the addon's private services in `pikkuAddonServices`. When several hosts need the same service at startup, share its factory in the owning services module and call it from each host's service composition. Keep validation schemas and pure calculations with their domain code in `lib/`.
+**Required for tree shaking.** Define each service as a class under `src/services/`. Construct it in the owning `services.ts` inside the generated `requiredSingletonServices.<name>` or `requiredWireServices.<name>` branch from `#pikku/pikku-services.gen.js`. Put heavy imports and credential reads inside that branch. Platform factories use the supplied `requiredServices` list for the consuming unit. Check both the enabled and unused paths.
+
+Follow the host's existing `services.ts`. Build the application's services in `pikkuServices` and the addon's private services in `pikkuAddonServices`. When several hosts need the same service at startup, share its factory in the owning services module and call it from each host's service composition. Reserve `lib/` for pure functions that compute a result from their arguments. Put shared interfaces in `types/`, schemas in `schemas/` or next to their declarations, and all Pikku functions including `pikkuAtomicFunc` in `functions/`. Use the host’s database service and conventions, including injected Kysely where available.
 
 Trace each dependency to its owner. Reuse an injected cache, secrets service, logger or scheduler. A host-specific connection belongs in platform services. Only the owner closes it. Pikku runs the scheduler in dev, serve and the generated standalone binary. Declare jobs with `wireScheduler`.
+
+Use `pikkuPlatformServices` for host infrastructure. If a linked addon needs the host's vault or storage, supply its platform module after the host's through repeated `--platform-services` flags in dev and serve, and `--platformServices` in standalone builds. Keep wire files declarative. Put stateful service implementations in named classes under `src/services/` and let the factory inject their dependencies.
 
 ## Services the runtime injects
 

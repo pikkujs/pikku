@@ -52,6 +52,10 @@ Read the files the code in scope calls for. A gold verdict needs the first row e
 
 ## Verdicts
 
+**Critical review of `lib/`.** Check every changed file under `lib/` and follow moved code. Only pure functions belong there. Flag Pikku declarations including `pikkuAtomicFunc`, standalone types or interfaces, schemas, classes and effects as blocking findings. Cite the offending symbol and the appropriate destination in the [host integration checks](references/host-integration.md).
+
+**Critical service review.** For every added or changed service, apply the [host integration checks](references/host-integration.md) before giving a verdict. Mark missing service classes, misplaced construction and missing required-service guards as blocking findings. Cite the registration, generated requirement and constructor. Check a unit that excludes the service as well as a unit that uses it.
+
 - **gold:** you would use it as the example, as written. It needs no reason, and do not invent a complaint to look thorough.
 - **strict:** one thing a tool should catch or a matter of taste, such as a loose output schema. Count these apart, because they say little about the code.
 - **fix:** it works, but it has a named weakness someone would copy. "This could use a test" belongs in test gaps, not here.
