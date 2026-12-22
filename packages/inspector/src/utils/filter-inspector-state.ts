@@ -479,9 +479,9 @@ export function filterInspectorState(
       meta: JSON.parse(JSON.stringify(state.channels.meta)),
       files: new Set<string>(), // Will be repopulated with filtered files
     },
-    gateways: {
-      ...state.gateways,
-      meta: JSON.parse(JSON.stringify(state.gateways?.meta ?? {})),
+    messaging: {
+      ...state.messaging,
+      meta: JSON.parse(JSON.stringify(state.messaging?.meta ?? {})),
       files: new Set<string>(),
     },
     triggers: {
@@ -694,18 +694,19 @@ export function filterInspectorState(
     Object.keys(filteredState.channels.meta).length > 0
   )
 
-  // Filter gateways. A gateway is addressed by its own name or by the function
+  // Filter messaging. A messaging wiring is addressed by its own name or by the function
   // it runs, so a deploy unit naming either keeps the wiring that serves it.
-  for (const name of Object.keys(filteredState.gateways.meta)) {
-    const gatewayMeta = filteredState.gateways.meta[name]
+  for (const name of Object.keys(filteredState.messaging.meta)) {
+    const messagingMeta = filteredState.messaging.meta[name]
     const matches = matchesFilters(
       filters,
       {
-        type: 'gateway' as PikkuWiringTypes,
-        name: gatewayMeta.pikkuFuncId,
-        altNames: [name],
-        tags: gatewayMeta.tags,
-        httpRoute: gatewayMeta.route,
+        type: 'messaging' as PikkuWiringTypes,
+        name: messagingMeta.pikkuFuncId ?? name,
+        altNames: messagingMeta.pikkuFuncId ? [name] : [],
+        tags:
+          messagingMeta.type === 'outbound' ? undefined : messagingMeta.tags,
+        httpRoute: messagingMeta.route,
       },
       logger,
 
@@ -715,22 +716,22 @@ export function filterInspectorState(
     )
 
     if (!matches) {
-      delete filteredState.gateways.meta[name]
-    } else {
+      delete filteredState.messaging.meta[name]
+    } else if (messagingMeta.pikkuFuncId) {
       filteredState.serviceAggregation.usedFunctions.add(
-        gatewayMeta.pikkuFuncId
+        messagingMeta.pikkuFuncId
       )
-      extractWireNames(gatewayMeta.middleware).forEach((name: string) =>
+      extractWireNames(messagingMeta.middleware).forEach((name: string) =>
         filteredState.serviceAggregation.usedMiddleware.add(name)
       )
     }
   }
 
-  // The meta records no source file per gateway, so a surviving gateway keeps
-  // every gateway file and none surviving drops them all.
-  filteredState.gateways.files =
-    Object.keys(filteredState.gateways.meta).length > 0
-      ? new Set(state.gateways?.files ?? [])
+  // The meta records no source file per messaging wiring, so a surviving wiring keeps
+  // every messaging file and none surviving drops them all.
+  filteredState.messaging.files =
+    Object.keys(filteredState.messaging.meta).length > 0
+      ? new Set(state.messaging?.files ?? [])
       : new Set<string>()
 
   // Filter triggers

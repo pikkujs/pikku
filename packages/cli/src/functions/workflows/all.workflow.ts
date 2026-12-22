@@ -88,7 +88,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
         await Promise.all([
           workflow.do('Bootstrap scheduler types', 'pikkuSchedulerTypes', null),
           workflow.do('Bootstrap queue types', 'pikkuQueueTypes', null),
-          workflow.do('Bootstrap gateway types', 'pikkuGatewayTypes', {
+          workflow.do('Bootstrap messaging types', 'pikkuMessagingTypes', {
             bootstrap: true,
           }),
         ])
@@ -261,7 +261,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     ])
     if (!plan.addon) {
       await Promise.all([
-        workflow.do('Gateway types', 'pikkuGatewayTypes', {}),
+        workflow.do('Messaging types', 'pikkuMessagingTypes', {}),
         workflow.do('Scheduler types', 'pikkuSchedulerTypes', null),
         workflow.do('Queue types', 'pikkuQueueTypes', null),
       ])
@@ -577,26 +577,26 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
 
     let queues = false
     let channels = false
-    let gateways = false
+    let messaging = false
     let mcp = false
     let cli = false
     if (!plan.addon) {
       const [
         queuesGenerated,
         channelsGenerated,
-        gatewaysGenerated,
+        messagingGenerated,
         mcpGenerated,
         cliGenerated,
       ] = await Promise.all([
         workflow.do('Queue', 'pikkuCommandQueue', null),
         workflow.do('Channels', 'pikkuCommandChannels', null),
-        workflow.do('Gateway', 'pikkuGateway', null),
+        workflow.do('Messaging', 'pikkuMessaging', null),
         workflow.do('MCP', 'pikkuMCP', null),
         workflow.do('CLI', 'pikkuCLI', null),
       ])
       queues = queuesGenerated
       channels = channelsGenerated
-      gateways = gatewaysGenerated
+      messaging = messagingGenerated
       mcp = mcpGenerated
       cli = cliGenerated
     }
@@ -619,9 +619,9 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       allImports.push(plan.files.channelsWiring)
     }
 
-    if (gateways) {
-      allImports.push(plan.files.gatewaysWiringMeta)
-      allImports.push(plan.files.gatewaysWiring)
+    if (messaging) {
+      allImports.push(plan.files.messagingWiringMeta)
+      allImports.push(plan.files.messagingWiring)
     }
 
     if (!plan.addon) {

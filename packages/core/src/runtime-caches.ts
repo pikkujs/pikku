@@ -31,7 +31,7 @@ export const middlewareCache: Record<
   agent: newMiddlewareCache(),
   cli: newMiddlewareCache(),
   workflow: newMiddlewareCache(),
-  gateway: newMiddlewareCache(),
+  messaging: newMiddlewareCache(),
 }
 
 export const globalPermissionsCache: Record<

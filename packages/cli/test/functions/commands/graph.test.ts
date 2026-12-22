@@ -57,7 +57,7 @@ const state = {
       },
     },
   },
-  gateways: { meta: {} },
+  messaging: { meta: {} },
   scheduledTasks: {
     meta: { daily: { pikkuFuncId: 'digest', schedule: '0 8 * * *' } },
   },

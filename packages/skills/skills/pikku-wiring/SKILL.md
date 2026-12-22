@@ -1,7 +1,7 @@
 ---
 name: pikku-wiring
 description: >-
-  Expose a Pikku function: wireHTTP, SSE, channels, pub/sub, RPC, queue workers, cron, triggers, MCP, CLI, Slack gateway. Outgoing webhooks are pikku-webhook; live views are pikku-realtime.
+  Expose a Pikku function: wireHTTP, SSE, channels, pub/sub, RPC, queue workers, cron, triggers, MCP, CLI, Slack messaging. Outgoing webhooks are pikku-webhook; live views are pikku-realtime.
 installGroups: [core]
 ---
 
@@ -83,7 +83,7 @@ delay with a queue job or `workflow.sleep`, repeat with a scheduled task, or dec
 | **Trigger**   | Reacting in-process to an external event source (`wireTriggerSource` does not run on serverless targets: use a webhook source or a scheduled poll) | `references/trigger.md`                                                             |
 | **MCP**       | Exposing functions to an AI assistant as tools, resources or prompts                                                                               | `references/mcp.md`                                                                 |
 | **CLI**       | A terminal program with commands, subcommands and options                                                                                          | `references/cli.md`; end-to-end walkthrough in `references/cli-complete-example.md` |
-| **Messaging** | Register an outbound provider or handle incoming conversations and replies with `wireMessaging`                                                                   | `references/gateway-slack.md`                                                       |
+| **Messaging** | Register an outbound provider or handle incoming conversations and replies with `wireMessaging`                                                                   | `references/messaging-slack.md`                                                       |
 
 Realtime and Channel are the pair most often confused. If the shape is "server
 pushes typed events to subscribers", use Realtime. Wire a `pikkuSubscribeFunc`

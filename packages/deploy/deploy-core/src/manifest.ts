@@ -2,7 +2,7 @@
  * Provider-agnostic deployment manifest types.
  *
  * Core principle: one function = one deployment unit.
- * Gateways (MCP, agents, channels, workflow orchestrators)
+ * MCP, agent, channel and workflow orchestrator units
  * don't bundle function code — they dispatch via RPC.
  */
 
@@ -101,7 +101,7 @@ export interface DeploymentUnit {
   /**
    * Agents named by a `runAgent`/`rpc.agent.run` call in one of this unit's
    * function bodies. The lookup is in-process, so the agent has to be
-   * registered here as well as in its own gateway unit.
+   * registered here as well as in its own agent unit.
    */
   invokedAgents?: string[]
   /**
@@ -146,17 +146,17 @@ export interface ChannelDefinition {
 }
 
 /**
- * A `wireMessaging` the deployment serves. Only webhook gateways have one: a
- * websocket gateway rides a channel the provider would have to host, and a
+ * A `wireMessaging` the deployment serves. Only messaging webhooks have one: a
+ * websocket messaging rides a channel the provider would have to host, and a
  * listener opens its connection outward from a long-lived process, so neither
  * maps onto a unit's route table.
  */
-export interface GatewayDefinition {
+export interface MessagingDefinition {
   name: string
   type: 'webhook'
   route: string
   unitName: string
-  /** The function the gateway runs per inbound message. */
+  /** The function the handler runs per inbound message. */
   functionId: string
 }
 
@@ -234,7 +234,7 @@ export interface DeploymentManifest {
   queues: QueueDefinition[]
   scheduledTasks: ScheduledTaskDefinition[]
   channels: ChannelDefinition[]
-  gateways: GatewayDefinition[]
+  messaging: MessagingDefinition[]
   agents: AgentDefinition[]
   mcpEndpoints: MCPEndpointDefinition[]
   workflows: WorkflowDefinition[]

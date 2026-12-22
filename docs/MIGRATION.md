@@ -1937,11 +1937,24 @@ The codemod recognizes `wire.gateway.send` in Pikku callbacks and converts it
 to `wire.messaging.reply`. Check namespace imports, destructured handlers and
 custom wrappers manually. Replace `wire.gateway.gatewayName` with `wire.messaging.name`.
 
-## Gateway setup moves into `definePlugin`
+The listener service is now `LocalMessagingService` from
+`@pikku/core/services/local-messaging`. Slack apps use `@pikku/messaging-slack`
+and `SlackMessagingAdapter`. Check the package name in workspace catalogs or
+custom dependency ranges after updating. Update any external consumers of
+generated metadata to read `messaging`, including deployment manifests.
 
-`definePlugin` takes `gateways`, keyed by a `wireMessaging`'s `platform`, so a package declares how Studio sets up its chat-app gateways without any code at runtime; see [pikku-studio-screens.md](./pikku-studio-screens.md#gateway-setup). Two checks are new:
+For runtime status, grant `admin:messaging:read` to roles that need it and
+read `messaging` from `admin:messagingStatus`. If you already applied the
+earlier runtime status schema, preserve its rows by renaming the table in
+your migration before generating a new schema diff. For example, on PostgreSQL
+run `ALTER TABLE pikku_gateway_status RENAME TO pikku_messaging_status` if
+only the old table exists. New installations can use the generated schema.
 
-- `PKU372`: a `wireMessaging` with a `platform` that no `definePlugin` sets up is a warning, and a failure under `pikku all --strict-meta`, so `pikku validate --strict --codegen` now fails on it. Add the platform's `gateways` entry to the `definePlugin` of an addon wired with `ui: true` (an addon's `definePlugin` is only read for a `wireAddon` with `ui: true`), or to the app's own `definePlugin`.
+## Messaging setup moves into `definePlugin`
+
+In `definePlugin`, rename `gateways` to `messaging`. Each key matches the `platform` on a `wireMessaging` registration. Studio uses this metadata to guide setup. See [Messaging setup](./pikku-studio-screens.md#messaging-setup) for the available steps and validation rules.
+
+- `PKU372`: a `wireMessaging` with a `platform` that no `definePlugin` sets up is a warning, and a failure under `pikku all --strict-meta`, so `pikku validate --strict --codegen` now fails on it. Add the platform's `messaging` entry to the `definePlugin` of an addon wired with `ui: true` (an addon's `definePlugin` is only read for a `wireAddon` with `ui: true`), or to the app's own `definePlugin`.
 - `PKU373`: a `keys` step of the app's own `definePlugin` that names a secret no `defineSecret` declares is a warning, and a failure under `--strict-meta`. The typed `definePlugin` also types `secret` as one of the declared secret ids (any string when the app declares none). Declare the secret, or fix the name.
 - `PKU345` also refuses an empty `setup: []`.
 - `PKU371`: a second `definePlugin` in one package silently replaced the first. It is now a build error naming both files; merge them into one call.

@@ -1,7 +1,7 @@
 import type {
   DeclaredTriggerSource,
-  GatewayStatus,
-  GatewayStatusPatch,
+  MessagingStatus,
+  MessagingStatusPatch,
   ListenerState,
   ListenerStatus,
   ListenerStatusPatch,
@@ -12,7 +12,7 @@ import type {
 import { sql, type Kysely, type Selectable } from 'kysely'
 import type {
   KyselyPikkuDB,
-  PikkuGatewayStatusTable,
+  PikkuMessagingStatusTable,
   PikkuListenerStatusTable,
   PikkuTriggerSourceTable,
 } from './kysely-tables.js'
@@ -59,9 +59,9 @@ const toListenerStatus = (
     : null,
 })
 
-const toGatewayStatus = (
-  row: Selectable<PikkuGatewayStatusTable>
-): GatewayStatus => ({
+const toMessagingStatus = (
+  row: Selectable<PikkuMessagingStatusTable>
+): MessagingStatus => ({
   name: row.name,
   verifiedAt: iso(row.verifiedAt),
   lastMessageAt: iso(row.lastMessageAt),
@@ -89,7 +89,7 @@ const RECHECK_CEILING_MS = 10 * 60_000
  * with `excluded` in an upsert.
  */
 const unlessPast = (
-  table: 'pikkuListenerStatus' | 'pikkuGatewayStatus',
+  table: 'pikkuListenerStatus' | 'pikkuMessagingStatus',
   clocks: string[],
   at: Date,
   column: string,
@@ -146,7 +146,7 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
       if (!this.warnedMissing) {
         this.warnedMissing = true
         this.warn(
-          'Runtime status is off: the pikku_listener_status and pikku_gateway_status tables are missing. Run `pikku db generate` then `pikku db migrate`.'
+          'Runtime status is off: the pikku_listener_status and pikku_messaging_status tables are missing. Run `pikku db generate` then `pikku db migrate`.'
         )
       }
     } catch (error) {
@@ -336,9 +336,9 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
     return rows.map(toListenerStatus)
   }
 
-  async recordGatewayStatus(
+  async recordMessagingStatus(
     name: string,
-    patch: GatewayStatusPatch
+    patch: MessagingStatusPatch
   ): Promise<void> {
     if (!(await this.statusReady())) return
     const columns = {
@@ -358,14 +358,14 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
     if (Object.keys(columns).length === 0) return
     await upsert(
       this.db,
-      this.db.insertInto('pikkuGatewayStatus').values({ name, ...columns }),
+      this.db.insertInto('pikkuMessagingStatus').values({ name, ...columns }),
       ['name'],
       {
         ...columns,
         ...(columns.verifiedAt
           ? {
               verifiedAt: unlessPast(
-                'pikkuGatewayStatus',
+                'pikkuMessagingStatus',
                 ['verifiedAt'],
                 columns.verifiedAt,
                 'verifiedAt',
@@ -376,7 +376,7 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
         ...(columns.lastMessageAt
           ? {
               lastMessageAt: unlessPast(
-                'pikkuGatewayStatus',
+                'pikkuMessagingStatus',
                 ['lastMessageAt'],
                 columns.lastMessageAt,
                 'lastMessageAt',
@@ -388,13 +388,13 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
     ).execute()
   }
 
-  async listGatewayStatuses(): Promise<GatewayStatus[]> {
+  async listMessagingStatuses(): Promise<MessagingStatus[]> {
     if (!(await this.statusReady())) return []
     const rows = await this.db
-      .selectFrom('pikkuGatewayStatus')
+      .selectFrom('pikkuMessagingStatus')
       .selectAll()
       .orderBy('name')
       .execute()
-    return rows.map(toGatewayStatus)
+    return rows.map(toMessagingStatus)
   }
 }

@@ -3,7 +3,7 @@ import { describe, test } from 'node:test'
 import { serializeChannelTypes } from '../../../src/functions/wirings/channels/serialize-channel-types.js'
 import { serializeAddonInstallTypes } from '../../../src/functions/wirings/functions/serialize-addon-types.js'
 import { serializeFunctionTypes } from '../../../src/functions/wirings/functions/serialize-function-types.js'
-import { serializeGatewayTypes } from '../../../src/functions/wirings/gateway/serialize-gateway-types.js'
+import { serializeMessagingTypes } from '../../../src/functions/wirings/messaging/serialize-messaging-types.js'
 import { serializeHTTPTypes } from '../../../src/functions/wirings/http/serialize-http-types.js'
 import { serializeMCPTypes } from '../../../src/functions/wirings/mcp/serialize-mcp-types.js'
 import { serializeQueueTypes } from '../../../src/functions/wirings/queue/serialize-queue-types.js'
@@ -88,9 +88,9 @@ const cases: Array<{
   },
   {
     leaf: 'messaging',
-    app: () => serializeGatewayTypes(PATH, 'SingletonServices'),
+    app: () => serializeMessagingTypes(PATH, 'SingletonServices'),
     addon: () =>
-      serializeGatewayTypes(PATH, 'SingletonServices', { addon: true }),
+      serializeMessagingTypes(PATH, 'SingletonServices', { addon: true }),
     wiring: ['wireMessaging'],
     kept: [],
   },

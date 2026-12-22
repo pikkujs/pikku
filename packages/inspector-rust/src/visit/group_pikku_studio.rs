@@ -1121,7 +1121,7 @@ impl Context<'_> {
         let mut title = String::new();
         let mut screens: Vec<Value> = Vec::new();
         let mut paths: Vec<String> = Vec::new();
-        let (mut widgets, mut things, mut arranged, mut gateways, mut trigger_sources): (
+        let (mut widgets, mut things, mut arranged, mut messaging, mut trigger_sources): (
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
@@ -1164,7 +1164,7 @@ impl Context<'_> {
                     paths.extend(list.iter().map(|e| e.path.clone()));
                     arranged = Some(list);
                 }
-                "gateways" => gateways = Some(studio_read_map(init, "gateways", "platform", &mut fails, read_studio_gateway)),
+                "messaging" => messaging = Some(studio_read_map(init, "messaging", "platform", &mut fails, read_studio_messaging)),
                 "triggerSources" => trigger_sources = Some(studio_read_map(init, "triggerSources", "source", &mut fails, read_studio_trigger_source)),
                 _ => {}
             }
@@ -1183,7 +1183,7 @@ impl Context<'_> {
             self.log.critical(
                 codes::STUDIO_PLUGIN_DUPLICATE,
                 format!(
-                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, things, gateways and trigger sources in one definePlugin call; merge the second into the first"
+                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, things, messaging and trigger sources in one definePlugin call; merge the second into the first"
                 ),
             );
             return;
@@ -1210,7 +1210,7 @@ impl Context<'_> {
         o.insert("title".into(), Value::from(title));
         o.insert("file".into(), Value::from(file_name_of(node)));
         o.insert("screens".into(), Value::Array(screens));
-        for (key, list) in [("widgets", widgets), ("things", things), ("arrangedScreens", arranged), ("gateways", gateways), ("triggerSources", trigger_sources)] {
+        for (key, list) in [("widgets", widgets), ("things", things), ("arrangedScreens", arranged), ("messaging", messaging), ("triggerSources", trigger_sources)] {
             if let Some(list) = list {
                 o.insert(key.into(), Value::Array(list.iter().map(|e| e.value(&own)).collect()));
             }
@@ -1219,24 +1219,24 @@ impl Context<'_> {
     }
 }
 
-const STUDIO_GATEWAY_KINDS: [&str; 5] = ["keys", "address", "check", "link", "manual"];
+const STUDIO_MESSAGING_KINDS: [&str; 5] = ["keys", "address", "check", "link", "manual"];
 const STUDIO_TRIGGER_SOURCE_KINDS: [&str; 4] = ["keys", "address", "check", "manual"];
-const STUDIO_GATEWAY_EXPECTS: [&str; 2] = ["verified", "message"];
+const STUDIO_MESSAGING_EXPECTS: [&str; 2] = ["verified", "message"];
 
 /// What a setup belongs to, which words its refusals and decides the step
-/// kinds it takes: a gateway or a webhook trigger source.
+/// kinds it takes: a messaging platform or a webhook trigger source.
 #[derive(Clone, Copy)]
 struct StudioSetupOwner {
     noun: &'static str,
     kinds: &'static [&'static str],
 }
 
-const STUDIO_GATEWAY_OWNER: StudioSetupOwner = StudioSetupOwner { noun: "gateway", kinds: &STUDIO_GATEWAY_KINDS };
+const STUDIO_MESSAGING_OWNER: StudioSetupOwner = StudioSetupOwner { noun: "messaging", kinds: &STUDIO_MESSAGING_KINDS };
 const STUDIO_TRIGGER_SOURCE_OWNER: StudioSetupOwner = StudioSetupOwner { noun: "trigger source", kinds: &STUDIO_TRIGGER_SOURCE_KINDS };
 
 impl StudioSetupOwner {
     fn secret_of(self) -> &'static str {
-        if self.noun == "gateway" {
+        if self.noun == "messaging" {
             "the adapter reads"
         } else {
             "holding the webhook's signing secret"
@@ -1284,8 +1284,8 @@ fn read_studio_setup_step(owner: StudioSetupOwner, n: P<Node>, fails: &mut Vec<S
                 (r, "a literal".to_string())
             }
             "expect" => {
-                expect = studio_one_of(v, &STUDIO_GATEWAY_EXPECTS).unwrap_or_default();
-                (!expect.is_empty(), format!("one of {}", quoted_list(&STUDIO_GATEWAY_EXPECTS)))
+                expect = studio_one_of(v, &STUDIO_MESSAGING_EXPECTS).unwrap_or_default();
+                (!expect.is_empty(), format!("one of {}", quoted_list(&STUDIO_MESSAGING_EXPECTS)))
             }
             "values" => {
                 values = read_studio_string_record(v);
@@ -1341,10 +1341,10 @@ fn read_studio_setup_step(owner: StudioSetupOwner, n: P<Node>, fails: &mut Vec<S
     Some(Value::Object(o))
 }
 
-/// `{ title, setup: [...] }`: a gateway, keyed by the platform of the
+/// `{ title, setup: [...] }`: a messaging setup, keyed by the platform of the
 /// wireMessaging it sets up, or a webhook trigger source, keyed by its name.
 fn read_studio_setup_entry(owner: StudioSetupOwner, n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
-    let noun = owner.noun;
+    let noun = if owner.noun == "messaging" { "messaging integration" } else { owner.noun };
     if !ast::is_object_literal_expression(n) {
         fails.push(format!("A definePlugin {noun} must be an object literal, got: {}", node_text(n)));
         return None;
@@ -1409,8 +1409,8 @@ fn read_studio_setup_entry(owner: StudioSetupOwner, n: P<Node>, fails: &mut Vec<
     Some(e)
 }
 
-fn read_studio_gateway(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
-    read_studio_setup_entry(STUDIO_GATEWAY_OWNER, n, fails)
+fn read_studio_messaging(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
+    read_studio_setup_entry(STUDIO_MESSAGING_OWNER, n, fails)
 }
 
 fn read_studio_trigger_source(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
@@ -1478,7 +1478,7 @@ fn studio_message_keys(studio: &Map<String, Value>) -> Vec<String> {
         studio_slot_keys(screen.get("slots"), &mut keys);
         studio_action_keys(screen.get("actions"), &mut keys);
     }
-    for g in list("gateways") {
+    for g in list("messaging") {
         keys.push(str_at(&g, "title").unwrap_or("").to_string());
         for step in g.get("setup").and_then(Value::as_array).into_iter().flatten() {
             keys.push(str_at(step, "text").unwrap_or("").to_string());
@@ -1781,7 +1781,7 @@ mod tests {
                 "actions": [{"id": "f", "run": "admin:f", "label": "a_l", "confirm": "a_c", "destructive": true}]}],
               "arrangedScreens": [{"id": "h", "title": "h_t", "about": "h_a",
                 "slots": [{"widget": "v", "from": "v", "copy": {"wrong": {"headline": "v_w"}, "fine": {"headline": "v_f"}}, "own": false}]}],
-              "gateways": [{"platform": "slack", "title": "g_t", "setup": [{"kind": "keys", "secret": "S", "text": "g_keys"}, {"kind": "check", "expect": "verified", "text": "g_check"}]}],
+              "messaging": [{"platform": "slack", "title": "g_t", "setup": [{"kind": "keys", "secret": "S", "text": "g_keys"}, {"kind": "check", "expect": "verified", "text": "g_check"}]}],
               "triggerSources": [{"source": "bank", "title": "ts_t", "setup": [{"kind": "manual", "text": "ts_manual"}]}]
             }"#,
         )

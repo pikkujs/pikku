@@ -1,7 +1,7 @@
 /**
  * A real app wiring a disabled trigger, listener sources (one with a named
  * function, one inline), a listener that fails to start, one whose teardown
- * throws, and a webhook and a listener gateway.
+ * throws, and both webhook and listener transports.
  *
  *   1. pikku all                 → writes trigger/pikku-trigger-declarations-meta-
  *                                  verbose.gen.json naming the disabled trigger
@@ -12,7 +12,7 @@
  *   2. LocalMetaService          → reads the declarations back
  *   3. boot, fire, stop          → the store holds each listener's state,
  *                                  start, last firing and error, and each
- *                                  gateway's verification, last message and
+ *                                  a registration's verification, last message and
  *                                  refusal
  */
 import { spawnSync } from 'node:child_process'
@@ -105,7 +105,7 @@ const report = JSON.parse(reportLine!.slice('REPORT '.length))
 same(
   report.http,
   { signed: 200, unsigned: 401, forged: 401, challenge: 200, probe: 401 },
-  'the gateway HTTP statuses'
+  'the messaging HTTP statuses'
 )
 
 const listener = (name: string) =>
@@ -128,16 +128,16 @@ if (
   fail(`fragile: ${JSON.stringify(fragile)}`)
 if (listener('paused')) fail('a disabled trigger must not start a listener')
 
-const gateway = (name: string) =>
-  report.gateways.find((g: { name: string }) => g.name === name)
-const slack = gateway('slack')
+const messaging = (name: string) =>
+  report.messaging.find((g: { name: string }) => g.name === name)
+const slack = messaging('slack')
 if (!slack?.verifiedAt || !slack.lastMessageAt)
   fail(`slack: ${JSON.stringify(slack)}`)
 // Refused inside the adapter's verifyWebhook, not by middleware; the probe
 // (reason 'missing signature') must not have replaced the last real refusal.
 if (slack.rejected?.reason !== 'bad signature')
   fail(`slack refusal: ${JSON.stringify(slack.rejected)}`)
-if (!gateway('telegram')?.lastMessageAt)
-  fail(`telegram: ${JSON.stringify(gateway('telegram'))}`)
+if (!messaging('telegram')?.lastMessageAt)
+  fail(`telegram: ${JSON.stringify(messaging('telegram'))}`)
 
 console.log('✓ runtime-status')

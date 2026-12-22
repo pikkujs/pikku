@@ -46,7 +46,7 @@ type State struct {
 	Functions             Functions                      `json:"functions"`
 	HTTP                  HTTP                           `json:"http"`
 	Channels              FilesFirst                     `json:"channels"`
-	Gateways              MetaFiles                      `json:"gateways"`
+	Messaging             MetaFiles                      `json:"messaging"`
 	Triggers              Triggers                       `json:"triggers"`
 	ScheduledTasks        MetaFiles                      `json:"scheduledTasks"`
 	QueueWorkers          QueueWorkers                   `json:"queueWorkers"`

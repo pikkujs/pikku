@@ -126,6 +126,28 @@ describe('runUpdate', () => {
     registry: 'https://registry.npmjs.org',
   }
 
+  test('moves the Slack dependency and only writes the new name once', async () => {
+    const root = scratch()
+    const file = join(root, 'package.json')
+    writeJson(file, { dependencies: { '@pikku/gateway-slack': '^0.12.12' } })
+    const options = {
+      ...base,
+      rootDir: root,
+      fetchPackument: async (name: string) =>
+        name === '@pikku/messaging-slack'
+          ? packument({ latest: '0.12.13' })
+          : null,
+    }
+    const report = await runUpdate(options)
+    assert.equal(report.summary.outdated, 1)
+    assert.match(readFileSync(file, 'utf8'), /gateway-slack/)
+    await runUpdate({ ...options, apply: true })
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).dependencies, {
+      '@pikku/messaging-slack': '^0.12.13',
+    })
+    assert.deepEqual((await runUpdate({ ...options, apply: true })).written, [])
+  })
+
   test('reports an outdated range without touching package.json', async () => {
     const root = scratch()
     writeJson(join(root, 'package.json'), {

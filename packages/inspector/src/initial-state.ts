@@ -52,7 +52,7 @@ export function getInitialInspectorState(rootDir: string): InspectorState {
       files: new Set(),
       meta: {},
     },
-    gateways: {
+    messaging: {
       meta: {},
       files: new Set(),
     },

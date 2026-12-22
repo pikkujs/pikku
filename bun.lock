@@ -639,16 +639,6 @@
       "name": "@pikku/workflow-graph",
       "version": "0.12.6",
     },
-    "packages/gateways/slack": {
-      "name": "@pikku/gateway-slack",
-      "version": "0.12.12",
-      "dependencies": {
-        "@slack/web-api": "^8.9.0",
-      },
-      "peerDependencies": {
-        "@pikku/core": "^0.12.171",
-      },
-    },
     "packages/guard": {
       "name": "@pikku/guard",
       "version": "0.0.2",
@@ -729,6 +719,16 @@
       },
       "devDependencies": {
         "@types/node": "^26.6.12",
+      },
+    },
+    "packages/messaging/slack": {
+      "name": "@pikku/messaging-slack",
+      "version": "0.12.12",
+      "dependencies": {
+        "@slack/web-api": "^8.9.0",
+      },
+      "peerDependencies": {
+        "@pikku/core": "^0.12.171",
       },
     },
     "packages/migrator-sql": {
@@ -2940,30 +2940,6 @@
         "tsx": "^4.23.16",
       },
     },
-    "verifiers/gateway": {
-      "name": "@pikku/verifiers-gateway",
-      "dependencies": {
-        "@pikku/core": "workspace:*",
-      },
-      "devDependencies": {
-        "@pikku/cli": "workspace:*",
-        "@standard-schema/spec": "^1.1.0",
-        "@types/node": "^26",
-      },
-    },
-    "verifiers/gateway-setup": {
-      "name": "@pikku/verifiers-gateway-setup",
-      "version": "1.0.0",
-      "dependencies": {
-        "@pikku/core": "workspace:*",
-        "zod": "^4",
-      },
-      "devDependencies": {
-        "@pikku/cli": "workspace:*",
-        "@standard-schema/spec": "^1.1.0",
-        "@types/node": "^26",
-      },
-    },
     "verifiers/guard": {
       "name": "@pikku/verifiers-guard",
       "dependencies": {
@@ -3015,6 +2991,30 @@
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "tsx": "^4.23.16",
+      },
+    },
+    "verifiers/messaging": {
+      "name": "@pikku/verifiers-messaging",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+      },
+    },
+    "verifiers/messaging-setup": {
+      "name": "@pikku/verifiers-messaging-setup",
+      "version": "1.0.0",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+        "zod": "^4",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
       },
     },
     "verifiers/meta-i18n": {
@@ -4901,8 +4901,6 @@
 
     "@pikku/fetch": ["@pikku/fetch@workspace:packages/client-fetch"],
 
-    "@pikku/gateway-slack": ["@pikku/gateway-slack@workspace:packages/gateways/slack"],
-
     "@pikku/guard": ["@pikku/guard@workspace:packages/guard"],
 
     "@pikku/harness": ["@pikku/harness@workspace:packages/harness"],
@@ -4930,6 +4928,8 @@
     "@pikku/kysely-sqlite": ["@pikku/kysely-sqlite@workspace:packages/services/kysely-sqlite"],
 
     "@pikku/lambda": ["@pikku/lambda@workspace:packages/runtimes/aws-lambda"],
+
+    "@pikku/messaging-slack": ["@pikku/messaging-slack@workspace:packages/messaging/slack"],
 
     "@pikku/migrator-sql": ["@pikku/migrator-sql@workspace:packages/migrator-sql"],
 
@@ -5127,10 +5127,6 @@
 
     "@pikku/verifiers-functions": ["@pikku/verifiers-functions@workspace:verifiers/functions"],
 
-    "@pikku/verifiers-gateway": ["@pikku/verifiers-gateway@workspace:verifiers/gateway"],
-
-    "@pikku/verifiers-gateway-setup": ["@pikku/verifiers-gateway-setup@workspace:verifiers/gateway-setup"],
-
     "@pikku/verifiers-guard": ["@pikku/verifiers-guard@workspace:verifiers/guard"],
 
     "@pikku/verifiers-harness": ["@pikku/verifiers-harness@workspace:verifiers/harness"],
@@ -5138,6 +5134,10 @@
     "@pikku/verifiers-hmr": ["@pikku/verifiers-hmr@workspace:verifiers/hmr"],
 
     "@pikku/verifiers-mcp-auth": ["@pikku/verifiers-mcp-auth@workspace:verifiers/mcp-auth"],
+
+    "@pikku/verifiers-messaging": ["@pikku/verifiers-messaging@workspace:verifiers/messaging"],
+
+    "@pikku/verifiers-messaging-setup": ["@pikku/verifiers-messaging-setup@workspace:verifiers/messaging-setup"],
 
     "@pikku/verifiers-meta-i18n": ["@pikku/verifiers-meta-i18n@workspace:verifiers/meta-i18n"],
 

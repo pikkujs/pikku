@@ -768,8 +768,8 @@ export type StudioArrangedScreenMeta = {
   poll?: number | { fast: number; slow: number }
 }
 
-/** One step of a gateway's setup, read statically. */
-export type StudioGatewayStepMeta = {
+/** One setup step for a messaging platform, read statically. */
+export type StudioMessagingStepMeta = {
   text: string
   values?: Record<string, string>
 } & (
@@ -780,11 +780,11 @@ export type StudioGatewayStepMeta = {
   | { kind: 'manual' }
 )
 
-/** How Studio sets up the gateways of one `platform`, read statically. */
-export type StudioGatewayMeta = {
+/** How Studio sets up one messaging platform, read statically. */
+export type StudioMessagingMeta = {
   platform: string
   title: string
-  setup: StudioGatewayStepMeta[]
+  setup: StudioMessagingStepMeta[]
 }
 
 /** How Studio sets up one webhook trigger source, read statically; no `link` step. */
@@ -792,7 +792,7 @@ export type StudioTriggerSourceMeta = {
   /** The `name` of the `wireTriggerWebhookSource`. */
   source: string
   title: string
-  setup: Exclude<StudioGatewayStepMeta, { kind: 'link' }>[]
+  setup: Exclude<StudioMessagingStepMeta, { kind: 'link' }>[]
 }
 
 export type StudioMeta = {
@@ -804,8 +804,8 @@ export type StudioMeta = {
   widgets?: StudioWidgetMeta[]
   things?: StudioThingMeta[]
   arrangedScreens?: StudioArrangedScreenMeta[]
-  /** The gateway setups, in declaration order; absent when `definePlugin` declares none. */
-  gateways?: StudioGatewayMeta[]
+  /** The messaging setups, in declaration order; absent when `definePlugin` declares none. */
+  messaging?: StudioMessagingMeta[]
   /** The webhook trigger source setups, in declaration order; absent when `definePlugin` declares none. */
   triggerSources?: StudioTriggerSourceMeta[]
   /**
@@ -881,7 +881,7 @@ export interface InspectorState {
   http: InspectorHTTPState
   functions: InspectorFunctionState
   channels: InspectorChannelState
-  gateways: {
+  messaging: {
     meta: MessagingMeta
     files: Set<string>
   }

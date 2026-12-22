@@ -4,7 +4,7 @@
    "title": "plugin_title",
    "file": "<fixture>/src/studio.ts",
    "screens": [],
-   "gateways": [
+   "messaging": [
     {
      "platform": "slack",
      "title": "bank_source__title",
