@@ -7,6 +7,7 @@ import { runCoreImportChecks } from '../../../src/functions/validate/core-import
 import { serializeAgentTypes } from '../../../src/functions/wirings/agent/serialize-agent-types.js'
 import { serializeMCPTypes } from '../../../src/functions/wirings/mcp/serialize-mcp-types.js'
 import { serializeUtilsTypes } from '../../../src/functions/wirings/package/serialize-package-types.js'
+import { serializeSetupTypes } from '../../../src/functions/wirings/setup/serialize-setup-types.js'
 import {
   serializeScenarioStubTypes,
   serializeScenarioTypes,
@@ -337,7 +338,47 @@ describe('core import checks', () => {
   })
 
   describe('hints a leaf that exports the names', () => {
+    for (const [statement, expected] of [
+      ["import { hmacSha256Hex } from '@pikku/core/hmac'", 'gap'],
+      [
+        "import { timingSafeStringEqual as equal } from '@pikku/core/hmac'",
+        '#pikku/utils',
+      ],
+      [
+        "import { hmacSha256Hex as timingSafeStringEqual } from '@pikku/core/hmac'",
+        'gap',
+      ],
+      [
+        "import { onShutdownSignals, stopSingletonServices } from '@pikku/core/lifecycle'",
+        'gap',
+      ],
+      ["import * as lifecycle from '@pikku/core/lifecycle'", 'gap'],
+      [
+        "import lifecycle, { pikkuPlatformServices } from '@pikku/core/lifecycle'",
+        'gap',
+      ],
+    ] as const) {
+      test(statement, async () => {
+        const root = await project()
+        await write(root, 'src/a.ts', statement)
+        const [finding] = await runCoreImportChecks(root)
+        assert.ok(finding!.fixHint.includes(expected), finding!.fixHint)
+      })
+    }
+
+    test('an addon cannot import the host lifecycle controls', async () => {
+      const root = await project('{ "addon": { "displayName": "X" } }')
+      await write(
+        root,
+        'src/a.ts',
+        "import { stopSingletonServices } from '@pikku/core/lifecycle'"
+      )
+      const [finding] = await runCoreImportChecks(root)
+      assert.match(finding!.fixHint, /gap in what the CLI emits/)
+    })
+
     const leafSources: Record<string, string[]> = {
+      '#pikku/setup': [serializeSetupTypes('a', 'b', 'c', 'd')],
       '#pikku/agent': [serializeAgentTypes('a', 'b', 'c', 'd', 'e', 'f')],
       '#pikku/mcp': [serializeMCPTypes('a', 'b', 'c')],
       '#pikku/addon/mcp': [serializeMCPTypes('a', 'b', 'c', { addon: true })],
@@ -370,6 +411,10 @@ describe('core import checks', () => {
       ],
       ['@pikku/core/schema', ['getSchema']],
       ['@pikku/core/hmac', ['timingSafeStringEqual']],
+      [
+        '@pikku/core/lifecycle',
+        ['pikkuPlatformServices', 'stopSingletonServices'],
+      ],
     ]
 
     for (const [subpath, names, config] of cases) {

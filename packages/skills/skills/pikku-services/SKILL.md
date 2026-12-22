@@ -79,8 +79,7 @@ See `docs/atomic-functions.md` for the supported subset and deployment limits.
 
 ## Where a value may be read
 
-- **Never `process.env` inside a Pikku function.** Use `services.variables.get()`
-  or `services.secrets`. A URL that can carry credentials belongs in `defineSecret` even if a local example has no password. Non-sensitive settings such as a cache prefix belong in `defineVariable`. A schema alone declares neither.
+- **Never use `process.env` inside a Pikku function.** Use `services.variables.get()` for non-sensitive values. Read secrets in a service factory and inject the configured client into the function. A URL that can carry credentials belongs in `defineSecret` even if a local example has no password. Non-sensitive settings such as a cache prefix belong in `defineVariable`. A schema alone declares neither.
 - **Never `fs`, `child_process` or `process.argv` in app code either.**
   `pikku validate` reports each of them through the app's lint rules, so a
   function that needs one has the wrong shape:
@@ -92,7 +91,7 @@ See `docs/atomic-functions.md` for the supported subset and deployment limits.
   | `child_process`, `execa`, `cross-spawn`, `shelljs`, `Bun.spawn`, `Bun.$`                                   | the Supervisor, which owns the process and its output                  | `enforceSupervisor`       |
   | `process.argv`, `Bun.argv`, `Deno.args`, `commander`, `yargs`, `minimist`, `parseArgs`                     | a `pikku` CLI command, which receives typed input                      | `enforceCliCommands`      |
 
-  Opting out: `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are already
+  Existing `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are already
   exempt by the `overrides` entry `pikku enable oxlint` writes. One line
   elsewhere takes a plain comment, `// oxlint-disable-next-line
 no-restricted-properties -- why`. These rules apply to apps and addons, not library packages. A whole

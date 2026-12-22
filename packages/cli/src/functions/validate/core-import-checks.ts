@@ -73,8 +73,6 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
   ['@pikku/core/function', 'function'],
   ['@pikku/core/messaging', 'messaging'],
   ['@pikku/core/http', 'http'],
-  ['@pikku/core/hmac', 'utils'],
-  ['@pikku/core/lifecycle', 'setup'],
   ['@pikku/core/mcp', 'mcp'],
   ['@pikku/core/middleware', 'middleware'],
   ['@pikku/core/queue', 'queue'],
@@ -87,6 +85,21 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
   ['@pikku/core/variable', 'variables'],
   ['@pikku/core/workflow', 'workflow'],
   ['@pikku/core/workflow/types', 'workflow'],
+])
+
+const partialLeaves = new Map<
+  string,
+  { leaf: string; names: string[]; hostOnly?: boolean }
+>([
+  ['@pikku/core/hmac', { leaf: 'utils', names: ['timingSafeStringEqual'] }],
+  [
+    '@pikku/core/lifecycle',
+    {
+      leaf: 'setup',
+      names: ['pikkuPlatformServices', 'stopSingletonServices'],
+      hostOnly: true,
+    },
+  ],
 ])
 
 /** The subpaths whose app-facing half lives behind the scenario entry. */
@@ -199,7 +212,21 @@ export const runCoreImportChecks = async (
     let imports: ReturnType<typeof readImports>['imports'] | undefined
     for (const specifier of specifiersOf[index]!) {
       if (!isCoreImport(specifier) || isAllowed(specifier)) continue
-      const leaf = LEAF_FOR_SUBPATH.get(specifier)
+      let leaf = LEAF_FOR_SUBPATH.get(specifier)
+      const partial = partialLeaves.get(specifier)
+      if (partial && !(partial.hostOnly && pikkuConfig?.addon)) {
+        imports ??= readImports(sources[index]!.content, true).imports
+        const matches = imports.filter((entry) => entry.module === specifier)
+        if (
+          matches.length &&
+          matches.every(
+            ({ names }) =>
+              names.length &&
+              names.every((name) => partial.names.includes(name))
+          )
+        )
+          leaf = partial.leaf
+      }
       const alias = SCENARIO_SUBPATHS.has(specifier)
         ? (scenarioEntry ??= await scenarioAlias(dir))
         : leaf && `${leafPrefix}${leaf}`
@@ -211,7 +238,7 @@ export const runCoreImportChecks = async (
           (entry) => entry.subpath === alias
         )?.symbols
         if (!exported) continue
-        imports ??= readImports(sources[index]!.content).imports
+        imports ??= readImports(sources[index]!.content, true).imports
         if (
           !imports.some(
             (i) =>

@@ -153,7 +153,7 @@ pub struct ImportsInfo {
     pub imports: Vec<ImportClauseInfo>,
 }
 
-pub fn read_imports(content: &str) -> ImportsInfo {
+pub fn read_imports(content: &str, imported_names: bool) -> ImportsInfo {
     let sf = parse("temp.ts", content, ScriptKind::TS);
     let u16 = |b: usize| utf16_offset(content, b);
     let mut info = ImportsInfo { last_import_end: 0, imports: vec![] };
@@ -176,11 +176,16 @@ pub fn read_imports(content: &str) -> ImportsInfo {
             end: e,
         };
         if let Some(clause) = decl.import_clause {
+            if imported_names && clause.name().is_some() {
+                entry.names.push("default".into());
+            }
             if let Some(bindings) = clause.as_import_clause().named_bindings {
                 if is_named_imports(bindings) {
                     let elements = bindings.as_named_imports().elements.nodes();
                     for el in elements {
-                        entry.names.push(el.name().unwrap().text().to_string());
+                        let local = el.name().unwrap();
+                        let name = if imported_names { el.property_name().unwrap_or(local) } else { local };
+                        entry.names.push(name.text().to_string());
                     }
                     let at = if let Some(last) = elements.last() {
                         u16(end(*last))

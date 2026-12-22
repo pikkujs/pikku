@@ -108,6 +108,8 @@ struct RootParams {
 #[serde(default)]
 struct ContentParams {
     content: String,
+    #[serde(default, rename = "importedNames")]
+    imported_names: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -257,7 +259,7 @@ fn run(method: &str, params: &[u8]) -> Result<Box<RawValue>, Error> {
         }
         "readImports" => {
             let p: ContentParams = decode(params)?;
-            json(pikkucall::read_imports(&p.content))
+            json(pikkucall::read_imports(&p.content, p.imported_names))
         }
         "scanMessageUsage" => {
             let p: RootParams = decode(params)?;

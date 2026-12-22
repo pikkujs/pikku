@@ -14,7 +14,7 @@ written as a real HTTP response on the raw socket rather than a silent drop.
 
 ## Services and the event hub
 
-The host attaches sockets to the event hub. Multi-instance deployments share a relay through `services.eventHubRegistry`.
+`pikku dev`, `pikku serve` and the standalone provider install the event hub distributor for channel subscriptions. If the user explicitly needs an existing Node server, use the `ws` recipe. Check that the host calls `installEventHubDistributor()` before `createSingletonServices` and supplies the returned `services` to the factory. Multi-instance deployments share a relay through `services.eventHubRegistry`.
 
 The options type also extends `RunHTTPWiringOptions`, so per-request settings
 such as `respondWith404`, `coerceDataFromSchema` and `bubbleErrors` are accepted

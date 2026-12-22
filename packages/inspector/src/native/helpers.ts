@@ -198,9 +198,11 @@ export type ImportInfo = {
 
 /** Every import declaration of `content` in source order, with where a named import would be added and where the last one ends. */
 export const readImports = (
-  content: string
+  content: string,
+  /** Read the original exports, including default imports, instead of local named bindings. */
+  importedNames = false
 ): { lastImportEnd: number; imports: ImportInfo[] } =>
-  callSync('readImports', { content })
+  callSync('readImports', { content, importedNames })
 
 export type MessageSite = { file: string; line: number; text: string }
 

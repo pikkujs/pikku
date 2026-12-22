@@ -7,7 +7,10 @@ import { serializeAgentMap } from './serialize-agent-map.js'
 import { writeCustomTypesFile } from '../../../utils/custom-types-file.js'
 import { serializeModelAliases } from './serialize-model-aliases.js'
 
-export const pikkuAgent = pikkuSessionlessFunc<void, boolean | undefined>({
+export const pikkuAgent = pikkuSessionlessFunc<
+  void,
+  { hasMeta: boolean; hasAgents: boolean }
+>({
   func: async ({ logger, config, getInspectorState }) => {
     const { agents, functions } = await getInspectorState()
     const {
@@ -39,7 +42,10 @@ export const pikkuAgent = pikkuSessionlessFunc<void, boolean | undefined>({
       )
     )
 
-    if (agents.models || agentFiles.size) {
+    const hasAgents =
+      agentFiles.size > 0 && Object.keys(agents.agentsMeta).length > 0
+    const hasMeta = hasAgents || Object.keys(agents.models ?? {}).length > 0
+    if (hasMeta) {
       const packageArg = addonName ? `'${addonName}'` : 'null'
       const registerModels = agents.models
         ? `pikkuState(${packageArg}, 'agent', 'modelDefinitions', metaData.models as Record<string, ModelDefinition>)`
@@ -60,14 +66,14 @@ ${registerModels}`,
       })
     }
 
-    if (agentFiles.size === 0 || Object.keys(agents.agentsMeta).length === 0) {
+    if (!hasAgents) {
       // Still need to generate an empty agent map for the types import
       await writeFileInDir(
         logger,
         agentMapDeclarationFile,
         `export type AgentMap = {}\n`
       )
-      return undefined
+      return { hasMeta, hasAgents }
     }
 
     const lines: string[] = []
@@ -79,9 +85,7 @@ ${registerModels}`,
       agentWiringMetaFile,
       packageMappings
     )
-    if (Object.keys(agents.agentsMeta).length > 0) {
-      lines.push(`import '${metaImportPath}'`)
-    }
+    lines.push(`import '${metaImportPath}'`)
 
     const sortedAgents = Array.from(agentFiles.entries()).sort((a, b) =>
       a[0].localeCompare(b[0])
@@ -123,7 +127,7 @@ ${registerModels}`,
       )
     )
 
-    return true
+    return { hasMeta, hasAgents }
   },
   middleware: [
     logCommandInfoAndTime({

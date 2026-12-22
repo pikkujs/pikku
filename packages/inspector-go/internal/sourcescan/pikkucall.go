@@ -126,7 +126,7 @@ type ImportsInfo struct {
 }
 
 // ReadImports ports the scan at the top of CodeEditService.ensureImports.
-func ReadImports(content string) ImportsInfo {
+func ReadImports(content string, importedNames bool) ImportsInfo {
 	sf := parseTS(content)
 	u16 := func(byteOff int) int { return tsutil.UTF16Offset(content, byteOff) }
 	info := ImportsInfo{Imports: []ImportClauseInfo{}}
@@ -147,10 +147,17 @@ func ReadImports(content string) ImportsInfo {
 			End:    u16(statement.End()),
 		}
 		if decl.ImportClause != nil {
+			if importedNames && decl.ImportClause.Name() != nil {
+				entry.Names = append(entry.Names, "default")
+			}
 			if bindings := decl.ImportClause.AsImportClause().NamedBindings; bindings != nil && ast.IsNamedImports(bindings) {
 				elements := bindings.AsNamedImports().Elements.Nodes
 				for _, el := range elements {
-					entry.Names = append(entry.Names, el.Name().Text())
+					name := el.Name()
+					if original := el.AsImportSpecifier().PropertyName; importedNames && original != nil {
+						name = original
+					}
+					entry.Names = append(entry.Names, name.Text())
 				}
 				var at int
 				if len(elements) > 0 {

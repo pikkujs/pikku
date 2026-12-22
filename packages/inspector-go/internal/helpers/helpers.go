@@ -78,7 +78,8 @@ type syntaxErrorsParams struct {
 }
 
 type contentParams struct {
-	Content string `json:"content"`
+	Content       string `json:"content"`
+	ImportedNames bool   `json:"importedNames"`
 }
 
 type dirParams struct {
@@ -256,7 +257,7 @@ func dispatch(method string, params json.RawMessage) (any, error) {
 		if err := decode(params, &p); err != nil {
 			return nil, err
 		}
-		return sourcescan.ReadImports(p.Content), nil
+		return sourcescan.ReadImports(p.Content, p.ImportedNames), nil
 	case "scanMessageUsage":
 		var p rootParams
 		if err := decode(params, &p); err != nil {
