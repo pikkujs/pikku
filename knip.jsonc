@@ -27,6 +27,9 @@
     "dev",
     // A subcommand, not a binary: a standalone bundle's own `db migrate`.
     "db",
+    // A file, not a binary: the script the agent-models e2e test writes into a
+    // temporary project and runs with `bun run.ts`.
+    "run.ts",
     // Optional system binaries. `@pikku/playwright` probes for ffmpeg and keeps
     // recordings uncompressed when it is absent, and its tests skip without it;
     // ffprobe ships alongside.
