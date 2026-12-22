@@ -125,6 +125,9 @@ const NO_POLICIES = {
   enforceSupervisor: 'off',
   enforceCliCommands: 'off',
   enforceThrowingQueries: 'off',
+  enforceTypedErrors: 'off',
+  enforcePermissionGate: 'off',
+  enforceNoSessionGuard: 'off',
 } as const
 
 describe('mergeOxlintConfig', () => {
@@ -234,6 +237,9 @@ describe('mergeOxlintConfig', () => {
           'typescript/no-require-imports': 'off',
           'no-restricted-properties': 'off',
           'pikku/prefer-execute-take-first-or-throw': 'off',
+          'pikku/no-plain-error': 'off',
+          'pikku/no-forbidden-in-function': 'off',
+          'pikku/no-session-guard': 'off',
         },
       },
     ])

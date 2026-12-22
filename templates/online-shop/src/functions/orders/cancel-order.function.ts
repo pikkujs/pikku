@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { pikkuApprovalDescription, pikkuFunc } from '#pikku/function'
 import { hasProfileRole, isOrderOwner } from '../../wirings/shop.security.js'
+import { ConflictError, NotFoundError } from '#pikku/error'
 
 export const CancelOrderInput = z.object({ orderId: z.string() })
 
@@ -53,9 +54,9 @@ export const cancelOrder = pikkuFunc({
       .selectFrom('order')
       .select(['orderId', 'userId', 'status'])
       .where('orderId', '=', orderId)
-      .executeTakeFirstOrThrow(() => new Error('Order not found'))
+      .executeTakeFirstOrThrow(() => new NotFoundError('Order not found'))
     if (!['pending', 'paid'].includes(order.status)) {
-      throw new Error(`Cannot cancel order in status: ${order.status}`)
+      throw new ConflictError(`Cannot cancel order in status: ${order.status}`)
     }
 
     // Restore stock

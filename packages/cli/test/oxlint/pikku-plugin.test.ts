@@ -11,7 +11,10 @@ const PLUGIN = fileURLToPath(
 )
 
 /** Lints `code` with `bun lint` and returns the messages. */
-const lint = async (code: string): Promise<string[]> => {
+const lint = async (
+  code: string,
+  rule = 'prefer-execute-take-first-or-throw'
+): Promise<string[]> => {
   const dir = await mkdtemp(join(tmpdir(), 'pikku-oxlint-'))
   try {
     await writeFile(
@@ -19,7 +22,7 @@ const lint = async (code: string): Promise<string[]> => {
       JSON.stringify({
         jsPlugins: [PLUGIN],
         categories: { correctness: 'off' },
-        rules: { 'pikku/prefer-execute-take-first-or-throw': 'error' },
+        rules: { [`pikku/${rule}`]: 'error' },
       })
     )
     await writeFile(join(dir, 'a.ts'), code)
@@ -81,4 +84,49 @@ test('a property named like the row does not count as reading it', async () => {
     inFunction(`${TAKE}\n  if (!note) throw new Error(t.note({ note: id }))`)
   )
   assert.equal(messages.length, 1)
+})
+
+const handler = (wrapper: string, body: string) =>
+  `export const f = ${wrapper}({ func: async (s: any, d: any, { session }: any) => {\n${body}\n} })\n`
+
+for (const [rule, body] of [
+  ['no-plain-error', "throw new Error('x')"],
+  ['no-plain-error', "throw Error('x')"],
+  ['no-plain-error', "await s.q.executeTakeFirstOrThrow(() => new Error('x'))"],
+  ['no-forbidden-in-function', 'if (d.x) throw new ForbiddenError()'],
+  ['no-session-guard', 'if (!session) throw new UnauthorizedError()'],
+] as const) {
+  test(`${rule} reports ${body}`, async () => {
+    assert.equal((await lint(handler('pikkuFunc', body), rule)).length, 1)
+  })
+
+  test(`${rule} ignores ${body} outside a function`, async () => {
+    for (const code of [
+      handler('pikkuPermission', body),
+      handler('pikkuMiddleware', body),
+      `export const helper = async (s: any, d: any, session: any) => {\n${body}\n}\n`,
+    ]) {
+      assert.deepEqual(await lint(code, rule), [])
+    }
+  })
+}
+
+test('a function passed straight to the wrapper counts', async () => {
+  const code =
+    "export const f = pikkuSessionlessFunc(async () => {\n  throw new Error('x')\n})\n"
+  assert.equal((await lint(code, 'no-plain-error')).length, 1)
+})
+
+test('a typed error is not a bare Error', async () => {
+  const code = handler('pikkuFunc', 'throw new NotFoundError()')
+  assert.deepEqual(await lint(code, 'no-plain-error'), [])
+})
+
+test('a session guard is left where the session is optional', async () => {
+  for (const code of [
+    handler('pikkuSessionlessFunc', 'if (!session) throw new Error()'),
+    handler('pikkuFunc', 'if (!session?.userId) throw new Error()'),
+  ]) {
+    assert.deepEqual(await lint(code, 'no-session-guard'), [])
+  }
 })

@@ -417,8 +417,11 @@ test('a config that only has the old node/no-process-env rule is refused for eve
       [
         'oxlint-enforce-cli-commands',
         'oxlint-enforce-content-service',
+        'oxlint-enforce-no-session-guard',
+        'oxlint-enforce-permission-gate',
         'oxlint-enforce-supervisor',
         'oxlint-enforce-throwing-queries',
+        'oxlint-enforce-typed-errors',
         'oxlint-enforce-variables-service',
       ]
     )
@@ -436,6 +439,9 @@ test('turning a key off stops requiring and reporting its rules', async () => {
         enforceSupervisor: 'off',
         enforceCliCommands: 'off',
         enforceThrowingQueries: 'off',
+        enforceTypedErrors: 'off',
+        enforcePermissionGate: 'off',
+        enforceNoSessionGuard: 'off',
       },
     },
     async () => {

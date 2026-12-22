@@ -1,4 +1,5 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
+import { NotFoundError } from '#pikku/error'
 
 // @snippet start rpcFunc
 // Any pikkuSessionlessFunc is automatically available for internal RPC calls.
@@ -12,7 +13,9 @@ export const checkItemAvailability = pikkuSessionlessFunc({
       .selectFrom('item')
       .select(['stock', 'name', 'isActive'])
       .where('itemId', '=', itemId)
-      .executeTakeFirstOrThrow(() => new Error(`Item not found: ${itemId}`))
+      .executeTakeFirstOrThrow(
+        () => new NotFoundError(`Item not found: ${itemId}`)
+      )
     return {
       available: item.stock > 0 && item.isActive === 1,
       stock: item.stock,
