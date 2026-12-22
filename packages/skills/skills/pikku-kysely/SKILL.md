@@ -21,6 +21,8 @@ import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/sqlite' // SQLite 
 ```typescript
 // SELECT + where/orderBy/limit/offset. Terminals: .execute() | .executeTakeFirst()
 // | .executeTakeFirstOrThrow(() => new NotFoundError()) — pass an error factory.
+// Missing row is an error? Use OrThrow, never executeTakeFirst() then `if (!row) throw`
+// (lint: pikku/prefer-execute-take-first-or-throw).
 const rows = await kysely
   .selectFrom('item')
   .select(['id', 'name', 'quantity'])
@@ -186,8 +188,7 @@ const created = await kysely
   .values({ sku, name })
   .onConflict((oc) => oc.column('sku').doNothing())
   .returning(['id', 'sku'])
-  .executeTakeFirst()
-if (!created) throw new ConflictError()
+  .executeTakeFirstOrThrow(() => new ConflictError())
 ```
 
 The same applies to fetch-then-update: `updateTable(...).where(...).returning(...)`

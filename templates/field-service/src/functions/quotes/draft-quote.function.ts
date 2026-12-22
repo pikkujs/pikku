@@ -37,13 +37,12 @@ export const draftQuote = pikkuFunc({
   func: async ({ kysely }, { jobId, amountCents, summary }, { session }) => {
     const companyId = await currentCompanyId(kysely, session.userId)
 
-    const job = await kysely
+    await kysely
       .selectFrom('job')
       .select('jobId')
       .where('jobId', '=', jobId)
       .where('companyId', '=', companyId)
-      .executeTakeFirst()
-    if (!job) throw new WrongCompanyError()
+      .executeTakeFirstOrThrow(() => new WrongCompanyError())
 
     const needsApproval = amountCents >= APPROVAL_THRESHOLD_CENTS
     const quoteId = randomUUID()

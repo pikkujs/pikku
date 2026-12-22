@@ -488,6 +488,7 @@ export function ensureOxlintSetup(targetPath: string): void {
         {
           $schema: './node_modules/oxlint/configuration_schema.json',
           plugins: ['typescript', 'unicorn', 'oxc'],
+          jsPlugins: ['@pikku/cli/oxlint'],
           options: { typeAware: true },
           rules: {
             'typescript/no-misused-promises': 'error',
@@ -497,6 +498,7 @@ export function ensureOxlintSetup(targetPath: string): void {
             'typescript/no-explicit-any': 'error',
             'unicorn/no-abusive-eslint-disable': 'error',
             ...oxlintPolicyRules(),
+            'pikku/prefer-execute-take-first-or-throw': 'error',
           },
           overrides: [oxlintExemptOverride()],
           ignorePatterns: ['**/*.gen.ts', '**/.pikku/**'],
@@ -676,6 +678,7 @@ const oxlintExemptOverride = () => ({
     'no-restricted-imports': 'off',
     'typescript/no-require-imports': 'off',
     'no-restricted-properties': 'off',
+    'pikku/prefer-execute-take-first-or-throw': 'off',
   },
 })
 

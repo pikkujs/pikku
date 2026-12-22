@@ -1106,6 +1106,15 @@ export type PikkuCLIInput = {
      */
     enforceCliCommands?: 'off' | 'warn' | 'error'
     /**
+     * Whether `pikku validate` requires the app's oxlint to reject
+     * `executeTakeFirst()` followed by `if (!row) throw ...`, in favour of
+     * `executeTakeFirstOrThrow(() => ...)`
+     * (`pikku/prefer-execute-take-first-or-throw`, from the
+     * `@pikku/cli/oxlint` JS plugin; `--fix` rewrites it) at this level.
+     * Defaults to 'error'; set 'off' to opt out.
+     */
+    enforceThrowingQueries?: 'off' | 'warn' | 'error'
+    /**
      * Opt in to the strict oxlint preset. While true, `pikku validate`
      * requires the app's oxlint to enforce it: at `error`
      * `typescript/no-floating-promises`, `no-misused-promises`,

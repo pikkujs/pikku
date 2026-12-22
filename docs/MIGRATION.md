@@ -849,7 +849,8 @@ To relax a key for the whole project, set it to `'warn'` or `'off'`:
     "enforceContentService": "off",
     "enforceVariablesService": "warn",
     "enforceSupervisor": "off",
-    "enforceCliCommands": "off"
+    "enforceCliCommands": "off",
+    "enforceThrowingQueries": "off"
   }
 }
 ```
@@ -857,6 +858,10 @@ To relax a key for the whole project, set it to `'warn'` or `'off'`:
 `pikkuConfig()` runs before any service exists, so a `process.env` read there is flagged too. Read the value through the `variables` argument instead: `pikkuConfig(async (variables) => ({ port: Number(variables?.get('API_PORT') ?? 4003) }))`. Every host passes one (Cloudflare, Lambda and Azure from their bindings, the CLI runner), and `pikku serve`, `pikku dev` and the `pikku db` commands now do too; before, they called `createConfig()` with no argument. Note `variables.get` parses JSON, so a port can arrive as a number: coerce it. Tools that read a developer's project files, environment or command line, or start processes (CLIs, addons that edit a checkout, test harnesses), should set the relevant key to `'off'`.
 
 To find the affected code, run `pikku validate`. Each finding names the file and line.
+
+### A missing row is thrown by the query, not by the next line
+
+`lint.enforceThrowingQueries` (default `'error'`) requires `pikku/prefer-execute-take-first-or-throw` from the `@pikku/cli/oxlint` JS plugin, listed in the config's `jsPlugins`. It reports `executeTakeFirst()` followed at once by `if (!row) throw ...`, and `bun lint --fix` rewrites the pair to `executeTakeFirstOrThrow(() => ...)`. A guard with a comment, and an error that reads the row, are left for you. Run `pikku enable oxlint` to add it, or set the key to `'off'`. The app needs `@pikku/cli` resolvable from the directory of its oxlint config.
 
 ### `@ts-ignore`, `any` and a blanket lint disable fail validate
 

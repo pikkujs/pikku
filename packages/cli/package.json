@@ -154,6 +154,7 @@
       "import": "./dist/src/cloud-client.js",
       "default": "./dist/src/cloud-client.js"
     },
+    "./oxlint": "./dist/src/oxlint/pikku-plugin.js",
     "./package.json": "./package.json"
   },
   "peerDependenciesMeta": {

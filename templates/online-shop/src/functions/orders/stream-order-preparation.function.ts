@@ -29,9 +29,7 @@ export const streamOrderPreparation = pikkuFunc({
       .selectFrom('order')
       .select(['orderId', 'userId'])
       .where('orderId', '=', orderId)
-      .executeTakeFirst()
-
-    if (!order) throw new Error('Order not found')
+      .executeTakeFirstOrThrow(() => new Error('Order not found'))
     if (order.userId !== session.userId && session.role !== 'admin') {
       throw new Error('Forbidden')
     }

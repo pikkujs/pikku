@@ -53,9 +53,7 @@ export const cancelOrder = pikkuFunc({
       .selectFrom('order')
       .select(['orderId', 'userId', 'status'])
       .where('orderId', '=', orderId)
-      .executeTakeFirst()
-
-    if (!order) throw new Error('Order not found')
+      .executeTakeFirstOrThrow(() => new Error('Order not found'))
     if (!['pending', 'paid'].includes(order.status)) {
       throw new Error(`Cannot cancel order in status: ${order.status}`)
     }
