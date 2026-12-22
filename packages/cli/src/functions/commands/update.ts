@@ -336,17 +336,15 @@ const writeManifest = (
     package: string
     range: string
     renameTo?: string
-  }>
+  }>,
+  drops: Array<{ field: DependencyField; package: string }>
 ): void => {
   const raw = readFileSync(path, 'utf-8')
   const json = JSON.parse(raw)
+  for (const drop of drops) delete json[drop.field]?.[drop.package]
   for (const edit of edits) {
     if (json[edit.field]?.[edit.package] !== undefined) {
-      if (edit.renameTo) {
-        delete json[edit.field][edit.package]
-        // Already declared: that entry is updated on its own, in its own style.
-        if (edit.renameTo in json[edit.field]) continue
-      }
+      if (edit.renameTo) delete json[edit.field][edit.package]
       json[edit.field][edit.renameTo ?? edit.package] = edit.range
     }
   }
@@ -510,6 +508,14 @@ export const runUpdate = async ({
 
   const targetPackage = (name: string) =>
     codemods && name === slackPackageMove.from ? slackPackageMove.to : name
+  /** A renamed package whose new name the same field already declares: `--update` only removes it. */
+  const isDropped = (
+    manifest: ManifestRecord,
+    field: DependencyField,
+    name: string
+  ) =>
+    targetPackage(name) !== name &&
+    targetPackage(name) in (manifest.json[field] ?? {})
   const names = new Set<string>()
   for (const manifest of manifests) {
     for (const field of VERSIONED_FIELDS) {
@@ -551,6 +557,9 @@ export const runUpdate = async ({
         }
         if (LINK_PROTOCOL.test(range.trim())) {
           entry.status = 'linked'
+        } else if (isDropped(manifest, field, name)) {
+          entry.status = 'outdated'
+          entry.reason = `replaced by ${targetPackage(name)}, which is already declared; \`--update\` removes it`
         } else if (!latest) {
           entry.status = 'unresolved'
           entry.reason = `no '${tag}' release found on ${registry}`
@@ -617,8 +626,8 @@ export const runUpdate = async ({
       }
     }
 
-    for (const [name] of declared) {
-      if (!isPikkuPackage(name)) {
+    for (const [name, { field }] of declared) {
+      if (!isPikkuPackage(name) || isDropped(manifest, field, name)) {
         continue
       }
       const version = pikkuTargets.get(name)
@@ -692,6 +701,12 @@ export const runUpdate = async ({
   const written: string[] = []
   if (apply) {
     for (const manifest of manifests) {
+      const drops = entries.filter(
+        (entry) =>
+          entry.manifest === manifest.relative &&
+          entry.status === 'outdated' &&
+          isDropped(manifest, entry.field, entry.package)
+      )
       const edits = entries
         .filter((entry) => entry.manifest === manifest.relative && entry.target)
         .map((entry) => ({
@@ -715,8 +730,8 @@ export const runUpdate = async ({
           }
         }
       }
-      if (edits.length > 0) {
-        writeManifest(manifest.path, edits)
+      if (edits.length > 0 || drops.length > 0) {
+        writeManifest(manifest.path, edits, drops)
         written.push(manifest.relative)
       }
     }

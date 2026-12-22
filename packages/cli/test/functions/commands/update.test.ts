@@ -155,12 +155,22 @@ describe('runUpdate', () => {
         '@pikku/gateway-slack': '^0.12.12',
       },
     })
-    await runUpdate({
+    const report = await runUpdate({
       ...base,
       rootDir: root,
       apply: true,
-      fetchPackument: async () => packument({ latest: '0.1.12' }),
+      fetchPackument: async () => ({
+        'dist-tags': { latest: '0.1.12' },
+        versions: { '0.1.12': { peerDependencies: { zod: '^4' } } },
+      }),
     })
+    const old = report.entries.find((e) => e.package === '@pikku/gateway-slack')
+    assert.equal(old?.target, null)
+    assert.match(old?.reason ?? '', /already declared/)
+    assert.deepEqual(
+      report.peers.map((peer) => peer.package),
+      ['@pikku/addon-slack']
+    )
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).dependencies, {
       '@pikku/addon-slack': '~0.1.12',
     })
