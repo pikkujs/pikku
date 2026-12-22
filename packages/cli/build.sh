@@ -40,6 +40,12 @@ echo "Bootstrapping with published @pikku/cli..."
 # Only for a release wave whose core already shipped a breaking change the
 # published CLI does not yet match (the CLI that matches it is what this very
 # release publishes). Unset in normal builds.
+#
+# PIKKU_BOOTSTRAP_BEFORE installs the bootstrap set as npm had it at that moment.
+# TEMPORARY default: core 0.12.174 and ten more packages were published on
+# 2026-12-22 without the CLI that matches them, so today's set does not run.
+# Drop the default once @pikku/cli 0.12.232 or later is on npm.
+: "${PIKKU_BOOTSTRAP_BEFORE=2026-12-22T17:00:00Z}"
 _bootstrap_overrides=""
 if [ -n "${PIKKU_BOOTSTRAP_CORE:-}" ]; then
   _bootstrap_overrides=", \"overrides\": { \"@pikku/core\": \"${PIKKU_BOOTSTRAP_CORE}\" }"
@@ -57,7 +63,7 @@ cat > "$_bootstrap_dir/package.json" <<JSON
   }${_bootstrap_overrides}
 }
 JSON
-(cd "$_bootstrap_dir" && npm install --no-save --no-package-lock)
+(cd "$_bootstrap_dir" && npm install --no-save --no-package-lock ${PIKKU_BOOTSTRAP_BEFORE:+--before="$PIKKU_BOOTSTRAP_BEFORE"})
 # Fail early, with the resolved versions on screen, when the bootstrap CLI does
 # not load. The import is the module `dist/bin/pikku.js` loads to run the CLI, so
 # a package that floated onto a release its neighbours do not match dies here,
