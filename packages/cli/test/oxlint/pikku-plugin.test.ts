@@ -76,6 +76,33 @@ test('drops the name of a row only fetched to see that it exists', async () => {
   )
 })
 
+for (const next of ['[note.id].forEach(log)', '(log as any)(note.id)']) {
+  test(`keeps ${next} apart from the query without semicolons`, async () => {
+    const { fixed } = await lint(
+      inFunction(`${TAKE}\n  if (!note) throw new Error()\n  ;${next}`)
+    )
+    assert.match(fixed, /new Error\(\)\);/)
+  })
+}
+
+test('wraps a thrown object so the arrow returns it', async () => {
+  const { fixed } = await lint(
+    inFunction(`${TAKE}\n  if (!note) throw { status: 404 }\n  return note`)
+  )
+  assert.match(fixed, /\(\) => \(\{ status: 404 \}\)\)/)
+})
+
+for (const [name, body] of Object.entries({
+  'a reassigned row': `  let note = await db.executeTakeFirst()\n  if (!note) throw new Error()\n  note = await db.executeTakeFirst()`,
+  'an error reading a reassigned variable': `  let why = 'a'\n  why = 'b'\n${TAKE}\n  if (!note) throw new Error(why)`,
+  'an error reading a nested member': `${TAKE}\n  if (!note) throw new Error(db.a.b)`,
+})) {
+  test(`reports but does not rewrite ${name}`, async () => {
+    const code = inFunction(body)
+    assert.deepEqual(await lint(code), { hits: 1, fixed: code })
+  })
+}
+
 for (const [name, body] of Object.entries({
   'a return instead of a throw': `${TAKE}\n  if (!note) return null`,
   'a compound test': `${TAKE}\n  if (!note || note.gone) throw new Error()`,

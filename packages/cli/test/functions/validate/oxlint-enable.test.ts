@@ -309,6 +309,28 @@ describe('mergeOxlintConfig', () => {
     assert.equal(again.kind === 'merged' && again.changed, false)
   })
 
+  test('upgrading keeps a customised exemption and adds only the new rule to it', () => {
+    const before = newOxlintConfig() as {
+      rules: Record<string, unknown>
+      overrides: Array<{ rules: Record<string, unknown> }>
+    }
+    delete before.rules['pikku/prefer-execute-take-first-or-throw']
+    delete before.overrides[0]!.rules[
+      'pikku/prefer-execute-take-first-or-throw'
+    ]
+    before.overrides[0]!.rules['no-restricted-properties'] = 'error'
+    const merged = mergeOxlintConfig(JSON.stringify(before))
+    assert.equal(merged.kind, 'merged')
+    if (merged.kind !== 'merged') return
+    const out = JSON.parse(merged.text)
+    assert.equal(out.overrides.length, 1)
+    assert.equal(out.overrides[0].rules['no-restricted-properties'], 'error')
+    assert.equal(
+      out.overrides[0].rules['pikku/prefer-execute-take-first-or-throw'],
+      'off'
+    )
+  })
+
   test('a user node:util path restricted for other names gets parseArgs added as its own entry', () => {
     const merged = mergeOxlintConfig(
       JSON.stringify({

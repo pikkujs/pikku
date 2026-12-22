@@ -261,7 +261,7 @@ export const mergeOxlintConfig = (
       changed = true
     }
   }
-  let addedPolicyRule = false
+  const addedPolicyRules: string[] = []
   for (const [rule, wanted] of Object.entries(activePolicyRules(levels))) {
     const current = rules[rule]
     const level = Array.isArray(wanted) ? wanted[0] : wanted
@@ -273,7 +273,7 @@ export const mergeOxlintConfig = (
         Array.isArray(current) && current.length > 1
           ? [level, ...current.slice(1)]
           : wanted
-      if (current === undefined) addedPolicyRule = true
+      if (current === undefined) addedPolicyRules.push(rule)
       changed = true
     }
     if (
@@ -356,10 +356,20 @@ export const mergeOxlintConfig = (
     changed = true
   }
 
-  const override = exemptOverride(levels)
-  if (addedPolicyRule && override) {
+  // only the rules just added are exempted: a later override wins, so writing
+  // the others again would undo what the app set for them
+  if (addedPolicyRules.length > 0) {
     const overrides = Array.isArray(config.overrides) ? config.overrides : []
-    overrides.push(override)
+    const exempt = Object.fromEntries(addedPolicyRules.map((r) => [r, 'off']))
+    const existing = overrides.find(
+      (o) =>
+        isObject(o) &&
+        isObject(o.rules) &&
+        Array.isArray(o.files) &&
+        OXLINT_EXEMPT_FILES.every((f) => (o.files as unknown[]).includes(f))
+    ) as { rules: Record<string, unknown> } | undefined
+    if (existing) existing.rules = { ...exempt, ...existing.rules }
+    else overrides.push({ files: OXLINT_EXEMPT_FILES, rules: exempt })
     config.overrides = overrides
   }
 
