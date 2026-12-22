@@ -18,45 +18,18 @@ rm -rf -- dist
 # recipe read from disk ships to npm and not to the `bun --compile` binaries.
 node scripts/embed-examples.mjs
 
-# Bootstrap using the published CLI - generates all .pikku files.
-#
-# The newest published @pikku/cli is installed with nothing pinned and no
-# `overrides`. A published manifest is a consistent set by construction: every
-# range the CLI declares was resolvable when it shipped, and the packages it
-# names are published before it. Pinning part of the set is what broke this
-# build seven times (inspector, core, node-http-server, kysely, schedule, ws,
-# knowledge, code-edit): each pin froze one package while the rest of the graph
-# floated to a later release wave. Peers are resolved by npm rather than named
-# one by one, so `better-auth` and `ws` arrive on their own.
-#
-# PIKKU_CLI_VERSION selects another release, as one choice, for a rollback or
-# for testing a candidate. Nothing else here names a version.
-#
-# The check after the install fails the build at once, naming the resolved set,
-# when the install did not produce a CLI that loads.
+# Resolve latest once so the bootstrap manifest and install use the same release.
+# PIKKU_CLI_VERSION can also select a rollback or a candidate.
 echo "Bootstrapping with published @pikku/cli..."
 : "${PIKKU_CLI_VERSION:=latest}"
-# PIKKU_BOOTSTRAP_CORE additionally pins @pikku/core for the bootstrap install.
-# Only for a release wave whose core already shipped a breaking change the
-# published CLI does not yet match (the CLI that matches it is what this very
-# release publishes). Unset in normal builds.
-_bootstrap_overrides=""
-if [ -n "${PIKKU_BOOTSTRAP_CORE:-}" ]; then
-  _bootstrap_overrides=", \"overrides\": { \"@pikku/core\": \"${PIKKU_BOOTSTRAP_CORE}\" }"
+if [ "$PIKKU_CLI_VERSION" = latest ]; then
+  PIKKU_CLI_VERSION=$(npm view @pikku/cli@latest version)
 fi
 _bootstrap_dir="$PWD/.tmp/build/bootstrap"
 rm -rf -- "$_bootstrap_dir"
 mkdir -p "$_bootstrap_dir"
 trap 'rm -rf "$_bootstrap_dir"' EXIT
-cat > "$_bootstrap_dir/package.json" <<JSON
-{
-  "name": "pikku-bootstrap",
-  "private": true,
-  "dependencies": {
-    "@pikku/cli": "${PIKKU_CLI_VERSION}"
-  }${_bootstrap_overrides}
-}
-JSON
+node scripts/bootstrap-manifest.mjs "$PIKKU_CLI_VERSION" "${PIKKU_BOOTSTRAP_CORE:-}" > "$_bootstrap_dir/package.json"
 (cd "$_bootstrap_dir" && npm install --no-save --no-package-lock)
 # Fail early, with the resolved versions on screen, when the bootstrap CLI does
 # not load. The import is the module `dist/bin/pikku.js` loads to run the CLI, so
@@ -134,10 +107,10 @@ done
 "$_bootstrap_dir/node_modules/.bin/pikku" all --outDir .pikku
 rm -rf "$_bootstrap_dir"
 
-# The published CLI still generates the contributor leaves, which import a module
-# @pikku/core no longer has; the local CLI never writes them, so tsc must not see them.
+# Older published CLIs emit leaves for modules that core has removed.
+# The local CLI never overwrites those leaves, so discard them before tsc.
 test -f package.json || { echo "Refusing to run outside package root"; exit 1; }
-rm -rf -- .pikku/contributor .pikku/backends/cli/contributor
+rm -rf -- .pikku/{contributor,gateway} .pikku/backends/cli/{contributor,gateway}
 
 # Build TypeScript (may fail if published CLI generates stale types)
 echo "Building TypeScript to dist..."
