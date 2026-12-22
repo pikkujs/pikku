@@ -1,3 +1,4 @@
+import type { ModelDefinition } from '@pikku/core/agent'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { messageTexts, type I18nApp } from '@pikku/code-edit/i18n'
@@ -326,6 +327,7 @@ export const frontendFacts = (
 export type ProjectFacts = {
   agents: string[]
   models: Record<string, string>
+  modelDefinitions?: Record<string, ModelDefinition>
   configFile: string
   /** Where new files go, so nobody lists directories to find out. */
   layout?: string
@@ -431,6 +433,15 @@ export const agentRows = (
     source: inProject(agent?.sourceFile),
   }))
 
+export const modelRows = (definitions: Record<string, ModelDefinition>) =>
+  Object.entries(definitions).map(([name, model]) => ({
+    kind: 'model',
+    name,
+    detail: [model.name, model.description, model.capabilities?.join(', ')]
+      .filter(Boolean)
+      .join(' — '),
+  }))
+
 export const formatProjectFacts = (facts: ProjectFacts): string[] => {
   const aliases = Object.entries(facts.models).map(
     ([alias, model]) => `${alias}=${model}`
@@ -439,7 +450,13 @@ export const formatProjectFacts = (facts: ProjectFacts): string[] => {
     ...(facts.agents.length === 0
       ? [`agents: none yet${facts.layout ? `; ${facts.layout}` : ''}`]
       : ['agents:', ...facts.agents.map((agent) => `  ${agent}`)]),
-    `model aliases: ${listOr(aliases, 'none yet')}; add in ${facts.configFile} "models" as "alias": "provider/model"`,
+    ...(facts.modelDefinitions
+      ? modelRows(facts.modelDefinitions).map(
+          ({ name, detail }) => `defineModel ${name} — ${detail}`
+        )
+      : [
+          `model aliases: ${listOr(aliases, 'none yet')}; add in ${facts.configFile} "models" as "alias": "provider/model"`,
+        ]),
     ...(facts.runner ? [runnerLine(facts.runner)] : []),
     ...facts.texts.flatMap((text) => textLines(text, facts.texts.length > 1)),
     ...facts.frontends.flatMap((frontend) =>

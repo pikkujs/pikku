@@ -3,7 +3,7 @@
  *
  * Core principle: one function = one deployment unit.
  * Each function gets its own unit with all its triggers (HTTP, queue, cron).
- * Gateways (MCP, agents, channels) dispatch to function units via RPC.
+ * MCP, agent and channel units dispatch to function units via RPC.
  * Workflow orchestrators dispatch to step units via queue or RPC (inline).
  */
 
@@ -13,7 +13,7 @@ import { relative } from 'node:path'
 import type { FunctionMeta } from '@pikku/core/services'
 import type { ChannelMeta } from '@pikku/core/channel'
 import type { HTTPWiringsMeta } from '@pikku/core/http'
-import type { GatewaysMeta } from '@pikku/core/gateway'
+import type { MessagingMeta } from '@pikku/core/messaging'
 import {
   isHarnessFunction,
   isScenarioFunction,
@@ -35,7 +35,7 @@ import type {
   QueueDefinition,
   ScheduledTaskDefinition,
   ChannelDefinition,
-  GatewayDefinition,
+  MessagingDefinition,
   AgentDefinition,
   MCPEndpointDefinition,
   WorkflowDefinition,
@@ -97,7 +97,7 @@ export interface AnalyzerOptions {
  * declarations are therefore expected to own no unit, which is what keeps them
  * out of `unroutedHttpWirings`.
  */
-const GATEWAY_EXPANDED_CALLERS = new Set([
+const AGENT_ROUTE_CALLERS = new Set([
   'agentCaller',
   'agentStreamCaller',
   'agentApproveCaller',
@@ -106,12 +106,12 @@ const GATEWAY_EXPANDED_CALLERS = new Set([
 
 /**
  * Scaffold functions skipped as units but NOT exempt from the unrouted check.
- * The thread readers ride the agent gateway unit but the gateway declares no
+ * The thread readers ride the agent unit but it declares no
  * route for them, so a declared HTTP route onto one has no unit and must be
  * reported rather than silently dropped.
  */
 const SKIPPED_SCAFFOLD_UNITS = new Set([
-  ...GATEWAY_EXPANDED_CALLERS,
+  ...AGENT_ROUTE_CALLERS,
   'getAgentThreads',
   'getAgentThreadMessages',
   'getAgentThreadRuns',
@@ -121,14 +121,14 @@ const SKIPPED_SCAFFOLD_UNITS = new Set([
 const MCP_PATH = '/mcp'
 
 /**
- * The HTTP functions a webhook gateway answers on. The inspector projects them
- * into `http.meta` so the route is visible, but neither one is the gateway's
- * code: both hand the message to the function the gateway was wired with, so
+ * The HTTP functions for a messaging webhook. The inspector projects them
+ * into `http.meta` so the route is visible, but neither one is the registration's
+ * code: both hand the message to the registered messaging handler, so
  * they belong in that function's unit rather than in units of their own.
  */
-const webhookGatewayWrapperIds = (gatewayName: string) => [
-  `gateway__${gatewayName}__post`,
-  `gateway__${gatewayName}__verify`,
+const webhookMessagingWrapperIds = (messagingName: string) => [
+  `messaging__${messagingName}__post`,
+  `messaging__${messagingName}__verify`,
 ]
 
 /** The discovery document `PikkuMCPServer` serves, per RFC 9728. */
@@ -149,7 +149,7 @@ const WELL_KNOWN_PRM = '/.well-known/oauth-protected-resource'
  * project's default endpoint claims it; a surface serves its path-aware
  * document alone.
  *
- * The ids are synthetic, as they are for the agent gateway's routes: no single
+ * The ids are synthetic, as they are for the agent unit's routes: no single
  * pikku function answers here, because the MCP transport picks the tool out of
  * the JSON-RPC body and dispatches it itself.
  */
@@ -193,7 +193,7 @@ export function analyzeDeployment(
   const queues: QueueDefinition[] = []
   const scheduledTasks: ScheduledTaskDefinition[] = []
   const channels: ChannelDefinition[] = []
-  const gateways: GatewayDefinition[] = []
+  const messaging: MessagingDefinition[] = []
   const agents: AgentDefinition[] = []
   const mcpEndpoints: MCPEndpointDefinition[] = []
   const workflows: WorkflowDefinition[] = []
@@ -328,8 +328,8 @@ export function analyzeDeployment(
     return name
   }
 
-  const gatewayWrapperIds = new Set(
-    Object.keys(state.gateways?.meta ?? {}).flatMap(webhookGatewayWrapperIds)
+  const messagingWrapperIds = new Set(
+    Object.keys(state.messaging?.meta ?? {}).flatMap(webhookMessagingWrapperIds)
   )
 
   const routesWithNamedOwner = new Set<string>()
@@ -347,7 +347,7 @@ export function analyzeDeployment(
   // Each function gets one unit. Collect all its triggers.
 
   for (const [funcId, funcMeta] of entries(functionsMeta)) {
-    // Skip platform functions — their routes/queues are handled by gateway units
+    // Skip platform functions — their routes/queues are handled by platform units
     if (
       funcId.startsWith('agentRun:') ||
       funcId.startsWith('agentStream:') ||
@@ -368,8 +368,8 @@ export function analyzeDeployment(
       continue
     }
 
-    // Gateway webhook wrappers join their handler's unit in Step 4b
-    if (gatewayWrapperIds.has(funcId)) {
+    // Messaging webhook wrappers join their handler's unit in Step 4b
+    if (messagingWrapperIds.has(funcId)) {
       continue
     }
 
@@ -453,7 +453,7 @@ export function analyzeDeployment(
       }
     }
 
-    // Skip functions with no triggers (they'll be accessed via gateways)
+    // Skip functions with no triggers (they'll be accessed via RPC)
     // unless they're explicitly exposed/remote
     if (handlers.length === 0) {
       continue
@@ -573,13 +573,13 @@ export function analyzeDeployment(
     })
   }
 
-  // ── Step 2: Agent gateways ─────────────────────────────────────────
+  // ── Step 2: Agent units ─────────────────────────────────────────
   for (const [agentName, agentMeta] of entries(state.agents.agentsMeta)) {
     const toolIds = agentMeta.tools ?? []
     const subAgentNames = agentMeta.agents ?? []
     const unitName = `agent-${toSafeKebab(agentName)}`
 
-    // Agent gateway depends on its tool function units
+    // Agent unit depends on its tool function units
     const toolUnitNames = toolIds.map((id) => unitFor(id))
     const subAgentUnitNames = subAgentNames.map(
       (sa) => `agent-${toSafeKebab(sa)}`
@@ -639,9 +639,9 @@ export function analyzeDeployment(
     })
   }
 
-  // ── Step 3: MCP gateway ────────────────────────────────────────────
+  // ── Step 3: MCP unit ────────────────────────────────────────────
   // The MCP metas are keyed by wiring, not by function, so they are the one
-  // place a scenario or step id can still arrive from raw state. A gateway that
+  // place a scenario or step id can still arrive from raw state. An MCP unit that
   // lists one would depend on a unit that was never emitted.
   const deployableFuncId = (funcId: string) =>
     !isScenarioFunction(state.functions.meta[funcId]) &&
@@ -731,7 +731,7 @@ export function analyzeDeployment(
     })
   }
 
-  // ── Step 4: Channel gateways ───────────────────────────────────────
+  // ── Step 4: Channel units ───────────────────────────────────────
   for (const [channelName, channelMeta] of entries(state.channels.meta)) {
     const funcIds = collectChannelFunctionIds(channelMeta)
     if (funcIds.length === 0) continue
@@ -758,19 +758,17 @@ export function analyzeDeployment(
     })
   }
 
-  // ── Step 4b: Webhook gateways ──────────────────────────────────────
-  // Unlike the gateways above, a webhook gateway's code is an ordinary
-  // function, so it is served from that function's unit: the wrappers that
-  // answer the route, the handler they call, and the services it builds.
-  // Websocket and listener gateways get nothing here; `unservedGateways`
-  // reports them so the build fails instead of dropping them.
-  for (const [gatewayName, gatewayMeta] of entries(
-    state.gateways?.meta ?? {}
+  // ── Step 4b: Webhook messaging ──────────────────────────────────────
+  // The HTTP wrappers run in the same unit as their handler and its services.
+  // WebSockets and listeners require a standalone deployment. The build checks
+  // unservedMessaging below so it can report them to the operator.
+  for (const [messagingName, messagingMeta] of entries(
+    state.messaging?.meta ?? {}
   )) {
-    if (gatewayMeta.type !== 'webhook' || !gatewayMeta.route) continue
-    const handlerId = gatewayMeta.pikkuFuncId
+    if (messagingMeta.type !== 'webhook' || !messagingMeta.route) continue
+    const handlerId = messagingMeta.pikkuFuncId
 
-    const wrapperIds = webhookGatewayWrapperIds(gatewayName).filter(
+    const wrapperIds = webhookMessagingWrapperIds(messagingName).filter(
       (id) => functionsMeta[id]
     )
     const routes = wrapperIds.flatMap((id) =>
@@ -808,16 +806,18 @@ export function analyzeDeployment(
         : [],
       dependsOn: [],
       handlers: [{ type: 'fetch', routes }],
-      tags: [...new Set([...(gatewayMeta.tags ?? []), ...tagsFor(handlerId)])],
+      tags: [
+        ...new Set([...(messagingMeta.tags ?? []), ...tagsFor(handlerId)]),
+      ],
       ...(invokedAgents.length > 0 && { invokedAgents }),
       ...(groupedBy && { groupedBy }),
       ...(forcedBy.length > 0 && { targetForcedBy: forcedBy }),
     })
 
-    gateways.push({
-      name: gatewayName,
+    messaging.push({
+      name: messagingName,
       type: 'webhook',
-      route: gatewayMeta.route,
+      route: messagingMeta.route,
       unitName,
       functionId: handlerId,
     })
@@ -837,9 +837,9 @@ export function analyzeDeployment(
     defaultTarget
   )
 
-  // ── Step 6: Ensure function units exist for gateway dependencies ───
-  // Gateways depend on function units. If a function is only used via
-  // a gateway (not directly wired to HTTP/queue/cron), it still needs
+  // ── Step 6: Include functions reachable through RPC ───
+  // Platform units depend on function units. If a function is only used via
+  // a platform unit (not directly wired to HTTP/queue/cron), it still needs
   // a unit with a fetch handler for RPC access.
   const ensureRpcFunctionInUnit = (unitName: string, funcId: string) => {
     const existing = units.find((u) => u.name === unitName)
@@ -1190,7 +1190,7 @@ export function analyzeDeployment(
     queues,
     scheduledTasks,
     channels,
-    gateways,
+    messaging,
     agents,
     mcpEndpoints,
     workflows,
@@ -1501,7 +1501,7 @@ export function unroutedHttpWirings(
     const methodRoutes = httpMeta[method]
     if (!methodRoutes) continue
     for (const routeMeta of values(methodRoutes)) {
-      if (GATEWAY_EXPANDED_CALLERS.has(routeMeta.pikkuFuncId)) continue
+      if (AGENT_ROUTE_CALLERS.has(routeMeta.pikkuFuncId)) continue
       const key = `${method.toUpperCase()} ${routeMeta.route} ${routeMeta.pikkuFuncId}`
       if (served.has(key) || seen.has(key)) continue
       seen.add(key)
@@ -1516,18 +1516,16 @@ export function unroutedHttpWirings(
 }
 
 /**
- * Gateways the deployment does not serve. A webhook gateway is served from its
- * handler's unit; a websocket or listener gateway has no unit a provider can
- * host, and leaving it out of the build would let it work under `pikku dev`
- * and vanish once deployed.
+ * Find inbound registrations with no deployment unit. Webhooks run in their
+ * handler's unit. Outbound providers need no route.
  */
-export function unservedGateways(
-  gatewaysMeta: GatewaysMeta | undefined,
-  manifest: Pick<DeploymentManifest, 'gateways'>
-): GatewaysMeta[string][] {
-  const served = new Set(manifest.gateways.map((g) => g.name))
-  return values(gatewaysMeta ?? {}).filter(
-    (gateway) => !served.has(gateway.name)
+export function unservedMessaging(
+  messagingMeta: MessagingMeta | undefined,
+  manifest: Pick<DeploymentManifest, 'messaging'>
+): MessagingMeta[string][] {
+  const served = new Set(manifest.messaging.map((g) => g.name))
+  return values(messagingMeta ?? {}).filter(
+    (messaging) => messaging.type !== 'outbound' && !served.has(messaging.name)
   )
 }
 

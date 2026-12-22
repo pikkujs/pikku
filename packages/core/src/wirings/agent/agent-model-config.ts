@@ -1,6 +1,33 @@
 // knowledge: decisions/internals/agent-model-config-stays-a-single-resolution-seam.md
 import { pikkuState } from '../../pikku-state.js'
+import { ForbiddenError, ServiceUnavailableError } from '../../errors/errors.js'
 import { readEnvVariable } from '../../env.js'
+
+/** A feature required of every model bound to an alias. */
+export type ModelCapability = 'tools' | 'stream' | 'json_schema'
+
+/** Display metadata and minimum capabilities for a declared alias. */
+export interface ModelDefinition {
+  name: string
+  description: string
+  capabilities?: readonly ModelCapability[]
+}
+
+/**
+ * Declares a model by its export name and the capabilities its binding must support.
+ *
+ * @example snippet: defineModel
+ */
+export const defineModel = (definition: ModelDefinition): ModelDefinition =>
+  definition
+
+/** Select the current binding or the configured default for an unassigned alias. */
+export type AgentModelResolver = (request: {
+  agentName: string
+  packageName: string | null
+  alias: string
+  definition: ModelDefinition
+}) => Promise<{ model: string; capabilities: readonly ModelCapability[] }>
 
 const isProviderQualified = (model: string) => model.includes('/')
 
@@ -56,6 +83,77 @@ export function resolveModelConfig(
 ): { model: string; temperature?: number; maxSteps?: number } {
   return {
     model: resolveModelAlias(agent.model),
+    temperature: agent.temperature,
+    maxSteps: agent.maxSteps,
+  }
+}
+
+export async function resolveAgentModel(
+  agentName: string,
+  agent: { model: string; temperature?: number; maxSteps?: number },
+  options: {
+    packageName: string | null
+    resolver?: AgentModelResolver
+    override?: string
+    tools: boolean
+    stream: boolean
+    json_schema: boolean
+  }
+) {
+  const { packageName, resolver, override } = options
+  const definitions = pikkuState(packageName, 'agent', 'modelDefinitions')
+  if (!definitions) {
+    const resolved = resolveModelConfig(agentName, agent)
+    if (override) resolved.model = resolveModelAlias(override)
+    return resolved
+  }
+
+  const alias = agent.model
+  if (override !== undefined) {
+    throw new ForbiddenError(
+      `Agent '${agentName}' does not allow model overrides.`
+    )
+  }
+  if (!Object.hasOwn(definitions, alias)) {
+    throw new ServiceUnavailableError(
+      `Agent '${agentName}' uses undeclared model '${alias}'.`
+    )
+  }
+  if (!resolver) {
+    throw new ServiceUnavailableError(
+      `Model '${alias}' requires the agentModelResolver service.`
+    )
+  }
+  const definition = definitions[alias]!
+  const required = definition.capabilities ?? []
+  for (const capability of ['tools', 'stream', 'json_schema'] as const) {
+    if (options[capability] && !required.includes(capability)) {
+      throw new ServiceUnavailableError(
+        `Model '${alias}' must declare '${capability}'.`
+      )
+    }
+  }
+
+  const target = await resolver({ agentName, packageName, alias, definition })
+  if (
+    !target ||
+    typeof target.model !== 'string' ||
+    !/^[^/\s]+\/\S+$/.test(target.model) ||
+    !Array.isArray(target.capabilities)
+  ) {
+    throw new ServiceUnavailableError(
+      `Model '${alias}' requires a provider-qualified binding with capabilities.`
+    )
+  }
+  for (const capability of required) {
+    if (!target.capabilities.includes(capability)) {
+      throw new ServiceUnavailableError(
+        `Binding for '${alias}' lacks '${capability}'.`
+      )
+    }
+  }
+  return {
+    model: target.model,
     temperature: agent.temperature,
     maxSteps: agent.maxSteps,
   }

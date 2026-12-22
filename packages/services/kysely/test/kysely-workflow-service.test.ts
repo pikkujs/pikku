@@ -844,6 +844,18 @@ describe('KyselyWorkflowService — claiming a step for execution', () => {
     )
   })
 
+  test('a step a worker already took is not put back to scheduled', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'rpc.fn', { x: 1 })
+    await claim(runId, 's1')
+    await service.setStepScheduled(step.stepId)
+    assert.equal((await service.getStepState(runId, 's1')).status, 'running')
+
+    await service.setStepResult(step.stepId, { ok: true })
+    await service.setStepScheduled(step.stepId)
+    assert.equal((await service.getStepState(runId, 's1')).status, 'succeeded')
+  })
+
   test('a scheduled step is claimable, and only once', async () => {
     const runId = await seedRun()
     const step = await service.insertStepState(runId, 's1', 'rpc.fn', { x: 1 })

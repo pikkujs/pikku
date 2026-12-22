@@ -37,7 +37,13 @@ export const handleHTTPError = (
       errorId: traceId,
     })
 
-    if (logWarningsForStatusCodes.includes(errorResponse.status)) {
+    if (errorResponse.status >= 500) {
+      // the client only gets a generic message, so this is where the cause is kept
+      if (traceId) {
+        logger.error(`Error id: ${traceId}`)
+      }
+      logger.error(e instanceof Error ? e.message : e)
+    } else if (logWarningsForStatusCodes.includes(errorResponse.status)) {
       if (traceId) {
         logger.warn(`Warning id: ${traceId}`)
       }
@@ -48,7 +54,7 @@ export const handleHTTPError = (
     http?.response?.status(500)
 
     if (traceId) {
-      logger.warn(`Error id: ${traceId}`)
+      logger.error(`Error id: ${traceId}`)
       const errorBody: Record<string, unknown> = { errorId: traceId }
       if (exposeErrors && !isProduction() && e instanceof Error) {
         errorBody.message = e.message

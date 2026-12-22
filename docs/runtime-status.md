@@ -1,6 +1,6 @@
-# Runtime status: what a trigger listener and a gateway last did
+# Runtime status: what a trigger listener and a messaging integration last did
 
-A tool that lists an app's triggers and gateways (the Studio Triggers and Chat
+A tool that lists an app's triggers and messaging (the Studio Triggers and Chat
 screens, for one) needs facts the wirings do not hold: is this listener running,
 when did it last fire, did it throw, did the platform's handshake ever succeed,
 was the last request refused. Pikku records them when the app has a
@@ -20,7 +20,7 @@ existed, one that does not implement the four status methods, is also left
 alone: nothing is recorded and nothing fails.
 
 With `KyselyTriggerSourceStore`, run `pikku db generate` and `pikku db migrate`
-to create the two new tables (`pikku_listener_status`, `pikku_gateway_status`).
+to create the two new tables (`pikku_listener_status`, `pikku_messaging_status`).
 Until then the store keeps working for webhook sources and records no status.
 
 ## Reading it: three admin functions
@@ -30,7 +30,7 @@ All three are exposed by the admin addon and take no input.
 | Function                      | Scope                 | Returns                                                     |
 | ----------------------------- | --------------------- | ----------------------------------------------------------- |
 | `admin:triggerListenerStatus` | `admin:triggers:read` | `{ listeners: ListenerStatus[] }`                           |
-| `admin:gatewayStatus`         | `admin:gateways:read` | `{ gateways: GatewayStatus[] }`                             |
+| `admin:messagingStatus`         | `admin:messaging:read` | `{ messaging: MessagingStatus[] }`                             |
 | `admin:triggerDeclarations`   | `admin:triggers:read` | `{ disabledTriggers: string[], listenerSources: string[] }` |
 
 ```ts
@@ -42,7 +42,7 @@ type ListenerStatus = {
   error: { at: string; message: string } | null
 }
 
-type GatewayStatus = {
+type MessagingStatus = {
   name: string
   verifiedAt: string | null
   lastMessageAt: string | null
@@ -64,34 +64,34 @@ type GatewayStatus = {
 - A process that is killed writes nothing, so its listeners stay `running` until
   something starts or stops them. `running` with an old `lastFiredAt` is not
   proof the process is alive.
-- A gateway's `verifiedAt` is the last time its adapter's `verifyWebhook`
+- A messaging registration's `verifiedAt` is the last time its adapter's `verifyWebhook`
   accepted a request: a handshake that succeeded (GET challenge or a POST one),
   or any POST it let through without throwing. An adapter that checks the
   signature inside `verifyWebhook` and throws on a bad one (Slack does) therefore
   keeps `verifiedAt` fresh with ordinary signed traffic, not only when the
   Request URL is reconfigured. An adapter whose `verifyWebhook` checks nothing
   on a POST also moves it, so there it only means "the adapter did not refuse".
-- `lastMessageAt` moves when a parsed message went through the gateway without a
-  401 or 403. That includes one the handler failed on, and one the gateway's
+- `lastMessageAt` moves when a parsed message went through the handler without a
+  401 or 403. That includes one the handler failed on, and one the registration's
   middleware answered itself or failed on with another error, so it means
   "received", not "handled". A screen must not read it as "healthy".
 - `rejected` is the last request refused: `verifyWebhook` throwing (a bad or
-  missing signature), a failed GET handshake, or a 401 or 403 from the gateway's
+  missing signature), a failed GET handshake, or a 401 or 403 from the registration's
   middleware, the function gate or the handler body. The reason is the error's
   message, cut to 200 characters. Messages thrown by user middleware are stored
-  as written and are visible to anyone holding `admin:gateways:read`, so keep
+  as written and are visible to anyone holding `admin:messaging:read`, so keep
   secrets out of them. A GET with no query parameters is an uptime probe, not a
   handshake attempt, and is never recorded.
 
 `lastFiredAt`, `lastMessageAt`, `verifiedAt` and `rejected` are written at most
-once every 30 seconds per source or gateway: the first goes out at once, and
+once every 30 seconds per source or messaging registration: the first goes out at once, and
 later ones inside the window are folded into one write at its end carrying the
 newest value (for `rejected`, the newest reason). So they can be up to 30
 seconds stale, a busy source costs two writes a window, and a flood of forged
 requests costs the same, not one write each. A start, stop or failure is written
 at once.
 
-Each source or gateway has at most one write out at a time, so its writes land
+Each source or messaging registration has at most one write out at a time, so its writes land
 in order (unless one was given up on and lands late), and what waits behind it is one merged patch, not a queue. A write
 that fails, or has no answer after 10 seconds, is warned about once and its
 values go out again with the next window. A failing store never reaches the

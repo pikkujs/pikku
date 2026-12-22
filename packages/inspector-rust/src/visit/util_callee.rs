@@ -54,6 +54,16 @@ pub fn is_pikku_func(name: &str) -> bool {
     name == "pikkuFunc"
 }
 
+pub fn is_pikku_or_list_func(name: &str) -> bool {
+    is_pikku_func(name) || name == "pikkuListFunc"
+}
+
+/// Whether `wrapper` is a list function that wants a session. It does like a
+/// pikkuFunc, and only its own `auth: false` opens it.
+pub fn is_sessioned_list(wrapper: &str, auth: Option<bool>) -> bool {
+    wrapper == "pikkuListFunc" && auth != Some(false)
+}
+
 impl Context<'_> {
     /// `isNamespaceReceiver` is true for `mw` in `mw.addTagMiddleware`, when
     /// `mw` is a namespace import or otherwise names a module.

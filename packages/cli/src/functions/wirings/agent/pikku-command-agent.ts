@@ -7,7 +7,10 @@ import { serializeAgentMap } from './serialize-agent-map.js'
 import { writeCustomTypesFile } from '../../../utils/custom-types-file.js'
 import { serializeModelAliases } from './serialize-model-aliases.js'
 
-export const pikkuAgent = pikkuSessionlessFunc<void, boolean | undefined>({
+export const pikkuAgent = pikkuSessionlessFunc<
+  void,
+  { hasMeta: boolean; hasAgents: boolean }
+>({
   func: async ({ logger, config, getInspectorState }) => {
     const { agents, functions } = await getInspectorState()
     const {
@@ -32,17 +35,45 @@ export const pikkuAgent = pikkuSessionlessFunc<void, boolean | undefined>({
     await writeFileInDir(
       logger,
       modelAliasesFile,
-      serializeModelAliases(models, addonName ?? null)
+      serializeModelAliases(
+        models,
+        addonName ?? null,
+        Object.keys(agents.models ?? {})
+      )
     )
 
-    if (agentFiles.size === 0 || Object.keys(agents.agentsMeta).length === 0) {
+    const hasAgents =
+      agentFiles.size > 0 && Object.keys(agents.agentsMeta).length > 0
+    const hasMeta = hasAgents || Object.keys(agents.models ?? {}).length > 0
+    if (hasMeta) {
+      const packageArg = addonName ? `'${addonName}'` : 'null'
+      const registerModels = agents.models
+        ? `pikkuState(${packageArg}, 'agent', 'modelDefinitions', metaData.models as Record<string, ModelDefinition>)`
+        : ''
+      await writeWiringMeta({
+        logger,
+        meta: { agentsMeta: agents.agentsMeta, models: agents.models },
+        metaJsonFile: agentWiringMetaJsonFile,
+        metaFile: agentWiringMetaFile,
+        packageMappings,
+        supportsImportAttributes: schema?.supportsImportAttributes ?? false,
+        serializeMetaTS: ({ importStatement }) =>
+          `import { pikkuState } from '@pikku/core/state'
+import type { AgentsMeta${agents.models ? ', ModelDefinition' : ''} } from '@pikku/core/agent'
+${importStatement}
+pikkuState(${packageArg}, 'agent', 'agentsMeta', metaData.agentsMeta as AgentsMeta)
+${registerModels}`,
+      })
+    }
+
+    if (!hasAgents) {
       // Still need to generate an empty agent map for the types import
       await writeFileInDir(
         logger,
         agentMapDeclarationFile,
-        `export type AgentMap = {}\n`
+        `/** This package declares no agents. */\nexport type AgentMap = {}\n`
       )
-      return undefined
+      return { hasMeta, hasAgents }
     }
 
     const lines: string[] = []
@@ -54,9 +85,7 @@ export const pikkuAgent = pikkuSessionlessFunc<void, boolean | undefined>({
       agentWiringMetaFile,
       packageMappings
     )
-    if (Object.keys(agents.agentsMeta).length > 0) {
-      lines.push(`import '${metaImportPath}'`)
-    }
+    lines.push(`import '${metaImportPath}'`)
 
     const sortedAgents = Array.from(agentFiles.entries()).sort((a, b) =>
       a[0].localeCompare(b[0])
@@ -79,24 +108,6 @@ export const pikkuAgent = pikkuSessionlessFunc<void, boolean | undefined>({
 
     await writeFileInDir(logger, agentWiringsFile, lines.join('\n'))
 
-    const metaData = {
-      agentsMeta: agents.agentsMeta,
-    }
-
-    await writeWiringMeta({
-      logger,
-      meta: metaData,
-      metaJsonFile: agentWiringMetaJsonFile,
-      metaFile: agentWiringMetaFile,
-      packageMappings,
-      supportsImportAttributes: schema?.supportsImportAttributes ?? false,
-      serializeMetaTS: ({ importStatement }) =>
-        `import { pikkuState } from '@pikku/core/state'
-import type { AgentsMeta } from '@pikku/core/agent'
-${importStatement}
-pikkuState(${addonName ? `'${addonName}'` : 'null'}, 'agent', 'agentsMeta', metaData.agentsMeta as AgentsMeta)`,
-    })
-
     await writeCustomTypesFile(
       logger,
       config.customTypesDeclarationFile,
@@ -116,7 +127,7 @@ pikkuState(${addonName ? `'${addonName}'` : 'null'}, 'agent', 'agentsMeta', meta
       )
     )
 
-    return true
+    return { hasMeta, hasAgents }
   },
   middleware: [
     logCommandInfoAndTime({

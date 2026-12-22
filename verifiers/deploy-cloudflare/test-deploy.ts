@@ -38,27 +38,27 @@ const CONFIG_FILE = join(FUNCTIONS_DIR, 'pikku.config.json')
  * subject.
  */
 /**
- * A fixture the template does not carry: a webhook gateway. It is removed with
+ * A fixture the template does not carry: a messaging webhook. It is removed with
  * the config pin below.
  */
-const GATEWAY_FUNCTION_FILE = join(
+const MESSAGING_FUNCTION_FILE = join(
   FUNCTIONS_DIR,
   'src',
   'functions',
-  'verifier-gateway.functions.ts'
+  'verifier-messaging.functions.ts'
 )
-const GATEWAY_WIRING_FILE = join(
+const MESSAGING_WIRING_FILE = join(
   FUNCTIONS_DIR,
   'src',
   'wirings',
-  'verifier-gateway.wiring.ts'
+  'verifier-messaging.wiring.ts'
 )
-const GATEWAY_ROUTE = '/verifier/webhook'
+const MESSAGING_ROUTE = '/verifier/webhook'
 
 const originalConfig = readFileSync(CONFIG_FILE, 'utf-8')
 const restoreConfig = () => {
   writeFileSync(CONFIG_FILE, originalConfig)
-  for (const fixture of [GATEWAY_FUNCTION_FILE, GATEWAY_WIRING_FILE]) {
+  for (const fixture of [MESSAGING_FUNCTION_FILE, MESSAGING_WIRING_FILE]) {
     rmSync(fixture, { force: true })
   }
 }
@@ -83,7 +83,7 @@ pinnedConfig.backends.app.deploy = {
 writeFileSync(CONFIG_FILE, JSON.stringify(pinnedConfig, null, 2))
 
 writeFileSync(
-  GATEWAY_FUNCTION_FILE,
+  MESSAGING_FUNCTION_FILE,
   `import { pikkuSessionlessFunc } from '#pikku/function'
 
 export const verifierWebhookReply = pikkuSessionlessFunc<
@@ -95,14 +95,14 @@ export const verifierWebhookReply = pikkuSessionlessFunc<
 `
 )
 writeFileSync(
-  GATEWAY_WIRING_FILE,
-  `import { wireGateway } from '#pikku/gateway'
-import { verifierWebhookReply } from '../functions/verifier-gateway.functions.js'
+  MESSAGING_WIRING_FILE,
+  `import { wireMessaging } from '#pikku/messaging'
+import { verifierWebhookReply } from '../functions/verifier-messaging.functions.js'
 
-wireGateway({
+wireMessaging({
   name: 'verifier-webhook',
   type: 'webhook',
-  route: '${GATEWAY_ROUTE}',
+  route: '${MESSAGING_ROUTE}',
   adapter: {
     name: 'verifier',
     parse: (data: any) => ({ senderId: 'verifier', text: data.text, raw: data }),
@@ -454,22 +454,22 @@ check('every worker unit has entry.ts', () => {
   }
 })
 
-// --- wireGateway (#1906) ---
-const manifestGateways = ((deploymentManifest as Record<string, unknown>)
-  ?.gateways ?? []) as Array<{ name: string; route: string; unitName: string }>
+// --- wireMessaging (#1906) ---
+const manifestMessaging = ((deploymentManifest as Record<string, unknown>)
+  ?.messaging ?? []) as Array<{ name: string; route: string; unitName: string }>
 const unitBootstrap = (unitName: string) =>
   readText(join(getUnitPath(unitName), '.pikku', 'pikku-bootstrap.gen.ts'))
-check('manifest lists the webhook gateway', () => {
-  const gateway = manifestGateways.find((g) => g.name === 'verifier-webhook')
-  if (!gateway)
-    throw new Error('verifier-webhook missing from manifest.gateways')
-  if (gateway.route !== GATEWAY_ROUTE)
-    throw new Error(`Expected route ${GATEWAY_ROUTE}, got ${gateway.route}`)
+check('manifest lists the messaging webhooks', () => {
+  const messaging = manifestMessaging.find((g) => g.name === 'verifier-webhook')
+  if (!messaging)
+    throw new Error('verifier-webhook missing from manifest.messaging')
+  if (messaging.route !== MESSAGING_ROUTE)
+    throw new Error(`Expected route ${MESSAGING_ROUTE}, got ${messaging.route}`)
 })
-check('the gateway unit routes the webhook and holds its handler', () => {
-  const gateway = manifestGateways.find((g) => g.name === 'verifier-webhook')
+check('the messaging unit routes the webhook and holds its handler', () => {
+  const messaging = manifestMessaging.find((g) => g.name === 'verifier-webhook')
   const unit = deploymentManifest?.units?.find(
-    (u) => u.name === gateway?.unitName
+    (u) => u.name === messaging?.unitName
   ) as
     | {
         functionIds: string[]
@@ -479,18 +479,20 @@ check('the gateway unit routes the webhook and holds its handler', () => {
         }>
       }
     | undefined
-  if (!unit) throw new Error(`No unit ${gateway?.unitName}`)
+  if (!unit) throw new Error(`No unit ${messaging?.unitName}`)
   if (!unit.functionIds.includes('verifierWebhookReply'))
     throw new Error(`Handler not bundled: ${unit.functionIds.join(', ')}`)
   const routes = unit.handlers.flatMap((h) => h.routes ?? [])
-  if (!routes.some((r) => r.route === GATEWAY_ROUTE && r.method === 'POST'))
-    throw new Error(`POST ${GATEWAY_ROUTE} not routed`)
-  if (!unitBootstrap(gateway!.unitName).includes('pikku-gateway-wirings.gen'))
-    throw new Error('gateway unit does not import the gateway wiring')
+  if (!routes.some((r) => r.route === MESSAGING_ROUTE && r.method === 'POST'))
+    throw new Error(`POST ${MESSAGING_ROUTE} not routed`)
+  if (
+    !unitBootstrap(messaging!.unitName).includes('pikku-messaging-wirings.gen')
+  )
+    throw new Error('messaging unit does not import the messaging wiring')
 })
-check('a unit without the gateway does not import its wiring', () => {
-  if (unitBootstrap('greet').includes('pikku-gateway-wirings.gen'))
-    throw new Error('greet imports the gateway wiring')
+check('a unit without the messaging does not import its wiring', () => {
+  if (unitBootstrap('greet').includes('pikku-messaging-wirings.gen'))
+    throw new Error('greet imports the messaging wiring')
 })
 
 // --- Column coercion (#1913) ---

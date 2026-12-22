@@ -9,7 +9,7 @@ import {
   createEmailProvider,
   defineMessage,
   renderText,
-} from '../../src/messaging/index.js'
+} from '../../src/wirings/messaging/index.js'
 
 type Ref = { name: 'incident'; data: { count: number } }
 const incident = defineMessage({
@@ -134,7 +134,7 @@ test('native templates retain type safety, managed messages validate and isolate
   )
 })
 
-import { createTextProvider } from '../../src/messaging/index.js'
+import { createTextProvider } from '../../src/wirings/messaging/index.js'
 
 test('text connectors preserve typed addressing and resolve the scoped transport at delivery', async () => {
   const calls: unknown[] = []

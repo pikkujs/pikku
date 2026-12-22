@@ -54,7 +54,7 @@ const (
 	OrderAddTrigger           = 120
 	OrderAddQueueWorker       = 130
 	OrderAddChannel           = 140
-	OrderAddGateway           = 150
+	OrderAddMessaging         = 150
 	OrderAddCLI               = 160
 	OrderAddCLIRenderers      = 170
 	OrderAddMCPResource       = 180

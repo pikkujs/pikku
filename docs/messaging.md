@@ -2,6 +2,77 @@
 
 Use direct sends for synchronous operations that require the provider result. Use declared messages for runtime routing. The application owns the message types and renderers. An administrator can change the destinations without changing the application.
 
+## Register a platform
+
+In an app, import `wireMessaging` from `#pikku/messaging`. For outbound delivery,
+pass a provider as the adapter. The return value retains the provider's direct
+send type. A registry built with `createMessaging()` discovers wired providers
+for managed delivery. Register each name once and create the host's catalog
+after bootstrap has loaded the wirings.
+
+```ts
+import { wireMessaging } from '#pikku/messaging'
+import { createEmailProvider } from '@pikku/core/messaging'
+
+export const mail = wireMessaging({
+  name: 'email',
+  adapter: createEmailProvider(emailService),
+})
+```
+
+In a handler, use `await mail.send({ to, subject, text })` for direct delivery.
+Use `messaging.send(message, data, options)` to apply configured routes.
+
+For conversations, specify the transport, adapter and handler. The optional
+`provider` lets one registration also send new messages through the router.
+
+```ts
+wireMessaging({
+  name: 'slack',
+  type: 'webhook',
+  route: '/webhooks/slack',
+  adapter: slackAdapter,
+  provider: createTextProvider(createSlackConnector(client)),
+  func: onSlackMessage,
+})
+```
+
+Use `wire.messaging.reply({ text })` or return `{ text }` in the handler.
+Both send to the originating conversation, including its Slack thread.
+
+## Share handlers across providers
+
+A portable handler accepts `InboundMessage` and returns `OutboundMessage` or
+nothing. All providers expose `senderId`, `text` and the original event as
+`raw: unknown`. Attachments and metadata are optional.
+
+For provider-specific behavior, use the types exported by the adapter. The
+adapter's `parse` result determines the allowed handler input. Its `send`
+message parameter determines which replies the handler can return.
+
+```ts
+import { pikkuSessionlessFunc } from '#pikku/function'
+import type { SlackInboundMessage, SlackOutboundMessage } from '@pikku/addon-slack/messaging'
+
+export const channelInfo = pikkuSessionlessFunc<SlackInboundMessage, SlackOutboundMessage>({
+  func: async (_, message) => ({
+    text: message.metadata.channelId,
+    richContent: { blocks: [{ type: 'divider' }] },
+  }),
+})
+```
+
+Wiring this handler to WhatsApp is a type error. An inline handler also
+gets a typed `wire.messaging.reply`. A separately declared Pikku function can
+run on other transports, so its `wire.messaging` is optional. Return a typed
+reply for native content in a standalone function.
+
+Adapter authors implement `MessagingAdapter<Input, Reply>`. Extend
+`InboundMessage` with the metadata your parser guarantees and use
+`OutboundMessage<NativeContent>` for your reply. Keep the concrete adapter
+type when you pass it to `wireMessaging`. For an annotated factory use
+`PikkuMessagingAdapterFactory<typeof adapter>` from `#pikku/messaging`.
+
 ## A declared message
 
 ```ts
@@ -34,7 +105,6 @@ Use a disclosure-safe summary in `error`. Avoid raw exceptions, logs, personal d
 ```ts
 import {
   createMessaging,
-  createEmailProvider,
   MessageRouter,
 } from '@pikku/core/messaging'
 import { KyselyMessagingStore } from '@pikku/kysely'
@@ -47,7 +117,7 @@ const router = new MessageRouter({
 const messaging = createMessaging({
   messages: { incidentDeclared },
   enqueue: router.sender('incident-worker'),
-}).add('email', createEmailProvider(emailService))
+})
 
 const catalog = messaging.catalog()
 await router.configure(
@@ -136,4 +206,4 @@ The generated functions answer 403 without a grant, 404 for an unknown delivery 
 
 ## Chat delivery
 
-Use `createTextProvider(createSlackConnector(client))` as the second argument to `messaging.add('slack', ...)`. Import the connector from `@pikku/addon-slack/messaging`. The client is the authenticated addon API service. Pass a second argument to `createTextProvider` to resolve connectors per credential and scope. Without a resolver only the credential ID `default` is accepted. Direct sends take `{ to, text }`. Routed overrides return `{ text }` and cannot change the destination.
+Use `createTextProvider(createSlackConnector(client))` for Slack delivery. Import the connector from `@pikku/addon-slack/messaging`. The client is the authenticated addon API service. Pass a second argument to `createTextProvider` to resolve connectors per credential and scope. Without a resolver only the credential ID `default` is accepted. Direct sends take `{ to, text }`. Routed overrides return `{ text }` and cannot change the destination.

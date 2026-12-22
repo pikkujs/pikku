@@ -189,7 +189,7 @@ describe('wireAddon scopes', () => {
       'cli',
       'mcp',
       'trigger',
-      'gateway',
+      'messaging',
     ]
 
     wireAddon({ name: 'console', package: ADDON_PACKAGE, scopes: ['admin'] })

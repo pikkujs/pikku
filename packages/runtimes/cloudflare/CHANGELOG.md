@@ -1,3 +1,64 @@
+## 0.12.43
+
+### Patch Changes
+
+- c8ecdff: A workflow orchestrator job whose pass settled the run as failed is now discarded instead of rethrown, so queue backends no longer redeliver it. The redelivery only saw a settled run and did nothing, while the failure stays on the run and in the log. A run that is still unsettled, or unwinding, keeps its retry. A skipped job for a settled run that did not complete or get cancelled now logs a warning.
+
+  `@pikku/cloudflare` (the native `queue()` handler) and `@pikku/azure-functions` now acknowledge a discarded job instead of failing the batch or the invocation, so the rest of a Cloudflare batch still runs. The "workflows that need a session require a sessionStore" error and its decision doc name the real stores (`@pikku/kysely`, `@pikku/redis`, `@pikku/mongodb`; `InMemorySessionStore` from `@pikku/core/services` for local use) instead of `@pikku/better-auth`.
+
+- Updated dependencies [c4b11aa]
+- Updated dependencies [64f13c1]
+- Updated dependencies [7bbedc4]
+- Updated dependencies [2bc6cac]
+- Updated dependencies [27c278a]
+- Updated dependencies [7726ed9]
+- Updated dependencies [3441484]
+- Updated dependencies [36eb173]
+- Updated dependencies [aac5ad9]
+- Updated dependencies [a80e79d]
+- Updated dependencies [47a04c6]
+- Updated dependencies [0ab2c07]
+- Updated dependencies [5d05e5a]
+- Updated dependencies [344e6ad]
+- Updated dependencies [2d70b8d]
+- Updated dependencies [903fdad]
+- Updated dependencies [344f435]
+- Updated dependencies [a451499]
+- Updated dependencies [26d3590]
+- Updated dependencies [85ac3ee]
+- Updated dependencies [bccfb86]
+- Updated dependencies [3cb5bb9]
+- Updated dependencies [e279a57]
+- Updated dependencies [231b4fa]
+- Updated dependencies [8651ed6]
+- Updated dependencies [d20f288]
+- Updated dependencies [96bd3ca]
+- Updated dependencies [065b3e2]
+- Updated dependencies [dc5b22f]
+- Updated dependencies [25b3d31]
+- Updated dependencies [9628e5c]
+- Updated dependencies [420d61b]
+- Updated dependencies [39db7ce]
+- Updated dependencies [f6a3586]
+- Updated dependencies [8a9046a]
+- Updated dependencies [ad6757c]
+- Updated dependencies [3ab0235]
+- Updated dependencies [207562b]
+- Updated dependencies [9628e5c]
+- Updated dependencies [14d0ce9]
+- Updated dependencies [ae38dfc]
+- Updated dependencies [a8c4427]
+- Updated dependencies [90469f4]
+- Updated dependencies [53e5999]
+- Updated dependencies [21909d7]
+- Updated dependencies [c8ecdff]
+- Updated dependencies [77ba76c]
+- Updated dependencies [9cdef78]
+- Updated dependencies [f4dcde6]
+- Updated dependencies [1787069]
+  - @pikku/core@0.12.174
+  - @pikku/kysely@0.13.53
+
 ## 0.12.42
 
 ### Patch Changes

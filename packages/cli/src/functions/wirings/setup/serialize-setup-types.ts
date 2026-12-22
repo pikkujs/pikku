@@ -139,6 +139,8 @@ ${
   addon
     ? ''
     : `
+export { pikkuPlatformServices, stopSingletonServices, type PlatformServicesContext } from '@pikku/core/lifecycle'
+
 /**
  * Declares the work to run around the server's life: \`beforeStart\`,
  * \`afterStart\`, \`beforeStop\` and \`afterStop\`. Each is optional and receives
@@ -146,9 +148,9 @@ ${
  * needs a service — migrations, seeding, starting a queue consumer — belongs
  * here rather than in the services factory.
  *
- * Export exactly one, from anywhere in \`sourceDirs\`. Only \`pikku dev\` and
- * \`pikku serve\` run these hooks; a runtime that owns its own entrypoint does
- * not.
+ * Export one declaration from the inspected source when hooks are needed.
+ * The CLI runs them in \`pikku dev\` and \`pikku serve\`. The standalone provider
+ * also includes these hooks in the generated executable.
  *
  * Order is beforeStart, the server starts, afterStart; on shutdown beforeStop,
  * services stop, the server stops, afterStop. \`afterStop\` runs once the

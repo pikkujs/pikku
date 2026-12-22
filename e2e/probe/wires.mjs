@@ -133,7 +133,7 @@ export async function transports(api, sink) {
   const text = crypto.randomUUID()
   const reply = await send(api, 'team-relay', { text })
   if (reply.error)
-    throw new Error('Gateway ' + reply.errorName + ' ' + reply.error)
+    throw new Error('Messaging ' + reply.errorName + ' ' + reply.error)
   assert.equal(reply.text, text)
   await roomSubscription(api, text)
   const roles = ['partner', 'designer', 'bookkeeper']
@@ -173,7 +173,7 @@ export async function transports(api, sink) {
   )
   await send(api, 'status')
   const handler = await hop('relayProbeMessage')
-  const transport = await hop('gateway__team-relay__message')
+  const transport = await hop('messaging__team-relay__message')
   assert.equal(handler.traceId, transport.traceId)
   assert.notEqual(handler.spanId, transport.spanId)
   await hop('watchProject')

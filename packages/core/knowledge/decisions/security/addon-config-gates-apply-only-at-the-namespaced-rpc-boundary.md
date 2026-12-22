@@ -11,7 +11,7 @@ tags: rpc, addon, auth
 applied an addon's `addonConfig.auth` and `addonConfig.tags`, making them a
 perimeter control on `rpc('namespace:fn')`. That perimeter had a hole in it: the
 inspector writes the addon's package name onto http, channel, schedule, queue,
-cli, trigger, gateway and mcp wirings, and every one of those runners calls
+cli, trigger, messaging and mcp wirings, and every one of those runners calls
 `runPikkuFunc` directly without resolving a namespace. A consumer who wrote
 `wireAddon({ auth: true })` and then wired an addon function to a route got no
 gate at all.

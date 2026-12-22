@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { z } from 'zod'
 import {
   defeatingOptionsIn,
@@ -14,9 +14,14 @@ import {
   isStrictTestOverride,
   strictOverrides,
   activePolicyRules,
+  policyJsPlugins,
+  policyPluginRules,
+  OXLINT_PIKKU_PLUGIN,
+  OXLINT_POLICY_RULES,
   missingPolicyEntries,
   policyLevels,
   type PolicyLevels,
+  type PolicyKey,
   type RestrictedProperty,
   OXLINT_REQUIRED_RULES,
   detectPackageManager,
@@ -122,6 +127,9 @@ export const newOxlintConfig = (
     plugins: strict
       ? [...new Set([...DEFAULT_PLUGINS, ...OXLINT_STRICT_PLUGINS])]
       : [...DEFAULT_PLUGINS],
+    ...(policyJsPlugins(levels).length > 0
+      ? { jsPlugins: policyJsPlugins(levels) }
+      : {}),
     options: { ...REQUIRED_CONFIG.options },
     rules: {
       ...REQUIRED_CONFIG.rules,
@@ -141,6 +149,9 @@ export const snippetFor = (
       plugins: strict
         ? [...OXLINT_STRICT_PLUGINS]
         : [...OXLINT_REQUIRED_PLUGINS],
+      ...(policyJsPlugins(levels).length > 0
+        ? { jsPlugins: policyJsPlugins(levels) }
+        : {}),
       options: REQUIRED_CONFIG.options,
       rules: {
         ...REQUIRED_CONFIG.rules,
@@ -213,6 +224,18 @@ export const mergeOxlintConfig = (
     ]
     changed = true
   }
+  const jsPlugins = policyJsPlugins(levels)
+  if (jsPlugins.length > 0) {
+    const current = config.jsPlugins ?? []
+    if (!Array.isArray(current)) {
+      return { kind: 'unsafe', reason: '"jsPlugins" is not an array' }
+    }
+    const added = jsPlugins.filter((p) => !current.includes(p))
+    if (added.length > 0) {
+      config.jsPlugins = [...current, ...added]
+      changed = true
+    }
+  }
   if (config.options !== undefined && !isObject(config.options)) {
     return { kind: 'unsafe', reason: '"options" is not an object' }
   }
@@ -241,7 +264,7 @@ export const mergeOxlintConfig = (
       changed = true
     }
   }
-  let addedPolicyRule = false
+  const addedPolicyRules: string[] = []
   for (const [rule, wanted] of Object.entries(activePolicyRules(levels))) {
     const current = rules[rule]
     const level = Array.isArray(wanted) ? wanted[0] : wanted
@@ -253,7 +276,7 @@ export const mergeOxlintConfig = (
         Array.isArray(current) && current.length > 1
           ? [level, ...current.slice(1)]
           : wanted
-      if (current === undefined) addedPolicyRule = true
+      if (current === undefined) addedPolicyRules.push(rule)
       changed = true
     }
     if (
@@ -336,10 +359,20 @@ export const mergeOxlintConfig = (
     changed = true
   }
 
-  const override = exemptOverride(levels)
-  if (addedPolicyRule && override) {
+  // only the rules just added are exempted: a later override wins, so writing
+  // the others again would undo what the app set for them
+  if (addedPolicyRules.length > 0) {
     const overrides = Array.isArray(config.overrides) ? config.overrides : []
-    overrides.push(override)
+    const exempt = Object.fromEntries(addedPolicyRules.map((r) => [r, 'off']))
+    const existing = overrides.find(
+      (o) =>
+        isObject(o) &&
+        isObject(o.rules) &&
+        Array.isArray(o.files) &&
+        OXLINT_EXEMPT_FILES.every((f) => (o.files as unknown[]).includes(f))
+    ) as { rules: Record<string, unknown> } | undefined
+    if (existing) existing.rules = { ...exempt, ...existing.rules }
+    else overrides.push({ files: OXLINT_EXEMPT_FILES, rules: exempt })
     config.overrides = overrides
   }
 
@@ -442,6 +475,27 @@ export const installArgs = (
   return ['add', pm === 'yarn' ? '-D' : '-d', ...names]
 }
 
+/** Whether the nearest `@pikku/cli` above `dir` ships a plugin with `rules`. */
+const resolvesPlugin = (dir: string, rules: string[]): boolean => {
+  for (let at = dir; ; at = dirname(at)) {
+    const manifest = join(at, 'node_modules', '@pikku', 'cli', 'package.json')
+    if (existsSync(manifest)) {
+      const entry = JSON.parse(readFileSync(manifest, 'utf8')).exports?.[
+        './oxlint'
+      ]
+      if (!entry) return false
+      // a rule the plugin lacks makes the linter reject the whole config
+      const plugin = join(dirname(manifest), entry)
+      if (!existsSync(plugin)) return false
+      const source = readFileSync(plugin, 'utf8')
+      return rules.every((r) =>
+        source.includes(`'${r.slice('pikku/'.length)}'`)
+      )
+    }
+    if (dirname(at) === at) return false
+  }
+}
+
 type PackageJson = Record<string, unknown> & {
   scripts?: Record<string, unknown>
 }
@@ -492,14 +546,25 @@ export const runEnableOxlint = async (
     (n) => !located.declared[n]
   )
   const notInstalled = !located.bin || !located.tsgolintInstalled
+  // The policy rules' JS plugin resolves from the directory of the oxlint
+  // config, and an entry that does not resolve stops the whole lint run.
+  const pluginDir = findOxlintConfig(project)?.dir ?? project.installDir
+  const pluginRules = policyPluginRules(policyLevels(project.config.lint))
+  const needsPlugin = pluginRules.length > 0
+  const needsCli = needsPlugin && !resolvesPlugin(pluginDir, pluginRules)
   let installNames: string[] = []
   let doInstall = false
-  if (linter) {
+  if (linter && !needsCli) {
     out.actions.push('dependencies: none needed, the linter is built into Bun')
-  } else if (missing.length > 0) {
-    installNames = missing.map(
-      (n) => `${n}@${n === 'oxlint' ? OXLINT_VERSION : OXLINT_TSGOLINT_VERSION}`
-    )
+  } else if (needsCli || missing.length > 0) {
+    installNames = [
+      // also updates a declared @pikku/cli too old to ship the plugin
+      ...(needsCli ? ['@pikku/cli'] : []),
+      ...(linter ? [] : missing).map(
+        (n) =>
+          `${n}@${n === 'oxlint' ? OXLINT_VERSION : OXLINT_TSGOLINT_VERSION}`
+      ),
+    ]
     doInstall = true
     out.actions.push(
       `devDependencies ${rel(pkgPath)}: add ${installNames.join(' ')} (${pm})`
@@ -635,6 +700,31 @@ export const runEnableOxlint = async (
         `install failed (exit ${code}): run \`${pm} ${args.join(' ')}\` in ${rel(project.installDir)}`
       )
     }
+  }
+
+  // without the plugin, write the config as if its key were off
+  if (needsPlugin && !resolvesPlugin(pluginDir, pluginRules)) {
+    const without = { ...levels }
+    for (const key of Object.keys(OXLINT_POLICY_RULES) as PolicyKey[]) {
+      const rules = Object.keys(OXLINT_POLICY_RULES[key].rules)
+      if (rules.some((r) => r.startsWith('pikku/'))) without[key] = 'off'
+    }
+    for (const w of writes) {
+      const merged = w.before
+        ? mergeOxlintConfig(w.before, without, strict)
+        : undefined
+      await writeFile(
+        w.file,
+        merged?.kind === 'merged'
+          ? merged.text
+          : JSON.stringify(newOxlintConfig(without, strict), null, 2) + '\n',
+        'utf8'
+      )
+    }
+    out.ok = false
+    out.manual.push(
+      `${OXLINT_PIKKU_PLUGIN} does not resolve from ${rel(pluginDir)} with these rules, so they were not added: install @pikku/cli there, then run \`pikku enable oxlint\` again`
+    )
   }
 
   // 4. re-check

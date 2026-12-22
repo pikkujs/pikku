@@ -1,0 +1,210 @@
+{
+ "state": {
+  "messaging": {
+   "meta": {
+    "slack-in": {
+     "pikkuFuncId": "messaging:slack-in",
+     "name": "slack-in",
+     "type": "webhook",
+     "route": "/slack",
+     "platform": "slack",
+     "messaging": true
+    },
+    "alerts": {
+     "name": "alerts",
+     "type": "outbound",
+     "messaging": true
+    }
+   },
+   "files": [
+    "<fixture>/src/messaging.ts"
+   ]
+  },
+  "http.meta": {
+   "get": {
+    "/slack": {
+     "pikkuFuncId": "messaging__slack-in__verify",
+     "route": "/slack",
+     "method": "get",
+     "requiresSession": false
+    }
+   },
+   "post": {
+    "/slack": {
+     "pikkuFuncId": "messaging__slack-in__post",
+     "route": "/slack",
+     "method": "post",
+     "requiresSession": false
+    }
+   },
+   "put": {},
+   "delete": {},
+   "head": {},
+   "patch": {},
+   "options": {}
+  },
+  "studio": {
+   "title": "plugin_title",
+   "file": "<fixture>/src/studio.ts",
+   "screens": [],
+   "messaging": [
+    {
+     "platform": "slack",
+     "title": "slack_messaging__title",
+     "setup": [
+      {
+       "kind": "keys",
+       "text": "slack_keys",
+       "secret": "SLACK_CREDENTIALS"
+      },
+      {
+       "kind": "address",
+       "text": "slack_address",
+       "values": {
+        "field": "Request URL"
+       }
+      },
+      {
+       "kind": "check",
+       "text": "slack_check",
+       "expect": "verified"
+      }
+     ]
+    },
+    {
+     "platform": "discord",
+     "title": "discord_messaging__title",
+     "setup": [
+      {
+       "kind": "link",
+       "text": "discord_link"
+      }
+     ]
+    },
+    {
+     "platform": "telegram",
+     "title": "missing_title_key",
+     "setup": [
+      {
+       "kind": "check",
+       "text": "missing_text_key",
+       "expect": "message"
+      }
+     ]
+    }
+   ]
+  },
+  "messaging.meta": {
+   "slack-in": {
+    "pikkuFuncId": "messaging:slack-in",
+    "name": "slack-in",
+    "type": "webhook",
+    "route": "/slack",
+    "platform": "slack",
+    "messaging": true
+   },
+   "alerts": {
+    "name": "alerts",
+    "type": "outbound",
+    "messaging": true
+   }
+  }
+ },
+ "diagnostics": [
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging setup step's kind must be one of 'keys', 'address', 'check', 'link', 'manual', got: 'pair'"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging setup step of kind 'keys' needs a literal secret, the name of the secret the adapter reads: { kind: 'keys', text: 'slack_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging setup step of kind 'link' has no expect; only 'check' does: { kind: 'link', expect: 'message', text: 'slack_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging setup step of kind 'check' needs expect: 'verified' or 'message': { kind: 'check', text: 'slack_keys' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging setup step's values must be an object literal of string literals, got: { field: 1 }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging integration's setup must be an array literal, got: steps"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A definePlugin messaging integration needs a literal title and a setup array: { title: 'slack_messaging__title' }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging integration's setup needs at least one step; an empty setup gives Studio nothing to walk through: { title: 'slack_messaging__title', setup: [] }"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging setup step has no field 'icon'; its fields are kind, text, secret, expect and values"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging integration has no field 'icon'; its fields are title and setup"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging setup step must be an object literal, got: step"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "A messaging integration's title must be a literal, got: dynamicTitle"
+  },
+  {
+   "level": "critical",
+   "code": "PKU371",
+   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_second.ts. A package declares its Studio screens, widgets, things, messaging and trigger sources in one definePlugin call; merge the second into the first"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "definePlugin's title must be a literal, got: dynamic"
+  },
+  {
+   "level": "critical",
+   "code": "PKU345",
+   "message": "definePlugin needs a literal title"
+  },
+  {
+   "level": "critical",
+   "code": "PKU371",
+   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_third.ts. A package declares its Studio screens, widgets, things, messaging and trigger sources in one definePlugin call; merge the second into the first"
+  },
+  {
+   "level": "critical",
+   "code": "PKU358",
+   "message": "definePlugin uses the message key 'missing_title_key', which is missing from the addon's messages/en.json"
+  },
+  {
+   "level": "critical",
+   "code": "PKU358",
+   "message": "definePlugin uses the message key 'missing_text_key', which is missing from the addon's messages/en.json"
+  },
+  {
+   "level": "warn",
+   "code": "PKU373",
+   "message": "The messaging setup for 'slack' asks for the secret 'SLACK_CREDENTIALS', which no defineSecret declares. Declare it so it is validated at deploy time and Studio can store what the person enters."
+  }
+ ]
+}

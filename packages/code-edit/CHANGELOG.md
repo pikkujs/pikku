@@ -1,5 +1,15 @@
 # @pikku/code-edit
 
+## 0.12.18
+
+### Patch Changes
+
+- 14d0ce9: Move the email singleton to messaging.email. Update service declarations, auth callbacks and allowShadowedServices to use messaging. Add typed message definitions and provider-specific renderers.
+- Updated dependencies [e8b208d]
+- Updated dependencies [21909d7]
+- Updated dependencies [f4dcde6]
+  - @pikku/inspector@0.12.134
+
 ## 0.12.17
 
 ### Patch Changes

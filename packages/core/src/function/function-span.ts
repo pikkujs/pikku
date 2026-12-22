@@ -21,7 +21,7 @@ const KINDS: Partial<Record<PikkuWiringTypes, SpanKind>> = {
   channel: 'server',
   mcp: 'server',
   cli: 'server',
-  gateway: 'server',
+  messaging: 'server',
   queue: 'consumer',
   scheduler: 'consumer',
   workflow: 'consumer',

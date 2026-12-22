@@ -1,3 +1,4 @@
+import { messagingRenamed } from './messaging.js'
 import type { Codemod } from './types.js'
 import { scenarioRuntimeMovedToTest } from './scenario-runtime-moved-to-test.js'
 import {
@@ -16,4 +17,5 @@ export const codemods: Codemod[] = [
   scenarioJsonHelpersMovedToTest,
   virtualUserClientNames,
   analyticsSinkRenamed,
+  messagingRenamed,
 ]

@@ -152,7 +152,7 @@ export interface AgentInput {
   resourceId: string
   /** Images and files sent with the message. */
   attachments?: AgentInputAttachment[]
-  /** Overrides the agent's model for this run. */
+  /** Overrides the model for this run in packages without defineModel declarations. */
   model?: string
   /** Overrides the agent's temperature for this run. */
   temperature?: number
@@ -429,7 +429,7 @@ export type CoreAgent<
   personality?: string
   /** What it is for — the only one of the three that is required. */
   goal: string
-  /** Which model to run on: `provider/model`, or an alias from the `models` table in pikku.config.json. */
+  /** Use a defineModel export name. Packages without declarations accept a config alias or `provider/model`. */
   model: string
   /** How much the model is allowed to vary its answer. Lower is more repeatable, which is what a tool-driving agent usually wants. */
   temperature?: number

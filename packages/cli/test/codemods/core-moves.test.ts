@@ -13,7 +13,7 @@ describe('codemods in order, over what addons ship', () => {
       ),
       `import { SecretService } from '@pikku/core/services'
 import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
-import { LocalGatewayService } from '@pikku/core/services/local-gateway'
+import { LocalMessagingService } from '@pikku/core/services/local-messaging'
 `
     )
   })
@@ -77,6 +77,86 @@ export { postScenarioJson } from '@pikku/test/scenario'
 export type { AnalyticsEventSink } from '@pikku/core/analytics'
 `
     )
+  })
+
+  test('renames messaging gateway imports and calls on both public paths', () => {
+    for (const path of ['#pikku/gateway', '@pikku/core/gateway']) {
+      const source = `import { wireGateway, type GatewayAdapter } from '${path}'
+wireGateway({ name: 'wireGateway' })
+other.wireGateway()
+`
+      const expected = `import { wireMessaging, type MessagingAdapter } from '${path.replace('gateway', 'messaging')}'
+wireMessaging({ name: 'wireGateway' })
+other.wireGateway()
+`
+      assert.equal(run(source), expected)
+      assert.equal(run(expected), expected)
+    }
+  })
+
+  test('keeps gateway aliases, re-exports and unrelated imports intact', () => {
+    assert.equal(
+      run(`import { wireGateway as register } from '#pikku/gateway'
+export { wireGateway as wire } from '@pikku/core/gateway'
+import { wireGateway } from 'other'
+register()
+wireGateway()
+`),
+      `import { wireMessaging as register } from '#pikku/messaging'
+export { wireMessaging as wire } from '@pikku/core/messaging'
+import { wireGateway } from 'other'
+register()
+wireGateway()
+`
+    )
+  })
+
+  test('migrates handler replies while leaving unrelated objects alone', () => {
+    const source = `import { pikkuFunc } from '#pikku/function'
+import { wireMessagingGateway } from '#pikku/gateway'
+const wire = { gateway: other }
+wire.gateway.send('outside')
+const handler = pikkuFunc({ func: (services, data, context) => context.gateway.send(data) })
+wireMessagingGateway({ name: 'chat', func: handler })
+`
+    const expected = source
+      .replaceAll('wireMessagingGateway', 'wireMessaging')
+      .replace('#pikku/gateway', '#pikku/messaging')
+      .replace('context.gateway.send', 'context.messaging.reply')
+    assert.equal(run(source), expected)
+    assert.equal(run(expected), expected)
+  })
+
+  test('migrates the WhatsApp webhook and linked-device adapters', () => {
+    const source = `import { WhatsAppGatewayAdapter } from '@pikku/addon-whatsapp'
+import { BaileysGatewayAdapter } from '@pikku/addon-whatsapp-baileys'
+import type { StudioGatewayMeta } from '@pikku/inspector'
+export const adapters = [WhatsAppGatewayAdapter, BaileysGatewayAdapter]
+`
+    const expected = source.replaceAll('Gateway', 'Messaging')
+    assert.equal(run(source), expected)
+    assert.equal(run(expected), expected)
+  })
+
+  test('migrates listener services, Slack and only the top-level plugin setup key', () => {
+    const source = `import { LocalGatewayService } from '@pikku/core/services/local-gateway'
+import type { GatewayItemMeta } from '@pikku/core/services/wiring-service'
+import { SlackGatewayAdapter } from '@pikku/gateway-slack'
+import { definePlugin as plugin } from '#pikku/screens'
+const unrelated = { gateways: {} }
+export default plugin({ gateways: { slack: { gateways: [] } } })
+new LocalGatewayService()
+new SlackGatewayAdapter()
+`
+    const expected = source
+      .replaceAll('LocalGatewayService', 'LocalMessagingService')
+      .replace('local-gateway', 'local-messaging')
+      .replaceAll('GatewayItemMeta', 'MessagingItemMeta')
+      .replaceAll('SlackGatewayAdapter', 'SlackMessagingAdapter')
+      .replace('gateway-slack', 'addon-slack/messaging')
+      .replace('plugin({ gateways:', 'plugin({ messaging:')
+    assert.equal(run(source), expected)
+    assert.equal(run(expected), expected)
   })
 
   test('leaves current code alone, and a second run changes nothing', () => {

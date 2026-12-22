@@ -174,17 +174,6 @@ export const CLOUDSUPPORT: CloudSupportData = {
           'These subpaths use the filesystem, coverage tooling or the host resolver, so they are Node-only. Carried over from the declaration in pikkujs/pikku#1962 (pikku-edge); not re-audited since.',
       },
     ],
-    '@pikku/gateway-slack': [
-      {
-        versions: '*',
-        cloud: {
-          edge: false,
-          serverless: true,
-        },
-        reason:
-          'Uses node:crypto, which the edge runtime does not provide; it is available under serverless nodejs_compat.',
-      },
-    ],
     '@pikku/jose': [
       {
         versions: '*',

@@ -20,15 +20,15 @@ concern (derived-key overrides), not a reason to split it from the wiring.
 
 **Setup is structure, so it stays in `definePlugin`.** `triggerSources` is keyed
 by the webhook source's `name`: steps, which secret a `keys` step asks for, and
-the provider's own UI names. It is read statically like `gateways`, and the
+the provider's own UI names. It is read statically like `messaging`, and the
 typed `#pikku/screens` keys it by the webhook sources the package wires.
 
-**One step vocabulary.** A trigger source's `setup` reuses the gateway steps
+**One step vocabulary.** A trigger source's `setup` reuses the messaging steps
 (`keys`, `address`, `check`) and adds `manual`, a step only a person can do at
 the provider's console, with the provider's own UI names in `values`. `link` is
-refused for a webhook source (it has an address, not a QR code); gateways take
-`manual` too. The reader is one function with the owner's noun and kinds, so a
-gateway's refusals keep their wording.
+refused for a webhook source (it has an address, not a QR code); messaging setups also support
+`manual`. The shared reader uses each owner’s name and supported step kinds
+when reporting an invalid declaration.
 
 **The five checks** are finalize steps (`finalize/trigger_setup.go` and
 `.rs`), because each needs the whole project and the manifests of every addon
@@ -68,7 +68,7 @@ source and this project cannot see it. For PKU376 the same two cases (a trigger
 of an addon's webhook source, a trigger under an addon's namespace) are skipped:
 the addon's published meta words them, and this project cannot see it. An
 addon's `triggerSources` counts only when it is wired with `ui: true`, like
-`gateways`. The project knows an addon's webhook source as the namespace (one
+`messaging`. The project knows an addon's webhook source as the namespace (one
 source) or `<namespace>-<source>` (several), so `triggerSources` is keyed by the
 source's own name, matched against the namespaced one. Nothing is reported for a
 `triggerSources` entry that names nothing wired: the typed `definePlugin`
@@ -77,7 +77,7 @@ refuses it in tsc.
 **The secret of a keys step (PKU378).** A `keys` step in this app's own
 definePlugin asks the person for a secret, so it names one the deployment
 provisions: a `defineSecret` of the app (a provider's API key, say), checked as
-PKU373 checks a gateway's, or the source's own signing credential
+PKU373 checks a messaging platform’s secrets, or the source's own signing credential
 (`credential` on the source, `<name>WebhookSecret` by default, declared by
 `verify`, not a `defineSecret`). Anything else is PKU378; the code keeps its
 number though it now reads as "an unprovisioned secret". A source with no
@@ -107,4 +107,4 @@ function meta exists for one that is not), and the generated typed helper only
 accepts a schema form with an `input` too. `wireTriggerSource`'s typed `func`
 used to refuse a schema-form config; it now takes any schema.
 
-**Codes.** PKU371 to PKU373 are the gateways'; PKU360 to PKU364 are retired.
+**Codes.** PKU371 to PKU373 cover Studio declarations and messaging. PKU360 to PKU364 are retired.

@@ -1,13 +1,13 @@
 ---
 name: pikku-wiring
 description: >-
-  Expose a Pikku function: wireHTTP, SSE, channels, pub/sub, RPC, queue workers, cron, triggers, MCP, CLI, Slack gateway. Outgoing webhooks are pikku-webhook; live views are pikku-realtime.
+  Expose a Pikku function: wireHTTP, SSE, channels, pub/sub, RPC, queue workers, cron, triggers, MCP, CLI, Slack messaging. Outgoing webhooks are pikku-webhook; live views are pikku-realtime.
 installGroups: [core]
 ---
 
 # Pikku Wiring
 
-What to reach for and why. For how to call it, run this once, with the doors you need: `pikku doc http channel queue scheduler trigger mcp cli gateway wireHTTP`. Depth: the references named under Pick a wiring.
+What to reach for and why. For how to call it, run this once, with the doors you need: `pikku doc http channel queue scheduler trigger mcp cli messaging wireHTTP`. Depth: the references named under Pick a wiring.
 
 Discover first with `pikku meta ... --json`. Find the source that owns the behaviour; do not start from generated output, `.pikku`, `node_modules`, vendored packages or build artifacts. Make the smallest source change, never hand-edit SDKs, schema output or typegen, validate narrowly first, then `pikku all` when functions, wirings, schemas or clients may have changed. If validation fails, fix the source cause and rerun.
 
@@ -83,7 +83,7 @@ delay with a queue job or `workflow.sleep`, repeat with a scheduled task, or dec
 | **Trigger**   | Reacting in-process to an external event source (`wireTriggerSource` does not run on serverless targets: use a webhook source or a scheduled poll) | `references/trigger.md`                                                             |
 | **MCP**       | Exposing functions to an AI assistant as tools, resources or prompts                                                                               | `references/mcp.md`                                                                 |
 | **CLI**       | A terminal program with commands, subcommands and options                                                                                          | `references/cli.md`; end-to-end walkthrough in `references/cli-complete-example.md` |
-| **Gateway**   | An inbound integration from a third-party product — Slack is the shipped adapter                                                                   | `references/gateway-slack.md`                                                       |
+| **Messaging** | Register an outbound provider or handle incoming conversations and replies with `wireMessaging`                                                                   | `references/messaging-slack.md`                                                       |
 
 Realtime and Channel are the pair most often confused. If the shape is "server
 pushes typed events to subscribers", use Realtime. Wire a `pikkuSubscribeFunc`

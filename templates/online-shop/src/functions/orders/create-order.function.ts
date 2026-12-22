@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { pikkuFunc } from '#pikku/function'
+import { BadRequestError, ConflictError } from '#pikku/error'
 
 export const CreateOrderInput = z.object({
   basketId: z.string(),
@@ -48,12 +49,12 @@ export const createOrder = pikkuFunc({
       .where('basketItem.basketId', '=', basketId)
       .execute()
 
-    if (basketItems.length === 0) throw new Error('Basket is empty')
+    if (basketItems.length === 0) throw new BadRequestError('Basket is empty')
 
     // Validate stock
     for (const bi of basketItems) {
       if (bi.quantity > bi.stock)
-        throw new Error(`Insufficient stock for "${bi.name}"`)
+        throw new ConflictError(`Insufficient stock for "${bi.name}"`)
     }
 
     const totalCents = basketItems.reduce(

@@ -133,3 +133,7 @@ export {
   MYSQL_MIN_CHECK_VERSION,
   postgresVirtualColumnProblem,
 } from './schema/server-capabilities.js'
+export {
+  KyselyAIGatewayUsageService,
+  type AIGatewayUsageDB,
+} from './kysely-ai-gateway-usage-service.js'

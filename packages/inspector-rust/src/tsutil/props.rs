@@ -272,7 +272,7 @@ pub fn collect_started_workflows(body: P<Node>) -> StartedWorkflows {
 /// like are plain data.
 const WIRE_KEYS: &[&str] = &[
     "rpc", "setSession", "getSession", "clearSession", "setInitialSession", "http", "channel", "queue", "scheduledTask",
-    "workflow", "graph", "mcp", "cli", "trigger", "gateway", "getCredential", "getCredentials", "setCredential",
+    "workflow", "graph", "mcp", "cli", "trigger", "messaging", "getCredential", "getCredentials", "setCredential",
 ];
 
 /// The data fields of the capability objects that have any: a chain that

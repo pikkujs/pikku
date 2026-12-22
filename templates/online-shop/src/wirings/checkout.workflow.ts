@@ -2,6 +2,7 @@ import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 import { pikkuFunc, pikkuSessionlessFunc } from '#pikku/function'
 import { wireHTTP } from '#pikku/http'
 import { randomUUID } from 'node:crypto'
+import { BadRequestError, ConflictError } from '#pikku/error'
 
 type ShippingAddress = {
   line1: string
@@ -30,10 +31,10 @@ export const validateBasket = pikkuSessionlessFunc({
       .where('basketItem.basketId', '=', basketId)
       .execute()
 
-    if (rows.length === 0) throw new Error('Basket is empty')
+    if (rows.length === 0) throw new BadRequestError('Basket is empty')
     for (const i of rows) {
       if (i.quantity > i.stock)
-        throw new Error(`Insufficient stock for "${i.name}"`)
+        throw new ConflictError(`Insufficient stock for "${i.name}"`)
     }
 
     return {

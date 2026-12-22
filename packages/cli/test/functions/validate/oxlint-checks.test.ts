@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 import { describe, test } from 'node:test'
 import { newOxlintConfig } from '../../../src/functions/validate/oxlint-enable.js'
@@ -50,6 +51,15 @@ type AppOptions = {
 }
 
 /** An app project: pikku.config.json, a root package.json, optionally oxlint. */
+/** The app's `@pikku/cli`, which its `jsPlugins` entry resolves through. */
+const linkCli = async (root: string) => {
+  await mkdir(join(root, 'node_modules/@pikku'), { recursive: true })
+  await symlink(
+    fileURLToPath(new URL('../../..', import.meta.url)),
+    join(root, 'node_modules/@pikku/cli')
+  )
+}
+
 const makeApp = async (opts: AppOptions = {}) => {
   const {
     installed = true,
@@ -79,6 +89,7 @@ const makeApp = async (opts: AppOptions = {}) => {
     })
   )
   await write(root, lockfile, '')
+  await linkCli(root)
   await write(root, 'packages/functions/src/index.ts', 'export {}\n')
   if (installed) await write(root, 'node_modules/.bin/oxlint', '')
   if (tsgolint)
@@ -583,6 +594,10 @@ describe('oxlint setup checks', () => {
           enforceVariablesService: 'off',
           enforceSupervisor: 'off',
           enforceCliCommands: 'off',
+          enforceThrowingQueries: 'off',
+          enforceTypedErrors: 'off',
+          enforcePermissionGate: 'off',
+          enforceNoSessionGuard: 'off',
         },
       },
     })
@@ -598,6 +613,10 @@ describe('oxlint setup checks', () => {
           ['oxlint-enforce-variables-service', 'error'],
           ['oxlint-enforce-supervisor', 'error'],
           ['oxlint-enforce-cli-commands', 'error'],
+          ['oxlint-enforce-throwing-queries', 'error'],
+          ['oxlint-enforce-typed-errors', 'error'],
+          ['oxlint-enforce-permission-gate', 'error'],
+          ['oxlint-enforce-no-session-guard', 'error'],
         ]
       )
       assert.match(findings[0]!.fixHint, /"enforceContentService": "off"/)
@@ -857,6 +876,10 @@ describe('oxlint setup checks', () => {
         enforceVariablesService: 'off',
         enforceSupervisor: 'warn',
         enforceCliCommands: 'off',
+        enforceThrowingQueries: 'off',
+        enforceTypedErrors: 'off',
+        enforcePermissionGate: 'off',
+        enforceNoSessionGuard: 'off',
       })
     ) as Record<string, unknown>
     assert.equal((mixed['no-restricted-imports'] as unknown[])[0], 'warn')
@@ -869,6 +892,10 @@ describe('oxlint setup checks', () => {
           enforceVariablesService: 'off',
           enforceSupervisor: 'off',
           enforceCliCommands: 'off',
+          enforceThrowingQueries: 'off',
+          enforceTypedErrors: 'off',
+          enforcePermissionGate: 'off',
+          enforceNoSessionGuard: 'off',
         })
       ),
       {}
@@ -1635,6 +1662,7 @@ const againstTheRealLinter = (linter: Linter | null) => () => {
 
   const buildApp = async () => {
     const root = await mkdtemp(join(tmpdir(), 'pikku-oxlint-real-'))
+    if (linter) await linkCli(root)
     if (!linter) {
       await symlink(
         join(realInstall!, 'node_modules'),
@@ -1898,6 +1926,37 @@ describe('bun lint', () => {
       await cleanup(root)
     }
   })
+
+  for (const [name, files] of Object.entries({
+    'inherited through extends': {
+      'base.json': JSON.stringify(newOxlintConfig()),
+      '.oxlintrc.json': JSON.stringify({
+        extends: ['./base.json'],
+        ...newOxlintConfig(),
+        jsPlugins: undefined,
+      }),
+    },
+    'in oxlint.config.ts': {
+      'oxlint.config.ts': `export default ${JSON.stringify(newOxlintConfig())}`,
+    },
+  })) {
+    test(`the plugin rule ${name} counts as on`, async () => {
+      const root = await makeApp({
+        installed: false,
+        tsgolint: false,
+        declared: [],
+        config: false,
+      })
+      try {
+        for (const [file, text] of Object.entries(files)) {
+          await write(root, file, text)
+        }
+        assert.deepEqual(await setupChecks(root), [])
+      } finally {
+        await cleanup(root)
+      }
+    })
+  }
 
   test('a required rule switched off in bunfig.toml is refused', async () => {
     const root = await makeApp({

@@ -25,6 +25,7 @@ export {
   readJsxLiteralTextBatch,
   readModuleSpecifiers,
   readModuleSpecifiersBatch,
+  readModuleBindingsBatch,
   readSyntaxErrors,
   scanMessageUsage,
   readJsxProps,

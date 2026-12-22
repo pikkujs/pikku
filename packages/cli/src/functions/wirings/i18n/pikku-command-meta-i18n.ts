@@ -65,7 +65,7 @@ export const readEnglishMeta = async (
   const [
     fn,
     trigger,
-    gateway,
+    messaging,
     workflow,
     secret,
     variable,
@@ -78,7 +78,7 @@ export const readEnglishMeta = async (
   ] = await Promise.all([
     meta.getFunctionsMeta(),
     meta.getTriggerMeta(),
-    meta.getGatewayMeta(),
+    meta.getMessagingMeta(),
     meta.getWorkflowMeta(),
     meta.getSecretsMeta(),
     meta.getVariablesMeta(),
@@ -92,7 +92,7 @@ export const readEnglishMeta = async (
   return {
     function: fn,
     trigger,
-    gateway,
+    messaging,
     workflow,
     secret,
     variable,

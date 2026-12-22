@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { pikkuFunc } from '#pikku/function'
 import { currentCompanyId } from '../../lib/tenant.js'
 import { WrongCompanyError } from '../../errors.js'
+import { ConflictError } from '#pikku/error'
 
 export const AssignJobInput = z.object({
   jobId: z.string(),
@@ -71,7 +72,7 @@ export const assignJob = pikkuFunc({
 
     if (!job || !technician) throw new WrongCompanyError()
     if (technician.isActive !== 1) {
-      throw new Error('That technician is no longer active')
+      throw new ConflictError('That technician is no longer active')
     }
 
     const now = new Date().toISOString()

@@ -93,10 +93,10 @@ jobs:
           node-version: 24
       - name: Cross-compile every target
         run: node scripts/build-go.mjs --all
-      - name: Download pikku-inspect-rs for every platform
+      - name: Download pikku-inspect-rs for Linux
         uses: actions/download-artifact@v8
         with:
-          pattern: pikku-inspect-rs-*
+          pattern: pikku-inspect-rs-linux-*
           merge-multiple: true
       - name: Unpack pikku-inspect-rs
         working-directory: ${{ github.workspace }}
@@ -150,7 +150,8 @@ jobs:
   # for (cargo cross-compiles badly against the tsrs crates, so there is no
   # cross build). Each leg uploads its own artifact, which the setup action's
   # download-inspector-rs unpacks into prebuilt/ for the runner's platform.
-  # Publish builds the same three itself.
+  # Publish builds the same targets itself. macOS is a job of its own, below, so
+  # that only the jobs that run on a Mac wait for one.
   inspector-rs-build:
     name: Rust build (pikku-inspect-rs, ${{ matrix.target }})
     if: ${{ !startsWith(github.event.head_commit.message, 'Version Packages') }}
@@ -164,32 +165,24 @@ jobs:
             os: ubuntu-24.04
           - target: linux-arm64
             os: ubuntu-24.04-arm
-          - target: darwin-arm64
-            os: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/inspector-rs-build
         with:
-          cache-key: ${{ matrix.target }}
-      - name: Build pikku-inspect-rs
-        run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
-      - name: Place the binary where the TypeScript wrapper looks
-        run: |
-          mkdir -p packages/inspector-rust/prebuilt/${{ matrix.target }}
-          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-rust/prebuilt/${{ matrix.target }}/
-      - name: Smoke-test the binary
-        run: |
-          out=$(printf '%s' '{"fileName":"a.ts","content":"export * from \"./b.js\""}' \
-            | packages/inspector-rust/prebuilt/${{ matrix.target }}/pikku-inspect-rs helper readModuleSpecifiers)
-          echo "$out"
-          [ "$out" = '{"result":["./b.js"]}' ]
-      - name: Pack
-        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-rust/prebuilt/${{ matrix.target }}
-      - uses: actions/upload-artifact@v7
+          target: ${{ matrix.target }}
+
+  # GitHub cancels a job that no macOS runner picks up within 15 minutes, and
+  # everything that needs it is then skipped. No Linux-only job may need this.
+  inspector-rs-build-macos:
+    name: Rust build (pikku-inspect-rs, darwin-arm64)
+    if: ${{ !startsWith(github.event.head_commit.message, 'Version Packages') }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/inspector-rs-build
         with:
-          name: pikku-inspect-rs-${{ matrix.target }}
-          path: pikku-inspect-rs-${{ matrix.target }}.tar
-          retention-days: 1
+          target: darwin-arm64
 
   # The Rust crate's own tests. Not blocking yet: the crate is new beside Go.
   inspector-rust:
@@ -387,8 +380,8 @@ jobs:
             cache,
             classification,
             column-security-lint,
-            gateway,
-            gateway-setup,
+            messaging,
+            messaging-setup,
             guard,
             middleware-and-permissions,
             treeshaking,
@@ -571,7 +564,8 @@ jobs:
     timeout-minutes: 20
     # The macOS leg inspects a project, and the build artifact's binaries are the
     # Linux ones; the download brings this runner's platform.
-    needs: [build, inspector-go-build, inspector-rs-build]
+    needs:
+      [build, inspector-go-build, inspector-rs-build, inspector-rs-build-macos]
     strategy:
       fail-fast: false
       matrix:
@@ -1067,15 +1061,11 @@ jobs:
     name: Native desktop (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    needs: [build, native-web, inspector-go-build, inspector-rs-build]
+    needs: [build, native-web, inspector-go-build, inspector-rs-build-macos]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: macos
-            os: macos-latest
-            bundles: app,dmg
-            smoke: true
           - name: macos
             os: macos-latest
             bundles: app,dmg
@@ -1135,7 +1125,7 @@ jobs:
     name: Native iOS (simulator)
     runs-on: macos-latest
     timeout-minutes: 60
-    needs: [build, native-web, inspector-go-build, inspector-rs-build]
+    needs: [build, native-web, inspector-go-build, inspector-rs-build-macos]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

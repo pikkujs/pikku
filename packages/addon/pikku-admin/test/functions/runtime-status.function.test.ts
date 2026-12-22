@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { InMemoryTriggerSourceStore } from '@pikku/core/services'
 
 import { triggerListenerStatus } from '../../src/functions/trigger-listener-status.function.js'
-import { gatewayStatus } from '../../src/functions/gateway-status.function.js'
+import { messagingStatus } from '../../src/functions/messaging-status.function.js'
 import { triggerDeclarations } from '../../src/functions/trigger-declarations.function.js'
 
 const call = (fn: { func: unknown }, services: object) =>
@@ -32,13 +32,13 @@ test('listener status lists what the trigger runner recorded', async () => {
   })
 })
 
-test('gateway status lists what the gateway runner recorded', async () => {
+test('messaging status lists what the messaging runner recorded', async () => {
   const triggerSourceStore = new InMemoryTriggerSourceStore()
-  await triggerSourceStore.recordGatewayStatus('slack', {
+  await triggerSourceStore.recordMessagingStatus('slack', {
     rejected: { at: '2026-01-01T00:00:00.000Z', reason: 'bad signature' },
   })
-  assert.deepEqual(await call(gatewayStatus, { triggerSourceStore }), {
-    gateways: [
+  assert.deepEqual(await call(messagingStatus, { triggerSourceStore }), {
+    messaging: [
       {
         name: 'slack',
         verifiedAt: null,
@@ -56,8 +56,8 @@ test('a store written before status existed answers empty, not an error', async 
   assert.deepEqual(await call(triggerListenerStatus, { triggerSourceStore }), {
     listeners: [],
   })
-  assert.deepEqual(await call(gatewayStatus, { triggerSourceStore }), {
-    gateways: [],
+  assert.deepEqual(await call(messagingStatus, { triggerSourceStore }), {
+    messaging: [],
   })
 })
 
@@ -67,7 +67,7 @@ test('no store at all is refused like the trigger source list is', async () => {
     /No triggerSourceStore is configured/
   )
   await assert.rejects(
-    call(gatewayStatus, {}),
+    call(messagingStatus, {}),
     /No triggerSourceStore is configured/
   )
 })
@@ -89,7 +89,7 @@ test('the declarations come from the meta service, empty when it has none', asyn
 test('every status read declares a read scope and a description', () => {
   for (const [fn, scope] of [
     [triggerListenerStatus, 'admin:triggers:read'],
-    [gatewayStatus, 'admin:gateways:read'],
+    [messagingStatus, 'admin:messaging:read'],
     [triggerDeclarations, 'admin:triggers:read'],
   ] as const) {
     const config = fn as unknown as { scopes: string[]; description: string }

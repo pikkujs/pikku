@@ -70,7 +70,7 @@ node with no `stepName` is addressed by its node id.
 ## What the meta service does
 
 Every getter that returns translatable text takes an optional
-`{ locale }` (`getFunctionsMeta`, `getTriggerMeta`, `getGatewayMeta`,
+`{ locale }` (`getFunctionsMeta`, `getTriggerMeta`, `getMessagingMeta`,
 `getWorkflowMeta`, `getSecretsMeta`, `getVariablesMeta`, `getCredentialsMeta`,
 `getScopesMeta`, `getSystemRolesMeta`, `getFeatureFlagsMeta`). Without a locale
 the getter runs exactly the code it ran before, so OpenAPI, MCP, agents and the

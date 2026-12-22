@@ -1,5 +1,5 @@
-import type { MessageSender } from '../messaging/message.js'
-import type { MessagingHost } from '../messaging/host.js'
+import type { MessageSender } from '../wirings/messaging/message.js'
+import type { MessagingHost } from '../wirings/messaging/host.js'
 import type { IncidentHost } from '../incidents/contracts.js'
 import type { AbortScope } from '../function/abort-scope.js'
 import type { TraceContext } from '../trace.js'
@@ -9,6 +9,7 @@ export type { TraceContext }
 import type { IncomingWebhookService } from '../services/incoming-webhook-service.js'
 import type { TriggerSourceStore } from '../services/trigger-source-store.js'
 import type { LeaseService } from '../services/lease-service.js'
+import type { AtomicStoreService } from '../services/atomic-store-service.js'
 import type { RateLimitService } from '../services/rate-limit-service.js'
 import type { CacheService } from '../cache/cache-service.js'
 import type { TypedCacheService } from '../services/typed-cache-service.js'
@@ -37,7 +38,7 @@ import type {
 } from '../wirings/workflow/workflow.types.js'
 import type { PikkuGraphWire } from '../wirings/workflow/graph/workflow-graph.types.js'
 import type { PikkuTrigger } from '../wirings/trigger/trigger.types.js'
-import type { PikkuGateway } from '../wirings/gateway/gateway.types.js'
+import type { PikkuMessaging } from '../wirings/messaging/messaging.types.js'
 import type { SchedulerService } from '../services/scheduler-service.js'
 import type { DeploymentService } from '../services/deployment-service.js'
 import type { AgentStorageService } from '../services/agent-storage-service.js'
@@ -47,6 +48,7 @@ import type {
   VirtualUserClientOf,
   VirtualUserClients,
 } from '../services/virtual-users-service.js'
+import type { AgentModelResolver } from '../wirings/agent/agent-model-config.js'
 import type { AgentRunnerService } from '../services/agent-runner-service.js'
 import type { AIEmbeddingService } from '../services/ai-embedding-service.js'
 import type { AgentRunStateService } from '../services/agent-run-state-service.js'
@@ -95,7 +97,7 @@ export type PikkuWiringTypes =
   | 'cli'
   | 'workflow'
   | 'agent'
-  | 'gateway'
+  | 'messaging'
 
 /**
  * Runtime pool tuning for the Postgres adapter. The connection string stays
@@ -254,6 +256,8 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   content?: ContentService
   /** Talks to the AI model, one step at a time. */
   agentRunner?: AgentRunnerService
+  /** Selects a target for an alias declared with defineModel. */
+  agentModelResolver?: AgentModelResolver
   /** Turns text into vectors for semantic search. */
   aiEmbedding?: AIEmbeddingService
   /** Keeps agent runs between steps, so one waiting for an approval can resume. */
@@ -283,6 +287,8 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   leaseService?: LeaseService
   /** Counts hits against a limit. Required once a rate limiter is set. */
   rateLimitService?: RateLimitService
+  /** Runs compiled operations on the configured store. */
+  atomicStore?: AtomicStoreService
   /**
    * The caches declared with `defineCache`: the generated `TypedCacheService`
    * over a backend. There is no default; `services.ts` constructs it, and a
@@ -459,7 +465,7 @@ export type PikkuWire<
   workflowStep: WorkflowStepWire
   graph: PikkuGraphWire
   trigger: PikkuTrigger<TriggerOutput>
-  gateway: PikkuGateway
+  messaging: PikkuMessaging
   session: HasInitialSession extends true
     ? UserSession
     : UserSession | undefined

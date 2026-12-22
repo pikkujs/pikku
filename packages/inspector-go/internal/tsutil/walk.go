@@ -120,7 +120,7 @@ var wireKeys = map[string]bool{
 	"rpc": true, "setSession": true, "getSession": true, "clearSession": true,
 	"setInitialSession": true, "http": true, "channel": true, "queue": true, "scheduledTask": true,
 	"workflow": true, "graph": true, "mcp": true, "cli": true, "trigger": true,
-	"gateway": true, "getCredential": true, "getCredentials": true, "setCredential": true,
+	"messaging": true, "getCredential": true, "getCredentials": true, "setCredential": true,
 }
 
 // dataMembers are the data fields of the capability objects that have any: a

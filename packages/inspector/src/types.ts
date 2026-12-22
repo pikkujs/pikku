@@ -1,7 +1,7 @@
 import type { SecretUsage, SurfaceUsageCounts } from './utils/usage-types.js'
 import type { AddonDependency } from './utils/addon-dependencies.js'
 import type { ChannelMessageMeta, ChannelsMeta } from '@pikku/core/channel'
-import type { GatewaysMeta } from '@pikku/core/gateway'
+import type { MessagingMeta } from '@pikku/core/messaging'
 import type { HTTPWiringsMeta } from '@pikku/core/http'
 import type { ScheduledTasksMeta } from '@pikku/core/scheduler'
 import type {
@@ -16,7 +16,7 @@ import type {
   MCPToolMeta,
   MCPPromptMeta,
 } from '@pikku/core/mcp'
-import type { AgentsMeta } from '@pikku/core/agent'
+import type { AgentsMeta, ModelDefinition } from '@pikku/core/agent'
 import type { ScorerMeta } from '@pikku/core/agent-scorer'
 import type { HarnessesMeta, HarnessGateAgentsMeta } from '@pikku/harness'
 import type { CLIMeta } from '@pikku/core/cli'
@@ -408,7 +408,7 @@ export type InspectorOptions = Partial<{
   /**
    * Fail the build on quality gates the runtime can live without: an agent tool
    * with no description (the runtime falls back to the tool's own name), and a
-   * `pikkuPermission` that never reads its data (PKU586), a `wireGateway`
+   * `pikkuPermission` that never reads its data (PKU586), a `wireMessaging`
    * whose `platform` no `definePlugin` sets up (PKU372), a `wireTrigger` no
    * source fires (PKU374), a wired trigger with no `description` (PKU376),
    * a webhook source with no `triggerSources` entry (PKU377) and a setup's
@@ -768,8 +768,8 @@ export type StudioArrangedScreenMeta = {
   poll?: number | { fast: number; slow: number }
 }
 
-/** One step of a gateway's setup, read statically. */
-export type StudioGatewayStepMeta = {
+/** One setup step for a messaging platform, read statically. */
+export type StudioMessagingStepMeta = {
   text: string
   values?: Record<string, string>
 } & (
@@ -780,11 +780,11 @@ export type StudioGatewayStepMeta = {
   | { kind: 'manual' }
 )
 
-/** How Studio sets up the gateways of one `platform`, read statically. */
-export type StudioGatewayMeta = {
+/** How Studio sets up one messaging platform, read statically. */
+export type StudioMessagingMeta = {
   platform: string
   title: string
-  setup: StudioGatewayStepMeta[]
+  setup: StudioMessagingStepMeta[]
 }
 
 /** How Studio sets up one webhook trigger source, read statically; no `link` step. */
@@ -792,7 +792,7 @@ export type StudioTriggerSourceMeta = {
   /** The `name` of the `wireTriggerWebhookSource`. */
   source: string
   title: string
-  setup: Exclude<StudioGatewayStepMeta, { kind: 'link' }>[]
+  setup: Exclude<StudioMessagingStepMeta, { kind: 'link' }>[]
 }
 
 export type StudioMeta = {
@@ -804,8 +804,8 @@ export type StudioMeta = {
   widgets?: StudioWidgetMeta[]
   things?: StudioThingMeta[]
   arrangedScreens?: StudioArrangedScreenMeta[]
-  /** The gateway setups, in declaration order; absent when `definePlugin` declares none. */
-  gateways?: StudioGatewayMeta[]
+  /** The messaging setups, in declaration order; absent when `definePlugin` declares none. */
+  messaging?: StudioMessagingMeta[]
   /** The webhook trigger source setups, in declaration order; absent when `definePlugin` declares none. */
   triggerSources?: StudioTriggerSourceMeta[]
   /**
@@ -826,7 +826,14 @@ export interface InspectorServiceTypes {
   secretAliases: string[]
 }
 
+export interface AtomicSyntax {
+  kind: string
+  text?: string
+  children?: AtomicSyntax[]
+}
+
 export interface InspectorState {
+  atomicFunctions?: { name: string; sourceFile: string; config: AtomicSyntax }[]
   /** Set when this package calls `definePlugin`: the screens it ships. */
   studio?: StudioMeta
   /** The `definePlugin` metadata of the addons this project wires with `ui: true`, by namespace. */
@@ -881,8 +888,8 @@ export interface InspectorState {
   http: InspectorHTTPState
   functions: InspectorFunctionState
   channels: InspectorChannelState
-  gateways: {
-    meta: GatewaysMeta
+  messaging: {
+    meta: MessagingMeta
     files: Set<string>
   }
   triggers: {
@@ -1043,6 +1050,7 @@ export interface InspectorState {
     surfaces: Record<string, string>
   }
   agents: {
+    models?: Record<string, ModelDefinition>
     agentsMeta: AgentsMeta
     files: Map<string, { path: string; exportedName: string }>
     /**

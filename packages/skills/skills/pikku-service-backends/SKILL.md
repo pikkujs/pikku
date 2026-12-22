@@ -22,13 +22,13 @@ A service under a `CoreSingletonServices` key (`content`, `queueService`,
 `cache`, `workflowService`, `leaseService`, `sessionStore`, `kysely`,
 `messaging`, …) is an interface Pikku calls, and its backend comes from the
 **platform layer**: a module exporting `createPlatformServices`, built with
-`pikkuPlatformServices` from `@pikku/core/lifecycle`, that the host passes
+`pikkuPlatformServices` from `#pikku/setup`, that the host passes
 (`--platform-services <module>` to `pikku dev`, `pikku serve`, `pikku deploy
 plan` or `pikku ci`, or a deploy provider's `platformServicesModule`).
 
 ```typescript
 // platform-services.ts, named by the host
-import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { pikkuPlatformServices } from '#pikku/setup'
 import { ConsoleLogger } from '@pikku/core/services'
 import { S3Content } from '@pikku/aws-services'
 
@@ -77,9 +77,16 @@ deployed build gets the host's content, queue or cache backend, or none.
 | `PikkuWorkflowService`, `WorkflowRunService`           | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
 | `SessionStore`, `AgentRunService`, `DeploymentService` | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
 | `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                           | `@pikku/mongodb`                                        |
+| `AtomicStoreService` | `createValkeyAtomicStore` with the generated atomic functions | `@pikku/redis` |
+| `AIGatewayCacheService` | `RedisAIGatewayCacheService.create` with the generated atomic functions | `@pikku/redis` |
+| `AIGatewayUsageService` | `KyselyAIGatewayUsageService` with a host-owned database | `@pikku/kysely` |
 | `LeaseService`                                         | `RedisLeaseService`                                        | `@pikku/redis`                                          |
 
-SQL is the third option for every store interface in that table —
+Keep gateway policy and `pikkuAtomicFunc` declarations in the application or addon.
+The host supplies the cache and optional usage writer when required. Pass a stable cache prefix to `RedisAIGatewayCacheService.create`. Share it across replicas of one gateway. Give independent gateways distinct prefixes on a shared database so each can only acknowledge its own receipts. Acknowledge receipts only after a successful
+write. Replaying a receipt must preserve its payload.
+
+SQL also supports several of these store interfaces.
 `KyselyChannelStore`, `KyselyWorkflowService`, `KyselySecretService` and friends
 live in `@pikku/kysely` and are covered by `pikku-kysely`, because using them
 means writing queries.

@@ -197,6 +197,11 @@ path needs `tsc6`: it stays installed only for the `typescript` alias.
 
 ## Code generation
 
+When a codemod can safely migrate a breaking API change, add it to
+`packages/cli/src/codemods/index.ts` and remove the old API. Avoid compatibility
+aliases for these changes. `pikku all` flags pending migrations and
+`pikku update --update` applies them. Test that a second run makes no changes.
+
 `pikku all` (in the templates, `bun run pikku` or `bun run prebuild`) generates HTTP clients, WebSocket clients, and type definitions. Run it after modifying function definitions.
 
 **Generated DB files are output** — change the source and regenerate:

@@ -49,7 +49,7 @@ type KindSpec = {
 export const META_TRANSLATABLE_PROPERTIES = {
   function: { properties: ['title', 'summary', 'description'] },
   trigger: { properties: ['title', 'summary', 'description'] },
-  gateway: { properties: ['title', 'summary', 'description'] },
+  messaging: { properties: ['title', 'summary', 'description'] },
   workflow: { properties: ['title', 'summary', 'description'], nodes: true },
   node: { properties: ['displayName', 'category', 'description'] },
   secret: { properties: ['displayName', 'description'] },

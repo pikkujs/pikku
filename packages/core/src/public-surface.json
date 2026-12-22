@@ -292,6 +292,7 @@
     "agentResume",
     "agentStream",
     "canAccessThread",
+    "defineModel",
     "interruptAgent",
     "isOwnedByPrincipal",
     "resolveModelAlias",
@@ -338,7 +339,8 @@
     "createTextProvider",
     "defineMessage",
     "defineMessagingProvider",
-    "renderText"
+    "renderText",
+    "wireMessaging"
   ],
   "./incidents": [
     "IncidentManager",
@@ -380,7 +382,6 @@
     "encodeCacheValue",
     "validateAndBuildCacheDefinitionsMeta"
   ],
-  "./gateway": ["wireGateway"],
   "./cli": [
     "CLIError",
     "defineCLICommands",
@@ -558,6 +559,7 @@
     "assertSecretAllowedForHost",
     "base64ToBytes",
     "bytesToBase64",
+    "createAtomicStore",
     "createInvocationAudit",
     "createMiddlewareSessionWireProps",
     "createStubProxy",
@@ -567,6 +569,7 @@
     "isTestRun",
     "okpThumbprint",
     "parseVirtualUserVerifyKeys",
+    "pikkuAtomicFunc",
     "pikkuWebhookWorkerFunc",
     "rsaThumbprint",
     "spkiToDer",
@@ -626,7 +629,7 @@
   "./services/in-memory-queue": ["InMemoryQueueService"],
   "./services/in-memory-trigger": ["InMemoryTriggerService"],
   "./services/in-memory-workflow": ["InMemoryWorkflowService"],
-  "./services/local-gateway": ["LocalGatewayService"],
+  "./services/local-messaging": ["LocalMessagingService"],
   "./services/v8-coverage": ["V8CoverageService"],
   "./services/istanbul-coverage": ["IstanbulCoverageService"],
   "./services/local-content": [

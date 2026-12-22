@@ -220,8 +220,8 @@ bunx --bun pikku scenario run local --spawn --run browser
 ```
 
 - `--strict-meta` fails an agent tool with no description, a `pikkuPermission`
-  that never uses its data (PKU586), and a `wireGateway` whose `platform` has no
-  `gateways` setup in any `definePlugin` (PKU372), a `wireTrigger` no source
+  that never uses its data (PKU586), and a `wireMessaging` whose `platform` has no
+  `messaging` setup in any `definePlugin` (PKU372), a `wireTrigger` no source
   fires (PKU374), a wired trigger with no `description` (PKU376), a webhook
   source with no `triggerSources` entry (PKU377), and a `keys` step naming a
   secret that is neither declared nor the source's credential (PKU378).

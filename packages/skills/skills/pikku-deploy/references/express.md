@@ -1,27 +1,6 @@
 # Express
 
-```bash
-yarn add @pikku/express
-```
-
-## Standalone server
-
-```typescript
-import { PikkuExpressServer } from '@pikku/express'
-import './.pikku/pikku-bootstrap.gen.js'
-import { createConfig, createSingletonServices } from './services.js'
-
-const config = await createConfig()
-const singletonServices = await createSingletonServices(config)
-
-const appServer = new PikkuExpressServer(
-  { ...config, port: 4002, hostname: 'localhost' },
-  singletonServices.logger
-)
-appServer.enableExitOnSigInt()
-await appServer.init()
-await appServer.start()
-```
+For an explicit Express integration use the `express` or `express-middleware` recipe.
 
 The config extends `CoreConfig` with `port`, `hostname`, an optional
 `healthCheckPath`, an optional `limits` map and an optional `content`
@@ -52,33 +31,7 @@ therefore feeds those parser limits, with an explicit `config.limits` entry
 `init` passes `logRoutes: true` and `loadSchemas: true` by default; your
 `httpOptions` spread over them, so you can turn either off.
 
-`stop()` throws if the server was never started. `enableExitOnSigInt()`
-installs a SIGINT handler that stops the singleton services, then the server,
-then exits 0.
-
 ## Middleware (existing Express app)
-
-```bash
-yarn add @pikku/express-middleware
-```
-
-```typescript
-import express from 'express'
-import { pikkuExpressMiddleware } from '@pikku/express-middleware'
-import './.pikku/pikku-bootstrap.gen.js'
-
-const app = express()
-app.use(express.json())
-app.use(cookieParser())
-app.use(
-  pikkuExpressMiddleware({
-    logger: singletonServices.logger,
-    logRoutes: true,
-    loadSchemas: true,
-    // plus any RunHTTPWiringOptions: maxBodySize, respondWith404, coerceDataFromSchema
-  })
-)
-```
 
 Options beyond `logger` are all optional: `logRoutes` logs the wiring table once
 at startup, `loadSchemas` compiles every schema up front, and the rest are

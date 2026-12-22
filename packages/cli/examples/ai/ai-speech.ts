@@ -14,6 +14,7 @@
 // ===== FILE: packages/functions/src/functions/synthesize-speech.function.ts =====
 import { z } from 'zod'
 import { pikkuFunc } from '#pikku/function'
+import { ServiceUnavailableError } from '#pikku/error'
 import { defineVariable } from '#pikku/variables'
 
 //~ Text→speech WORKS OUT OF THE BOX on Pikku Studio Cloud (elsewhere configure a provider) — no addon, no API key, no
@@ -64,12 +65,12 @@ export const synthesizeSpeech = pikkuFunc({
   output: SynthesizeSpeechOutput,
   func: async ({ agentRunner, variables }, input) => {
     if (!agentRunner) {
-      throw new Error('agentRunner not configured — AI is unavailable in this stage')
+      throw new ServiceUnavailableError('agentRunner not configured — AI is unavailable in this stage')
     }
     if (!agentRunner.generateSpeech) {
       //~ Not reachable on a stock Pikku Studio sandbox — only if this app replaced the AI
       //~ wiring. Fail loud and actionable rather than 500.
-      throw new Error(
+      throw new ServiceUnavailableError(
         'Text-to-speech is not enabled: this app’s AI runner has no speech model. ' +
           'The runner needs a provider exposing a `speech` method ' +
           '(a bare chat-model function only satisfies language models).',

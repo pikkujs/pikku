@@ -10,7 +10,7 @@ import type { InspectorState } from '@pikku/inspector'
 import type { Logger } from '@pikku/core/services'
 import {
   describeBuildFailure,
-  describeUnservedGateway,
+  describeUnservedMessaging,
   PikkuDeployBuildFailedError,
 } from '../../deploy/build-pipeline.js'
 import { DEFAULT_DEPLOY_PROVIDER } from '../../deploy/resolve-deploy.js'
@@ -558,9 +558,9 @@ export const deployApply = pikkuSessionlessFunc<
                 step: 'route',
                 error: `${r.method} ${r.route} (func ${r.pikkuFuncId})`,
               })),
-              ...buildResult.unservedGateways.map((g) => ({
-                step: 'gateway',
-                error: describeUnservedGateway(g),
+              ...buildResult.unservedMessaging.map((g) => ({
+                step: 'messaging',
+                error: describeUnservedMessaging(g),
               })),
             ],
           })
@@ -589,9 +589,9 @@ export const deployApply = pikkuSessionlessFunc<
               step: 'route',
               error: `${r.method} ${r.route} (func ${r.pikkuFuncId})`,
             })),
-            ...buildResult.unservedGateways.map((g) => ({
-              step: 'gateway',
-              error: describeUnservedGateway(g),
+            ...buildResult.unservedMessaging.map((g) => ({
+              step: 'messaging',
+              error: describeUnservedMessaging(g),
             })),
           ],
           codegenErrors: buildResult.codegenErrors,

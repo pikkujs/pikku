@@ -12,15 +12,17 @@ const reportPath = join(
   'api-report.md'
 )
 
-/**
- * `AI` described the model provider, never the agent runtime, so #596 renamed
- * every agent symbol to `Agent`. The names below are the ones that survived,
- * because each really does wrap a provider call.
- *
- * Listing them here is what makes the rule checkable: anything else exported as
- * `AI*` is a symbol that slipped back to the old naming, and this fails rather
- * than letting it reach a consumer.
- */
+// #596 reserves Agent* for the runtime. Keep both AI domains explicit.
+const GATEWAY_CONTRACTS = new Set([
+  'AIGatewayAttempt',
+  'AIGatewayCacheService',
+  'AIGatewayDelivery',
+  'AIGatewayPrice',
+  'AIGatewayReceipt',
+  'AIGatewayRevision',
+  'AIGatewayUsageService',
+])
+
 const PROVIDER_SYMBOLS = new Set([
   'AIEmbeddingService',
   'AIEmbedManyParams',
@@ -57,18 +59,27 @@ describe('the agent runtime is not exported under the AI name', () => {
     { timeout: 180_000 }
   )
 
-  test('every AI* symbol in the public surface is a provider wrapper', () => {
+  test('the gateway exports exactly its storage interfaces through services', () => {
+    const report = readFileSync(reportPath, 'utf-8')
+    const services = report.split('## ./services\n')[1]?.split('\n## ')[0]
+    assert.ok(services, 'missing services entry point')
+    const interfaces = services.matchAll(/^export interface (AIGateway\w+)/gm)
+    assert.deepEqual(
+      new Set([...interfaces].map((match) => match[1])),
+      GATEWAY_CONTRACTS
+    )
+  })
+
+  test('every AI* symbol is a provider wrapper or a gateway storage contract', () => {
     const report = readFileSync(reportPath, 'utf-8')
     const found = new Set(report.match(/\bAI[A-Z][A-Za-z]*/g) ?? [])
-
-    const strays = [...found].filter((name) => !PROVIDER_SYMBOLS.has(name))
-
+    const strays = [...found].filter(
+      (name) => !PROVIDER_SYMBOLS.has(name) && !GATEWAY_CONTRACTS.has(name)
+    )
     assert.deepEqual(
       strays,
       [],
-      'these are exported as `AI*` but are not provider wrappers — rename them ' +
-        'to `Agent*`, or add them to PROVIDER_SYMBOLS if they genuinely wrap a ' +
-        'model provider call'
+      'Use Agent* for agent runtime symbols. Review new provider and gateway names explicitly.'
     )
   })
 

@@ -130,7 +130,12 @@ export class KyselyWorkflowMirror implements WorkflowRunMirror {
   }
 
   async setStepScheduled(stepId: string): Promise<void> {
-    await this.updateStepStatus(stepId, 'scheduled')
+    await this.db
+      .updateTable('workflowStep')
+      .set({ status: 'scheduled', updatedAt: new Date() })
+      .where('workflowStepId', '=', stepId)
+      .where('status', '=', 'pending')
+      .execute()
   }
 
   async setStepResult(stepId: string, result: any): Promise<void> {

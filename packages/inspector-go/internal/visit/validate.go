@@ -21,7 +21,7 @@ func (s *Context) validateAuthSessionless(obj *ast.Node, funcName, wireDescripti
 	}
 	if resolvedAuth != nil && !*resolvedAuth && fnMeta.Sessionless != nil && !*fnMeta.Sessionless {
 		s.Log.Critical(diag.AuthDisabledRequiresSessionless, fmt.Sprintf(
-			"%s has auth disabled but function '%s' uses pikkuFunc (requires session). Use pikkuSessionlessFunc instead.", wireDescription, funcName))
+			"%s has auth disabled but function '%s' requires a session. Use pikkuSessionlessFunc instead, or set `auth: false` on a pikkuListFunc.", wireDescription, funcName))
 		return false
 	}
 	return true

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import semver from 'semver'
 import type { ValidateFinding } from './virtual-user-checks.js'
 import { applyRuleSeverity } from './rule-severity.js'
@@ -153,6 +154,10 @@ export type PolicyKey =
   | 'enforceVariablesService'
   | 'enforceSupervisor'
   | 'enforceCliCommands'
+  | 'enforceThrowingQueries'
+  | 'enforceTypedErrors'
+  | 'enforcePermissionGate'
+  | 'enforceNoSessionGuard'
 export type PolicyLevel = 'off' | 'warn' | 'error'
 export type PolicyLevels = Record<PolicyKey, PolicyLevel>
 
@@ -176,6 +181,72 @@ const restrictedProperties = (
   properties: RestrictedProperty[],
   message: string
 ) => ['error', ...properties.map((p) => ({ ...p, message }))]
+
+/** The oxlint plugin `@pikku/cli` ships, as an app's `jsPlugins` names it. */
+export const OXLINT_PIKKU_PLUGIN = '@pikku/cli/oxlint'
+
+/** The Pikku plugin's rules the active policies turn on. */
+export const policyPluginRules = (levels: PolicyLevels): string[] =>
+  (Object.keys(OXLINT_POLICY_RULES) as PolicyKey[])
+    .filter((key) => levels[key] !== 'off')
+    .flatMap((key) => Object.keys(OXLINT_POLICY_RULES[key].rules))
+    .filter((rule) => pluginOf(rule) === 'pikku')
+
+/** `jsPlugins` the active policies need loaded; empty when none does. */
+export const policyJsPlugins = (levels: PolicyLevels): string[] =>
+  policyPluginRules(levels).length > 0 ? [OXLINT_PIKKU_PLUGIN] : []
+
+type ConfigObject = {
+  extends?: unknown
+  jsPlugins?: unknown[]
+  rules?: Record<string, unknown>
+}
+
+const readConfig = async (file: string): Promise<ConfigObject> => {
+  try {
+    if (file.endsWith('.ts')) {
+      return (await import(pathToFileURL(file).href)).default ?? {}
+    }
+    const { Bun } = globalThis as unknown as {
+      Bun: { JSONC: { parse: (text: string) => unknown } }
+    }
+    return Bun.JSONC.parse(await readFile(file, 'utf8')) as ConfigObject
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * The JS plugins and Pikku rules an oxlint config and what it extends set.
+ * `bun lint --print-config` runs JS plugin rules but leaves them out of
+ * `rules`, and leaves out inherited `jsPlugins`, so they are read from the
+ * files.
+ */
+const pluginSettingsIn = async (
+  config: ConfigObject,
+  dir: string,
+  seen = new Set<string>()
+): Promise<{ jsPlugins: unknown[]; rules: Record<string, unknown> }> => {
+  const jsPlugins: unknown[] = []
+  const rules: Record<string, unknown> = {}
+  for (const base of [config.extends ?? []].flat()) {
+    const file = typeof base === 'string' ? resolve(dir, base) : undefined
+    if (file && seen.has(file)) continue
+    if (file) seen.add(file)
+    const inherited = await pluginSettingsIn(
+      file ? await readConfig(file) : (base as ConfigObject),
+      file ? dirname(file) : dir,
+      seen
+    )
+    jsPlugins.push(...inherited.jsPlugins)
+    Object.assign(rules, inherited.rules)
+  }
+  jsPlugins.push(...(config.jsPlugins ?? []))
+  for (const [rule, value] of Object.entries(config.rules ?? {})) {
+    if (pluginOf(rule) === 'pikku') rules[rule] = value
+  }
+  return { jsPlugins, rules }
+}
 
 /**
  * Rules a `pikku.config.json` `lint` key requires while it is not `'off'`.
@@ -248,6 +319,30 @@ export const OXLINT_POLICY_RULES: Record<
         ],
         'Expose a `pikku` CLI command rather than reading argv.'
       ),
+    },
+  },
+  enforceThrowingQueries: {
+    use: '`executeTakeFirstOrThrow(() => new SomeError())`, one statement instead of a query and a check',
+    rules: {
+      'pikku/prefer-execute-take-first-or-throw': 'error',
+    },
+  },
+  enforceTypedErrors: {
+    use: 'a typed error from `#pikku/error`, which gives the caller the right status',
+    rules: {
+      'pikku/no-plain-error': 'error',
+    },
+  },
+  enforcePermissionGate: {
+    use: '`permissions`, where authorization can be seen and reused',
+    rules: {
+      'pikku/no-forbidden-in-function': 'error',
+    },
+  },
+  enforceNoSessionGuard: {
+    use: 'the session the runner already requires',
+    rules: {
+      'pikku/no-session-guard': 'error',
     },
   },
 }
@@ -367,6 +462,10 @@ export const policyLevels = (lint: unknown): PolicyLevels => {
     enforceVariablesService: levelOfKey('enforceVariablesService'),
     enforceSupervisor: levelOfKey('enforceSupervisor'),
     enforceCliCommands: levelOfKey('enforceCliCommands'),
+    enforceThrowingQueries: levelOfKey('enforceThrowingQueries'),
+    enforceTypedErrors: levelOfKey('enforceTypedErrors'),
+    enforcePermissionGate: levelOfKey('enforcePermissionGate'),
+    enforceNoSessionGuard: levelOfKey('enforceNoSessionGuard'),
   }
 }
 
@@ -869,6 +968,7 @@ const NO_ANY = [
 
 /** The typed shape of `oxlint --print-config` that these checks read. */
 type ResolvedConfig = {
+  jsPlugins?: unknown[]
   plugins?: string[] | null
   rules?: Record<string, unknown>
   options?: { typeAware?: unknown } | null
@@ -986,6 +1086,17 @@ export const runOxlintSetupChecks = async (
     })
     try {
       resolved = JSON.parse(result.stdout) as ResolvedConfig
+      const written = await pluginSettingsIn(
+        await readConfig(config.file),
+        config.dir
+      )
+      if (
+        [...written.jsPlugins, ...(resolved.jsPlugins ?? [])].includes(
+          OXLINT_PIKKU_PLUGIN
+        )
+      ) {
+        resolved.rules = { ...written.rules, ...resolved.rules }
+      }
     } catch {
       resolveError = (
         result.spawnError ||
@@ -1095,6 +1206,7 @@ export const runOxlintSetupChecks = async (
       path: config.file,
       fixHint: [
         `Run \`${linter.shown} --print-config\` in ${rel(root, config.dir)} and fix what it reports (a directory with both .oxlintrc.json and .oxlintrc.jsonc, an unreadable extends, an oxlint too old for --print-config).`,
+        `A "jsPlugins" entry that cannot be resolved also stops it: ${OXLINT_PIKKU_PLUGIN} needs @pikku/cli in the app's devDependencies.`,
         'The resolved config must enable, at "error":',
         CONFIG_SNIPPET,
       ].join('\n'),
@@ -1147,7 +1259,16 @@ const policyFindings = (
       path: configFile,
       fixHint: [
         `In ${rel(root, configFile)} make sure these are set (an "overrides" entry may switch them off for specific files):`,
-        JSON.stringify({ rules: policy.rules }, null, 2),
+        JSON.stringify(
+          {
+            ...(Object.keys(policy.rules).some((r) => pluginOf(r) === 'pikku')
+              ? { jsPlugins: [OXLINT_PIKKU_PLUGIN] }
+              : {}),
+            rules: policy.rules,
+          },
+          null,
+          2
+        ),
         `Or set "lint": { "${key}": "off" } in pikku.config.json.`,
         ENABLE_HINT,
       ].join('\n'),

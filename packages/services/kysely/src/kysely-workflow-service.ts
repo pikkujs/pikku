@@ -326,6 +326,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .updateTable('workflowStep')
       .set({ status: 'scheduled', updatedAt: new Date() })
       .where('workflowStepId', '=', stepId)
+      .where('status', '=', 'pending')
       .execute()
   }
 

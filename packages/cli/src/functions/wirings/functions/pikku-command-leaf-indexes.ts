@@ -26,7 +26,7 @@ export const leafEntries = [
   ['error', ['errorTypesFile']],
   ['http', ['httpTypesFile']],
   ['channel', ['channelsTypesFile']],
-  ['gateway', ['gatewaysTypesFile']],
+  ['messaging', ['messagingTypesFile']],
   ['trigger', ['triggersTypesFile']],
   ['scheduler', ['schedulersTypesFile']],
   ['queue', ['queueTypesFile']],
@@ -57,7 +57,7 @@ export const leafEntries = [
  * still has the files an earlier run wrote, which would otherwise keep the leaf
  * looking alive to `existsSync` forever.
  */
-const ADDON_RETIRED_LEAVES = new Set(['queue', 'scheduler', 'gateway'])
+const ADDON_RETIRED_LEAVES = new Set(['queue', 'scheduler', 'messaging'])
 
 export const pikkuLeafIndexes = pikkuSessionlessFunc<void, void>({
   func: async ({ logger, config }) => {
@@ -118,6 +118,17 @@ export const pikkuLeafIndexes = pikkuSessionlessFunc<void, void>({
     for (const entryFile of retired) {
       await rm(entryFile, { force: true })
       await rm(join(dirname(entryFile), 'index.ts'), { force: true })
+    }
+
+    // Earlier CLIs generated a separate leaf. TypeScript still compiles its
+    // obsolete imports after the source migration unless we retire the files.
+    for (const file of [
+      'pikku-gateway-types.gen.ts',
+      'pikku-gateway-wirings.gen.ts',
+      'pikku-gateway-wirings-meta.gen.ts',
+      'pikku-gateway-wirings-meta.gen.json',
+    ]) {
+      await rm(join(config.outDir, 'gateway', file), { force: true })
     }
 
     // `console/pikku-node-types.gen.ts` held only `NodeCategory` and

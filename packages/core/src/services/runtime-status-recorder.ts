@@ -1,5 +1,5 @@
 import type {
-  GatewayStatusPatch,
+  MessagingStatusPatch,
   ListenerStatusPatch,
   TriggerSourceStore,
 } from './trigger-source-store.js'
@@ -18,7 +18,7 @@ const truncate = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text
 
 /**
- * What the trigger and gateway runners tell the store they saw. Every method is
+ * What the trigger and messaging runners tell the store they saw. Every method is
  * fire-and-forget and never throws: a store that is down must not stop a
  * trigger starting or a message being handled.
  */
@@ -27,9 +27,9 @@ export interface RuntimeStatusRecorder {
   listenerFired(name: string): void
   listenerFailed(name: string, error: unknown): void
   listenerStopped(name: string): void
-  gatewayVerified(name: string): void
-  gatewayMessage(name: string): void
-  gatewayRejected(name: string, reason: string): void
+  messagingVerified(name: string): void
+  messageReceived(name: string): void
+  messagingRejected(name: string, reason: string): void
   /**
    * Writes what is still held back and waits for every write in flight, up to
    * the flush deadline: a store that never answers is warned about once and
@@ -38,10 +38,10 @@ export interface RuntimeStatusRecorder {
   flush(): Promise<void>
 }
 
-type Patch = ListenerStatusPatch & GatewayStatusPatch
+type Patch = ListenerStatusPatch & MessagingStatusPatch
 type Write = { patch: Patch; startedAt: number; settled: Promise<void> }
 
-/** What one listener or gateway still has to write, and the write it is waiting on. */
+/** What one listener or messaging registration still has to write, and the write it is waiting on. */
 type Source = {
   send: (patch: Patch) => Promise<void> | undefined
   pending: Patch | undefined
@@ -56,7 +56,7 @@ type Source = {
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
-// knowledge: decisions/internals/listener-and-gateway-status-is-recorded-into-the-trigger-source-store.md
+// knowledge: decisions/internals/listener-and-messaging-status-is-recorded-into-the-trigger-source-store.md
 /**
  * Records runtime status into a {@link TriggerSourceStore}'s optional status
  * methods. Each source holds one merged patch and has at most one write out, so
@@ -78,7 +78,7 @@ export const createRuntimeStatusRecorder = (
     warn?: (message: string) => void
   } = {}
 ): RuntimeStatusRecorder | undefined => {
-  if (!store?.recordListenerStatus && !store?.recordGatewayStatus) {
+  if (!store?.recordListenerStatus && !store?.recordMessagingStatus) {
     return undefined
   }
   const debounceMs = options.debounceMs ?? RUNTIME_STATUS_DEBOUNCE_MS
@@ -202,14 +202,14 @@ export const createRuntimeStatusRecorder = (
       patch,
       debounced
     )
-  const gateway = (
+  const messaging = (
     name: string,
-    patch: GatewayStatusPatch,
-    debounced: keyof GatewayStatusPatch
+    patch: MessagingStatusPatch,
+    debounced: keyof MessagingStatusPatch
   ) =>
     record(
-      `gateway:${name}`,
-      (merged) => store.recordGatewayStatus?.(name, merged),
+      `messaging:${name}`,
+      (merged) => store.recordMessagingStatus?.(name, merged),
       patch,
       debounced
     )
@@ -253,12 +253,12 @@ export const createRuntimeStatusRecorder = (
       }),
     listenerStopped: (name) =>
       listener(name, { ...endOf(name), state: 'stopped' }),
-    gatewayVerified: (name) =>
-      gateway(name, { verifiedAt: isoNow() }, 'verifiedAt'),
-    gatewayMessage: (name) =>
-      gateway(name, { lastMessageAt: isoNow() }, 'lastMessageAt'),
-    gatewayRejected: (name, reason) =>
-      gateway(
+    messagingVerified: (name) =>
+      messaging(name, { verifiedAt: isoNow() }, 'verifiedAt'),
+    messageReceived: (name) =>
+      messaging(name, { lastMessageAt: isoNow() }, 'lastMessageAt'),
+    messagingRejected: (name, reason) =>
+      messaging(
         name,
         {
           rejected: {

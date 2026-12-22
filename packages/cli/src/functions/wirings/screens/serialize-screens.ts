@@ -168,8 +168,8 @@ export const serializeInstalledAddons = (
           'id'
         )
       : undefined
-    const gateways = manifest.gateways
-      ? keyedBy(manifest.gateways, 'platform')
+    const messaging = manifest.messaging
+      ? keyedBy(manifest.messaging, 'platform')
       : undefined
     const triggerSources = manifest.triggerSources
       ? keyedBy(manifest.triggerSources, 'source')
@@ -187,7 +187,7 @@ export const serializeInstalledAddons = (
       ...(arranged
         ? [`    arrangedScreens: ${JSON.stringify(arranged)},`]
         : []),
-      ...(gateways ? [`    gateways: ${JSON.stringify(gateways)},`] : []),
+      ...(messaging ? [`    messaging: ${JSON.stringify(messaging)},`] : []),
       ...(triggerSources
         ? [`    triggerSources: ${JSON.stringify(triggerSources)},`]
         : []),
@@ -217,7 +217,7 @@ export const serializeAddonRoles = (
  * `copy` words and every message key are checked by tsc. `messageKeys` is
  * undefined when the package has no
  * catalog; keys are then any string, and the build's PKU358 still checks them.
- * `secretNames` are the ids of the package's `defineSecret`s, which a gateway's
+ * `secretNames` are the ids of the package's `defineSecret`s, which a messaging registration's
  * `keys` step must name (a trigger source's `keys` step may name them too);
  * with none, any string is accepted and the build's PKU373 still checks it. `wired` are the webhook sources the package wires, which key
  * `triggerSources` and whose credential a trigger source's `keys` step
@@ -259,7 +259,7 @@ import type { RPCMap } from '${rpcMapImport}'
 export type StudioMessageKey =
 ${keys}
 
-/** Every secret the package declares with defineSecret, which a gateway's keys step names. */
+/** Every secret the package declares with defineSecret, which a messaging registration's keys step names. */
 export type StudioSecretName =
 ${secrets}
 
@@ -272,7 +272,7 @@ export type StudioCredentialName =
 ${union([...new Set([...wired.webhookCredentials, ...secretNames])].sort())}
 
 /**
- * Declares the screens, nav, gateway and trigger source setups this package brings to Pikku Studio, checked against its functions and message keys.
+ * Declares the screens, nav, messaging and trigger source setups this package brings to Pikku Studio, checked against its functions and message keys.
  *
  * @example snippet: addonStudioScreens
  */

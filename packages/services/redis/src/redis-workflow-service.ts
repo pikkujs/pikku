@@ -61,6 +61,19 @@ return 1
 `
 
 /**
+ * Moves a step from `pending` to `scheduled`. KEYS[1] is the step hash; ARGV is
+ * the stepId and the time in epoch milliseconds. Returns 1 when it moved.
+ */
+const SCHEDULE_PENDING_STEP = `
+if redis.call('HGET', KEYS[1], 'stepId') ~= ARGV[1]
+  or redis.call('HGET', KEYS[1], 'status') ~= 'pending' then
+  return 0
+end
+redis.call('HSET', KEYS[1], 'status', 'scheduled', 'updatedAt', ARGV[2])
+return 1
+`
+
+/**
  * Redis-based implementation of WorkflowStateService
  *
  * Stores workflow run state and step state in Redis. Runs and steps are locked
@@ -619,38 +632,32 @@ export class RedisWorkflowService extends PikkuWorkflowService {
   }
 
   protected async setStepScheduledImpl(stepId: string): Promise<void> {
-    // Extract runId and stepName from stepId (format: runId:stepName:timestamp)
-    const parts = stepId.split(':')
-    const runId = parts[0]!
-    const stepName = parts.slice(1, -1).join(':')
-
-    const now = Date.now()
+    const { runId, stepName } = this.parseStepId(stepId)
     const key = this.stepKey(runId, stepName)
-
-    // Get current attempt count and retries config
-    const data = await this.redis.hgetall(key)
-    const attemptCount = Number(data.attemptCount || 1)
-    const retries = data.retries ? Number(data.retries) : undefined
-    const retryDelay = data.retryDelay
-
-    await this.redis.hmset(
+    const moved = await this.redis.eval(
+      SCHEDULE_PENDING_STEP,
+      1,
       key,
-      'status',
-      'scheduled',
-      'updatedAt',
-      now.toString()
+      stepId,
+      Date.now().toString()
     )
+    if (Number(moved) !== 1) return
 
-    // Update current history record to scheduled (update in-place)
+    const [attemptCount, retries, retryDelay] = await this.redis.hmget(
+      key,
+      'attemptCount',
+      'retries',
+      'retryDelay'
+    )
     await this.updateCurrentHistoryRecord(
       stepId,
       stepName,
-      attemptCount,
+      Number(attemptCount || 1),
       'scheduled',
       undefined,
       undefined,
-      retries,
-      retryDelay
+      retries ? Number(retries) : undefined,
+      retryDelay ?? undefined
     )
   }
 

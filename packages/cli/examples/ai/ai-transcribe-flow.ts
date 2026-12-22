@@ -90,6 +90,7 @@ export const createRecording = pikkuFunc({
 // ===== FILE: packages/functions/src/functions/transcribe-recording-step.function.ts =====
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/function'
+import { BadGatewayError, ServiceUnavailableError } from '#pikku/error'
 import { BUCKET } from '../lib/file-keys.js'
 
 //~ Provider-prefixed ASR model the proxy routes — pinned, never freehand a model id
@@ -107,7 +108,7 @@ export const transcribeRecordingStep = pikkuSessionlessFunc({
   output: TranscribeRecordingStepOutput,
   func: async ({ kysely, content, agentRunner }, input) => {
     if (!agentRunner?.transcribe) {
-      throw new Error('agentRunner not configured — AI is unavailable in this stage')
+      throw new ServiceUnavailableError('agentRunner not configured — AI is unavailable in this stage')
     }
     const row = await kysely
       .selectFrom('recording')
@@ -131,7 +132,7 @@ export const transcribeRecordingStep = pikkuSessionlessFunc({
         .set({ status: 'failed', error: `could not fetch audio (${res.status})` })
         .where('id', '=', input.recordingId)
         .execute()
-      throw new Error(`could not fetch audio (${res.status})`)
+      throw new BadGatewayError(`could not fetch audio (${res.status})`)
     }
     const audio = new Uint8Array(await res.arrayBuffer())
 
