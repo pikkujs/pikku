@@ -1,5 +1,17 @@
 # @pikku/inspector-rs
 
+## 0.12.9
+
+### Patch Changes
+
+- ee04401: Declare short, typed storage operations with `pikkuAtomicFunc`. Run `pikku all` to compile their checks and writes to Lua. A host can install the generated functions with `createValkeyAtomicStore` and inject `atomicStore` for one server-side call per operation.
+- 252e9ba: Declare agent model aliases with `defineModel` and run `pikku all` for autocomplete and capability checks. A host can supply `agentModelResolver` to select the binding on each run and resume. Packages without declarations keep their current model configuration.
+- 281554b: Let validation check each import and re-export before suggesting generated imports, including when a project renames a binding.
+- Updated dependencies [ee04401]
+- Updated dependencies [252e9ba]
+- Updated dependencies [281554b]
+  - @pikku/inspector@0.12.135
+
 ## 0.12.8
 
 ### Patch Changes

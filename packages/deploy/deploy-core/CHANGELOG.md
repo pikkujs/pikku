@@ -1,5 +1,17 @@
 # @pikku/deploy
 
+## 0.12.29
+
+### Patch Changes
+
+- 3d9fac3: The Slack messaging adapter now ships in `@pikku/addon-slack`. Import `SlackMessagingAdapter` and its helpers from `@pikku/addon-slack/messaging`. `pikku update --update` moves the dependency and the imports from `@pikku/gateway-slack`, and drops the old dependency when the addon is already declared.
+- Updated dependencies [ee04401]
+- Updated dependencies [252e9ba]
+- Updated dependencies [a3be7cb]
+- Updated dependencies [8b8ddcc]
+- Updated dependencies [2674be2]
+  - @pikku/core@0.12.175
+
 ## 0.12.28
 
 ### Patch Changes
