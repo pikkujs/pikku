@@ -496,7 +496,7 @@
         "create table \"ai_gateway_model_assignments\" (\"namespace\" text not null, \"alias\" text not null, \"target\" text not null, \"revision\" integer not null, \"updated_by\" text, constraint \"ai_gateway_model_assignments_pk\" primary key (\"namespace\", \"alias\"))"
       ],
       "ai-gateway-usage": [
-        "create table \"ai_gateway_usage\" (\"id\" uuid primary key, \"payload\" text not null, \"received_at\" timestamptz default now() not null)"
+        "create table \"ai_gateway_usage\" (\"id\" text primary key, \"payload\" text not null, \"received_at\" timestamptz default now() not null)"
       ],
       "scope": [
         "create table \"pikku_scopes\" (\"name\" text primary key, \"description\" text, \"declared\" boolean default true not null)",
@@ -637,7 +637,7 @@
         "create table \"app\".\"ai_gateway_model_assignments\" (\"namespace\" text not null, \"alias\" text not null, \"target\" text not null, \"revision\" integer not null, \"updated_by\" text, constraint \"ai_gateway_model_assignments_pk\" primary key (\"namespace\", \"alias\"))"
       ],
       "ai-gateway-usage": [
-        "create table \"app\".\"ai_gateway_usage\" (\"id\" uuid primary key, \"payload\" text not null, \"received_at\" timestamptz default now() not null)"
+        "create table \"app\".\"ai_gateway_usage\" (\"id\" text primary key, \"payload\" text not null, \"received_at\" timestamptz default now() not null)"
       ],
       "scope": [
         "create table \"app\".\"pikku_scopes\" (\"name\" text primary key, \"description\" text, \"declared\" boolean default true not null)",
@@ -778,7 +778,7 @@
         "create table \"ai_gateway_model_assignments\" (\"namespace\" text not null, \"alias\" text not null, \"target\" text not null, \"revision\" integer not null, \"updated_by\" text, constraint \"ai_gateway_model_assignments_pk\" primary key (\"namespace\", \"alias\"))"
       ],
       "ai-gateway-usage": [
-        "create table \"ai_gateway_usage\" (\"id\" uuid primary key, \"payload\" text not null, \"received_at\" timestamptz default now() not null)"
+        "create table \"ai_gateway_usage\" (\"id\" text primary key, \"payload\" text not null, \"received_at\" timestamptz default now() not null)"
       ],
       "scope": [
         "create table \"pikku_scopes\" (\"name\" text primary key, \"description\" text, \"declared\" boolean default true not null)",
@@ -920,7 +920,7 @@
         "create table `ai_gateway_model_assignments` (`namespace` varchar(255) not null, `alias` varchar(255) not null, `target` longtext not null, `revision` integer not null, `updated_by` longtext, constraint `ai_gateway_model_assignments_pk` primary key (`namespace`, `alias`))"
       ],
       "ai-gateway-usage": [
-        "create table `ai_gateway_usage` (`id` char(36) primary key, `payload` longtext not null, `received_at` timestamp default CURRENT_TIMESTAMP not null)"
+        "create table `ai_gateway_usage` (`id` varchar(255) primary key, `payload` longtext not null, `received_at` timestamp default CURRENT_TIMESTAMP not null)"
       ],
       "scope": [
         "create table `pikku_scopes` (`name` varchar(255) primary key, `description` longtext, `declared` boolean default true not null)",
@@ -1060,7 +1060,7 @@
         "create table `app`.`ai_gateway_model_assignments` (`namespace` varchar(255) not null, `alias` varchar(255) not null, `target` longtext not null, `revision` integer not null, `updated_by` longtext, constraint `ai_gateway_model_assignments_pk` primary key (`namespace`, `alias`))"
       ],
       "ai-gateway-usage": [
-        "create table `app`.`ai_gateway_usage` (`id` char(36) primary key, `payload` longtext not null, `received_at` timestamp default CURRENT_TIMESTAMP not null)"
+        "create table `app`.`ai_gateway_usage` (`id` varchar(255) primary key, `payload` longtext not null, `received_at` timestamp default CURRENT_TIMESTAMP not null)"
       ],
       "scope": [
         "create table `app`.`pikku_scopes` (`name` varchar(255) primary key, `description` longtext, `declared` boolean default true not null)",
@@ -1200,7 +1200,7 @@
         "create table `ai_gateway_model_assignments` (`namespace` varchar(255) not null, `alias` varchar(255) not null, `target` longtext not null, `revision` integer not null, `updated_by` longtext, constraint `ai_gateway_model_assignments_pk` primary key (`namespace`, `alias`))"
       ],
       "ai-gateway-usage": [
-        "create table `ai_gateway_usage` (`id` char(36) primary key, `payload` longtext not null, `received_at` timestamp default CURRENT_TIMESTAMP not null)"
+        "create table `ai_gateway_usage` (`id` varchar(255) primary key, `payload` longtext not null, `received_at` timestamp default CURRENT_TIMESTAMP not null)"
       ],
       "scope": [
         "create table `pikku_scopes` (`name` varchar(255) primary key, `description` longtext, `declared` boolean default true not null)",

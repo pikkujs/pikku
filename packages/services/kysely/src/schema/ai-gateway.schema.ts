@@ -23,7 +23,7 @@ export const aiGatewayUsageSchema: PikkuSchema = {
   tables: {
     aiGatewayUsage: {
       columns: {
-        id: { type: 'uuid', primaryKey: true },
+        id: { type: 'key', primaryKey: true },
         payload: { type: 'text', required: true },
         receivedAt: {
           type: 'timestamptz',
