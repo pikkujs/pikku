@@ -3,6 +3,7 @@ import { afterEach, describe, test } from 'node:test'
 import {
   getInspectorBinary,
   hasInspectorBinary,
+  InspectorBinaryNotFoundError,
   setInspectorBinary,
 } from '@pikku/inspector/native'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -27,6 +28,55 @@ describe('inspector engine selection', () => {
   test('falls back to the CLI default, Rust', () => {
     assert.equal(DEFAULT_ENGINE, 'rs')
     assert.equal(resolveInspectorEngine({ env: {} }), 'rs')
+  })
+
+  describe('missing prebuilt Rust binary', () => {
+    const missing = new InspectorBinaryNotFoundError('missing Rust binary')
+    const importers = {
+      rs: async () => ({
+        binaryPath: () => {
+          throw missing
+        },
+      }),
+      go: async () => ({ binaryPath: () => '/go' }),
+    }
+
+    afterEach(() => useNativeInspector())
+
+    test('only an implicit default switches to Go', async () => {
+      assert.equal(await selectInspectorEngine({ env: {} }, importers), 'go')
+      assert.equal(getInspectorBinary(), '/go')
+    })
+
+    for (const selection of [
+      { flag: 'rs', env: {} },
+      { config: 'rs', env: {} },
+      { env: { PIKKU_INSPECTOR: 'rs' } },
+      { env: { PIKKU_INSPECTOR_RS_BIN: '/missing' } },
+    ]) {
+      test(`respects ${JSON.stringify(selection)}`, async () => {
+        assert.equal(await selectInspectorEngine(selection, importers), 'rs')
+        assert.throws(getInspectorBinary, missing)
+      })
+    }
+
+    test('propagates unexpected Rust errors', async () => {
+      const error = new Error('access denied')
+      await assert.rejects(
+        selectInspectorEngine(
+          { env: {} },
+          {
+            ...importers,
+            rs: async () => ({
+              binaryPath: () => {
+                throw error
+              },
+            }),
+          }
+        ),
+        error
+      )
+    })
   })
 
   for (const engine of ['go', 'rs'] as const) {

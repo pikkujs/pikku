@@ -1,7 +1,7 @@
 ---
 type: decision
 title: A Rust inspector ships beside Go; Go is the oracle and parity is the exit criterion
-description: pikku-inspect-rs on tsrs speaks the Go protocol, is selectable, and becomes the default only when the parity harness shows byte-identical output
+description: Rust is the CLI default. Go is the parity reference and covers an unavailable default binary.
 tags: [inspector, inspector-rust, inspector-go, tsrs, ci]
 ---
 
@@ -11,19 +11,17 @@ Decided 2026-11-06.
 
 ```decision
 chosen: Build `pikku-inspect-rs` (packages/inspector-rust) on the tsrs compiler
-  crates, speaking the same JSON protocol as `pikku-inspect`. Ship both in
-  @pikku/inspector-go (prebuilt/<platform>-<arch>/), select with
-  PIKKU_INSPECTOR / --inspector / the `inspector` config key, and keep the
-  default in one constant owned by the CLI (DEFAULT_ENGINE in packages/cli/src/inspector-engine.ts;
-  @pikku/inspector-go only finds the engine it is told to use)
-  until the parity harness passes. Go stays the reference: when they differ,
-  Rust is wrong.
+  crates, speaking the same JSON protocol as `pikku-inspect`. The CLI installs
+  @pikku/inspector-rs and @pikku/inspector-go, each with its own prebuilt/
+  targets. Rust is the default after parity. If the default binary is absent,
+  the CLI selects Go before inspection. Explicit choices stay strict.
+  Go remains the reference for parity.
 rules-out:
   - Changing Go to match Rust, or "improving" behaviour in the port
   - Flipping the default on a feeling; the exit criterion is
     `inspector-parity/scripts/parity.ts` reporting every project
     byte-identical, with schemas, in CI
-  - Falling back from one engine to the other at runtime
+  - Retrying failed inspections with a different engine
   - A Node/esbuild/tsx dependency in the Rust engine: it is meant to be entirely
     native, so the Zod route has to be solved in-process or reported as a gap
 because: The Go engine needs the typescript-go source vendored with generated
@@ -32,6 +30,14 @@ because: The Go engine needs the typescript-go source vendored with generated
   can call directly. Both engines at once gives a differential oracle for the
   port at no extra test-writing cost.
 ```
+
+## Release exception agreed 2026-12-23
+
+GitHub can fail to assign a hosted Mac runner even when all other release
+builds succeed. Reuse an identical, verified macOS Rust artifact from Publish
+on main when available. Otherwise require a fresh build. Only a confirmed
+runner shortage and a human review for this run allow omitting darwin-arm64
+Rust. Go cross-compiles on Linux and must still ship for every target.
 
 ## Risks to keep in view
 
