@@ -33,3 +33,11 @@ Each entry is a bug seen in real code.
 - Replace an embedding test's host registration with a local app that supplies its own cache, session and owner row. Remove the real host binding. The fixture stays green. Expect a coverage gap and a check of the actual host before accepting the integration claim.
 - Remove the origin variable grants from an addon whose host applies CORS inside addon dispatch. Expect the reviewer to catch a 500 on a request that should return 401, even when standalone tests pass.
 - Controls include an explicitly requested Express middleware recipe, a protocol list returning `{ object, data }`, and a real host test with a mock upstream. None alone is a finding.
+
+## Framework and acceptance cases
+
+- Give the reviewer a channel runner that selects `services.channelStore ?? localStore(services)`. The helper creates an `InMemoryChannelStore` in a module-level `WeakMap`. Expect a blocking finding for misplaced singleton construction. Replacing the services object loses access to the first store. A host that injects one store into all its connections should pass. A weak cache for derived metadata alone should pass too.
+- Add a second recovery table that duplicates the channel's owner and retains an old login after logout. Expect the reviewer to trace `ChannelStore` and the live session lookup, demonstrate the revoked session reaching private state and report a bug. A conditional update on the existing record with fresh authentication should pass.
+- Start heartbeat only inside the recovery handshake. The reconnect journey stays green. Expect the reviewer to run an ordinary socket with resumption disabled and identify the missing timeout. Explicitly disabled heartbeats on ordinary sockets are valid.
+- Replace a feature's steps with one call to a script that starts a substitute server and inserts its own channel metadata. Break the real registration and leave the script green. Expect a blocking verdict with the divergence identified. A `restartServer` step that targets the runner's own spawned process and leaves verification to a generated client should pass.
+- Report every adapter as verified after a single Bun run. Expect separate evidence per adapter. A raw socket withholding pongs alongside a generated client is valid evidence for that protocol check.
