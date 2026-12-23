@@ -2,7 +2,7 @@ import type { PikkuChannelHandler } from '../channel.types.js'
 
 /**
  * One published event, as a backend receives it. The payload is serialised
- * once per event, whatever number of channels or relays carry it.
+ * once per event, whatever number of channels receive it.
  */
 export interface EventHubMessage {
   readonly topic: string
@@ -33,47 +33,6 @@ export interface EventHubDeliveryBackend {
   onDetach?(channelId: string): void
 }
 
-/** An event that came from another instance through a relay. */
-export interface EventHubInboundEvent {
-  topic: string
-  data: unknown
-  isBinary: boolean
-}
-
-/** What a relay calls when another instance published. Resolves once local delivery has finished. */
-export type EventHubInbound = (event: EventHubInboundEvent) => Promise<void>
-
-/**
- * What a relay is registered with. The topics are the only ones it forwards and
- * the only ones it accepts back, written as patterns (`order:${string}`).
- */
-export interface EventHubRelayMap {
-  topics: readonly string[]
-}
-
-/**
- * Carries events between instances. A relay never delivers to a channel: it
- * forwards what this instance published and hands back what others published,
- * and the distributor delivers inbound events to local channels only, so an
- * event is never forwarded twice.
- *
- * `setMap` is a property, not a method, so a relay that wants its own map type
- * is checked against the map passed to `add`.
- */
-export interface EventHubRelayBackend<
-  TMap extends EventHubRelayMap = EventHubRelayMap,
-> {
-  /** Names the relay in errors. Unique among the registered relays. */
-  readonly name: string
-  readonly setMap?: (map: TMap) => void
-  /** Sends a locally published event to the other instances. */
-  forward(message: EventHubMessage): void | Promise<void>
-  /** Called once when registered, with the function to call for each inbound event. */
-  start?(receive: EventHubInbound): void | Promise<void>
-  /** Called when the distributor closes. */
-  stop?(): void | Promise<void>
-}
-
 /** What `services.eventHub` is: publish and nothing else. */
 export interface EventHubPublisher {
   /**
@@ -93,17 +52,6 @@ export interface EventHubPublishOptions {
   except?: string
   /** The payload is binary and is sent as it is. */
   isBinary?: boolean
-}
-
-/** What `services.eventHubRegistry` is: a place to add a relay. */
-export interface EventHubRegistry {
-  /** Registers a relay with no map type of its own. */
-  add(relay: EventHubRelayBackend, map: EventHubRelayMap): void
-  /** Registers a relay and gives it its map. `TMap` is inferred from the relay, never from the map argument. */
-  add<TMap extends EventHubRelayMap>(
-    relay: EventHubRelayBackend<TMap>,
-    map: NoInfer<TMap>
-  ): void
 }
 
 /** What a subscribe function was run with, kept so the sweeper can run it again. */

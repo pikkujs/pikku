@@ -79,3 +79,8 @@ export type {
 } from '@pikku/core/queue'
 export { connectNats, natsOptionsFromEnv } from './nats-service.js'
 export type { NatsLifecycle, NatsProvided } from './nats-service.js'
+
+export {
+  NatsClusterRelay,
+  type NatsClusterRelayOptions,
+} from './nats-cluster-relay.js'

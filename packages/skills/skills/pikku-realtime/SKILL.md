@@ -151,8 +151,11 @@ Members are keyed by channel ID. Fetch profiles by user ID through the app.
 The SDK rejoins after reconnect and the server rechecks access. Keep edit
 permissions on each operation. The initial roster uses local subscriptions.
 Keep all members on one server for a complete initial roster. An optional
-host `clusterRelay` shares subsequent changes between servers. Rooms have
-their own EventHub and require no application topic declarations.
+host `clusterRelay` shares subsequent changes between servers. Configure
+one `PgClusterRelay` (`@pikku/kysely-postgres`), `RedisClusterRelay`
+(`@pikku/redis`) or `NatsClusterRelay` (`@pikku/queue-nats`) per host.
+Both hubs use it. Give each deployment a distinct channel or NATS subject.
+Rooms have their own EventHub and require no application topic declarations.
 
 For selections, declare a Standard Schema in `locations`. Use `client.rooms.join<typeof sheetRoom>('sheet', id)` and `room.locations.set('selection', value)`. Read `room.locations.get(channelId)` and subscribe to keyed changes. `delete(key)` and `clear()` affect only the caller.
 

@@ -1,4 +1,3 @@
-import { PgClusterRelay } from '../src/pg-cluster-relay.js'
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
@@ -7,9 +6,9 @@ import {
 } from '@pikku/core/internal/event-hub'
 import {
   PG_NOTIFY_MAX_BYTES,
-  PgEventHubRelay,
+  PgClusterRelay,
   type PgNotifyClient,
-} from '../src/pg-eventhub-relay.js'
+} from '../src/pg-cluster-relay.js'
 
 /** A stand-in for one Postgres database: every client listening on a channel hears every notify, the notifier included, as Postgres does. */
 const createBus = () => {
@@ -18,12 +17,16 @@ const createBus = () => {
   const client = (): PgNotifyClient => ({
     listen: async (_channel, onNotify) => {
       listeners.push(onNotify)
+      return {
+        async unlisten() {
+          listeners.splice(listeners.indexOf(onNotify), 1)
+        },
+      }
     },
     notify: async (_channel, payload) => {
       notified.push(payload)
       for (const listener of listeners) listener(payload)
     },
-    end: async () => {},
   })
   return { client, notified, listeners }
 }
@@ -31,7 +34,6 @@ const createBus = () => {
 const instance = async (
   bus: ReturnType<typeof createBus>,
   instanceId: string,
-  topics: readonly string[] = ['order:${string}'],
   declared: readonly string[] = ['order:${string}']
 ) => {
   const errors: unknown[] = []
@@ -40,15 +42,8 @@ const instance = async (
     onError: (error) => errors.push(error),
   })
   distributor.registerDelivery(createLocalDeliveryBackend())
-  const relay = new PgEventHubRelay(bus.client(), { instanceId })
-  const forwarded: string[] = []
-  const forward = relay.forward.bind(relay)
-  relay.forward = async (message) => {
-    forwarded.push(message.topic)
-    await forward(message)
-  }
-  distributor.registry().add(relay, { topics: [...topics] })
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  const relay = new PgClusterRelay(bus.client(), { instanceId })
+  await distributor.connectRelay(relay, 'subscriptions')
   const received: Array<{ data: unknown; isBinary?: boolean }> = []
   const handler = {
     getChannel: () => ({ channelId: `ch-${instanceId}` }) as any,
@@ -67,17 +62,16 @@ const instance = async (
     input: {},
     session: undefined,
   })
-  return { distributor, received, errors, forwarded }
+  return { distributor, received, errors }
 }
 
-describe('PgEventHubRelay', () => {
+describe('PgClusterRelay', () => {
   test('an event published on one instance reaches the other once, and the first once', async () => {
     const bus = createBus()
     const a = await instance(bus, 'a')
     const b = await instance(bus, 'b')
 
     await a.distributor.publish('order:7', { paid: true })
-    await new Promise((resolve) => setTimeout(resolve, 10))
 
     assert.equal(
       a.received.length,
@@ -95,10 +89,7 @@ describe('PgEventHubRelay', () => {
     const b = await instance(bus, 'b')
 
     await a.distributor.publish('order:7', { n: 1 })
-    await new Promise((resolve) => setTimeout(resolve, 10))
 
-    assert.deepEqual(a.forwarded, ['order:7'])
-    assert.deepEqual(b.forwarded, [], 'b only delivered it')
     assert.equal(bus.notified.length, 1)
   })
 
@@ -126,14 +117,13 @@ describe('PgEventHubRelay', () => {
     await a.distributor.publish('order:7', Buffer.from([1, 2, 3]), {
       isBinary: true,
     })
-    await new Promise((resolve) => setTimeout(resolve, 10))
 
     assert.equal(b.received.length, 1)
     assert.equal(b.received[0]!.isBinary, true)
     assert.deepEqual([...(b.received[0]!.data as Uint8Array)], [1, 2, 3])
   })
 
-  test('an inbound topic the relay does not carry, or that is not declared, is dropped', async () => {
+  test('an undeclared inbound topic is dropped', async () => {
     const bus = createBus()
     const b = await instance(bus, 'b')
     const inject = (topic: string) =>
@@ -141,6 +131,7 @@ describe('PgEventHubRelay', () => {
         listener(
           JSON.stringify({
             instanceId: 'rogue',
+            namespace: 'subscriptions',
             topic,
             isBinary: false,
             data: '{}',
@@ -150,13 +141,8 @@ describe('PgEventHubRelay', () => {
 
     inject('invoice:1')
     inject('order:7')
-    await new Promise((resolve) => setTimeout(resolve, 10))
 
-    assert.equal(
-      b.received.length,
-      1,
-      'only the declared, carried topic arrived'
-    )
+    assert.equal(b.received.length, 1, 'only the declared topic arrived')
     assert.equal(b.errors.length, 1)
     assert.match((b.errors[0] as Error).message, /invoice:1/)
   })
@@ -164,14 +150,24 @@ describe('PgEventHubRelay', () => {
   test('garbage on the channel is ignored', async () => {
     const bus = createBus()
     const b = await instance(bus, 'b')
-    bus.listeners.forEach((listener) => listener('not json'))
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    for (const raw of [
+      'not json',
+      'null',
+      '{}',
+      JSON.stringify({
+        instanceId: 'other',
+        namespace: 'subscriptions',
+        topic: 'order:7',
+        isBinary: true,
+        data: '%%%',
+      }),
+    ]) {
+      bus.listeners.forEach((listener) => listener(raw))
+    }
     assert.equal(b.received.length, 0)
     assert.equal(b.errors.length, 0)
   })
-})
 
-describe('PgClusterRelay', () => {
   test('two namespaces share a listener per node and remote deliveries never echo', async () => {
     const bus = createBus()
     const first = new PgClusterRelay(bus.client(), { instanceId: 'first' })
@@ -200,8 +196,9 @@ describe('PgClusterRelay', () => {
     await first.publish('rooms', topic, 'late')
     assert.deepEqual(seen, [
       ['rooms', topic, 'change'],
-      ['subscriptions', topic, Buffer.from([0, 1])],
+      ['subscriptions', topic, new Uint8Array([0, 1])],
     ])
     await Promise.all([first.stop(), second.stop()])
+    assert.equal(bus.listeners.length, 0)
   })
 })

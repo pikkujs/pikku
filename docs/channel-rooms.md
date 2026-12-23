@@ -89,31 +89,40 @@ member data. After a restart, clients rejoin to rebuild the roster.
 
 By default, room changes stay on the local server. To share live updates,
 return one `clusterRelay` from the host's singleton service factory.
-For PostgreSQL, import `PgClusterRelay` from `@pikku/kysely-postgres`
-and use the same channel on every node in one deployment.
+Use the same channel or subject on every node in one deployment and a
+different one for each deployment that shares the broker.
 
-```ts
-const clusterRelay = new PgClusterRelay(connection, { channel: 'editor_production' })
-```
+| Package                  | Singleton value                                                      |
+| ------------------------ | -------------------------------------------------------------------- |
+| `@pikku/kysely-postgres` | `new PgClusterRelay(url, { channel: 'editor_production' })`          |
+| `@pikku/redis`           | `new RedisClusterRelay(redis, { channel: 'editor_production' })`     |
+| `@pikku/queue-nats`      | `new NatsClusterRelay(connection, { subject: 'editor.production' })` |
 
 The dev, serve and standalone hosts connect this service to both EventHubs.
-The `rooms` and `subscriptions` namespaces share one PostgreSQL listener.
-A publish through `eventHub` can only reach application subscribers.
-The runtime withholds `clusterRelay` and `eventHubRegistry` from addons.
-Leave the legacy registry empty when using a cluster relay.
+The `rooms` and `subscriptions` namespaces share one broker subscription per
+node. A publish through `eventHub` can only reach application subscribers.
+The runtime withholds `clusterRelay` from addon services.
+
+PostgreSQL accepts a URL or postgres.js client. Redis accepts an ioredis
+client, URL or options and opens a dedicated subscriber connection. NATS
+uses Core NATS on an existing connection, such as `factory.getConnection()`.
+Pass a concrete subject. Each server receives a copy of every update.
+The relay leaves host-supplied clients open when it stops.
 
 The relay carries live changes only. It cannot replay missed updates or
-enumerate earlier joins on other nodes. Use a trusted database and keep
-messages small enough for the PostgreSQL NOTIFY limit, including the envelope.
+enumerate earlier joins on other nodes. PostgreSQL requires the entire
+encoded notification to fit in 7,999 bytes.
 
 ## Named locations
 
 Set `locations: z.object({ sheet: z.string(), cell: z.string() })` on the room. Any Standard Schema accepting and returning JSON values works. Import the definition as a type and use `client.rooms.join<typeof sheetRoom>('sheet', '123')` for typed input and output.
 
 ```ts
-const stop = room.locations.subscribe(({ channelId, key, previous, current }) => {
-  drawSelection(channelId, key, previous, current)
-})
+const stop = room.locations.subscribe(
+  ({ channelId, key, previous, current }) => {
+    drawSelection(channelId, key, previous, current)
+  }
+)
 await room.locations.set('selection', { sheet: 'Stock', cell: 'B2' })
 const selections = room.locations.get()
 await room.locations.delete('selection')
@@ -128,7 +137,9 @@ stop()
 Set `cursor` to a Standard Schema for a JSON value. A timeline might use `z.object({ x: z.number(), y: z.number(), t: z.number() })`. Each channel has one cursor.
 
 ```ts
-const stop = room.cursor.subscribe(({ channelId, current }) => draw(channelId, current))
+const stop = room.cursor.subscribe(({ channelId, current }) =>
+  draw(channelId, current)
+)
 await room.cursor.set({ x: 25, y: 80, t: 12 })
 const cursors = room.cursor.get()
 await room.cursor.clear()

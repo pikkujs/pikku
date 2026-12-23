@@ -101,14 +101,17 @@ test('an application wildcard cannot reach a room even with its exact topic', as
   const { app, hub, cache, attach } = setup()
   const { owner, replies } = attach('a')
   const forwarded: string[] = []
-  app.registry().add(
+  await app.connectRelay(
     {
-      name: 'remote',
-      forward(message) {
-        forwarded.push(message.topic)
+      async subscribe() {
+        return () => {}
       },
+      async publish(_namespace, topic) {
+        forwarded.push(topic)
+      },
+      async stop() {},
     },
-    { topics: ['${string}'] }
+    'subscriptions'
   )
   await joinRoom(hub, cache, owner, input, session, async () => true)
   await setImmediate()

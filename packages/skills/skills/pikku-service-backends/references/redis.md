@@ -15,18 +15,19 @@ Redis-backed implementations of Pikku's core service interfaces, using
 connection — an ioredis `Redis` instance, `RedisOptions`, or a connection
 string — in its constructor. None of them need an `init()` call.
 
-| Service                   | Interface              | Purpose                                        |
-| ------------------------- | ---------------------- | ---------------------------------------------- |
-| `RedisChannelStore`       | `ChannelStore`         | WebSocket channel state persistence            |
-| `RedisEventHubStore`      | `EventHubStore`        | Event hub state persistence                    |
-| `RedisWorkflowService`    | `PikkuWorkflowService` | Workflow definition storage                    |
-| `RedisWorkflowRunService` | `WorkflowRunService`   | Workflow execution tracking                    |
-| `RedisDeploymentService`  | `DeploymentService`    | Deployment state management                    |
-| `RedisAgentRunService`    | `AgentRunService`      | Agent execution tracking                       |
-| `RedisSecretService`      | `SecretService`        | Encrypted secret storage (envelope encryption) |
-| `RedisSessionStore`       | `SessionStore`         | Persisted user sessions                        |
-| `RedisLeaseService`       | `LeaseService`         | Named leases with fencing tokens               |
-| `RedisCacheService`       | `CacheService`         | Cache entries, each with a TTL in seconds      |
+| Service                   | Interface              | Purpose                                               |
+| ------------------------- | ---------------------- | ----------------------------------------------------- |
+| `RedisClusterRelay`       | `ClusterRelay`         | Cross-node room and subscription updates over Pub/Sub |
+| `RedisChannelStore`       | `ChannelStore`         | WebSocket channel state persistence                   |
+| `RedisEventHubStore`      | `EventHubStore`        | Event hub state persistence                           |
+| `RedisWorkflowService`    | `PikkuWorkflowService` | Workflow definition storage                           |
+| `RedisWorkflowRunService` | `WorkflowRunService`   | Workflow execution tracking                           |
+| `RedisDeploymentService`  | `DeploymentService`    | Deployment state management                           |
+| `RedisAgentRunService`    | `AgentRunService`      | Agent execution tracking                              |
+| `RedisSecretService`      | `SecretService`        | Encrypted secret storage (envelope encryption)        |
+| `RedisSessionStore`       | `SessionStore`         | Persisted user sessions                               |
+| `RedisLeaseService`       | `LeaseService`         | Named leases with fencing tokens                      |
+| `RedisCacheService`       | `CacheService`         | Cache entries, each with a TTL in seconds             |
 
 There is no Redis implementation of `AgentStorageService` — AI conversation
 storage is MongoDB-only.

@@ -7,6 +7,7 @@ export async function verifyEventHubIsolation() {
     topics: () => ['orders/${string}'],
   })
   const rooms = subscriptions.createLocalHub()
+  assert.equal('registry' in subscriptions, false)
   assert.equal('registry' in rooms, false)
   await rooms.publish('sheet/123', 'membership')
   await assert.rejects(

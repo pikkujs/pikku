@@ -67,21 +67,22 @@ deployed build gets the host's content, queue or cache backend, or none.
 
 ## Pick a backend
 
-| Interface                                              | Backends                                                   | Package                                                 |
-| ------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------- |
-| `ContentService`                                       | `S3Content`, `B2Content`                                   | `@pikku/aws-services`, `@pikku/backblaze`               |
-| `QueueService`                                         | `SQSQueueService`                                          | `@pikku/aws-services`                                   |
-| `SecretService`                                        | `AWSSecrets`, `RedisSecretService`, `MongoDBSecretService` | `@pikku/aws-services`, `@pikku/redis`, `@pikku/mongodb` |
-| `SchemaService`                                        | `AjvSchemaService`, `CFWorkerSchemaService`                | `@pikku/schema-ajv`, `@pikku/schema-cfworker`           |
-| `ChannelStore`, `EventHubStore`                        | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
-| `PikkuWorkflowService`, `WorkflowRunService`           | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
-| `SessionStore`, `AgentRunService`, `DeploymentService` | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
-| `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                           | `@pikku/mongodb`                                        |
-| `AtomicStoreService` | `createValkeyAtomicStore` with the generated atomic functions | `@pikku/redis` |
-| `AIGatewayCacheService` | `RedisAIGatewayCacheService.create` with the generated atomic functions | `@pikku/redis` |
-| `AIGatewayService` | `KyselyAIGatewayService` with a host-owned database and stable gateway namespace | `@pikku/kysely` |
-| `AIGatewayUsageService` | `KyselyAIGatewayUsageService` with a host-owned database | `@pikku/kysely` |
-| `LeaseService`                                         | `RedisLeaseService`                                        | `@pikku/redis`                                          |
+| Interface                                              | Backends                                                                         | Package                                                       |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `ContentService`                                       | `S3Content`, `B2Content`                                                         | `@pikku/aws-services`, `@pikku/backblaze`                     |
+| `QueueService`                                         | `SQSQueueService`                                                                | `@pikku/aws-services`                                         |
+| `SecretService`                                        | `AWSSecrets`, `RedisSecretService`, `MongoDBSecretService`                       | `@pikku/aws-services`, `@pikku/redis`, `@pikku/mongodb`       |
+| `SchemaService`                                        | `AjvSchemaService`, `CFWorkerSchemaService`                                      | `@pikku/schema-ajv`, `@pikku/schema-cfworker`                 |
+| `ClusterRelay`                                         | `PgClusterRelay`, `RedisClusterRelay`, `NatsClusterRelay`                        | `@pikku/kysely-postgres`, `@pikku/redis`, `@pikku/queue-nats` |
+| `ChannelStore`, `EventHubStore`                        | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/mongodb`                              |
+| `PikkuWorkflowService`, `WorkflowRunService`           | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/mongodb`                              |
+| `SessionStore`, `AgentRunService`, `DeploymentService` | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/mongodb`                              |
+| `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                                                 | `@pikku/mongodb`                                              |
+| `AtomicStoreService`                                   | `createValkeyAtomicStore` with the generated atomic functions                    | `@pikku/redis`                                                |
+| `AIGatewayCacheService`                                | `RedisAIGatewayCacheService.create` with the generated atomic functions          | `@pikku/redis`                                                |
+| `AIGatewayService`                                     | `KyselyAIGatewayService` with a host-owned database and stable gateway namespace | `@pikku/kysely`                                               |
+| `AIGatewayUsageService`                                | `KyselyAIGatewayUsageService` with a host-owned database                         | `@pikku/kysely`                                               |
+| `LeaseService`                                         | `RedisLeaseService`                                                              | `@pikku/redis`                                                |
 
 Keep gateway policy and `pikkuAtomicFunc` declarations in the application or addon.
 The host can supply `aiGatewayService` for persistent model assignments and

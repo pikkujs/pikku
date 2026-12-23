@@ -52,9 +52,8 @@ export const createSingletonServices = pikkuServices(
       agentRunner: existingServices?.agentRunner,
       agentRunState: existingServices?.agentRunState,
       agentRunService: existingServices?.agentRunService,
-      // The runtime installs the event hub's publisher and registry.
+      // The runtime installs the event hub's publisher.
       eventHub: existingServices?.eventHub,
-      eventHubRegistry: existingServices?.eventHubRegistry,
       workflowService: existingServices?.workflowService,
       workflowRunService: existingServices?.workflowRunService,
       queueService,

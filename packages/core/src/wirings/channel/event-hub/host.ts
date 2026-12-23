@@ -4,7 +4,6 @@ import type { EventHubDistributor } from './event-hub-distributor.js'
 import type {
   EventHubDistributorOptions,
   EventHubPublisher,
-  EventHubRegistry,
 } from './event-hub.types.js'
 import { createLocalDeliveryBackend } from './local-delivery-backend.js'
 import { getRoomEventHub, setEventHubDistributor } from './runtime.js'
@@ -19,7 +18,6 @@ export const DEFAULT_SUBSCRIPTION_RECHECK_MS = 60_000
 /** What a host puts into the services it hands `createSingletonServices`, and puts back after. */
 export interface EventHubHostServices {
   eventHub: EventHubPublisher
-  eventHubRegistry: EventHubRegistry
 }
 
 /**
@@ -79,7 +77,6 @@ export const installEventHubDistributor = (
     },
     services: {
       eventHub: distributor.publisher(),
-      eventHubRegistry: distributor.registry(),
     },
   }
 }
