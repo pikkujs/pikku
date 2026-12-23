@@ -1,77 +1,62 @@
-import type { ClusterListener, ClusterRelay } from '@pikku/core/services'
-import {
-  PgEventHubRelay,
-  type PgEventHubRelayOptions,
-  type PgNotifyClient,
-} from './pg-eventhub-relay.js'
+import { BaseClusterRelay } from '@pikku/core/services'
+import postgres from 'postgres'
 
-/** One LISTEN connection per node. Use a distinct channel per deployment. */
-export class PgClusterRelay implements ClusterRelay {
-  private readonly transport: PgEventHubRelay
-  private readonly listeners = new Map<string, ClusterListener>()
-  private ready?: Promise<void>
+export interface PgNotifyClient {
+  listen(
+    channel: string,
+    onNotify: (payload: string) => void
+  ): Promise<{ unlisten(): Promise<void> }>
+  notify(channel: string, payload: string): Promise<unknown>
+}
+
+export interface PgClusterRelayOptions {
+  channel?: string
+  instanceId?: string
+}
+
+// oxlint-disable-next-line pikku/no-exported-constants -- PostgreSQL rejects NOTIFY payloads of 8000 bytes or more.
+export const PG_NOTIFY_MAX_BYTES = 8000
+
+/** One LISTEN subscription per node. Clients supplied by the host stay open. */
+export class PgClusterRelay extends BaseClusterRelay {
+  private readonly channel: string
+  private readonly sql: PgNotifyClient
+  private readonly owned?: ReturnType<typeof postgres>
 
   constructor(
     connection: string | PgNotifyClient,
-    options: PgEventHubRelayOptions = {}
+    options: PgClusterRelayOptions = {}
   ) {
-    this.transport = new PgEventHubRelay(connection, {
-      ...options,
-      channel: options.channel ?? 'pikku_cluster',
-    })
-  }
-
-  private start() {
-    this.ready ??= this.transport.start(async ({ topic: key, data }) => {
-      let address: unknown
-      try {
-        address = JSON.parse(key)
-      } catch {
-        return
-      }
-      if (!Array.isArray(address) || address.length !== 2) return
-      const [namespace, topic] = address
-      if (typeof namespace !== 'string' || typeof topic !== 'string') return
-      if (typeof data !== 'string' && !(data instanceof Uint8Array)) return
-      await this.listeners.get(namespace)?.(topic, data)
-    })
-    return this.ready
-  }
-
-  async subscribe(namespace: string, receive: ClusterListener) {
-    if (this.listeners.has(namespace))
-      throw new Error(`Cluster namespace "${namespace}" already has a listener`)
-    this.listeners.set(namespace, receive)
-    const unsubscribe = () => {
-      if (this.listeners.get(namespace) === receive)
-        this.listeners.delete(namespace)
+    super(options.instanceId)
+    this.channel = options.channel ?? 'pikku_cluster'
+    if (typeof connection === 'string') {
+      this.owned = postgres(connection, { max: 1 })
+      this.sql = this.owned
+    } else {
+      this.sql = connection
     }
+  }
+
+  protected async listen(receive: (payload: string) => void) {
+    const subscription = await this.sql.listen(this.channel, receive)
+    return () => subscription.unlisten()
+  }
+
+  protected async send(payload: string, topic: string) {
+    const bytes = Buffer.byteLength(payload)
+    if (bytes >= PG_NOTIFY_MAX_BYTES) {
+      throw new Error(
+        `Event on "${topic}" is ${bytes} bytes as a Postgres NOTIFY payload. The limit is ${PG_NOTIFY_MAX_BYTES - 1}. Publish an id and fetch the record on the receiving instance.`
+      )
+    }
+    await this.sql.notify(this.channel, payload)
+  }
+
+  override async stop() {
     try {
-      await this.start()
-      return unsubscribe
-    } catch (error) {
-      unsubscribe()
-      throw error
+      await super.stop()
+    } finally {
+      await this.owned?.end()
     }
-  }
-
-  async publish(namespace: string, topic: string, data: string | Uint8Array) {
-    await this.start()
-    await this.transport.forward({
-      topic: JSON.stringify([namespace, topic]),
-      data,
-      isBinary: typeof data !== 'string',
-      serialized: () => {
-        if (typeof data !== 'string')
-          throw new TypeError('Binary cluster message')
-        return data
-      },
-    })
-  }
-
-  async stop() {
-    this.listeners.clear()
-    await this.transport.stop()
-    this.ready = undefined
   }
 }

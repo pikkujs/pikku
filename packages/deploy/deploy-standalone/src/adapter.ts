@@ -586,7 +586,6 @@ const runtimeServiceNames = (ctx: EntryGenerationContext): string[] => [
   'triggerService',
   'triggerSourceStore',
   'eventHub',
-  'eventHubRegistry',
 ]
 
 export class StandaloneProviderAdapter implements ProviderAdapter {
@@ -720,9 +719,9 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `  const schedulerService = new InMemorySchedulerService()`,
       `  const queueService = new InMemoryQueueService()`,
       `  const triggerService = new InMemoryTriggerService()`,
-      `  // Created before the app's services so a relay can be added from them; transports reach the distributor, services get its publisher and registry.`,
+      `  // The factory receives the publisher and may return a cluster relay.`,
       `  const { services: eventHubServices, connectClusterRelay } = installEventHubDistributor()`,
-      `  const { eventHub, eventHubRegistry } = eventHubServices`,
+      `  const { eventHub } = eventHubServices`,
       `  wireAgentScorerQueueWorkers()`,
       ...(ctx.db ? dbSetupLines(ctx.db) : []),
       ...workflowServiceLines(ctx.db),
@@ -741,7 +740,6 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `    triggerService,`,
       `    triggerSourceStore,`,
       `    eventHub,`,
-      `    eventHubRegistry,`,
       ...(ctx.content
         ? [
             `    ...(__pikkuLocalContent ? { content: __pikkuLocalContent } : {}),`,

@@ -29,7 +29,6 @@ describe('installEventHubDistributor', () => {
     const rooms = getRoomEventHub()
     assert.ok(rooms)
     assert.notEqual(rooms, distributor)
-    assert.equal('registry' in rooms, false)
     assert.equal(Object.values(services).includes(rooms as never), false)
     await rooms.publish('sheet/123', 'membership')
     await assert.rejects(
@@ -69,13 +68,9 @@ describe('installEventHubDistributor', () => {
     }
     await connectClusterRelay(undefined)
     await connectClusterRelay(relay)
-    assert.throws(
-      () =>
-        services.eventHubRegistry.add(
-          { name: 'legacy', forward() {} },
-          { topics: ['shared'] }
-        ),
-      /overlap/
+    await assert.rejects(
+      connectClusterRelay(relay),
+      /already has a cluster relay/
     )
     const received: string[] = []
     const member = {
@@ -134,26 +129,13 @@ describe('installEventHubDistributor', () => {
     assert.equal('unsubscribe' in services.eventHub, false)
     assert.equal('attach' in services.eventHub, false)
     assert.equal('addSubscription' in services.eventHub, false)
-    assert.deepEqual(Object.keys(services.eventHubRegistry), ['add'])
+    assert.deepEqual(Object.keys(services), ['eventHub'])
     setEventHubDistributor(undefined)
   })
 
   test('registers the in-process delivery backend', () => {
     const { distributor } = installEventHubDistributor()
     assert.equal(distributor.deliveryFor('local')?.name, 'local')
-    setEventHubDistributor(undefined)
-  })
-
-  test('registry.add refuses a map that names no topics', () => {
-    const { services } = installEventHubDistributor()
-    assert.throws(
-      () =>
-        services.eventHubRegistry.add(
-          { name: 'r', forward: () => {} },
-          { topics: [] }
-        ),
-      /needs a map/
-    )
     setEventHubDistributor(undefined)
   })
 

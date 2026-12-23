@@ -182,30 +182,16 @@ const authFromAppServices = () => {
 const addonFolder = (packageName: string): string =>
   packageName.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '')
 
-// An addon can publish application events. Only the host can listen to
-// cluster traffic or register a backend that observes application events.
+// Addons can publish application events. Only the host controls the relay.
 export function withoutRelayAccess(
   services: CoreSingletonServices,
   host: CoreSingletonServices = services
 ): CoreSingletonServices {
-  if (
-    !('clusterRelay' in services || 'eventHubRegistry' in services) &&
-    !host.clusterRelay &&
-    !host.eventHubRegistry
-  )
-    return services
-  const {
-    clusterRelay: _relay,
-    eventHubRegistry: _registry,
-    ...rest
-  } = services
+  if (!('clusterRelay' in services) && !host.clusterRelay) return services
+  const { clusterRelay: _relay, ...rest } = services
   // A host can also expose a singleton under an application-specific key.
   for (const [key, value] of Object.entries(rest)) {
-    if (
-      value &&
-      (value === host.clusterRelay || value === host.eventHubRegistry)
-    )
-      Reflect.deleteProperty(rest, key)
+    if (value && value === host.clusterRelay) Reflect.deleteProperty(rest, key)
   }
   return rest
 }

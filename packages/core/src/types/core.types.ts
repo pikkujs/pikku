@@ -26,10 +26,7 @@ import type { SchemaService } from '../services/schema-service.js'
 import type { JWTService } from '../services/jwt-service.js'
 import type { PikkuHTTP } from '../wirings/http/http.types.js'
 import type { PikkuChannel } from '../wirings/channel/channel.types.js'
-import type {
-  EventHubPublisher,
-  EventHubRegistry,
-} from '../wirings/channel/event-hub/event-hub.types.js'
+import type { EventHubPublisher } from '../wirings/channel/event-hub/event-hub.types.js'
 import type { PikkuRPC } from '../wirings/rpc/rpc-types.js'
 import type { PikkuMCP } from '../wirings/mcp/mcp.types.js'
 import type { PikkuScheduledTask } from '../wirings/scheduler/scheduler.types.js'
@@ -253,8 +250,6 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   eventHub?: EventHubPublisher
   /** Optional cross-node transport shared by the host. Never inherited by addons. */
   clusterRelay?: ClusterRelay
-  /** Host-only registry for application topic relays. */
-  eventHubRegistry?: EventHubRegistry
   /** Runs an RPC once, later. Recurring work is declared with `wireScheduler`. */
   schedulerService?: SchedulerService
   /** Finds and calls functions served by another deployment of the same app. */

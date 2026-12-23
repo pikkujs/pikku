@@ -3,14 +3,9 @@ import type { PikkuChannelHandler } from '../channel.types.js'
 import type {
   EventHubDeliveryBackend,
   EventHubDistributorOptions,
-  EventHubInbound,
-  EventHubInboundEvent,
   EventHubMessage,
   EventHubPublishOptions,
   EventHubPublisher,
-  EventHubRegistry,
-  EventHubRelayBackend,
-  EventHubRelayMap,
   ActiveSubscription,
   Subscription,
   SubscriptionLifecycle,
@@ -18,7 +13,7 @@ import type {
 } from './event-hub.types.js'
 import { OTLP_RUNS_TOPIC } from '../../../otlp/runs/live.js'
 import { getDeclaredEventHubTopics } from './runtime.js'
-import { matchesTopicPattern, topicPatternsOverlap } from './topic-pattern.js'
+import { matchesTopicPattern } from './topic-pattern.js'
 
 /** One hour. */
 export const DEFAULT_MAX_SUBSCRIPTION_LIFETIME_MS = 3_600_000
@@ -88,7 +83,7 @@ export class LocalEventHub {
     return new LocalEventHub(this.options, this.connections)
   }
 
-  protected cluster?: {
+  private cluster?: {
     relay: ClusterRelay
     namespace: string
     unsubscribe: () => void
@@ -444,14 +439,8 @@ export class LocalEventHub {
   }
 }
 
-interface RegisteredRelay {
-  relay: EventHubRelayBackend
-  topics: readonly string[]
-}
-
 /** Application subscriptions are declared by subscribe functions and may span hosts. */
 export class EventHubDistributor extends LocalEventHub {
-  private readonly relays = new Map<string, RegisteredRelay>()
   private readonly topics: EventHubDistributorOptions['topics']
 
   constructor({ topics, ...options }: EventHubDistributorOptions) {
@@ -478,15 +467,6 @@ export class EventHubDistributor extends LocalEventHub {
     await super.publish(topic, data, options)
   }
 
-  override async connectRelay(
-    relay: ClusterRelay,
-    namespace: string
-  ): Promise<void> {
-    if (this.relays.size)
-      throw new Error('clusterRelay overlaps existing eventHubRegistry routes')
-    await super.connectRelay(relay, namespace)
-  }
-
   protected override receiveClusterMessage(
     message: EventHubMessage
   ): Promise<void> {
@@ -503,116 +483,13 @@ export class EventHubDistributor extends LocalEventHub {
     return Object.freeze({ publish })
   }
 
-  /** `services.eventHubRegistry`: add a relay and nothing else. */
-  registry(): EventHubRegistry {
-    const add = (relay: EventHubRelayBackend, map: EventHubRelayMap) =>
-      this.addRelay(relay, map)
-    return Object.freeze({ add }) as EventHubRegistry
-  }
-
   /** Detach cluster listeners. The singleton lifecycle stops the shared relay. */
   async close(): Promise<void> {
     for (const hub of this.connections.hubs) hub.disconnectRelay()
-    for (const { relay } of this.relays.values()) {
-      try {
-        await relay.stop?.()
-      } catch (error) {
-        this.options.onError?.(error)
-      }
-    }
-  }
-
-  private addRelay(
-    relay: EventHubRelayBackend & { setMap?: (map: never) => void },
-    map: EventHubRelayMap
-  ): void {
-    if (
-      map === null ||
-      typeof map !== 'object' ||
-      !Array.isArray(map.topics) ||
-      map.topics.length === 0
-    ) {
-      throw new Error(
-        `eventHubRegistry.add needs a map naming the topics relay "${relay.name}" carries`
-      )
-    }
-    if (this.cluster)
-      throw new Error(
-        'eventHubRegistry routes overlap the configured clusterRelay'
-      )
-    if (this.relays.has(relay.name)) {
-      throw new Error(`Event hub relay "${relay.name}" is already registered`)
-    }
-    for (const [name, existing] of this.relays) {
-      for (const mine of map.topics) {
-        for (const theirs of existing.topics) {
-          if (topicPatternsOverlap(mine, theirs)) {
-            throw new Error(
-              `Event hub relay "${relay.name}" overlaps relay "${name}" on "${mine}" and "${theirs}": an event on both would be relayed twice`
-            )
-          }
-        }
-      }
-    }
-    relay.setMap?.(map as never)
-    const topics = [...map.topics]
-    this.relays.set(relay.name, { relay, topics })
-    const receive: EventHubInbound = (event) => this.receive(topics, event)
-    try {
-      const started = relay.start?.(receive)
-      if (started) {
-        started.catch((error) => this.options.onError?.(error))
-      }
-    } catch (error) {
-      this.options.onError?.(error)
-    }
-  }
-
-  private async receive(
-    relayTopics: readonly string[],
-    event: EventHubInboundEvent
-  ): Promise<void> {
-    try {
-      if (isLocalOnly(event.topic)) {
-        throw new Error(
-          `Event hub dropped an inbound event on "${event.topic}": that topic is local to this process`
-        )
-      }
-      if (
-        !relayTopics.some((pattern) =>
-          matchesTopicPattern(pattern, event.topic)
-        )
-      ) {
-        throw new Error(
-          `Event hub dropped an inbound event on "${event.topic}": the relay does not carry that topic`
-        )
-      }
-      this.assertDeclared(event.topic)
-      await this.deliverLocally(
-        createMessage(event.topic, event.data, event.isBinary),
-        undefined
-      )
-    } catch (error) {
-      this.options.onError?.(error)
-    }
   }
 
   protected override async forward(message: EventHubMessage): Promise<void> {
-    if (isLocalOnly(message.topic)) return
-    if (this.cluster) return super.forward(message)
-    await Promise.all(
-      [...this.relays.values()]
-        .filter(({ topics }) =>
-          topics.some((pattern) => matchesTopicPattern(pattern, message.topic))
-        )
-        .map(async ({ relay }) => {
-          try {
-            await relay.forward(message)
-          } catch (error) {
-            this.options.onError?.(error)
-          }
-        })
-    )
+    if (!isLocalOnly(message.topic)) await super.forward(message)
   }
 
   private assertDeclared(topic: string): void {
@@ -626,7 +503,7 @@ export class EventHubDistributor extends LocalEventHub {
 
 /**
  * Creates the distributor a host holds for the life of the process. Hand
- * `publisher()` and `registry()` to `createSingletonServices` and keep the
+ * `publisher()` to `createSingletonServices` and keep the
  * distributor itself out of services.
  */
 export const createEventHubDistributor = (

@@ -100,9 +100,7 @@ export const serve = pikkuSessionlessFunc<
       contextStorage: asContextStorage(new AsyncLocalStorage()),
     })
     const analyticsSinks = createAnalyticsSinks()
-    // Created before the app's services so a relay can be added from
-    // `createSingletonServices`; the distributor stays here and is reached by
-    // the transports, while services get the publisher and the registry.
+    // The factory receives the publisher and may return a cluster relay.
     const { services: eventHubServices, connectClusterRelay } =
       installEventHubDistributor()
     const tracing = telemetry.enabled
@@ -302,7 +300,7 @@ export const serve = pikkuSessionlessFunc<
     })
     // The runtime's own registries win: the tracer and the analytics fan-out
     // read these instances, so an app that returned others would lose its sinks,
-    // and the event hub's publisher and registry are the distributor's own.
+    // and the event hub's publisher must reach the runtime's distributor.
     const resolvedServices = {
       ...singletonServices,
       otlpSinks: telemetry.otlpSinks,

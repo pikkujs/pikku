@@ -1,9 +1,11 @@
 ---
 '@pikku/core': patch
+'@pikku/redis': patch
+'@pikku/queue-nats': patch
 '@pikku/cli': patch
 '@pikku/kysely-postgres': patch
 '@pikku/deploy-standalone': patch
 '@pikku/skills': patch
 ---
 
-Supply an optional clusterRelay singleton to share room and application updates across nodes. PgClusterRelay uses one PostgreSQL listener. Addons retain the application publisher. Move any addon relay registration to the host because addon services no longer receive eventHubRegistry or clusterRelay.
+Replace the event hub relay registry and per-topic maps with one optional host `clusterRelay` shared by rooms and application subscriptions. Return a `PgClusterRelay`, `RedisClusterRelay` or `NatsClusterRelay` from the singleton factory to forward live updates across nodes. Remove old relay registrations. Addons retain the application publisher and cannot receive the host relay through service injection.

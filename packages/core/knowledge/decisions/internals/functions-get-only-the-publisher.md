@@ -1,19 +1,17 @@
 ---
 type: decision
 title: Functions get only the publisher
-description: services.eventHub has publish and nothing else. The runtime holds the distributor that attaches channels; apps get a registry that can only add a relay.
+description: The runtime holds the distributor, the host configures the optional cluster relay and addons receive only the event hub publisher.
 tags: core, event-hub, security
 ---
 
 # Functions get only the publisher
 
-One object has three faces. `services.eventHub` is a frozen `{ publish }`:
-`'subscribe' in services.eventHub` is false at runtime, not just in the types.
-`services.eventHubRegistry` is a frozen `{ add }` for the host to register
-a legacy application relay. The optional `clusterRelay` singleton connects
-both hubs. Addon service factories and functions receive neither control.
-The runtime removes both keys before constructing addon services and
-filters invocation services again after merging wire services. The distributor (`attach`, `detach`, `addSubscription`, `dropSession`)
+`services.eventHub` is a frozen `{ publish }`. The optional host singleton
+`clusterRelay` connects the application and room hubs to their peers.
+The runtime removes the relay and direct aliases before constructing addon
+services and filters invocation services again after merging wire services.
+The distributor (`attach`, `detach`, `addSubscription`, `dropSession`)
 is held only in package state by the runtime and never appears in services.
 
 The internal method is `addSubscription` so that `subscribe` only ever means the

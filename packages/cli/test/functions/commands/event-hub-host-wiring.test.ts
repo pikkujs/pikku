@@ -22,7 +22,7 @@ for (const file of ['dev.ts', 'serve.ts']) {
       assert.ok(installed < created, 'it must come before createLocalServices')
     })
 
-    test('hands services only the publisher and the registry', () => {
+    test('hands services only the publisher', () => {
       assert.match(source, /services: eventHubServices/)
       assert.doesNotMatch(source, /createEventHub\(/)
     })

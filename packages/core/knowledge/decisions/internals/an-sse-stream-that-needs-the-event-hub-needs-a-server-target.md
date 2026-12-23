@@ -10,8 +10,8 @@ tags: [channels, sse, event-hub, lambda, cloudflare, azure, deploy]
 An event hub delivers to an SSE stream by calling `send` on the response the
 runner opened for it. That only works if the code publishing and the code
 holding the response can reach each other: the same process, or a backplane
-between processes. Bun, uWS and the Node servers satisfy it, and a relay
-registered on `eventHubRegistry` adds the backplane across instances.
+between processes. Bun, uWS and the Node servers satisfy it, and the optional
+`clusterRelay` singleton connects the instances.
 
 Lambda, Cloudflare and Azure Functions do not. The invocation holding the stream
 is one short-lived instance among many, and the publisher is a different

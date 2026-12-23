@@ -41,7 +41,7 @@ describe(`StandaloneProviderAdapter services`, () => {
     )
     assert.match(
       source,
-      /const platformServices = await createPlatformServices\(process\.env as Record<string, string \| undefined>, \{ logger, schedulerService, queueService, workflowService, triggerService, triggerSourceStore, eventHub, eventHubRegistry \}\)/
+      /const platformServices = await createPlatformServices\(process\.env as Record<string, string \| undefined>, \{ logger, schedulerService, queueService, workflowService, triggerService, triggerSourceStore, eventHub \}\)/
     )
     assert.match(
       source,

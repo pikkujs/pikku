@@ -161,7 +161,7 @@ export type AddonBaseServices = {
   secrets: TypedSecretService${typedCredentialServiceImport ? `\n  credentials: TypedCredentialService` : ''}
 }
 
-type AddonParentServices = Omit<Partial<SingletonServices>, 'variables' | 'secrets' | 'clusterRelay' | 'eventHubRegistry'> & AddonBaseServices
+type AddonParentServices = Omit<Partial<SingletonServices>, 'variables' | 'secrets' | 'clusterRelay'> & AddonBaseServices
 
 /**
  * Creates a Pikku config factory for addon packages.

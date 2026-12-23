@@ -1,3 +1,7 @@
+import type {
+  ClusterRelay,
+  ClusterListener,
+} from '../../../../src/services/cluster-relay.js'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
@@ -7,8 +11,6 @@ import { createLocalDeliveryBackend } from '../../../../src/wirings/channel/even
 import type {
   EventHubDeliveryBackend,
   EventHubMessage,
-  EventHubRelayBackend,
-  EventHubInbound,
   StoredSubscription,
 } from '../../../../src/wirings/channel/event-hub/event-hub.types.js'
 
@@ -277,7 +279,7 @@ describe('the three faces', () => {
     assert.deepEqual(Object.keys(publisher), ['publish'])
   })
 
-  test('nothing on the publisher or the registry reaches the distributor', () => {
+  test('nothing on the publisher reaches the distributor', () => {
     const { distributor } = setup()
     const reachable = (root: object) => {
       const seen = new Set<unknown>()
@@ -305,7 +307,6 @@ describe('the three faces', () => {
       return walk(root)
     }
     assert.equal(reachable(distributor.publisher()), false)
-    assert.equal(reachable(distributor.registry()), false)
   })
 
   test('the publisher publishes through the distributor', async () => {
@@ -318,22 +319,23 @@ describe('the three faces', () => {
   })
 })
 
-const makeRelay = (name: string) => {
-  const forwarded: EventHubMessage[] = []
-  let inbound: EventHubInbound | undefined
-  const relay: EventHubRelayBackend = {
-    name,
-    forward: (message) => {
-      forwarded.push(message)
+const makeRelay = () => {
+  const forwarded: string[] = []
+  let inbound: ClusterListener
+  const relay: ClusterRelay = {
+    async publish(_namespace, topic) {
+      forwarded.push(topic)
     },
-    start: (receive) => {
+    async subscribe(_namespace, receive) {
       inbound = receive
+      return () => {}
     },
+    async stop() {},
   }
   return {
     relay,
     forwarded,
-    receive: (m: Parameters<EventHubInbound>[0]) => inbound!(m),
+    receive: (topic: string, data: string) => inbound(topic, data),
   }
 }
 
@@ -357,17 +359,16 @@ describe('relays', () => {
     app.addSubscription('subscriber', topic, subscription())
     rooms.addSubscription('member', topic, subscription())
     rooms.addSubscription('member', 'other', subscription())
-    const pg = makeRelay('pg')
-    app.registry().add(pg.relay, { topics: ['${string}'] })
+    const pg = makeRelay()
+    await app.connectRelay(pg.relay, 'subscriptions')
     await app.publisher().publish(topic, 'application')
-    await pg.receive({ topic, data: 'remote', isBinary: false })
+    await pg.receive(topic, 'remote')
     await rooms.publish(topic, 'membership')
     await rooms.publish('other', 'local')
     await assert.rejects(
       app.publisher().publish('other', 'bad'),
       /not a declared event hub topic/
     )
-    assert.equal('registry' in rooms, false)
     assert.deepEqual(
       member.sent.map((m) => m.data),
       ['membership', 'local']
@@ -376,71 +377,22 @@ describe('relays', () => {
       subscriber.sent.map((m) => m.data),
       ['application', 'remote']
     )
-    assert.deepEqual(
-      pg.forwarded.map((m) => m.topic),
-      [topic]
-    )
+    assert.deepEqual(pg.forwarded, [topic])
     app.detach('member')
     app.detach('subscriber')
     assert.equal(rooms.subscriptionCount(), 0)
     assert.deepEqual([attaches, detaches], [2, 2])
   })
 
-  test('a relay whose topics overlap another relay is refused', () => {
-    const { distributor } = setup()
-    const pg = makeRelay('pg')
-    const mqtt = makeRelay('mqtt')
-    distributor.registry().add(pg.relay, { topics: ['order:${string}'] })
-    assert.throws(
-      () => distributor.registry().add(mqtt.relay, { topics: ['order:7'] }),
-      /relay "mqtt" overlaps relay "pg" on "order:7"/
-    )
-  })
-
-  test('a relay with the same name is refused, and a map with no topics is refused', () => {
-    const { distributor } = setup()
-    const pg = makeRelay('pg')
-    distributor.registry().add(pg.relay, { topics: ['order:${string}'] })
-    assert.throws(
-      () =>
-        distributor
-          .registry()
-          .add(makeRelay('pg').relay, { topics: ['board:${string}'] }),
-      /relay "pg" is already registered/
-    )
-    assert.throws(
-      () => distributor.registry().add(makeRelay('x').relay, { topics: [] }),
-      /needs a map naming the topics/
-    )
-    assert.throws(
-      () =>
-        distributor.registry().add(makeRelay('y').relay, undefined as never),
-      /needs a map naming the topics/
-    )
-  })
-
-  test('a local publish is forwarded only to relays whose map names the topic', async () => {
-    const { distributor } = setup()
-    const pg = makeRelay('pg')
-    const mqtt = makeRelay('mqtt')
-    distributor.registry().add(pg.relay, { topics: ['order:${string}'] })
-    distributor.registry().add(mqtt.relay, { topics: ['board:${string}'] })
-
-    await distributor.publish('order:1', { a: 1 })
-
-    assert.equal(pg.forwarded.length, 1)
-    assert.equal(mqtt.forwarded.length, 0)
-  })
-
   test('an inbound event is delivered locally once and never relayed again', async () => {
     const { distributor, backend } = setup()
-    const pg = makeRelay('pg')
-    distributor.registry().add(pg.relay, { topics: ['order:${string}'] })
+    const pg = makeRelay()
+    await distributor.connectRelay(pg.relay, 'subscriptions')
     const a = makeChannel('a')
     distributor.attach(a.handler, backend, undefined)
     distributor.addSubscription('a', 'order:1', subscription())
 
-    await pg.receive({ topic: 'order:1', data: { n: 1 }, isBinary: false })
+    await pg.receive('order:1', '{"n":1}')
 
     assert.equal(a.sent.length, 1)
     assert.equal(pg.forwarded.length, 0)
@@ -453,14 +405,11 @@ describe('relays', () => {
       onError: (error) => errors.push(error),
     })
     distributor.registerDelivery(createLocalDeliveryBackend())
-    const all = makeRelay('all')
-    distributor.registry().add(all.relay, { topics: ['${string}'] })
+    const all = makeRelay()
+    await distributor.connectRelay(all.relay, 'subscriptions')
     await distributor.publish('otlp.runs', { v: 1, events: [] })
     await distributor.publish('order:1', {})
-    assert.deepEqual(
-      all.forwarded.map((m) => m.topic),
-      ['order:1']
-    )
+    assert.deepEqual(all.forwarded, ['order:1'])
   })
 
   test('a live runs message arriving from a relay is not delivered to local subscribers', async () => {
@@ -471,19 +420,19 @@ describe('relays', () => {
     })
     const backend = createLocalDeliveryBackend()
     distributor.registerDelivery(backend)
-    const all = makeRelay('all')
-    distributor.registry().add(all.relay, { topics: ['${string}'] })
+    const all = makeRelay()
+    await distributor.connectRelay(all.relay, 'subscriptions')
     const a = makeChannel('a')
     distributor.attach(a.handler, backend, undefined)
     distributor.addSubscription('a', 'otlp.runs', subscription())
 
-    await all.receive({ topic: 'otlp.runs', data: { v: 1 }, isBinary: false })
+    await all.receive('otlp.runs', '{}')
 
     assert.deepEqual(a.sent, [])
     assert.match(String(errors[0]), /local to this process/)
   })
 
-  test('an inbound topic outside the relay map or the declared topics is dropped', async () => {
+  test('an inbound topic outside the declared topics is dropped', async () => {
     const errors: unknown[] = []
     const distributor = createEventHubDistributor({
       topics: () => ['order:${string}', 'board:${string}'],
@@ -491,18 +440,16 @@ describe('relays', () => {
     })
     const backend = createLocalDeliveryBackend()
     distributor.registerDelivery(backend)
-    const pg = makeRelay('pg')
-    distributor.registry().add(pg.relay, { topics: ['order:${string}'] })
+    const pg = makeRelay()
+    await distributor.connectRelay(pg.relay, 'subscriptions')
     const a = makeChannel('a')
     distributor.attach(a.handler, backend, undefined)
     distributor.addSubscription('a', 'board:1', subscription())
     distributor.addSubscription('a', 'order:1', subscription())
 
-    await pg.receive({ topic: 'board:1', data: 1, isBinary: false })
-    await pg.receive({ topic: 'rogue:1', data: 1, isBinary: false })
-
+    await pg.receive('rogue:1', '1')
     assert.equal(a.sent.length, 0)
-    assert.equal(errors.length, 2)
+    assert.equal(errors.length, 1)
   })
 
   test('a relay that throws never fails the publisher', async () => {
@@ -513,13 +460,11 @@ describe('relays', () => {
     })
     const backend = createLocalDeliveryBackend()
     distributor.registerDelivery(backend)
-    const broken: EventHubRelayBackend = {
-      name: 'broken',
-      forward: () => {
-        throw new Error('pg down')
-      },
+    const { relay } = makeRelay()
+    relay.publish = async () => {
+      throw new Error('pg down')
     }
-    distributor.registry().add(broken, { topics: ['order:${string}'] })
+    await distributor.connectRelay(relay, 'subscriptions')
     const a = makeChannel('a')
     distributor.attach(a.handler, backend, undefined)
     distributor.addSubscription('a', 'order:1', subscription())
