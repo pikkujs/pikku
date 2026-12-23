@@ -15,7 +15,7 @@ import { ${addon ? '' : 'wireChannel as wireChannelCore, defineRoom as defineRoo
 ${
   addon
     ? ''
-    : `export type { ChannelStore, Channel } from '@pikku/core/channel'
+    : `export type { ChannelStore, Channel, RoomDefinition, RoomInput } from '@pikku/core/channel'
 import {
   CoreChannel, RoomDefinition, RoomInput,
 } from '@pikku/core/channel'\n`
@@ -24,6 +24,7 @@ import type { PikkuPermission } from '${authTypesImportPath}'
 import type { PikkuMiddleware } from '${middlewareTypesImportPath}'
 import type { CorePermissionGroup } from '@pikku/core/function'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
+export type { StandardSchemaV1 } from '@standard-schema/spec'
 
 /**
  * Helper type to infer the output type from a Standard Schema
@@ -33,7 +34,10 @@ type InferSchemaOutput<T> = T extends StandardSchemaV1<any, infer Output> ? Outp
 ${
   addon
     ? ''
-    : `/** Declare a room and check access to each instance with the project's permissions. */
+    : `/**
+ * Declare a room and check access to each instance with the project's permissions.
+ * @example snippet: sheetRoom
+ */
 export const defineRoom = <const Id extends string, Locations extends StandardSchemaV1 = StandardSchemaV1>(
   definition: RoomDefinition<PikkuPermission<RoomInput>, Locations> & { id: Id }
 ) => defineRoomCore(definition)
