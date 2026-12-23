@@ -11,6 +11,7 @@ import type { PikkuChannelHandler } from '../channel.types.js'
 import type { RoomDefinition, RoomInput } from '../define-room.js'
 import { getEventHubDistributor } from '../event-hub/runtime.js'
 import { TypedCacheService } from '../../../services/typed-cache-service.js'
+import { handleRoomAction } from './room-actions.js'
 import { ROOM_FRAME, joinRoom, leaveRoom } from './room-subscriptions.js'
 
 // A reload replaces routes one at a time. Resolve the current policy on
@@ -46,13 +47,12 @@ export function roomHandler(
     const hub = getEventHubDistributor()
     if (!hub || hub.channelHandler(channel.channelId) !== owner)
       return channel.close()
-    const { type, roomId, instanceId } = JSON.parse(
-      frame.slice(ROOM_FRAME.length)
-    )
+    const request = JSON.parse(frame.slice(ROOM_FRAME.length))
+    const { type, roomId, instanceId } = request
     if (
       typeof roomId !== 'string' ||
       typeof instanceId !== 'string' ||
-      (type !== 'join' && type !== 'leave')
+      (type !== 'join' && type !== 'leave' && type !== 'action')
     )
       return channel.close()
     const input: RoomInput = { roomId, instanceId }
@@ -85,6 +85,16 @@ export function roomHandler(
       return leaveRoom(hub, owner, input, orgId, true)
     if (!services.cache)
       throw new Error('Room membership requires the cache service')
+    if (type === 'action') {
+      return handleRoomAction(
+        hub,
+        owner,
+        input,
+        orgId,
+        getChannelRoom(channelName, roomId),
+        request
+      )
+    }
     await joinRoom(
       hub,
       TypedCacheService.backendOf(services.cache),
