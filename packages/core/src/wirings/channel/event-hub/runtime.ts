@@ -11,13 +11,24 @@ import { hasScopes } from '../../../scopes.js'
  * never set one. Held in package state so every copy of core agrees on it.
  */
 export const getEventHubDistributor = (): EventHubDistributor | undefined =>
-  pikkuState(null, 'package', 'eventHubDistributor') ?? undefined
+  pikkuState(null, 'package', 'eventHubs')?.subscriptions
+
+export const getRoomEventHub = () =>
+  pikkuState(null, 'package', 'eventHubs')?.rooms
 
 /** Registers the process's distributor. Called by the host, never by a function. */
 export const setEventHubDistributor = (
   distributor: EventHubDistributor | undefined
 ): void => {
-  pikkuState(null, 'package', 'eventHubDistributor', distributor ?? null)
+  if (distributor === getEventHubDistributor()) return
+  pikkuState(
+    null,
+    'package',
+    'eventHubs',
+    distributor
+      ? { subscriptions: distributor, rooms: distributor.createLocalHub() }
+      : null
+  )
 }
 
 /**
@@ -94,9 +105,6 @@ export const subscriptionKeepsTopic = (
     topic !== OTLP_RUNS_TOPIC || hasScopes([OTLP_RUNS_SCOPE], session?.scopes)
   )
 }
-
-// Runtime declarations are independent of application subscribe functions.
-export const getInternalEventHubTopics = () => ['rooms/${string}']
 
 /**
  * Every topic pattern a subscribe function of any package declared, read from

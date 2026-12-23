@@ -9,7 +9,7 @@ import type {
 } from '../../../types/core.types.js'
 import type { PikkuChannelHandler } from '../channel.types.js'
 import type { RoomDefinition, RoomInput } from '../define-room.js'
-import { getEventHubDistributor } from '../event-hub/runtime.js'
+import { getRoomEventHub } from '../event-hub/runtime.js'
 import { TypedCacheService } from '../../../services/typed-cache-service.js'
 import { assertRoomLock, handleRoomAction } from './room-actions.js'
 import {
@@ -57,7 +57,7 @@ export function roomHandler(
       get: (roomId, instanceId) => ({
         locks: {
           assertOwnership: async (key) => {
-            const hub = getEventHubDistributor()?.internal
+            const hub = getRoomEventHub()
             if (!hub || !getChannelRoom(channelName, roomId)?.locks)
               throw new Error('Room locks unavailable')
             const topic = topicFor(
@@ -71,7 +71,7 @@ export function roomHandler(
     }
   }
   const run = async (frame: string) => {
-    const hub = getEventHubDistributor()?.internal
+    const hub = getRoomEventHub()
     if (!hub || hub.channelHandler(channel.channelId) !== owner)
       return channel.close()
     const request = JSON.parse(frame.slice(ROOM_FRAME.length))

@@ -81,31 +81,14 @@ A rejected rejoin clears the local roster. Explicit
 leave takes effect immediately. The EventHub subscription sweeper rechecks
 active grants.
 
-Use one WebSocket process for a complete roster. The initial snapshot reads
-the local EventHub's subscriptions and their cached member data. A restart
-rebuilds membership as clients rejoin.
+Keep all members of a room on one WebSocket server. The room EventHub
+delivers membership, location, cursor and lock updates within that process.
+It builds the roster from local memberships and cached member data. After
+a restart, clients rejoin to rebuild the roster.
 
-Rooms have a separate internal EventHub. Application publishers and
-subscribers can use the same topic names without reaching room members.
-A wildcard in `topics` covers application events only. To share room changes
-between hosts, opt a trusted relay into `internalTopics`. These events
-include user IDs.
-
-```ts
-eventHubRegistry.add(relay, {
-  topics: ['orders/${string}'],
-  internalTopics: ['rooms/${string}'],
-})
-```
-
-Set `topics: []` for a relay that only carries internal events.
-The relay receives `app/orders/${string}` and `internal/rooms/${string}`
-in the `topics` field passed to `setMap` and forwards prefixed topics unchanged. The receiving
-host checks the relay map and removes the prefix before local delivery.
-Upgrade all hosts sharing a relay together. Older hosts use unprefixed
-application topics, which the new routing rejects.
-
-A relay alone cannot list members who already joined another server.
+Application subscriptions use a separate EventHub. Publishing to a matching
+application topic cannot send a room update. Rooms need no topic declarations
+or relay configuration.
 
 ## Named locations
 

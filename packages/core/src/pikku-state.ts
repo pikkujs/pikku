@@ -197,7 +197,7 @@ const createEmptyPackageState = (): PikkuPackageState => ({
     requiredParentServices: null,
     declaredSecrets: null,
     declaredVariables: null,
-    eventHubDistributor: null,
+    eventHubs: null,
   },
 })
 

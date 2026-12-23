@@ -1,7 +1,7 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import type { PikkuChannelHandler } from '../channel.types.js'
 import type { RoomDefinition, RoomInput } from '../define-room.js'
-import type { EventHubDistributor } from '../event-hub/event-hub-distributor.js'
+import type { LocalEventHub } from '../event-hub/event-hub-distributor.js'
 import {
   type Presence,
   frame,
@@ -46,7 +46,7 @@ async function updatePresence(
 }
 
 function ownedSubscription(
-  hub: EventHubDistributor,
+  hub: LocalEventHub,
   owner: PikkuChannelHandler,
   topic: string
 ) {
@@ -57,7 +57,7 @@ function ownedSubscription(
 }
 
 export async function assertRoomLock(
-  hub: EventHubDistributor,
+  hub: LocalEventHub,
   owner: PikkuChannelHandler,
   topic: string,
   key: string
@@ -72,7 +72,7 @@ export async function assertRoomLock(
 }
 
 export async function handleRoomAction(
-  hub: EventHubDistributor,
+  hub: LocalEventHub,
   owner: PikkuChannelHandler,
   input: RoomInput,
   orgId: string | undefined,

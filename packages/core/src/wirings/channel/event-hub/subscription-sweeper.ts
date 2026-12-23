@@ -9,7 +9,10 @@ import {
 } from '../../../services/user-session-service.js'
 import { withLiveScopes } from '../../../scopes.js'
 import type { CoreUserSession } from '../../../types/core.types.js'
-import type { EventHubDistributor } from './event-hub-distributor.js'
+import type {
+  EventHubDistributor,
+  LocalEventHub,
+} from './event-hub-distributor.js'
 import type {
   ActiveSubscription,
   EventHubSubscription,
@@ -64,7 +67,7 @@ export const createSubscriptionSweeper = (
   const liveSessions = new WeakMap<EventHubSubscription, unknown>()
 
   const check = async (
-    hub: EventHubDistributor,
+    hub: LocalEventHub,
     subscription: ActiveSubscription
   ): Promise<void> => {
     const { channelId, topic } = subscription
