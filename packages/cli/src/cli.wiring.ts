@@ -582,6 +582,11 @@ wireCLI({
               description: 'Release 1.0.0: the app is live and 0.x is over',
               default: false,
             },
+            local: {
+              description:
+                'Release from the current branch, counting from the last release committed on it; no remote is needed',
+              default: false,
+            },
           },
         }),
       },

@@ -175,35 +175,129 @@ describe('computeSurfaceDiff — function schemas', () => {
   })
 })
 
-describe('computeSurfaceDiff — the version manifest', () => {
-  test('a @v2 bump is minor while v1 is still published', () => {
-    const before = surface({
-      functions: { getUser: fn('getUser', 1) },
-      publishedVersions: { getUser: [1] },
-    })
-    const after = surface({
-      functions: { 'getUser@v2': fn('getUser', 2) },
-      publishedVersions: { getUser: [1, 2] },
-    })
+describe('computeSurfaceDiff — versions', () => {
+  const schemas = {
+    ById: object({ id: str }, ['id']),
+    ByIdAndTenant: object({ id: str, tenant: str }, ['id', 'tenant']),
+  }
+  const v1 = fn('getUser', 1, { input: 'ById' })
+  const v2 = fn('getUser', 2, { input: 'ByIdAndTenant' })
+  const published = (functions: Surface['functions'], ...versions: number[]) =>
+    surface({ functions, schemas, publishedVersions: { getUser: versions } })
 
-    const result = computeSurfaceDiff(before, after, 'prod')
-    assert.equal(result.verdict, 'minor')
-    assert.equal(changeFor(result, 'getUser')?.breaking, false)
-    assert.match(
-      changeFor(result, 'getUser')?.reasons[0] ?? '',
-      /still published in versions\.pikku\.json/
+  test('a new version next to the old one deprecates it, and is minor', () => {
+    const result = computeSurfaceDiff(
+      published({ getUser: v1 }, 1),
+      published({ 'getUser@v1': v1, 'getUser@v2': v2 }, 1, 2),
+      'prod'
     )
-    assert.equal(changeFor(result, 'getUser@v2')?.status, 'added')
+    assert.equal(result.verdict, 'minor')
+    assert.deepEqual(
+      result.changes.map((c) => [c.id, c.status, c.breaking]),
+      [
+        ['getUser@v2', 'added', false],
+        ['getUser@v1', 'deprecated', false],
+      ]
+    )
+    assert.match(
+      changeFor(result, 'getUser@v1')?.reasons[0] ?? '',
+      /replaced by getUser@v2/
+    )
+    assert.equal(result.summary.deprecated, 1)
   })
 
-  test('without the manifest the same disappearance is major', () => {
+  test('an old version is deprecated once, not in every release after', () => {
+    const both = published({ 'getUser@v1': v1, 'getUser@v2': v2 }, 1, 2)
+    assert.equal(computeSurfaceDiff(both, both, 'prod').verdict, 'patch')
+  })
+
+  test('removing a deprecated version is major, whatever the manifest remembers', () => {
     const result = computeSurfaceDiff(
-      surface({ functions: { getUser: fn('getUser', 1) } }),
-      surface({ functions: { 'getUser@v2': fn('getUser', 2) } }),
+      published({ 'getUser@v1': v1, 'getUser@v2': v2 }, 1, 2),
+      published({ 'getUser@v2': v2 }, 1, 2),
+      'prod'
+    )
+    assert.equal(result.verdict, 'major')
+    assert.equal(changeFor(result, 'getUser@v1')?.status, 'removed')
+  })
+
+  test('replacing a version without keeping the old one is major', () => {
+    const result = computeSurfaceDiff(
+      published({ getUser: v1 }, 1),
+      published({ 'getUser@v2': v2 }, 1, 2),
       'prod'
     )
     assert.equal(result.verdict, 'major')
     assert.equal(changeFor(result, 'getUser')?.breaking, true)
+  })
+
+  const routed = (surfaceOf: Surface, pikkuFuncId: string) => ({
+    ...surfaceOf,
+    wirings: { http: { 'GET /user': { pikkuFuncId } } },
+  })
+
+  test('a route moved to a version its callers do not meet is major', () => {
+    const result = computeSurfaceDiff(
+      routed(published({ getUser: v1 }, 1), 'getUser'),
+      routed(
+        published({ 'getUser@v1': v1, 'getUser@v2': v2 }, 1, 2),
+        'getUser@v2'
+      ),
+      'prod'
+    )
+    assert.equal(result.verdict, 'major')
+    assert.match(
+      changeFor(result, 'GET /user')?.reasons.join() ?? '',
+      /now runs getUser@v2: input\.tenant/
+    )
+  })
+
+  test('a route that stays on the old version, or moves to one that fits, is minor', () => {
+    const fits = fn('getUser', 2, { input: 'ById' })
+    for (const [next, target] of [
+      [v2, 'getUser@v1'],
+      [fits, 'getUser@v2'],
+    ] as const) {
+      const result = computeSurfaceDiff(
+        routed(published({ getUser: v1 }, 1), 'getUser'),
+        routed(
+          published({ 'getUser@v1': v1, 'getUser@v2': next }, 1, 2),
+          target
+        ),
+        'prod'
+      )
+      assert.equal(result.verdict, 'minor')
+    }
+  })
+
+  test('pinning a version changes nothing, wired or not', () => {
+    const result = computeSurfaceDiff(
+      routed(published({ getUser: v1 }, 1), 'getUser'),
+      routed(published({ 'getUser@v1': v1 }, 1), 'getUser@v1'),
+      'prod'
+    )
+    assert.equal(result.verdict, 'patch')
+  })
+
+  test('changing the old contract while pinning it is still breaking', () => {
+    const result = computeSurfaceDiff(
+      published({ getUser: v1 }, 1),
+      published(
+        {
+          'getUser@v1': fn('getUser', 1, { input: 'ByIdAndTenant' }),
+          'getUser@v2': v2,
+        },
+        1,
+        2
+      ),
+      'prod'
+    )
+    assert.equal(result.verdict, 'major')
+    assert.ok(
+      result.changes.some(
+        (c) => c.id === 'getUser@v1' && c.status === 'modified' && c.breaking
+      )
+    )
   })
 })
 

@@ -61,14 +61,20 @@ export interface Commit {
   trailers: Record<string, string[]>
 }
 
-export const COMMIT_FORMAT = '%H%x1f%s%x1f%(trailers:only,unfold)%x1d'
+export const COMMIT_FORMAT = '%H%x1f%s%x1f%(trailers:only,unfold)%x1f%b%x1d'
+
+const BODY_FOOTERS: Array<[string, RegExp]> = [
+  ['breaking-change', /^BREAKING[ -]CHANGE:(.*)$/gm],
+  ['release-note', /^Release-Note:(.*)$/gim],
+]
 
 export function parseCommits(output: string): Commit[] {
   const commits: Commit[] = []
   for (const record of output.split('\x1d')) {
     const trimmed = record.replace(/^\s+/, '')
     if (!trimmed) continue
-    const [sha = '', subject = '', trailerBlock = ''] = trimmed.split('\x1f')
+    const [sha = '', subject = '', trailerBlock = '', body = ''] =
+      trimmed.split('\x1f')
     const trailers: Record<string, string[]> = {}
     for (const line of trailerBlock.split('\n')) {
       const match = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line.trim())
@@ -76,9 +82,56 @@ export function parseCommits(output: string): Commit[] {
       const key = match[1]!.toLowerCase()
       ;(trailers[key] ??= []).push(match[2]!.trim())
     }
+    // Git reads trailers from a clean last block only, and never a key with a
+    // space, so the usual `BREAKING CHANGE:` footer hides itself and the rest.
+    for (const [key, pattern] of BODY_FOOTERS) {
+      if (trailers[key]) continue
+      const found = [...body.matchAll(pattern)].map((m) => m[1]!.trim())
+      if (found.length > 0) trailers[key] = found
+    }
     commits.push({ sha: sha.trim(), subject: subject.trim(), trailers })
   }
   return commits
+}
+
+export type ReleaseNoteKind = 'new' | 'changed' | 'fixed'
+/** One commit people will notice, in the words its author gave it. */
+export interface ReleaseNote {
+  kind: ReleaseNoteKind
+  text: string
+  sha: string
+}
+
+const CONVENTIONAL_COMMIT = /^([a-z]+)(?:\([^)]*\))?(!)?:\s*(.+)$/i
+const NOTE_KINDS = new Map<string, ReleaseNoteKind>([
+  ['feat', 'new'],
+  ['perf', 'changed'],
+  ['fix', 'fixed'],
+])
+
+/**
+ * The conventional commits people will notice: `feat:` is new, `fix:` is fixed,
+ * `perf:` and anything marked breaking is changed. The kind comes from the
+ * commit alone; a `Release-Note` trailer only replaces the words. Every other
+ * type (chore, refactor, docs…) is internal.
+ */
+export function releaseNotes(commits: Commit[]): ReleaseNote[] {
+  return commits.flatMap((commit) => {
+    const [, type, bang, subject] =
+      CONVENTIONAL_COMMIT.exec(commit.subject) ?? []
+    if (!type || !subject) return []
+    const kind =
+      bang || commit.trailers['breaking-change']
+        ? 'changed'
+        : NOTE_KINDS.get(type.toLowerCase())
+    if (!kind) return []
+    const given = commit.trailers['release-note']?.filter(Boolean) ?? []
+    const words =
+      given.length > 0
+        ? given
+        : [subject.charAt(0).toUpperCase() + subject.slice(1)]
+    return words.map((text) => ({ kind, text, sha: commit.sha }))
+  })
 }
 
 const code = (value: string) => `\`${value}\``
@@ -98,24 +151,51 @@ export function renderChangelogSection(input: ChangelogInput): string {
   const { changes, commits } = input
   const lines: string[] = [`## ${input.version} (${input.date})`, '']
 
+  const noted = releaseNotes(commits)
+  const said = (kind: ReleaseNoteKind) =>
+    noted.filter((n) => n.kind === kind).map((n) => `- ${n.text}`)
   const own = changes.changes.filter((c) => !c.platform)
-  const groups: Array<[string, SurfaceChange[]]> = [
-    ['Breaking', own.filter((c) => c.breaking)],
-    ['Added', own.filter((c) => !c.breaking && c.status === 'added')],
-    ['Changed', own.filter((c) => !c.breaking && c.status !== 'added')],
-    ['Platform', changes.changes.filter((c) => c.platform)],
+  const listed = (keep: (c: SurfaceChange) => boolean) =>
+    own.filter(keep).map(changeLine)
+  // What people notice leads, in plain words; what callers of the API have to
+  // know follows, as the surface diff found it.
+  const groups: Array<[string, string[]]> = [
+    ['New', said('new')],
+    ['Fixed', said('fixed')],
+    ['Breaking', listed((c) => c.breaking)],
+    ['Added', listed((c) => !c.breaking && c.status === 'added')],
+    [
+      'Changed',
+      [
+        ...said('changed'),
+        ...listed(
+          (c) =>
+            !c.breaking && c.status !== 'added' && c.status !== 'deprecated'
+        ),
+      ],
+    ],
+    ['Deprecated', listed((c) => c.status === 'deprecated')],
+    ['Platform', changes.changes.filter((c) => c.platform).map(changeLine)],
   ]
   for (const [heading, entries] of groups) {
     if (entries.length === 0) continue
-    lines.push(`### ${heading}`, '', ...entries.map(changeLine), '')
+    lines.push(`### ${heading}`, '', ...entries, '')
   }
 
-  const notes = commits.flatMap((c) => c.trailers['release-note'] ?? [])
+  const sorted = new Set(noted.map((n) => n.sha))
+  const notes = commits
+    .filter((c) => !sorted.has(c.sha))
+    .flatMap((c) => c.trailers['release-note'] ?? [])
+    .filter(Boolean)
   if (notes.length > 0) {
     lines.push('### Notes', '', ...notes.map((n) => `- ${n}`), '')
   }
 
-  if (changes.changes.length === 0 && notes.length === 0) {
+  if (
+    changes.changes.length === 0 &&
+    noted.length === 0 &&
+    notes.length === 0
+  ) {
     lines.push('Internal changes only, no changes to the API.', '')
   }
 

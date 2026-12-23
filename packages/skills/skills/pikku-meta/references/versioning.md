@@ -61,10 +61,10 @@ export const getBook = pikkuFunc({
 })
 ```
 
-**Bump the live function explicitly.** Nothing promotes an unversioned function
-to the next version for you — without `version: 2` it is treated as version 1 of
-the `getBook` contract, colliding with the pinned `getBook@v1` and making
-`versions check` report the published contract as modified.
+**State the live version.** An unversioned `getBook` next to a pinned
+`getBook@v1` is numbered one above the highest pinned version, so it becomes
+`getBook@v2` by itself. Writing `version: 2` keeps that number from moving when
+another version is pinned.
 
 **`override` is the escape hatch, not the requirement.** The contract key comes
 from the exported name with a matching `V<n>` suffix removed, so
@@ -186,10 +186,28 @@ The bump comes from the surface diff alone — there is no manual override. A
 release whose surface did not move is a patch. Below 1.0 a breaking change
 is a minor, like any other surface change; from 1.0 it is a major. 1.0.0 is
 never reached by a diff: `pikku release prepare --go-live` releases it once,
-when the app is live. The changelog lists the surface changes and nothing
-else from the code; a behaviour change behind an unchanged API only shows up
-if a commit carries a `Release-Note: …` trailer, which adds a line to Notes.
-A release with neither says it holds internal changes only. Branch names are configurable in `pikku.config.json`:
+when the app is live.
+
+The changelog leads with the commits people will notice, read as conventional
+commits: `feat:` is listed under New, `fix:` under Fixed, `perf:` and anything
+marked breaking (`feat!:`, or a `BREAKING CHANGE:` footer) under Changed. The
+subject is the line; a `Release-Note: …` trailer replaces its words, never its
+heading. Other types (`chore:`, `refactor:`, …) are internal, unless they carry
+a `Release-Note`, which adds a line to Notes. The surface changes follow. A
+release with none of these says it holds internal changes only. The commits
+never decide the bump. `--output json` returns the same lines as `notes`
+(`kind`, `text`, `sha`).
+
+An app with no remote, or without a trunk branch, releases from the branch that
+is checked out:
+
+```bash
+bunx pikku release prepare --local
+```
+
+`--local` fetches nothing and counts from the last release committed on that
+branch: the commit that last changed `version` in
+`package.json`. Branch names are configurable in `pikku.config.json`:
 
 ```json
 {
@@ -232,11 +250,14 @@ covariant (the caller reads it), so the same edit is not the same event on both:
 | enum value added               | compatible                           | breaking     |
 | type changed                   | breaking                             | breaking     |
 
-It consumes `versions.pikku.json`: published versions are immutable, so a
-function id that left the source while the manifest still records it is a `@vN`
-bump, not a removal — that is what keeps a deliberate version bump at `minor`.
-Without the manifest the same disappearance reads as `major`, which is the safe
-reading rather than a wrong one.
+A new version is a deprecation, not a break, as long as the old one stays in the
+source: `getBook@v1` next to a new `getBook@v2` is a **minor**, and the changelog
+lists `getBook@v1` under Deprecated in that release. Removing `getBook@v1` later
+is a **major**, and so is replacing it without keeping it. A route or other
+wiring that now runs `getBook@v2` is judged by its callers: if what they send
+today no longer fits, that is a **major** too. Leave the wiring on `getBook@v1`
+and add a new one for v2 to stay at a minor. Only the source counts: `versions.pikku.json` remembers every version there was, not what still
+runs.
 
 Two things it deliberately will not guess. A named schema whose body did not
 travel with the baseline falls back to `contractHash` and, if that moved, is
@@ -253,7 +274,13 @@ same meta pipeline as `audit.json`:
   "schemaVersion": 1,
   "baseline": "https://api.acme.com/surface.json",
   "verdict": "major",
-  "summary": { "breaking": 1, "added": 1, "removed": 0, "modified": 1 },
+  "summary": {
+    "breaking": 1,
+    "added": 1,
+    "removed": 0,
+    "modified": 1,
+    "deprecated": 0
+  },
   "changes": [
     {
       "kind": "function",
