@@ -36,7 +36,9 @@ For ordered, multi-author editing, import `createRealtimeRoom` and
    A stale base is refused by default. Permit stale edits only where the
    domain can prove a safe merge. Never retry a conflict as a fresh edit.
 4. Bind the client's `exchange` to that function and `subscribe` to
-   `realtime.subscribeToSSE(path, invalidate, disconnected)` or a channel.
+   `pikku.fetch.subscribeToSSE(path, invalidate, disconnected)` or a channel.
+   A room follows a continuous feed. Report a server closing its stream
+   even when it sends a clean end-of-file, so the client resubscribes.
    Map rejected requests to `RoomError`. Keep one client per tab, call
    `setPresence` for selections and navigation, `edit` for committed changes,
    and `close` on unmount. The client retries transport failures with one

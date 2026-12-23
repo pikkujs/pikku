@@ -2490,6 +2490,7 @@
       "dependencies": {
         "@pikku/bun-server": "workspace:*",
         "@pikku/core": "workspace:*",
+        "@pikku/fetch": "workspace:*",
         "@pikku/schema-cfworker": "workspace:*",
         "ws": "^8.23.3",
       },

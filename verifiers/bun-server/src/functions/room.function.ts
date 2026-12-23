@@ -1,4 +1,9 @@
-import { createRealtimeRoom, RoomError } from '@pikku/core/realtime'
+import {
+  createRealtimeRoom,
+  RoomError,
+  type RoomRequest,
+  type RoomSnapshot,
+} from '@pikku/core/realtime'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 const seats = new Map([
@@ -7,7 +12,7 @@ const seats = new Map([
   ['ticket-view', { id: 'viewer', name: 'Viewer', writable: false }],
 ])
 
-const counter = createRealtimeRoom<number, number, string>({
+const counter = createRealtimeRoom<number, number, string, string>({
   initial: 0,
   authorize(ticket) {
     const seat = seats.get(ticket)
@@ -41,3 +46,24 @@ export const editCounter = pikkuSessionlessFunc<
     }
   },
 })
+
+export const liveCounter = pikkuSessionlessFunc<
+  { ticket: string; request: RoomRequest<number, string> },
+  RoomSnapshot<number, string>
+>({
+  auth: false,
+  func: async (_, { ticket, request }) => counter.handle(ticket, request),
+})
+
+// End the connection cleanly, as when a server drains during a deployment.
+export const endStream = pikkuSessionlessFunc<void, { tick: number } | void>(
+  async (_services, _input, { channel }) => {
+    if (!channel) throw new Error('Expected SSE')
+    setTimeout(() => {
+      void channel.send({ tick: 1 })
+    }, 15)
+    setTimeout(() => {
+      void channel.close()
+    }, 100)
+  }
+)

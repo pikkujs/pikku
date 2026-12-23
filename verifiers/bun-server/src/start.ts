@@ -1,4 +1,5 @@
 import { connect } from 'node:net'
+import { verifyRoomConnection } from './verify-room.js'
 import WebSocket from 'ws'
 
 import { PikkuBunServer } from '@pikku/bun-server'
@@ -79,6 +80,11 @@ async function main(): Promise<void> {
         throw new Error('Read-only client wrote to room')
       }
     }
+  )
+
+  await runTest(
+    'room client recovers after a missing receipt and a closed event stream',
+    () => verifyRoomConnection(PORT)
   )
 
   await runTest('GET /api/greet returns greeting', async () => {

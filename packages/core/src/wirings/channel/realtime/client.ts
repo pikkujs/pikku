@@ -10,7 +10,7 @@ export type RoomClientOptions<State, Operation, Presence> = {
     request: RoomRequest<Operation, Presence>,
     signal: AbortSignal
   ): Promise<RoomSnapshot<State, Presence>>
-  /** Use PikkuRealtime.subscribeToSSE or a channel to receive invalidations. */
+  /** Use PikkuFetch.subscribeToSSE or a channel that reports both errors and an unexpected EOF. */
   subscribe?(
     invalidate: () => void,
     disconnected: (error: unknown) => void
@@ -80,6 +80,30 @@ export const connectRealtimeRoom = <State, Operation, Presence = unknown>(
       if (signal.aborted) throw new RoomError('closed')
       try {
         snapshot = await options.exchange(request, signal)
+        // Validate before publishing. Retrying an incomplete reply uses the
+        // original id and base, even if another writer has advanced the room.
+        if (
+          !Number.isSafeInteger(snapshot.version) ||
+          snapshot.version < (view?.version ?? 0) ||
+          (snapshot.state === undefined &&
+            (request.type !== 'sync' ||
+              view?.version !== snapshot.version ||
+              request.since !== snapshot.version))
+        )
+          throw new Error('Incomplete or outdated room snapshot')
+        if (request.type === 'edit') {
+          const receipt = snapshot.receipt
+          if (
+            !receipt ||
+            receipt.id !== request.id ||
+            !Number.isSafeInteger(receipt.version) ||
+            receipt.version <= request.base ||
+            receipt.version > snapshot.version ||
+            receipt.actor.id !== snapshot.self.id ||
+            receipt.actor.kind !== snapshot.self.kind
+          )
+            throw new Error('Missing or inconsistent edit acknowledgement')
+        }
         break
       } catch (error) {
         if (error instanceof RoomError || signal.aborted) throw error
@@ -99,11 +123,7 @@ export const connectRealtimeRoom = <State, Operation, Presence = unknown>(
       }
     }
     if (signal.aborted) throw new RoomError('closed')
-    const state = Object.hasOwn(snapshot, 'state')
-      ? snapshot.state
-      : view?.state
-    if (state === undefined)
-      throw new RoomError('invalid', 'Missing initial room snapshot')
+    const state = snapshot.state === undefined ? view!.state : snapshot.state
     view = { ...snapshot, state }
     options.onConnection?.(true)
     options.onSnapshot(view)
@@ -176,9 +196,7 @@ export const connectRealtimeRoom = <State, Operation, Presence = unknown>(
             id,
             operation: payload,
           })
-          if (!receipt || receipt.id !== id)
-            throw new RoomError('invalid', 'Missing edit receipt')
-          return receipt
+          return receipt!
         } catch (error) {
           if (error instanceof RoomError && error.code === 'conflict')
             invalidate()
