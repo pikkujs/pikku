@@ -49,6 +49,7 @@
     "@pikku/fetch": "^0.12.16",
     "@pikku/harness": "^0.12.6",
     "@pikku/inspector": "^0.12.135",
+    "@pikku/inspector-go": "^0.12.30",
     "@pikku/inspector-rs": "^0.12.9",
     "@pikku/jose": "^0.12.13",
     "@pikku/knowledge": "^0.12.25",
@@ -89,14 +90,12 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "@pikku/inspector-go": "^0.12.30",
     "@pikku/playwright": "^0.12.92",
     "better-auth": "^1.7.29"
   },
   "devDependencies": {
     "@pikku/addon-changes-cli": "workspace:*",
     "@pikku/addon-cloud-cli": "workspace:*",
-    "@pikku/inspector-go": "^0.12.30",
     "@pikku/playwright": "^0.12.92",
     "@playwright/test": "^1.66.0",
     "@standard-schema/spec": "^1.1.0",
@@ -162,9 +161,6 @@
       "optional": true
     },
     "better-auth": {
-      "optional": true
-    },
-    "@pikku/inspector-go": {
       "optional": true
     }
   }
