@@ -13,10 +13,13 @@ async function measure(root: string) {
   )
   const { pikkuState } = await import(`${src}/pikku-state.ts`)
   const { addSchema } = await import(`${src}/schema/index.ts`)
+  const { PikkuSessionService, createMiddlewareSessionWireProps } =
+    await import(`${src}/services/user-session-service.ts`)
   const singletonServices = {
     logger: { info() {}, debug() {}, warn() {}, error() {} },
     secrets: {},
     schema: {
+      validatesWithoutMutation: true,
       compileSchema() {},
       validateSchema(_key: string, input: { model: string }) {
         if (input.model !== 'chat') throw new Error('Invalid input')
@@ -71,14 +74,18 @@ async function measure(root: string) {
     })
     const run = async (count: number) => {
       for (let i = 0; i < count; i++) {
+        const sessionService = new PikkuSessionService()
+        if (gated)
+          sessionService.setInitial({ userId: 'abc', scopes: ['chat'] })
         const input = await runPikkuFunc('http', name, name, {
           singletonServices,
+          sessionService,
           data,
           auth: gated,
           coerceDataFromSchema: true,
           wire: {
             trace: { traceId: '1234', sampled: false },
-            ...(gated && { session: { userId: 'abc', scopes: ['chat'] } }),
+            ...createMiddlewareSessionWireProps(sessionService),
           },
         })
         if (

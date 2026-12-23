@@ -21,3 +21,30 @@ applies transport-specific coercion and runs the current validator.
 
 A span can reuse the function ID, version and package. Its actual RPC target,
 namespace, wire, parent and sampling decision belong to one invocation.
+
+## Per-call state
+
+Middleware and the function can reuse the same five callbacks because they
+refer to the same session service. Their snapshots differ. Middleware can
+establish a session, and the function freezes its initial view after that.
+A later login or logout still changes what the live callbacks read.
+
+Only the invocation owns its merged service object. A wire factory can return
+a singleton or a connection's services. Installing trace wrappers, the secret
+guard or lazy analytics on either source could expose another call's state.
+Channel middleware depends on the presence of a channel, including on an HTTP
+stream. A call without one must leave the channel middleware cache untouched.
+
+## Validation
+
+A custom validator can write nested defaults. AJV does this even when the
+request arrived as clean JSON. A validator must explicitly promise to leave
+the input untouched before core can share it. The CFWorker implementation
+makes that promise for its own validation method. An override may behave
+differently.
+
+Check own data properties without evaluating getters. A getter could return
+a different value on its second read. Accessors, extra array properties,
+undefined values and unusual prototypes take the original normalization
+path. This preserves the distinction between an omitted object field and an
+undefined array element, and keeps Date instances intact.

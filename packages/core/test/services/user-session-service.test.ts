@@ -7,6 +7,30 @@ import {
 } from '../../src/services/user-session-service.js'
 
 describe('PikkuSessionService', () => {
+  test('shares accessors within one service while taking fresh session snapshots', async () => {
+    const service = new PikkuSessionService()
+    const before = createMiddlewareSessionWireProps(service)
+    before.setInitialSession({ userId: 'original' })
+    const body = createFunctionSessionWireProps(service)
+    const other = createMiddlewareSessionWireProps(new PikkuSessionService())
+    for (const key of [
+      'getSession',
+      'setSession',
+      'clearSession',
+      'setInitialSession',
+      'hasSessionChanged',
+    ] as const) {
+      assert.strictEqual(body[key], before[key])
+      assert.notStrictEqual(other[key], body[key])
+    }
+    const { setSession } = body
+    await setSession({ userId: 'changed' })
+    assert.equal(before.session, undefined)
+    assert.equal(body.session?.userId, 'original')
+    assert.equal(before.getSession()?.userId, 'changed')
+    assert.equal(other.getSession(), undefined)
+  })
+
   test('should set and get session', () => {
     const service = new PikkuSessionService()
     service.setInitial({ userId: 'user-1' })

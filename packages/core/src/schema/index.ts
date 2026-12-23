@@ -136,6 +136,32 @@ export const coerceTopLevelDataFromSchema = (
   inputPlan(getSchema(schemaName, packageName)).coerce(data)
 }
 
+const isCleanJSON = (value: unknown): boolean => {
+  if (value === null || typeof value !== 'object') return value !== undefined
+  const array = Array.isArray(value)
+  if (
+    Object.getPrototypeOf(value) !==
+    (array ? Array.prototype : Object.prototype)
+  ) {
+    return false
+  }
+  const keys = Reflect.ownKeys(value)
+  if (
+    array &&
+    (keys.length !== value.length + 1 || keys[value.length] !== 'length')
+  ) {
+    return false
+  }
+  const count = array ? value.length : keys.length
+  for (let i = 0; i < count; i++) {
+    const key = keys[i]
+    if (typeof key !== 'string') return false
+    const field = Object.getOwnPropertyDescriptor(value, key)
+    if (!field?.enumerable || !isCleanJSON(field.value)) return false
+  }
+  return true
+}
+
 /**
  * Drops object properties whose value is literally `undefined`.
  *
@@ -211,6 +237,11 @@ export const validateSchema = async (
       )
     }
     await schemaService.compileSchema(key, schema)
-    await schemaService.validateSchema(key, stripUndefinedValues(data ?? {}))
+    const input = data ?? {}
+    const validatedInput =
+      schemaService.validatesWithoutMutation && isCleanJSON(input)
+        ? input
+        : stripUndefinedValues(input)
+    await schemaService.validateSchema(key, validatedInput)
   }
 }

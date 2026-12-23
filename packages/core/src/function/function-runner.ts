@@ -14,7 +14,10 @@ import {
   runPermissions,
   type PermissionWire,
 } from '../permissions.js'
-import { secretlessView, withoutSecrets } from '../services/secretless.js'
+import {
+  protectInvocationSecrets,
+  secretlessView,
+} from '../services/secretless.js'
 import {
   traceQueueService,
   traceSchedulerService,
@@ -430,20 +433,17 @@ export const runPikkuFunc = async <In = any, Out = any>(
     }
   }
 
-  const allChannelMiddleware = combineChannelMiddleware(wireType, wireId, {
-    wireInheritedChannelMiddleware: inheritedChannelMiddleware,
-    wireChannelMiddleware,
-    packageName,
-  })
-
-  const resolvedWire =
-    allChannelMiddleware.length > 0 && wire.channel
-      ? wrapChannelWithMiddleware(
-          wire,
-          resolvedSingletonServices,
-          allChannelMiddleware
-        )
-      : wire
+  const resolvedWire = wire.channel
+    ? wrapChannelWithMiddleware(
+        wire,
+        resolvedSingletonServices,
+        combineChannelMiddleware(wireType, wireId, {
+          wireInheritedChannelMiddleware: inheritedChannelMiddleware,
+          wireChannelMiddleware,
+          packageName,
+        })
+      )
+    : wire
 
   const declaredCredentials = pikkuState(
     funcPackageName ?? null,
@@ -706,10 +706,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
         )) as Record<string, unknown> | undefined
       }
       const invocationWireServices = reusedWireServices ?? wireServices
-      let services =
-        invocationWireServices && Object.keys(invocationWireServices).length > 0
-          ? { ...resolvedSingletonServices, ...invocationWireServices }
-          : resolvedSingletonServices
+      const services = {
+        ...resolvedSingletonServices,
+        ...invocationWireServices,
+      }
       // knowledge: decisions/internals/core-function-runner-restores-the-wire-fields-it-overwrites.md
       // Also when the function has no audit config but no auditLog either: a
       // function whose other services are all singletons skips
@@ -726,52 +726,51 @@ export const runPikkuFunc = async <In = any, Out = any>(
           invocationWire,
           resolvedSingletonServices.logger
         )
-        services = { ...services, auditLog: invocationAuditLog }
+        services.auditLog = invocationAuditLog
       }
       const boundaryTracing = {
         tracer: resolvedSingletonServices.tracer,
         logger: resolvedSingletonServices.logger,
       }
-      services = {
-        ...services,
-        ...(rootTrace && {
-          logger:
-            services.logger.scope?.(invocationWire.traceId!) ?? services.logger,
-        }),
-        ...(services.cache && {
-          cache: traceCacheService(
-            services.cache,
-            invocationWire,
-            boundaryTracing
-          ),
-        }),
-        ...(services.queueService && {
-          queueService: traceQueueService(
-            services.queueService,
-            invocationWire,
-            boundaryTracing
-          ),
-        }),
-        ...(services.schedulerService && {
-          schedulerService: traceSchedulerService(
-            services.schedulerService,
-            invocationWire,
-            boundaryTracing
-          ),
-        }),
-        ...(services.webhookService && {
-          webhookService: traceWebhookService(
-            services.webhookService,
-            invocationWire,
-            boundaryTracing
-          ),
-        }),
+      if (rootTrace) {
+        services.logger =
+          services.logger.scope?.(invocationWire.traceId!) ?? services.logger
       }
-      const functionServices = withoutSecrets(services, 'a pikku function')
+      if (services.cache) {
+        services.cache = traceCacheService(
+          services.cache,
+          invocationWire,
+          boundaryTracing
+        )
+      }
+      if (services.queueService) {
+        services.queueService = traceQueueService(
+          services.queueService,
+          invocationWire,
+          boundaryTracing
+        )
+      }
+      if (services.schedulerService) {
+        services.schedulerService = traceSchedulerService(
+          services.schedulerService,
+          invocationWire,
+          boundaryTracing
+        )
+      }
+      if (services.webhookService) {
+        services.webhookService = traceWebhookService(
+          services.webhookService,
+          invocationWire,
+          boundaryTracing
+        )
+      }
+      if ('secrets' in services) {
+        protectInvocationSecrets(services, 'a pikku function')
+      }
       // Unconditional, unlike the audit — every function can record. Built on
       // first access, since most invocations record nothing.
-      if (!functionServices.analytics) {
-        Object.defineProperty(functionServices, 'analytics', {
+      if (!services.analytics) {
+        Object.defineProperty(services, 'analytics', {
           get() {
             invocationAnalytics ??= createInvocationAnalytics(
               fanOutAnalytics(
@@ -812,7 +811,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
       const functionStartedAt = performance.now()
       try {
         const result = await (bodyOverrides.get(wire) ?? funcConfig.func)(
-          functionServices,
+          services,
           actualData,
           invocationWire
         )

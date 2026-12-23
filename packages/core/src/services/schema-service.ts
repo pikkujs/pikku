@@ -8,6 +8,9 @@
  * configured, input is not validated.
  */
 export interface SchemaService {
+  /** Opt in to receiving clean JSON by reference. Never mutate or retain the input. */
+  readonly validatesWithoutMutation?: boolean
+
   compileSchema: (name: string, value: any) => Promise<void> | void
 
   validateSchema: (schema: string, data: any) => Promise<void> | void
