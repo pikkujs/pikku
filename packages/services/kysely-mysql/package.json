@@ -1,0 +1,19 @@
+{
+  "name": "@pikku/kysely-mysql",
+  "version": "0.12.33",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pikkujs/pikku.git",
+    "directory": "packages/services/kysely-mysql"
+  },
+  "description": "Empty: Pikku no longer runs on MySQL. Use @pikku/addon-mysql to query a MySQL database",
+  "author": "yasser.fadl@gmail.com",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "README.md"
+  ]
+}

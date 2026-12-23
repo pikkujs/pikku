@@ -1438,6 +1438,10 @@
         "@pikku/core": "^0.12.171",
       },
     },
+    "packages/services/kysely-mysql": {
+      "name": "@pikku/kysely-mysql",
+      "version": "0.12.33",
+    },
     "packages/services/kysely-node-sqlite": {
       "name": "@pikku/kysely-node-sqlite",
       "version": "0.12.14",
@@ -4884,6 +4888,8 @@
     "@pikku/kysely": ["@pikku/kysely@workspace:packages/services/kysely"],
 
     "@pikku/kysely-bun-sqlite": ["@pikku/kysely-bun-sqlite@workspace:packages/services/kysely-bun-sqlite"],
+
+    "@pikku/kysely-mysql": ["@pikku/kysely-mysql@workspace:packages/services/kysely-mysql"],
 
     "@pikku/kysely-node-sqlite": ["@pikku/kysely-node-sqlite@workspace:packages/services/kysely-node-sqlite"],
 
