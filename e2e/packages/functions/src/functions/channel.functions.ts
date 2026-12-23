@@ -39,3 +39,17 @@ export const revokeChannelLogin = pikkuChannelFunc<{}, void>(
     await sessionStore.clear(session.userId)
   }
 )
+
+export const checkChannelLock = pikkuChannelFunc<
+  { instanceId: string; key: string },
+  { value: number }
+>(async (_services, { instanceId, key }, { channel }) => {
+  const { rooms } = channel
+  if (!rooms) throw new Error('Expected local rooms')
+  try {
+    await rooms.get('sheet', instanceId).locks.assertOwnership(key)
+    return { value: 1 }
+  } catch {
+    return { value: 0 }
+  }
+})

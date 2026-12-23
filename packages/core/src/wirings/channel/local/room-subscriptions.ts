@@ -2,7 +2,13 @@ import type { SubscriptionLifecycle } from '../event-hub/event-hub.types.js'
 import type { CacheService } from '../../../cache/cache-service.js'
 import type { CoreUserSession } from '../../../types/core.types.js'
 import type { PikkuChannelHandler } from '../channel.types.js'
-import type { RoomInput } from '../define-room.js'
+import { MemberLeases, type LockUpdate } from './room-leases.js'
+import type { LeaseService } from '../../../services/lease-service.js'
+import {
+  lockLifetime,
+  type RoomDefinition,
+  type RoomInput,
+} from '../define-room.js'
 import {
   DEFAULT_MAX_SUBSCRIPTION_LIFETIME_MS,
   type EventHubDistributor,
@@ -24,6 +30,7 @@ export type Presence = {
 }
 
 type RoomSubscription = SubscriptionLifecycle & {
+  locks?: MemberLeases
   presence: Presence
   update(patch: Presence): Promise<void>
 }
@@ -52,7 +59,10 @@ export async function leaveRoom(
 ) {
   const { channelId } = owner.getChannel()
   if (hub.channelHandler(channelId) !== owner) return
-  hub.removeSubscription(channelId, topicFor(input, orgId))
+  const topic = topicFor(input, orgId)
+  const locks = subscriptionFor(hub, topic, channelId)?.locks
+  hub.removeSubscription(channelId, topic)
+  await locks?.close()
   await owner.send(frame(input, { type: denied ? 'denied' : 'left' }))
 }
 
@@ -62,7 +72,9 @@ export async function joinRoom(
   owner: PikkuChannelHandler,
   input: RoomInput,
   session: CoreUserSession & { userId: string },
-  recheck: () => Promise<boolean>
+  recheck: () => Promise<boolean>,
+  lockConfig?: RoomDefinition['locks'],
+  leaseService?: LeaseService
 ) {
   const { channelId } = owner.getChannel()
   const current = () => hub.channelHandler(channelId) === owner
@@ -100,7 +112,22 @@ export async function joinRoom(
     cache.set(key(channelId), { ...member, ...state }, { ttl })
   await save(presence)
   if (!current()) return
+  const locks =
+    lockConfig && leaseService
+      ? (previous?.locks ??
+        new MemberLeases(
+          leaseService,
+          topic,
+          channelId,
+          lockLifetime(lockConfig),
+          async (update) => {
+            await hub.publish(topic, frame(input, { type: 'lock', update }))
+          }
+        ))
+      : undefined
+  if (!locks && previous?.locks) await previous.locks.close()
   const lifecycle: RoomSubscription = {
+    locks,
     presence,
     async update(patch) {
       const active = () =>
@@ -116,12 +143,14 @@ export async function joinRoom(
       delete presence.cursor
       const disconnected: Member = { ...member, status: 'disconnected' }
       await Promise.all([
+        locks?.suspend(),
         cache.set(key(channelId), { ...disconnected, ...presence }, { ttl }),
         publish(disconnected),
       ])
     },
     async onRemove(revoked: boolean) {
       await Promise.all([
+        locks?.close(),
         cache.del(key(channelId)),
         publish(),
         revoked && current()
@@ -143,10 +172,22 @@ export async function joinRoom(
     )
   )
   if (!current()) return
+  const existing = subscriptionFor(hub, topic, channelId)
+  if (existing !== previous) {
+    if (!existing) await cache.del(key(channelId))
+    if (current()) await owner.send(frame(input, { type: 'denied' }))
+    return
+  }
   const members: Member[] = []
   const cursors = new Map<string, unknown>()
   const locations = new Map<string, Record<string, unknown>>()
   hub.addSubscription(channelId, topic, { session, lifecycle })
+  const held: LockUpdate[] = []
+  if (locks && previous?.locks) {
+    await locks.resume()
+    if (!current() || subscriptionFor(hub, topic, channelId) !== lifecycle)
+      return
+  }
   const active = hub.subscriptions(topic)
   for (const sub of active) {
     if (!('lifecycle' in sub)) continue
@@ -163,7 +204,9 @@ export async function joinRoom(
         ? 'connected'
         : 'disconnected'
     members.push({ channelId: id, userId, status })
-    const state = (sub.lifecycle as RoomSubscription).presence
+    const { presence: state, locks: ownerLocks } =
+      sub.lifecycle as RoomSubscription
+    if (ownerLocks) held.push(...ownerLocks.snapshot())
     if (status === 'connected' && state.cursor?.value !== undefined)
       cursors.set(id, state.cursor.value)
     if (state.locations) locations.set(id, state.locations)
@@ -172,6 +215,7 @@ export async function joinRoom(
     frame(input, {
       type: 'joined',
       members,
+      locks: held,
       locations: Object.fromEntries(locations),
       cursors: Object.fromEntries(cursors),
     })

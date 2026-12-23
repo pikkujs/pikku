@@ -37,3 +37,5 @@ See [channel resumption](a-channel-resumes-with-a-single-use-key.md) and
 Named locations use the existing member cache entry. The subscription retains its latest acknowledged state so a join that overlaps a write sees the current snapshot. The handler serializes the owner's requests. Look up its lifecycle directly on the distributor to avoid scanning every member for each update.
 
 A cursor shares the member cache entry and the existing room event topic. Coalescing happens before transport and limits each SDK member to one movement in flight and one pending position. Presence changes hide the pointer during suspension. Selection keys survive independently.
+
+Room locks reuse LeaseService tokens and keepLeaseAlive. The subscription retains only the lease handles it renews. Suspension stops renewal, and a resume refreshes the old token instead of reacquiring. A late release is conditional on the original token even when the channel has already acquired the same key again. A lock grants no write permission.

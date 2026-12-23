@@ -120,3 +120,36 @@ stop()
 ```
 
 The SDK combines movement over 32 ms, keeps at most one update in flight and sends only the last position in each batch. Awaiting a call waits for that batch. `get(channelId)` returns one value or `undefined`. A disconnect hides the cursor immediately. Move again after resume to show it.
+
+## Advisory locks
+
+Provide a `leaseService` on the host. Use `locks: true` for a 30-second lease or `locks: { ttl: '15s' }` on the room definition. A member can hold several keys. Each key is local to the organization, definition and room instance.
+
+```ts
+const stop = room.locks.subscribe('A2', ({ key, previous, current }) => {
+  renderOwner(key, previous, current)
+})
+const lock = await room.locks.acquire('A2')
+if (lock) {
+  try {
+    await editCell('A2')
+  } finally {
+    await lock.release()
+  }
+}
+stop()
+```
+
+Contention returns `null`. Omit the key to subscribe to all ownership changes. `get()` returns a snapshot by key. `get(key)` returns the latest `{ channelId, expiresAt }` (epoch milliseconds) or `undefined`. Connected members renew every third of the TTL. A renewal updates the expiry without firing an ownership change.
+
+An interruption stops renewal. A successful resume refreshes only surviving leases. A leave, revocation or channel timeout releases the locks. A server crash leaves the backing leases to expire. Keep TTLs short enough for recovery.
+
+In a local channel function, use the authenticated channel to check ownership. The result is a fencing token that increases when the key changes hands.
+
+```ts
+const { rooms } = channel
+if (!rooms) throw new Error('Room locks unavailable')
+const token = await rooms.get('sheet', instanceId).locks.assertOwnership('A2')
+```
+
+Check ordinary application write permissions as well. If a stale edit must never win, enforce the fencing token atomically at the destination. An ownership check alone cannot protect a later write.

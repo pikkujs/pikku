@@ -126,6 +126,15 @@ export const checkSheetAccess = pikkuScenarioStep<void, void>({
     )
     await assert.rejects(editor.client.rooms.join('sheet', 'private'))
     await assert.rejects(editor.client.rooms.join('unknown', runId))
+    const roster = await editor.client.rooms.join('roster', runId)
+    await assert.rejects(roster.locks.acquire('A2'), /rejected/)
+    await assert.rejects(roster.cursor.set({ x: 1 }), /rejected/)
+    await assert.rejects(
+      roster.locations.set('selection', { cell: 'A2' }),
+      /rejected/
+    )
+    assert.equal(Object.keys(roster.members.get()).length, 1)
+    await roster.leave()
     const isolated = await tenant.client.rooms.join('sheet', runId)
     assert.equal(Object.keys(isolated.members.get()).length, 1)
     assert.deepEqual(changes, [])

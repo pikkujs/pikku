@@ -1,3 +1,4 @@
+import { LockList, type LockUpdate, type RoomLocks } from './room-locks.js'
 import { CursorList, type RoomCursor } from './room-cursor.js'
 import { pending } from './room-state.js'
 import { LocationList, type RoomLocations } from './room-locations.js'
@@ -23,6 +24,7 @@ type SchemaType<
   : unknown
 
 export interface Room<D = unknown> {
+  readonly locks: RoomLocks
   readonly cursor: RoomCursor<
     SchemaType<D, 'cursor', 'input'>,
     SchemaType<D, 'cursor', 'output'>
@@ -45,6 +47,7 @@ export interface Rooms {
 type Reply = { roomId: string; instanceId: string } & (
   | {
       type: 'joined'
+      locks?: LockUpdate[]
       members: RoomMember[]
       cursors?: Record<string, unknown>
       locations?: Record<string, Record<string, unknown>>
@@ -55,6 +58,7 @@ type Reply = { roomId: string; instanceId: string } & (
       channelId: string
       locations?: Record<string, unknown>
     }
+  | { type: 'lock'; update: LockUpdate }
   | { type: 'result'; requestId: number; error?: boolean; value?: unknown }
   | { type: 'left' | 'denied' }
   | { type: 'change'; channelId: string; current?: RoomMember }
@@ -63,6 +67,7 @@ type Reply = { roomId: string; instanceId: string } & (
 type Entry = {
   roomId: string
   instanceId: string
+  locks: LockList
   cursor: CursorList
   locations: LocationList
   requests: Map<number, ReturnType<typeof pending<unknown>>>
@@ -144,6 +149,7 @@ export class ChannelRooms implements Rooms {
     const entry: Entry = {
       roomId,
       instanceId,
+      locks: new LockList((...args) => this.action(entry, ...args)),
       cursor: new CursorList(
         (...args) => this.action(entry, ...args),
         () => entry.active && !entry.leaving
@@ -185,6 +191,8 @@ export class ChannelRooms implements Rooms {
       const request = entry.requests.get(reply.requestId)
       if (reply.error) request?.reject(new Error('Room operation rejected'))
       else request?.resolve(reply.value)
+    } else if (reply.type === 'lock') {
+      entry.locks.apply(reply.update)
     } else if (reply.type === 'presence') {
       if (reply.cursor) entry.cursor.update(reply.channelId, reply.cursor.value)
       if (reply.locations)
@@ -195,12 +203,14 @@ export class ChannelRooms implements Rooms {
       if (!reply.current) entry.locations.update(reply.channelId)
       entry.members.update(reply.channelId, reply.current)
     } else if (reply.type === 'joined') {
+      entry.locks.snapshot(reply.locks)
       entry.cursor.replace(reply.cursors)
       entry.locations.replace(reply.locations)
       entry.members.replace(reply.members)
       entry.active = true
       entry.established = true
       entry.joined.resolve({
+        locks: entry.locks,
         cursor: entry.cursor,
         locations: entry.locations,
         members: entry.members,
@@ -211,6 +221,7 @@ export class ChannelRooms implements Rooms {
       entry.joined.reject(new Error('Room access denied'))
       entry.leaving?.resolve()
       this.cancel(entry)
+      entry.locks.snapshot()
       entry.locations.replace()
       entry.members.replace([])
     }
@@ -232,6 +243,7 @@ export class ChannelRooms implements Rooms {
       const error = new Error('Channel closed')
       entry.joined.reject(error)
       entry.leaving?.reject(error)
+      entry.locks.snapshot()
       entry.locations.replace()
       entry.members.replace([])
     }

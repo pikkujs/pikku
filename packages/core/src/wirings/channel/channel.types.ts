@@ -197,6 +197,13 @@ export interface PikkuChannel<
   Remote extends (...args: any[]) => any = ChannelRemote,
 > {
   channelId: string
+  /** Room assertions are scoped to this local authenticated connection. */
+  rooms?: {
+    get(
+      roomId: string,
+      instanceId: string
+    ): { locks: { assertOwnership(key: string): Promise<number> } }
+  }
   // Query parameters or url parameters the channel was created with.
   openingData: OpeningData
   // Fails once the stream has been closed.

@@ -156,6 +156,8 @@ For selections, declare a Standard Schema in `locations`. Use `client.rooms.join
 
 Use `cursor` for a single schema-validated pointer per member. The SDK coalesces `room.cursor.set(value)` updates and drops the pointer on disconnect. `room.cursor.subscribe` reports `{ channelId, current }` and `clear()` hides it.
 
+Set `locks: true` or `locks: { ttl: '30s' }` and provide `leaseService`. Handle `null` from `room.locks.acquire(key)` and release in `finally`. Subscribe by key or across the room. In local channel functions use `channel.rooms` to assert ownership. Enforce write permissions and fence stale writes in the application.
+
 ### Channel heartbeat
 
 Local WebSockets use native ping and pong by default, even with resumption disabled. `heartbeat: { interval: '10s', timeout: '30s' }` pings only idle sockets and closes them after 30 seconds without a message or pong. Use `heartbeat: false` to opt out on an ordinary channel. Resumption needs the heartbeat deadline.
