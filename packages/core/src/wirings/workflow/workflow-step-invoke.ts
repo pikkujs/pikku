@@ -128,17 +128,15 @@ export const invokeStepRpc = async (
     ...(owned
       ? {
           // The wire an inline step is built from is the starter's, and so are
-          // its session accessors. An owned step reads the session it runs with
-          // (the function runner puts it on the wire, with live scopes already
-          // refreshed), or else the one resolved for this execution or its
-          // owner's from the store. It never reads the starter's.
-          getSession: function (this: PikkuRawWire | undefined) {
-            return (
-              this?.session ??
-              session ??
-              getSingletonServices()?.sessionStore?.get(ownerId)
-            )
-          } as unknown as PikkuRawWire['getSession'],
+          // its session accessors. An owned step reads the session resolved for
+          // this execution (a service account's) or its owner's from the store,
+          // never the starter's. The function runner replaces `getSession` when
+          // it refreshes live scopes.
+          getSession: (() =>
+            session ??
+            getSingletonServices()?.sessionStore?.get(
+              ownerId
+            )) as unknown as PikkuRawWire['getSession'],
           setSession: undefined,
           setInitialSession: undefined,
           clearSession: undefined,
