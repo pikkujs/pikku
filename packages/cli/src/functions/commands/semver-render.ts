@@ -8,6 +8,7 @@ const STATUS_COLOUR = {
   added,
   removed,
   modified: changed,
+  deprecated: dim,
 } as const
 
 const verdictColour = (verdict: string) =>
@@ -73,12 +74,14 @@ export const renderSemver = (
     added: addedCount,
     removed: removedCount,
     modified,
+    deprecated,
   } = result.summary
   const summary = [
     `${breaking} breaking`,
     `${addedCount} added`,
     `${removedCount} removed`,
     `${modified} modified`,
+    `${deprecated} deprecated`,
   ].join('  ')
 
   lines.push(

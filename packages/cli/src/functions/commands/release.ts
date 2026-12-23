@@ -130,30 +130,46 @@ async function remoteRefs(
   return { trunk: s.trunk, trunkSha, production: s.production, productionSha }
 }
 
-/**
- * The branch that is checked out, with no remote asked. The last release is the
- * commit that last changed the version in package.json: every release does, while
- * the snapshot stays the same when the surface did not move.
- */
+const versionAt = async (rev: string, cwd: string): Promise<string | null> => {
+  try {
+    return readPackageVersion(await git(['show', `${rev}:./package.json`], cwd))
+  } catch {
+    return null
+  }
+}
+
+/** The last commit that changed the app's version, which every release does. */
+async function lastReleaseSha(cwd: string): Promise<string | null> {
+  const touched = await git(
+    ['log', '--format=%H', '-G"version"', '--', 'package.json'],
+    cwd
+  )
+  for (const sha of touched.split('\n').filter(Boolean)) {
+    const previous = await versionAt(`${sha}^`, cwd)
+    if (previous && previous !== (await versionAt(sha, cwd))) return sha
+  }
+  if ((await git(['rev-parse', '--is-shallow-repository'], cwd)) === 'true') {
+    throw new PikkuError(
+      'This clone does not reach back to the last release. Run `git fetch --unshallow` first.'
+    )
+  }
+  return null
+}
+
+/** The branch that is checked out, with no remote asked. */
 async function localRefs(cwd: string): Promise<ReleaseRefs> {
   await assertClean(cwd)
   const trunk = await git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd)
-  const baseline = await git(
-    [
-      'log',
-      '-1',
-      '--format=%H',
-      '-G"version"[[:space:]]*:',
-      '--',
-      'package.json',
-    ],
-    cwd
-  )
+  if (trunk === 'HEAD') {
+    throw new PikkuError(
+      'No branch is checked out. Check out the branch to release from.'
+    )
+  }
   return {
     trunk,
     trunkSha: await headSha(cwd),
     production: trunk,
-    productionSha: baseline || null,
+    productionSha: await lastReleaseSha(cwd),
   }
 }
 

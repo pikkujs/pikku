@@ -61,20 +61,33 @@ export interface Commit {
   trailers: Record<string, string[]>
 }
 
-export const COMMIT_FORMAT = '%H%x1f%s%x1f%(trailers:only,unfold)%x1d'
+export const COMMIT_FORMAT = '%H%x1f%s%x1f%(trailers:only,unfold)%x1f%b%x1d'
+
+const BODY_FOOTERS: Array<[string, RegExp]> = [
+  ['breaking-change', /^BREAKING[ -]CHANGE:(.*)$/gm],
+  ['release-note', /^Release-Note:(.*)$/gim],
+]
 
 export function parseCommits(output: string): Commit[] {
   const commits: Commit[] = []
   for (const record of output.split('\x1d')) {
     const trimmed = record.replace(/^\s+/, '')
     if (!trimmed) continue
-    const [sha = '', subject = '', trailerBlock = ''] = trimmed.split('\x1f')
+    const [sha = '', subject = '', trailerBlock = '', body = ''] =
+      trimmed.split('\x1f')
     const trailers: Record<string, string[]> = {}
     for (const line of trailerBlock.split('\n')) {
       const match = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line.trim())
       if (!match) continue
       const key = match[1]!.toLowerCase()
       ;(trailers[key] ??= []).push(match[2]!.trim())
+    }
+    // Git reads trailers from a clean last block only, and never a key with a
+    // space, so the usual `BREAKING CHANGE:` footer hides itself and the rest.
+    for (const [key, pattern] of BODY_FOOTERS) {
+      if (trailers[key]) continue
+      const found = [...body.matchAll(pattern)].map((m) => m[1]!.trim())
+      if (found.length > 0) trailers[key] = found
     }
     commits.push({ sha: sha.trim(), subject: subject.trim(), trailers })
   }
@@ -90,11 +103,11 @@ export interface ReleaseNote {
 }
 
 const CONVENTIONAL_COMMIT = /^([a-z]+)(?:\([^)]*\))?(!)?:\s*(.+)$/i
-const NOTE_KINDS: Record<string, ReleaseNoteKind> = {
-  feat: 'new',
-  perf: 'changed',
-  fix: 'fixed',
-}
+const NOTE_KINDS = new Map<string, ReleaseNoteKind>([
+  ['feat', 'new'],
+  ['perf', 'changed'],
+  ['fix', 'fixed'],
+])
 
 /**
  * The conventional commits people will notice: `feat:` is new, `fix:` is fixed,
@@ -110,11 +123,13 @@ export function releaseNotes(commits: Commit[]): ReleaseNote[] {
     const kind =
       bang || commit.trailers['breaking-change']
         ? 'changed'
-        : NOTE_KINDS[type.toLowerCase()]
+        : NOTE_KINDS.get(type.toLowerCase())
     if (!kind) return []
-    const words = commit.trailers['release-note'] ?? [
-      subject.charAt(0).toUpperCase() + subject.slice(1),
-    ]
+    const given = commit.trailers['release-note']?.filter(Boolean) ?? []
+    const words =
+      given.length > 0
+        ? given
+        : [subject.charAt(0).toUpperCase() + subject.slice(1)]
     return words.map((text) => ({ kind, text, sha: commit.sha }))
   })
 }
@@ -153,9 +168,13 @@ export function renderChangelogSection(input: ChangelogInput): string {
       'Changed',
       [
         ...said('changed'),
-        ...listed((c) => !c.breaking && c.status !== 'added'),
+        ...listed(
+          (c) =>
+            !c.breaking && c.status !== 'added' && c.status !== 'deprecated'
+        ),
       ],
     ],
+    ['Deprecated', listed((c) => c.status === 'deprecated')],
     ['Platform', changes.changes.filter((c) => c.platform).map(changeLine)],
   ]
   for (const [heading, entries] of groups) {
@@ -167,6 +186,7 @@ export function renderChangelogSection(input: ChangelogInput): string {
   const notes = commits
     .filter((c) => !sorted.has(c.sha))
     .flatMap((c) => c.trailers['release-note'] ?? [])
+    .filter(Boolean)
   if (notes.length > 0) {
     lines.push('### Notes', '', ...notes.map((n) => `- ${n}`), '')
   }

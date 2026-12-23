@@ -246,8 +246,6 @@ describe('pikku release', () => {
 
     test('counts from the last release committed on the branch', async () => {
       sh(app, 'remote', 'remove', 'origin')
-      assert.equal((await local()).status, 'nothing')
-      commit('feat: pickup times')
       const first = await local()
       sh(app, 'add', '--', ...first.files)
       sh(app, 'commit', '-q', '-m', `release: v${first.version}`)
@@ -257,6 +255,51 @@ describe('pikku release', () => {
       assert.equal(second.version, '0.1.2')
       assert.equal(second.commits, 1)
       assert.match(second.changelog, /### Fixed\n\n- Totals/)
+    })
+
+    test('an edit to package.json that keeps the version is not a release', async () => {
+      const edit = (message: string, extra: object) => {
+        writeFileSync(
+          join(app, 'package.json'),
+          `${JSON.stringify({ name: 'app', version: version(), ...extra }, null, 2)}\n`
+        )
+        sh(app, 'commit', '-q', '-am', message)
+      }
+      const first = await local()
+      sh(app, 'add', '--', ...first.files)
+      sh(app, 'commit', '-q', '-m', `release: v${first.version}`)
+      commit('feat: a')
+      edit('feat: b', { tool: { version: '1' } })
+      edit('feat: c', { tool: { version: '2' } })
+      const prepared = await local({ dryRun: true })
+      assert.deepEqual(
+        prepared.notes.map((n: { text: string }) => n.text).sort(),
+        ['A', 'B', 'C']
+      )
+    })
+
+    test('counts for an app in a subdirectory', async () => {
+      mkdirSync(join(app, 'apps'))
+      mkdirSync(join(app, 'apps/shop'))
+      for (const file of ['package.json', 'CHANGELOG.md', 'pikku.surface.json'])
+        sh(app, 'mv', file, `apps/shop/${file}`)
+      sh(app, 'commit', '-q', '-m', 'chore: move')
+      const repo = app
+      app = join(repo, 'apps/shop')
+      const first = await local()
+      sh(repo, 'add', '--', ...first.files)
+      sh(repo, 'commit', '-q', '-m', `release: v${first.version}`)
+      assert.equal((await local()).status, 'nothing')
+    })
+
+    test('refuses a detached HEAD, and a clone that stops short of the last release', async () => {
+      const full = app
+      app = join(root, 'shallow')
+      sh(root, 'clone', '-q', '--depth', '1', `file://${full}`, app)
+      await assert.rejects(local(), /unshallow/)
+      app = full
+      sh(app, 'checkout', '-q', '--detach')
+      await assert.rejects(local(), /No branch is checked out/)
     })
 
     test('refuses uncommitted changes', async () => {

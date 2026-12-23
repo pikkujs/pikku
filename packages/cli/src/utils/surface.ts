@@ -43,9 +43,8 @@ export interface Surface {
   wirings: Partial<Record<WiringCategory, Record<string, unknown>>>
   /**
    * `functionKey → published version numbers`, lifted from
-   * `versions.pikku.json`. Published versions are immutable, so a version the
-   * manifest still records is still being served even when the source has
-   * moved on — that is what stops a `@v2` bump reading as a removal.
+   * `versions.pikku.json`. A record of what was published, not of what still
+   * runs: a version is only served while its function is in `functions`.
    */
   publishedVersions: Record<string, number[]>
 }
