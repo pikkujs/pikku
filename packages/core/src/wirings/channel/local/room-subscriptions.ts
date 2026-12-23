@@ -12,7 +12,6 @@ import {
 import {
   DEFAULT_MAX_SUBSCRIPTION_LIFETIME_MS,
   type EventHubDistributor,
-  runtimeTopic,
 } from '../event-hub/event-hub-distributor.js'
 
 // oxlint-disable-next-line pikku/no-exported-constants -- Fixed wire protocol shared with the WebSocket peer.
@@ -45,7 +44,7 @@ export function subscriptionFor(
 }
 
 export const topicFor = ({ roomId, instanceId }: RoomInput, orgId?: string) =>
-  runtimeTopic('rooms/' + JSON.stringify([orgId ?? null, roomId, instanceId]))
+  'rooms/' + JSON.stringify([orgId ?? null, roomId, instanceId])
 
 export const frame = (input: RoomInput, body: object) =>
   ROOM_FRAME + JSON.stringify({ ...input, ...body })

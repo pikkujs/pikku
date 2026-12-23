@@ -85,11 +85,26 @@ Use one WebSocket process for a complete roster. The initial snapshot reads
 the local EventHub's subscriptions and their cached member data. A restart
 rebuilds membership as clients rejoin.
 
-Changes use ordinary EventHub delivery. A trusted relay whose topic map
-matches `@pikku/runtime/rooms/${string}` carries member changes between
-processes. This includes broad wildcard maps. Keep these topics on trusted
-infrastructure because the payload includes user IDs. The runtime reserves
-`@pikku/runtime/` from application publishers and subscribe functions.
+Rooms have a separate internal EventHub. Application publishers and
+subscribers can use the same topic names without reaching room members.
+A wildcard in `topics` covers application events only. To share room changes
+between hosts, opt a trusted relay into `internalTopics`. These events
+include user IDs.
+
+```ts
+eventHubRegistry.add(relay, {
+  topics: ['orders/${string}'],
+  internalTopics: ['rooms/${string}'],
+})
+```
+
+Set `topics: []` for a relay that only carries internal events.
+The relay receives `app/orders/${string}` and `internal/rooms/${string}`
+in the `topics` field passed to `setMap` and forwards prefixed topics unchanged. The receiving
+host checks the relay map and removes the prefix before local delivery.
+Upgrade all hosts sharing a relay together. Older hosts use unprefixed
+application topics, which the new routing rejects.
+
 A relay alone cannot list members who already joined another server.
 
 ## Named locations

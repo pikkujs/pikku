@@ -48,7 +48,10 @@ export type EventHubInbound = (event: EventHubInboundEvent) => Promise<void>
  * the only ones it accepts back, written as patterns (`order:${string}`).
  */
 export interface EventHubRelayMap {
+  /** Logical application patterns. The relay receives the prefixed wire patterns in setMap. */
   topics: readonly string[]
+  /** Only trusted relays should opt into internal events such as room membership. */
+  internalTopics?: readonly string[]
 }
 
 /**

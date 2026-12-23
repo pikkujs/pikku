@@ -12,10 +12,12 @@ instances. Channels that share a definition see the same roster for a given
 organization and instance. The server takes the organization and user from
 the authenticated session. Only the channel ID, user ID and status are public.
 
-Rooms uses the EventHub's topic index, delivery backends, relay routing and
-subscription sweeper. The runtime supplies authorization and lifecycle
-callbacks. Ordinary publishers and subscribe functions cannot use the
-reserved runtime namespace even with a wildcard declaration.
+Rooms use an internal EventHub with its own declared patterns and
+subscription index. Both distributors share attached channels, delivery
+backends, relays and one subscription sweeper. Application wildcards only
+address the application index. The relay boundary prefixes patterns and
+events with `app/` or `internal/`. Only trusted relays explicitly configured
+with `internalTopics` carry membership changes.
 
 The application cache holds a public member entry per room and channel.
 A join reads the entries for that topic's subscribers. The subscriber list

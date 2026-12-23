@@ -57,7 +57,7 @@ export function roomHandler(
       get: (roomId, instanceId) => ({
         locks: {
           assertOwnership: async (key) => {
-            const hub = getEventHubDistributor()
+            const hub = getEventHubDistributor()?.internal
             if (!hub || !getChannelRoom(channelName, roomId)?.locks)
               throw new Error('Room locks unavailable')
             const topic = topicFor(
@@ -71,7 +71,7 @@ export function roomHandler(
     }
   }
   const run = async (frame: string) => {
-    const hub = getEventHubDistributor()
+    const hub = getEventHubDistributor()?.internal
     if (!hub || hub.channelHandler(channel.channelId) !== owner)
       return channel.close()
     const request = JSON.parse(frame.slice(ROOM_FRAME.length))

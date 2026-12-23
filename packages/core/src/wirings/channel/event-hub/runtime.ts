@@ -76,11 +76,6 @@ export const subscribeChannelToTopic = (
 }
 
 /**
- * Every topic pattern a subscribe function of any package declared, read from
- * function meta at each call. This is what the distributor checks a publish
- * and a subscription against when the host gives it no list of its own.
- */
-/**
  * True when a subscription that returned `topic` may keep it: the function
  * still declares a pattern covering it, and the runs topic still has its scope.
  */
@@ -100,6 +95,14 @@ export const subscriptionKeepsTopic = (
   )
 }
 
+// Runtime declarations are independent of application subscribe functions.
+export const getInternalEventHubTopics = () => ['rooms/${string}']
+
+/**
+ * Every topic pattern a subscribe function of any package declared, read from
+ * function meta at each call. This is what the distributor checks a publish
+ * and a subscription against when the host gives it no list of its own.
+ */
 export const getDeclaredEventHubTopics = (): string[] => {
   const patterns = new Set<string>()
   for (const state of getAllPackageStates().values()) {

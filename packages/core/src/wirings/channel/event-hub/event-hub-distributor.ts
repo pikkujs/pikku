@@ -16,7 +16,10 @@ import type {
   StoredSubscription,
 } from './event-hub.types.js'
 import { OTLP_RUNS_TOPIC } from '../../../otlp/runs/live.js'
-import { getDeclaredEventHubTopics } from './runtime.js'
+import {
+  getDeclaredEventHubTopics,
+  getInternalEventHubTopics,
+} from './runtime.js'
 import { matchesTopicPattern, topicPatternsOverlap } from './topic-pattern.js'
 
 /** One hour. */
@@ -52,25 +55,41 @@ const createMessage = (
 /** Topics that never leave this process: no relay carries them out, and none may deliver them in. */
 const isLocalOnly = (topic: string): boolean => topic === OTLP_RUNS_TOPIC
 
-// Runtime topics travel over the same configured relays, but are inaccessible
-// through the application publisher and wildcard subscribe functions.
-export const runtimeTopic = (name: string) => '@pikku/runtime/' + name
-const isRuntime = (topic: string) => topic.startsWith(runtimeTopic(''))
-
 interface Attached {
   handler: PikkuChannelHandler
   backend: EventHubDeliveryBackend
   session: unknown
 }
 
+const prefixes = { app: 'app/', internal: 'internal/' }
+
 interface RegisteredRelay {
   relay: EventHubRelayBackend
   topics: readonly string[]
 }
 
+/** One set of connections, with a separate subscription index per namespace. */
+class EventHubTransport {
+  readonly deliveries = new Map<string, EventHubDeliveryBackend>()
+  readonly relays = new Map<string, RegisteredRelay>()
+  readonly channels = new Map<string, Attached>()
+  readonly distributors: Map<string, EventHubDistributor>
+  readonly internal: EventHubDistributor
+
+  constructor(app: EventHubDistributor, options: EventHubDistributorOptions) {
+    this.internal = new EventHubDistributor(
+      { ...options, topics: getInternalEventHubTopics },
+      this
+    )
+    this.distributors = new Map([
+      [prefixes.app, app],
+      [prefixes.internal, this.internal],
+    ])
+  }
+}
+
 /**
- * The full event hub: the one object that can attach channels and add
- * subscriptions. Only the runtime holds it. Functions get {@link publisher}
+ * Each distributor owns one namespace and its subscriptions. Only the runtime holds it. Functions get {@link publisher}
  * and apps get {@link registry}, two plain objects with no path back here.
  *
  * Backends only move bytes. A delivery backend sends to the channels of its
@@ -78,13 +97,33 @@ interface RegisteredRelay {
  * what may be published, is decided here.
  */
 export class EventHubDistributor {
-  private readonly deliveries = new Map<string, EventHubDeliveryBackend>()
-  private readonly relays = new Map<string, RegisteredRelay>()
-  private readonly channels = new Map<string, Attached>()
   private readonly byTopic = new Map<string, Set<string>>()
   private readonly stored = new Map<string, Map<string, Subscription>>()
+  private readonly transport: EventHubTransport
+  private readonly prefix: string
 
-  constructor(private readonly options: EventHubDistributorOptions) {}
+  constructor(
+    private readonly options: EventHubDistributorOptions,
+    transport?: EventHubTransport
+  ) {
+    this.prefix = transport ? prefixes.internal : prefixes.app
+    this.transport = transport ?? new EventHubTransport(this, options)
+  }
+
+  get internal(): EventHubDistributor {
+    return this.transport.internal
+  }
+
+  /** Visit each subscription with the distributor responsible for revoking it. */
+  async forEachSubscription(
+    check: (hub: EventHubDistributor, sub: ActiveSubscription) => Promise<void>
+  ): Promise<void> {
+    const pending: Promise<void>[] = []
+    for (const hub of this.transport.distributors.values()) {
+      for (const sub of hub.subscriptions()) pending.push(check(hub, sub))
+    }
+    await Promise.all(pending)
+  }
 
   /** The interval between SSE comment frames; `0` means none. */
   get sseHeartbeatMs(): number {
@@ -93,19 +132,19 @@ export class EventHubDistributor {
 
   /** Adds the backend that delivers to one transport's channels. Refused when its name or transport is already taken. */
   registerDelivery(backend: EventHubDeliveryBackend): void {
-    if (this.deliveries.has(backend.name)) {
+    if (this.transport.deliveries.has(backend.name)) {
       throw new Error(
         `Event hub delivery backend "${backend.name}" is already registered`
       )
     }
-    for (const existing of this.deliveries.values()) {
+    for (const existing of this.transport.deliveries.values()) {
       if (existing.transport === backend.transport) {
         throw new Error(
           `Event hub delivery backend "${backend.name}" cannot be registered: transport "${backend.transport}" is already delivered by "${existing.name}", and two backends would deliver every event twice`
         )
       }
     }
-    this.deliveries.set(backend.name, backend)
+    this.transport.deliveries.set(backend.name, backend)
   }
 
   /** Makes a connected channel deliverable through `backend`. A channel has one delivery backend for as long as it is attached. */
@@ -114,13 +153,13 @@ export class EventHubDistributor {
     backend: EventHubDeliveryBackend,
     session: unknown
   ): void {
-    if (this.deliveries.get(backend.name) !== backend) {
+    if (this.transport.deliveries.get(backend.name) !== backend) {
       throw new Error(
         `Event hub delivery backend "${backend.name}" is not registered`
       )
     }
     const channelId = channel.getChannel().channelId
-    const existing = this.channels.get(channelId)
+    const existing = this.transport.channels.get(channelId)
     if (existing) {
       if (existing.backend !== backend) {
         throw new Error(
@@ -129,7 +168,11 @@ export class EventHubDistributor {
       }
       return
     }
-    this.channels.set(channelId, { handler: channel, backend, session })
+    this.transport.channels.set(channelId, {
+      handler: channel,
+      backend,
+      session,
+    })
     backend.onAttach?.(channel)
   }
 
@@ -140,28 +183,31 @@ export class EventHubDistributor {
     suspend = false,
     owner?: PikkuChannelHandler
   ): void {
-    const attached = this.channels.get(channelId)
+    const attached = this.transport.channels.get(channelId)
     if (attached && (!owner || attached.handler === owner)) {
-      this.channels.delete(channelId)
+      this.transport.channels.delete(channelId)
       attached.backend.onDetach?.(channelId)
     }
-    for (const [topic, sub] of this.stored.get(channelId) ?? []) {
-      if (
-        owner &&
-        ('lifecycle' in sub ? sub.lifecycle.owner : attached?.handler) !== owner
-      )
-        continue
-      if (suspend && 'lifecycle' in sub && sub.lifecycle.onSuspend)
-        void sub.lifecycle
-          .onSuspend()
-          .catch((error) => this.options.onError?.(error))
-      else this.removeSubscription(channelId, topic)
+    for (const hub of this.transport.distributors.values()) {
+      for (const [topic, sub] of hub.stored.get(channelId) ?? []) {
+        if (
+          owner &&
+          ('lifecycle' in sub ? sub.lifecycle.owner : attached?.handler) !==
+            owner
+        )
+          continue
+        if (suspend && 'lifecycle' in sub && sub.lifecycle.onSuspend)
+          void sub.lifecycle
+            .onSuspend()
+            .catch((error) => this.options.onError?.(error))
+        else hub.removeSubscription(channelId, topic)
+      }
     }
   }
 
   /** The registered delivery backend for a transport, for a runtime that attaches its own channels. */
   deliveryFor(transport: string): EventHubDeliveryBackend | undefined {
-    for (const backend of this.deliveries.values()) {
+    for (const backend of this.transport.deliveries.values()) {
       if (backend.transport === transport) return backend
     }
     return undefined
@@ -169,11 +215,11 @@ export class EventHubDistributor {
 
   /** The handler a channel was attached with, for a re-run that needs its wire. */
   channelHandler(channelId: string): PikkuChannelHandler | undefined {
-    return this.channels.get(channelId)?.handler
+    return this.transport.channels.get(channelId)?.handler
   }
 
   isAttached(channelId: string): boolean {
-    return this.channels.has(channelId)
+    return this.transport.channels.has(channelId)
   }
 
   /** The runtime must authorize the concrete topic first. */
@@ -182,16 +228,15 @@ export class EventHubDistributor {
     topic: string,
     subscription: Subscription
   ): void {
-    if (!this.channels.has(channelId)) {
+    if (!this.transport.channels.has(channelId)) {
       throw new Error(`Event hub channel ${channelId} is not attached`)
     }
-    if ('lifecycle' in subscription) {
-      if (
-        !isRuntime(topic) ||
-        this.channelHandler(channelId) !== subscription.lifecycle.owner
-      )
-        throw new Error('Invalid runtime subscription')
-    } else this.assertDeclared(topic)
+    this.assertDeclared(topic)
+    if (
+      'lifecycle' in subscription &&
+      this.channelHandler(channelId) !== subscription.lifecycle.owner
+    )
+      throw new Error('Invalid subscription owner')
     let channelTopics = this.stored.get(channelId)
     if (!channelTopics) {
       channelTopics = new Map()
@@ -243,8 +288,10 @@ export class EventHubDistributor {
       return
     this.removeSubscription(channelId, topic, true)
     if (sub && 'lifecycle' in sub) return
-    if (this.stored.has(channelId)) return
-    const attached = this.channels.get(channelId)
+    for (const hub of this.transport.distributors.values()) {
+      if (hub.stored.has(channelId)) return
+    }
+    const attached = this.transport.channels.get(channelId)
     this.detach(channelId)
     try {
       await attached?.handler.getChannel().close()
@@ -255,13 +302,16 @@ export class EventHubDistributor {
 
   /** Ends every subscription held by a user, for when their access is withdrawn. Returns how many were dropped. */
   async dropSession(userId: string): Promise<number> {
-    const doomed = this.subscriptions().filter(
-      (sub) =>
-        (sub.session as { userId?: string } | undefined)?.userId === userId
-    )
-    for (const sub of doomed)
-      await this.dropSubscription(sub.channelId, sub.topic)
-    return doomed.length
+    let dropped = 0
+    for (const hub of this.transport.distributors.values()) {
+      for (const sub of hub.subscriptions()) {
+        if ((sub.session as { userId?: string } | undefined)?.userId !== userId)
+          continue
+        await hub.dropSubscription(sub.channelId, sub.topic)
+        dropped++
+      }
+    }
+    return dropped
   }
 
   /** Removes one topic from one channel. */
@@ -329,7 +379,7 @@ export class EventHubDistributor {
     data: unknown,
     options: EventHubPublishOptions = {}
   ): Promise<void> {
-    if (!isRuntime(topic)) this.assertDeclared(topic)
+    this.assertDeclared(topic)
     const message = createMessage(topic, data, options.isBinary === true)
     await Promise.all([
       this.deliverLocally(message, options.except),
@@ -339,14 +389,8 @@ export class EventHubDistributor {
 
   /** `services.eventHub`: publish and nothing else. */
   publisher(): EventHubPublisher {
-    const publish: EventHubPublisher['publish'] = async (
-      topic,
-      data,
-      options
-    ) => {
-      if (isRuntime(topic)) throw new Error('Reserved event hub topic')
-      return this.publish(topic, data, options)
-    }
+    const publish: EventHubPublisher['publish'] = (topic, data, options) =>
+      this.publish(topic, data, options)
     return Object.freeze({ publish })
   }
 
@@ -359,7 +403,7 @@ export class EventHubDistributor {
 
   /** Stops every relay. */
   async close(): Promise<void> {
-    for (const { relay } of this.relays.values()) {
+    for (const { relay } of this.transport.relays.values()) {
       try {
         await relay.stop?.()
       } catch (error) {
@@ -376,17 +420,23 @@ export class EventHubDistributor {
       map === null ||
       typeof map !== 'object' ||
       !Array.isArray(map.topics) ||
-      map.topics.length === 0
+      (map.internalTopics !== undefined &&
+        !Array.isArray(map.internalTopics)) ||
+      (!map.topics.length && !map.internalTopics?.length)
     ) {
       throw new Error(
         `eventHubRegistry.add needs a map naming the topics relay "${relay.name}" carries`
       )
     }
-    if (this.relays.has(relay.name)) {
+    if (this.transport.relays.has(relay.name)) {
       throw new Error(`Event hub relay "${relay.name}" is already registered`)
     }
-    for (const [name, existing] of this.relays) {
-      for (const mine of map.topics) {
+    const topics = [
+      ...map.topics.map((topic) => prefixes.app + topic),
+      ...(map.internalTopics ?? []).map((topic) => prefixes.internal + topic),
+    ]
+    for (const [name, existing] of this.transport.relays) {
+      for (const mine of topics) {
         for (const theirs of existing.topics) {
           if (topicPatternsOverlap(mine, theirs)) {
             throw new Error(
@@ -396,9 +446,9 @@ export class EventHubDistributor {
         }
       }
     }
-    relay.setMap?.(map as never)
-    const topics = [...map.topics]
-    this.relays.set(relay.name, { relay, topics })
+    const { internalTopics: _internalTopics, ...backendMap } = map
+    relay.setMap?.({ ...backendMap, topics: [...topics] } as never)
+    this.transport.relays.set(relay.name, { relay, topics })
     const receive: EventHubInbound = (event) => this.receive(topics, event)
     try {
       const started = relay.start?.(receive)
@@ -411,27 +461,29 @@ export class EventHubDistributor {
   }
 
   private async receive(
-    relayTopics: readonly string[],
+    patterns: readonly string[],
     event: EventHubInboundEvent
   ): Promise<void> {
     try {
-      if (isLocalOnly(event.topic)) {
-        throw new Error(
-          `Event hub dropped an inbound event on "${event.topic}": that topic is local to this process`
-        )
-      }
+      const prefix = event.topic.slice(0, event.topic.indexOf('/') + 1)
+      const hub = this.transport.distributors.get(prefix)
       if (
-        !relayTopics.some((pattern) =>
-          matchesTopicPattern(pattern, event.topic)
-        )
+        !hub ||
+        !patterns.some((pattern) => matchesTopicPattern(pattern, event.topic))
       ) {
         throw new Error(
           `Event hub dropped an inbound event on "${event.topic}": the relay does not carry that topic`
         )
       }
-      if (!isRuntime(event.topic)) this.assertDeclared(event.topic)
-      await this.deliverLocally(
-        createMessage(event.topic, event.data, event.isBinary),
+      const topic = event.topic.slice(prefix.length)
+      if (isLocalOnly(topic)) {
+        throw new Error(
+          `Event hub dropped an inbound event on "${topic}": that topic is local to this process`
+        )
+      }
+      hub.assertDeclared(topic)
+      await hub.deliverLocally(
+        createMessage(topic, event.data, event.isBinary),
         undefined
       )
     } catch (error) {
@@ -448,7 +500,7 @@ export class EventHubDistributor {
     const groups = new Map<EventHubDeliveryBackend, PikkuChannelHandler[]>()
     for (const channelId of ids) {
       if (channelId === except) continue
-      const attached = this.channels.get(channelId)
+      const attached = this.transport.channels.get(channelId)
       if (!attached) continue
       const sub = this.stored.get(channelId)?.get(message.topic)
       if (sub && 'lifecycle' in sub && sub.lifecycle.owner !== attached.handler)
@@ -473,14 +525,15 @@ export class EventHubDistributor {
 
   private async forward(message: EventHubMessage): Promise<void> {
     if (isLocalOnly(message.topic)) return
+    const topic = this.prefix + message.topic
     await Promise.all(
-      [...this.relays.values()]
+      [...this.transport.relays.values()]
         .filter(({ topics }) =>
-          topics.some((pattern) => matchesTopicPattern(pattern, message.topic))
+          topics.some((pattern) => matchesTopicPattern(pattern, topic))
         )
         .map(async ({ relay }) => {
           try {
-            await relay.forward(message)
+            await relay.forward({ ...message, topic })
           } catch (error) {
             this.options.onError?.(error)
           }
@@ -490,7 +543,6 @@ export class EventHubDistributor {
 
   private assertDeclared(topic: string): void {
     if (
-      isRuntime(topic) ||
       !this.options
         .topics()
         .some((pattern) => matchesTopicPattern(pattern, topic))

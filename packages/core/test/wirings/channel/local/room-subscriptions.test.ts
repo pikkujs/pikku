@@ -20,28 +20,30 @@ const session = { userId: 'alice' }
 
 function setup() {
   let now = 0
-  const hub = createEventHubDistributor({
+  const app = createEventHubDistributor({
     topics: () => ['${string}'],
     now: () => now,
     maxSubscriptionLifetime: 100,
   })
+  const hub = app.internal
   const cache = new InMemoryCacheService()
   const backend = createLocalDeliveryBackend()
-  hub.registerDelivery(backend)
+  app.registerDelivery(backend)
   const attach = (channelId: string) => {
     const owner = new PikkuLocalChannelHandler(channelId, 'editor', {})
     const replies: string[] = []
     owner.registerOnSend((frame) =>
       replies.push(JSON.parse(String(frame).slice(ROOM_FRAME.length)).type)
     )
-    hub.attach(owner, backend, session)
+    app.attach(owner, backend, session)
     return { owner, replies }
   }
   const sweeper = createSubscriptionSweeper({
-    distributor: hub,
+    distributor: app,
     recheckIntervalMs: 0,
   })
   return {
+    app,
     hub,
     cache,
     attach,
@@ -80,7 +82,7 @@ test('the subscription sweeper rechecks grants and expires fixed sessions', asyn
 })
 
 test('old expiry callbacks cannot reach a replacement attachment', async () => {
-  const { hub, cache, attach } = setup()
+  const { app, hub, cache, attach } = setup()
   const old = attach('a')
   await joinRoom(hub, cache, old.owner, input, session, async () => true)
   hub.detach('a', true)
@@ -90,17 +92,17 @@ test('old expiry callbacks cannot reach a replacement attachment', async () => {
   await setImmediate()
   assert.deepEqual(old.replies, ['joined'])
   assert.deepEqual(current.replies, ['joined'])
-  assert.equal(await hub.dropSession('alice'), 1)
+  assert.equal(await app.dropSession('alice'), 1)
   await setImmediate()
   assert.deepEqual(current.replies, ['joined', 'denied'])
   assert.equal(hub.subscriptionCount(), 0)
 })
 
-test('room changes use normal relay routing and reject ordinary publishes', async () => {
-  const { hub, cache, attach } = setup()
+test('an application wildcard cannot reach a room even with its exact topic', async () => {
+  const { app, hub, cache, attach } = setup()
   const { owner, replies } = attach('a')
   const forwarded: string[] = []
-  hub.registry().add(
+  app.registry().add(
     {
       name: 'remote',
       forward(message) {
@@ -111,10 +113,16 @@ test('room changes use normal relay routing and reject ordinary publishes', asyn
   )
   await joinRoom(hub, cache, owner, input, session, async () => true)
   await setImmediate()
+  const topic = topicFor(input)
+  assert.equal(app.subscriptionCount(), 0)
   assert.equal(hub.subscriptionCount(), 1)
-  assert.equal(forwarded.length, 1)
-  await assert.rejects(hub.publisher().publish(forwarded[0]!, 'spoof'))
+  assert.deepEqual(forwarded, [])
+  await app.publisher().publish(topic, 'spoof')
+  await app.publisher().publish('internal/' + topic, 'spoof')
+  assert.deepEqual(forwarded, ['app/' + topic, 'app/internal/' + topic])
   assert.deepEqual(replies, ['joined'])
+  app.detach('a')
+  assert.equal(hub.subscriptionCount(), 0)
 })
 
 test('a configured relay delivers membership deltas to an already subscribed peer', async () => {
@@ -130,9 +138,9 @@ test('a configured relay delivers membership deltas to an already subscribed pee
     session,
     async () => true
   )
-  const map = { topics: ['@pikku/runtime/rooms/${string}'] }
+  const map = { topics: [], internalTopics: ['rooms/${string}'] }
   let receive!: EventHubInbound
-  second.hub.registry().add(
+  second.app.registry().add(
     {
       name: 'second',
       start(handler) {
@@ -144,7 +152,7 @@ test('a configured relay delivers membership deltas to an already subscribed pee
     },
     map
   )
-  first.hub
+  first.app
     .registry()
     .add({ name: 'first', forward: (message) => receive(message) }, map)
   await joinRoom(
@@ -156,7 +164,7 @@ test('a configured relay delivers membership deltas to an already subscribed pee
     async () => true
   )
   assert.deepEqual(observer.replies, ['joined', 'change'])
-  first.hub.detach('writer')
+  first.app.detach('writer')
   await setImmediate()
   assert.deepEqual(observer.replies, ['joined', 'change', 'change'])
 })
