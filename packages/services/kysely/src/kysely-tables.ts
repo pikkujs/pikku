@@ -15,6 +15,9 @@ export interface ChannelsTable {
   pikkuUserId: string | null
   /** JSON-serialized per-socket channel state, keyed by channelId. */
   state: string | null
+  resumeKeyHash: string | null
+  resumeUntil: number | null
+  subscriptions: string | null
   lastWire: Generated<Date>
 }
 

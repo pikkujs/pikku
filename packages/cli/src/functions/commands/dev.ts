@@ -722,11 +722,24 @@ export const dev = pikkuSessionlessFunc<
       ...localServices,
       ...(ownContent ? { content: ownContent.localContent } : {}),
     })
+    let channelStore =
+      singletonServices.channelStore ?? localServices.channelStore
+    if (
+      !channelStore &&
+      singletonServices.sessionStore &&
+      [...pikkuState(null, 'channel', 'channels').values()].some(
+        (channel) => channel.resume
+      )
+    ) {
+      const { InMemoryChannelStore } = await import('@pikku/core/channel')
+      channelStore = new InMemoryChannelStore()
+    }
     // The runtime's own registries win: the tracer and the analytics fan-out
     // read these instances, so an app that returned others would lose its sinks,
     // and the event hub's publisher and registry are the distributor's own.
     const resolvedServices = {
       ...singletonServices,
+      ...(channelStore ? { channelStore } : {}),
       otlpSinks: telemetry.otlpSinks,
       analyticsSinks,
       ...eventHubServices,

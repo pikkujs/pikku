@@ -7,33 +7,13 @@ import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
 import { formatTraceparent, type TraceContext } from '../../../../src/trace.js'
 import { httpRouter } from '../../../../src/wirings/http/routers/http-router.js'
 import { wireChannel } from '../../../../src/wirings/channel/channel-runner.js'
-import type { Channel } from '../../../../src/wirings/channel/channel-store.js'
-import { ChannelStore } from '../../../../src/wirings/channel/channel-store.js'
+import { InMemoryChannelStore } from '../../../../src/wirings/channel/in-memory-channel-store.js'
 import { PikkuAbstractChannelHandler } from '../../../../src/wirings/channel/pikku-abstract-channel-handler.js'
 import {
   runChannelConnect,
   runChannelDisconnect,
   runChannelMessage,
 } from '../../../../src/wirings/channel/serverless/serverless-channel-runner.js'
-
-class MemoryChannelStore extends ChannelStore {
-  public channels = new Map<string, Channel>()
-  addChannel(channel: Channel) {
-    this.channels.set(channel.channelId, channel)
-  }
-  removeChannels(ids: string[]) {
-    ids.forEach((id) => this.channels.delete(id))
-  }
-  setPikkuUserId() {}
-  getChannel(id: string) {
-    return this.channels.get(id)!
-  }
-  setState() {}
-  getState() {
-    return undefined
-  }
-  clearState() {}
-}
 
 class RecordingHandler extends PikkuAbstractChannelHandler {
   send() {}
@@ -43,7 +23,7 @@ class RecordingHandler extends PikkuAbstractChannelHandler {
 const logger = { info() {}, warn() {}, error() {}, debug() {} }
 
 describe('a serverless channel is one trace', () => {
-  let store: MemoryChannelStore
+  let store: InMemoryChannelStore
   let handlers: RecordingHandler[]
   let lifecycle: Array<{ hook: string; traceId?: string; parent?: string }>
 
@@ -71,7 +51,7 @@ describe('a serverless channel is one trace', () => {
   beforeEach(() => {
     resetPikkuState()
     httpRouter.reset()
-    store = new MemoryChannelStore()
+    store = new InMemoryChannelStore()
     handlers = []
     lifecycle = []
     pikkuState(null, 'package', 'singletonServices', { logger } as any)
@@ -112,7 +92,7 @@ describe('a serverless channel is one trace', () => {
   test('connect stores the trace it opened', async () => {
     await connect()
     assert.equal(
-      store.channels.get('ch-1')?.traceparent,
+      store.getChannel('ch-1').traceparent,
       formatTraceparent(handlers[0]!.trace as TraceContext)
     )
   })
@@ -149,7 +129,7 @@ describe('a serverless channel is one trace', () => {
   })
 
   test('a channel stored without a trace gets a new one per frame', async () => {
-    store.channels.set('ch-1', { channelId: 'ch-1', channelName: 'test' })
+    store.addChannel({ channelId: 'ch-1', channelName: 'test' })
 
     await runChannelMessage(params(), 'one')
     await runChannelMessage(params(), 'two')
@@ -159,7 +139,7 @@ describe('a serverless channel is one trace', () => {
   })
 
   test('a corrupt stored trace is not continued', async () => {
-    store.channels.set('ch-1', {
+    store.addChannel({
       channelId: 'ch-1',
       channelName: 'test',
       traceparent: 'not-a-traceparent',
@@ -182,8 +162,8 @@ describe('a serverless channel reports a failed message like the local runner', 
   const fail = (error: Error) => {
     resetPikkuState()
     httpRouter.reset()
-    const store = new MemoryChannelStore()
-    store.channels.set('ch-1', { channelId: 'ch-1', channelName: 'test' })
+    const store = new InMemoryChannelStore()
+    store.addChannel({ channelId: 'ch-1', channelName: 'test' })
     pikkuState(null, 'package', 'singletonServices', { logger } as any)
     pikkuState(null, 'function', 'meta').boom = {
       pikkuFuncId: 'boom',

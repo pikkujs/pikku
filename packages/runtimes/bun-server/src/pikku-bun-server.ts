@@ -310,7 +310,7 @@ export class PikkuBunServer {
                 message.byteLength
               )
         const result = await channelHandler.binaryMessage(bytes)
-        if (result) channelHandler.sendBinary(result)
+        if (result) await channelHandler.sendBinary(result)
       }
     }
 
@@ -412,6 +412,9 @@ export class PikkuBunServer {
       },
 
       websocket: {
+        sendPings: false,
+        idleTimeout: 0,
+        pong: (ws) => ws.data.channelHandler.pong(),
         open: (ws: ServerWebSocket<WsData>) => {
           const { channelHandler } = ws.data
           channelHandler.registerOnSend((data) => {
@@ -420,8 +423,9 @@ export class PikkuBunServer {
           channelHandler.registerOnSendBinary((data) => {
             ws.send(data, true)
           })
-          channelHandler.registerOnClose(() => {
-            ws.close()
+          channelHandler.registerPing(() => ws.ping())
+          channelHandler.registerTransportClose((code) => {
+            ws.close(code)
           })
           // Attached to the process's event hub, so a function's publish reaches
           // this socket once a subscribe function has subscribed it.
@@ -441,12 +445,13 @@ export class PikkuBunServer {
           })
         },
 
-        close: (ws: ServerWebSocket<WsData>) => {
+        close: (ws: ServerWebSocket<WsData>, code: number) => {
           const { channelHandler } = ws.data
-          getEventHubDistributor()?.detach(channelHandler.channelId)
-          Promise.resolve(channelHandler.close()).catch((error: unknown) => {
-            logger.error(`Error closing websocket channel: ${error}`)
-          })
+          Promise.resolve(channelHandler.transportClosed(code)).catch(
+            (error: unknown) => {
+              logger.error(`Error closing websocket channel: ${error}`)
+            }
+          )
         },
       },
     })

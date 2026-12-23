@@ -123,6 +123,10 @@ export type CoreChannel<
   name: string
   /** The path a client opens the socket on. */
   route: Channel
+  /** Ping idle local WebSockets after 10s and close after 30s of silence by default. */
+  heartbeat?: boolean | { interval?: string; timeout?: string }
+  /** Recover an authenticated channel until its heartbeat deadline. Requires a stable sessionId and sessionStore. */
+  resume?: boolean
   /** Runs once when a client connects, before any message. Its return value is sent as the first message. */
   onConnect?:
     | ChannelConnect
@@ -181,9 +185,8 @@ export type ChannelRemote = (funcName: string, data?: any) => Promise<any>
 /**
  * The `channel` part of a function's wire when it runs on a channel: the connection's id and opening data, ways to send to and close it, per-connection state, and `remote` to call the peer.
  *
- * In serverless runtimes `setState`/`getState` go through the {@link ChannelStore},
- * so state survives between invocations; elsewhere it lives in memory for the
- * connection's lifetime.
+ * Serverless and resumable local channels use {@link ChannelStore} for state.
+ * Ordinary local channels keep state for the lifetime of the socket.
  */
 export interface PikkuChannel<
   OpeningData,

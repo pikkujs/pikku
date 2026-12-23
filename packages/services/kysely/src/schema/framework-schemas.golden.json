@@ -2,8 +2,9 @@
   "sqlite": {
     "plain": {
       "channel": [
-        "create table \"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"last_wire\" timestamp default CURRENT_TIMESTAMP not null)",
-        "create table \"channel_subscriptions\" (\"channel_id\" text not null references \"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))"
+        "create table \"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"resume_key_hash\" text, \"resume_until\" bigint, \"subscriptions\" text, \"last_wire\" timestamp default CURRENT_TIMESTAMP not null)",
+        "create table \"channel_subscriptions\" (\"channel_id\" text not null references \"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))",
+        "create index \"idx_channels_resume_until\" on \"channels\" (\"resume_until\")"
       ],
       "session": [
         "create table \"pikku_user_sessions\" (\"pikku_user_id\" text primary key, \"session\" text not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"updated_at\" timestamp default CURRENT_TIMESTAMP not null)"
@@ -143,8 +144,9 @@
     },
     "app": {
       "channel": [
-        "create table \"app\".\"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"last_wire\" timestamp default CURRENT_TIMESTAMP not null)",
-        "create table \"app\".\"channel_subscriptions\" (\"channel_id\" text not null references \"app\".\"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))"
+        "create table \"app\".\"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"resume_key_hash\" text, \"resume_until\" bigint, \"subscriptions\" text, \"last_wire\" timestamp default CURRENT_TIMESTAMP not null)",
+        "create table \"app\".\"channel_subscriptions\" (\"channel_id\" text not null references \"app\".\"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))",
+        "create index \"idx_channels_resume_until\" on \"app\".\"channels\" (\"resume_until\")"
       ],
       "session": [
         "create table \"app\".\"pikku_user_sessions\" (\"pikku_user_id\" text primary key, \"session\" text not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"updated_at\" timestamp default CURRENT_TIMESTAMP not null)"
@@ -284,8 +286,9 @@
     },
     "users": {
       "channel": [
-        "create table \"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"last_wire\" timestamp default CURRENT_TIMESTAMP not null)",
-        "create table \"channel_subscriptions\" (\"channel_id\" text not null references \"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))"
+        "create table \"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"resume_key_hash\" text, \"resume_until\" bigint, \"subscriptions\" text, \"last_wire\" timestamp default CURRENT_TIMESTAMP not null)",
+        "create table \"channel_subscriptions\" (\"channel_id\" text not null references \"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))",
+        "create index \"idx_channels_resume_until\" on \"channels\" (\"resume_until\")"
       ],
       "session": [
         "create table \"pikku_user_sessions\" (\"pikku_user_id\" text primary key, \"session\" text not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, \"updated_at\" timestamp default CURRENT_TIMESTAMP not null)"
@@ -427,8 +430,9 @@
   "postgres": {
     "plain": {
       "channel": [
-        "create table \"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default now() not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"last_wire\" timestamp default now() not null)",
-        "create table \"channel_subscriptions\" (\"channel_id\" text not null references \"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))"
+        "create table \"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default now() not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"resume_key_hash\" text, \"resume_until\" bigint, \"subscriptions\" text, \"last_wire\" timestamp default now() not null)",
+        "create table \"channel_subscriptions\" (\"channel_id\" text not null references \"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))",
+        "create index \"idx_channels_resume_until\" on \"channels\" (\"resume_until\")"
       ],
       "session": [
         "create table \"pikku_user_sessions\" (\"pikku_user_id\" text primary key, \"session\" text not null, \"created_at\" timestamp default now() not null, \"updated_at\" timestamp default now() not null)"
@@ -568,8 +572,9 @@
     },
     "app": {
       "channel": [
-        "create table \"app\".\"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default now() not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"last_wire\" timestamp default now() not null)",
-        "create table \"app\".\"channel_subscriptions\" (\"channel_id\" text not null references \"app\".\"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))"
+        "create table \"app\".\"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default now() not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"resume_key_hash\" text, \"resume_until\" bigint, \"subscriptions\" text, \"last_wire\" timestamp default now() not null)",
+        "create table \"app\".\"channel_subscriptions\" (\"channel_id\" text not null references \"app\".\"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))",
+        "create index \"idx_channels_resume_until\" on \"app\".\"channels\" (\"resume_until\")"
       ],
       "session": [
         "create table \"app\".\"pikku_user_sessions\" (\"pikku_user_id\" text primary key, \"session\" text not null, \"created_at\" timestamp default now() not null, \"updated_at\" timestamp default now() not null)"
@@ -709,8 +714,9 @@
     },
     "users": {
       "channel": [
-        "create table \"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default now() not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"last_wire\" timestamp default now() not null)",
-        "create table \"channel_subscriptions\" (\"channel_id\" text not null references \"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))"
+        "create table \"channels\" (\"channel_id\" text primary key, \"channel_name\" text not null, \"created_at\" timestamp default now() not null, \"opening_data\" text default '{}' not null, \"traceparent\" text, \"pikku_user_id\" text, \"state\" text, \"resume_key_hash\" text, \"resume_until\" bigint, \"subscriptions\" text, \"last_wire\" timestamp default now() not null)",
+        "create table \"channel_subscriptions\" (\"channel_id\" text not null references \"channels\" (\"channel_id\") on delete cascade, \"topic\" text not null, constraint \"channel_subscriptions_pk\" primary key (\"channel_id\", \"topic\"))",
+        "create index \"idx_channels_resume_until\" on \"channels\" (\"resume_until\")"
       ],
       "session": [
         "create table \"pikku_user_sessions\" (\"pikku_user_id\" text primary key, \"session\" text not null, \"created_at\" timestamp default now() not null, \"updated_at\" timestamp default now() not null)"
