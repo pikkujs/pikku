@@ -44,8 +44,12 @@ jobs:
     timeout-minutes: 100
     permissions:
       actions: read
+      contents: read
     outputs:
       ok: ${{ steps.gate.outputs.ok }}
+      mac_name: ${{ steps.mac.outputs.name }}
+      mac_run: ${{ steps.mac.outputs.run }}
+      mac_artifact: ${{ steps.mac.outputs.artifact }}
     steps:
       - name: Require Full Suite to have passed
         id: gate
@@ -86,10 +90,19 @@ jobs:
             echo "::error::Full Suite on ${sha} is '$conclusion'"
             echo "Full Suite on \`${sha:0:9}\`: **$conclusion**. **Not publishing.**" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - uses: actions/checkout@v7
+        if: steps.gate.outputs.ok == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Look for an identical macOS Rust build from Publish
+        id: mac
+        if: steps.gate.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/inspector-mac-release.mjs reuse
 
-  # pikku-inspect-rs for every platform it ships on, built natively on a runner
-  # of each: @pikku/inspector-rs publishes it under its own
-  # prebuilt/. The Publish job below needs all three.
+  # Linux Rust builds are always required.
   inspector-rs:
     name: Rust build (pikku-inspect-rs, ${{ matrix.target }})
     needs: gate
@@ -110,32 +123,75 @@ jobs:
             os: ubuntu-24.04
           - target: linux-arm64
             os: ubuntu-24.04-arm
-          - target: darwin-arm64
-            os: macos-latest
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-          # Build-only: nothing here pushes, so the token stays out of .git/config.
           persist-credentials: false
-      # No cache in a release build: any job on main can write one, and what
-      # it restores would be linked into the binary that ships.
-      - uses: ./.github/actions/setup-rust
+      # Release builds must never link objects from a shared Cargo cache.
+      - uses: ./.github/actions/inspector-rs-build
         with:
+          target: ${{ matrix.target }}
           cache: 'false'
-      - name: Build pikku-inspect-rs
-        run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
-      - name: Place the binary under its prebuilt/ target
-        run: |
-          mkdir -p packages/inspector-rust/prebuilt/${{ matrix.target }}
-          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-rust/prebuilt/${{ matrix.target }}/
-      - name: Pack
-        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-rust/prebuilt/${{ matrix.target }}
-      - uses: actions/upload-artifact@v7
+
+  inspector-rs-mac:
+    name: Rust build (pikku-inspect-rs, darwin-arm64)
+    needs: gate
+    if: needs.gate.outputs.ok == 'true' && !needs.gate.outputs.mac_run
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
         with:
-          name: pikku-inspect-rs-${{ matrix.target }}
-          path: pikku-inspect-rs-${{ matrix.target }}.tar
-          retention-days: 1
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/inspector-rs-build
+        with:
+          target: darwin-arm64
+          cache: 'false'
+          artifact-name: ${{ needs.gate.outputs.mac_name }}
+          retention-days: '14'
+
+  mac-outage:
+    name: Verify macOS runner shortage
+    needs: [gate, inspector-rs, inspector-go, inspector-rs-mac]
+    if: >-
+      !cancelled() && needs.gate.outputs.ok == 'true' && !needs.gate.outputs.mac_run &&
+      needs.inspector-rs.result == 'success' && needs.inspector-go.result == 'success' &&
+      (needs.inspector-rs-mac.result == 'cancelled' || needs.inspector-rs-mac.result == 'failure')
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Require an unassigned hosted runner and a protected environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/inspector-mac-release.mjs outage
+
+  approve-without-mac-rust:
+    name: Approve omitting darwin-arm64 Rust for ${{ github.event.workflow_run.head_sha }}
+    needs: mac-outage
+    if: ${{ !cancelled() && needs.mac-outage.result == 'success' }}
+    environment: publish-without-macos-rust
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Verify this run received human approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/inspector-mac-release.mjs approval
 
   # pikku-inspect (Go) for every target, one runner each. They are static
   # cross-compiles (CGO_ENABLED=0), so every one builds on ubuntu; a matrix
@@ -182,17 +238,31 @@ jobs:
   publish:
     name: Publish
     runs-on: ubuntu-24.04
-    needs: [gate, inspector-rs, inspector-go]
+    needs:
+      [
+        gate,
+        inspector-rs,
+        inspector-go,
+        inspector-rs-mac,
+        approve-without-mac-rust,
+      ]
     if: >-
-      needs.gate.outputs.ok == 'true' &&
+      !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.ok == 'true' &&
+      needs.inspector-rs.result == 'success' && needs.inspector-go.result == 'success' &&
+      (needs.inspector-rs-mac.result == 'success' ||
+       (needs.gate.outputs.mac_run && needs.inspector-rs-mac.result == 'skipped') ||
+       needs.approve-without-mac-rust.result == 'success') &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    env:
+      PIKKU_APPROVED_MACOS_RUST_SKIP: ${{ needs.approve-without-mac-rust.result == 'success' }}
     # Publishing is npm trusted publishing (OIDC), so the job needs to mint an
     # id-token. Naming any permission drops the repo-wide `write` default for
     # every one not listed, so the two this job already relied on are spelled
     # out: `contents` pushes the git tags and creates the GitHub releases the
     # binary upload then attaches to, and `pull-requests` opens Version Packages.
     permissions:
+      actions: read
       contents: write
       pull-requests: write
       id-token: write
@@ -250,6 +320,16 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           pattern: pikku-inspect-*
+          digest-mismatch: error
+          merge-multiple: true
+      - name: Download the verified macOS Rust build
+        if: needs.gate.outputs.mac_run
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.gate.outputs.mac_run }}
+          artifact-ids: ${{ needs.gate.outputs.mac_artifact }}
+          digest-mismatch: error
           merge-multiple: true
       # Each archive may hold only regular files and directories under
       # packages/<engine>/prebuilt/<target>/, the target taken from its file
@@ -289,6 +369,11 @@ jobs:
         run: |
           node packages/inspector-go/scripts/check-platform-binary.mjs
           node packages/inspector-rust/scripts/check-platform-binary.mjs
+      - name: Record approved macOS exception
+        if: env.PIKKU_APPROVED_MACOS_RUST_SKIP == 'true'
+        run: |
+          echo "::warning::Approved release without darwin-arm64 Rust. The CLI will use Go on that target."
+          echo "**Approved omission of darwin-arm64 Rust** for ${{ github.event.workflow_run.head_sha }}. The CLI defaults to Go on that target." >> "$GITHUB_STEP_SUMMARY"
       - name: Create Release Pull Request or Publish
         id: changesets
         # v2 because @changesets/cli 3 stopped printing the `New tag:` lines v1
@@ -376,6 +461,9 @@ jobs:
               [[ "$target" == win32-* ]] && ext=".exe"
               cp "${d}${exe}${ext}" "$assets/${exe}-${target}${ext}"
             done
+            if [[ "$dir" == inspector-rust && "$PIKKU_APPROVED_MACOS_RUST_SKIP" == true ]]; then
+              echo "No darwin-arm64 Rust binary in this release. Use the CLI default (Go on this target)." > "$assets/MISSING-darwin-arm64.txt"
+            fi
             (cd "$assets" && sha256sum ${exe}-* > SHA256SUMS)
             echo "Uploading ${exe} binaries for $tag"
             gh release upload "$tag" "$assets"/* --clobber

@@ -37,15 +37,15 @@ environment variable (`go` or `rs`), the `"inspector": "rs"` key of
 `pikku.config.json`, then the package default (`rs`). The helpers other tools
 call (code-edit and the type diagnostics) follow the same choice.
 
-The CLI loads only the selected engine's package. `@pikku/inspector-rs` (the
-default) comes with the CLI; `@pikku/inspector-go` is an optional peer, so add
-it to use `--inspector go`. If the package is missing, `pikku` says which one to
-install. Each package ships its binary for your platform under `prebuilt/`. If
-the selected engine has none, `pikku` stops at inspection and
-names the variable to set: build `pikku-inspect` with
-`go build ./cmd/pikku-inspect` in `packages/inspector-go`, or `pikku-inspect-rs`
-with `cargo build --release` in `packages/inspector-rust`, and point
-`PIKKU_INSPECTOR_GO_BIN` / `PIKKU_INSPECTOR_RS_BIN` at it.
+The CLI installs both engine packages. With no engine selected, it uses Rust
+when its binary is available and Go otherwise. An explicit engine choice or
+`PIKKU_INSPECTOR_RS_BIN` stays strict. If an inspector starts and fails, the CLI
+reports the error without trying the other engine.
+
+Each package ships its binaries under `prebuilt/`. To use a local binary, build
+`pikku-inspect` with `go build ./cmd/pikku-inspect` in `packages/inspector-go`
+or `pikku-inspect-rs` with `cargo build --release` in `packages/inspector-rust`,
+then set `PIKKU_INSPECTOR_GO_BIN` or `PIKKU_INSPECTOR_RS_BIN` to its path.
 
 ## Docs
 

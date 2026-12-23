@@ -1,4 +1,8 @@
-import { hasInspectorBinary, setInspectorBinary } from '@pikku/inspector/native'
+import {
+  hasInspectorBinary,
+  InspectorBinaryNotFoundError,
+  setInspectorBinary,
+} from '@pikku/inspector/native'
 
 /** The inspectors that speak the protocol: `go` is `pikku-inspect`, `rs` is `pikku-inspect-rs`. */
 export type InspectorEngine = 'go' | 'rs'
@@ -76,8 +80,8 @@ const isMissingPackage = (error: unknown, name: string): boolean => {
 
 /**
  * Loads only the chosen engine's package and returns its `binaryPath`, which
- * looks for the binary when called. The package is an optional install: when it
- * is missing, say which one to add.
+ * looks for the binary when called. Report a missing installation separately
+ * from a missing target binary.
  */
 export const loadInspectorPackage = async (
   engine: InspectorEngine,
@@ -104,13 +108,35 @@ export const loadInspectorPackage = async (
  * binary to run.
  */
 export const selectInspectorEngine = async (
-  selection: InspectorEngineSelection
+  selection: InspectorEngineSelection,
+  importers = IMPORTERS
 ): Promise<InspectorEngine> => {
   const engine = resolveInspectorEngine(selection)
   // Exported so codegen child processes resolve the same engine.
   // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   if (named(selection.flag)) process.env.PIKKU_INSPECTOR = engine
-  setInspectorBinary(await loadInspectorPackage(engine))
+  const binaryPath = await loadInspectorPackage(engine, importers)
+  // oxlint-disable-next-line node/no-process-env -- same environment as resolveInspectorEngine
+  const env = selection.env ?? process.env
+  if (
+    engine === 'rs' &&
+    !named(selection.flag) &&
+    !named(env.PIKKU_INSPECTOR) &&
+    !named(selection.config) &&
+    !env.PIKKU_INSPECTOR_RS_BIN
+  ) {
+    // Only probe the implicit default. An error running an inspector must
+    // never select another engine or repeat an inspection.
+    try {
+      setInspectorBinary(binaryPath())
+    } catch (error) {
+      if (!(error instanceof InspectorBinaryNotFoundError)) throw error
+      setInspectorBinary(await loadInspectorPackage('go', importers))
+      return 'go'
+    }
+    return 'rs'
+  }
+  setInspectorBinary(binaryPath)
   return engine
 }
 

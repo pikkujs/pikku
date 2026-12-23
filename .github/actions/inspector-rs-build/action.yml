@@ -8,12 +8,22 @@ inputs:
   target:
     description: The prebuilt/ target this runner builds, such as linux-x64.
     required: true
+  cache:
+    description: Use the shared Cargo cache for CI builds only.
+    default: 'true'
+  artifact-name:
+    description: Optional name for a reusable release artifact.
+    default: ''
+  retention-days:
+    description: How long to keep the build artifact.
+    default: '1'
 
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/setup-rust
       with:
+        cache: ${{ inputs.cache }}
         cache-key: ${{ inputs.target }}
     - name: Build pikku-inspect-rs
       shell: bash
@@ -41,6 +51,6 @@ runs:
       run: tar cf "pikku-inspect-rs-$TARGET.tar" "packages/inspector-rust/prebuilt/$TARGET"
     - uses: actions/upload-artifact@v7
       with:
-        name: pikku-inspect-rs-${{ inputs.target }}
+        name: ${{ inputs.artifact-name || format('pikku-inspect-rs-{0}', inputs.target) }}
         path: pikku-inspect-rs-${{ inputs.target }}.tar
-        retention-days: 1
+        retention-days: ${{ inputs.retention-days }}

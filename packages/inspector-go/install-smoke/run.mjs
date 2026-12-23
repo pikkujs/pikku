@@ -26,6 +26,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -207,11 +208,9 @@ const smoke = async (linker) => {
       name: 'install-smoke',
       private: true,
       type: 'module',
-      // The CLI brings the default engine (@pikku/inspector-rs); the Go one is
-      // an optional peer, so the project asks for it.
+      // Both engines must arrive with the CLI on a clean install.
       dependencies: {
         '@pikku/cli': versions['@pikku/cli'],
-        '@pikku/inspector-go': versions['@pikku/inspector-go'],
       },
     })
   )
@@ -276,6 +275,20 @@ const smoke = async (linker) => {
     })
     if (rsRun.stdout.trim() !== '{"result":["./b.js"]}') {
       fail(`[${linker}] ${rs} answered: ${rsRun.stdout}${rsRun.stderr}`)
+    }
+    // Simulate an approved omission in this temporary install. Exercise the
+    // actual CLI and its transitive dependencies under each linker.
+    const installed = join(rsDir, 'prebuilt', host, 'pikku-inspect-rs')
+    renameSync(installed, installed + '.disabled')
+    try {
+      const { selectInspectorEngine } = await import(
+        pathToFileURL(join(cli, 'dist/src/inspector-engine.js')).href
+      )
+      if ((await selectInspectorEngine({ env: {} })) !== 'go') {
+        fail(`[${linker}] CLI did not select Go without the Rust binary`)
+      }
+    } finally {
+      renameSync(installed + '.disabled', installed)
     }
   } else {
     fail(

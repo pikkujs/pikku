@@ -1,3 +1,34 @@
+## 0.12.233
+
+### Patch Changes
+
+- ee04401: Declare short, typed storage operations with `pikkuAtomicFunc`. Run `pikku all` to compile their checks and writes to Lua. A host can install the generated functions with `createValkeyAtomicStore` and inject `atomicStore` for one server-side call per operation.
+- 252e9ba: Declare agent model aliases with `defineModel` and run `pikku all` for autocomplete and capability checks. A host can supply `agentModelResolver` to select the binding on each run and resume. Packages without declarations keep their current model configuration.
+- a3be7cb: Expose shared AI gateway storage contracts, a Redis cache adapter with a required per-gateway prefix and a Kysely usage writer that accepts deliveries directly. Compile bounded counter and lease reads, nullable field updates and multi-field audit entries in Pikku atomic functions.
+- 8b8ddcc: Document host dispatch, scheduler, shutdown, model discovery and token comparison with examples. Expose the related option, context and agent map types through the generated imports.
+- a816ae7: Expose platform services, shutdown, HTTP dispatch and scheduled task execution through the generated app imports. Add a package-scoped model declaration snapshot and a timing-safe string comparison helper. Update platform service examples.
+- 383f70d: Guide applications through Pikku's managed launch and standalone build commands. Direct explicit server integrations to recipes. Review service ownership and real host coverage, and document standalone lifecycle hooks in generated types.
+
+  Require review of service classes, factory placement and per-unit initialization guards. Check that platform modules supply infrastructure in dependency order. Reserve `lib/` for pure functions and flag misplaced declarations, contracts and persistence code during review.
+
+- 3d9fac3: The Slack messaging adapter now ships in `@pikku/addon-slack`. Import `SlackMessagingAdapter` and its helpers from `@pikku/addon-slack/messaging`. `pikku update --update` moves the dependency and the imports from `@pikku/gateway-slack`, and drops the old dependency when the addon is already declared.
+- Updated dependencies [ee04401]
+- Updated dependencies [252e9ba]
+- Updated dependencies [a3be7cb]
+- Updated dependencies [8b8ddcc]
+- Updated dependencies [a816ae7]
+- Updated dependencies [281554b]
+- Updated dependencies [383f70d]
+- Updated dependencies [2674be2]
+- Updated dependencies [3d9fac3]
+  - @pikku/core@0.12.175
+  - @pikku/inspector@0.12.135
+  - @pikku/inspector-go@0.12.30
+  - @pikku/inspector-rs@0.12.9
+  - @pikku/skills@0.12.93
+  - @pikku/kysely@0.13.54
+  - @pikku/deploy@0.12.29
+
 ## 0.12.232
 
 ### Patch Changes
