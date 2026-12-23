@@ -56,8 +56,8 @@ generate never changes it. Nothing else would notice it drifting, so its declare
 columns are checked against the table the migrations build: a column the table
 lacks, or a `type` or `kind` the real column cannot hold, is refused
 (`declareOnlyProblems`). The type check compares families, not exact types, because
-engines store some types as others (sqlite dates as text, MySQL uuids as
-`char(36)`, booleans as integers). A table that moves from generated to
+engines store some types as others (sqlite dates as text,
+booleans as integers). A table that moves from generated to
 `declareOnly` is not treated as dropped.
 
 ## Annotations live only on the columns
@@ -114,26 +114,22 @@ re-derived: the index and trigger statements, and the table-level `primary key` 
 names. A name is only renamed when the migrations hold it under the old table's name and
 not yet under the new one, and a name the author wrote in the declaration is theirs and
 stays. Postgres renames in place (`ALTER INDEX`, `RENAME CONSTRAINT`, `ALTER TRIGGER`),
-MySQL renames indexes and unique keys (`RENAME INDEX`), and SQLite, which cannot rename
+and SQLite, which cannot rename
 an index or a trigger, drops the old one before the table moves and lets the additions
 file create it under the new name. Generated `CHECK`s hash the table and column, so
 `planConstraints` already replaces them (stale generated name dropped, new one added)
-exactly as it does after a hand rename. MySQL has no rename for a foreign key, so a
-declared one (`<table>_<column>_fk`, which the SQL carries whole) is dropped, its implicit
-index renamed, and the constraint added back under the new name. Declared tables have no
+exactly as it does after a hand rename. Declared tables have no
 sequences or autoincrement state (keys are `key`/`text` or plain integers), so there is
 none to rename. `db check` does not compare constraint or index names, which is why
 `verifiers/db-schema` compares them with what a fresh create names.
 
 One file per kind of change, in this order: renames, additions, drops. A renamed
-column's generated checks are dropped in the rename file before the `RENAME COLUMN`
-and the new checks are added in the additions file, because MySQL 8.4 refuses
-`RENAME COLUMN` while a `CHECK` uses the column (error 3959, proven on a real server
-by `verifiers/db-schema`), and the migrator's probes run before the file they sit in.
+column's generated checks are dropped in the rename file and the new ones added in the
+additions file, because the migrator's probes run before the file they sit in.
 
 ## Constraints on existing columns
 
-Adding, changing or removing a declared `CHECK` on a Postgres or MySQL column that exists is written, not refused. Postgres adds `NOT VALID` then `VALIDATE`s, but the migrator's one transaction holds the `ACCESS EXCLUSIVE` lock to the commit, so the split does not shorten the lock; the probe is the guard. MySQL needs 8.0.16 (older servers parse and ignore `CHECK`, so generate refuses up front, from the declaration); MySQL drops with `DROP CHECK`, and a changed check is added under an interim name before the old one is dropped, since DDL commits as it goes. Each added check carries a `-- pikku:check-probe {json}` line, which `checkProbeHook` (a `beforeMigration` hook of `migrate`, wired into local `db migrate` and the standalone Postgres `db migrate`) runs against the live rows before that migration. Check names stay within 63 bytes by swapping the middle for a hash while keeping the `_<kind>_check` ending.
+Adding, changing or removing a declared `CHECK` on a Postgres column that exists is written, not refused. Postgres adds `NOT VALID` then `VALIDATE`s, but the migrator's one transaction holds the `ACCESS EXCLUSIVE` lock to the commit, so the split does not shorten the lock; the probe is the guard. Each added check carries a `-- pikku:check-probe {json}` line, which `checkProbeHook` (a `beforeMigration` hook of `migrate`, wired into local `db migrate` and the standalone Postgres `db migrate`) runs against the live rows before that migration. Check names stay within 63 bytes by swapping the middle for a hash while keeping the `_<kind>_check` ending.
 
 **SQLite gets no generated CHECK, by decision.** It cannot drop or change one without rebuilding the table, and a rebuild (copy, drop, rename, put indexes/triggers/views back, foreign keys off) is a destructive migration Pikku will not write on the user's behalf. The declared constraints still drive zod, the generated unions and the console; the database just does not enforce them, and generate/check say so once with the `CHECK` SQL to add by hand. Hand-written sqlite checks are left alone and still read back as enums. `pikku:destructive` stays as a gate any migration can carry; bun:sqlite drops the error of a statement that something follows, so its `exec` runs one statement at a time using a sqlite-specific splitter (no backslash escapes, no dollar quoting), otherwise a failed hand-written copy would go on to drop its source table and be recorded as applied.
 

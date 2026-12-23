@@ -40,7 +40,7 @@ export const addGlobalRateLimiter = (
   return config
 }
 
-/** A caller and a scope are cut to these, so a key fits the narrowest store (a MySQL `varchar(255)`). */
+/** A caller and a scope are cut to these, so a key stays short in every store. */
 const MAX_CALLER_LENGTH = 64
 const MAX_SCOPE_LENGTH = 128
 

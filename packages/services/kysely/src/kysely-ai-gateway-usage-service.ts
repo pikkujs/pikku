@@ -5,6 +5,7 @@ import type {
 } from '@pikku/core/services'
 import { ServiceUnavailableError } from '@pikku/core/errors'
 import { insertOrIgnore } from './kysely-upsert.js'
+import { aiGatewayUsageSchema, requirePikkuSchema } from './schema/index.js'
 
 export interface AIGatewayUsageDB {
   aiGatewayUsage: AIGatewayReceipt
@@ -13,6 +14,10 @@ export interface AIGatewayUsageDB {
 export class KyselyAIGatewayUsageService implements AIGatewayUsageService {
   constructor(private readonly db: Kysely<AIGatewayUsageDB>) {}
 
+  async init() {
+    await requirePikkuSchema(this.db, aiGatewayUsageSchema)
+  }
+
   async write(rows: readonly AIGatewayReceipt[]) {
     if (!rows.length) return
     try {
@@ -20,7 +25,7 @@ export class KyselyAIGatewayUsageService implements AIGatewayUsageService {
         const insert = tx
           .insertInto('aiGatewayUsage')
           .values(rows.map(({ id, payload }) => ({ id, payload })))
-        await insertOrIgnore(tx, insert, ['id']).execute()
+        await insertOrIgnore(insert, ['id']).execute()
         const saved = await tx
           .selectFrom('aiGatewayUsage')
           .select(['id', 'payload'])

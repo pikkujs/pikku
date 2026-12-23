@@ -7,13 +7,9 @@ import {
 
 /**
  * The index a listing sorted by duration reads: `updated_at - created_at`,
- * spelled exactly as the listing spells it in queries. Not on MySQL: a
- * functional index needs 8.0.13, and MariaDB, which `pikku db generate` must
- * reach to refuse with its own sentence, has none, so there the duration sort
- * reads the `(workflow, …)` rows unindexed.
+ * spelled exactly as the listing spells it in queries.
  */
 const durationIndex: SchemaStatementFactory = (db, types, ctx) => {
-  if (ctx.mysql) return undefined
   const expression =
     db.getExecutor().adapter instanceof PostgresAdapter
       ? sql`(updated_at - created_at)`

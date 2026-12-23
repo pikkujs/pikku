@@ -50,6 +50,6 @@
     "@types/aws-lambda": "^8.10.165"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   }
 }

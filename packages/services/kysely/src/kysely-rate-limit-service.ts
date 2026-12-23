@@ -8,7 +8,7 @@ import {
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { appNowMs } from './kysely-lease-clock.js'
 import { requirePikkuSchema } from './schema/index.js'
-import { insertOrIgnore, isMysql } from './kysely-upsert.js'
+import { insertOrIgnore } from './kysely-upsert.js'
 import { rateLimitSchema } from './schema/rate-limit.schema.js'
 
 /** How often a service sweeps out windows that have ended. */
@@ -17,13 +17,13 @@ const PRUNE_EVERY_MS = 60_000
 /**
  * Rate limits on the `pikku_rate_limit` table, one row per key.
  *
- * Use it directly on SQLite. On PostgreSQL and MySQL use
- * `PgKyselyRateLimitService` and `MySQLKyselyRateLimitService`, which judge
- * every window on the database's clock rather than on each worker's own.
+ * Use it directly on SQLite. On PostgreSQL use `PgKyselyRateLimitService`,
+ * which judges every window on the database's clock rather than on each
+ * worker's own.
  *
  * A hit is one guarded `UPDATE`: it changes the row exactly when the window has
  * ended or has room left, so one row changed means admitted and none means
- * refused — on MySQL too, because an admitted hit always changes the row.
+ * refused.
  */
 export class KyselyRateLimitService implements RateLimitService {
   private initialized = false
@@ -39,7 +39,7 @@ export class KyselyRateLimitService implements RateLimitService {
 
   /** Now, in epoch milliseconds, on the clock windows are judged by. */
   protected nowMs() {
-    return appNowMs(isMysql(this.db))
+    return appNowMs()
   }
 
   async hit(
@@ -66,7 +66,6 @@ export class KyselyRateLimitService implements RateLimitService {
     windowMs: number
   ): Promise<RateLimitResult | null> {
     await insertOrIgnore(
-      this.db,
       this.db
         .insertInto('pikkuRateLimit')
         .values({ key, count: 0, resetAt: 0 }),
@@ -74,8 +73,6 @@ export class KyselyRateLimitService implements RateLimitService {
     ).execute()
 
     const now = this.nowMs()
-    // `count` is assigned first: MySQL evaluates `SET` left to right against the
-    // values already assigned, and its test must see the previous `resetAt`.
     const update = await this.db
       .updateTable('pikkuRateLimit')
       .set((eb) => ({

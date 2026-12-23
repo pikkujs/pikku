@@ -4,7 +4,7 @@ description: Setup Node, download build output, and install dependencies. Must r
 inputs:
   node-version:
     description: Node.js version
-    default: '24'
+    default: '26'
   download-build:
     description: Whether to download build output artifact
     default: 'true'

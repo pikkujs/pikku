@@ -20,12 +20,10 @@
  * Usage:
  *   yarn test:run-lease-contention:pg            # pg-boss + PgKyselyWorkflowService + PgKyselyLeaseService
  *   yarn test:run-lease-contention:bullmq        # BullMQ + PgKyselyWorkflowService + PgKyselyLeaseService
- *   yarn test:run-lease-contention:bullmq-mysql  # BullMQ + MySQLKyselyWorkflowService + MySQLKyselyLeaseService
  *   yarn test:run-lease-contention:memory        # InMemoryQueueService + PgKyselyWorkflowService + InMemoryLeaseService
  *
  * Postgres from `DATABASE_URL` (migrated by `pikku db migrate`), Redis from
- * `REDIS_URL`, MySQL from `MYSQL_URL` — its tables are created here because
- * pikku ships no MySQL migrations.
+ * `REDIS_URL`.
  */
 
 import { fork, type ChildProcess } from 'node:child_process'
@@ -39,7 +37,7 @@ import {
 import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
 import type { PikkuWorkflowService } from '@pikku/core/workflow'
 import { pikkuState } from '@pikku/core/state'
-import { CamelCasePlugin, Kysely, MysqlDialect, sql } from 'kysely'
+import { CamelCasePlugin, Kysely } from 'kysely'
 
 import { createSingletonServices } from '../services.js'
 import { createConfig, connectionString } from '../config.js'
@@ -53,7 +51,7 @@ import {
 
 import '../../.pikku/pikku-bootstrap.gen.js'
 
-type Backend = 'pgboss' | 'bullmq' | 'bullmq-mysql' | 'memory'
+type Backend = 'pgboss' | 'bullmq' | 'memory'
 
 const DSL_RUNS = 20
 const GRAPH_RUNS = 5
@@ -84,18 +82,6 @@ const redisConnection = () => {
   const url = new URL(env.get<string>('REDIS_URL') ?? 'redis://localhost:6379')
   return { host: url.hostname, port: Number(url.port || 6379) }
 }
-const mysqlUrl =
-  env.get<string>('MYSQL_URL') ??
-  'mysql://root:password@localhost:3306/pikku_leases'
-
-const MYSQL_TABLES = [
-  `create table if not exists workflow_runs (workflow_run_id varchar(64) primary key, workflow varchar(255) not null, status varchar(32) not null, input longtext not null, output longtext, error longtext, state longtext, inline boolean default false, graph_hash varchar(255), \`deterministic\` boolean default false, planned_steps longtext, wire longtext, created_at timestamp(3) default current_timestamp(3) not null, updated_at timestamp(3) default current_timestamp(3) not null)`,
-  `create table if not exists workflow_step (workflow_step_id varchar(64) primary key, workflow_run_id varchar(64) not null, step_name varchar(255) not null, rpc_name varchar(255), data longtext, status varchar(32) default 'pending' not null, result longtext, error longtext, child_run_id varchar(64), branch_taken varchar(255), retries integer, retry_delay varchar(64), from_step_name varchar(255), current_attempt integer, lease_expires_at bigint, created_at timestamp(3) default current_timestamp(3) not null, updated_at timestamp(3) default current_timestamp(3) not null, unique key workflow_step_run_name_unique (workflow_run_id, step_name), foreign key (workflow_run_id) references workflow_runs (workflow_run_id) on delete cascade)`,
-  `create table if not exists workflow_step_history (history_id varchar(64) primary key, workflow_step_id varchar(64) not null, status varchar(32) not null, result longtext, error longtext, attempt integer, created_at timestamp(3) default current_timestamp(3) not null, running_at timestamp(3) null, scheduled_at timestamp(3) null, succeeded_at timestamp(3) null, failed_at timestamp(3) null, foreign key (workflow_step_id) references workflow_step (workflow_step_id) on delete cascade)`,
-  `create table if not exists workflow_versions (workflow_name varchar(255) not null, graph_hash varchar(255) not null, graph longtext not null, source varchar(32) not null, status varchar(32) default 'active' not null, created_at timestamp(3) default current_timestamp(3) not null, primary key (workflow_name, graph_hash))`,
-  `create table if not exists pikku_lease (\`key\` varchar(255) primary key, holder text not null, token integer not null, expires_at bigint not null)`,
-]
-
 type Recording = PikkuWorkflowService & {
   init(): Promise<void>
   passes: { intervals: Interval[]; maxInside: number }
@@ -112,46 +98,25 @@ async function setup(): Promise<Harness> {
   const config = await createConfig()
   const closers: Array<() => Promise<unknown>> = []
 
-  let workflowService: Recording
-  let leaseService: LeaseService
-  let probe: RunLeaseProbe
-  if (backend === 'bullmq-mysql') {
-    const { MySQLKyselyWorkflowService, MySQLKyselyLeaseService } =
-      await import('@pikku/kysely-mysql')
-    const { createPool } = await import('mysql2')
-    const db = new Kysely<any>({
-      dialect: new MysqlDialect({
-        pool: createPool({ uri: mysqlUrl, connectionLimit: 20 }) as any,
-      }),
-      plugins: [new CamelCasePlugin()],
-    })
-    closers.push(() => db.destroy())
-    for (const statement of MYSQL_TABLES) {
-      await sql.raw(statement).execute(db)
-    }
-    leaseService = new MySQLKyselyLeaseService(db)
-    const Service = recordingPasses(MySQLKyselyWorkflowService)
-    probe = new RunLeaseProbe(leaseService)
-    workflowService = new (Service as any)(db, { leaseService: probe })
-  } else {
-    const { PgKyselyWorkflowService, PgKyselyLeaseService } =
-      await import('@pikku/kysely-postgres')
-    const { PostgresJSDialect } = await import('kysely-postgres-js')
-    const postgres = (await import('postgres')).default
-    const pg = postgres(connectionString, { max: 20 })
-    closers.push(() => pg.end())
-    const db = new Kysely<any>({
-      dialect: new PostgresJSDialect({ postgres: pg }),
-      plugins: [new CamelCasePlugin()],
-    })
-    leaseService =
-      backend === 'memory'
-        ? new InMemoryLeaseService()
-        : new PgKyselyLeaseService(db)
-    const Service = recordingPasses(PgKyselyWorkflowService)
-    probe = new RunLeaseProbe(leaseService)
-    workflowService = new (Service as any)(db, { leaseService: probe })
-  }
+  const { PgKyselyWorkflowService, PgKyselyLeaseService } =
+    await import('@pikku/kysely-postgres')
+  const { PostgresJSDialect } = await import('kysely-postgres-js')
+  const postgres = (await import('postgres')).default
+  const pg = postgres(connectionString, { max: 20 })
+  closers.push(() => pg.end())
+  const db = new Kysely<any>({
+    dialect: new PostgresJSDialect({ postgres: pg }),
+    plugins: [new CamelCasePlugin()],
+  })
+  const leaseService: LeaseService =
+    backend === 'memory'
+      ? new InMemoryLeaseService()
+      : new PgKyselyLeaseService(db)
+  const Service = recordingPasses(PgKyselyWorkflowService)
+  const probe = new RunLeaseProbe(leaseService)
+  const workflowService: Recording = new (Service as any)(db, {
+    leaseService: probe,
+  })
   await workflowService.init()
   closers.unshift(() => workflowService.close())
 

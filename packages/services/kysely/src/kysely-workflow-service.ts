@@ -29,7 +29,7 @@ import {
 import { payloadBytes } from '@pikku/core/workflow'
 import { parseJson } from './kysely-json.js'
 import { requirePikkuSchema } from './schema/index.js'
-import { insertOrIgnore, isMysql } from './kysely-upsert.js'
+import { insertOrIgnore } from './kysely-upsert.js'
 import { workflowSchema } from './schema/workflow.schema.js'
 
 /**
@@ -362,8 +362,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
           ...stepValues,
           // A step that somehow reaches a transition without a live attempt
           // addresses no history row at all, so give it one here. Written as an
-          // expression over the row's own column rather than a subquery, which
-          // MySQL would reject against the table being updated.
+          // expression over the row's own column rather than a subquery.
           currentAttempt: sql`coalesce(current_attempt, 1)`,
         } as any)
         .where('workflowStepId', '=', stepId)
@@ -383,8 +382,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         .set({ status, ...historyValues } as any)
         .where('workflowStepId', '=', stepId)
         // Correlate through the step row rather than a MAX() over this table:
-        // MySQL rejects a subquery that reads the table being updated, and a
-        // primary-key lookup is cheaper than an aggregate anyway.
+        // a primary-key lookup is cheaper than an aggregate.
         .where('attempt', '=', (eb) =>
           eb
             .selectFrom('workflowStep')
@@ -598,8 +596,8 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
    * racing for the same step cannot both proceed.
    *
    * This replaces the read-then-write the base engine does under `withStepLock`,
-   * which is only as exclusive as that lock — and every dialect but Postgres and
-   * MySQL inherits a pass-through. A conditional update needs no advisory-lock
+   * which is only as exclusive as that lock — and every dialect but
+   * Postgres inherits a pass-through. A conditional update needs no advisory-lock
    * primitive, so every SQL dialect gets the same guarantee.
    *
    * The winner then goes through the ordinary transition methods, so history
@@ -888,16 +886,13 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
    * by the database.
    *
    * The SQL is dialect-specific, so subclasses override this rather than the
-   * caller. The default is the SQLite form; MySQL and Postgres differ in how
-   * they cast a JSON literal.
+   * caller. The default is the SQLite form; Postgres casts the JSON
+   * literal differently.
    *
    * @param path - JSON path to the key, already quoted (`$."key"`)
    * @param json - The value as JSON text
    */
   protected jsonSetState(path: string, json: string) {
-    if (isMysql(this.db)) {
-      return sql<string>`JSON_SET(COALESCE(state, '{}'), ${path}, CAST(${json} AS JSON))`
-    }
     return sql<string>`json_set(coalesce(state, '{}'), ${path}, json(${json}))`
   }
 
@@ -938,8 +933,8 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
    * It used to be deliberately NOT an override, because this class's
    * `withStepLock` was a pass-through: a subclass inheriting it (kysely-sqlite)
    * had no atomic claim, so the relay's redundant dispatches would have become
-   * double executions, and only `kysely-postgres` and `kysely-mysql` opted in
-   * on the strength of their real locks. `claimStepForExecution` no longer
+   * double executions, and only `kysely-postgres` opted in on
+   * the strength of its real lock. `claimStepForExecution` no longer
    * needs that lock — the claim is a status-guarded `UPDATE`, atomic in every
    * dialect — so the relay is safe here for all of them and the override lives
    * in the base.
@@ -1100,7 +1095,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         source,
         status: status ?? 'active',
       })
-      .$call((q) => insertOrIgnore(this.db, q, ['workflowName', 'graphHash']))
+      .$call((q) => insertOrIgnore(q, ['workflowName', 'graphHash']))
       .execute()
   }
 

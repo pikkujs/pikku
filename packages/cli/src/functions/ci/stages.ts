@@ -52,7 +52,7 @@ const realPath = (path: string, depth = 0): string => {
 /**
  * Whether the database a run would migrate belongs to the worktree: a SQLite
  * file or embedded PGlite directory inside `dir`, which goes when the worktree
- * does. A Postgres or MySQL server is not, however local its address, because
+ * does. A Postgres server is not, however local its address, because
  * the worktree uses whatever URL its committed config names, which may be the
  * developer's own server; and a file outside `dir` is shared too.
  */

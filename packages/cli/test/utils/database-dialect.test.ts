@@ -20,7 +20,7 @@ const writeConfig = (body: string) => {
   writeFileSync(join(projectDir, 'src', 'config.js'), body, 'utf-8')
 }
 
-const writeMigrations = (engine: 'sqlite' | 'postgres' | 'mysql') => {
+const writeMigrations = (engine: 'sqlite' | 'postgres') => {
   const dir = join(projectDir, 'db', engine)
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, '0001-init.sql'), 'select 1;', 'utf-8')
@@ -52,6 +52,20 @@ describe('detectDatabaseDialect', () => {
     assert.equal(await detect(), 'postgres')
   })
 
+  test('mysqlUrl alone is refused, not read as no database', async () => {
+    writeConfig(
+      `export const createConfig = async () => ({ mysqlUrl: 'mysql://x/y' })`
+    )
+    await assert.rejects(detect(), /does not run on MySQL/)
+  })
+
+  test('mysqlUrl beside a supported database is left to the app', async () => {
+    writeConfig(
+      `export const createConfig = async () => ({ sqliteDb: 'x.db', mysqlUrl: 'mysql://x/y' })`
+    )
+    assert.equal(await detect(), 'sqlite')
+  })
+
   test('sqlite from createConfig alone', async () => {
     writeConfig(
       `export const createConfig = async () => ({ sqliteDb: 'x.db' })`
@@ -65,11 +79,6 @@ describe('detectDatabaseDialect', () => {
       `export const createConfig = async () => ({ postgresUrl: 'postgres://localhost/app' })`
     )
     assert.equal(await detect(), 'postgres')
-  })
-
-  test('mysql from the migrations directory', async () => {
-    writeMigrations('mysql')
-    assert.equal(await detect(), 'mysql')
   })
 
   test('two migration directories are refused, naming the subject', async () => {

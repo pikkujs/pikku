@@ -1140,7 +1140,7 @@ describe('constraints on the declaration', () => {
     assert.match(notice, /item\.qty: min 5/)
     assert.match(notice, /item\.qty: CHECK \("qty" >= 5\)/)
     assert.match(notice, /item\.kind: CHECK \("kind" IN \('x', 'y'\)\)/)
-    assert.match(notice, /Postgres or MySQL/)
+    assert.match(notice, /use Postgres/)
     assert.match(notice, /db-sqlite-unenforced-constraints/)
     assert.equal(
       await declaredSqliteConstraintNotice(
@@ -1365,7 +1365,7 @@ describe('database context', () => {
     assert.deepEqual(context.tables.declareOnly, [])
     assert.equal(context.types.schema, join('.pikku', 'db', 'schema.gen.ts'))
     assert.match(context.workflow.join('\n'), /pikku db generate/)
-    assert.doesNotMatch(JSON.stringify(context), /db\/(sqlite|postgres|mysql)/)
+    assert.doesNotMatch(JSON.stringify(context), /db\/(sqlite|postgres)/)
   })
 
   test('lists declareOnly tables apart from the generated ones', async () => {
@@ -1412,60 +1412,6 @@ test('virtual columns require PostgreSQL 18 on the target even with a newer scra
   )
   assert.deepEqual(plan!.bodies, [])
   assert.match(plan!.refusals[0]!, /PostgreSQL 18/)
-})
-
-describe('a MySQL-protocol server that cannot take a CHECK', () => {
-  const resolved = () =>
-    resolveDb(
-      { mysqlUrl: 'mysql://u:p@127.0.0.1:1/never_reached' },
-      root,
-      join(root, '.pikku')
-    )!
-
-  test('MariaDB is refused first, before anything is run against the server', async () => {
-    declare(item(`qty: { type: 'integer', min: 0 },`))
-    const plan = await planDeclaredTables(
-      resolved(),
-      await loadTableDeclaration(root, join(root, '.pikku')),
-      [],
-      {
-        serverVersion: async () => '11.4.2-MariaDB-ubu2404',
-      }
-    )
-    assert.deepEqual(plan!.bodies, [])
-    assert.equal(plan!.refusals.length, 1)
-    assert.match(plan!.refusals[0]!, /MariaDB is not supported/)
-    assert.match(plan!.refusals[0]!, /item\.qty: min 0/)
-  })
-
-  test('a MySQL older than 8.0.16 is refused the same way, with its own reason', async () => {
-    declare(item(`qty: { type: 'integer', min: 0 },`))
-    const plan = await planDeclaredTables(
-      resolved(),
-      await loadTableDeclaration(root, join(root, '.pikku')),
-      [],
-      {
-        serverVersion: async () => '8.0.15',
-      }
-    )
-    assert.match(plan!.refusals.join(), /older than 8\.0\.16/)
-  })
-
-  test('a declaration with no constraints is not refused for the server', async () => {
-    declare(ITEM)
-    // The server is never reached for the version; materializing would need one,
-    // so this only proves the refusal is not raised.
-    await assert.rejects(
-      planDeclaredTables(
-        resolved(),
-        await loadTableDeclaration(root, join(root, '.pikku')),
-        [],
-        {
-          serverVersion: async () => '11.4.2-MariaDB',
-        }
-      )
-    )
-  })
 })
 
 describe('renamedFrom', () => {

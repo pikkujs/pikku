@@ -710,8 +710,8 @@ export function refuseTableChanges(
 
 /**
  * The families a declared type may be found as. Loose where an engine has no
- * such type and stores it as another: sqlite keeps dates as text or numbers,
- * MySQL a uuid as `char(36)`, and both a boolean as an integer.
+ * such type and stores it as another: sqlite keeps dates as text or numbers
+ * and a boolean as an integer.
  */
 const acceptedFamilies = (type: ColumnType, dialect: string): TypeFamily[] => {
   const dates: TypeFamily[] =
@@ -856,8 +856,6 @@ export function declareOnlyProblems(
 export interface UpdateRules {
   /** Triggers, with the table each is on and its definition as the database reports it. */
   triggers: { name: string; table: string; definition: string }[]
-  /** MySQL columns carrying `ON UPDATE`, as `table.column`. */
-  attributes: Set<string>
 }
 
 /** Whether any column of a `declareOnly` table declares an `onUpdate`. */
@@ -872,13 +870,11 @@ export const declaresOnUpdate = (declareOnly: TablesDeclaration): boolean =>
  *
  * Nothing is generated for these tables, so a declaration that promised the
  * column would be kept current would otherwise be believed and never true. The
- * author writes the migration: a trigger on Postgres and SQLite, the `ON UPDATE`
- * attribute on MySQL.
+ * author writes the migration: a trigger.
  */
 export function declareOnlyOnUpdateProblems(
   declareOnly: TablesDeclaration,
-  rules: UpdateRules,
-  dialect: string
+  rules: UpdateRules
 ): string[] {
   const problems: string[] = []
   for (const [logical, declaration] of Object.entries(declareOnly)) {
@@ -887,19 +883,16 @@ export function declareOnlyOnUpdateProblems(
       if (column.onUpdate === undefined) continue
       const physical = snakeCase(name)
       const at = `${table}.${physical}`
-      const provided =
-        dialect === 'mysql'
-          ? rules.attributes.has(at)
-          : rules.triggers.some(
-              (trigger) =>
-                trigger.table === table &&
-                new RegExp(`\\b${physical}\\b`, 'i').test(trigger.definition) &&
-                /\bupdate\b/i.test(trigger.definition)
-            )
+      const provided = rules.triggers.some(
+        (trigger) =>
+          trigger.table === table &&
+          new RegExp(`\\b${physical}\\b`, 'i').test(trigger.definition) &&
+          /\bupdate\b/i.test(trigger.definition)
+      )
       if (!provided) {
         problems.push(
           `${TABLES_FILE} declares onUpdate on ${at}, but the migrations create no ` +
-            `${dialect === 'mysql' ? 'ON UPDATE attribute' : 'UPDATE trigger'} for it. ` +
+            `UPDATE trigger for it. ` +
             `Nothing is generated for a declareOnly table, so write that migration, or drop the onUpdate.`
         )
       }

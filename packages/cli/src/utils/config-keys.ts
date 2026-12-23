@@ -106,6 +106,7 @@ const SHAPE: Shape = obj({
     resetPasswordPath: 'any',
   }),
   i18n: obj({ ignore: 'any' }),
+  experimental: obj({ remoteAddonAlwaysRemote: 'any' }),
   registry: 'any',
   cloud: obj({ projectId: 'any' }),
   frontends: rec(
@@ -140,7 +141,6 @@ const SHAPE: Shape = obj({
   db: obj({
     engine: 'any',
     pgVersion: 'any',
-    mysqlUrl: 'any',
     schema: 'any',
     defaultSchema: 'any',
     pgliteExtensions: 'any',

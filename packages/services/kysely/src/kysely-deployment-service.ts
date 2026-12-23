@@ -46,7 +46,6 @@ export class KyselyDeploymentService extends MeshDeploymentService {
 
     await this.db.transaction().execute(async (trx) => {
       await upsert(
-        trx,
         trx.insertInto('pikkuDeployments').values({
           deploymentId: config.deploymentId,
           endpoint: config.endpoint,

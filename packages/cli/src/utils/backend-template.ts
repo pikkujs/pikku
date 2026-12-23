@@ -35,7 +35,7 @@ export const backendTemplate = (port: number) => {
         kysely: cli.dependencies.kysely,
         zod: cli.dependencies.zod,
       },
-      devDependencies: { '@types/node': '^24', typescript: '^7.0.2' },
+      devDependencies: { '@types/node': '^26', typescript: '^7.0.2' },
     },
     'pikku.config.json': { main: true },
     'tsconfig.json': {

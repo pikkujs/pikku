@@ -22,7 +22,6 @@ import { INSERTED, upsert } from './kysely-upsert.js'
  * expiry beyond `maxEntries` (default 10,000).
  *
  * `bigint` columns come back as strings from some drivers, hence `Number(...)`.
- * On MySQL a key over 255 characters fails at insert.
  */
 export class KyselyCacheService implements CacheService {
   private initialized = false
@@ -91,7 +90,6 @@ export class KyselyCacheService implements CacheService {
   ): Promise<void> {
     assertCacheTtl(options?.ttl)
     await upsert(
-      this.db,
       this.db.insertInto('pikkuCache').values({
         key,
         value: encodeCacheValue(value),

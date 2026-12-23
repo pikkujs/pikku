@@ -314,7 +314,6 @@ export class KyselyAgentStorageService
     data: Record<string, unknown>
   ): Promise<void> {
     await upsert(
-      this.db,
       this.db.insertInto('agentWorkingMemory').values({
         id,
         scope,

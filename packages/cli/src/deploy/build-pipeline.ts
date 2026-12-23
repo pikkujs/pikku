@@ -93,7 +93,7 @@ export async function stageMigrations(
   providerDir: string
 ): Promise<void> {
   const dbDir = join(projectDir, 'db')
-  for (const engine of ['sqlite', 'postgres', 'mysql']) {
+  for (const engine of ['sqlite', 'postgres']) {
     const target = join(providerDir, 'db', engine)
     await rm(target, { recursive: true, force: true })
     await rm(join(providerDir, 'db', `${engine}-dev-seed.sql`), { force: true })
@@ -258,18 +258,12 @@ export async function resolveStandaloneDb(
     }
   | undefined
 > {
-  const chosen = await detectDatabaseDialect(
+  const engine = await detectDatabaseDialect(
     projectDir,
     sourceDirs,
     logger,
     'a standalone build'
   )
-  if (chosen === 'mysql') {
-    throw new Error(
-      'This project is on MySQL, and the standalone bundle has no MySQL driver yet — it opens a SQLite file or a postgres.js connection. Build it as a server deployment, or run it against sqlite or postgres.'
-    )
-  }
-  const engine = chosen
   if (!engine) return undefined
 
   // Absent for a database whose schema is created outside the migrator, which

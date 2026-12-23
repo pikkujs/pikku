@@ -7,17 +7,17 @@ import type { TablesDeclaration } from '@pikku/core/db'
 import { snakeCase } from './snake-case.js'
 import type { TableRename } from './table-declaration.js'
 
-/** The most bytes an identifier can have on postgres; MySQL allows one more. */
+/** The most bytes an identifier can have on postgres. */
 const MAX_NAME_BYTES = 63
 
-type Dialect = 'sqlite' | 'postgres' | 'mysql'
+type Dialect = 'sqlite' | 'postgres'
 
 /** What the migrations hold, by name: what a table rename may find to rename. */
 export interface ExistingObjects {
-  /** Every index, which on postgres and MySQL includes those behind a key. */
+  /** Every index, which on postgres includes those behind a key. */
   indexes: Set<string>
   triggers: Set<string>
-  /** Foreign key constraints by name, on the engines that name them: Postgres and MySQL. */
+  /** Foreign key constraints by name, which postgres has and sqlite does not. */
   foreignKeys: Set<string>
   /**
    * The named NOT NULL constraints each table holds, by table and then column,
@@ -34,8 +34,6 @@ interface Named {
   kind: 'index' | 'constraint' | 'trigger' | 'foreignKey' | 'notNull'
   from: string
   to: string
-  /** What a foreign key is written as, for the engine that has to add it back under its new name. */
-  definition?: string
   /** The column a NOT NULL constraint belongs to. */
   column?: string
 }
@@ -53,7 +51,6 @@ function derivedNames(
 ): {
   kind: Named['kind']
   name: string
-  definition?: string
   column?: string
 }[] {
   const explicit = new Set<string>()
@@ -67,7 +64,6 @@ function derivedNames(
   const names: {
     kind: Named['kind']
     name: string
-    definition?: string
     column?: string
   }[] = []
   for (const statement of splitStatements(desiredSql)) {
@@ -85,25 +81,8 @@ function derivedNames(
       /^constraint\s+["`]([^"`]+)["`]\s+(primary key|unique)\b/i.exec(
         constraint
       )
-    if (!named) {
-      const key = /^constraint\s+["`]([^"`]+)["`]\s+foreign key\b/i.exec(
-        constraint
-      )
-      if (key && dialect === 'mysql') {
-        names.push({
-          kind: 'foreignKey',
-          name: key[1]!,
-          definition: constraint,
-        })
-      }
-      continue
-    }
-    const [, name, what] = named
-    if (what!.toLowerCase() === 'primary key' && dialect === 'mysql') continue
-    names.push({
-      kind: dialect === 'mysql' ? 'index' : 'constraint',
-      name: name!,
-    })
+    if (!named) continue
+    names.push({ kind: 'constraint', name: named[1]! })
   }
 
   if (dialect === 'postgres') {
@@ -168,7 +147,7 @@ export interface TableRenameSql {
  * The statements that rename one table and what its name reaches, so the schema
  * afterwards is the one a fresh create writes.
  *
- * Postgres and MySQL rename each index, key and trigger in place. SQLite has no
+ * Postgres renames each index, key and trigger in place. SQLite has no
  * rename for an index or a trigger, so the old one is dropped before the table
  * moves and the additions create it under the new name; the keys it keeps
  * automatically follow the table. A name only moves when the migrations hold it
@@ -197,7 +176,7 @@ export function tableRenameStatements(options: {
     ).has(name.toLowerCase())
   const moved: Named[] = derivedNames(dialect, to, declaration, desiredSql)
     .filter(({ name }) => name.startsWith(prefix))
-    .map(({ kind, name, definition, column }) => ({
+    .map(({ kind, name, column }) => ({
       kind,
       to: name,
       // A NOT NULL constraint the old table holds on that column is renamed by
@@ -207,7 +186,6 @@ export function tableRenameStatements(options: {
         (kind === 'notNull' && column
           ? existing.notNulls.get(from)?.get(column)
           : undefined) ?? `${from}_${name.slice(prefix.length)}`,
-      definition,
     }))
     .filter(
       (object) =>
@@ -247,21 +225,7 @@ export function tableRenameStatements(options: {
       continue
     }
     kept.add(object.to.toLowerCase())
-    if (dialect === 'mysql' && object.kind === 'foreignKey') {
-      statements.push(
-        `ALTER TABLE ${newTable} DROP FOREIGN KEY ${quote(object.from)};`
-      )
-      if (existing.indexes.has(object.from.toLowerCase())) {
-        statements.push(
-          `ALTER TABLE ${newTable} RENAME INDEX ${quote(object.from)} TO ${quote(object.to)};`
-        )
-      }
-      statements.push(`ALTER TABLE ${newTable} ADD ${object.definition};`)
-    } else if (dialect === 'mysql') {
-      statements.push(
-        `ALTER TABLE ${newTable} RENAME INDEX ${quote(object.from)} TO ${quote(object.to)};`
-      )
-    } else if (object.kind === 'index') {
+    if (object.kind === 'index') {
       statements.push(
         `ALTER INDEX ${options.qualifyObject(object.from)} RENAME TO ${quote(object.to)};`
       )

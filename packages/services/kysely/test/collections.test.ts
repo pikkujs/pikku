@@ -10,9 +10,6 @@ import {
   CamelCasePlugin,
   DummyDriver,
   Kysely,
-  MysqlAdapter,
-  MysqlIntrospector,
-  MysqlQueryCompiler,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
@@ -469,11 +466,6 @@ describe('the text casts of a list request per dialect', () => {
       sort,
     }
   }
-  const mysql = compiled(
-    () => new MysqlAdapter(),
-    MysqlIntrospector,
-    () => new MysqlQueryCompiler()
-  )
   const postgres = compiled(
     () => new PostgresAdapter(),
     PostgresIntrospector,
@@ -486,33 +478,22 @@ describe('the text casts of a list request per dialect', () => {
   )
 
   test('casts work across independent Kysely installations', () => {
-    const otherMysql = compiled(
-      () => ({ supportsReturning: false, supportsTransactionalDdl: false }),
-      MysqlIntrospector,
-      () => new MysqlQueryCompiler()
-    )
     const otherPg = compiled(
       () => ({ supportsReturning: true, supportsTransactionalDdl: true }),
       PostgresIntrospector,
       () => new PostgresQueryCompiler()
     )
-    assert.deepEqual(otherMysql.filters, mysql.filters)
-    assert.equal(otherMysql.sort, mysql.sort)
     assert.deepEqual(otherPg.filters, postgres.filters)
     assert.equal(otherPg.sort, postgres.sort)
   })
 
-  test('MySQL casts to char, which is the only string type it accepts', () => {
-    for (const text of [...mysql.filters, mysql.sort]) {
-      assert.match(text, /as char\)/i)
-      assert.doesNotMatch(text, /as text\)/i)
-    }
-  })
-
-  test('MySQL compiles a nested filter to bound parameters', () => {
-    assert.match(mysql.nested.sql, /where \(\(.* and .*\) or not coalesce\(/i)
-    assert.deepEqual(mysql.nested.parameters, ['%a%', 5])
-    assert.match(mysql.nested.sql, /\bfalse\b/i)
+  test('Postgres compiles a nested filter to bound parameters', () => {
+    assert.match(
+      postgres.nested.sql,
+      /where \(\(.* and .*\) or not coalesce\(/i
+    )
+    assert.deepEqual(postgres.nested.parameters, ['%a%', 5])
+    assert.match(postgres.nested.sql, /\bfalse\b/i)
   })
 
   test('Postgres and SQLite keep text', () => {

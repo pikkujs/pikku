@@ -236,11 +236,10 @@ whatever is inside it. Reach for it when several writes must land together or no
 at all; never as a way to make sequential queries cheaper, and never wrapped round
 reads that only needed `Promise.all`.
 
-Pikku provides SQL database services through six packages:
+Pikku provides SQL database services through five packages:
 
 - `@pikku/kysely` — Base service implementations (database-agnostic), the serialize plugins, `createAuditedKysely` and the `pikkuSchemas` helpers
 - `@pikku/kysely-postgres` — PostgreSQL-specific implementations + the `PikkuKysely` connection wrapper
-- `@pikku/kysely-mysql` — MySQL-specific implementations
 - `@pikku/kysely-sqlite` — SQLite-specific implementations, `createSQLiteKysely`, and the `LibsqlWebDialect`
 - `@pikku/kysely-node-sqlite` — `createNodeSqliteKysely` over `node:sqlite`, plus user-defined SQL functions and the coercion plugin
 - `@pikku/kysely-bun-sqlite` — the same over `bun:sqlite`
@@ -351,28 +350,26 @@ columns: {...} }` writes `ALTER TABLE ... RENAME TO ...` and keeps the rows,
   Omit computed values from writes. For complex expressions, create the generated
   column in an app migration and declare `total: { type: 'integer', computed: true }`.
   Pikku refuses missing or writable columns and type mismatches.
-  SQLite uses virtual columns. PostgreSQL and MySQL store results by default.
-  On PostgreSQL and MySQL use `check: (r, op) => op.greaterThan(r.quantity, 0)`
+  SQLite uses virtual columns. PostgreSQL stores results by default.
+  On PostgreSQL use `check: (r, op) => op.greaterThan(r.quantity, 0)`
   or table `checks: { fits: (r, op) => op.atMost(r.discount, r.price) }`.
   SQLite refuses custom checks.
 - After upgrading an SQL collection app, install `@pikku/kysely` directly
   and run `pikku all` to refresh imports of `@pikku/kysely/collections`.
-- **Constraints drive validation everywhere, the database on Postgres and
-  MySQL.** `enum`, `min`, `max`, `minLength`, `maxLength` reach the zod schema,
+- **Constraints drive validation everywhere, the database on
+  Postgres.** `enum`, `min`, `max`, `minLength`, `maxLength` reach the zod schema,
   the generated union types and the console hints; `pattern` is zod only. On
-  Postgres and MySQL (8.0.16+, older is refused) they become named `CHECK`s
+  Postgres they become named `CHECK`s
   (`<table>_<col>_<hash>_<kind>_check`, the hash being of the table+column
-  pair so names stay unique schema-wide on MySQL, readable front cut when too
+  pair so names stay unique, readable front cut when too
   long for the engine) on a new table, a new column, or an existing column via
-  `ADD`/`DROP CONSTRAINT` (postgres `NOT VALID` then `VALIDATE`, though one
-  transaction still holds the lock; MySQL swaps a changed check in under an
-  interim name), each added check preceded by a `-- pikku:check-probe` line that
+  `ADD`/`DROP CONSTRAINT` (`NOT VALID` then `VALIDATE`, though one
+  transaction still holds the lock), each added check preceded by a `-- pikku:check-probe` line that
   `migrate` runs against existing rows first. A generated-shape check
   (`..._<8 hex>_<kind>_check`) the declaration no longer wants under that exact
-  name is dropped (add first, then drop, so a bound is never unenforced), which
+  name is dropped (in the migration's transaction, so a bound is never unenforced), which
   is what removes the old rule after you rename a table or column by hand; `db
-check` reports it, a check with a name of your own is left alone. Aurora MySQL 3.x is
-  accepted, MariaDB, Aurora 2.x and 5.7 are refused. **SQLite gets no CHECK at all**:
+check` reports it, a check with a name of your own is left alone. **SQLite gets no CHECK at all**:
   validation only, and `db generate`/`db check` print one notice with the
   `CHECK` SQL to add by hand (constraints a hand-written check in the migrations
   already enforces are left out, so the notice goes once you add them) (silence: `validate.rules["db-sqlite-unenforced-constraints"]
@@ -380,7 +377,7 @@ check` reports it, a check with a name of your own is left alone. Aurora MySQL 3
   a person to migrate; say so rather than editing around it. **A declared
   constraint is enforced at runtime only where a function uses the generated zod
   (`<Table>InsertZ` / `PatchZ` / `Z`) as its `input`**; a Kysely write that skips
-  such a function is guarded only by the DB `CHECK`s (Postgres/MySQL), and on
+  such a function is guarded only by the DB `CHECK`s (Postgres), and on
   SQLite not at all, so route values that must be right through a function with
   that input. Integer columns are generated as `z.number().int()`. When a
   declared `enum` differs from the database's, the generated union follows the
@@ -405,7 +402,6 @@ check` reports it, a check with a name of your own is left alone. Aurora MySQL 3
 ```bash
 # Pick your database
 yarn add @pikku/kysely @pikku/kysely-postgres     # PostgreSQL
-yarn add @pikku/kysely @pikku/kysely-mysql        # MySQL
 yarn add @pikku/kysely @pikku/kysely-sqlite       # SQLite (stores)
 yarn add @pikku/kysely-node-sqlite                # SQLite on Node
 yarn add @pikku/kysely-bun-sqlite                 # SQLite on Bun
@@ -432,7 +428,9 @@ await db.close()
 
 It builds a postgres.js-backed Kysely with the CamelCasePlugin. Pass an existing
 `postgres.Sql` when something else owns the pool — the wrapper then leaves it
-open on `close()`. `poolConfig` keys are only forwarded when set, so postgres.js
+open on `close()` and `stop()`. Pikku calls `stop()` on the singleton directly.
+Use `postgresAIGatewayPlatformServices` for dedicated gateway connections.
+Only enable `provision` for a database managed by the host. `poolConfig` keys are only forwarded when set, so postgres.js
 keeps its own defaults for the rest, and it is ignored entirely when you hand in
 an already-constructed connection.
 
@@ -466,28 +464,15 @@ than the CamelCasePlugin, because it exists to back the stores below. Reach for
 `createNodeSqliteKysely` / `createBunSqliteKysely` for the instance your
 functions query.
 
-### MySQL and `pikku db`
+### MySQL
 
-`mysqlUrl` in `createConfig` makes MySQL the third dialect the `pikku db`
-commands drive, with the seed in `db/mysql-dev-seed.sql`. It behaves like the
-other two with four differences:
-
-- **No embedded engine.** Commands that need a throwaway database create and drop
-  a `pikku_scratch_<hex>` one on your server, so the account needs `CREATE` and
-  `DROP`.
-- **DDL is not transactional.** A migration that fails halfway is replayed from
-  the top, so a migration has to be safe to run twice.
-- **Inline `REFERENCES` is discarded** — declare foreign keys as
-  `FOREIGN KEY (...) REFERENCES ...` or none exists.
-- **A key column cannot be `TEXT`**, nor can a `TEXT` column have a literal
-  default. Use `varchar(n)`, or `DEFAULT ('...')` for an expression default.
-
-`db.schema` is refused (a MySQL schema is a database), and a standalone bundle
-cannot target MySQL yet.
+Pikku does not run on MySQL or MariaDB: `pikku db` and Pikku's own tables need
+Postgres or SQLite. To query one, wire `@pikku/addon-mysql` as you would any
+other outside database.
 
 ### Available Services
 
-Each database variant exports these services with a prefix (`Pg`, `MySQL`, `SQLite`, or base `Kysely`):
+Each database variant exports these services with a prefix (`Pg`, `SQLite`, or base `Kysely`):
 
 | Service                | Interface                                   | Purpose                                        |
 | ---------------------- | ------------------------------------------- | ---------------------------------------------- |
@@ -500,21 +485,27 @@ Each database variant exports these services with a prefix (`Pg`, `MySQL`, `SQLi
 | `*AgentRunService`     | `AgentRunService`                           | Agent execution tracking                       |
 | `*SecretService`       | `SecretService`                             | Encrypted secret storage (envelope encryption) |
 
-A handful more live only on the base package — there is no `Pg`/`MySQL`/`SQLite`
+A handful more live only on the base package — there is no `Pg`/`SQLite`
 variant to reach for, you import them from `@pikku/kysely` whatever the engine:
 
-| Service                      | Purpose                                                             |
-| ---------------------------- | ------------------------------------------------------------------- |
-| `KyselySessionStore`         | Persisted user sessions                                             |
-| `KyselyScopeService`         | Scope and role storage                                              |
-| `KyselyCacheService`         | Cache entries, ttl in seconds; sweeps expired rows every minute     |
-| `KyselyWebhookService`       | Outgoing webhook deliveries + attempt history (see `pikku-webhook`) |
-| `KyselyCredentialService`    | Encrypted third-party credentials                                   |
-| `KyselyAgentRunStateService` | AI run state (also implemented by AIStorage)                        |
-| `KyselyWorkflowMirror`       | Mirrors workflow runs into queryable tables                         |
-| `KyselyAuditService`         | Durable audit sink (see `pikku-services`)                           |
+| Service                       | Purpose                                                             |
+| ----------------------------- | ------------------------------------------------------------------- |
+| `KyselySessionStore`          | Persisted user sessions                                             |
+| `KyselyScopeService`          | Scope and role storage                                              |
+| `KyselyCacheService`          | Cache entries, ttl in seconds; sweeps expired rows every minute     |
+| `KyselyWebhookService`        | Outgoing webhook deliveries + attempt history (see `pikku-webhook`) |
+| `KyselyCredentialService`     | Encrypted third-party credentials                                   |
+| `KyselyAgentRunStateService`  | AI run state (also implemented by AIStorage)                        |
+| `KyselyWorkflowMirror`        | Mirrors workflow runs into queryable tables                         |
+| `KyselyAuditService`          | Durable audit sink (see `pikku-services`)                           |
+| `KyselyAIGatewayService`      | Revisioned model assignments within a gateway namespace             |
+| `KyselyAIGatewayUsageService` | Durable gateway receipts with replay checks                         |
 
-All services take a `Kysely<KyselyPikkuDB>` instance in their constructor and have an `init()` method that creates tables if needed.
+Pass the host's Kysely instance to the service. Run `pikku db generate` and
+`pikku db migrate` before startup. Gateway services check their tables in
+`init()`. The `aiGatewayService` and `aiGatewayUsageService` keys select their
+schemas independently. Pass a stable namespace as the second argument to
+`KyselyAIGatewayService` and share it across replicas of one gateway.
 
 ### Secret Service
 
@@ -598,23 +589,6 @@ import Database from 'better-sqlite3'
 const kysely = createSQLiteKysely(new Database('app.db'))
 const channelStore = new SQLiteKyselyChannelStore(kysely)
 await channelStore.init()
-```
-
-### MySQL Setup
-
-```typescript
-import {
-  MySQLKyselyLeaseService,
-  MySQLKyselyWorkflowService,
-} from '@pikku/kysely-mysql'
-
-const leaseService = new MySQLKyselyLeaseService(kyselyInstance)
-await leaseService.init()
-
-const workflowService = new MySQLKyselyWorkflowService(kyselyInstance, {
-  leaseService,
-})
-await workflowService.init()
 ```
 
 Every persistent workflow service takes a required `leaseService` and locks runs

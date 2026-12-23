@@ -74,7 +74,7 @@ comparison on a missing value neither true nor false, so the compiler negates
 `coalesce(child, false)`, and a row with no value is what `not` brings back.
 
 The SQL is built only with Kysely's expression builder (`eb.and`, `eb.or`,
-`eb.not`, `eb(ref, op, value)`) plus the fixed fragments for the MySQL `CHAR`
+`eb.not`, `eb(ref, op, value)`) plus the fixed fragments for the text
 cast, the `like` escape and the case-insensitive compare; no SQL text is made
 from input and every value is a bound parameter. `collectionWhere` only adds a
 `where` to the select it is given. An addon's handler gets the same tree as

@@ -9,8 +9,8 @@ export {
  * An app's table declarations.
  *
  * Nothing here knows about a database engine. A declaration says what a column
- * holds and how it relates to others; turning that into DDL for sqlite,
- * postgres or MySQL is the compiler's job (`compileTables` in `@pikku/kysely`).
+ * holds and how it relates to others; turning that into DDL for sqlite
+ * or postgres is the compiler's job (`compileTables` in `@pikku/kysely`).
  *
  * Tables and columns are named the way queries name them (camelCase); the
  * compiler turns them into physical snake_case names. Raw SQL fragments — a
@@ -118,7 +118,7 @@ export type ColumnType =
 export type OnDelete = 'cascade' | 'setNull' | 'restrict' | 'noAction'
 
 /** The engines a declaration compiles for. `sqlite` covers libSQL and Turso. */
-export type DbEngine = 'postgres' | 'mysql' | 'sqlite'
+export type DbEngine = 'postgres' | 'sqlite'
 
 /**
  * SQL written once per engine. Only the key for the project's configured
@@ -146,8 +146,7 @@ export type ColumnDefault =
 /**
  * What a column is set to when an `UPDATE` does not set it itself.
  *
- * The same forms as a default, minus `uuid`. Postgres and SQLite get a trigger;
- * MySQL gets `ON UPDATE CURRENT_TIMESTAMP`, which only `{ now: true }` can use.
+ * The same forms as a default, minus `uuid`. Both engines get a trigger.
  * A value the statement sets explicitly always wins.
  */
 export type ColumnOnUpdate =
@@ -159,9 +158,9 @@ export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
   required?: boolean
   /** A read-only expression, or true when a migration supplies the formula. */
   computed?: RowExpression | true
-  /** Defaults to virtual on SQLite and stored on PostgreSQL and MySQL. */
+  /** Defaults to virtual on SQLite and stored on PostgreSQL. */
   stored?: boolean
-  /** A database CHECK predicate on PostgreSQL and MySQL. */
+  /** A database CHECK predicate on PostgreSQL. */
   check?: RowCheck
   /** The value a row gets when an insert leaves the column out. */
   default?: ColumnDefault
@@ -230,8 +229,7 @@ export interface IndexDeclaration {
   unique?: boolean
   /**
    * A raw SQL predicate per engine making this a partial index, in physical
-   * names. Supported on postgres and sqlite; MySQL has no partial indexes and
-   * refuses.
+   * names.
    */
   where?: EngineSql
   /** Defaults to `<table>_<columns>_idx`. */
@@ -251,7 +249,7 @@ export interface NamedConstraint {
 
 /** The parts of a table declaration that do not depend on who creates it. */
 interface TableFields {
-  /** Named row predicates enforced by PostgreSQL and MySQL. */
+  /** Named row predicates enforced by PostgreSQL. */
   checks?: Record<string, RowCheck>
   /**
    * A composite primary key, instead of `primaryKey` on a column. Named

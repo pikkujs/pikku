@@ -1,21 +1,21 @@
 ---
 type: decision
 title: The key ledger holds one active and one pending in slot columns
-description: pikku_key keeps one-active and one-pending per name and scope as unique indexes over two nullable slot columns, because MySQL has no partial indexes and the table DSL has no CHECK, so the store keeps status, slots and retired_at together
-tags: [keys, kysely, mysql, postgres]
+description: pikku_key keeps one-active and one-pending per name and scope as unique indexes over two nullable slot columns, written once for every engine; the store keeps status, slots and retired_at together
+tags: [keys, kysely, postgres]
 ---
 
 # The key ledger holds one active and one pending in slot columns
 
 `KyselyKeyStore` must allow at most one `active` and one `pending` key per
 `(name, scope_key)`. The obvious form is two partial unique indexes
-(`where status = 'active'`), but `compileTables` refuses a partial index on
-MySQL. So the rule is spelled once, in a form every dialect has: `active_slot`
+(`where status = 'active'`), whose condition is SQL written once per engine.
+The rule is spelled once instead, in the declaration's own terms: `active_slot`
 and `pending_slot` are 1 while the row holds that status and null otherwise, and
 plain unique indexes over `(name, scope_key, <slot>)` do the rest (NULLs are
 distinct everywhere).
 
-The table DSL has no CHECK vocabulary either, so the tie between `status`, the
+The tie between `status`, the
 slots and `retired_at` is kept by the store: every write of a status goes
 through one helper that writes all three together. A host that wants real CHECKs
 adds them in its own migration.

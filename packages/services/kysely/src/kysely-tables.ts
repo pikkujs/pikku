@@ -542,7 +542,7 @@ export interface PikkuAnalyticsEventsTable {
  */
 export interface VirtualUserRunStepTable {
   runId: string
-  /** The engine's step number. `stepIndex` because `index` is reserved in mysql. */
+  /** The engine's step number. `stepIndex` because `index` is reserved in SQL. */
   stepIndex: number
   intentId: string | null
   /** JSON: the action the engine scheduled, or the `invalid` shape. */
@@ -599,7 +599,23 @@ export interface PikkuIncidentEntryTable {
   value: string
 }
 
+export interface AIGatewayModelAssignmentsTable {
+  namespace: string
+  alias: string
+  target: string
+  revision: number
+  updatedBy: string | null
+}
+
+export interface AIGatewayUsageTable {
+  id: string
+  payload: string
+  receivedAt: Generated<Date>
+}
+
 export interface KyselyPikkuDB {
+  aiGatewayModelAssignments: AIGatewayModelAssignmentsTable
+  aiGatewayUsage: AIGatewayUsageTable
   pikkuScopes: PikkuScopesTable
   pikkuRoles: PikkuRolesTable
   pikkuRoleScopes: PikkuRoleScopesTable

@@ -680,6 +680,18 @@ export type PikkuCLIInput = {
     ignore?: string[]
   }
 
+  /** Settings that may change or go in any release. */
+  experimental?: {
+    /**
+     * Every addon wired with `wireRemoteAddon` is reached over the internet,
+     * never on the same computer. The generated `usePikkuQuery` and
+     * `usePikkuInfiniteQuery` then read them with `networkMode: 'online'`, so
+     * those reads wait while offline even when the app's `QueryClient` says
+     * `'always'`. Default false.
+     */
+    remoteAddonAlwaysRemote?: boolean
+  }
+
   /**
    * The registry `pikku all` and `pikku update` resolve versioned `wireRemoteAddon`
    * packages (`package: '@scope/name@^1.4.0'`) against. Defaults to
@@ -744,19 +756,8 @@ export type PikkuCLIInput = {
   }
 
   db?: {
-    engine?: 'sqlite' | 'postgres' | 'mysql'
+    engine?: 'sqlite' | 'postgres'
     pgVersion?: number
-
-    /**
-     * A MySQL server `pikku db export` may create and drop a scratch database on.
-     *
-     * Only an addon needs it, and only one that ships `db/mysql` migrations:
-     * MySQL has no embedded engine, so publishing the schema means applying the
-     * SQL to a real server and introspecting what it made. A project consuming
-     * MySQL configures its own server through `createConfig`'s `mysqlUrl`
-     * instead, and never reads this.
-     */
-    mysqlUrl?: string
 
     /**
      * The postgres schema the generated runtime migrations create their tables

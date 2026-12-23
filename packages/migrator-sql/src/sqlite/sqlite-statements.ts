@@ -1,7 +1,7 @@
 /**
  * SQLite's own statement boundaries.
  *
- * Not the Postgres/MySQL splitter: SQLite has no backslash escapes (`'C:\'` is
+ * Not the Postgres splitter: SQLite has no backslash escapes (`'C:\'` is
  * a complete literal and `ESCAPE '\'` is ordinary), no dollar quoting, and
  * quotes identifiers three ways (`"x"`, `` `x` ``, `[x]`). A trigger's body is
  * a run of statements of its own, so its `;`s do not end it; only the `END`

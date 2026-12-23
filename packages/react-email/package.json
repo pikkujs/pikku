@@ -61,7 +61,7 @@
   "devDependencies": {
     "@inlang/paraglide-js": "^3.5.1",
     "@types/html-to-text": "^9.0.4",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "magic-string": "^1.5.1",
     "oxc-parser": "^0.163.0",
@@ -70,7 +70,7 @@
     "vite": "^8.4.4"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "types": "dist/esm/index.d.ts",
   "peerDependenciesMeta": {

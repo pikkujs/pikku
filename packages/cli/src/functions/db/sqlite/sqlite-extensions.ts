@@ -112,7 +112,7 @@ function hintFor(reason: string): string {
   return (
     " (this is Apple's SQLite, which bun on macOS falls back to" +
     (fallback ? ` because ${fallback}` : '') +
-    '; or run the CLI on Node 24+)'
+    '; or run the CLI on Node 26+)'
   )
 }
 

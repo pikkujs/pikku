@@ -77,7 +77,6 @@ export class KyselyAnalyticsService implements AnalyticsService {
       props: jsonOrNull(record.props),
     }))
     await insertOrIgnore(
-      this.db,
       (this.db as any).insertInto('pikkuAnalyticsEvents').values(rows)
     ).execute()
   }

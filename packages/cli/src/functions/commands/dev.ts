@@ -264,7 +264,9 @@ export const dev = pikkuSessionlessFunc<
     // Virtual user sign-in asks for no credentials, so it is only for a server
     // nothing else can reach.
     if (isLoopbackHost(bindHostname)) {
-      enableDevVirtualUserSignIn(logger, config.runtimeDir)
+      enableDevVirtualUserSignIn(logger, config.runtimeDir, {
+        supervisor: plan.mode === 'parent',
+      })
     } else {
       closeDevVirtualUserSignIn()
       logger.warn(

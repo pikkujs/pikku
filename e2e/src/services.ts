@@ -178,30 +178,6 @@ export const createSingletonServices = pikkuServices(
       })
       await workflowService.init()
       workflowRunService = new PgKyselyWorkflowRunService(pikkuKysely.kysely)
-    } else if (backend === 'mysql') {
-      const { CamelCasePlugin, Kysely, MysqlDialect } = await import('kysely')
-      const { createPool } = await import('mysql2')
-      const {
-        MySQLKyselyAgentStorageService,
-        MySQLKyselyAgentRunService,
-        MySQLKyselyLeaseService,
-        MySQLKyselyWorkflowService,
-        MySQLKyselyWorkflowRunService,
-      } = await import('@pikku/kysely-mysql')
-      const db = new Kysely<KyselyPikkuDB>({
-        dialect: new MysqlDialect({
-          pool: createPool((await variables.get('DATABASE_URL'))!) as any,
-        }),
-        plugins: [new CamelCasePlugin()],
-      })
-      agentStorage = new MySQLKyselyAgentStorageService(db)
-      await agentStorage.init()
-      agentRunService = new MySQLKyselyAgentRunService(db)
-      leaseService = new MySQLKyselyLeaseService(db)
-      await leaseService.init()
-      workflowService = new MySQLKyselyWorkflowService(db, { leaseService })
-      await workflowService.init()
-      workflowRunService = new MySQLKyselyWorkflowRunService(db)
       // } else if (backend === 'redis') {
       // const { default: Redis } = await import('ioredis')
       // const { RedisAgentRunService, RedisAgentStorageService, RedisWorkflowService, RedisWorkflowRunService } = await import('@pikku/redis')

@@ -3,7 +3,6 @@ import { writeMessagingScaffold } from '../wirings/messaging/scaffold.js'
 import { existsSync, readdirSync } from 'fs'
 import { join, relative, resolve } from 'path'
 import { pikkuSessionlessFunc } from '#pikku/function'
-import { loadUserConfigForDb } from '../commands/db-shared.js'
 import {
   ErrorCode,
   findUnusedFunctions,
@@ -316,24 +315,11 @@ export const pikkuAllProbeBootstrap = pikkuSessionlessFunc<
 
 export const pikkuAllDbTypes = pikkuSessionlessFunc<void, void>({
   func: async ({ logger, config }) => {
-    // Only a MySQL project needs its createConfig read this early: its scratch
-    // database is on a server that only the config names.
-    let mysqlUserConfig: { mysqlUrl?: string } | undefined
-    if (existsSync(join(config.rootDir, 'db', 'mysql'))) {
-      try {
-        mysqlUserConfig =
-          (await loadUserConfigForDb({
-            config,
-            logger: { error() {}, warn() {} },
-          })) ?? undefined
-      } catch {}
-    }
     const dbTypes = await ensureDbTypes(
       config.rootDir,
       config.outDir,
       config.runtimeDir,
-      config.db,
-      mysqlUserConfig
+      config.db
     )
     if (dbTypes === 'stubbed') {
       logger.warn(

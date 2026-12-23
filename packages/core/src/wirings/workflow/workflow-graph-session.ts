@@ -21,7 +21,13 @@ async function originalSchedule(wire: WorkflowRunWire) {
   return trigger.id
 }
 
-/** Function calls load human sessions in the function runner. A graph has no function. */
+/**
+ * Function calls load human sessions in the function runner, which also refuses
+ * a function that needs a session when there is none. A graph has no function,
+ * so one given its meta must find a session here, unless its `auth` is false.
+ * A caller that passes no meta is about to run a function, and leaves that
+ * judgment to the runner.
+ */
 export async function resolveRunSession(
   wire?: WorkflowRunWire,
   graph?: WorkflowRuntimeMeta
@@ -35,12 +41,12 @@ export async function resolveRunSession(
     const session = await scheduledSession(services, trigger, { userId })
     if (session) return session
   }
-  if (graph?.auth === false) return
+  if (!graph || graph.auth === false) return
   if (!services?.sessionStore)
     throw new MissingSessionError(
       'workflows that need a session require a sessionStore (for example KyselySessionStore from @pikku/kysely, RedisSessionStore from @pikku/redis or MongoDBSessionStore from @pikku/mongodb; InMemorySessionStore from @pikku/core/services is for local, single-process use only)'
     )
-  if (graph) return services.sessionStore.get(userId)
+  return services.sessionStore.get(userId)
 }
 
 export const assertGraphSession = async (

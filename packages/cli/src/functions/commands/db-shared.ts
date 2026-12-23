@@ -8,7 +8,6 @@ import { findConfigFactoryFile } from '../../utils/project-packages.js'
 export interface UserConfigShape {
   sqliteDb?: string
   postgresUrl?: string
-  mysqlUrl?: string
   [key: string]: unknown
 }
 
@@ -25,9 +24,7 @@ export async function loadUserConfigForDb(
   const { config, logger } = options
   const hasSqliteDbAssets = existsSync(join(config.rootDir, 'db', 'sqlite'))
   const hasPostgresDbAssets = existsSync(join(config.rootDir, 'db', 'postgres'))
-  const hasMysqlDbAssets = existsSync(join(config.rootDir, 'db', 'mysql'))
-  const hasConventionalDbAssets =
-    hasSqliteDbAssets || hasPostgresDbAssets || hasMysqlDbAssets
+  const hasConventionalDbAssets = hasSqliteDbAssets || hasPostgresDbAssets
 
   const getFallbackConfig = (): UserConfigShape | null => {
     options.onFallback?.()
@@ -41,7 +38,7 @@ export async function loadUserConfigForDb(
         ),
       }
     }
-    if (hasPostgresDbAssets || hasMysqlDbAssets) return {}
+    if (hasPostgresDbAssets) return {}
     return null
   }
 
