@@ -1,4 +1,5 @@
-import { wireChannel } from '#pikku/channel'
+import { pikkuPermission } from '#pikku/auth'
+import { defineRoom, wireChannel } from '#pikku/channel'
 import {
   rememberChannelValue,
   readChannelValue,
@@ -7,8 +8,23 @@ import {
   revokeChannelLogin,
 } from '../functions/channel.functions.js'
 
+const canViewSheet = pikkuPermission<{ instanceId: string }>(
+  async (_services, { instanceId }) => instanceId !== 'private'
+)
+
+// @snippet start sheetRoom
+const sheetRoom = defineRoom({
+  id: 'sheet',
+  name: 'Spreadsheet',
+  description: 'Live spreadsheet collaboration',
+  scopes: ['updates'],
+  permissions: { access: canViewSheet },
+})
+// @snippet end sheetRoom
+
 wireChannel({
   name: 'editor',
+  rooms: [sheetRoom],
   route: '/editor',
   auth: true,
   // A cold dev-server restart can spend up to 120s rebuilding the app.
@@ -28,6 +44,7 @@ wireChannel({
 
 wireChannel({
   name: 'shortSession',
+  rooms: [sheetRoom],
   route: '/short-session',
   auth: true,
   heartbeat: { interval: '200ms', timeout: '1s' },
@@ -39,6 +56,7 @@ wireChannel({
 
 wireChannel({
   name: 'heartbeat',
+  rooms: [sheetRoom],
   route: '/heartbeat',
   auth: false,
   heartbeat: { interval: '200ms', timeout: '1s' },

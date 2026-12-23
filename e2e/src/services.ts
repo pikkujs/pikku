@@ -60,6 +60,7 @@ export const createSingletonServices = pikkuServices(
       metaService,
       messaging,
       analyticsSinks: hostSinks,
+      cache,
     }
   ) => {
     if (config.logLevel) {
@@ -359,6 +360,7 @@ export const createSingletonServices = pikkuServices(
       scopeDb,
       scopeService,
       channelStore,
+      cache,
       sessionStore: new InMemorySessionStore(),
       featureFlags,
       analyticsSinks,

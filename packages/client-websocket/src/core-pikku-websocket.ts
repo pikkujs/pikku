@@ -1,4 +1,5 @@
 import { CorePikkuRouteHandler } from './core-pikku-route-handler.js'
+import { ChannelRooms, ROOM_FRAME, type Rooms } from './rooms.js'
 
 const CONTROL = '\u001epikku:'
 
@@ -8,6 +9,16 @@ const CONTROL = '\u001epikku:'
  * WebSocket wires with configurable options.
  */
 export class CorePikkuWebsocket {
+  private roomClient?: ChannelRooms
+
+  get rooms(): Rooms {
+    return (this.roomClient ??= new ChannelRooms((frame) => {
+      if (this.stopped || this.ws.readyState !== 1)
+        throw new Error('Channel is not open')
+      this.ws.send(frame)
+    }))
+  }
+
   private resumeKey?: string
   private stopped = false
   private attempt = 0
@@ -47,10 +58,24 @@ export class CorePikkuWebsocket {
     let phase: 'initial' | 'negotiating' | 'ready' = 'initial'
     this.ws = socket
     socket.binaryType = 'arraybuffer'
+    if (this.roomClient)
+      socket.addEventListener(
+        'open',
+        () => {
+          if (this.stopped || socket !== this.ws) return
+          if (socket.url !== this.originalUrl) return this.close()
+          this.roomClient?.reconnect()
+        },
+        { once: true }
+      )
     socket.onmessage = (event) => {
       if (this.stopped || socket !== this.ws) return
       const data = event.data
       if (typeof data === 'string' && data.startsWith(CONTROL)) {
+        if (data.startsWith(ROOM_FRAME)) {
+          this.roomClient?.receive(data)
+          return
+        }
         const message = data.slice(CONTROL.length)
         if (message === 'hello' && phase === 'initial') {
           phase = 'negotiating'
@@ -72,15 +97,12 @@ export class CorePikkuWebsocket {
       this.handleMessage(event)
     }
     socket.addEventListener?.('close', (event) => {
-      if (
-        socket !== this.ws ||
-        this.stopped ||
-        event.code === 1000 ||
-        event.code === 1005 ||
-        event.code === 1008
-      )
-        return
-      if (this.resumeKey || this.reconnect) this.scheduleReconnect()
+      if (socket !== this.ws || this.stopped) return
+      const retrying =
+        !!(this.resumeKey || this.reconnect) &&
+        ![1000, 1005, 1008].includes(event.code)
+      this.roomClient?.disconnect(retrying)
+      if (retrying) this.scheduleReconnect()
     })
   }
 
@@ -104,6 +126,7 @@ export class CorePikkuWebsocket {
   public close() {
     if (this.stopped) return
     this.stopped = true
+    this.roomClient?.disconnect(false)
     clearTimeout(this.retry)
     if (this.resumeKey && this.ws.readyState === 1)
       this.ws.send(CONTROL + 'leave')

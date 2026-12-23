@@ -121,6 +121,27 @@ export interface StoredSubscription {
   expiresAt?: number
 }
 
+/** A runtime-owned subscription. Its owner supplies the checks and lifetime
+ * hooks instead of a generated function. Never serialized into channel state. */
+export interface SubscriptionLifecycle {
+  owner: PikkuChannelHandler
+  recheck(): Promise<boolean>
+  onSuspend?(): Promise<void>
+  onRemove(revoked: boolean): Promise<void>
+}
+
+export type Subscription =
+  | StoredSubscription
+  | {
+      session: unknown
+      expiresAt?: number
+      lifecycle: SubscriptionLifecycle
+    }
+export type ActiveSubscription = Subscription & {
+  channelId: string
+  topic: string
+}
+
 /** One open subscription. */
 export interface EventHubSubscription extends StoredSubscription {
   channelId: string

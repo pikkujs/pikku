@@ -10,7 +10,9 @@ import type {
   EventHubRegistry,
   EventHubRelayBackend,
   EventHubRelayMap,
-  EventHubSubscription,
+  ActiveSubscription,
+  Subscription,
+  SubscriptionLifecycle,
   StoredSubscription,
 } from './event-hub.types.js'
 import { OTLP_RUNS_TOPIC } from '../../../otlp/runs/live.js'
@@ -50,6 +52,11 @@ const createMessage = (
 /** Topics that never leave this process: no relay carries them out, and none may deliver them in. */
 const isLocalOnly = (topic: string): boolean => topic === OTLP_RUNS_TOPIC
 
+// Runtime topics travel over the same configured relays, but are inaccessible
+// through the application publisher and wildcard subscribe functions.
+export const runtimeTopic = (name: string) => '@pikku/runtime/' + name
+const isRuntime = (topic: string) => topic.startsWith(runtimeTopic(''))
+
 interface Attached {
   handler: PikkuChannelHandler
   backend: EventHubDeliveryBackend
@@ -75,7 +82,7 @@ export class EventHubDistributor {
   private readonly relays = new Map<string, RegisteredRelay>()
   private readonly channels = new Map<string, Attached>()
   private readonly byTopic = new Map<string, Set<string>>()
-  private readonly stored = new Map<string, Map<string, StoredSubscription>>()
+  private readonly stored = new Map<string, Map<string, Subscription>>()
 
   constructor(private readonly options: EventHubDistributorOptions) {}
 
@@ -126,17 +133,29 @@ export class EventHubDistributor {
     backend.onAttach?.(channel)
   }
 
-  /** Forgets a channel and every subscription it holds. Safe to call for a channel that is not attached. */
-  detach(channelId: string): void {
+  /** A temporary disconnect can retain subscriptions that handle suspension.
+   * Passing the owner lets a late expiry release only its own subscriptions. */
+  detach(
+    channelId: string,
+    suspend = false,
+    owner?: PikkuChannelHandler
+  ): void {
     const attached = this.channels.get(channelId)
-    const topics = this.stored.get(channelId)
-    if (topics) {
-      for (const topic of topics.keys()) this.dropTopicEntry(topic, channelId)
-      this.stored.delete(channelId)
-    }
-    if (attached) {
+    if (attached && (!owner || attached.handler === owner)) {
       this.channels.delete(channelId)
       attached.backend.onDetach?.(channelId)
+    }
+    for (const [topic, sub] of this.stored.get(channelId) ?? []) {
+      if (
+        owner &&
+        ('lifecycle' in sub ? sub.lifecycle.owner : attached?.handler) !== owner
+      )
+        continue
+      if (suspend && 'lifecycle' in sub && sub.lifecycle.onSuspend)
+        void sub.lifecycle
+          .onSuspend()
+          .catch((error) => this.options.onError?.(error))
+      else this.removeSubscription(channelId, topic)
     }
   }
 
@@ -157,16 +176,22 @@ export class EventHubDistributor {
     return this.channels.has(channelId)
   }
 
-  /** Subscribes an attached channel to a concrete topic. Called only after a subscribe function returned it. */
+  /** The runtime must authorize the concrete topic first. */
   addSubscription(
     channelId: string,
     topic: string,
-    subscription: StoredSubscription
+    subscription: Subscription
   ): void {
     if (!this.channels.has(channelId)) {
       throw new Error(`Event hub channel ${channelId} is not attached`)
     }
-    this.assertDeclared(topic)
+    if ('lifecycle' in subscription) {
+      if (
+        !isRuntime(topic) ||
+        this.channelHandler(channelId) !== subscription.lifecycle.owner
+      )
+        throw new Error('Invalid runtime subscription')
+    } else this.assertDeclared(topic)
     let channelTopics = this.stored.get(channelId)
     if (!channelTopics) {
       channelTopics = new Map()
@@ -186,7 +211,7 @@ export class EventHubDistributor {
    * `mapKey`, or none) can never be re-read, so the subscription is given a hard
    * end instead of a re-check.
    */
-  private withExpiry(subscription: StoredSubscription): StoredSubscription {
+  private withExpiry(subscription: Subscription): Subscription {
     if (subscription.expiresAt !== undefined) return subscription
     const max =
       this.options.maxSubscriptionLifetime ??
@@ -203,13 +228,21 @@ export class EventHubDistributor {
     return (this.options.now ?? Date.now)()
   }
 
-  /**
-   * Ends a subscription. A channel left with none is closed, so a client is not
-   * left on a stream that will never carry anything; it reconnects and its
-   * subscribe function runs again.
-   */
-  async dropSubscription(channelId: string, topic: string): Promise<void> {
-    this.removeSubscription(channelId, topic)
+  /** Revoke a subscription. Function streams close when the last one ends.
+   * Runtime owners handle revocation themselves and may keep the socket open. */
+  async dropSubscription(
+    channelId: string,
+    topic: string,
+    expected?: SubscriptionLifecycle
+  ): Promise<void> {
+    const sub = this.stored.get(channelId)?.get(topic)
+    if (
+      expected &&
+      (!sub || !('lifecycle' in sub) || sub.lifecycle !== expected)
+    )
+      return
+    this.removeSubscription(channelId, topic, true)
+    if (sub && 'lifecycle' in sub) return
     if (this.stored.has(channelId)) return
     const attached = this.channels.get(channelId)
     this.detach(channelId)
@@ -232,24 +265,41 @@ export class EventHubDistributor {
   }
 
   /** Removes one topic from one channel. */
-  removeSubscription(channelId: string, topic: string): void {
+  removeSubscription(channelId: string, topic: string, revoked = false): void {
     const channelTopics = this.stored.get(channelId)
-    if (!channelTopics?.delete(topic)) return
+    const subscription = channelTopics?.get(topic)
+    if (!channelTopics || !subscription) return
+    channelTopics.delete(topic)
     if (channelTopics.size === 0) this.stored.delete(channelId)
     this.dropTopicEntry(topic, channelId)
+    if ('lifecycle' in subscription)
+      void subscription.lifecycle
+        .onRemove(revoked)
+        .catch((error) => this.options.onError?.(error))
   }
 
   /** Save the inputs needed to reauthorize one socket. Sessions stay on the server. */
   resumableSubscriptions(channelId: string) {
-    return Array.from(
-      this.stored.get(channelId) ?? [],
-      ([topic, { session: _session, ...rest }]) => ({ topic, ...rest })
-    )
+    const result: (Omit<StoredSubscription, 'session'> & { topic: string })[] =
+      []
+    for (const [topic, subscription] of this.stored.get(channelId) ?? []) {
+      if ('lifecycle' in subscription) continue
+      const { session: _session, ...rest } = subscription
+      result.push({ topic, ...rest })
+    }
+    return result
   }
 
-  /** Every open subscription with what is needed to run its subscribe function again. */
-  subscriptions(): EventHubSubscription[] {
-    const all: EventHubSubscription[] = []
+  /** Every subscription and its reauthorization inputs. */
+  subscriptions(filter?: string): ActiveSubscription[] {
+    if (filter !== undefined) {
+      return Array.from(this.byTopic.get(filter) ?? [], (channelId) => ({
+        channelId,
+        topic: filter,
+        ...this.stored.get(channelId)!.get(filter)!,
+      }))
+    }
+    const all: ActiveSubscription[] = []
     for (const [channelId, topics] of this.stored) {
       for (const [topic, record] of topics) {
         all.push({ channelId, topic, ...record })
@@ -270,7 +320,7 @@ export class EventHubDistributor {
     data: unknown,
     options: EventHubPublishOptions = {}
   ): Promise<void> {
-    this.assertDeclared(topic)
+    if (!isRuntime(topic)) this.assertDeclared(topic)
     const message = createMessage(topic, data, options.isBinary === true)
     await Promise.all([
       this.deliverLocally(message, options.except),
@@ -280,8 +330,14 @@ export class EventHubDistributor {
 
   /** `services.eventHub`: publish and nothing else. */
   publisher(): EventHubPublisher {
-    const publish: EventHubPublisher['publish'] = (topic, data, options) =>
-      this.publish(topic, data, options)
+    const publish: EventHubPublisher['publish'] = async (
+      topic,
+      data,
+      options
+    ) => {
+      if (isRuntime(topic)) throw new Error('Reserved event hub topic')
+      return this.publish(topic, data, options)
+    }
     return Object.freeze({ publish })
   }
 
@@ -364,7 +420,7 @@ export class EventHubDistributor {
           `Event hub dropped an inbound event on "${event.topic}": the relay does not carry that topic`
         )
       }
-      this.assertDeclared(event.topic)
+      if (!isRuntime(event.topic)) this.assertDeclared(event.topic)
       await this.deliverLocally(
         createMessage(event.topic, event.data, event.isBinary),
         undefined
@@ -385,6 +441,9 @@ export class EventHubDistributor {
       if (channelId === except) continue
       const attached = this.channels.get(channelId)
       if (!attached) continue
+      const sub = this.stored.get(channelId)?.get(message.topic)
+      if (sub && 'lifecycle' in sub && sub.lifecycle.owner !== attached.handler)
+        continue
       const group = groups.get(attached.backend)
       if (group) group.push(attached.handler)
       else groups.set(attached.backend, [attached.handler])
@@ -393,7 +452,8 @@ export class EventHubDistributor {
       [...groups].map(async ([backend, handlers]) => {
         try {
           for (const failed of await backend.deliver(message, handlers)) {
-            this.detach(failed)
+            const current = this.channelHandler(failed)
+            if (current && handlers.includes(current)) this.detach(failed)
           }
         } catch (error) {
           this.options.onError?.(error)
@@ -421,6 +481,7 @@ export class EventHubDistributor {
 
   private assertDeclared(topic: string): void {
     if (
+      isRuntime(topic) ||
       !this.options
         .topics()
         .some((pattern) => matchesTopicPattern(pattern, topic))

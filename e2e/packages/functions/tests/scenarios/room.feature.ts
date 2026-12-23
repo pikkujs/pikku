@@ -1,0 +1,75 @@
+import { pikkuFeature, pikkuScenario } from '#pikku/scenario'
+import { closeRoomEditors } from './room-editors.js'
+
+export const roomMembership = pikkuScenario({
+  title: 'Membership follows the channel, including two tabs for one user',
+  tags: ['rooms'],
+  after: closeRoomEditors,
+  func: async (_services, _input, { scenario }) => {
+    await scenario.given('an editor watching a sheet', 'watchSheetMembers')
+    await scenario.when(
+      'another editor and a second tab join',
+      'joinSheetEditors'
+    )
+    await scenario.then(
+      'snapshots and leave events agree across channels',
+      'checkSheetMembers'
+    )
+  },
+})
+
+export const roomAccess = pikkuScenario({
+  title: 'A sheet is isolated by organization, permission and scope',
+  tags: ['rooms'],
+  after: closeRoomEditors,
+  func: async (_services, _input, { scenario }) => {
+    await scenario.given('an editor watching a sheet', 'watchSheetMembers')
+    await scenario.then(
+      'other tenants and unauthorized joins reveal no members',
+      'checkSheetAccess'
+    )
+  },
+})
+
+export const roomRecovery = pikkuScenario({
+  title: 'A member resumes in place and loses access on scope revocation',
+  tags: ['rooms'],
+  after: closeRoomEditors,
+  func: async (_services, _input, { scenario }) => {
+    await scenario.given('an editor watching a sheet', 'watchSheetMembers')
+    await scenario.when(
+      'another editor and a second tab join',
+      'joinSheetEditors'
+    )
+    await scenario.then(
+      'reconnect preserves identity and rechecks access',
+      'checkSheetRecovery'
+    )
+  },
+})
+
+export const roomExpiry = pikkuScenario({
+  title: 'The channel heartbeat controls the lifetime of a disconnected member',
+  tags: ['rooms'],
+  after: closeRoomEditors,
+  func: async (_services, _input, { scenario }) => {
+    await scenario.given('an editor watching a sheet', 'watchSheetMembers')
+    await scenario.then(
+      'an ordinary disconnect leaves immediately',
+      'checkSheetDisconnect',
+      { resume: false }
+    )
+    await scenario.then(
+      'a resumable channel leaves at expiry',
+      'checkSheetDisconnect',
+      { resume: true }
+    )
+  },
+})
+
+export const roomFeature = pikkuFeature({
+  name: 'Local channel rooms',
+  description: 'Share authenticated channel membership across editor sockets',
+  tags: ['rooms'],
+  scenarios: [roomMembership, roomAccess, roomRecovery, roomExpiry],
+})

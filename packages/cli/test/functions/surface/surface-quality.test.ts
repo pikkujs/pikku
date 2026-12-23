@@ -105,6 +105,7 @@ const read = () => {
 const WIRED_BY_EXAMPLE = [
   'wireHTTP',
   'wireChannel',
+  'defineRoom',
   'wireScheduler',
   'wireQueueWorker',
   'defineSecret',

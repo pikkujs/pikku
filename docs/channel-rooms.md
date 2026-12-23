@@ -1,0 +1,91 @@
+# Local WebSocket rooms
+
+Use a room to show who is looking at a particular sheet or document. A room
+has a definition ID and an instance ID. For example, `sheet` is the definition
+and `123` identifies one sheet.
+
+## Declare access
+
+```ts
+import { defineRoom, wireChannel } from '#pikku/channel'
+import { canViewSheet } from './permissions.js'
+import { editSheet } from './sheet.functions.js'
+
+const sheetRoom = defineRoom({
+  id: 'sheet',
+  name: 'Spreadsheet',
+  description: 'Live spreadsheet collaboration',
+  scopes: ['sheets:read'],
+  permissions: { access: canViewSheet },
+})
+
+wireChannel({
+  name: 'editor',
+  route: '/editor',
+  auth: true,
+  resume: true,
+  rooms: [sheetRoom],
+  onMessage: editSheet,
+})
+```
+
+Run `pikku all` to regenerate the channel helpers. Return the host's `cache`
+from `createSingletonServices`, or supply an existing Pikku cache backend.
+Each membership has its own cache entry. Both raw and typed caches work.
+
+An application permission
+receives `{ roomId, instanceId }` and the authenticated session. Check access
+to the requested instance. The server also checks global permissions, the
+room's required scopes and the session's user ID. Two organizations using the
+same instance ID have separate rosters. Include any further project boundary
+in your instance identifier and check it in the permission.
+
+Share the same definition object to let two channel routes use one room.
+Authorize application reads and writes independently of membership.
+
+## Observe membership
+
+After the generated WebSocket client has opened, join an instance.
+
+```ts
+const room = await client.rooms.join('sheet', '123')
+const stop = room.members.subscribe(({ channelId, previous, current }) => {
+  renderChange(channelId, previous, current)
+})
+renderMembers(room.members.get())
+
+// When leaving the sheet
+stop()
+await room.leave()
+```
+
+The join resolves with a snapshot including this socket. An unknown room or
+a denied join rejects. Instance and definition IDs are strings checked at
+runtime. Each member has `channelId`, `userId` and a status of `connected` or
+`disconnected`. Load names and avatars through your application. Two tabs
+can have the same user ID and different channel IDs.
+
+`get()` returns a snapshot keyed by channel ID. `get(channelId)` returns one
+member or `undefined`. A new member has no previous value. A departing member
+has no current value. Stopping a listener keeps the membership. Leaving one
+room keeps the socket open and retains its other rooms.
+
+## Connection lifetime
+
+An ordinary disconnect removes the member. With [resumption](channel-resumption.md),
+an interrupted member stays disconnected until the channel resumes or its
+heartbeat expires. The SDK rejoins after reconnect and replaces its snapshot
+after authorization. A rejected rejoin clears the local roster. Explicit
+leave takes effect immediately. The EventHub subscription sweeper rechecks
+active grants.
+
+Use one WebSocket process for a complete roster. The initial snapshot reads
+the local EventHub's subscriptions and their cached member data. A restart
+rebuilds membership as clients rejoin.
+
+Changes use ordinary EventHub delivery. A trusted relay whose topic map
+matches `@pikku/runtime/rooms/${string}` carries member changes between
+processes. This includes broad wildcard maps. Keep these topics on trusted
+infrastructure because the payload includes user IDs. The runtime reserves
+`@pikku/runtime/` from application publishers and subscribe functions.
+A relay alone cannot list members who already joined another server.

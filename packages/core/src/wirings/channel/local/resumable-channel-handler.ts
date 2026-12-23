@@ -204,9 +204,8 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
     await super.sendBinary(data)
   }
 
-  private detach() {
-    const hub = getEventHubDistributor()
-    if (hub?.channelHandler(this.channelId) === this) hub.detach(this.channelId)
+  private detach(suspend = false) {
+    getEventHubDistributor()?.detach(this.channelId, suspend, this)
   }
 
   protected override async onTransportClosed(code?: number) {
@@ -220,7 +219,7 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
     )
       return this.close()
     this.online = false
-    this.detach()
+    this.detach(true)
     const deadline = this.heartbeat?.deadline ?? Date.now()
     this.expiry = setTimeout(
       () => void this.close(),
