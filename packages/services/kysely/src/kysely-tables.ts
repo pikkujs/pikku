@@ -596,7 +596,23 @@ export interface PikkuIncidentEntryTable {
   value: string
 }
 
+export interface AIGatewayModelAssignmentsTable {
+  namespace: string
+  alias: string
+  target: string
+  revision: number
+  updatedBy: string | null
+}
+
+export interface AIGatewayUsageTable {
+  id: string
+  payload: string
+  receivedAt: Generated<Date>
+}
+
 export interface KyselyPikkuDB {
+  aiGatewayModelAssignments: AIGatewayModelAssignmentsTable
+  aiGatewayUsage: AIGatewayUsageTable
   pikkuScopes: PikkuScopesTable
   pikkuRoles: PikkuRolesTable
   pikkuRoleScopes: PikkuRoleScopesTable

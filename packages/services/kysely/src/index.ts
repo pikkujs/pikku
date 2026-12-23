@@ -78,6 +78,8 @@ export {
 } from './classification-crypto.js'
 export {
   agentSchema,
+  aiGatewaySchema,
+  aiGatewayUsageSchema,
   analyticsSchema,
   auditSchema,
   channelSchema,
@@ -133,6 +135,10 @@ export {
   MYSQL_MIN_CHECK_VERSION,
   postgresVirtualColumnProblem,
 } from './schema/server-capabilities.js'
+export {
+  KyselyAIGatewayService,
+  type AIGatewayDB,
+} from './kysely-ai-gateway-service.js'
 export {
   KyselyAIGatewayUsageService,
   type AIGatewayUsageDB,

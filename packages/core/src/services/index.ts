@@ -252,6 +252,8 @@ export {
 } from './atomic-store-service.js'
 export type {
   AIGatewayCacheService,
+  AIGatewayModelAssignment,
+  AIGatewayService,
   AIGatewayUsageService,
   AIGatewayPrice,
   AIGatewayRevision,

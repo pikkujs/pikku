@@ -10,6 +10,10 @@ import type { IncomingWebhookService } from '../services/incoming-webhook-servic
 import type { TriggerSourceStore } from '../services/trigger-source-store.js'
 import type { LeaseService } from '../services/lease-service.js'
 import type { AtomicStoreService } from '../services/atomic-store-service.js'
+import type {
+  AIGatewayService,
+  AIGatewayUsageService,
+} from '../services/ai-gateway-service.js'
 import type { RateLimitService } from '../services/rate-limit-service.js'
 import type { CacheService } from '../cache/cache-service.js'
 import type { TypedCacheService } from '../services/typed-cache-service.js'
@@ -289,6 +293,10 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   rateLimitService?: RateLimitService
   /** Runs compiled operations on the configured store. */
   atomicStore?: AtomicStoreService
+  /** Model assignments shared by gateway replicas. */
+  aiGatewayService?: AIGatewayService
+  /** Durable receipt storage for gateways that import usage. */
+  aiGatewayUsageService?: AIGatewayUsageService
   /**
    * The caches declared with `defineCache`: the generated `TypedCacheService`
    * over a backend. There is no default; `services.ts` constructs it, and a

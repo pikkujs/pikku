@@ -13,8 +13,13 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { wireHTTP } from '#pikku/http'
 
 export const runtimeServices = pikkuSessionlessFunc<{}, string[]>({
-  func: async ({ workflowService, agentStorage, scopeService }) =>
-    [workflowService, agentStorage, scopeService]
+  func: async ({
+    workflowService,
+    agentStorage,
+    scopeService,
+    aiGatewayService,
+  }) =>
+    [workflowService, agentStorage, scopeService, aiGatewayService]
       .filter(Boolean)
       .map(() => 'wired'),
 })

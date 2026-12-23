@@ -140,9 +140,14 @@ const WIRED_BY_EXAMPLE = [
  * StandardSchemaV1, SchemaInferred, FlattenedRPCMap, FlattenedWorkflowMap,
  * CorePermissionGroup, the Webhook* types and WorkflowQueueConfig, named by
  * the members it lists now.
+ *
+ * Raised to 1195 for AIGatewayService and AIGatewayUsageService. Both are keys on
+ * the singleton services, so each is named by Services, SingletonServices and
+ * WiredServices in the app and addon function leaves: 12 references, on a doc
+ * that measured 1183.
  */
 const CORE_LEAK = 175
-const UNRESOLVABLE = 1187
+const UNRESOLVABLE = 1195
 const BARE_ERRORS = 5
 const FUNCTIONS_WITHOUT_EXAMPLE = 0
 const BARE_SYMBOLS = 0
