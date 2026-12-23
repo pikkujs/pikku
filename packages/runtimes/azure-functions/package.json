@@ -30,7 +30,7 @@
     "@pikku/test": "^0.12.6"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "dependencies": {
     "@azure/functions": "4.17.1",

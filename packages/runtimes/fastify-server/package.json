@@ -35,7 +35,7 @@
     "fastify": "^5.12.10"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "exports": {
     ".": "./dist/index.js",

@@ -847,7 +847,7 @@ export function getTestFiles(vars: AddonVars): Record<string, string> {
       },
       devDependencies: {
         '@pikku/cli': '*',
-        '@types/node': '^24',
+        '@types/node': '^26',
         tsx: '^4',
         typescript: '^5.9',
         zod: '^4',

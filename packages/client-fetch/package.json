@@ -35,6 +35,6 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   }
 }

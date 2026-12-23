@@ -36,7 +36,7 @@
     "cookie": "^2.0.2"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "exports": {
     ".": "./dist/index.js",
