@@ -24,12 +24,15 @@ async function validate(schema: StandardSchemaV1 | undefined, value: unknown) {
   return result.value
 }
 
-async function updateLocations(
+async function updatePresence(
   definition: RoomDefinition,
   before: Presence,
   request: Action
 ): Promise<Presence> {
   const { action, key, value } = request
+  if (definition.cursor && action === 'cursor.clear') return { cursor: {} }
+  if (action === 'cursor.set')
+    return { cursor: { value: await validate(definition.cursor, value) } }
   if (!definition.locations) throw new Error('Locations disabled')
   const locations = new Map(Object.entries(before.locations ?? {}))
   if (action === 'locations.clear') locations.clear()
@@ -62,7 +65,7 @@ export async function handleRoomAction(
   )
     return owner.send(frame(input, { ...reply, error: true }))
   try {
-    const patch = await updateLocations(
+    const patch = await updatePresence(
       definition,
       subscription.presence,
       request

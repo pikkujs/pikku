@@ -1,3 +1,4 @@
+import { RoomState, type RoomAction } from './room-state.js'
 export type RoomLocationChange<T = unknown> = {
   channelId: string
   key: string
@@ -14,25 +15,13 @@ export interface RoomLocations<Input = unknown, Output = Input> {
   subscribe(listener: (change: RoomLocationChange<Output>) => void): () => void
 }
 
-export type RoomAction = (
-  action: string,
-  key?: string,
-  value?: unknown
-) => Promise<unknown>
-
-export class LocationList implements RoomLocations {
-  private entries = new Map<string, Record<string, unknown>>()
-  private listeners = new Set<(change: RoomLocationChange) => void>()
-  constructor(private readonly request: RoomAction) {}
-
-  get(): Record<string, Record<string, unknown>>
-  get(channelId: string): Record<string, unknown> | undefined
-  get(channelId?: string) {
-    return channelId === undefined
-      ? Object.fromEntries(this.entries)
-      : this.entries.get(channelId)
+export class LocationList
+  extends RoomState<Record<string, unknown>, RoomLocationChange>
+  implements RoomLocations
+{
+  constructor(private readonly request: RoomAction) {
+    super()
   }
-
   async set(key: string, value: unknown) {
     await this.request('locations.set', key, value)
   }
@@ -41,13 +30,6 @@ export class LocationList implements RoomLocations {
   }
   async clear() {
     await this.request('locations.clear')
-  }
-
-  subscribe(listener: (change: RoomLocationChange) => void) {
-    this.listeners.add(listener)
-    return () => {
-      this.listeners.delete(listener)
-    }
   }
 
   update(channelId: string, next: Record<string, unknown> = {}) {
@@ -66,12 +48,5 @@ export class LocationList implements RoomLocations {
       for (const listener of this.listeners)
         listener({ channelId, key, previous, current })
     }
-  }
-
-  replace(snapshot: Record<string, Record<string, unknown>> = {}) {
-    for (const id of this.entries.keys())
-      if (!Object.prototype.hasOwnProperty.call(snapshot, id)) this.update(id)
-    for (const [id, locations] of Object.entries(snapshot))
-      this.update(id, locations)
   }
 }

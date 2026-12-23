@@ -106,3 +106,17 @@ stop()
 ```
 
 `get()` groups selections by channel ID, then by application key. `get(channelId)` returns one map or `undefined`. Only your channel can write its selections. A successful resume preserves them. Leaving or losing access clears them. Treat all presence values as public to the room and keep sensitive edits in authorized functions.
+
+## Cursor
+
+Set `cursor` to a Standard Schema for a JSON value. A timeline might use `z.object({ x: z.number(), y: z.number(), t: z.number() })`. Each channel has one cursor.
+
+```ts
+const stop = room.cursor.subscribe(({ channelId, current }) => draw(channelId, current))
+await room.cursor.set({ x: 25, y: 80, t: 12 })
+const cursors = room.cursor.get()
+await room.cursor.clear()
+stop()
+```
+
+The SDK combines movement over 32 ms, keeps at most one update in flight and sends only the last position in each batch. Awaiting a call waits for that batch. `get(channelId)` returns one value or `undefined`. A disconnect hides the cursor immediately. Move again after resume to show it.

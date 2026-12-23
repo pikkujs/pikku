@@ -89,6 +89,27 @@ export const roomLocations = pikkuScenario({
   },
 })
 
+export const roomCursor = pikkuScenario({
+  title: 'Share the latest cursor while connected',
+  tags: ['rooms'],
+  after: closeRoomEditors,
+  func: async (_services, _input, { scenario }) => {
+    await scenario.given('an editor watching a sheet', 'watchSheetMembers')
+    await scenario.when(
+      'another editor and a second tab join',
+      'joinSheetEditors'
+    )
+    await scenario.then(
+      'only the latest validated cursor reaches other members',
+      'checkRoomCursor'
+    )
+    await scenario.then(
+      'the pointer disappears on disconnect',
+      'checkCursorDisconnect'
+    )
+  },
+})
+
 export const roomFeature = pikkuFeature({
   name: 'Local channel rooms',
   description: 'Share authenticated channel membership across editor sockets',
@@ -97,6 +118,7 @@ export const roomFeature = pikkuFeature({
     roomMembership,
     roomAccess,
     roomRecovery,
+    roomCursor,
     roomLocations,
     roomExpiry,
   ],
