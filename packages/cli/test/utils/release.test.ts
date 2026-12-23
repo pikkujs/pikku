@@ -178,6 +178,42 @@ describe('changelog', () => {
     )
   })
 
+  test('leads with the commits people notice, in plain words', () => {
+    const section = renderChangelogSection({
+      version: '2.1.0',
+      date: '2026-09-28',
+      changes: { ...changes, changes: [changes.changes[2]!] },
+      commits: [
+        commit('feat(shop): pickup times when ordering'),
+        commit('fix: totals on refunds', {
+          'release-note': ['Refunds show the right total'],
+        }),
+        commit('feat!: emails lead with the pickup time'),
+        commit('chore: tidy logging'),
+      ],
+    })
+    assert.equal(
+      section,
+      [
+        '## 2.1.0 (2026-09-28)',
+        '',
+        '### New',
+        '',
+        '- Pickup times when ordering',
+        '',
+        '### Fixed',
+        '',
+        '- Refunds show the right total',
+        '',
+        '### Changed',
+        '',
+        '- Emails lead with the pickup time',
+        '- `email` `welcome` — email wiring changed',
+        '',
+      ].join('\n')
+    )
+  })
+
   test('says so when nothing reached the API', () => {
     const section = renderChangelogSection({
       version: '2.0.1',

@@ -217,4 +217,51 @@ describe('pikku release', () => {
     assert.equal(version(), '0.1.0')
     assert.equal(sh(app, 'status', '--porcelain'), '')
   })
+
+  describe('--local', () => {
+    const local = (input: object = {}) =>
+      run(pikkuReleasePrepare, { local: true, ...input })
+    const commit = (message: string) => {
+      writeFileSync(join(app, 'work.txt'), `${message}\n`, { flag: 'a' })
+      sh(app, 'add', 'work.txt')
+      sh(app, 'commit', '-q', '-m', message)
+    }
+
+    test('releases from the current branch, with no remote and no trunk', async () => {
+      sh(app, 'remote', 'remove', 'origin')
+      sh(app, 'checkout', '-q', '-b', 'develop')
+      commit('feat: pickup times')
+      const prepared = await local()
+      assert.equal(prepared.status, 'prepared')
+      assert.equal(prepared.trunk, 'develop')
+      assert.equal(prepared.version, '0.1.1')
+      assert.deepEqual(
+        prepared.notes.map((n: { kind: string; text: string }) => [
+          n.kind,
+          n.text,
+        ]),
+        [['new', 'Pickup times']]
+      )
+    })
+
+    test('counts from the last release committed on the branch', async () => {
+      sh(app, 'remote', 'remove', 'origin')
+      assert.equal((await local()).status, 'nothing')
+      commit('feat: pickup times')
+      const first = await local()
+      sh(app, 'add', '--', ...first.files)
+      sh(app, 'commit', '-q', '-m', `release: v${first.version}`)
+      assert.equal((await local()).status, 'nothing')
+      commit('fix: totals')
+      const second = await local({ dryRun: true })
+      assert.equal(second.version, '0.1.2')
+      assert.equal(second.commits, 1)
+      assert.match(second.changelog, /### Fixed\n\n- Totals/)
+    })
+
+    test('refuses uncommitted changes', async () => {
+      writeFileSync(join(app, 'work.txt'), 'half done\n')
+      await assert.rejects(local(), /uncommitted changes/)
+    })
+  })
 })

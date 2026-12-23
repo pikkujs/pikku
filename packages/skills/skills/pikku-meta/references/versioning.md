@@ -186,10 +186,28 @@ The bump comes from the surface diff alone — there is no manual override. A
 release whose surface did not move is a patch. Below 1.0 a breaking change
 is a minor, like any other surface change; from 1.0 it is a major. 1.0.0 is
 never reached by a diff: `pikku release prepare --go-live` releases it once,
-when the app is live. The changelog lists the surface changes and nothing
-else from the code; a behaviour change behind an unchanged API only shows up
-if a commit carries a `Release-Note: …` trailer, which adds a line to Notes.
-A release with neither says it holds internal changes only. Branch names are configurable in `pikku.config.json`:
+when the app is live.
+
+The changelog leads with the commits people will notice, read as conventional
+commits: `feat:` is listed under New, `fix:` under Fixed, `perf:` and anything
+marked breaking (`feat!:`, or a `BREAKING-CHANGE` trailer) under Changed. The
+subject is the line; a `Release-Note: …` trailer replaces its words, never its
+heading. Other types (`chore:`, `refactor:`, …) are internal, unless they carry
+a `Release-Note`, which adds a line to Notes. The surface changes follow. A
+release with none of these says it holds internal changes only. The commits
+never decide the bump. `--output json` returns the same lines as `notes`
+(`kind`, `text`, `sha`).
+
+An app with no remote, or without a trunk branch, releases from the branch that
+is checked out:
+
+```bash
+bunx pikku release prepare --local
+```
+
+`--local` fetches nothing and counts from the last release committed on that
+branch: the commit that last changed `version` in
+`package.json`. Branch names are configurable in `pikku.config.json`:
 
 ```json
 {
