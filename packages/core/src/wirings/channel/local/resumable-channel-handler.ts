@@ -30,7 +30,7 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
   private online = true
   private handshake = new ChannelHandshake(
     (frame) => super.send(frame),
-    () => this.close()
+    (code) => this.closeWithCode(code)
   )
   private expiry?: ReturnType<typeof setTimeout>
   private savedDeadline = 0

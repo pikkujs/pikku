@@ -74,6 +74,22 @@ export const editorIdlePing = pikkuScenario({
   },
 })
 
+export const handshakeTimeout = pikkuScenario({
+  title: 'A stalled resume handshake closes with a retryable code',
+  tags: ['channel-resume'],
+  func: async (_services, _input, { scenario }) => {
+    const result = await scenario.when(
+      'an authenticated socket ignores the handshake',
+      'stallChannelHandshake'
+    )
+    await scenario.then(
+      'the server permits reconnecting',
+      'checkHandshakeTimeout',
+      result
+    )
+  },
+})
+
 export const heartbeatWithoutResume = pikkuScenario({
   title: 'An ordinary WebSocket times out when pongs stop',
   tags: ['channel-resume'],
@@ -236,6 +252,7 @@ export const channelResumeFeature = pikkuFeature({
     resumeAfterRevocation,
     editorIdlePing,
     heartbeatWithoutResume,
+    handshakeTimeout,
     checkLeave,
     checkExpiry,
     checkLogout,

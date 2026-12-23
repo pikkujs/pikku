@@ -424,8 +424,8 @@ export class PikkuBunServer {
             ws.send(data, true)
           })
           channelHandler.registerPing(() => ws.ping())
-          channelHandler.registerTransportClose(() => {
-            ws.close()
+          channelHandler.registerTransportClose((code) => {
+            ws.close(code)
           })
           // Attached to the process's event hub, so a function's publish reaches
           // this socket once a subscribe function has subscribed it.

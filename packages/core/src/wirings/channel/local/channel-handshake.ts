@@ -13,7 +13,7 @@ export class ChannelHandshake {
 
   constructor(
     private send: (frame: string) => void | Promise<void>,
-    private close: () => Promise<void>
+    private close: (code: number) => Promise<void>
   ) {}
 
   get complete() {
@@ -23,7 +23,7 @@ export class ChannelHandshake {
   async begin(timeout: number) {
     if (this.phase === 'closed') return
     this.phase = 'waiting'
-    this.timer = setTimeout(() => void this.close(), timeout)
+    this.timer = setTimeout(() => void this.close(1011), timeout)
     this.timer.unref?.()
     await this.send(prefix + 'hello')
   }
@@ -53,13 +53,13 @@ export class ChannelHandshake {
         this.phase = 'claiming'
         await negotiate(frame.slice(5))
       } else {
-        await this.close()
+        await this.close(1008)
       }
       return
     }
     if (!this.complete) {
       if (++this.pending > 16) {
-        await this.close()
+        await this.close(1008)
         return
       }
       if (!(await this.ready)) return

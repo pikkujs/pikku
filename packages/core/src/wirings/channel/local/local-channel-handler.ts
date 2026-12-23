@@ -15,7 +15,7 @@ export class PikkuLocalChannelHandler<
   ) => Promise<BinaryData | void> | BinaryData | void
   private openCallBack?: () => Promise<void> | void
   private closeCallbacks: (() => Promise<void> | void)[] = []
-  private closeTransport?: () => void
+  private closeTransport?: (code: number) => void
   private sendCallback?: (message: Out, isBinary?: boolean) => void
   private sendBinaryCallback?: (data: BinaryData) => void
   private logger?: Logger
@@ -26,7 +26,7 @@ export class PikkuLocalChannelHandler<
     if (!this.timing) return
     this.heartbeat = new ChannelHeartbeat(this.timing, {
       ping,
-      close: () => this.close(),
+      close: () => this.closeWithCode(1011),
       check: this.checkHeartbeat?.bind(this),
     })
   }
@@ -41,7 +41,7 @@ export class PikkuLocalChannelHandler<
   private received() {
     if (this.getChannel().state === 'closed') return false
     if (!this.heartbeat || this.heartbeat.received()) return true
-    void this.close()
+    void this.closeWithCode(1011)
     return false
   }
 
@@ -107,7 +107,7 @@ export class PikkuLocalChannelHandler<
   }
 
   /** @internal The transport may already be gone when a suspended channel finally closes. */
-  registerTransportClose(callback: () => void) {
+  registerTransportClose(callback: (code: number) => void) {
     this.closeTransport = callback
   }
 
@@ -119,7 +119,11 @@ export class PikkuLocalChannelHandler<
     return true
   }
 
-  public async close(): Promise<void> {
+  public close(): Promise<void> {
+    return this.closeWithCode(1000)
+  }
+
+  protected async closeWithCode(code: number): Promise<void> {
     if (this.getChannel().state === 'closed') {
       return
     }
@@ -133,7 +137,7 @@ export class PikkuLocalChannelHandler<
     const results = await Promise.allSettled(
       [
         ...this.closeCallbacks,
-        ...(this.closeTransport ? [this.closeTransport] : []),
+        ...(this.closeTransport ? [() => this.closeTransport?.(code)] : []),
       ].map(async (cb) => cb())
     )
     for (const result of results) {

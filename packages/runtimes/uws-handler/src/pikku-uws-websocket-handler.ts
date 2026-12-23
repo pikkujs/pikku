@@ -106,8 +106,8 @@ export const pikkuWebsocketHandler = ({
         ws.send(data, true)
       })
       channelHandler.registerPing(() => ws.ping())
-      channelHandler.registerTransportClose(() => {
-        ws.end(1000)
+      channelHandler.registerTransportClose((code) => {
+        ws.end(code)
       })
       // Attached to the process's event hub, so a function's publish reaches
       // this socket once a subscribe function has subscribed it.

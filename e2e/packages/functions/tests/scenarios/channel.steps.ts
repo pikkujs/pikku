@@ -88,7 +88,7 @@ export const exerciseChannelHeartbeat = pikkuScenarioStep<void, void>({
 
 export const stopChannelPongs = pikkuScenarioStep<
   void,
-  { pings: number; live: boolean; frames: number }
+  { pings: number; live: boolean; frames: number; code: number }
 >({
   name: 'stopChannelPongs',
   description:
@@ -102,9 +102,11 @@ export const stopChannelPongs = pikkuScenarioStep<
     silent.on('ping', () => pings++)
     live.on('message', () => frames++)
     try {
-      await once(silent, 'close', { signal: AbortSignal.timeout(3500) })
+      const [code] = await once(silent, 'close', {
+        signal: AbortSignal.timeout(3500),
+      })
       await wait(300)
-      return { pings, live: live.readyState === WebSocket.OPEN, frames }
+      return { code, pings, live: live.readyState === WebSocket.OPEN, frames }
     } finally {
       silent.terminate()
       live.close()
@@ -113,15 +115,50 @@ export const stopChannelPongs = pikkuScenarioStep<
 })
 
 export const checkChannelTimeout = pikkuScenarioStep<
-  { pings: number; live: boolean; frames: number },
+  { pings: number; live: boolean; frames: number; code: number },
   void
 >({
   name: 'checkChannelTimeout',
   description:
     'Only the responsive socket survives and no heartbeat leaks into application messages',
-  default: async (_services, { pings, live, frames }) => {
+  default: async (_services, { pings, live, frames, code }) => {
+    assert.equal(code, 1011)
     assert.ok(pings > 0)
     assert.equal(live, true)
     assert.equal(frames, 0)
+  },
+})
+
+export const stallChannelHandshake = pikkuScenarioStep<void, { code: number }>({
+  name: 'stallChannelHandshake',
+  description: 'Answer native pings but leave the resume handshake unfinished',
+  default: async (_services, _input, { scenarioStep }) => {
+    const url = socketUrl(
+      requireScenarioEnv(scenarioStep).apiUrl,
+      '/short-session'
+    )
+    const socket = new WebSocket(url, {
+      headers: {
+        'x-user-id': crypto.randomUUID(),
+        'x-session-id': crypto.randomUUID(),
+      },
+    })
+    try {
+      const signal = AbortSignal.timeout(5000)
+      const [hello] = await once(socket, 'message', { signal })
+      assert.equal(String(hello), '\u001epikku:hello')
+      const [code] = await once(socket, 'close', { signal })
+      return { code }
+    } finally {
+      socket.terminate()
+    }
+  },
+})
+
+export const checkHandshakeTimeout = pikkuScenarioStep<{ code: number }, void>({
+  name: 'checkHandshakeTimeout',
+  description: 'A negotiation timeout permits a client retry',
+  default: async (_services, { code }) => {
+    assert.equal(code, 1011)
   },
 })

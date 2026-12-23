@@ -137,8 +137,8 @@ export const pikkuWebsocketHandler = ({
 
       channelHandler.registerPing(() => ws.ping())
       ws.on('pong', () => channelHandler.pong())
-      channelHandler.registerTransportClose(() => {
-        ws.close(1000)
+      channelHandler.registerTransportClose((code) => {
+        ws.close(code)
       })
       ws.on('close', (code) => {
         Promise.resolve(channelHandler.transportClosed(code)).catch(
