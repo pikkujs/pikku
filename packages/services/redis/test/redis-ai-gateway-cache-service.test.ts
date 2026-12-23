@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { pikkuAtomicFunc } from '@pikku/core/services'
+import { z } from 'zod'
 import { RedisAIGatewayCacheService } from '../src/redis-ai-gateway-cache-service.js'
 
 test('gateway cache scopes reads and acknowledgements to the host namespace', async () => {
@@ -53,4 +55,29 @@ test('gateway cache requires a host namespace before accessing Valkey', async ()
       /gateway prefix/i
     )
   }
+})
+
+test('functions missing from a replaced server are installed again', async () => {
+  const definition = pikkuAtomicFunc({
+    name: 'noop',
+    input: z.object({}),
+    output: z.boolean(),
+    func: async () => true,
+  })
+  let libraries: unknown[] = []
+  const calls: string[] = []
+  const cache = await RedisAIGatewayCacheService.create(
+    async (command, args) => {
+      calls.push(command === 'FUNCTION' ? args[0]! : command)
+      if (args[0] === 'LIST') return libraries
+      if (args[0] === 'LOAD') return (libraries = ['library'])
+      if (!libraries.length) throw new Error('ERR Function not found')
+      return 'true'
+    },
+    [{ definition, keys: [], lua: 'return true' }],
+    'test'
+  )
+  libraries = []
+  assert.equal(await cache.atomicStore.run(definition, {}), true)
+  assert.deepEqual(calls, ['LIST', 'LOAD', 'FCALL', 'LIST', 'LOAD', 'FCALL'])
 })

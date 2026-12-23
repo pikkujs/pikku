@@ -783,10 +783,11 @@ export class PikkuNodeHTTPServer {
       this.logger.info(`pikku-node-http-server: ${signal} received, stopping`)
       try {
         await phase('beforeStop', () => hooks?.beforeStop?.())
+        // Open requests still need the services to finish.
+        await phase('stopping the server', () => this.stop())
         await phase('stopping singleton services', () =>
           stopSingletonServices()
         )
-        await phase('stopping the server', () => this.stop())
         await phase('afterStop', () => hooks?.afterStop?.())
       } finally {
         process.exit(0)

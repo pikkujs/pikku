@@ -58,6 +58,8 @@ const BUN_IDLE_TIMEOUT = 10
 
 const DEFAULT_FRONTEND_IDLE_TIMEOUT = 120
 
+const DEFAULT_SHUTDOWN_GRACE_PERIOD_MS = 10_000
+
 /** Calls `done` once the whole body of `response` has been handed on. */
 const onceSent = (
   response: Response,
@@ -102,6 +104,11 @@ export type BunServerConfig = CoreConfig & {
    */
   frontendIdleTimeout?: number
   healthCheckPath?: string
+  /**
+   * How long a stopping server waits for open requests, streams and sockets
+   * before it closes them. Default 10s, as in `PikkuNodeHTTPServer`.
+   */
+  shutdownGracePeriodMs?: number
   /**
    * Serve the `LocalContent` upload and asset prefixes. Pass the same config the
    * `LocalContent` service was built from — it is that service which hands the
@@ -671,8 +678,25 @@ export class PikkuBunServer {
   }
 
   public async stop(): Promise<void> {
-    await this.server?.stop()
+    const server = this.server
+    if (!server) return
     this.server = null
+    const graceMs =
+      this.config.shutdownGracePeriodMs ?? DEFAULT_SHUTDOWN_GRACE_PERIOD_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const elapsed = new Promise<true>((resolve) => {
+      timer = setTimeout(() => resolve(true), graceMs)
+    })
+    try {
+      if (await Promise.race([server.stop(), elapsed])) {
+        this.logger.warn(
+          `pikku-bun-server: shutdown grace (${graceMs}ms) elapsed, closing ${server.pendingRequests} requests and ${server.pendingWebSockets} sockets`
+        )
+        await server.stop(true)
+      }
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   public enableExitOnSignals(hooks?: ShutdownHooks): void {
@@ -696,10 +720,11 @@ export class PikkuBunServer {
       this.logger.info(`pikku-bun-server: ${signal} received, stopping`)
       try {
         await phase('beforeStop', () => hooks?.beforeStop?.())
+        // Open requests still need the services to finish.
+        await phase('stopping the server', () => this.stop())
         await phase('stopping singleton services', () =>
           stopSingletonServices()
         )
-        await phase('stopping the server', () => this.stop())
         await phase('afterStop', () => hooks?.afterStop?.())
       } finally {
         process.exit(0)

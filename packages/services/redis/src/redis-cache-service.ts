@@ -4,7 +4,7 @@ import {
   encodeCacheValue,
   type CacheService,
 } from '@pikku/core/cache'
-import { Redis, type RedisOptions } from 'ioredis'
+import { Cluster, Redis, type RedisOptions } from 'ioredis'
 
 export interface RedisCacheServiceConfig {
   /** Redis key prefix (default: 'pikku') */
@@ -28,17 +28,20 @@ export interface RedisCacheServiceConfig {
  * ```
  */
 export class RedisCacheService implements CacheService {
-  private redis: Redis
+  private redis: Redis | Cluster
   private keyPrefix: string
 
   /**
-   * @param connectionOrConfig - ioredis Redis instance, RedisOptions config, or connection string
+   * @param connectionOrConfig - ioredis Redis or Cluster instance, RedisOptions config, or connection string
    */
   constructor(
-    connectionOrConfig: Redis | RedisOptions | string | undefined,
+    connectionOrConfig: Redis | Cluster | RedisOptions | string | undefined,
     config: RedisCacheServiceConfig = {}
   ) {
-    if (connectionOrConfig instanceof Redis) {
+    if (
+      connectionOrConfig instanceof Redis ||
+      connectionOrConfig instanceof Cluster
+    ) {
       this.redis = connectionOrConfig
     } else if (typeof connectionOrConfig === 'string') {
       this.redis = new Redis(connectionOrConfig)
