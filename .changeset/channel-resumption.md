@@ -1,5 +1,10 @@
 ---
 '@pikku/core': patch
+'@pikku/cli': patch
+'@pikku/kysely': patch
+'@pikku/mongodb': patch
+'@pikku/redis': patch
+'@pikku/test': patch
 '@pikku/websocket': patch
 '@pikku/ws': patch
 '@pikku/bun-server': patch
@@ -7,4 +12,4 @@
 '@pikku/skills': patch
 ---
 
-Enable opt-in resumption for authenticated WebSocket channels. The SDK reconnects after transport loss, retains channel state and restores subscriptions that pass authorization again.
+Enable opt-in WebSocket resumption for authenticated logins with a stable sessionId and sessionStore. Apply the migration for the existing channels table before upgrading SQL channel stores. The SDK reconnects after transport loss, retains channel state and restores subscriptions that pass authorization again.

@@ -1,5 +1,5 @@
 import { ChannelStore } from '@pikku/core/channel'
-import type { Channel, ChannelResumptionStore } from '@pikku/core/channel'
+import type { Channel } from '@pikku/core/channel'
 import type { Db, Collection } from 'mongodb'
 
 interface ChannelDoc {
@@ -11,6 +11,9 @@ interface ChannelDoc {
   pikkuUserId: string | null
   state?: unknown
   lastWire: Date
+  resumeKeyHash?: string
+  resumeUntil?: Date
+  subscriptions?: Channel['subscriptions']
 }
 
 interface ChannelSubscriptionDoc {
@@ -20,12 +23,6 @@ interface ChannelSubscriptionDoc {
 
 export class MongoDBChannelStore extends ChannelStore {
   private initialized = false
-  private continuations!: Collection<{
-    _id: string
-    version: string
-    payload: string
-    expiresAt: Date
-  }>
   private channels!: Collection<ChannelDoc>
   private subscriptions!: Collection<ChannelSubscriptionDoc>
 
@@ -36,12 +33,11 @@ export class MongoDBChannelStore extends ChannelStore {
   public async init(): Promise<void> {
     if (this.initialized) return
 
-    this.continuations = this.db.collection('channel_resumptions')
-    await this.continuations.createIndex(
-      { expiresAt: 1 },
-      { expireAfterSeconds: 0 }
-    )
     this.channels = this.db.collection<ChannelDoc>('channels')
+    await this.channels.createIndex(
+      { resumeUntil: 1 },
+      { expireAfterSeconds: 60 }
+    )
     this.subscriptions = this.db.collection<ChannelSubscriptionDoc>(
       'channel_subscriptions'
     )
@@ -55,47 +51,30 @@ export class MongoDBChannelStore extends ChannelStore {
     this.initialized = true
   }
 
-  readonly resumption: ChannelResumptionStore = {
-    read: async (id) => {
-      const row = await this.continuations.findOne({
-        _id: id,
-        expiresAt: { $gt: new Date() },
-      })
-      return row
-        ? {
-            version: row.version,
-            payload: row.payload,
-            expiresAt: row.expiresAt.getTime(),
-          }
-        : undefined
-    },
-    swap: async (_id, expected, next) => {
-      if (!next) {
-        if (expected === null) return false
-        return (
-          (await this.continuations.deleteOne({ _id, version: expected }))
-            .deletedCount === 1
-        )
-      }
-      const document = { _id, ...next, expiresAt: new Date(next.expiresAt) }
-      if (expected === null) {
-        try {
-          await this.continuations.insertOne(document)
-          return true
-        } catch (error) {
-          if ((error as { code?: number }).code === 11000) return false
-          throw error
-        }
-      }
-      return (
-        (
-          await this.continuations.replaceOne(
-            { _id, version: expected, expiresAt: { $gt: new Date() } },
-            document
-          )
-        ).matchedCount === 1
-      )
-    },
+  async updateChannel(
+    _id: string,
+    expectedKeyHash: string,
+    changes: Pick<
+      Channel,
+      'resumeKeyHash' | 'resumeUntil' | 'subscriptions'
+    > | null
+  ) {
+    const owner = { _id, resumeKeyHash: expectedKeyHash }
+    if (!changes)
+      return (await this.channels.deleteOne(owner)).deletedCount === 1
+    const { resumeUntil, ...fields } = changes
+    const filter = changes.resumeKeyHash
+      ? { ...owner, resumeUntil: { $gt: new Date() } }
+      : owner
+    const result = await this.channels.updateOne(filter, {
+      $set: {
+        ...fields,
+        ...(resumeUntil !== undefined
+          ? { resumeUntil: new Date(resumeUntil) }
+          : {}),
+      },
+    })
+    return result.matchedCount === 1
   }
 
   public async addChannel({
@@ -103,13 +82,20 @@ export class MongoDBChannelStore extends ChannelStore {
     channelName,
     openingData,
     traceparent,
+    pikkuUserId,
+    resumeKeyHash,
+    resumeUntil,
   }: Channel): Promise<void> {
     await this.channels.insertOne({
       _id: channelId,
       channelName,
       openingData: openingData || {},
       ...(traceparent ? { traceparent } : {}),
-      pikkuUserId: null,
+      pikkuUserId: pikkuUserId ?? null,
+      ...(resumeKeyHash ? { resumeKeyHash } : {}),
+      ...(resumeUntil !== undefined
+        ? { resumeUntil: new Date(resumeUntil) }
+        : {}),
       createdAt: new Date(),
       lastWire: new Date(),
     })
@@ -144,11 +130,28 @@ export class MongoDBChannelStore extends ChannelStore {
       openingData: row.openingData ?? {},
       traceparent: row.traceparent,
       pikkuUserId: row.pikkuUserId ?? undefined,
+      resumeKeyHash: row.resumeKeyHash,
+      resumeUntil: row.resumeUntil?.getTime(),
+      subscriptions: row.subscriptions,
     }
   }
 
-  public async setState(channelId: string, state: unknown): Promise<void> {
-    await this.channels.updateOne({ _id: channelId }, { $set: { state } })
+  public async setState(
+    channelId: string,
+    state: unknown,
+    expectedKeyHash?: string
+  ): Promise<void> {
+    const result = await this.channels.updateOne(
+      {
+        _id: channelId,
+        ...(expectedKeyHash !== undefined
+          ? { resumeKeyHash: expectedKeyHash }
+          : {}),
+      },
+      state === undefined ? { $unset: { state: '' } } : { $set: { state } }
+    )
+    if (expectedKeyHash !== undefined && !result.matchedCount)
+      throw new Error('Channel ownership changed')
   }
 
   public async getState(channelId: string): Promise<unknown | undefined> {
@@ -159,8 +162,8 @@ export class MongoDBChannelStore extends ChannelStore {
     return row?.state ?? undefined
   }
 
-  public async clearState(channelId: string): Promise<void> {
-    await this.channels.updateOne({ _id: channelId }, { $unset: { state: '' } })
+  public clearState(channelId: string, expectedKeyHash?: string) {
+    return this.setState(channelId, undefined, expectedKeyHash)
   }
 
   public async close(): Promise<void> {}

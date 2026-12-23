@@ -1,5 +1,4 @@
 import { getEventHubDistributor } from '../event-hub/runtime.js'
-import { LocalResumption } from './resumption.js'
 import type { Logger } from '../../../services/logger.js'
 import type { BinaryData } from '../channel.types.js'
 import { PikkuAbstractChannelHandler } from '../pikku-abstract-channel-handler.js'
@@ -25,8 +24,10 @@ export class PikkuLocalChannelHandler<
     this.closeTransport = undefined
     this.sendCallback = undefined
     this.sendBinaryCallback = undefined
-    const resumption = LocalResumption.forHandler(this)
-    if (resumption) return resumption.disconnected(code)
+    await this.onTransportClosed(code)
+  }
+
+  protected async onTransportClosed(_code?: number) {
     getEventHubDistributor()?.detach(this.channelId)
     await this.close()
   }
@@ -51,8 +52,6 @@ export class PikkuLocalChannelHandler<
   // oxlint-disable-next-line typescript/no-misused-promises
   public async open(): Promise<void> {
     this.getChannel().state = 'open'
-    const resumption = LocalResumption.forHandler(this)
-    if (resumption) return resumption.start()
     if (this.openCallBack) {
       await this.openCallBack()
     }
@@ -63,11 +62,6 @@ export class PikkuLocalChannelHandler<
   }
 
   public async message(data: unknown): Promise<unknown> {
-    const resumption = LocalResumption.forHandler(this)
-    if (resumption)
-      return resumption.receive(data, async () =>
-        this.onMessageCallback?.(data)
-      )
     return this.onMessageCallback?.(data)
   }
 
@@ -80,11 +74,6 @@ export class PikkuLocalChannelHandler<
   }
 
   public async binaryMessage(data: BinaryData): Promise<BinaryData | void> {
-    const resumption = LocalResumption.forHandler(this)
-    if (resumption)
-      return resumption.receive(data, async () =>
-        this.onBinaryMessageCallback?.(data)
-      )
     return this.onBinaryMessageCallback?.(data)
   }
 
@@ -97,20 +86,20 @@ export class PikkuLocalChannelHandler<
     this.closeCallbacks.push(callback)
   }
 
+  protected releaseChannel(): boolean | Promise<boolean> {
+    return true
+  }
+
   public async close(): Promise<void> {
     if (this.getChannel().state === 'closed') {
       return
     }
-    const resumption = LocalResumption.forHandler(this)
-    if (resumption) {
-      this.getChannel().state = 'closed'
-      try {
-        await resumption.finish()
-      } catch (error) {
-        this.logger?.error('Channel cleanup failed', error)
-      }
+    this.getChannel().state = 'closed'
+    try {
+      if (await this.releaseChannel()) await super.close()
+    } catch (error) {
+      this.logger?.error('Channel cleanup failed', error)
     }
-    if (!resumption || resumption.finalOwner) await super.close()
     const results = await Promise.allSettled(
       [
         ...this.closeCallbacks,
@@ -128,7 +117,7 @@ export class PikkuLocalChannelHandler<
     this.sendCallback = send
   }
 
-  public send(message: Out, isBinary?: boolean): void {
+  public send(message: Out, isBinary?: boolean): Promise<void> | void {
     if (!this.sendCallback) {
       throw new Error('No send callback registered')
     }
@@ -139,7 +128,7 @@ export class PikkuLocalChannelHandler<
     this.sendBinaryCallback = send
   }
 
-  public sendBinary(data: BinaryData): void {
+  public sendBinary(data: BinaryData): Promise<void> | void {
     if (!this.sendBinaryCallback) {
       throw new Error('No sendBinary callback registered')
     }

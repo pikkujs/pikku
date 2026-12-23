@@ -15,12 +15,9 @@ export type {
   EventHubRelayBackend,
   EventHubRelayMap,
 } from './event-hub/event-hub.types.js'
+export { InMemoryChannelStore } from './in-memory-channel-store.js'
 export { ChannelStore } from './channel-store.js'
-export type {
-  Channel,
-  ChannelCheckpoint,
-  ChannelResumptionStore,
-} from './channel-store.js'
+export type { Channel } from './channel-store.js'
 export { EventHubStore } from './eventhub-store.js'
 export type {
   BinaryData,

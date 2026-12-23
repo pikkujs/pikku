@@ -44,6 +44,7 @@
     "ChannelRPCRegistry",
     "ChannelStore",
     "EventHubStore",
+    "InMemoryChannelStore",
     "PikkuAbstractChannelHandler",
     "addChannelMiddleware",
     "combineChannelMiddleware",

@@ -578,7 +578,6 @@ describe('requiredPikkuSchemas', () => {
     ).map((s) => s.name)
     assert.deepEqual(names, [
       'channel',
-      'channel-resume',
       'session',
       'secret',
       'deployment',

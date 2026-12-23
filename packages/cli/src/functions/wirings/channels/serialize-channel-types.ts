@@ -15,7 +15,8 @@ import { ${addon ? '' : 'wireChannel as wireChannelCore, '}defineChannelRoutes a
 ${
   addon
     ? ''
-    : `import {
+    : `export type { ChannelStore, Channel } from '@pikku/core/channel'
+import {
   CoreChannel,
 } from '@pikku/core/channel'\n`
 }${addon ? '' : `import { AssertHTTPWiringParams } from '@pikku/core/http'\n`}import type { PikkuFunctionConfig, PikkuFunctionSessionless } from '${functionTypesImportPath}'

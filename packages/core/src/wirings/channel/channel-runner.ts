@@ -1,4 +1,4 @@
-import { resumeTiming } from './local/resume-store.js'
+import { resumeTiming } from './local/channel-heartbeat.js'
 import { NotFoundError } from '../../errors/errors.js'
 import { addFunction } from '../../function/function-runner.js'
 import type { CorePikkuFunctionConfig } from '../../function/functions.types.js'

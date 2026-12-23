@@ -1,3 +1,4 @@
+import { bindChannelState } from '../channel-state.js'
 import type {
   CoreUserSession,
   PikkuRawWire,
@@ -160,10 +161,7 @@ export const runChannelConnect = async ({
       channelName: channelConfig.name,
     })
     channelHandler.trace = trace
-    channel.setState = (state) => channelStore.setState(channelId, state)
-    // knowledge: decisions/internals/channel-state-accessors-are-unsound-generics-that-every-implementation-asserts.md
-    channel.getState = () => channelStore.getState(channelId) as never
-    channel.clearState = () => channelStore.clearState(channelId)
+    bindChannelState(channel, channelStore)
 
     const wire: PikkuRawWire = {
       channel,
@@ -251,10 +249,7 @@ export const runChannelDisconnect = async ({
     openingData,
     channelName,
   })
-  channel.setState = (state) => channelStore.setState(channelId, state)
-  // knowledge: decisions/internals/channel-state-accessors-are-unsound-generics-that-every-implementation-asserts.md
-  channel.getState = () => channelStore.getState(channelId) as never
-  channel.clearState = () => channelStore.clearState(channelId)
+  bindChannelState(channel, channelStore)
 
   const userSession = new PikkuSessionService<CoreUserSession>(
     singletonServices.sessionStore
@@ -339,10 +334,7 @@ export const runChannelMessage = async (
     channelName,
   })
   channelHandler.trace = storedTrace(traceparent)
-  channel.setState = (state) => channelStore.setState(channelId, state)
-  // knowledge: decisions/internals/channel-state-accessors-are-unsound-generics-that-every-implementation-asserts.md
-  channel.getState = () => channelStore.getState(channelId) as never
-  channel.clearState = () => channelStore.clearState(channelId)
+  bindChannelState(channel, channelStore)
 
   const userSession = new PikkuSessionService<CoreUserSession>(
     singletonServices.sessionStore

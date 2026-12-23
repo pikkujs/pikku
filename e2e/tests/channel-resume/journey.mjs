@@ -16,7 +16,12 @@ let client
 async function start() {
   host = fork(
     new URL('./server.mjs', import.meta.url),
-    [join(directory, 'channels.db'), String(port), process.argv[3] ?? 'ws'],
+    [
+      join(directory, 'channels.db'),
+      String(port),
+      process.argv[3] ?? 'ws',
+      failure,
+    ],
     {
       execPath: process.argv[3] === 'bun' ? 'bun' : process.execPath,
       // oxlint-disable-next-line node/no-process-env -- only pass the credential to the child
@@ -61,7 +66,11 @@ const dial = () => {
 // Replay a captured ticket on a separate transport to exercise single-use claims.
 async function claim(userId) {
   const peer = new WebSocket(socket.url, {
-    headers: { authorization: 'Bearer ' + key, 'x-test-user': userId },
+    headers: {
+      authorization: 'Bearer ' + key,
+      'x-test-user': userId,
+      'x-login': failure === 'newLogin' ? 'login-2' : 'login-1',
+    },
   })
   const next = async () =>
     String(
@@ -104,7 +113,52 @@ try {
   await until((x) => x.observed)
   received.length = 0
   const original = socket
-  if (['race', 'expiry', 'leave', 'identity'].includes(failure)) {
+  if (failure === 'logout') {
+    const closed = once(original, 'close', {
+      signal: AbortSignal.timeout(2200),
+    })
+    host.send('logout')
+    await closed
+    client.close()
+    const result = await claim('alice')
+    process.stdout.write(
+      JSON.stringify({
+        fresh: Number(
+          result.channelId !== first.channelId && result.value == null
+        ),
+        winners: Number(result.channelId === first.channelId),
+      })
+    )
+  } else if (failure === 'noAuth') {
+    if (!ticket) throw new Error('Missing ticket on authenticated connection')
+    const peer = new WebSocket(original.url)
+    try {
+      const frames = []
+      peer.on('message', (data) => frames.push(data))
+      const closed = once(peer, 'close', { signal: AbortSignal.timeout(2500) })
+      await once(peer, 'open')
+      peer.send(prefix + 'open:' + ticket)
+      peer.send(JSON.stringify({ action: 'read' }))
+      const [code] = await closed
+      client.send({ action: 'read' })
+      const owner = await until((x) => x.channelId)
+      process.stdout.write(
+        JSON.stringify({
+          denied:
+            code === 1000 &&
+            frames.length === 0 &&
+            owner.channelId === first.channelId &&
+            owner.value === 42,
+        })
+      )
+    } finally {
+      peer.close()
+    }
+  } else if (failure === 'anonymousId' || failure === 'noStore') {
+    process.stdout.write(JSON.stringify({ off: ticket === undefined }))
+  } else if (
+    ['race', 'expiry', 'leave', 'identity', 'newLogin'].includes(failure)
+  ) {
     const closed = once(original, 'close')
     if (failure === 'leave') client.close()
     else original.terminate()

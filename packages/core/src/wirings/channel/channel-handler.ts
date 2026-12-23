@@ -1,4 +1,4 @@
-import type { Subscription } from './local/resume-store.js'
+import type { Channel } from './channel-store.js'
 import type { CoreServices, CoreUserSession } from '../../types/core.types.js'
 import type { JSONValue } from '../../utils.js'
 import type {
@@ -300,7 +300,9 @@ export const processMessageHandlers = (
       }
     : undefined
 
-  const restore = async (stored: Subscription) => {
+  const restore = async (
+    stored: NonNullable<Channel['subscriptions']>[number]
+  ) => {
     const {
       routingProperty,
       routerValue,

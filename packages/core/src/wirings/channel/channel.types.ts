@@ -123,7 +123,7 @@ export type CoreChannel<
   name: string
   /** The path a client opens the socket on. */
   route: Channel
-  /** Allow the SDK to resume an interrupted local WebSocket. Defaults to 30s timeout and 10s idle heartbeat when enabled. */
+  /** Resume an interrupted local WebSocket with a stable sessionId and sessionStore. Defaults to 30s timeout and 10s idle heartbeat when enabled. */
   resume?: boolean | { timeout?: string; heartbeat?: string }
   /** Runs once when a client connects, before any message. Its return value is sent as the first message. */
   onConnect?:
@@ -183,9 +183,8 @@ export type ChannelRemote = (funcName: string, data?: any) => Promise<any>
 /**
  * The `channel` part of a function's wire when it runs on a channel: the connection's id and opening data, ways to send to and close it, per-connection state, and `remote` to call the peer.
  *
- * In serverless runtimes `setState`/`getState` go through the {@link ChannelStore},
- * so state survives between invocations; elsewhere it lives in memory for the
- * connection's lifetime.
+ * Serverless and resumable local channels use {@link ChannelStore} for state.
+ * Ordinary local channels keep state for the lifetime of the socket.
  */
 export interface PikkuChannel<
   OpeningData,

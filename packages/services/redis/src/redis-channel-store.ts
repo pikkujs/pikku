@@ -1,5 +1,5 @@
 import { ChannelStore } from '@pikku/core/channel'
-import type { Channel, ChannelResumptionStore } from '@pikku/core/channel'
+import type { Channel } from '@pikku/core/channel'
 import { Redis, type RedisOptions } from 'ioredis'
 
 /**
@@ -57,36 +57,39 @@ export class RedisChannelStore extends ChannelStore {
     return `${this.keyPrefix}:channel:${channelId}`
   }
 
-  readonly resumption: ChannelResumptionStore = {
-    read: async (id) => {
-      const row = await this.redis.hgetall(`${this.keyPrefix}:resume:${id}`)
-      return row.version && row.payload
-        ? {
-            version: row.version,
-            payload: row.payload,
-            expiresAt: Number(row.expiresAt),
-          }
-        : undefined
-    },
-    swap: async (id, expected, next) => {
-      const result = await this.redis.eval(
-        `
-        local v = redis.call('HGET', KEYS[1], 'version') or ''
-        if v ~= ARGV[1] then return 0 end
-        if ARGV[2] == '' then return redis.call('DEL', KEYS[1]) end
-        redis.call('HSET', KEYS[1], 'version', ARGV[2], 'payload', ARGV[3], 'expiresAt', ARGV[4])
-        redis.call('PEXPIREAT', KEYS[1], ARGV[4])
-        return 1
-      `,
-        1,
-        `${this.keyPrefix}:resume:${id}`,
-        expected ?? '',
-        next?.version ?? '',
-        next?.payload ?? '',
-        next?.expiresAt ?? 0
-      )
-      return result === 1
-    },
+  async updateChannel(
+    id: string,
+    expectedKeyHash: string,
+    changes: Pick<
+      Channel,
+      'resumeKeyHash' | 'resumeUntil' | 'subscriptions'
+    > | null
+  ) {
+    const result = await this.redis.eval(
+      `
+      if redis.call('HGET',KEYS[1],'resumeKeyHash') ~= ARGV[1] then return 0 end
+      if ARGV[2] == 'delete' then return redis.call('DEL',KEYS[1]) end
+      if ARGV[3] ~= '' then
+        if tonumber(redis.call('HGET',KEYS[1],'resumeUntil') or '0') <= tonumber(ARGV[6]) then return 0 end
+        redis.call('HSET',KEYS[1],'resumeKeyHash',ARGV[3])
+      end
+      if ARGV[4] ~= '' then
+        redis.call('HSET',KEYS[1],'resumeUntil',ARGV[4])
+        redis.call('PEXPIREAT',KEYS[1],tonumber(ARGV[4])+60000)
+      end
+      if ARGV[5] ~= '' then redis.call('HSET',KEYS[1],'subscriptions',ARGV[5]) end
+      return 1
+    `,
+      1,
+      this.channelKey(id),
+      expectedKeyHash,
+      changes ? 'update' : 'delete',
+      changes?.resumeKeyHash ?? '',
+      changes?.resumeUntil ?? '',
+      changes?.subscriptions ? JSON.stringify(changes.subscriptions) : '',
+      Date.now()
+    )
+    return result === 1
   }
 
   public async addChannel({
@@ -94,6 +97,9 @@ export class RedisChannelStore extends ChannelStore {
     channelName,
     openingData,
     traceparent,
+    pikkuUserId,
+    resumeKeyHash,
+    resumeUntil,
   }: Channel): Promise<void> {
     const key = this.channelKey(channelId)
 
@@ -107,8 +113,13 @@ export class RedisChannelStore extends ChannelStore {
       JSON.stringify(openingData || {}),
       'createdAt',
       Date.now().toString(),
-      ...(traceparent ? ['traceparent', traceparent] : [])
+      ...(traceparent ? ['traceparent', traceparent] : []),
+      ...(pikkuUserId ? ['pikkuUserId', pikkuUserId] : []),
+      ...(resumeKeyHash ? ['resumeKeyHash', resumeKeyHash] : []),
+      ...(resumeUntil !== undefined ? ['resumeUntil', String(resumeUntil)] : [])
     )
+    if (resumeUntil !== undefined)
+      await this.redis.pexpireat(key, resumeUntil + 60_000)
   }
 
   public async removeChannels(channelIds: string[]): Promise<void> {
@@ -157,12 +168,38 @@ export class RedisChannelStore extends ChannelStore {
       openingData: data.openingData ? JSON.parse(data.openingData) : {},
       traceparent: data.traceparent || undefined,
       pikkuUserId: data.pikkuUserId || undefined,
+      resumeKeyHash: data.resumeKeyHash,
+      resumeUntil: data.resumeUntil ? Number(data.resumeUntil) : undefined,
+      subscriptions: data.subscriptions
+        ? JSON.parse(data.subscriptions)
+        : undefined,
     }
   }
 
-  public async setState(channelId: string, state: unknown): Promise<void> {
+  public async setState(
+    channelId: string,
+    state: unknown,
+    expectedKeyHash?: string
+  ): Promise<void> {
     const key = this.channelKey(channelId)
-    await this.redis.hset(key, 'state', JSON.stringify(state ?? null))
+    if (expectedKeyHash === undefined) {
+      if (state === undefined) await this.redis.hdel(key, 'state')
+      else await this.redis.hset(key, 'state', JSON.stringify(state))
+      return
+    }
+    const result = await this.redis.eval(
+      `
+      if redis.call('HGET',KEYS[1],'resumeKeyHash') ~= ARGV[1] then return 0 end
+      if ARGV[2] == '' then redis.call('HDEL',KEYS[1],'state')
+      else redis.call('HSET',KEYS[1],'state',ARGV[2]) end
+      return 1
+    `,
+      1,
+      key,
+      expectedKeyHash,
+      state === undefined ? '' : JSON.stringify(state)
+    )
+    if (result !== 1) throw new Error('Channel ownership changed')
   }
 
   public async getState(channelId: string): Promise<unknown | undefined> {
@@ -177,9 +214,8 @@ export class RedisChannelStore extends ChannelStore {
     }
   }
 
-  public async clearState(channelId: string): Promise<void> {
-    const key = this.channelKey(channelId)
-    await this.redis.hdel(key, 'state')
+  public clearState(channelId: string, expectedKeyHash?: string) {
+    return this.setState(channelId, undefined, expectedKeyHash)
   }
 
   /**

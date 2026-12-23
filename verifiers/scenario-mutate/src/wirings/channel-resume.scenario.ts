@@ -13,6 +13,8 @@ export type Result = {
   subscribed?: boolean
   winners?: number
   fresh?: number
+  off?: boolean
+  denied?: boolean
 }
 
 export const interruptChannel = pikkuScenarioStep<
@@ -26,6 +28,12 @@ export const interruptChannel = pikkuScenarioStep<
       | 'identity'
       | 'expiry'
       | 'heartbeat'
+      | 'logout'
+      | 'anonymousId'
+      | 'noStore'
+      | 'noAuth'
+      | 'newLogin'
+      | 'connect'
     adapter?: 'ws' | 'uws' | 'bun'
   },
   Result
@@ -219,6 +227,96 @@ export const checkHeartbeat = pikkuScenario({
     )
   },
 })
+export const resumeDisabled = pikkuScenarioStep<Result, void>({
+  name: 'resumeDisabled',
+  description: 'The server issued no resume key',
+  default: async (_services, result) => {
+    if (!result.off) throw new Error('Unbound key issued')
+  },
+})
+export const checkLogout = pikkuScenario({
+  title: 'Clearing a session closes its socket and prevents resumption',
+  tags: ['channel-resume'],
+  func: async (_services, _input, { scenario }) => {
+    const result = await scenario.when(
+      'Clearing a session closes its socket and prevents resumption',
+      'interruptChannel',
+      { failure: 'logout' }
+    )
+    await scenario.then('verify session ownership', 'freshChannel', result)
+  },
+})
+export const checkAnonymousId = pikkuScenario({
+  title: 'A session without a stable ID gets an ordinary channel',
+  tags: ['channel-resume'],
+  func: async (_services, _input, { scenario }) => {
+    const result = await scenario.when(
+      'A session without a stable ID gets an ordinary channel',
+      'interruptChannel',
+      { failure: 'anonymousId' }
+    )
+    await scenario.then('verify session ownership', 'resumeDisabled', result)
+  },
+})
+export const checkNoSessionStore = pikkuScenario({
+  title: 'A host that cannot check session revocation issues no key',
+  tags: ['channel-resume'],
+  func: async (_services, _input, { scenario }) => {
+    const result = await scenario.when(
+      'the host has no session store',
+      'interruptChannel',
+      { failure: 'noStore' }
+    )
+    await scenario.then('no key is issued', 'resumeDisabled', result)
+  },
+})
+export const unauthenticatedReadDenied = pikkuScenarioStep<Result, void>({
+  name: 'unauthenticatedReadDenied',
+  description: 'Checks the protected action rejected the unauthenticated peer',
+  default: async (_services, result) => {
+    if (!result.denied) throw new Error('A key alone must not grant access')
+  },
+})
+export const checkNoAuth = pikkuScenario({
+  title: 'A resume key alone cannot authenticate a socket',
+  tags: ['channel-resume'],
+  func: async (_services, _input, { scenario }) => {
+    const result = await scenario.when(
+      'a socket without credentials presents the key',
+      'interruptChannel',
+      { failure: 'noAuth' }
+    )
+    await scenario.then(
+      'the protected read is denied',
+      'unauthenticatedReadDenied',
+      result
+    )
+  },
+})
+export const checkNewLogin = pikkuScenario({
+  title: 'Another login by the same user starts fresh',
+  tags: ['channel-resume'],
+  func: async (_services, _input, { scenario }) => {
+    const result = await scenario.when(
+      'Another login by the same user starts fresh',
+      'interruptChannel',
+      { failure: 'newLogin' }
+    )
+    await scenario.then('verify session ownership', 'freshChannel', result)
+  },
+})
+export const checkConnect = pikkuScenario({
+  title: 'A session established by onConnect can resume',
+  tags: ['channel-resume'],
+  func: async (_services, _input, { scenario }) => {
+    const result = await scenario.when(
+      'A session established by onConnect can resume',
+      'interruptChannel',
+      { failure: 'connect' }
+    )
+    await scenario.then('verify session ownership', 'retainsChannel', result)
+  },
+})
 export const channelResumeFeature = pikkuFeature({
   name: 'Channel resumption',
   description: 'Keep authorized channel state through interruptions',
@@ -234,5 +332,11 @@ export const channelResumeFeature = pikkuFeature({
     checkExpiry,
     checkIdentity,
     checkHeartbeat,
+    checkLogout,
+    checkAnonymousId,
+    checkNoSessionStore,
+    checkNoAuth,
+    checkNewLogin,
+    checkConnect,
   ],
 })

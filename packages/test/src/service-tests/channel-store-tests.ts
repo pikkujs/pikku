@@ -17,29 +17,49 @@ export const defineChannelStoreTests = (
       store = await factory()
     })
 
-    test('one resume can rotate a checkpoint and a stale close cannot erase it', async () => {
-      const sessions = store.resumption
-      if (!sessions) return
+    test('a claim changes ownership without changing the user or channel state', async () => {
+      if (!store.updateChannel) return
       const id = crypto.randomUUID()
-      const record = () => ({
-        version: crypto.randomUUID(),
-        payload: '{"state":{"counter":42}}',
-        expiresAt: Date.now() + 60_000,
+      const original = crypto.randomUUID()
+      const resumeUntil = Date.now() + 60_000
+      await store.addChannel({
+        channelId: id,
+        channelName: 'test',
+        pikkuUserId: 'alice',
+        resumeKeyHash: original,
+        resumeUntil,
       })
-      const original = record()
-      assert.equal(await sessions.swap(id, null, original), true)
-      assert.equal(await sessions.swap(id, null, record()), false)
-      assert.deepEqual(await sessions.read(id), original)
-      const candidates = [record(), record()]
+      await store.setState(id, { counter: 42 }, original)
+      const candidates = [crypto.randomUUID(), crypto.randomUUID()]
       const claims = await Promise.all(
-        candidates.map((next) => sessions.swap(id, original.version, next))
+        candidates.map(async (resumeKeyHash) =>
+          store.updateChannel!(id, original, { resumeKeyHash, resumeUntil })
+        )
       )
       assert.equal(claims.filter(Boolean).length, 1)
       const winner = candidates[claims.indexOf(true)]!
-      assert.equal(await sessions.swap(id, original.version, null), false)
-      assert.deepEqual(await sessions.read(id), winner)
-      assert.equal(await sessions.swap(id, winner.version, null), true)
-      assert.equal(await sessions.read(id), undefined)
+      assert.equal(await store.updateChannel(id, original, null), false)
+      assert.equal(
+        await store.updateChannel(id, original, { resumeUntil: 0 }),
+        false
+      )
+      await assert.rejects(async () => store.setState(id, {}, original))
+      await assert.rejects(async () => store.clearState(id, original))
+      assert.deepEqual(await store.getState(id), { counter: 42 })
+      const channel = await store.getChannel(id)
+      assert.equal(channel.pikkuUserId, 'alice')
+      assert.equal(channel.resumeKeyHash, winner)
+      assert.equal(channel.resumeUntil, resumeUntil)
+      await store.updateChannel(id, winner, { resumeUntil: Date.now() - 1 })
+      assert.equal(
+        await store.updateChannel(id, winner, {
+          resumeKeyHash: original,
+          resumeUntil,
+        }),
+        false
+      )
+      assert.equal(await store.updateChannel(id, winner, null), true)
+      await assert.rejects(async () => store.getChannel(id))
     })
 
     test('addChannel and getChannel', async () => {

@@ -1,9 +1,6 @@
-import { LocalResumption } from './resumption.js'
-import {
-  localResumptions,
-  resumeTiming,
-  type Subscription,
-} from './resume-store.js'
+import { ResumableChannelHandler } from './resumable-channel-handler.js'
+import { resumeTiming } from './channel-heartbeat.js'
+import { InMemoryChannelStore } from '../in-memory-channel-store.js'
 import { openChannel } from '../channel-runner.js'
 import { createHTTPWire } from '../../http/http-runner.js'
 import { closeWireServices } from '../../../utils.js'
@@ -43,6 +40,16 @@ import {
   pikkuState,
 } from '../../../pikku-state.js'
 import { childTraceWire, createTrace, tracedLogger } from '../../../trace.js'
+
+const localStores = new WeakMap<object, InMemoryChannelStore>()
+function localStore(host: object) {
+  let store = localStores.get(host)
+  if (!store) {
+    store = new InMemoryChannelStore()
+    localStores.set(host, store)
+  }
+  return store
+}
 
 const runUpgradeMiddleware = async (
   singletonServices: ReturnType<typeof getSingletonServices>,
@@ -107,7 +114,8 @@ export const runLocalChannel = async ({
   let wireServices: WireServices<typeof singletonServices> | undefined
   let closedWireServices = false
 
-  const userSession = new PikkuSessionService(singletonServices.sessionStore)
+  const { sessionStore } = singletonServices
+  const userSession = new PikkuSessionService(sessionStore)
 
   let http: PikkuHTTP | undefined
   let openingData, channelConfig, meta
@@ -145,14 +153,34 @@ export const runLocalChannel = async ({
     return
   }
 
-  const channelHandler = new PikkuLocalChannelHandler(
-    channelId,
-    channelConfig.name,
-    openingData,
-    singletonServices.logger
-  )
-  let restore: ((subscription: Subscription) => Promise<void>) | undefined
-  let resumption: LocalResumption | undefined
+  const store =
+    channelConfig.resume && sessionStore
+      ? (singletonServices.channelStore ?? localStore(singletonServices))
+      : undefined
+  const resumable =
+    store?.updateChannel && sessionStore && channelConfig.resume
+      ? new ResumableChannelHandler(
+          channelId,
+          channelConfig.name,
+          openingData,
+          singletonServices.logger,
+          {
+            store,
+            userSession,
+            sessionStore,
+            route,
+            ...resumeTiming(channelConfig.resume),
+          }
+        )
+      : undefined
+  const channelHandler =
+    resumable ??
+    new PikkuLocalChannelHandler(
+      channelId,
+      channelConfig.name,
+      openingData,
+      singletonServices.logger
+    )
   let failed = false
   const main = async () => {
     try {
@@ -213,7 +241,7 @@ export const runLocalChannel = async ({
               await replies.send(result)
             }
           } catch (e: any) {
-            if (resumption) throw e
+            if (resumable) throw e
             logger.error(`Error handling onConnect: ${e}`)
             const errorResponse = getErrorResponse(e)
             await channel.send({
@@ -230,7 +258,7 @@ export const runLocalChannel = async ({
 
       channelHandler.registerOnClose(async () => {
         if (
-          (!resumption || resumption.finalOwner) &&
+          (!resumable || resumable.finalOwner) &&
           channelConfig.onDisconnect &&
           meta.disconnect
         ) {
@@ -269,10 +297,10 @@ export const runLocalChannel = async ({
         channelHandler,
         userSession,
         wireServices,
-        resumption?.subscriptionsChanged
+        resumable?.subscriptionsChanged
       )
       const { onMessage, onBinaryMessage } = handlers
-      restore = handlers.restore
+      if (resumable) resumable.restoreSubscription = handlers.restore
       channelHandler.registerOnMessage(async (data) => {
         try {
           const result = await onMessage(data)
@@ -313,10 +341,8 @@ export const runLocalChannel = async ({
           }
         })
       }
-      if (resumption) await connect()
     } catch (e: any) {
       failed = true
-      if (resumption) throw e
       handleHTTPError(
         e,
         http,
@@ -334,39 +360,6 @@ export const runLocalChannel = async ({
     }
   }
 
-  const identity = () => {
-    const session = userSession.get()
-    return (
-      session?.userId &&
-      JSON.stringify([
-        session.userId,
-        session.orgId,
-        'sessionId' in session ? session.sessionId : undefined,
-        session.serviceAccount,
-        session.impersonated,
-        session.virtualUser,
-      ])
-    )
-  }
-  const owner = channelConfig.resume && identity()
-  if (owner) {
-    resumption = new LocalResumption(channelHandler, {
-      ...resumeTiming(channelConfig.resume),
-      store:
-        singletonServices.channelStore?.resumption ??
-        localResumptions(singletonServices),
-      binding: JSON.stringify([owner, channelConfig.name, route, openingData]),
-      authorized: () => identity() === owner,
-      initialize: main,
-      restore: async (sub) => {
-        await restore?.(sub)
-      },
-      onError: (error) =>
-        singletonServices.logger.error('Channel resumption failed', error),
-    })
-  } else {
-    await main()
-    if (failed) return
-  }
-  return channelHandler
+  await main()
+  if (!failed) return channelHandler
 }

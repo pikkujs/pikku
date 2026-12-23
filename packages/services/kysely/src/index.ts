@@ -81,7 +81,6 @@ export {
   analyticsSchema,
   auditSchema,
   channelSchema,
-  channelResumeSchema,
   credentialSchema,
   deploymentSchema,
   flagSchema,

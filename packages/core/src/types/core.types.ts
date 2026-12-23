@@ -158,6 +158,8 @@ export type CoreConfig<Config extends Record<string, unknown> = {}> = {
  * carried for you.
  */
 export interface CoreUserSession {
+  /** Stable identifier of this login. Required to resume a WebSocket channel. */
+  sessionId?: string
   /** Who the session belongs to, as your own system identifies them. Pikku only carries it. */
   userId?: string
   /** The tenant the session is acting inside, when the project has more than one. */

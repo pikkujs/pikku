@@ -1,24 +1,5 @@
 import type { PikkuSchema } from './pikku-schema.types.js'
 
-/** The optional cross-process continuation used by the local WebSocket runtimes. */
-export const channelResumeSchema: PikkuSchema = {
-  name: 'channel-resume',
-  ownedBy: ['channelStore'],
-  tables: {
-    channelResumptions: {
-      columns: {
-        channelId: { type: 'key', primaryKey: true },
-        version: { type: 'key', required: true },
-        payload: { type: 'text', required: true, security: 'private' },
-        expiresAt: { type: 'bigint', required: true },
-      },
-      indexes: [
-        { name: 'idx_channel_resumptions_expires', columns: ['expiresAt'] },
-      ],
-    },
-  },
-}
-
 /** Channels and their topic subscriptions, also read by the event-hub store. */
 export const channelSchema: PikkuSchema = {
   name: 'channel',
@@ -37,8 +18,14 @@ export const channelSchema: PikkuSchema = {
         traceparent: { type: 'text' },
         pikkuUserId: { type: 'text' },
         state: { type: 'text' },
+        resumeKeyHash: { type: 'key', security: 'private' },
+        resumeUntil: { type: 'bigint' },
+        subscriptions: { type: 'text', security: 'private' },
         lastWire: { type: 'timestamp', required: true, default: { now: true } },
       },
+      indexes: [
+        { name: 'idx_channels_resume_until', columns: ['resumeUntil'] },
+      ],
     },
     channelSubscriptions: {
       columns: {
