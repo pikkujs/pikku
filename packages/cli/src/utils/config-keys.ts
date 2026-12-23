@@ -106,6 +106,7 @@ const SHAPE: Shape = obj({
     resetPasswordPath: 'any',
   }),
   i18n: obj({ ignore: 'any' }),
+  experimental: obj({ remoteAddonAlwaysRemote: 'any' }),
   registry: 'any',
   cloud: obj({ projectId: 'any' }),
   frontends: rec(
