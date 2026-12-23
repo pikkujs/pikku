@@ -45,6 +45,9 @@ export const pikkuWebsocketHandler = ({
   const decoder = new TextDecoder('utf-8')
 
   return {
+    sendPingsAutomatically: false,
+    idleTimeout: 0,
+    pong: (ws) => ws.getUserData().channelHandler.pong(),
     upgrade: async (res, req, context) => {
       const upgradeAborted = { aborted: false }
 
@@ -102,6 +105,7 @@ export const pikkuWebsocketHandler = ({
       channelHandler.registerOnSendBinary((data) => {
         ws.send(data, true)
       })
+      channelHandler.registerPing(() => ws.ping())
       channelHandler.registerTransportClose(() => {
         ws.end(1000)
       })
@@ -122,7 +126,7 @@ export const pikkuWebsocketHandler = ({
         const copied = new Uint8Array((message as ArrayBuffer).slice(0))
         const result = await channelHandler.binaryMessage(copied)
         if (result) {
-          channelHandler.sendBinary(result)
+          await channelHandler.sendBinary(result)
         }
       } else {
         const data = decoder.decode(message)

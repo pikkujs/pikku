@@ -1,5 +1,5 @@
 import { ResumableChannelHandler } from './resumable-channel-handler.js'
-import { resumeTiming } from './channel-heartbeat.js'
+import { heartbeatTiming } from './channel-heartbeat.js'
 import { InMemoryChannelStore } from '../in-memory-channel-store.js'
 import { openChannel } from '../channel-runner.js'
 import { createHTTPWire } from '../../http/http-runner.js'
@@ -153,12 +153,13 @@ export const runLocalChannel = async ({
     return
   }
 
+  const timing = heartbeatTiming(channelConfig.heartbeat)
   const store =
     channelConfig.resume && sessionStore
       ? (singletonServices.channelStore ?? localStore(singletonServices))
       : undefined
   const resumable =
-    store?.updateChannel && sessionStore && channelConfig.resume
+    store?.updateChannel && sessionStore && timing
       ? new ResumableChannelHandler(
           channelId,
           channelConfig.name,
@@ -169,7 +170,7 @@ export const runLocalChannel = async ({
             userSession,
             sessionStore,
             route,
-            ...resumeTiming(channelConfig.resume),
+            timing,
           }
         )
       : undefined
@@ -179,7 +180,8 @@ export const runLocalChannel = async ({
       channelId,
       channelConfig.name,
       openingData,
-      singletonServices.logger
+      singletonServices.logger,
+      timing
     )
   let failed = false
   const main = async () => {

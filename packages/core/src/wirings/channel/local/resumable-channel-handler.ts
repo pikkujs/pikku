@@ -8,7 +8,7 @@ import type { Channel, ChannelStore } from '../channel-store.js'
 import type { BinaryData } from '../channel.types.js'
 import { getEventHubDistributor } from '../event-hub/runtime.js'
 import { ChannelHandshake } from './channel-handshake.js'
-import { ChannelHeartbeat } from './channel-heartbeat.js'
+import type { HeartbeatTiming } from './channel-heartbeat.js'
 import { channelIdentity, claimChannel } from './claim-channel.js'
 import { PikkuLocalChannelHandler } from './local-channel-handler.js'
 
@@ -17,8 +17,7 @@ type Options = {
   userSession: PikkuSessionService<CoreUserSession>
   sessionStore: SessionStore
   route?: string
-  heartbeat: number
-  timeout: number
+  timing: HeartbeatTiming
 }
 
 export class ResumableChannelHandler extends PikkuLocalChannelHandler {
@@ -33,7 +32,8 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
     (frame) => super.send(frame),
     () => this.close()
   )
-  private heartbeat: ChannelHeartbeat
+  private expiry?: ReturnType<typeof setTimeout>
+  private savedDeadline = 0
 
   constructor(
     id: string,
@@ -42,13 +42,22 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
     logger: Logger,
     private options: Options
   ) {
-    super(id, name, data, logger)
-    this.heartbeat = new ChannelHeartbeat(options, {
-      ping: () => this.handshake.ping(),
-      check: () => this.current(),
-      save: (resumeUntil) => this.update({ resumeUntil }),
-      close: () => this.close(),
-    })
+    super(id, name, data, logger, options.timing)
+  }
+
+  protected override async checkHeartbeat(deadline: number) {
+    if (!this.keyHash) return
+    if (!(await this.current())) {
+      if (this.online) await this.close()
+      return
+    }
+    await this.saveDeadline(deadline)
+  }
+
+  private async saveDeadline(resumeUntil: number) {
+    if (resumeUntil <= this.savedDeadline) return
+    await this.update({ resumeUntil })
+    this.savedDeadline = resumeUntil
   }
 
   override async open() {
@@ -59,7 +68,7 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
       this.login = channelIdentity(this.options.userSession.get())
       if (!this.login) return this.handshake.finish()
       if (!(await this.current())) return this.close()
-      await this.handshake.begin(this.options.timeout)
+      await this.handshake.begin(this.options.timing.timeout)
     } catch (error) {
       await this.close()
       throw error
@@ -106,7 +115,7 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
   }
 
   private readonly negotiate = async (ticket: string) => {
-    const { store, userSession, route, timeout } = this.options
+    const { store, userSession, route, timing } = this.options
     if (!this.login || !(await this.current())) return this.close()
     const channel = this.getChannel()
     const claim = await claimChannel(
@@ -117,7 +126,7 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
         openingData: this.openingData,
         pikkuUserId: userSession.getPikkuUserId() ?? userSession.get()?.userId,
         traceparent: this.trace ? formatTraceparent(this.trace) : undefined,
-        resumeUntil: Date.now() + timeout,
+        resumeUntil: this.heartbeat?.deadline ?? Date.now() + timing.timeout,
       },
       route,
       this.login,
@@ -153,7 +162,6 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
       await this.subscriptionsChanged()
     } else if (initialState !== undefined) await channel.setState(initialState)
     if (!this.online) return
-    this.heartbeat.start()
     await this.handshake.finish(this.channelId + '.' + claim.secret)
   }
 
@@ -163,11 +171,10 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
       const kind = await this.handshake.accept(data, this.negotiate)
       if (!kind || !this.online) return
       if (!this.keyHash) return run()
-      if (!(await this.current()) || !this.heartbeat.received()) {
+      if (!(await this.current())) {
         await this.close()
         return
       }
-      if (kind === 'pong') return
       const result = await run()
       if (channelIdentity(this.options.userSession.get()) !== this.login)
         await this.close()
@@ -214,7 +221,13 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
       return this.close()
     this.online = false
     this.detach()
-    await this.heartbeat.suspend()
+    const deadline = this.heartbeat?.deadline ?? Date.now()
+    this.expiry = setTimeout(
+      () => void this.close(),
+      Math.max(1, deadline - Date.now())
+    )
+    this.expiry.unref?.()
+    await this.saveDeadline(deadline)
   }
 
   protected override async releaseChannel() {
@@ -222,7 +235,7 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
     this.detach()
     const connected = this.handshake.complete
     this.handshake.cancel()
-    this.heartbeat.stop()
+    clearTimeout(this.expiry)
     this.finalOwner = this.keyHash
       ? await this.options.store.updateChannel!(
           this.channelId,

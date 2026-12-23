@@ -46,11 +46,7 @@ describe('@pikku/websocket', () => {
     emit('{"ok":true}')
     client.close()
     client.close()
-    assert.deepEqual(sent, [
-      control + 'open:',
-      control + 'pong',
-      control + 'leave',
-    ])
+    assert.deepEqual(sent, [control + 'open:', control + 'leave'])
     assert.deepEqual(closed, [1000])
     assert.deepEqual(received, [
       control + 'ready:unsolicited',

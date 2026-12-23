@@ -1,3 +1,4 @@
+import { ChannelHeartbeat, type HeartbeatTiming } from './channel-heartbeat.js'
 import { getEventHubDistributor } from '../event-hub/runtime.js'
 import type { Logger } from '../../../services/logger.js'
 import type { BinaryData } from '../channel.types.js'
@@ -18,9 +19,35 @@ export class PikkuLocalChannelHandler<
   private sendCallback?: (message: Out, isBinary?: boolean) => void
   private sendBinaryCallback?: (data: BinaryData) => void
   private logger?: Logger
+  protected heartbeat?: ChannelHeartbeat
+
+  /** @internal Register a native WebSocket control frame sender before open. */
+  registerPing(ping: () => void) {
+    if (!this.timing) return
+    this.heartbeat = new ChannelHeartbeat(this.timing, {
+      ping,
+      close: () => this.close(),
+      check: this.checkHeartbeat?.bind(this),
+    })
+  }
+
+  protected checkHeartbeat?(deadline: number): Promise<void>
+
+  /** @internal Native pong frames never enter the application message handler. */
+  pong() {
+    this.received()
+  }
+
+  private received() {
+    if (this.getChannel().state === 'closed') return false
+    if (!this.heartbeat || this.heartbeat.received()) return true
+    void this.close()
+    return false
+  }
 
   /** @internal */
   async transportClosed(code?: number) {
+    this.heartbeat?.stop()
     this.closeTransport = undefined
     this.sendCallback = undefined
     this.sendBinaryCallback = undefined
@@ -36,7 +63,8 @@ export class PikkuLocalChannelHandler<
     channelId: string,
     channelName: string,
     openingData: OpeningData,
-    logger?: Logger
+    logger?: Logger,
+    private timing?: HeartbeatTiming
   ) {
     super(channelId, channelName, openingData)
     this.logger = logger
@@ -52,6 +80,7 @@ export class PikkuLocalChannelHandler<
   // oxlint-disable-next-line typescript/no-misused-promises
   public async open(): Promise<void> {
     this.getChannel().state = 'open'
+    this.heartbeat?.start()
     if (this.openCallBack) {
       await this.openCallBack()
     }
@@ -62,7 +91,7 @@ export class PikkuLocalChannelHandler<
   }
 
   public async message(data: unknown): Promise<unknown> {
-    return this.onMessageCallback?.(data)
+    if (this.received()) return this.onMessageCallback?.(data)
   }
 
   public registerOnBinaryMessage(
@@ -74,7 +103,7 @@ export class PikkuLocalChannelHandler<
   }
 
   public async binaryMessage(data: BinaryData): Promise<BinaryData | void> {
-    return this.onBinaryMessageCallback?.(data)
+    if (this.received()) return this.onBinaryMessageCallback?.(data)
   }
 
   /** @internal The transport may already be gone when a suspended channel finally closes. */
@@ -95,6 +124,7 @@ export class PikkuLocalChannelHandler<
       return
     }
     this.getChannel().state = 'closed'
+    this.heartbeat?.stop()
     try {
       if (await this.releaseChannel()) await super.close()
     } catch (error) {

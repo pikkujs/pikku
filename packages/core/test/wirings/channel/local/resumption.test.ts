@@ -16,9 +16,9 @@ async function open(store: InMemoryChannelStore, id: string, key = '') {
     store,
     sessionStore,
     userSession,
-    heartbeat: 5000,
-    timeout: 30000,
+    timing: { interval: 5000, timeout: 30000 },
   })
+  handler.registerPing(() => {})
   handler.registerOnSend((frame) => frames.push(String(frame)))
   handler.registerOnOpen(() =>
     userSession.set({ userId: 'alice', sessionId: 'one' })

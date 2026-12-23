@@ -123,8 +123,10 @@ export type CoreChannel<
   name: string
   /** The path a client opens the socket on. */
   route: Channel
-  /** Resume an interrupted local WebSocket with a stable sessionId and sessionStore. Defaults to 30s timeout and 10s idle heartbeat when enabled. */
-  resume?: boolean | { timeout?: string; heartbeat?: string }
+  /** Ping idle local WebSockets after 10s and close after 30s of silence by default. */
+  heartbeat?: boolean | { interval?: string; timeout?: string }
+  /** Recover an authenticated channel until its heartbeat deadline. Requires a stable sessionId and sessionStore. */
+  resume?: boolean
   /** Runs once when a client connects, before any message. Its return value is sent as the first message. */
   onConnect?:
     | ChannelConnect

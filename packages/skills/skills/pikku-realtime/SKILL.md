@@ -130,9 +130,13 @@ Publish server→client fan-out from a channel handler with
 the sender, so the browser that sent the message does not receive its own echo.
 A channel subscribes through a `pikkuSubscribeFunc` wired as a message action.
 
+### Channel heartbeat
+
+Local WebSockets use native ping and pong by default, even with resumption disabled. `heartbeat: { interval: '10s', timeout: '30s' }` pings only idle sockets and closes them after 30 seconds without a message or pong. Use `heartbeat: false` to opt out on an ordinary channel. Resumption needs the heartbeat deadline.
+
 ### Resuming an authenticated channel
 
-On Node ws, Bun or uWebSockets.js, use `resume: true` on `wireChannel` when a brief interruption should preserve the channel ID, JSON state and authorized subscriptions. Authenticate during upgrade or in `onConnect`. Resumption needs a stable `sessionId` per login, a `userId`, and a `sessionStore` that can revalidate the login. Missing prerequisites leave the socket on the ordinary path. The defaults are `resume: { heartbeat: '10s', timeout: '30s' }`. Use the SDK for the private handshake.
+On Node ws, Bun or uWebSockets.js, use `resume: true` on `wireChannel` when a brief interruption should preserve the channel ID, JSON state and authorized subscriptions. Authenticate during upgrade or in `onConnect`. Resumption needs a stable `sessionId` per login, a `userId`, and a `sessionStore` that can revalidate the login. Missing prerequisites leave the socket on the ordinary path. Use the SDK for the private handshake.
 
 ```ts
 import { CorePikkuWebsocket } from '@pikku/websocket'

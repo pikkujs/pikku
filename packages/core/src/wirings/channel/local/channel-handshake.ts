@@ -36,10 +36,6 @@ export class ChannelHandshake {
     this.resolveReady(true)
   }
 
-  ping() {
-    return this.send(prefix + 'ping')
-  }
-
   cancel() {
     clearTimeout(this.timer)
     this.phase = 'closed'
@@ -56,8 +52,6 @@ export class ChannelHandshake {
       ) {
         this.phase = 'claiming'
         await negotiate(frame.slice(5))
-      } else if (this.complete && frame === 'pong') {
-        return 'pong'
       } else {
         await this.close()
       }

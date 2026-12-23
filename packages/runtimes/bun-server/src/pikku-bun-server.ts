@@ -310,7 +310,7 @@ export class PikkuBunServer {
                 message.byteLength
               )
         const result = await channelHandler.binaryMessage(bytes)
-        if (result) channelHandler.sendBinary(result)
+        if (result) await channelHandler.sendBinary(result)
       }
     }
 
@@ -412,6 +412,9 @@ export class PikkuBunServer {
       },
 
       websocket: {
+        sendPings: false,
+        idleTimeout: 0,
+        pong: (ws) => ws.data.channelHandler.pong(),
         open: (ws: ServerWebSocket<WsData>) => {
           const { channelHandler } = ws.data
           channelHandler.registerOnSend((data) => {
@@ -420,6 +423,7 @@ export class PikkuBunServer {
           channelHandler.registerOnSendBinary((data) => {
             ws.send(data, true)
           })
+          channelHandler.registerPing(() => ws.ping())
           channelHandler.registerTransportClose(() => {
             ws.close()
           })

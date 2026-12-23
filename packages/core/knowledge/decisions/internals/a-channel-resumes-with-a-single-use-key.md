@@ -25,9 +25,11 @@ the current hash. Only the owner that conditionally deletes the channel runs
 the final disconnect hook. Backends may retain an expired row briefly to let
 the owner finish cleanup. The claim itself always checks the deadline.
 
-The timeout starts at the last confirmed activity. A crashed process may
-never see a close event. The server sends a ping only on idle connections
-and coalesces activity writes. It reconstructs subscriptions from their
+The local channel owns the heartbeat even when resumption is off. Native
+WebSocket pings reach idle clients without entering application traffic.
+Each incoming message or pong moves the expiry deadline. Recovery uses
+that same deadline because a crashed process may never see a close event.
+The server coalesces activity writes. It reconstructs subscriptions from their
 inputs under the new session and accepts only the original topic. Replaying
 missed events requires an application-specific history.
 

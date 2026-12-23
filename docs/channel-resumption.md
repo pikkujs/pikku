@@ -1,4 +1,12 @@
-# Resuming a WebSocket channel
+# WebSocket heartbeat and resumption
+
+## Heartbeat
+
+Node ws, Bun and uWebSockets.js use native WebSocket ping and pong frames by default. Every local WebSocket gets a heartbeat, including anonymous channels and connections without a session store. Ordinary clients can use their transport's automatic pong support. Application messages and pongs reset the deadline. The server pings after 10 seconds of silence and closes the socket after 30 seconds without a response.
+
+Set `heartbeat: { interval: '15s', timeout: '45s' }` to tune these durations. The interval must be positive and shorter than the timeout. Set `heartbeat: false` on an ordinary channel to disable the timer. A resumable channel needs the heartbeat deadline.
+
+## Resumption
 
 Use `resume: true` on an authenticated channel to keep its ID, JSON state and authorized subscriptions during a short network interruption. Node.js with `ws`, Bun and uWebSockets.js support this option. Existing channels keep their current behaviour.
 
@@ -7,12 +15,13 @@ wireChannel({
   name: 'editor',
   route: '/editor',
   auth: true,
-  resume: { heartbeat: '10s', timeout: '30s' },
+  heartbeat: { interval: '10s', timeout: '30s' },
+  resume: true,
   onMessage: editDocument,
 })
 ```
 
-These durations are the defaults for `resume: true`. The heartbeat must be positive and shorter than the timeout. Each incoming message or pong counts as activity. The server pings only after an idle heartbeat interval. Expiry is the last confirmed activity plus the timeout. A transport drop does not start a second grace period.
+Recovery expires at the last confirmed activity plus the heartbeat timeout. A transport drop does not start a second grace period.
 
 ## Client
 
@@ -29,7 +38,7 @@ editor.close()
 
 The optional second argument opens a replacement socket. Supply it when credentials or custom transport options need to be reapplied. Browser sockets can use the default reconnect with the same URL and negotiated protocol. Keep using the wrapper for all communication. Closing it cancels retries and ends an active channel immediately. A client that has already lost connectivity cannot signal a leave until it connects again, so the server expires the abandoned channel.
 
-Use encrypted WebSockets in production. The SDK holds a single-use resume key in memory and exchanges it in private frames. It never puts that key in the URL. Reserve the raw text prefix `\u001epikku:` for this handshake and heartbeats.
+Use encrypted WebSockets in production. The SDK holds a single-use resume key in memory and exchanges it in private frames. It never puts that key in the URL. Reserve the raw text prefix `\u001epikku:` for the resumption handshake.
 
 ## Recovery
 
@@ -55,4 +64,4 @@ Heartbeat writes are coalesced. After a sudden process failure, recovery uses th
 
 ## Verification
 
-With the workspace built, run `pikku scenario run local --spawn --features channelResumeFeature --strict` from `verifiers/scenario-mutate`. The feature exercises real sockets, including recovery after a server process is killed and replaced using the same SQLite database.
+With the workspace built and the E2E environment configured, run `bun run pretest` then `bun run test:channels` from `e2e`. This runs `pikku scenario run local --spawn --features channelResumeFeature --strict` against the generated application with a temporary file-backed SQLite database. The restart step kills only the server owned by that run and waits for its replacement on the same port. The generated WebSocket client reconnects and reads the original state. Plain sockets exercise heartbeat expiry independently.

@@ -64,8 +64,6 @@ export class CorePikkuWebsocket {
           this.protocol = socket.protocol || undefined
           this.resumeKey = message.slice(6)
           this.attempt = 0
-        } else if (message === 'ping' && phase === 'ready') {
-          socket.send(CONTROL + 'pong')
         } else if (phase === 'initial') {
           this.handleMessage(event)
         }

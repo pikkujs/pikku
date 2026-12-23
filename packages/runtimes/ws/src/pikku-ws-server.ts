@@ -118,12 +118,12 @@ export const pikkuWebsocketHandler = ({
             )
           )
           if (result) {
-            channelHandler.sendBinary(result)
+            await channelHandler.sendBinary(result)
           }
         } else {
           const result = await channelHandler.message(message.toString())
           if (result) {
-            channelHandler.send(result)
+            await channelHandler.send(result)
           }
         }
       }
@@ -135,6 +135,8 @@ export const pikkuWebsocketHandler = ({
         })
       })
 
+      channelHandler.registerPing(() => ws.ping())
+      ws.on('pong', () => channelHandler.pong())
       channelHandler.registerTransportClose(() => {
         ws.close(1000)
       })

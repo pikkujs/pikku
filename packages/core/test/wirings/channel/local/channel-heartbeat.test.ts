@@ -3,13 +3,17 @@ import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import {
   ChannelHeartbeat,
-  resumeTiming,
+  heartbeatTiming,
 } from '../../../../src/wirings/channel/local/channel-heartbeat.js'
 
-test('resumption requires a positive heartbeat shorter than its timeout', () => {
-  assert.deepEqual(resumeTiming(true), { timeout: 30000, heartbeat: 10000 })
+test('channel liveness requires a positive heartbeat shorter than its timeout', () => {
+  assert.deepEqual(heartbeatTiming(undefined), {
+    timeout: 30000,
+    interval: 10000,
+  })
+  assert.equal(heartbeatTiming(false), undefined)
   for (const heartbeat of ['0s', '30s', '1min', 'bad'])
-    assert.throws(() => resumeTiming({ heartbeat }))
+    assert.throws(() => heartbeatTiming({ interval: heartbeat }))
 })
 
 test('only idle sockets are pinged, pong counts as activity and silence expires', async () => {
@@ -17,7 +21,7 @@ test('only idle sockets are pinged, pong counts as activity and silence expires'
     closes = 0
   const writes: number[] = []
   const timer = new ChannelHeartbeat(
-    { heartbeat: 100, timeout: 500 },
+    { interval: 100, timeout: 500 },
     {
       ping: () => {
         pings++
@@ -25,8 +29,7 @@ test('only idle sockets are pinged, pong counts as activity and silence expires'
       close: async () => {
         closes++
       },
-      check: async () => true,
-      save: async (until) => {
+      check: async (until) => {
         writes.push(until)
       },
     }

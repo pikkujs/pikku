@@ -1,4 +1,4 @@
-import { resumeTiming } from './local/channel-heartbeat.js'
+import { heartbeatTiming } from './local/channel-heartbeat.js'
 import { NotFoundError } from '../../errors/errors.js'
 import { addFunction } from '../../function/function-runner.js'
 import type { CorePikkuFunctionConfig } from '../../function/functions.types.js'
@@ -63,7 +63,9 @@ export const wireChannel = <
     ChannelFunctionMessage
   >
 ) => {
-  if (channel.resume) resumeTiming(channel.resume)
+  if (channel.resume && channel.heartbeat === false)
+    throw new Error('Channel resumption requires heartbeat expiry')
+  if (channel.heartbeat) heartbeatTiming(channel.heartbeat)
   const channelsMeta = pikkuState(null, 'channel', 'meta')
   const channelMeta = channelsMeta[channel.name]
   if (!channelMeta) {
