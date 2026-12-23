@@ -239,11 +239,14 @@ export class CorePikkuFetch {
    * @param path - Server-relative path (e.g. `/workflow-run/:runId/stream`)
    * @param handler - Called with each decoded JSON event
    * @param onError - Called once if the stream errors (and is not already closed)
+   * @param onOpen - Called after a successful response, before the first event.
+   * Use it to refresh state changed while the subscription was connecting.
    */
   public subscribeToSSE<T = unknown>(
     path: string,
     handler: (event: T) => void,
-    onError?: (err: unknown) => void
+    onError?: (err: unknown) => void,
+    onOpen?: () => void
   ): { close: () => void } {
     const url = this.resolveServerUrl(path)
 
@@ -267,6 +270,11 @@ export class CorePikkuFetch {
         if (!response.ok || !response.body) {
           throw new Error(`SSE request failed: ${response.status}`)
         }
+        if (!closed) onOpen?.()
+        if (closed) {
+          await response.body.cancel()
+          return
+        }
         for await (const event of readServerEvents<T>(response.body, 'skip')) {
           if (closed) break
           handler(event)
@@ -274,6 +282,7 @@ export class CorePikkuFetch {
         // Clean EOF before caller called close() = unexpected stream termination.
         if (!closed) throw new Error('SSE stream closed unexpectedly')
       } catch (err) {
+        controller.abort()
         if (!closed) onError?.(err)
       }
     }

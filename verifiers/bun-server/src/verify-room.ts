@@ -7,6 +7,8 @@ export async function verifyRoomConnection(port: number) {
   const api = new PikkuFetch({ serverUrl: `http://localhost:${port}` })
   const attempts: string[] = []
   let subscriptions = 0
+  let opened = 0
+  let beforeOpen = false
   let connected = 0
   let ended = 0
   const room = connectRealtimeRoom<number, number, string>({
@@ -28,12 +30,17 @@ export async function verifyRoomConnection(port: number) {
       return api.subscribeToSSE(
         '/api/counter/events',
         () => {
+          if (opened <= connected) beforeOpen = true
           connected++
           invalidate()
         },
         (error) => {
           ended++
           disconnected(error)
+        },
+        () => {
+          opened++
+          invalidate()
         }
       )
     },
@@ -63,6 +70,11 @@ export async function verifyRoomConnection(port: number) {
       Date.now() < limit
     )
       await delay(25)
+    assert.equal(beforeOpen, false, 'An event arrived before the stream opened')
+    assert.ok(
+      opened >= 2,
+      'Missing the stream-open notification on resubscribe'
+    )
     assert.ok(connected >= 2, 'The client did not resubscribe to the stream')
     assert.equal(room.current!.state, total + 10)
 

@@ -56,6 +56,72 @@ const delta = (text: string) => ({
   delta: text,
 })
 
+describe('subscribeToSSE', () => {
+  test('reports an open stream once before reading its events', async () => {
+    const { client } = clientReplying([frame(1), frame(2)])
+    const calls: (number | string)[] = []
+    const result = await new Promise<unknown>((resolve) => {
+      client.subscribeToSSE<number>(
+        '/live',
+        (event) => calls.push(event),
+        resolve,
+        () => calls.push('open')
+      )
+    })
+    assert.deepEqual(calls, ['open', 1, 2])
+    assert.match(String(result), /closed unexpectedly/)
+  })
+
+  test('does not open a failed subscription', async () => {
+    const { client } = clientReplying([], { status: 403 })
+    const calls: string[] = []
+    const error = await new Promise<unknown>((resolve) => {
+      client.subscribeToSSE(
+        '/live',
+        () => calls.push('event'),
+        resolve,
+        () => calls.push('open')
+      )
+    })
+    assert.deepEqual(calls, [])
+    assert.match(String(error), /403/)
+  })
+
+  test('stops the stream when the opening callback fails', async () => {
+    const { client, seen } = clientReplying([frame(1)])
+    const failure = new Error('View closed')
+    let events = 0
+    const result = await new Promise<unknown>((resolve) => {
+      client.subscribeToSSE(
+        '/live',
+        () => events++,
+        resolve,
+        () => {
+          throw failure
+        }
+      )
+    })
+    assert.equal(result, failure)
+    assert.equal(seen.init?.signal?.aborted, true)
+    assert.equal(events, 0)
+  })
+
+  test('a cancelled subscription ignores a late successful response', async () => {
+    const { client } = clientReplying([frame(1)])
+    const calls: string[] = []
+    client
+      .subscribeToSSE(
+        '/live',
+        () => calls.push('event'),
+        () => calls.push('error'),
+        () => calls.push('open')
+      )
+      .close()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.deepEqual(calls, [])
+  })
+})
+
 describe('readServerEvents', () => {
   test('yields each data frame in order', async () => {
     const events = await collect(
