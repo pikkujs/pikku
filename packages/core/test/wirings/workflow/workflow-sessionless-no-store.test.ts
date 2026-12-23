@@ -389,7 +389,9 @@ describe('the session accessors of an owned step', () => {
     let accessors: unknown[] = []
     pikkuState(null, 'function', 'functions').set('live', {
       func: async (_services: unknown, _data: unknown, wire: any) => {
-        read = await wire.getSession()
+        // Destructured, as step functions usually take it.
+        const { getSession } = wire
+        read = await getSession()
         accessors = [
           wire.setSession,
           wire.setInitialSession,

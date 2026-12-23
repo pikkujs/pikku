@@ -602,6 +602,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
     if (effectiveSession !== session) {
       sessionService?.setInitial(effectiveSession!)
       invocationWire.session = effectiveSession
+      // With no session service, `getSession` came with the wire (a workflow step's).
+      if (!sessionService && invocationWire.getSession) {
+        invocationWire.getSession = () => effectiveSession
+      }
     }
     verifyScopes(
       addonScopes.length > 0
