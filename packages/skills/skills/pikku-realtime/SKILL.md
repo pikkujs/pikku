@@ -150,9 +150,8 @@ unsubscribe function to stop listening and `await room.leave()` to leave.
 Members are keyed by channel ID. Fetch profiles by user ID through the app.
 The SDK rejoins after reconnect and the server rechecks access. Keep edit
 permissions on each operation. The initial roster uses local subscriptions.
-To carry subsequent changes between servers, configure a trusted EventHub
-relay with `internalTopics: ['rooms/${string}']`. Application `topics` wildcards
-only carry application events. Keep relay prefixes out of application code.
+Keep all members of a room on the same server. Room updates use a separate
+local EventHub and require no application topic or relay configuration.
 
 For selections, declare a Standard Schema in `locations`. Use `client.rooms.join<typeof sheetRoom>('sheet', id)` and `room.locations.set('selection', value)`. Read `room.locations.get(channelId)` and subscribe to keyed changes. `delete(key)` and `clear()` affect only the caller.
 

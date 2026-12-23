@@ -1,5 +1,8 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
-import type { EventHubDistributor } from '../wirings/channel/event-hub/event-hub-distributor.js'
+import type {
+  EventHubDistributor,
+  LocalEventHub,
+} from '../wirings/channel/event-hub/event-hub-distributor.js'
 import type {
   CoreTriggerWebhookSource,
   WebhookSourcesMeta,
@@ -288,9 +291,10 @@ export interface PikkuPackageState {
     /** The variables this package may read, emitted by the CLI from what it
      *  declares. `null` when never analysed, which scopes it to nothing. */
     declaredVariables: string[] | null
-    /** The event hub distributor, held by the runtime and never handed to a
-     *  function: they get `services.eventHub`, publish only. Set by the host
-     *  through `@pikku/core/internal/event-hub`. */
-    eventHubDistributor: EventHubDistributor | null
+    /** The runtime exposes only the application publisher to functions. */
+    eventHubs: {
+      subscriptions: EventHubDistributor
+      rooms: LocalEventHub
+    } | null
   }
 }

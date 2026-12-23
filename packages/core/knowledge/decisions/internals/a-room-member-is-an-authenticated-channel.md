@@ -12,20 +12,19 @@ instances. Channels that share a definition see the same roster for a given
 organization and instance. The server takes the organization and user from
 the authenticated session. Only the channel ID, user ID and status are public.
 
-Rooms use an internal EventHub with its own declared patterns and
-subscription index. Both distributors share attached channels, delivery
-backends, relays and one subscription sweeper. Application wildcards only
-address the application index. The relay boundary prefixes patterns and
-events with `app/` or `internal/`. Only trusted relays explicitly configured
-with `internalTopics` carry membership changes.
+The host creates separate EventHubs for rooms and application subscriptions.
+They share socket connections, delivery backends and one subscription sweeper.
+Each hub owns its topic index. Room permissions authorize membership.
+Subscribe function declarations and relay routing apply only to the
+application hub.
 
 The application cache holds a public member entry per room and channel.
 A join reads the entries for that topic's subscribers. The subscriber list
 is authoritative if a cache entry expires or a channel leaves mid-read.
 Separate keys avoid rewriting a whole roster when two people join together.
 
-A matching relay forwards changes. It cannot enumerate existing subscribers
-on a different process. Complete initial snapshots assume a single process.
+Membership snapshots and updates are local to one WebSocket process.
+A shared cache alone cannot enumerate members on another server.
 
 A suspended channel owns its memberships until its existing heartbeat
 deadline. The SDK asks to join again when the socket reopens. Each join

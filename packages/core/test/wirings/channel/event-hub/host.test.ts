@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { installEventHubDistributor } from '../../../../src/wirings/channel/event-hub/host.js'
 import {
   getEventHubDistributor,
+  getRoomEventHub,
   setEventHubDistributor,
 } from '../../../../src/wirings/channel/event-hub/runtime.js'
 
@@ -14,6 +15,27 @@ describe('installEventHubDistributor', () => {
     assert.equal(getEventHubDistributor(), distributor)
     assert.equal(Object.values(services).includes(distributor as never), false)
     setEventHubDistributor(undefined)
+  })
+
+  test('the host keeps rooms separate from application topics and services', async () => {
+    const { distributor, services } = installEventHubDistributor({
+      topics: () => [],
+      subscriptionRecheckMs: 0,
+    })
+    const rooms = getRoomEventHub()
+    assert.ok(rooms)
+    assert.notEqual(rooms, distributor)
+    assert.equal('registry' in rooms, false)
+    assert.equal(Object.values(services).includes(rooms as never), false)
+    await rooms.publish('sheet/123', 'membership')
+    await assert.rejects(
+      services.eventHub.publish('sheet/123', 'application'),
+      /not a declared event hub topic/
+    )
+    setEventHubDistributor(distributor)
+    assert.equal(getRoomEventHub(), rooms)
+    setEventHubDistributor(undefined)
+    assert.equal(getRoomEventHub(), undefined)
   })
 
   test('services.eventHub has no subscribe at runtime', () => {

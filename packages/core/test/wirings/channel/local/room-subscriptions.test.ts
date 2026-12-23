@@ -1,7 +1,6 @@
 import { InMemoryLeaseService } from '../../../../src/services/in-memory-lease-service.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { EventHubInbound } from '../../../../src/wirings/channel/event-hub/event-hub.types.js'
 import { setImmediate } from 'node:timers/promises'
 import { createEventHubDistributor } from '../../../../src/wirings/channel/event-hub/event-hub-distributor.js'
 import { createLocalDeliveryBackend } from '../../../../src/wirings/channel/event-hub/local-delivery-backend.js'
@@ -25,7 +24,7 @@ function setup() {
     now: () => now,
     maxSubscriptionLifetime: 100,
   })
-  const hub = app.internal
+  const hub = app.createLocalHub()
   const cache = new InMemoryCacheService()
   const backend = createLocalDeliveryBackend()
   app.registerDelivery(backend)
@@ -118,55 +117,39 @@ test('an application wildcard cannot reach a room even with its exact topic', as
   assert.equal(hub.subscriptionCount(), 1)
   assert.deepEqual(forwarded, [])
   await app.publisher().publish(topic, 'spoof')
-  await app.publisher().publish('internal/' + topic, 'spoof')
-  assert.deepEqual(forwarded, ['app/' + topic, 'app/internal/' + topic])
+  assert.deepEqual(forwarded, [topic])
   assert.deepEqual(replies, ['joined'])
   app.detach('a')
   assert.equal(hub.subscriptionCount(), 0)
 })
 
-test('a configured relay delivers membership deltas to an already subscribed peer', async () => {
-  const first = setup()
-  const second = setup()
-  const observer = second.attach('observer')
-  const writer = first.attach('writer')
-  await joinRoom(
-    second.hub,
-    second.cache,
-    observer.owner,
-    input,
+test('a subscription ending on a shared socket leaves its room active', async () => {
+  const { app, hub, cache, attach } = setup()
+  const { owner, replies } = attach('a')
+  await joinRoom(hub, cache, owner, input, session, async () => true)
+  const topic = topicFor(input)
+  app.addSubscription('a', topic, {
+    pikkuFuncId: 'watch',
+    wireType: 'channel',
+    wireId: 'editor',
+    input: {},
     session,
-    async () => true
-  )
-  const map = { topics: [], internalTopics: ['rooms/${string}'] }
-  let receive!: EventHubInbound
-  second.app.registry().add(
-    {
-      name: 'second',
-      start(handler) {
-        receive = handler
-      },
-      forward() {
-        throw new Error('inbound messages must not loop')
-      },
-    },
-    map
-  )
-  first.app
-    .registry()
-    .add({ name: 'first', forward: (message) => receive(message) }, map)
+  })
+  await app.dropSubscription('a', topic)
+  assert.equal(app.subscriptionCount(), 0)
+  assert.equal(hub.channelHandler('a'), owner)
+  const peer = attach('b')
   await joinRoom(
-    first.hub,
-    first.cache,
-    writer.owner,
+    hub,
+    cache,
+    peer.owner,
     input,
     { userId: 'bob' },
     async () => true
   )
-  assert.deepEqual(observer.replies, ['joined', 'change'])
-  first.app.detach('writer')
-  await setImmediate()
-  assert.deepEqual(observer.replies, ['joined', 'change', 'change'])
+  assert.deepEqual(replies, ['joined', 'change'])
+  app.detach('a')
+  app.detach('b')
 })
 
 test('suspended memberships share the subscription index and expire independently of cached values', async () => {

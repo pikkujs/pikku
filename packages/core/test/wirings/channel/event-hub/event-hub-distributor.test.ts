@@ -338,13 +338,11 @@ const makeRelay = (name: string) => {
 }
 
 describe('relays', () => {
-  test('one relay routes identical logical topics to independent subscribers', async () => {
-    const errors: unknown[] = []
-    const app = createEventHubDistributor({
-      topics: () => ['rooms/${string}'],
-      onError: (error) => errors.push(error),
-    })
-    const backend = createLocalDeliveryBackend()
+  test('a local hub shares connections but isolates its topics from application subscriptions', async () => {
+    const { distributor: app, backend } = setup(['orders/${string}'])
+    const rooms = app.createLocalHub()
+    const member = makeChannel('member')
+    const subscriber = makeChannel('subscriber')
     let attaches = 0
     let detaches = 0
     backend.onAttach = () => {
@@ -353,73 +351,39 @@ describe('relays', () => {
     backend.onDetach = () => {
       detaches++
     }
-    app.registerDelivery(backend)
-    const a = makeChannel('a')
-    const b = makeChannel('b')
-    app.attach(a.handler, backend, undefined)
-    app.attach(b.handler, backend, undefined)
-    const topic = 'rooms/123'
-    app.addSubscription('a', topic, subscription())
-    app.internal.addSubscription('b', topic, subscription())
-    let starts = 0
-    let stops = 0
-    let receive!: EventHubInbound
-    const sent: string[] = []
-    app.registry().add(
-      {
-        name: 'shared',
-        setMap(map) {
-          assert.deepEqual(map.topics, [
-            'app/rooms/${string}',
-            'internal/${string}',
-          ])
-        },
-        start(handler) {
-          starts++
-          receive = handler
-        },
-        stop() {
-          stops++
-        },
-        forward(message) {
-          sent.push(message.topic)
-        },
-      },
-      { topics: ['rooms/${string}'], internalTopics: ['${string}'] }
+    app.attach(member.handler, backend, undefined)
+    app.attach(subscriber.handler, backend, undefined)
+    const topic = 'orders/123'
+    app.addSubscription('subscriber', topic, subscription())
+    rooms.addSubscription('member', topic, subscription())
+    rooms.addSubscription('member', 'other', subscription())
+    const pg = makeRelay('pg')
+    app.registry().add(pg.relay, { topics: ['${string}'] })
+    await app.publisher().publish(topic, 'application')
+    await pg.receive({ topic, data: 'remote', isBinary: false })
+    await rooms.publish(topic, 'membership')
+    await rooms.publish('other', 'local')
+    await assert.rejects(
+      app.publisher().publish('other', 'bad'),
+      /not a declared event hub topic/
     )
-    await app.publisher().publish(topic, 'local app')
-    await app.internal.publish(topic, 'local room')
-    await receive({
-      topic: 'app/' + topic,
-      data: 'remote app',
-      isBinary: false,
-    })
-    await receive({
-      topic: 'internal/' + topic,
-      data: 'remote room',
-      isBinary: false,
-    })
-    await receive({ topic, data: 'unprefixed', isBinary: false })
-    await receive({
-      topic: 'internal/undeclared',
-      data: 'bad',
-      isBinary: false,
-    })
-    assert.equal(errors.length, 2)
-    assert.match(String(errors[1]), /not a declared event hub topic/)
+    assert.equal('registry' in rooms, false)
     assert.deepEqual(
-      a.sent.map((m) => m.data),
-      ['local app', 'remote app']
+      member.sent.map((m) => m.data),
+      ['membership', 'local']
     )
     assert.deepEqual(
-      b.sent.map((m) => m.data),
-      ['local room', 'remote room']
+      subscriber.sent.map((m) => m.data),
+      ['application', 'remote']
     )
-    assert.deepEqual(sent, ['app/rooms/123', 'internal/rooms/123'])
-    app.detach('a')
-    app.detach('b')
-    await app.close()
-    assert.deepEqual([attaches, detaches, starts, stops], [2, 2, 1, 1])
+    assert.deepEqual(
+      pg.forwarded.map((m) => m.topic),
+      [topic]
+    )
+    app.detach('member')
+    app.detach('subscriber')
+    assert.equal(rooms.subscriptionCount(), 0)
+    assert.deepEqual([attaches, detaches], [2, 2])
   })
 
   test('a relay whose topics overlap another relay is refused', () => {
@@ -429,7 +393,7 @@ describe('relays', () => {
     distributor.registry().add(pg.relay, { topics: ['order:${string}'] })
     assert.throws(
       () => distributor.registry().add(mqtt.relay, { topics: ['order:7'] }),
-      /relay "mqtt" overlaps relay "pg" on "app\/order:7"/
+      /relay "mqtt" overlaps relay "pg" on "order:7"/
     )
   })
 
@@ -476,7 +440,7 @@ describe('relays', () => {
     distributor.attach(a.handler, backend, undefined)
     distributor.addSubscription('a', 'order:1', subscription())
 
-    await pg.receive({ topic: 'app/order:1', data: { n: 1 }, isBinary: false })
+    await pg.receive({ topic: 'order:1', data: { n: 1 }, isBinary: false })
 
     assert.equal(a.sent.length, 1)
     assert.equal(pg.forwarded.length, 0)
@@ -495,7 +459,7 @@ describe('relays', () => {
     await distributor.publish('order:1', {})
     assert.deepEqual(
       all.forwarded.map((m) => m.topic),
-      ['app/order:1']
+      ['order:1']
     )
   })
 
@@ -513,11 +477,7 @@ describe('relays', () => {
     distributor.attach(a.handler, backend, undefined)
     distributor.addSubscription('a', 'otlp.runs', subscription())
 
-    await all.receive({
-      topic: 'app/otlp.runs',
-      data: { v: 1 },
-      isBinary: false,
-    })
+    await all.receive({ topic: 'otlp.runs', data: { v: 1 }, isBinary: false })
 
     assert.deepEqual(a.sent, [])
     assert.match(String(errors[0]), /local to this process/)
@@ -538,8 +498,8 @@ describe('relays', () => {
     distributor.addSubscription('a', 'board:1', subscription())
     distributor.addSubscription('a', 'order:1', subscription())
 
-    await pg.receive({ topic: 'app/board:1', data: 1, isBinary: false })
-    await pg.receive({ topic: 'app/rogue:1', data: 1, isBinary: false })
+    await pg.receive({ topic: 'board:1', data: 1, isBinary: false })
+    await pg.receive({ topic: 'rogue:1', data: 1, isBinary: false })
 
     assert.equal(a.sent.length, 0)
     assert.equal(errors.length, 2)

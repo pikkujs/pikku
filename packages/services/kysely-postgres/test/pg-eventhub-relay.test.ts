@@ -96,7 +96,7 @@ describe('PgEventHubRelay', () => {
     await a.distributor.publish('order:7', { n: 1 })
     await new Promise((resolve) => setTimeout(resolve, 10))
 
-    assert.deepEqual(a.forwarded, ['app/order:7'])
+    assert.deepEqual(a.forwarded, ['order:7'])
     assert.deepEqual(b.forwarded, [], 'b only delivered it')
     assert.equal(bus.notified.length, 1)
   })
@@ -114,10 +114,7 @@ describe('PgEventHubRelay', () => {
     assert.equal(b.received.length, 0)
     assert.equal(bus.notified.length, 0, 'nothing was sent to Postgres')
     assert.equal(a.errors.length, 1)
-    assert.match(
-      (a.errors[0] as Error).message,
-      /"app\/order:7".*limit is 7999/
-    )
+    assert.match((a.errors[0] as Error).message, /"order:7".*limit is 7999/)
   })
 
   test('a binary payload keeps isBinary across instances', async () => {
@@ -150,8 +147,8 @@ describe('PgEventHubRelay', () => {
         )
       )
 
-    inject('app/invoice:1')
-    inject('app/order:7')
+    inject('invoice:1')
+    inject('order:7')
     await new Promise((resolve) => setTimeout(resolve, 10))
 
     assert.equal(

@@ -1,20 +1,15 @@
 import assert from 'node:assert/strict'
 import { createEventHubDistributor } from '@pikku/core/internal/event-hub'
 
-export async function verifyEventHubNamespaces() {
-  const app = createEventHubDistributor({ topics: () => ['${string}'] })
-  const forwarded: string[] = []
-  app.registry().add(
-    {
-      name: 'shared',
-      forward(message) {
-        forwarded.push(message.topic)
-      },
-    },
-    { topics: ['${string}'], internalTopics: ['rooms/${string}'] }
+export async function verifyEventHubIsolation() {
+  const subscriptions = createEventHubDistributor({
+    topics: () => ['orders/${string}'],
+  })
+  const rooms = subscriptions.createLocalHub()
+  assert.equal('registry' in rooms, false)
+  await rooms.publish('sheet/123', 'membership')
+  await assert.rejects(
+    subscriptions.publisher().publish('sheet/123', 'application'),
+    /not a declared event hub topic/
   )
-  const topic = 'rooms/echo'
-  await app.publisher().publish(topic, 'application')
-  await app.internal.publish(topic, 'membership')
-  assert.deepEqual(forwarded, ['app/rooms/echo', 'internal/rooms/echo'])
 }

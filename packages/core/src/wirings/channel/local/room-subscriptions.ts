@@ -11,7 +11,7 @@ import {
 } from '../define-room.js'
 import {
   DEFAULT_MAX_SUBSCRIPTION_LIFETIME_MS,
-  type EventHubDistributor,
+  type LocalEventHub,
 } from '../event-hub/event-hub-distributor.js'
 
 // oxlint-disable-next-line pikku/no-exported-constants -- Fixed wire protocol shared with the WebSocket peer.
@@ -35,7 +35,7 @@ type RoomSubscription = SubscriptionLifecycle & {
 }
 
 export function subscriptionFor(
-  hub: EventHubDistributor,
+  hub: LocalEventHub,
   topic: string,
   channelId: string
 ) {
@@ -50,7 +50,7 @@ export const frame = (input: RoomInput, body: object) =>
   ROOM_FRAME + JSON.stringify({ ...input, ...body })
 
 export async function leaveRoom(
-  hub: EventHubDistributor,
+  hub: LocalEventHub,
   owner: PikkuChannelHandler,
   input: RoomInput,
   orgId?: string,
@@ -66,7 +66,7 @@ export async function leaveRoom(
 }
 
 export async function joinRoom(
-  hub: EventHubDistributor,
+  hub: LocalEventHub,
   cache: CacheService,
   owner: PikkuChannelHandler,
   input: RoomInput,
