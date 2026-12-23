@@ -66,3 +66,15 @@ test('revocation blocks event delivery before the next heartbeat', async () => {
   assert.equal(handler.getChannel().state, 'closed')
   assert.throws(() => store.getChannel('a'))
 })
+
+test('revalidation supplies the authenticated login to a multi-session store', async () => {
+  const { handler, sessionStore, frames } = await open(
+    new InMemoryChannelStore(),
+    'one'
+  )
+  sessionStore.get = async (userId, sessionId?: string) =>
+    sessionId === 'one' ? { userId, sessionId } : undefined
+  await handler.send('current')
+  assert.deepEqual(frames, ['current'])
+  await handler.close()
+})
