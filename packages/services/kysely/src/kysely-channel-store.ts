@@ -64,10 +64,21 @@ export class KyselyChannelStore extends ChannelStore {
   }: Channel): Promise<void> {
     if (resumeKeyHash && this.sweepAfter <= Date.now()) {
       this.sweepAfter = Date.now() + 60_000
-      await this.db
+      // Bound work on the connection path and recheck expiry after selection.
+      const cutoff = Date.now() - 60_000
+      const batchSize = 256
+      const expired = this.db
+        .selectFrom('channels')
+        .select('channelId')
+        .where('resumeUntil', '<', cutoff)
+        .orderBy('resumeUntil')
+        .limit(batchSize)
+      const result = await this.db
         .deleteFrom('channels')
-        .where('resumeUntil', '<', Date.now() - 60_000)
-        .execute()
+        .where('channelId', 'in', expired)
+        .where('resumeUntil', '<', cutoff)
+        .executeTakeFirst()
+      if (Number(result.numDeletedRows) === batchSize) this.sweepAfter = 0
     }
     await this.db
       .insertInto('channels')

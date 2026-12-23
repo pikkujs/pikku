@@ -160,6 +160,41 @@ function registerTests(
   getDb: () => Kysely<KyselyPikkuDB>,
   workflowServices: Partial<ReturnType<typeof sqliteWorkflowServices>> = {}
 ) {
+  test(`expired channels are swept in bounded batches [${dialectName}]`, async () => {
+    const db = getDb()
+    const store = new KyselyChannelStore(db)
+    await store.init()
+    const expired = () =>
+      db
+        .selectFrom('channels')
+        .select('channelId')
+        .where('channelName', '=', 'expired')
+        .execute()
+    const live = (channelId: string) =>
+      store.addChannel({
+        channelId,
+        channelName: 'live',
+        resumeKeyHash: channelId,
+        resumeUntil: Date.now() + 60_000,
+      })
+    await db
+      .insertInto('channels')
+      .values(
+        Array.from({ length: 257 }, (_, i) => ({
+          channelId: 'stale-' + i,
+          channelName: 'expired',
+          resumeUntil: i,
+        }))
+      )
+      .execute()
+    await live('first')
+    assert.deepEqual(await expired(), [{ channelId: 'stale-256' }])
+    await live('second')
+    assert.deepEqual(await expired(), [])
+    assert.equal((await store.getChannel('first')).channelName, 'live')
+    await store.removeChannels(['first', 'second'])
+  })
+
   describe(`KyselyAgentRunStateService.resolveApproval [${dialectName}]`, () => {
     const suspend = async (
       store: KyselyAgentRunStateService,
