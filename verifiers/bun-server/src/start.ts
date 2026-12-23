@@ -3,6 +3,7 @@ import WebSocket from 'ws'
 
 import { PikkuBunServer } from '@pikku/bun-server'
 import { LocalVariablesService } from '@pikku/core/services'
+import { verifyEventHubNamespaces } from './event-hub.js'
 import { createConfig, createSingletonServices } from './services.js'
 import '../.pikku/pikku-bootstrap.gen.js'
 
@@ -177,6 +178,11 @@ async function main(): Promise<void> {
         })
       })
     }
+  )
+
+  await runTest(
+    'application and room events share a relay with distinct topics',
+    verifyEventHubNamespaces
   )
 
   await server.stop()

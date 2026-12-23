@@ -63,20 +63,23 @@ export const createSubscriptionSweeper = (
   // The session the default re-run read scopes into, so the runs-topic scope check sees the live grant.
   const liveSessions = new WeakMap<EventHubSubscription, unknown>()
 
-  const check = async (subscription: ActiveSubscription): Promise<void> => {
+  const check = async (
+    hub: EventHubDistributor,
+    subscription: ActiveSubscription
+  ): Promise<void> => {
     const { channelId, topic } = subscription
     if (
       subscription.expiresAt !== undefined &&
-      distributor.now() >= subscription.expiresAt
+      hub.now() >= subscription.expiresAt
     ) {
-      await distributor.dropSubscription(channelId, topic)
+      await hub.dropSubscription(channelId, topic)
       return
     }
     if ('lifecycle' in subscription) {
       const { lifecycle } = subscription
-      if (distributor.channelHandler(channelId) !== lifecycle.owner) return
+      if (hub.channelHandler(channelId) !== lifecycle.owner) return
       if (!(await lifecycle.recheck().catch(() => false)))
-        await distributor.dropSubscription(channelId, topic, lifecycle)
+        await hub.dropSubscription(channelId, topic, lifecycle)
       return
     }
     try {
@@ -94,12 +97,13 @@ export const createSubscriptionSweeper = (
     } catch (error) {
       options.onError?.(error, subscription)
     }
-    await distributor.dropSubscription(channelId, topic)
+    await hub.dropSubscription(channelId, topic)
   }
 
   const sweep = (): Promise<void> => {
     // A slow re-run must not stack a second sweep on top of the first.
-    sweeping ??= Promise.all(distributor.subscriptions().map(check))
+    sweeping ??= distributor
+      .forEachSubscription(check)
       .then(() => undefined)
       .finally(() => {
         sweeping = undefined
