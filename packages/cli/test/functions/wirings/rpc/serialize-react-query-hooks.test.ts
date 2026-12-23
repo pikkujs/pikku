@@ -48,6 +48,10 @@ describe('serializeReactQueryHooks', () => {
     assert.deepStrictEqual(modeOf('cloud:listStages'), {
       networkMode: 'online',
     })
+    assert.match(
+      serializeReactQueryHooks(RPC_MAP),
+      /const remoteAddons = new Set<string>\(\[\]\)/
+    )
     assert.strictEqual(modeOf('studio:listProjects'), undefined)
     assert.strictEqual(modeOf('listProjects'), undefined)
     assert.strictEqual(modeOf('cloud'), undefined)

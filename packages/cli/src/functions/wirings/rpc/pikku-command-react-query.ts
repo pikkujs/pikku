@@ -90,9 +90,11 @@ export const pikkuReactQuery = pikkuSessionlessFunc<void, void>({
       workflowMapPath,
       !!auth.definition,
       stubs,
-      [...rpc.wireAddonDeclarations]
-        .filter(([, declaration]) => declaration.remote)
-        .map(([namespace]) => namespace)
+      config.experimental?.remoteAddonAlwaysRemote
+        ? [...rpc.wireAddonDeclarations]
+            .filter(([, declaration]) => declaration.remote)
+            .map(([namespace]) => namespace)
+        : []
     )
     await writeFileInDir(logger, reactQueryFile, content)
 

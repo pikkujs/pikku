@@ -680,6 +680,18 @@ export type PikkuCLIInput = {
     ignore?: string[]
   }
 
+  /** Settings that may change or go in any release. */
+  experimental?: {
+    /**
+     * Every addon wired with `wireRemoteAddon` is reached over the internet,
+     * never on the same computer. The generated `usePikkuQuery` and
+     * `usePikkuInfiniteQuery` then read them with `networkMode: 'online'`, so
+     * those reads wait while offline even when the app's `QueryClient` says
+     * `'always'`. Default false.
+     */
+    remoteAddonAlwaysRemote?: boolean
+  }
+
   /**
    * The registry `pikku all` and `pikku update` resolve versioned `wireRemoteAddon`
    * packages (`package: '@scope/name@^1.4.0'`) against. Defaults to

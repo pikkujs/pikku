@@ -5,7 +5,7 @@ export const serializeReactQueryHooks = (
   workflowMapPath?: string,
   hasAuth?: boolean,
   stubs: StubMock[] = [],
-  /** Namespaces wired with `wireRemoteAddon`. */
+  /** Namespaces of the addons that are only reached over the internet (`experimental.remoteAddonAlwaysRemote`). */
   remoteAddons: string[] = []
 ) => {
   const stubMap = stubs.length
@@ -314,7 +314,8 @@ export const createMockPikkuClient = (flagged: Iterable<string>, options: MockPi
 
 const remoteAddons = new Set<string>(${JSON.stringify([...remoteAddons].sort())})
 
-/* A remote addon's reads need the network even when the app's own backend does
+/* Filled by \`experimental.remoteAddonAlwaysRemote\` in pikku.config.json, else
+   empty. A remote addon's reads need the network even when the app's own backend does
    not (an app whose backend runs on the same computer sets
    \`networkMode: 'always'\` on its QueryClient). They wait, without retries or
    polling, while \`onlineManager\` says offline. Mutations are left alone: one
