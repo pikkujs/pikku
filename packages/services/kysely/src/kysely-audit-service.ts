@@ -138,7 +138,6 @@ export class KyselyAuditService implements AuditService {
     })
     for (let start = 0; start < rows.length; start += ROWS_PER_INSERT) {
       await insertOrIgnore(
-        this.db,
         (this.db as any)
           .insertInto('audit')
           .values(rows.slice(start, start + ROWS_PER_INSERT))

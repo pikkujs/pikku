@@ -3,7 +3,7 @@ import type { Kysely, Selectable } from 'kysely'
 import type { KyselyPikkuDB, PikkuLeaseTable } from './kysely-tables.js'
 import { appNowMs, leaseUntil } from './kysely-lease-clock.js'
 import { requirePikkuSchema } from './schema/index.js'
-import { insertOrIgnore, isMysql } from './kysely-upsert.js'
+import { insertOrIgnore } from './kysely-upsert.js'
 import { leaseSchema } from './schema/lease.schema.js'
 
 const toLease = (row: Selectable<PikkuLeaseTable>): Lease => ({
@@ -16,12 +16,9 @@ const toLease = (row: Selectable<PikkuLeaseTable>): Lease => ({
 /**
  * Leases on the `pikku_lease` table.
  *
- * Use it directly on SQLite. On PostgreSQL and MySQL use
- * `PgKyselyLeaseService` and `MySQLKyselyLeaseService`, which judge every lease
- * on the database's clock rather than on each worker's own.
- *
- * Every statement is one MySQL can run too — no `RETURNING`, no conditional
- * upsert — so the dialects differ only in `nowMs` and `insertIfAbsent`.
+ * Use it directly on SQLite. On PostgreSQL use `PgKyselyLeaseService`, which
+ * judges every lease on the database's clock rather than on each worker's own.
+ * The two differ only in `nowMs`.
  */
 export class KyselyLeaseService implements LeaseService {
   private initialized = false
@@ -36,13 +33,12 @@ export class KyselyLeaseService implements LeaseService {
 
   /** Now, in epoch milliseconds, on the clock leases are judged by. */
   protected nowMs() {
-    return appNowMs(isMysql(this.db))
+    return appNowMs()
   }
 
   /** Create the key's row, lapsed, unless it already has one. */
   protected async insertIfAbsent(key: string, holder: string): Promise<void> {
     await insertOrIgnore(
-      this.db,
       this.db
         .insertInto('pikkuLease')
         .values({ key, holder, token: 0, expiresAt: 0 }),
@@ -52,12 +48,8 @@ export class KyselyLeaseService implements LeaseService {
 
   /**
    * The row is created lapsed and then taken by the same guarded `UPDATE` as
-   * any other lapsed lease, so there is one path to holding a key. `token` is
-   * assigned first: MySQL evaluates `SET` left to right against the values
-   * already assigned, and the holder test must see the previous holder.
-   *
-   * Whether the update won is read back rather than taken from its row count,
-   * because MySQL counts rows changed, not rows matched.
+   * any other lapsed lease, so there is one path to holding a key.
+   * Whether the update won is read back, which also returns the token held.
    */
   async acquire(key: string, holder: string, ttlMs: number) {
     // A sweep (`forgetReleased`) can delete the row between the insert and the

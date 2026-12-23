@@ -24,7 +24,7 @@ import type { ColumnKind, CoercionMap } from '@pikku/kysely'
 
 type Classification = 'public' | 'private' | 'pii' | 'secret'
 type ColumnForm = 'plain' | 'hashed' | 'wrapped' | 'sealed'
-type Dialect = 'sqlite' | 'postgres' | 'mysql'
+type Dialect = 'sqlite' | 'postgres'
 
 /**
  * The column kind implied by the *real* DB type, dialect-aware. Postgres has
@@ -34,14 +34,6 @@ type Dialect = 'sqlite' | 'postgres' | 'mysql'
  * detect name↔type contradictions for warnings.
  */
 function realKind(dialect: Dialect, sqlType: string): AnnotationKind | null {
-  if (dialect === 'mysql') {
-    // mysql2 hands DATETIME/TIMESTAMP/DATE back as `Date`. MySQL has no boolean
-    // type — BOOLEAN is an alias for TINYINT(1), which mysqldump and Rails both
-    // write that way — so that one declared width is read as a boolean and
-    // coerced at runtime. There is no uuid type.
-    if (/^(datetime|timestamp|date)\b/i.test(sqlType)) return 'date'
-    return /^tinyint\(1\)/i.test(sqlType) ? 'bool' : null
-  }
   if (dialect !== 'postgres') return null
   const u = sqlType.toUpperCase()
   // Array types carry no scalar kind — an array of timestamps is not a `date`.
@@ -96,8 +88,7 @@ function escapeTsString(value: string): string {
  * What a column of this database type reads as in TypeScript.
  *
  * A 64-bit integer and a decimal are strings on postgres (its driver cannot
- * hold them in a number without losing precision) and a decimal is a string on
- * MySQL too; sqlite stores both as plain numbers. A column declared `bigint`
+ * hold them in a number without losing precision); sqlite stores both as plain numbers. A column declared `bigint`
  * reads as a number whatever the dialect, through the coercion kind.
  */
 function mapType(sqlType: string, dialect: Dialect): string {
@@ -364,12 +355,7 @@ function emitInterface(
       // (no annotation needed); SQLite has neither native type so derives nothing.
       const real = realKind(dialect, col.type)
       const derived =
-        !ann?.tsType &&
-        (real === 'date' ||
-          real === 'uuid' ||
-          (real === 'bool' && dialect === 'mysql'))
-          ? real
-          : undefined
+        !ann?.tsType && (real === 'date' || real === 'uuid') ? real : undefined
       const typingKind: AnnotationKind | undefined = ann?.kind ?? derived
 
       // Warn (don't force) only on a genuine contradiction the real type can
@@ -928,15 +914,7 @@ export async function generateSchemaTypes(
       // no name inference. An unannotated `*_at` column is not coerced. `uuid`
       // is a string in both dialects, so it needs no runtime coercion.
       const ann = tableCols[col.name]
-      // MySQL's TINYINT(1) is the one type read as a boolean without being
-      // asked, so its runtime coercion is derived the same way its type is.
-      const kind: AnnotationKind | undefined =
-        ann?.kind ??
-        (!ann?.tsType &&
-        dialect === 'mysql' &&
-        realKind('mysql', col.type) === 'bool'
-          ? 'bool'
-          : undefined)
+      const kind: AnnotationKind | undefined = ann?.kind
       if (kind && kind !== 'uuid') {
         // Keyed by the name the query is written against, since that is what
         // the runtime plugin sees on the Kysely node.

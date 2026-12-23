@@ -191,7 +191,6 @@ export class KyselyIncidentStore implements IncidentStore {
   ) {
     if (revision === 0) {
       const result = await insertOrIgnore(
-        trx,
         trx
           .insertInto('pikkuIncidentGroup')
           .values({ groupId: token, revision: 1 }),
@@ -246,7 +245,6 @@ export class KyselyIncidentStore implements IncidentStore {
     }
     for (let i = 0; i < changed.length; i += BATCH)
       await upsert(
-        trx,
         trx
           .insertInto('pikkuIncidentEntry')
           .values(changed.slice(i, i + BATCH)),

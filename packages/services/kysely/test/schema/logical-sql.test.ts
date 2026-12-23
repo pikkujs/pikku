@@ -3,9 +3,6 @@ import assert from 'node:assert/strict'
 import {
   DummyDriver,
   Kysely,
-  MysqlAdapter,
-  MysqlIntrospector,
-  MysqlQueryCompiler,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
@@ -29,30 +26,22 @@ import {
 } from '../../src/schema/index.js'
 import { SQLITE_UUID_SQL } from '../../src/schema/logical-sql.js'
 
-type Engine = 'sqlite' | 'postgres' | 'mysql'
+type Engine = 'sqlite' | 'postgres'
 
 const compilerFor = (kind: Engine) =>
   new Kysely<any>({
     dialect: {
       createAdapter: () =>
-        kind === 'postgres'
-          ? new PostgresAdapter()
-          : kind === 'mysql'
-            ? new MysqlAdapter()
-            : new SqliteAdapter(),
+        kind === 'postgres' ? new PostgresAdapter() : new SqliteAdapter(),
       createDriver: () => new DummyDriver(),
       createIntrospector: (db: Kysely<any>) =>
         kind === 'postgres'
           ? new PostgresIntrospector(db)
-          : kind === 'mysql'
-            ? new MysqlIntrospector(db)
-            : new SqliteIntrospector(db),
+          : new SqliteIntrospector(db),
       createQueryCompiler: () =>
         kind === 'postgres'
           ? new PostgresQueryCompiler()
-          : kind === 'mysql'
-            ? new MysqlQueryCompiler()
-            : new SqliteQueryCompiler(),
+          : new SqliteQueryCompiler(),
     },
   })
 
@@ -94,12 +83,6 @@ describe('logical defaults and onUpdate, as SQL per engine', () => {
     )
   })
 
-  test('mysql: CURRENT_TIMESTAMP, (UUID()) and an ON UPDATE attribute, no trigger', () => {
-    assert.deepEqual(compile('mysql', note), [
-      "create table `note` (`id` char(36) default (UUID()) primary key, `title` longtext default ('untitled'), `created_at` timestamp default CURRENT_TIMESTAMP not null, `updated_at` timestamp default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP);",
-    ])
-  })
-
   test('sqlite: CURRENT_TIMESTAMP, a v4 uuid built from randomblob, and an AFTER UPDATE trigger', () => {
     assert.deepEqual(compile('sqlite', note), [
       `create table "note" ("id" text default ${SQLITE_UUID_SQL} primary key, "title" text default 'untitled', "created_at" timestamp default CURRENT_TIMESTAMP not null, "updated_at" timestamp default CURRENT_TIMESTAMP not null);`,
@@ -137,13 +120,12 @@ describe('logical defaults and onUpdate, as SQL per engine', () => {
         columns: {
           n: {
             type: 'integer',
-            default: { sql: { postgres: '1', mysql: '2', sqlite: '3' } },
+            default: { sql: { postgres: '1', sqlite: '3' } },
           },
         },
       },
     }
     assert.match(compile('postgres', tables)[0]!, /default 1\)/)
-    assert.match(compile('mysql', tables)[0]!, /default \(2\)\)/)
     assert.match(compile('sqlite', tables)[0]!, /default \(3\)\)/)
   })
 
@@ -199,8 +181,8 @@ describe('logical defaults and onUpdate, refused', () => {
 
   test('an unknown engine key, an empty object and an unknown form are errors', () => {
     refused(
-      { c: { type: 'text', default: { sql: { oracle: 'x' } } } },
-      /'t\.c' default\.sql has the unknown engine 'oracle'/
+      { c: { type: 'text', default: { sql: { mysql: 'x' } } } },
+      /'t\.c' default\.sql has the unknown engine 'mysql'/
     )
     refused({ c: { type: 'text', default: { sql: {} } } }, /names no engine/)
     refused(
@@ -236,16 +218,6 @@ describe('logical defaults and onUpdate, refused', () => {
     refused(
       { c: { type: 'text', onUpdate: { now: true } } },
       /'t\.c' is text, so it cannot take onUpdate \{ now: true \}/
-    )
-  })
-
-  test('mysql cannot express an onUpdate other than now as an attribute', () => {
-    assert.throws(
-      () =>
-        compile('mysql', {
-          t: { columns: { c: { type: 'integer', onUpdate: 3 } } },
-        }),
-      /t\.c has an onUpdate other than \{ now: true \}, which MySQL cannot express/
     )
   })
 })

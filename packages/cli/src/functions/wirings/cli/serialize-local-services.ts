@@ -13,8 +13,6 @@ export interface LocalServicesDrivers {
   pg: boolean
   /** `pg` ships no types, so its import needs them from `@types/pg` or a waiver. */
   pgTypes: boolean
-  /** `mysql2` ships its own types. */
-  mysql: boolean
 }
 
 /**
@@ -33,12 +31,12 @@ export interface LocalCLIServicesOptions {
   conventionalSqliteDb?: string
 }
 
-export type DatabaseEngine = 'sqlite' | 'postgres' | 'mysql'
+export type DatabaseEngine = 'sqlite' | 'postgres'
 
 /**
  * Each engine's workflow services and the lease service that fences its runs
  * between processes. SQLite's lease service is the base one in
- * `@pikku/kysely`; the others judge leases on the database's clock.
+ * `@pikku/kysely`; Postgres judges leases on the database's clock.
  */
 const ENGINE_WORKFLOW = {
   sqlite: {
@@ -54,13 +52,6 @@ const ENGINE_WORKFLOW = {
     runService: 'PgKyselyWorkflowRunService',
     leaseService: 'PgKyselyLeaseService',
     leasePkg: '@pikku/kysely-postgres',
-  },
-  mysql: {
-    pkg: '@pikku/kysely-mysql',
-    service: 'MySQLKyselyWorkflowService',
-    runService: 'MySQLKyselyWorkflowRunService',
-    leaseService: 'MySQLKyselyLeaseService',
-    leasePkg: '@pikku/kysely-mysql',
   },
 } as const
 
@@ -176,34 +167,6 @@ const postgresOpener = (
 }`
 }
 
-const mysqlOpener = (
-  drivers: LocalServicesDrivers,
-  plugins: string
-): string => {
-  if (!drivers.mysql) {
-    return `const openMysql = async (_url: string): Promise<Kysely<any>> => {
-  throw new Error(
-    "This project's database is mysql, and opening it needs the mysql2 driver. Add mysql2 to the project's dependencies."
-  )
-}`
-  }
-  return `const openMysql = async (url: string): Promise<Kysely<any>> => {
-  const { createPool } = await import('mysql2')
-  const pool = createPool({ uri: url, connectionLimit: 10, decimalNumbers: true })
-  // A CLI command returns rather than being stopped, so an idle pooled socket
-  // must not hold the process open once it has printed its answer (mysql2 has
-  // no allowExitOnIdle). A socket is referenced while a query runs on it.
-  const socket = (connection: any) => (connection.connection ?? connection).stream
-  pool.on('acquire', (connection) => socket(connection)?.ref())
-  pool.on('release', (connection) => socket(connection)?.unref())
-  return new Kysely<any>({
-    // mysql2's callback Pool is what Kysely drives; its types differ by version.
-    dialect: new MysqlDialect({ pool: pool as any }),
-    plugins: [new CamelCasePlugin(), ...${plugins}],
-  })
-}`
-}
-
 const databaseOpener = (
   localCLI: LocalCLIServicesOptions,
   coerces: boolean
@@ -219,16 +182,17 @@ const databaseOpener = (
 /** DATABASE_URL read the way \`pikku serve\` reads it. A remote libsql URL is not opened here. */
 const parseDatabaseUrl = (url: string): DatabaseTarget => {
   if (/^postgres(ql)?:\\/\\//.test(url)) return { postgresUrl: url }
-  if (/^mysql:\\/\\//.test(url)) return { mysqlUrl: url }
   if (/^(libsql|https?):\\/\\//.test(url)) return {}
+  const scheme = /^([a-z][a-z0-9+.-]*):\\/\\//i.exec(url)?.[1]
+  if (scheme && !/^(file|sqlite)$/i.test(scheme)) {
+    throw new Error(\`DATABASE_URL has the unsupported scheme '\${scheme}://'. Use a postgres:// URL or a path to a SQLite file.\`)
+  }
   return { sqliteDb: url }
 }
 
 ${sqliteOpener(localCLI.drivers, plugins)}
 
 ${postgresOpener(localCLI.drivers, plugins)}
-
-${mysqlOpener(localCLI.drivers, plugins)}
 
 /**
  * Opens the database this app runs against locally, or returns undefined when
@@ -247,7 +211,6 @@ export const openLocalDatabase = async (
     [
       ['postgresUrl', target.postgresUrl],
       ['sqliteDb', target.sqliteDb],
-      ['mysqlUrl', target.mysqlUrl],
     ] as const
   ).filter(([, value]) => value)
   if (configured.length > 1) {
@@ -257,9 +220,6 @@ export const openLocalDatabase = async (
   }
   if (target.postgresUrl) {
     return openPostgres(target.postgresUrl)
-  }
-  if (target.mysqlUrl) {
-    return openMysql(target.mysqlUrl)
   }
   const sqliteDb = target.sqliteDb ?? conventionalSqliteDb
   if (sqliteDb) {
@@ -558,7 +518,7 @@ export const serializeLocalServices = ({
     opens &&
     !!localCLI?.coercionFile &&
     !!drivers &&
-    (drivers.nodeSqlite || drivers.bunSqlite || drivers.pg || drivers.mysql)
+    (drivers.nodeSqlite || drivers.bunSqlite || drivers.pg)
 
   const imports: string[] = []
   if (localCLI) {
@@ -571,8 +531,8 @@ export const serializeLocalServices = ({
   }
   if (database) {
     imports.push(
-      opens && (drivers?.pg || drivers?.mysql)
-        ? `import { CamelCasePlugin, Kysely${drivers?.mysql ? ', MysqlDialect' : ''}${drivers?.pg ? ', PostgresDialect' : ''} } from '@pikku/kysely'`
+      opens && drivers?.pg
+        ? `import { CamelCasePlugin, Kysely, PostgresDialect } from '@pikku/kysely'`
         : `import type { Kysely } from '@pikku/kysely'`
     )
   }
@@ -671,7 +631,7 @@ export interface LocalServicesExtras {
   /**
    * A database the host has already opened, or \`null\` for none.${
      opens
-       ? " Left out, one\n   * is opened from DATABASE_URL or the config's `sqliteDb` / `postgresUrl` / `mysqlUrl`."
+       ? " Left out, one\n   * is opened from DATABASE_URL or the config's `sqliteDb` / `postgresUrl`."
        : ''
    }
    */
@@ -692,7 +652,7 @@ export interface LocalServicesOptions {
   analyticsEvents?: string[]
 }
 
-type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string; mysqlUrl?: string }
+type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string }
 /** The project's config: where its database is, and what its cache keeps. */
 type LocalServicesConfig = DatabaseTarget & { cache?: { maxEntries?: number } }
 

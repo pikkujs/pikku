@@ -99,7 +99,7 @@ An addon may **ship** tables. It must never **create** them: it runs inside the 
 - The consumer resolves it **through the package name**, so it must be exported and packed: `"exports": { "./.pikku/db/pikku-db-meta.gen.json": "./dist/.pikku/addon/db/pikku-db-meta.gen.json" }, "files": ["dist"]`.
 - **An unresolvable artifact stops `db generate`** for an installed addon. Absence means the package was built with an older CLI, or `exports`/`files` do not carry it; the error names both causes. An artifact in the old SQL-per-dialect shape is refused too: rebuild or upgrade the addon.
 - An **in-repo addon** (a workspace package inside the project) that has not been built yet, as on a fresh checkout, is not refused: the db commands write its artifact from its `db/tables.ts`, as its own `pikku all` would, then check it the same way. Its `exports` must still map `./.pikku/*` to where that file lands (`./.pikku/addon/*`).
-- `verifiers/db-schema` runs this end to end on sqlite, postgres and mysql. Copy its addon `package.json` and `db/tables.ts` when wiring a new one.
+- `verifiers/db-schema` runs this end to end on sqlite and postgres. Copy its addon `package.json` and `db/tables.ts` when wiring a new one.
 
 ## Consuming an addon
 

@@ -533,7 +533,7 @@ describe('keySchema', () => {
     assert.equal(column.form, 'plain')
   })
 
-  test('has no check vocabulary and no partial index (MySQL cannot)', () => {
+  test('has no check vocabulary and no partial index', () => {
     const table = keySchema.tables.pikkuKey!
     assert.ok(!table.indexes?.some((index) => index.where))
   })

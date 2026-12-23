@@ -203,7 +203,7 @@ Service integrations show how to use specific infrastructure packages.
 
 **Content Outline**:
 
-- When to use: Type-safe SQL queries, PostgreSQL/MySQL/SQLite
+- When to use: Type-safe SQL queries, PostgreSQL/SQLite
 - Installing dependencies (`@pikku/kysely`)
 - Database setup and connection pooling
 - PikkuKysely wrapper patterns

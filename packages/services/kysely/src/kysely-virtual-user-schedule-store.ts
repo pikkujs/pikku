@@ -86,7 +86,6 @@ export class KyselyVirtualUserScheduleStore implements VirtualUserScheduleStore 
     }
 
     await upsert(
-      this.db,
       this.db.insertInto('virtualUserSchedule').values(values),
       ['virtualUserId'],
       {

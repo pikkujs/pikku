@@ -77,7 +77,7 @@ const response = await binding.fetch(request) // env.FUNC_WORKER.fetch() — fre
 per-function Cloudflare (or Lambda, or Azure) deploy is the mesh with the
 transport swapped from a public URL to a service binding. `deploymentService` is
 implemented by the `cloudflare`, `aws-lambda`, and `azure-functions` runtimes and
-by the `redis`, `mongodb`, and `kysely-mysql` services (queue-backed variants).
+by the `redis` and `mongodb` services (queue-backed variants).
 
 **Consequence:** the mesh is the backbone of serverless split deploys, not dead
 code. `wireRemoteAddon` does not replace it — it targets a _published package at a

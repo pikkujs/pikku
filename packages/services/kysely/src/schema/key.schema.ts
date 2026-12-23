@@ -9,10 +9,10 @@ import type { PikkuSchema } from './pikku-schema.types.js'
  * so no function ever names it and it could never match.
  *
  * Two invariants are stored once, in a form every dialect has, instead of as
- * partial unique indexes (MySQL has none): `activeSlot` and `pendingSlot` are 1
+ * partial unique indexes: `activeSlot` and `pendingSlot` are 1
  * while the row is `active` / `pending` and null otherwise, and a plain unique
  * index over `(name, scopeKey, <slot>)` allows one of each per name and scope
- * (NULLs are distinct on SQLite, Postgres and MySQL). There are no CHECK
+ * (NULLs are distinct on SQLite and Postgres). There are no CHECK
  * constraints: the table DSL has none. The tie between `status`, the slots and
  * `retiredAt` is kept by the store, whose single `setStatus` path writes all
  * three together.

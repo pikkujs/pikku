@@ -30,7 +30,6 @@ export class KyselyEventHubStore extends EventHubStore {
   public async subscribe(topic: string, channelId: string): Promise<boolean> {
     try {
       await insertOrIgnore(
-        this.db,
         this.db
           .insertInto('channelSubscriptions')
           .values({ channelId: channelId, topic: topic as string }),

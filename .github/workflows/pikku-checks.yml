@@ -117,10 +117,10 @@ jobs:
           CI: '1'
         run: |
           # Same rule as pikku ci: only when db/<engine> exists, and never against a DATABASE_URL.
-          if [ -d db/sqlite ] || [ -d db/postgres ] || [ -d db/mysql ]; then
+          if [ -d db/sqlite ] || [ -d db/postgres ]; then
             env -u DATABASE_URL bunx --bun pikku db migrate --localOnly
           else
-            echo "No db/sqlite, db/postgres or db/mysql: skipping"
+            echo "No db/sqlite or db/postgres: skipping"
           fi
       - name: All
         working-directory: ${{ inputs.working-directory }}

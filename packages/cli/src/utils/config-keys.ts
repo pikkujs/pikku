@@ -141,7 +141,6 @@ const SHAPE: Shape = obj({
   db: obj({
     engine: 'any',
     pgVersion: 'any',
-    mysqlUrl: 'any',
     schema: 'any',
     defaultSchema: 'any',
     pgliteExtensions: 'any',

@@ -111,7 +111,7 @@ const copyOutputs = (run: CiRun, rootDir: string, passed: boolean) => {
   }
 }
 
-const DB_DIRS = ['sqlite', 'postgres', 'mysql']
+const DB_DIRS = ['sqlite', 'postgres']
 
 export const pikkuCi = pikkuSessionlessFunc({
   description: 'Run the whole path from a commit to a deployable build.',

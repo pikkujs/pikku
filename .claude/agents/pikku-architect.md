@@ -24,7 +24,6 @@ You are an expert Pikku framework architect. You design service topologies, choo
 | Option              | Package                  | Best For                                                 |
 | ------------------- | ------------------------ | -------------------------------------------------------- |
 | PostgreSQL + Kysely | `@pikku/kysely-postgres` | Most apps — relational data, workflows, secrets, ACID    |
-| MySQL + Kysely      | `@pikku/kysely-mysql`    | MySQL-first shops                                        |
 | SQLite + Kysely     | `@pikku/kysely-sqlite`   | Local dev, embedded, edge, single-instance               |
 | MongoDB             | `@pikku/mongodb`         | Document-heavy workloads, flexible schemas               |
 | Redis               | `@pikku/redis`           | Ephemeral state, caching, high-throughput channel stores |

@@ -30,7 +30,7 @@ export class KyselyAIGatewayService implements AIGatewayService {
         updatedBy: null,
       }))
     )
-    await insertOrIgnore(this.db, insert, ['namespace', 'alias']).execute()
+    await insertOrIgnore(insert, ['namespace', 'alias']).execute()
   }
 
   getModelAssignment(alias: string) {

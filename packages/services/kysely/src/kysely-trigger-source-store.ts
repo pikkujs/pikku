@@ -17,7 +17,7 @@ import type {
   PikkuTriggerSourceTable,
 } from './kysely-tables.js'
 import { hasPikkuSchema, requirePikkuSchema } from './schema/index.js'
-import { isMysql, upsert } from './kysely-upsert.js'
+import { upsert } from './kysely-upsert.js'
 import { triggerSourceSchema } from './schema/trigger-source.schema.js'
 import { runtimeStatusSchema } from './schema/runtime-status.schema.js'
 
@@ -179,7 +179,6 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
           ...(labelPrefix !== undefined ? { labelPrefix } : {}),
         }
         await upsert(
-          trx,
           trx
             .insertInto('pikkuTriggerSource')
             .values({ name, kind, declared: true, ...address }),
@@ -266,20 +265,12 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
     if (!(await this.statusReady())) return
     const startedAt = date(patch.startedAt ?? null)
     const errorAt = date(patch.error?.at ?? null)
-    // MySQL rounds to whole seconds, which could store a start later than the
-    // one this process goes on to stop with.
-    if (isMysql(this.db)) {
-      startedAt?.setMilliseconds(0)
-      errorAt?.setMilliseconds(0)
-    }
     const lifecycle = {
       ...(patch.state !== undefined ? { state: patch.state } : {}),
       ...(patch.startedAt !== undefined ? { startedAt } : {}),
       ...(patch.error !== undefined
         ? {
             errorMessage: patch.error?.message ?? null,
-            // Last: MySQL assigns in order, and every column above is judged
-            // against the stored one.
             errorAt,
           }
         : {}),
@@ -292,7 +283,6 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
     if (Object.keys(columns).length === 0) return
     const table = 'pikkuListenerStatus'
     await upsert(
-      this.db,
       this.db.insertInto(table).values({ name, state: 'stopped', ...columns }),
       ['name'],
       {
@@ -357,7 +347,6 @@ export class KyselyTriggerSourceStore implements TriggerSourceStore {
     }
     if (Object.keys(columns).length === 0) return
     await upsert(
-      this.db,
       this.db.insertInto('pikkuMessagingStatus').values({ name, ...columns }),
       ['name'],
       {

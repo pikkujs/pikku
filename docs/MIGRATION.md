@@ -51,6 +51,28 @@ Version numbers in brackets are the release of the named package that shipped th
 
 Two additions apply to every DSL workflow too: a `catch (e)` binding now carries `e.status` next to `name`, `message` and `code`, and `Boolean(x)` and `JSON.stringify(x)` (one argument) are allowed in a body. `scenario.expectEventually`, `expectError`, `expectService`, `expectScore`, `runScheduledTask` and `scenario.context.x = …` compile as calls, so their options must be an object literal with the documented keys, and `expectEventually`'s predicate an inline single-expression arrow. To find affected scenarios, run `pikku all`: each refused scenario is reported once, with its construct.
 
+### MySQL is an addon, not a database Pikku runs on
+
+Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached the way every other outside system is: through an addon, `@pikku/addon-mysql`, whose functions run queries against it. Pikku's own tables (workflows, agents, secrets, leases, sessions) and the `pikku db` commands need Postgres or SQLite.
+
+**Why:** a third engine cost every schema, lease and migration change its own branch and its own server in CI, for a database Pikku's own services were rarely run on.
+
+| Removed                                                                             | Use instead                                                                    |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `@pikku/kysely-mysql` (`MySQLKysely*Service`)                                       | `@pikku/kysely-postgres` or `@pikku/kysely-sqlite`                             |
+| `mysqlUrl` in `createConfig`, `db/mysql/`, `db.engine: 'mysql'`                     | `postgresUrl` or `sqliteDb`, with migrations in `db/postgres/` or `db/sqlite/` |
+| `@pikku/migrator-sql/mysql`, `mysqlProbeExecutor`                                   | your own MySQL migration tool                                                  |
+| The `mysql` key in `default: { sql }`, `onUpdate: { sql }` and an index `where`     | delete it; it is now an unknown engine and refused                             |
+| `MysqlDialect`, `mysqlCheckSupport`, `MYSQL_MIN_CHECK_VERSION` from `@pikku/kysely` | import `MysqlDialect` from `kysely`                                            |
+
+- **To query a MySQL database:** `bun add @pikku/addon-mysql` and wire it with `wireAddon`.
+- **If Pikku's tables live in MySQL today:** stay on your current version until you have moved them to Postgres. There is no automatic data migration.
+- A `DATABASE_URL` whose scheme Pikku does not know (`mysql://` included) is now an error. It is never opened as a SQLite file of that name.
+- `mysqlUrl` as the only database in `createConfig` is now an error, so the app does not start with its state in memory. Beside `postgresUrl` or `sqliteDb` it is ignored.
+- In `@pikku/migrator-sql`, `runCheckProbe`, `rowEstimateSql` and `boundedCountSql` lost their dialect argument.
+
+**Find:** `rg -n "kysely-mysql|mysqlUrl|MySQLKysely|migrator-sql/mysql|MysqlDialect|mysql:" --glob '!node_modules'`
+
 ### Compiled workflow cancellation
 
 Upgrade core alongside the inspectors before deploying new graphs. Compiled cancellation now evaluates the arguments to `new WorkflowCancelledException(workflow.runId, reason)` in order. A single argument supplies the run ID and leaves the message at its default. Stored graphs with a literal `reason` retain their previous behaviour.
@@ -280,7 +302,7 @@ To keep a column's rows through a rename, declare the column under the new name 
 
 ### An addon declares its tables in `db/tables.ts`; the SQL per dialect is gone
 
-An addon that ships tables now declares them with `defineTables` from `#pikku/addon/db` in its own `db/tables.ts`. `pikku all` and `pikku db export` publish the declaration as plain JSON in `.pikku/db/pikku-db-meta.gen.json`, with no database and no `db.mysqlUrl`, and the app's `pikku db generate` adds it to its own declaration. The artifact that carried SQL per dialect (`{ sqlite, postgres, mysql }`), and the per-addon migration it produced, are gone.
+An addon that ships tables now declares them with `defineTables` from `#pikku/addon/db` in its own `db/tables.ts`. `pikku all` and `pikku db export` publish the declaration as plain JSON in `.pikku/db/pikku-db-meta.gen.json`, with no database, and the app's `pikku db generate` adds it to its own declaration. The artifact that carried SQL per dialect (`{ sqlite, postgres, mysql }`), and the per-addon migration it produced, are gone.
 
 - **Addon authors:** replace `db/sqlite|postgres|mysql` with one `db/tables.ts`, and give every table the wired addon name as prefix (`wireAddon({ name: 'labels' })` owns `labelsLabel`, physically `labels_label`). Export fails for an addon that still ships SQL and no `db/tables.ts`. `declareOnly` is refused in an addon. Rebuild and republish.
 - **App authors:** an addon built the old way is refused by `pikku db generate` with "rebuild or upgrade the addon". Tables its old migration created are adopted by name. A table the old addon created without the prefix is not adopted: the prefixed table is created beside it, and the old one is left in place, orphaned and never offered as a drop, because nothing recorded that the addon owned it. Move its rows and drop it by hand.
@@ -1154,7 +1176,7 @@ To find affected code, search for `implements AgentRunStateService|PendingApprov
 
 **What:** in `db/tables.ts`, a raw `default: { sql: '...' }` and an index `where: '...'` took one verbatim string for every engine. They now take an object with the SQL for each engine, and only the key for the project's configured engine (`db.engine`) is required. A missing key is an error naming the column and the engine; an unknown key is an error too.
 
-**Why:** one string could not be right for SQLite, Postgres and MySQL at once, so a declaration written for one engine failed on another with a raw database error.
+**Why:** one string could not be right for SQLite and Postgres at once, so a declaration written for one engine failed on another with a raw database error.
 
 **Before and after:**
 
@@ -1168,7 +1190,7 @@ token: { type: 'uuid', default: { uuid: true } },
 indexes: [{ columns: ['id'], where: { postgres: 'finished_at IS NULL', sqlite: 'finished_at IS NULL' } }],
 ```
 
-`{ uuid: true }` is new and stands for `gen_random_uuid()` on Postgres, `(UUID())` on MySQL and a version 4 UUID built from `randomblob` on SQLite. `{ now: true }` now compiles to `now()` on Postgres (it stays `CURRENT_TIMESTAMP` elsewhere); generate treats `now()` and `CURRENT_TIMESTAMP` as the same default, so an existing table does not read as changed.
+`{ uuid: true }` is new and stands for `gen_random_uuid()` on Postgres and a version 4 UUID built from `randomblob` on SQLite. `{ now: true }` now compiles to `now()` on Postgres (it stays `CURRENT_TIMESTAMP` elsewhere); generate treats `now()` and `CURRENT_TIMESTAMP` as the same default, so an existing table does not read as changed.
 
 **Find:** `rg -n "default: \{ sql|where: ['\"\`]" db/tables.ts`
 
@@ -1410,7 +1432,7 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
   return { leaseService, workflowService /* register the same leaseService */ }
   ```
 
-  The lease services are `InMemoryLeaseService` (`@pikku/core/services`), `PgKyselyLeaseService`, `MySQLKyselyLeaseService`, `KyselyLeaseService` (SQLite, single host only) and `RedisLeaseService`. They need the `pikku_lease` table and the `workflow_step.lease_expires_at` column, which `pikku db generate` writes.
+  The lease services are `InMemoryLeaseService` (`@pikku/core/services`), `PgKyselyLeaseService`, `KyselyLeaseService` (SQLite, single host only) and `RedisLeaseService`. They need the `pikku_lease` table and the `workflow_step.lease_expires_at` column, which `pikku db generate` writes.
 
 - **The `onError` step option and graph `onError` node field are removed** (core 0.12.135 `ce3e5f5`). A graph node uses `recover` (`nodeId`, `nodeId[]` or `'ignore'`) and reads the failure from `wire.graph.recoveringFrom`. A DSL workflow undoes completed steps with saga compensation: a function declares `compensate`, `workflow.milestone(name)` bounds how far the unwind goes, and `{ compensate: false }` opts a call out. `getRunSteps` is now abstract on `PikkuWorkflowService`.
 
@@ -1571,7 +1593,7 @@ No environment variable turns a `pikku changes done` gate off: `PIKKU_CHANGES_CH
 
 `pikku dev` keeps workflow runs where `pikku serve` keeps them: in the project's database when it has the workflow tables, so a run survives a restart of the dev server and is resumed by it. It used to keep every run in memory. A local script or test that relied on runs vanishing with the dev server now finds them in `dev.db` (or the configured database); start from an empty one with `pikku db reset`. To find affected code, search for code that expects a run to be gone after a restart.
 
-The generated local services (`pikku serve`, `pikku dev`, a generated local CLI) and the standalone entry fence workflow runs with leases in the same database (`KyselyLeaseService` on SQLite, `PgKyselyLeaseService`, `MySQLKyselyLeaseService`) instead of in-memory leases, unless the host passes its own `leaseService`. A second process on the same database can no longer run a run or step the first holds, and a run whose server was killed is resumed once its lease lapses (about 30 seconds) rather than at once. A project whose migrations predate the `pikku_lease` table gets a warning at boot and keeps in-memory leases until `pikku db generate` and `pikku db migrate` add it.
+The generated local services (`pikku serve`, `pikku dev`, a generated local CLI) and the standalone entry fence workflow runs with leases in the same database (`KyselyLeaseService` on SQLite, `PgKyselyLeaseService`) instead of in-memory leases, unless the host passes its own `leaseService`. A second process on the same database can no longer run a run or step the first holds, and a run whose server was killed is resumed once its lease lapses (about 30 seconds) rather than at once. A project whose migrations predate the `pikku_lease` table gets a warning at boot and keeps in-memory leases until `pikku db generate` and `pikku db migrate` add it.
 
 ### `pikku.config.json`
 

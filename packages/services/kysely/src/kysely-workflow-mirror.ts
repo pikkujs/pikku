@@ -256,7 +256,7 @@ export class KyselyWorkflowMirror implements WorkflowRunMirror {
         source,
         status,
       })
-      .$call((q) => insertOrIgnore(this.db, q, ['workflowName', 'graphHash']))
+      .$call((q) => insertOrIgnore(q, ['workflowName', 'graphHash']))
       .execute()
   }
 

@@ -229,14 +229,14 @@ export async function loadAuthOptions(opts: {
  * `dialect` overrides `database.type`. An app's auth factory names its dialect
  * once, often by a default (the starter template says `sqlite`), while the CLI
  * knows which database it is actually deriving the schema for. Left to the
- * factory, a MySQL project got SQLite's introspection queries (`pragma
+ * factory, a Postgres project got SQLite's introspection queries (`pragma
  * index_list`) sent to the server and SQLite column types in the SQL it
  * generated. The override applies only to a Kysely-backed `database` (one that
  * carries `db`); any other adapter has no dialect to correct.
  */
 export async function getAuthMigrations(
   authOptions: BetterAuthOptionsLike,
-  dialect?: 'sqlite' | 'postgres' | 'mysql'
+  dialect?: 'sqlite' | 'postgres'
 ): Promise<GetMigrationsResult> {
   const getMigrations = await loadGetMigrations()
   const database = authOptions.database

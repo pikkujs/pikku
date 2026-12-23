@@ -15,10 +15,7 @@
  * to make. The unit tests pass `remote: true` in by hand; only here does it come
  * from `wireRemoteAddon` in source, through the inspector, to the registry.
  *
- * `node run.mjs` uses sqlite. `node run.mjs --mysql` uses the server at
- * `MYSQL_URL`, which has no embedded engine and so is the one dialect whose
- * scratch work — generate, check, export — creates and drops databases on that
- * server. `node run.mjs --postgres` uses the server at
+ * `node run.mjs` uses sqlite. `node run.mjs --postgres` uses the server at
  * `DATABASE_URL`, which is worth running separately rather than trusting sqlite
  * to stand in: the auth config asks for uuid keys, which postgres honours and
  * sqlite cannot, so only there does the scope tables' foreign key to `user.id`
@@ -52,10 +49,8 @@ import { DatabaseSync } from 'node:sqlite'
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -63,10 +58,8 @@ import {
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import postgres from 'postgres'
-import mysql from 'mysql2/promise'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(here, '../..')
@@ -85,22 +78,15 @@ const REMOTE_TABLE = 'notes_note'
 const TRACKING_TABLE = 'sql_migrations'
 
 const usePostgres = process.argv.includes('--postgres')
-const useMysql = process.argv.includes('--mysql')
 const postgresUrl = process.env.DATABASE_URL
-const mysqlUrl = process.env.MYSQL_URL
 if (usePostgres && !postgresUrl) {
   console.error('✗ --postgres needs DATABASE_URL to point at a postgres server')
   process.exit(1)
 }
-if (useMysql && !mysqlUrl) {
-  console.error('✗ --mysql needs MYSQL_URL to point at a MySQL server')
-  process.exit(1)
-}
-
-const dialect = useMysql ? 'mysql' : usePostgres ? 'postgres' : 'sqlite'
+const dialect = usePostgres ? 'postgres' : 'sqlite'
 
 /** An identifier as this dialect's DDL quotes it. */
-const q = (name) => (useMysql ? `\`${name}\`` : `"${name}"`)
+const q = (name) => `"${name}"`
 const MIGRATIONS_DIR = join(here, 'db', dialect)
 const SQLITE_FILE = join(here, '.pikku-runtime', 'dev.db')
 
@@ -111,7 +97,6 @@ const SQLITE_FILE = join(here, '.pikku-runtime', 'dev.db')
 const env = {
   ...process.env,
   PIKKU_VERIFIER_POSTGRES_URL: usePostgres ? postgresUrl : undefined,
-  PIKKU_VERIFIER_MYSQL_URL: useMysql ? mysqlUrl : undefined,
 }
 
 let failures = 0
@@ -182,193 +167,127 @@ function expectFailure(label, args, cwd = here) {
  * to empty, read or clear the migrator's own tracking table, and ask whether a
  * table is there.
  */
-const store = useMysql
+const store = usePostgres
   ? (() => {
-      const connect = () =>
-        mysql.createConnection({ uri: mysqlUrl, multipleStatements: true })
-      const one = async (sql) => {
-        const conn = await connect()
-        try {
-          const [rows] = await conn.query(sql)
-          return rows
-        } finally {
-          await conn.end()
-        }
-      }
+      const sql = postgres(postgresUrl, { max: 1 })
       return {
         reset: async () => {
-          const conn = await connect()
-          try {
-            await conn.query('SET FOREIGN_KEY_CHECKS = 0')
-            const [tables] = await conn.query(
-              'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()'
-            )
-            for (const { name } of tables) {
-              await conn.query(`DROP TABLE IF EXISTS \`${name}\``)
-            }
-          } finally {
-            await conn.end()
-          }
+          await sql.unsafe('DROP SCHEMA IF EXISTS public CASCADE')
+          await sql.unsafe('CREATE SCHEMA public')
         },
         clearHistory: async () => {
-          await one(`DELETE FROM ${TRACKING_TABLE}`)
+          await sql.unsafe(`DELETE FROM ${TRACKING_TABLE}`)
         },
         exec: async (statement) => {
-          await one(statement)
+          await sql.unsafe(statement)
         },
-        /** The statement's error message, or undefined when the engine accepted it. */
         tryExec: async (statement) => {
           try {
-            await one(statement)
+            await sql.unsafe(statement)
           } catch (error) {
             return String(error.message)
           }
         },
         checkNames: async () => {
-          const rows = await one(
-            `SELECT constraint_name AS name FROM information_schema.table_constraints
-             WHERE constraint_schema = DATABASE() AND constraint_type = 'CHECK' ORDER BY 1`
+          const rows = await sql.unsafe(
+            `SELECT conname AS name FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+               WHERE n.nspname = 'public' AND contype = 'c' ORDER BY 1`
           )
           return rows.map((r) => r.name)
         },
         appliedCount: async () => {
-          if (!(await store.hasTable(TRACKING_TABLE))) return 0
-          const [row] = await one(`SELECT COUNT(*) AS n FROM ${TRACKING_TABLE}`)
-          return Number(row.n)
+          const [row] = await sql.unsafe(
+            `SELECT count(*)::int AS n FROM information_schema.tables
+             WHERE table_schema = 'public' AND table_name = '${TRACKING_TABLE}'`
+          )
+          if (row.n === 0) return 0
+          const [applied] = await sql.unsafe(
+            `SELECT count(*)::int AS n FROM ${TRACKING_TABLE}`
+          )
+          return applied.n
         },
         hasTable: async (table) => {
-          const [row] = await one(
-            `SELECT COUNT(*) AS n FROM information_schema.tables
-             WHERE table_schema = DATABASE() AND table_name = '${table}'`
+          const [row] = await sql.unsafe(
+            `SELECT count(*)::int AS n FROM information_schema.tables
+             WHERE table_schema = 'public' AND table_name = '${table}'`
           )
-          return Number(row.n) > 0
+          return row.n > 0
         },
-        rows: async (statement) => await one(statement),
-        close: async () => {},
+        rows: async (statement) => [...(await sql.unsafe(statement))],
+        close: async () => await sql.end(),
       }
     })()
-  : usePostgres
-    ? (() => {
-        const sql = postgres(postgresUrl, { max: 1 })
-        return {
-          reset: async () => {
-            await sql.unsafe('DROP SCHEMA IF EXISTS public CASCADE')
-            await sql.unsafe('CREATE SCHEMA public')
-          },
-          clearHistory: async () => {
-            await sql.unsafe(`DELETE FROM ${TRACKING_TABLE}`)
-          },
-          exec: async (statement) => {
-            await sql.unsafe(statement)
-          },
-          tryExec: async (statement) => {
-            try {
-              await sql.unsafe(statement)
-            } catch (error) {
-              return String(error.message)
-            }
-          },
-          checkNames: async () => {
-            const rows = await sql.unsafe(
-              `SELECT conname AS name FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
-               WHERE n.nspname = 'public' AND contype = 'c' ORDER BY 1`
+  : {
+      reset: async () => {
+        rmSync(join(here, '.pikku-runtime'), { recursive: true, force: true })
+      },
+      clearHistory: async () => {
+        const db = new DatabaseSync(SQLITE_FILE)
+        db.exec(`DELETE FROM ${TRACKING_TABLE}`)
+        db.close()
+      },
+      appliedCount: async () => {
+        if (!existsSync(SQLITE_FILE)) return 0
+        const db = new DatabaseSync(SQLITE_FILE)
+        try {
+          const { n } = db
+            .prepare(
+              `SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`
             )
-            return rows.map((r) => r.name)
-          },
-          appliedCount: async () => {
-            const [row] = await sql.unsafe(
-              `SELECT count(*)::int AS n FROM information_schema.tables
-             WHERE table_schema = 'public' AND table_name = '${TRACKING_TABLE}'`
-            )
-            if (row.n === 0) return 0
-            const [applied] = await sql.unsafe(
-              `SELECT count(*)::int AS n FROM ${TRACKING_TABLE}`
-            )
-            return applied.n
-          },
-          hasTable: async (table) => {
-            const [row] = await sql.unsafe(
-              `SELECT count(*)::int AS n FROM information_schema.tables
-             WHERE table_schema = 'public' AND table_name = '${table}'`
-            )
-            return row.n > 0
-          },
-          rows: async (statement) => [...(await sql.unsafe(statement))],
-          close: async () => await sql.end(),
-        }
-      })()
-    : {
-        reset: async () => {
-          rmSync(join(here, '.pikku-runtime'), { recursive: true, force: true })
-        },
-        clearHistory: async () => {
-          const db = new DatabaseSync(SQLITE_FILE)
-          db.exec(`DELETE FROM ${TRACKING_TABLE}`)
+            .get(TRACKING_TABLE)
+          if (n === 0) return 0
+          return db.prepare(`SELECT count(*) AS n FROM ${TRACKING_TABLE}`).get()
+            .n
+        } finally {
           db.close()
-        },
-        appliedCount: async () => {
-          if (!existsSync(SQLITE_FILE)) return 0
-          const db = new DatabaseSync(SQLITE_FILE)
-          try {
-            const { n } = db
-              .prepare(
-                `SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`
-              )
-              .get(TRACKING_TABLE)
-            if (n === 0) return 0
-            return db
-              .prepare(`SELECT count(*) AS n FROM ${TRACKING_TABLE}`)
-              .get().n
-          } finally {
-            db.close()
-          }
-        },
-        rows: async (statement) => {
-          const db = new DatabaseSync(SQLITE_FILE)
-          try {
-            return db.prepare(statement).all()
-          } finally {
-            db.close()
-          }
-        },
-        exec: async (statement) => {
-          const db = new DatabaseSync(SQLITE_FILE)
-          try {
-            db.exec(statement)
-          } finally {
-            db.close()
-          }
-        },
-        tryExec: async (statement) => {
-          const db = new DatabaseSync(SQLITE_FILE)
-          try {
-            db.exec(statement)
-          } catch (error) {
-            return String(error.message)
-          } finally {
-            db.close()
-          }
-        },
-        hasTable: async (table) => {
-          if (!existsSync(SQLITE_FILE)) return false
-          const db = new DatabaseSync(SQLITE_FILE)
-          try {
-            const { n } = db
-              .prepare(
-                `SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`
-              )
-              .get(table)
-            return n > 0
-          } finally {
-            db.close()
-          }
-        },
-        close: async () => {},
-      }
+        }
+      },
+      rows: async (statement) => {
+        const db = new DatabaseSync(SQLITE_FILE)
+        try {
+          return db.prepare(statement).all()
+        } finally {
+          db.close()
+        }
+      },
+      exec: async (statement) => {
+        const db = new DatabaseSync(SQLITE_FILE)
+        try {
+          db.exec(statement)
+        } finally {
+          db.close()
+        }
+      },
+      tryExec: async (statement) => {
+        const db = new DatabaseSync(SQLITE_FILE)
+        try {
+          db.exec(statement)
+        } catch (error) {
+          return String(error.message)
+        } finally {
+          db.close()
+        }
+      },
+      hasTable: async (table) => {
+        if (!existsSync(SQLITE_FILE)) return false
+        const db = new DatabaseSync(SQLITE_FILE)
+        try {
+          const { n } = db
+            .prepare(
+              `SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`
+            )
+            .get(table)
+          return n > 0
+        } finally {
+          db.close()
+        }
+      },
+      close: async () => {},
+    }
 
 console.log(`\n══ db-schema verifier (${dialect}) ══`)
 
-for (const other of ['sqlite', 'postgres', 'mysql']) {
+for (const other of ['sqlite', 'postgres']) {
   rmSync(join(here, 'db', other), { recursive: true, force: true })
 }
 rmSync(join(here, '.pikku'), { recursive: true, force: true })
@@ -692,7 +611,7 @@ check(
   !authSql.includes(q('impersonated_by')),
   'no admin() column on session: "impersonated_by"'
 )
-const userIdType = usePostgres ? 'uuid' : useMysql ? 'varchar\\(36\\)' : 'text'
+const userIdType = usePostgres ? 'uuid' : 'text'
 check(
   new RegExp(
     `create table ${q('user')} \\(${q('id')} ${userIdType}[\\s,]`,
@@ -700,9 +619,7 @@ check(
   ).test(authSql),
   usePostgres
     ? 'postgres made user.id a uuid, as generateId: uuid asks'
-    : useMysql
-      ? 'mysql made user.id a varchar(36) — it has no uuid type to ask for'
-      : 'sqlite made user.id text — it has no uuid type to ask for'
+    : 'sqlite made user.id text — it has no uuid type to ask for'
 )
 
 // 6. The cross-source assertion: these two exist only because the auth source
@@ -717,20 +634,13 @@ for (const table of ['pikku_user_role', 'pikku_user_scope']) {
 }
 check(
   new RegExp(
-    `${q('user_id')} ${userIdType} not null${useMysql ? '' : ` references ${q('user')}`}`,
+    `${q('user_id')} ${userIdType} not null references ${q('user')}`,
     'i'
   ).test(runtimeSql),
   usePostgres
     ? 'user_id took its type from user.id (uuid), not the text it used to declare'
-    : `user_id took its type from user.id (${useMysql ? 'varchar(36)' : 'text'})`
+    : 'user_id took its type from user.id (text)'
 )
-if (useMysql) {
-  contains(
-    runtimeSql,
-    'foreign key (`user_id`) references `user` (`id`) on delete cascade',
-    'MySQL discards an inline references, so the key to user.id is a table constraint'
-  )
-}
 for (const table of [
   'workflow_runs',
   'agent_run',
@@ -1280,7 +1190,7 @@ const refusedBy = (label, subcommand = 'generate') => {
   process.stdout.write(output)
   return { status: result.status, output }
 }
-// Constraints: named CHECKs in the SQL on postgres and MySQL (sqlite gets none),
+// Constraints: named CHECKs in the SQL on postgres (sqlite gets none),
 // types and zod from the sidecar, and the introspector of this engine reads them
 // back as what generate wrote, which is the only reason the second generate
 // above found nothing to do.
@@ -1453,9 +1363,6 @@ if (dialect === 'postgres') {
   contains(changeSql, 'DROP CONSTRAINT', 'postgres drops the old check')
   contains(changeSql, 'NOT VALID', 'postgres adds the new one NOT VALID')
   contains(changeSql, 'VALIDATE CONSTRAINT', 'and validates it separately')
-} else if (dialect === 'mysql') {
-  contains(changeSql, 'DROP CHECK', 'mysql drops the old check')
-  contains(changeSql, '-- pikku:check-probe', 'the added check carries a probe')
 }
 if (changeFile && dialect !== 'sqlite') {
   // Apply the replacement on the real engine, then confirm introspection
@@ -1498,7 +1405,7 @@ if (changeFile && dialect === 'sqlite') {
 //      listed and not written without approval; approved, they are written
 //      marked, `migrate` stops on them until it is allowed too, and the rows
 //      that stay are untouched. Every engine, because what a drop does to an
-//      index, a check or a key is the engine's to say. (On postgres and MySQL
+//      index, a check or a key is the engine's to say. (On postgres
 //      `legacy` carries generated checks, which go with the column.)
 {
   const saved = readFileSync(TABLES_TS, 'utf8')
@@ -1610,28 +1517,18 @@ ${tag ? "  tag: { columns: { id: { type: 'integer', primaryKey: true } } },\n" :
     'a further generate writes nothing'
   )
 
-  // 16c. A column renamed with `renamedFrom` keeps its rows. On MySQL the engine
-  //      refuses to rename a column a CHECK still names, so the old checks are
+  // 16c. A column renamed with `renamedFrom` keeps its rows. The old checks are
   //      dropped in the file that renames and the new ones are added in the
   //      next: the order is what is tested here, against the real server.
   await store.exec(
     'CREATE TABLE rename_probe (id INTEGER PRIMARY KEY, v INTEGER)'
   )
-  if (useMysql) {
-    await store.exec(
-      'ALTER TABLE rename_probe ADD CONSTRAINT rename_probe_v_chk CHECK (v >= 0)'
-    )
-  }
   const renameRefusal = await store.tryExec(
     'ALTER TABLE rename_probe RENAME COLUMN v TO w'
   )
   check(
-    useMysql
-      ? /cannot be dropped or renamed/.test(renameRefusal ?? '')
-      : renameRefusal === undefined,
-    useMysql
-      ? 'mysql: the server refuses to rename a column a CHECK uses'
-      : `${dialect}: a plain RENAME COLUMN is accepted`
+    renameRefusal === undefined,
+    `${dialect}: a plain RENAME COLUMN is accepted`
   )
   await store.exec('DROP TABLE rename_probe')
 
@@ -1740,16 +1637,6 @@ ${
       `${shelf(name, renamed, widget)}})\n`
     )
   const objectNames = async (table) => {
-    if (useMysql) {
-      const rows = await store.rows(
-        `SELECT index_name AS name FROM information_schema.statistics
-         WHERE table_schema = DATABASE() AND table_name = '${table}'
-         UNION
-         SELECT constraint_name AS name FROM information_schema.table_constraints
-         WHERE table_schema = DATABASE() AND table_name = '${table}'`
-      )
-      return rows.map((r) => r.name)
-    }
     if (usePostgres) {
       const rows = await store.rows(
         `SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public' AND tablename = '${table}'
@@ -2014,61 +1901,6 @@ ${
     )
   }
 
-  if (useMysql) {
-    const pair = (renamed) => {
-      const low = renamed ? 'minQty' : 'floorQty'
-      const high = renamed ? 'maxQty' : 'ceilingQty'
-      return computedProbe(3)
-        .replace(
-          'probe: {',
-          `probe: { checks: { fitsPair: (r, op) => op.atMost(r.${low}, r.${high}) },`
-        )
-        .replace(
-          'multiplier: {',
-          `
-        ${low}: { type: 'integer', ${renamed ? "renamedFrom: 'floorQty'," : ''} check: (r, op) => op.greaterThan(r.${low}, 0) },
-        ${high}: { type: 'integer', ${renamed ? "renamedFrom: 'ceilingQty'," : ''} },
-        multiplier: {`
-        )
-    }
-    declareTables(pair(false))
-    applyProbe()
-    await store.exec(
-      'UPDATE probe SET floor_qty = 2, ceiling_qty = 4 WHERE id = 2'
-    )
-    declareTables(pair(true))
-    applyProbe()
-    const [row] = await store.rows(
-      'SELECT min_qty, max_qty FROM probe WHERE id = 2'
-    )
-    check(
-      Number(row.min_qty) === 2 && Number(row.max_qty) === 4,
-      'both renamed columns retain their values'
-    )
-    check(
-      /rule_check/.test(
-        await store.tryExec('UPDATE probe SET min_qty = 5 WHERE id = 2')
-      ),
-      'the renamed pair still enforces the row check'
-    )
-    check(
-      /custom_check/.test(
-        await store.tryExec('UPDATE probe SET min_qty = 0 WHERE id = 2')
-      ),
-      'the renamed column still enforces its check'
-    )
-    const count = migrationFiles().length
-    captureAll('app: regenerate renamed pair', 'node', [
-      PIKKU,
-      'db',
-      'generate',
-    ])
-    check(
-      migrationFiles().length === count,
-      'regenerating the renamed checks is stable'
-    )
-  }
-
   // The probe table was only for this: take it out of the declaration too.
   writeFileSync(TABLES_TS, saved)
   run('app: pikku db generate --allowDestructive (probe table)', 'node', [
@@ -2090,7 +1922,7 @@ ${
 }
 
 // 17. Real-engine behaviour of the generated checks that only a server settles.
-//     (Postgres and MySQL; sqlite writes no checks.)
+//     (Postgres; sqlite writes no checks.)
 if (dialect !== 'sqlite') {
   const baseDeclaration = TABLES_SOURCE(USER_COLUMNS).replace(
     "rating: { type: 'integer', min: 1, max: 5 }",
@@ -2110,9 +1942,8 @@ if (dialect !== 'sqlite') {
     writeFileSync(join(MIGRATIONS_DIR, name), body)
 
   // 17a. Two tables whose joined names read the same: `sales_line.qty` and
-  //      `sales.line_qty`. MySQL keeps check names schema-wide, so a name built
-  //      by joining with `_` would be `sales_line_qty_min_check` twice and the
-  //      second migration would be refused as a duplicate.
+  //      `sales.line_qty`. A name built by joining with `_` would be
+  //      `sales_line_qty_min_check` for both.
   declareTables(
     withTables(`  sales_line: {
     columns: {
@@ -2265,7 +2096,7 @@ if (dialect !== 'sqlite') {
 
   // 17c. A populated table through every kind of change: each constraint
   //      added on an existing column (validated against the rows already in
-  //      it), every bound changed (MySQL swaps through an interim name), and
+  //      it), every bound changed, and
   //      every constraint removed again.
   const ledgerDeclaration = (columns) =>
     withTables(`  sales_line: {
@@ -2404,65 +2235,35 @@ if (dialect !== 'sqlite') {
 `
     )
   declareTables(gadgetDeclaration('width', 'min: 0, max: 9'))
-  const gadgetFirst = generateNew('app: pikku db generate (gadget.width)')
+  generateNew('app: pikku db generate (gadget.width)')
   apply('app: pikku db migrate (gadget.width)')
   const renameName = `${String(readdirSync(MIGRATIONS_DIR).length + 1).padStart(4, '0')}-hand-rename-column.sql`
   const renameSql = `ALTER TABLE ${q('gadget')} RENAME COLUMN ${q('width')} TO ${q('breadth')};\n`
   declareTables(gadgetDeclaration('breadth', 'min: 0, max: 20'))
-  if (useMysql) {
-    // MySQL refuses to rename a column a CHECK still uses, so a hand-written
-    // rename there drops the checks first and generate adds the new ones.
-    handMigration(renameName, renameSql)
-    const refused = refusedBy(
-      'app: pikku db migrate (rename under a check)',
-      'migrate'
-    )
-    check(
-      refused.status !== 0 &&
-        /cannot be dropped or renamed/.test(refused.output),
-      'mysql: renaming a column a check uses is refused by the engine'
-    )
-    const names = [
-      ...gadgetFirst.sql.matchAll(
-        /gadget_width_[0-9a-f]{8}_(?:min|max)_check/g
-      ),
-    ].map((m) => m[0])
-    handMigration(
-      renameName,
-      `ALTER TABLE ${q('gadget')} ${[...new Set(names)].map((n) => `DROP CHECK ${q(n)}`).join(', ')};\n${renameSql}`
-    )
-    refusedBy(
-      'app: pikku db migrate (the column rename, checks dropped first)',
-      'migrate'
-    )
-    generateNew('app: pikku db generate (new bounds under breadth)')
-    apply('app: pikku db migrate (breadth bounds)')
-  } else {
-    handMigration(renameName, renameSql)
-    refusedBy('app: pikku db migrate (the column rename only)', 'migrate')
-    const staleColumn = refusedBy(
-      'app: pikku db check (gadget checks named for width)',
-      'check'
-    )
-    check(
-      staleColumn.status !== 0 &&
-        /gadget_width_[0-9a-f]{8}_max_check/.test(staleColumn.output),
-      `${dialect}: db check names the check still held under the old column name`
-    )
-    const columnRenamed = generateNew(
-      'app: pikku db generate (after the column rename)'
-    )
-    check(
-      /DROP (?:CONSTRAINT|CHECK) [`"]gadget_width_[0-9a-f]{8}_max_check[`"]/.test(
+  handMigration(renameName, renameSql)
+  refusedBy('app: pikku db migrate (the column rename only)', 'migrate')
+  const staleColumn = refusedBy(
+    'app: pikku db check (gadget checks named for width)',
+    'check'
+  )
+  check(
+    staleColumn.status !== 0 &&
+      /gadget_width_[0-9a-f]{8}_max_check/.test(staleColumn.output),
+    `${dialect}: db check names the check still held under the old column name`
+  )
+  const columnRenamed = generateNew(
+    'app: pikku db generate (after the column rename)'
+  )
+  check(
+    /DROP (?:CONSTRAINT|CHECK) [`"]gadget_width_[0-9a-f]{8}_max_check[`"]/.test(
+      columnRenamed.sql
+    ) &&
+      /DROP (?:CONSTRAINT|CHECK) [`"]gadget_width_[0-9a-f]{8}_min_check[`"]/.test(
         columnRenamed.sql
-      ) &&
-        /DROP (?:CONSTRAINT|CHECK) [`"]gadget_width_[0-9a-f]{8}_min_check[`"]/.test(
-          columnRenamed.sql
-        ),
-      'generate drops both checks still named for width'
-    )
-    apply('app: pikku db migrate (column renamed)')
-  }
+      ),
+    'generate drops both checks still named for width'
+  )
+  apply('app: pikku db migrate (column renamed)')
   check(
     (await store.tryExec('INSERT INTO gadget (id, breadth) VALUES (1, 15)')) ===
       undefined,
@@ -2500,55 +2301,6 @@ check(
   'the old statements shape is refused with a pointer to MIGRATION.md'
 )
 rmSync(TABLES_TS, { force: true })
-
-// 18. MariaDB cannot be the target: it would take a CHECK it enforces
-//     differently, so generate refuses before writing anything. In CI the
-//     server is a service container and its absence is a failure, not a skip.
-if (useMysql) {
-  const mariadbUrl = process.env.MARIADB_URL
-  if (!mariadbUrl) {
-    check(
-      !process.env.CI,
-      'MARIADB_URL must point at a MariaDB server in CI (the refusal is only proved against a real one)'
-    )
-    console.log('\n· MariaDB refusal not run here: set MARIADB_URL to run it')
-  } else {
-    // A project meeting MariaDB for the first time: the earlier migrations that
-    // carry CHECKs are set aside, so the declaration is new to this server.
-    const aside = mkdtempSync(join(tmpdir(), 'pikku-mariadb-aside-'))
-    const moved = readdirSync(MIGRATIONS_DIR).filter((f) =>
-      /app-tables|hand-/.test(f)
-    )
-    for (const f of moved) renameSync(join(MIGRATIONS_DIR, f), join(aside, f))
-    try {
-      declareTables(TABLES_SOURCE(USER_COLUMNS))
-      console.log('\n▶ app: pikku db generate (against MariaDB)')
-      const before = readdirSync(MIGRATIONS_DIR).length
-      const result = spawnSync('node', [PIKKU, 'db', 'generate'], {
-        cwd: here,
-        encoding: 'utf8',
-        env: { ...env, PIKKU_VERIFIER_MYSQL_URL: mariadbUrl },
-      })
-      const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
-      process.stdout.write(output)
-      check(
-        result.status !== 0 &&
-          output.includes(
-            'MariaDB is not supported; use MySQL 8.0.16+ or Postgres'
-          ),
-        'a MariaDB server is refused with the one-sentence reason'
-      )
-      check(
-        readdirSync(MIGRATIONS_DIR).length === before,
-        'and nothing was written for it'
-      )
-    } finally {
-      for (const f of moved) renameSync(join(aside, f), join(MIGRATIONS_DIR, f))
-      rmSync(aside, { recursive: true, force: true })
-    }
-    rmSync(TABLES_TS, { force: true })
-  }
-}
 
 await store.close()
 
