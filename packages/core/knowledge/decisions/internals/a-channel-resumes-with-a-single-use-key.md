@@ -1,7 +1,7 @@
 ---
 type: decision
 title: A channel resumes with a single-use key
-description: A reconnect reauthenticates, claims a versioned checkpoint and rechecks subscriptions. The public channel ID alone grants no access.
+description: A reconnect reauthenticates, changes ownership on the stored channel and rechecks subscriptions. The public channel ID alone grants no access.
 tags: core, channel, realtime
 ---
 
@@ -9,19 +9,21 @@ tags: core, channel, realtime
 
 Two tabs may share a user ID and still own distinct channel state. A local
 WebSocket server can retain that distinction over a brief transport loss.
-The SDK keeps a private key per channel. A claim requires both fresh upgrade
-authentication and proof of the key bound to the identity and opening resource.
+The SDK keeps a private key per channel. The existing connect middleware
+runs to completion first. A key can prove ownership only after the server
+has authenticated a specific login and checked it against the session store.
+A user ID alone can refer to multiple logins.
 
-Each checkpoint swap compares the previous version, including during key
-rotation, state changes, heartbeat writes and final cleanup. Delayed writes
-and closes from the previous transport therefore cannot replace the new
-owner's checkpoint. A shared store makes a claim possible on a different host.
+`ChannelStore` already owns channel state and the association with the user.
+The existing channel record also carries the hash of the key bound to the
+login and opening resource, the deadline and the inputs needed to reauthorize
+subscriptions. No second copy of the channel state is necessary.
 
-Only the owner that conditionally deletes the checkpoint runs the final
-disconnect hook. A missing row could mean a newer owner has already left.
-The store retains uncollected rows for up to two timeout intervals before
-backend cleanup so the live owner has time to claim cleanup at expiry.
-This retention never extends the resume window.
+The key hash doubles as the ownership check. An atomic update rotates the
+hash once. Old state writes, heartbeat updates and final cleanup must match
+the current hash. Only the owner that conditionally deletes the channel runs
+the final disconnect hook. Backends may retain an expired row briefly to let
+the owner finish cleanup. The claim itself always checks the deadline.
 
 The timeout starts at the last confirmed activity. A crashed process may
 never see a close event. The server sends a ping only on idle connections
