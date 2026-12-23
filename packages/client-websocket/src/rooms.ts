@@ -1,3 +1,5 @@
+import { CursorList, type RoomCursor } from './room-cursor.js'
+import { pending } from './room-state.js'
 import { LocationList, type RoomLocations } from './room-locations.js'
 import {
   MemberList,
@@ -21,6 +23,10 @@ type SchemaType<
   : unknown
 
 export interface Room<D = unknown> {
+  readonly cursor: RoomCursor<
+    SchemaType<D, 'cursor', 'input'>,
+    SchemaType<D, 'cursor', 'output'>
+  >
   readonly locations: RoomLocations<
     SchemaType<D, 'locations', 'input'>,
     SchemaType<D, 'locations', 'output'>
@@ -40,27 +46,24 @@ type Reply = { roomId: string; instanceId: string } & (
   | {
       type: 'joined'
       members: RoomMember[]
+      cursors?: Record<string, unknown>
       locations?: Record<string, Record<string, unknown>>
     }
-  | { type: 'presence'; channelId: string; locations?: Record<string, unknown> }
+  | {
+      type: 'presence'
+      cursor?: { value?: unknown }
+      channelId: string
+      locations?: Record<string, unknown>
+    }
   | { type: 'result'; requestId: number; error?: boolean; value?: unknown }
   | { type: 'left' | 'denied' }
   | { type: 'change'; channelId: string; current?: RoomMember }
 )
 
-function pending<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (error: Error) => void
-  const promise = new Promise<T>((accept, fail) => {
-    resolve = accept
-    reject = fail
-  })
-  return { promise, resolve, reject }
-}
-
 type Entry = {
   roomId: string
   instanceId: string
+  cursor: CursorList
   locations: LocationList
   requests: Map<number, ReturnType<typeof pending<unknown>>>
   members: MemberList
@@ -119,6 +122,8 @@ export class ChannelRooms implements Rooms {
 
   private cancel(entry: Entry) {
     entry.active = false
+    entry.cursor.cancel()
+    entry.cursor.replace()
     for (const request of entry.requests.values())
       request.reject(new Error('Room disconnected'))
     entry.requests.clear()
@@ -139,6 +144,10 @@ export class ChannelRooms implements Rooms {
     const entry: Entry = {
       roomId,
       instanceId,
+      cursor: new CursorList(
+        (...args) => this.action(entry, ...args),
+        () => entry.active && !entry.leaving
+      ),
       locations: new LocationList((...args) => this.action(entry, ...args)),
       requests: new Map(),
       members: new MemberList(),
@@ -177,17 +186,22 @@ export class ChannelRooms implements Rooms {
       if (reply.error) request?.reject(new Error('Room operation rejected'))
       else request?.resolve(reply.value)
     } else if (reply.type === 'presence') {
+      if (reply.cursor) entry.cursor.update(reply.channelId, reply.cursor.value)
       if (reply.locations)
         entry.locations.update(reply.channelId, reply.locations)
     } else if (reply.type === 'change') {
+      if (reply.current?.status !== 'connected')
+        entry.cursor.update(reply.channelId)
       if (!reply.current) entry.locations.update(reply.channelId)
       entry.members.update(reply.channelId, reply.current)
     } else if (reply.type === 'joined') {
+      entry.cursor.replace(reply.cursors)
       entry.locations.replace(reply.locations)
       entry.members.replace(reply.members)
       entry.active = true
       entry.established = true
       entry.joined.resolve({
+        cursor: entry.cursor,
         locations: entry.locations,
         members: entry.members,
         leave: () => this.leave(key, entry),

@@ -83,3 +83,18 @@ test('location keys are data and edits require an authorized live membership', a
   assert.deepEqual(room.locations.get(), {})
   await assert.rejects(room.locations.set('x', 1), /active/)
 })
+
+test('a queued cursor cannot escape after a disconnect', async () => {
+  const { rooms, receive, sent } = setup()
+  const join = rooms.join('sheet', '123')
+  receive({ type: 'joined', members: [member], cursors: { a: 0 } })
+  const room = await join
+  assert.equal(room.cursor.get('a'), 0)
+  const move = room.cursor.set(1)
+  assert.equal(move, room.cursor.set(2))
+  rooms.disconnect(true)
+  await assert.rejects(move, /interrupted/)
+  await assert.rejects(room.cursor.set(3), /active/)
+  assert.deepEqual(room.cursor.get(), {})
+  assert.equal(sent.length, 1)
+})
