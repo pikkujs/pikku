@@ -27,6 +27,21 @@ for (const file of ['dev.ts', 'serve.ts']) {
       assert.doesNotMatch(source, /createEventHub\(/)
     })
 
+    test('connects the optional cluster relay before handing services to the runtime', () => {
+      const connected = source.indexOf(
+        'await connectClusterRelay(resolvedServices.clusterRelay)'
+      )
+      assert.ok(
+        connected > source.indexOf('await userCreateSingletonServices(')
+      )
+      assert.ok(
+        connected <
+          source.indexOf(
+            "pikkuState(null, 'package', 'singletonServices', resolvedServices)"
+          )
+      )
+    })
+
     test('re-attaches the runtime hub after the app services resolve', () => {
       const spreads = source.match(/\.\.\.eventHubServices/g) ?? []
       assert.equal(spreads.length, 2)

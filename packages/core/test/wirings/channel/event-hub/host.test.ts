@@ -1,3 +1,7 @@
+import type {
+  ClusterListener,
+  ClusterRelay,
+} from '../../../../src/services/cluster-relay.js'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { installEventHubDistributor } from '../../../../src/wirings/channel/event-hub/host.js'
@@ -36,6 +40,92 @@ describe('installEventHubDistributor', () => {
     assert.equal(getRoomEventHub(), rooms)
     setEventHubDistributor(undefined)
     assert.equal(getRoomEventHub(), undefined)
+  })
+
+  test('one host relay carries both hubs independently without echoing inbound events', async () => {
+    const errors: unknown[] = []
+    const { services, connectClusterRelay, distributor } =
+      installEventHubDistributor({
+        subscriptionRecheckMs: 0,
+        topics: () => ['shared'],
+        onError: (error) => errors.push(error),
+      })
+    const rooms = getRoomEventHub()!
+    const handlers = new Map<string, ClusterListener>()
+    const sent: string[] = []
+    const relay: ClusterRelay = {
+      async subscribe(namespace, receive) {
+        handlers.set(namespace, receive)
+        return () => {
+          handlers.delete(namespace)
+        }
+      },
+      async publish(namespace, topic, data) {
+        sent.push([namespace, topic, data].join(':'))
+      },
+      async stop() {
+        handlers.clear()
+      },
+    }
+    await connectClusterRelay(undefined)
+    await connectClusterRelay(relay)
+    assert.throws(
+      () =>
+        services.eventHubRegistry.add(
+          { name: 'legacy', forward() {} },
+          { topics: ['shared'] }
+        ),
+      /overlap/
+    )
+    const received: string[] = []
+    const member = {
+      getChannel: () => ({ channelId: 'a' }),
+      send: (data: string) => received.push(data),
+    } as never
+    distributor.attach(member, distributor.deliveryFor('local')!, undefined)
+    rooms.addSubscription('a', 'shared', {
+      session: {},
+      lifecycle: {
+        owner: member,
+        recheck: async () => true,
+        onRemove: async () => {},
+      },
+    })
+    await services.eventHub.publish('shared', 'application')
+    await rooms.publish('shared', 'membership')
+    await handlers.get('subscriptions')!('shared', 'other application')
+    await handlers.get('subscriptions')!('undeclared', 'bad')
+    await handlers.get('rooms')!('shared', 'other membership')
+    assert.deepEqual(received, ['membership', 'other membership'])
+    assert.deepEqual(sent, [
+      'subscriptions:shared:application',
+      'rooms:shared:membership',
+    ])
+    assert.match(String(errors[0]), /not a declared event hub topic/)
+    await distributor.close()
+    assert.equal(handlers.size, 0)
+    setEventHubDistributor(undefined)
+  })
+
+  test('failed room setup releases the application listener', async () => {
+    const host = installEventHubDistributor({ subscriptionRecheckMs: 0 })
+    const active = new Set<string>()
+    await assert.rejects(
+      host.connectClusterRelay({
+        async subscribe(namespace) {
+          if (namespace === 'rooms') throw new Error('listener unavailable')
+          active.add(namespace)
+          return () => {
+            active.delete(namespace)
+          }
+        },
+        async publish() {},
+        async stop() {},
+      }),
+      /listener unavailable/
+    )
+    assert.equal(active.size, 0)
+    setEventHubDistributor(undefined)
   })
 
   test('services.eventHub has no subscribe at runtime', () => {

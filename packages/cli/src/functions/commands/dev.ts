@@ -294,7 +294,8 @@ export const dev = pikkuSessionlessFunc<
     // Created before the app's services so a relay can be added from
     // `createSingletonServices`; the distributor stays here and is reached by
     // the transports, while services get the publisher and the registry.
-    const { services: eventHubServices } = installEventHubDistributor()
+    const { services: eventHubServices, connectClusterRelay } =
+      installEventHubDistributor()
     const tracing = telemetry.enabled
       ? {
           tracer: telemetry.tracer,
@@ -746,6 +747,7 @@ export const dev = pikkuSessionlessFunc<
       getInspectorState,
       ...(coverageService ? { coverageService } : {}),
     }
+    await connectClusterRelay(resolvedServices.clusterRelay)
     pikkuState(null, 'package', 'singletonServices', resolvedServices)
     resolvedServices.workflowService?.wireQueueWorkers?.()
     wireAgentScorerQueueWorkers()

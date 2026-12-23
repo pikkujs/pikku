@@ -9,8 +9,11 @@ tags: core, event-hub, security
 
 One object has three faces. `services.eventHub` is a frozen `{ publish }`:
 `'subscribe' in services.eventHub` is false at runtime, not just in the types.
-`services.eventHubRegistry` is a frozen `{ add }` for an app or addon to register
-a relay. The distributor (`attach`, `detach`, `addSubscription`, `dropSession`)
+`services.eventHubRegistry` is a frozen `{ add }` for the host to register
+a legacy application relay. The optional `clusterRelay` singleton connects
+both hubs. Addon service factories and functions receive neither control.
+The runtime removes both keys before constructing addon services and
+filters invocation services again after merging wire services. The distributor (`attach`, `detach`, `addSubscription`, `dropSession`)
 is held only in package state by the runtime and never appears in services.
 
 The internal method is `addSubscription` so that `subscribe` only ever means the

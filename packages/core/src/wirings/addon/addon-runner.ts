@@ -106,7 +106,9 @@ const aliasVariablesService = (
   }
 }
 
-export const findAddonNamespaceForPackage = (packageName: string): string | null => {
+export const findAddonNamespaceForPackage = (
+  packageName: string
+): string | null => {
   const addons = pikkuState(null, 'addons', 'packages')
   if (!addons) return null
   for (const [namespace, cfg] of addons.entries()) {
@@ -180,6 +182,34 @@ const authFromAppServices = () => {
 const addonFolder = (packageName: string): string =>
   packageName.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '')
 
+// An addon can publish application events. Only the host can listen to
+// cluster traffic or register a backend that observes application events.
+export function withoutRelayAccess(
+  services: CoreSingletonServices,
+  host: CoreSingletonServices = services
+): CoreSingletonServices {
+  if (
+    !('clusterRelay' in services || 'eventHubRegistry' in services) &&
+    !host.clusterRelay &&
+    !host.eventHubRegistry
+  )
+    return services
+  const {
+    clusterRelay: _relay,
+    eventHubRegistry: _registry,
+    ...rest
+  } = services
+  // A host can also expose a singleton under an application-specific key.
+  for (const [key, value] of Object.entries(rest)) {
+    if (
+      value &&
+      (value === host.clusterRelay || value === host.eventHubRegistry)
+    )
+      Reflect.deleteProperty(rest, key)
+  }
+  return rest
+}
+
 export const getOrCreatePackageSingletonServices = async (
   packageName: string,
   parentServices: CoreSingletonServices,
@@ -193,12 +223,12 @@ export const getOrCreatePackageSingletonServices = async (
 
   const cachedServices = pikkuState(cacheKey, 'package', 'singletonServices')
   if (cachedServices) {
-    return cachedServices
+    return withoutRelayAccess(cachedServices)
   }
 
   const factories = pikkuState(packageName, 'package', 'factories')
 
-  let existingServices = parentServices
+  let existingServices = withoutRelayAccess(parentServices)
   if (
     typeof existingServices.auth !== 'function' &&
     pikkuState(null, 'package', 'authFactory')
@@ -310,9 +340,9 @@ export const getOrCreatePackageSingletonServices = async (
     config = await factories.createConfig(existingServices.variables)
   }
 
-  const packageServices = await factories.createSingletonServices(
-    config,
-    existingServices
+  const packageServices = withoutRelayAccess(
+    await factories.createSingletonServices(config, existingServices),
+    parentServices
   )
 
   if (

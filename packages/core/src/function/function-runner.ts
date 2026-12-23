@@ -79,6 +79,7 @@ import { rpcService } from '../wirings/rpc/rpc-runner.js'
 import {
   findAddonNamespaceForPackage,
   getOrCreatePackageSingletonServices,
+  withoutRelayAccess,
 } from '../wirings/addon/addon-runner.js'
 import {
   resolveAddonAuth,
@@ -707,6 +708,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
         invocationWireServices && Object.keys(invocationWireServices).length > 0
           ? { ...resolvedSingletonServices, ...invocationWireServices }
           : resolvedSingletonServices
+      if (funcPackageName && invocationWireServices)
+        services = withoutRelayAccess(services, singletonServices)
       // knowledge: decisions/internals/core-function-runner-restores-the-wire-fields-it-overwrites.md
       // Also when the function has no audit config but no auditLog either: a
       // function whose other services are all singletons skips

@@ -1,3 +1,4 @@
+import { PgClusterRelay } from '../src/pg-cluster-relay.js'
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
@@ -167,5 +168,40 @@ describe('PgEventHubRelay', () => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     assert.equal(b.received.length, 0)
     assert.equal(b.errors.length, 0)
+  })
+})
+
+describe('PgClusterRelay', () => {
+  test('two namespaces share a listener per node and remote deliveries never echo', async () => {
+    const bus = createBus()
+    const first = new PgClusterRelay(bus.client(), { instanceId: 'first' })
+    const second = new PgClusterRelay(bus.client(), { instanceId: 'second' })
+    const seen: unknown[] = []
+    const topic = 'rooms/a:b'
+    await first.subscribe('rooms', async () => {
+      seen.push('echo')
+    })
+    const [unsubscribe] = await Promise.all([
+      second.subscribe('rooms', async (key, data) => {
+        seen.push(['rooms', key, data])
+      }),
+      second.subscribe('subscriptions', async (key, data) => {
+        seen.push(['subscriptions', key, data])
+      }),
+    ])
+    await assert.rejects(
+      second.subscribe('rooms', async () => {}),
+      /already has a listener/
+    )
+    assert.equal(bus.listeners.length, 2)
+    await first.publish('rooms', topic, 'change')
+    await first.publish('subscriptions', topic, new Uint8Array([0, 1]))
+    unsubscribe()
+    await first.publish('rooms', topic, 'late')
+    assert.deepEqual(seen, [
+      ['rooms', topic, 'change'],
+      ['subscriptions', topic, Buffer.from([0, 1])],
+    ])
+    await Promise.all([first.stop(), second.stop()])
   })
 })
