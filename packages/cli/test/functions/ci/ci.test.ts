@@ -19,10 +19,9 @@ import {
   ciProviderModules,
   ciStageCommand,
   CI_AUDIT_THRESHOLD,
-  worktreeOwnsDatabase,
 } from '../../../src/functions/ci/stages.js'
 import { resolveDb } from '../../../src/functions/db/local-db.js'
-import { worktreeOwnsConfiguredDatabase } from '../../../src/functions/ci/ownership.js'
+import { worktreeOwnsDatabase } from '../../../src/functions/ci/ownership.js'
 import { CiStage } from '../../../src/functions/ci/schemas.js'
 import { assertCloudflareDeployReady } from '../../../src/functions/ci/deploy-guard.js'
 import { PikkuCiFailedError } from '../../../src/functions/ci/errors.js'
@@ -83,22 +82,17 @@ describe('ciStageCommand', () => {
     assert.equal(migrate.dropDatabaseUrl, true)
   })
 
-  test('destructive migrations are allowed only when the run says its database is disposable', () => {
-    const refused = ciStageCommand(
-      'dbMigrate',
-      ciRun({ inWorktree: true, allowDestructive: false })
-    )
-    // A worktree alone proves nothing: it uses whatever loopback URL is committed.
-    assert.ok(!refused.args.includes('--allowDestructive'))
-    assert.ok(refused.args.includes('--localOnly'))
-    const own = ciStageCommand('dbMigrate', ciRun({ inWorktree: false }))
-    assert.ok(!own.args.includes('--allowDestructive'))
-    const allowed = ciStageCommand(
-      'dbMigrate',
-      ciRun({ allowDestructive: true })
-    )
-    assert.ok(allowed.args.includes('--allowDestructive'))
-    assert.ok(allowed.args.includes('--localOnly'))
+  test('destructive migrations are allowed inside the worktree, or on the say-so of the caller', () => {
+    const args = (overrides: Partial<CiRun>) =>
+      ciStageCommand('dbMigrate', ciRun(overrides)).args.filter((arg) =>
+        arg.startsWith('--allowDestructive')
+      )
+    // Not --allowDestructive: a worktree uses whatever loopback URL is committed.
+    assert.deepEqual(args({ inWorktree: true }), [
+      `--allowDestructiveInside=${dir}`,
+    ])
+    assert.deepEqual(args({ inWorktree: false }), [])
+    assert.deepEqual(args({ allowDestructive: true }), ['--allowDestructive'])
   })
 
   describe('worktreeOwnsDatabase', () => {
@@ -488,161 +482,5 @@ describe('worktree', () => {
     } finally {
       rmSync(parent, { recursive: true, force: true })
     }
-  })
-})
-
-describe('worktreeOwnsConfiguredDatabase', () => {
-  const logger: any = { info() {}, warn() {}, error() {}, debug() {} }
-  const project = (config: string) => {
-    mkdirSync(join(dir, 'src'), { recursive: true })
-    writeFileSync(join(dir, 'src', 'config.ts'), config)
-    return {
-      rootDir: dir,
-      runtimeDir: join(dir, '.pikku-runtime'),
-      sourceDirs: ['src'],
-    } as any
-  }
-  const withEnv = async (
-    env: Record<string, string | undefined>,
-    fn: () => Promise<void>
-  ) => {
-    const before = {
-      CI: process.env.CI,
-      DATABASE_URL: process.env.DATABASE_URL,
-    }
-    for (const [k, v] of Object.entries(env)) {
-      if (v === undefined) delete process.env[k]
-      else process.env[k] = v
-    }
-    try {
-      await fn()
-    } finally {
-      for (const [k, v] of Object.entries(before)) {
-        if (v === undefined) delete process.env[k]
-        else process.env[k] = v
-      }
-    }
-  }
-
-  test('a config that branches on CI is read as the child will see it (CI=1)', async () => {
-    const config = project(
-      `export const createConfig = async () =>
-         process.env.CI ? { postgresUrl: 'postgres://127.0.0.1:5432/mine' } : { sqliteDb: 'dev.db' }\n`
-    )
-    await withEnv({ CI: undefined }, async () => {
-      assert.equal(
-        await worktreeOwnsConfiguredDatabase(
-          config,
-          logger,
-          dir,
-          join(dir, '.pikku')
-        ),
-        false,
-        'the child runs with CI=1, which points at a server'
-      )
-    })
-  })
-
-  test('a config that branches on DATABASE_URL is read without it, as the child runs', async () => {
-    const config = project(
-      `export const createConfig = async () =>
-         process.env.DATABASE_URL ? { postgresUrl: process.env.DATABASE_URL } : { sqliteDb: 'dev.db' }\n`
-    )
-    await withEnv(
-      { DATABASE_URL: 'postgres://127.0.0.1:5432/mine', CI: undefined },
-      async () => {
-        assert.equal(
-          await worktreeOwnsConfiguredDatabase(
-            config,
-            logger,
-            dir,
-            join(dir, '.pikku')
-          ),
-          true
-        )
-      }
-    )
-  })
-
-  test('the environment of the parent is put back afterwards', async () => {
-    const config = project(
-      `export const createConfig = async () => ({ sqliteDb: 'dev.db' })\n`
-    )
-    await withEnv({ CI: undefined, DATABASE_URL: 'keep-me' }, async () => {
-      await worktreeOwnsConfiguredDatabase(
-        config,
-        logger,
-        dir,
-        join(dir, '.pikku')
-      )
-      assert.equal(process.env.CI, undefined)
-      assert.equal(process.env.DATABASE_URL, 'keep-me')
-    })
-  })
-
-  test('a default that stood in for a config that would not load owns nothing', async () => {
-    const config = project(`throw new Error('not installed yet')\n`)
-    mkdirSync(join(dir, 'db', 'sqlite'), { recursive: true })
-    assert.equal(
-      await worktreeOwnsConfiguredDatabase(
-        config,
-        logger,
-        dir,
-        join(dir, '.pikku')
-      ),
-      false
-    )
-  })
-
-  test("a PGlite database under the checkout's runtime dir is the worktree's own copy", async () => {
-    const config = project(`export const createConfig = async () => ({})\n`)
-    mkdirSync(join(dir, 'db', 'postgres'), { recursive: true })
-    // The loader resolves runtimeDir against the checkout the run started in,
-    // not the worktree; the child in the worktree uses its own .pikku-runtime.
-    const checkout = mkdtempSync(join(tmpdir(), 'pikku-ci-checkout-'))
-    try {
-      assert.equal(
-        await worktreeOwnsConfiguredDatabase(
-          {
-            ...config,
-            rootDir: checkout,
-            runtimeDir: join(checkout, '.pikku-runtime'),
-          },
-          logger,
-          dir,
-          join(dir, '.pikku')
-        ),
-        true
-      )
-      // A runtime dir outside the project is shared, so never disposable.
-      assert.equal(
-        await worktreeOwnsConfiguredDatabase(
-          {
-            ...config,
-            rootDir: checkout,
-            runtimeDir: join(tmpdir(), 'pikku-shared-runtime'),
-          },
-          logger,
-          dir,
-          join(dir, '.pikku')
-        ),
-        false
-      )
-    } finally {
-      rmSync(checkout, { recursive: true, force: true })
-    }
-  })
-
-  test('a config that cannot be loaded is not known to be disposable', async () => {
-    const config = project(`throw new Error('boom')\n`)
-    assert.equal(
-      await worktreeOwnsConfiguredDatabase(
-        config,
-        logger,
-        dir,
-        join(dir, '.pikku')
-      ),
-      false
-    )
   })
 })

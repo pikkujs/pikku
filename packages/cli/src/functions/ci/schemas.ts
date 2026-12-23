@@ -25,7 +25,7 @@ export const CiRun = z.object({
   dir: z.string(),
   /** Set when `dir` is a throwaway worktree: nothing there has been installed. */
   inWorktree: z.boolean(),
-  /** `db migrate` may apply destructive migrations: set only for a database known to be disposable, or by the caller. */
+  /** The caller lets `db migrate` apply destructive migrations. A worktree's own database allows them without it. */
   allowDestructive: z.boolean(),
   provider: z.string().optional(),
   deploy: z.boolean(),
