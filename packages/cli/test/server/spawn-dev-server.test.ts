@@ -138,7 +138,8 @@ test('a server that goes quiet times out rather than hanging', async () => {
 const withSpawnedServer = async (
   run: (
     server: Awaited<ReturnType<typeof spawnDevServer>>,
-    isAlive: () => boolean
+    isAlive: () => boolean,
+    currentAlive: () => boolean
   ) => Promise<void>,
   {
     frontends,
@@ -151,7 +152,7 @@ const withSpawnedServer = async (
   const argsFile = join(dir, 'args')
   writeFileSync(
     pikku,
-    `#!/bin/sh\necho "$@" > "${argsFile}"\necho $$ > "${pidFile}"\nexec sleep 30\n`
+    `#!/bin/sh\necho "$@" > "${argsFile}"\necho $$ > "${pidFile}"\necho "${SERVER_READY_MARKER}"\nexec sleep 30\n`
   )
   chmodSync(pikku, 0o755)
   const { port, close } = await listenOnFreePort()
@@ -176,14 +177,19 @@ const withSpawnedServer = async (
       args,
       `--self dev --port ${port}${frontends === false ? ' --no-frontends' : ''}${(platformServices ?? []).map((m) => ` --platform-services ${m}`).join('')} --test`
     )
-    await run(server, () => {
+    const alive = (id: number) => {
       try {
-        process.kill(pid, 0)
+        process.kill(id, 0)
         return true
       } catch {
         return false
       }
-    })
+    }
+    await run(
+      server,
+      () => alive(pid),
+      () => alive(Number(readFileSync(pidFile, 'utf8')))
+    )
   } finally {
     server.kill('SIGKILL')
     rmSync(dir, { recursive: true, force: true })
@@ -229,6 +235,18 @@ test('kill sends the signal it is given', async () => {
     server.kill('SIGKILL')
 
     assert.ok(await waitFor(() => !isAlive()), 'the server survived kill')
+  })
+})
+
+test('restart replaces the owned process and keeps the original stop handle', async () => {
+  await withSpawnedServer(async (server, originalAlive, currentAlive) => {
+    const stop = server.stop
+    await server.restart()
+    assert.equal(originalAlive(), false)
+    await server.waitUntilReady({ timeoutMs: 2000 })
+    assert.equal(currentAlive(), true)
+    stop()
+    assert.ok(await waitFor(() => !currentAlive()))
   })
 })
 

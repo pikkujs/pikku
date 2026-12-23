@@ -151,6 +151,8 @@ export interface SpawnedServer {
   stop: () => void
   /** The same, with the signal to send. */
   kill: (signal: NodeJS.Signals) => void
+  /** Kill this process group, start the same command and wait until ready. */
+  restart: () => Promise<void>
   /** Resolves on the ready marker; rejects if the server dies or never reports. */
   waitUntilReady: (options?: { timeoutMs?: number }) => Promise<void>
 }
@@ -190,6 +192,28 @@ export interface SpawnDevServerOptions {
 export const spawnDevServer = async (
   options: SpawnDevServerOptions
 ): Promise<SpawnedServer> => {
+  let server = await spawnOnce(options)
+  let restarting = false
+  return {
+    stop: () => server.kill('SIGTERM'),
+    kill: (signal) => server.kill(signal),
+    waitUntilReady: (opts) => server.waitUntilReady(opts),
+    async restart() {
+      if (restarting) throw new Error('Server restart already in progress')
+      restarting = true
+      try {
+        server.kill('SIGKILL')
+        await server.exited
+        server = await spawnOnce(options)
+        await server.waitUntilReady()
+      } finally {
+        restarting = false
+      }
+    },
+  }
+}
+
+const spawnOnce = async (options: SpawnDevServerOptions) => {
   const {
     cwd,
     port,
@@ -236,7 +260,12 @@ export const spawnDevServer = async (
   }
   child.stdout?.on('data', forward)
   child.stderr?.on('data', forward)
-  child.on('exit', (code) => barrier.markExited(code))
+  const exited = new Promise<void>((resolve) => {
+    child.once('exit', (code) => {
+      barrier.markExited(code)
+      resolve()
+    })
+  })
 
   const kill = (signal: NodeJS.Signals) => {
     child.stdout?.destroy()
@@ -265,7 +294,6 @@ export const spawnDevServer = async (
   return {
     waitUntilReady: barrier.wait,
     kill,
-    // Takes nothing, so it stays safe to hand to `process.once('exit', ...)`.
-    stop: () => kill('SIGTERM'),
+    exited,
   }
 }

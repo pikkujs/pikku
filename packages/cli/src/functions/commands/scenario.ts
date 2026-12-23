@@ -257,6 +257,7 @@ export const scenarioRun = pikkuSessionlessFunc<
       }
     }
 
+    let restartServer: (() => Promise<void>) | undefined
     if (spawn) {
       const target = new URL(env.apiUrl)
       const { hostname } = target
@@ -314,6 +315,7 @@ export const scenarioRun = pikkuSessionlessFunc<
         })
       }
       await server.waitUntilReady()
+      restartServer = server.restart
     }
 
     // Features live in runtime state, not inspector meta — their scenario lists
@@ -490,6 +492,7 @@ export const scenarioRun = pikkuSessionlessFunc<
     scenarioService.setScenarioEnvironment({
       apiUrl: env.apiUrl,
       appUrl: env.appUrl,
+      restartServer,
     })
     scenarioService.setRunSurface(runSurface, strict)
 
