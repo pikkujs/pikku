@@ -715,6 +715,13 @@
         "@types/node": "^26.6.12",
       },
     },
+    "packages/loro": {
+      "name": "@pikku/loro",
+      "version": "0.1.0",
+      "dependencies": {
+        "loro-crdt": "^1.21.2",
+      },
+    },
     "packages/migrator-sql": {
       "name": "@pikku/migrator-sql",
       "version": "0.12.14",
@@ -1410,6 +1417,7 @@
       },
       "devDependencies": {
         "@electric-sql/pglite": "^0.6.3",
+        "@pikku/loro": "workspace:*",
         "@pikku/test": "^0.12.6",
         "@types/better-sqlite3": "^9.6.0",
         "better-sqlite3": "^13.2.0",
@@ -1419,7 +1427,11 @@
       },
       "peerDependencies": {
         "@pikku/core": "^0.12.175",
+        "@pikku/loro": "^0.1.0",
       },
+      "optionalPeers": [
+        "@pikku/loro",
+      ],
     },
     "packages/services/kysely-bun-sqlite": {
       "name": "@pikku/kysely-bun-sqlite",
@@ -2947,6 +2959,26 @@
       "devDependencies": {
         "@pikku/cli": "workspace:*",
         "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+        "tsx": "^4.23.16",
+      },
+    },
+    "verifiers/loro": {
+      "name": "@pikku/verifiers-loro",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+        "@pikku/kysely": "workspace:*",
+        "@pikku/loro": "workspace:*",
+        "@pikku/schema-cfworker": "workspace:*",
+        "better-sqlite3": "^13.2.0",
+        "kysely": "^0.29.10",
+        "zod": "^4",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@pikku/test": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/better-sqlite3": "^9.6.0",
         "@types/node": "^26",
         "tsx": "^4.23.16",
       },
@@ -4899,6 +4931,8 @@
 
     "@pikku/lambda": ["@pikku/lambda@workspace:packages/runtimes/aws-lambda"],
 
+    "@pikku/loro": ["@pikku/loro@workspace:packages/loro"],
+
     "@pikku/migrator-sql": ["@pikku/migrator-sql@workspace:packages/migrator-sql"],
 
     "@pikku/modelcontextprotocol": ["@pikku/modelcontextprotocol@workspace:packages/runtimes/modelcontextprotocol"],
@@ -5100,6 +5134,8 @@
     "@pikku/verifiers-harness": ["@pikku/verifiers-harness@workspace:verifiers/harness"],
 
     "@pikku/verifiers-hmr": ["@pikku/verifiers-hmr@workspace:verifiers/hmr"],
+
+    "@pikku/verifiers-loro": ["@pikku/verifiers-loro@workspace:verifiers/loro"],
 
     "@pikku/verifiers-mcp-auth": ["@pikku/verifiers-mcp-auth@workspace:verifiers/mcp-auth"],
 
@@ -6678,6 +6714,8 @@
     "long": ["long@5.3.2", "", {}, "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA=="],
 
     "longest-streak": ["longest-streak@3.1.0", "", {}, "sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g=="],
+
+    "loro-crdt": ["loro-crdt@1.21.2", "", {}, "sha512-krMK5pJP8g2pY8PmMr2xsELU5sifZcASoAuy51wKBv/rwRPX5lWQg92eV4hF+lX0eqnlv2h7sYVJHrTelY6oYA=="],
 
     "lower-case": ["lower-case@1.1.4", "", {}, "sha512-2Fgx1Ycm599x+WGpIYwJOvsjmXFzTSc34IwDWALRA/8AopUKAVPwfJ+h5+f85BCp0PWmmJcWzEpxOpoXycMpdA=="],
 

@@ -140,6 +140,9 @@
       "attention": [
         "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
+      ],
+      "loro": [
+        "create table \"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"actor\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
       ]
     },
     "app": {
@@ -282,6 +285,9 @@
       "attention": [
         "create table \"app\".\"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"app\".\"pikku_attention\" (\"project_key\")"
+      ],
+      "loro": [
+        "create table \"app\".\"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"actor\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
       ]
     },
     "users": {
@@ -424,6 +430,9 @@
       "attention": [
         "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
+      ],
+      "loro": [
+        "create table \"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"actor\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
       ]
     }
   },
@@ -568,6 +577,9 @@
       "attention": [
         "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
+      ],
+      "loro": [
+        "create table \"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"actor\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default now() not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
       ]
     },
     "app": {
@@ -710,6 +722,9 @@
       "attention": [
         "create table \"app\".\"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"app\".\"pikku_attention\" (\"project_key\")"
+      ],
+      "loro": [
+        "create table \"app\".\"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"actor\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default now() not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
       ]
     },
     "users": {
@@ -852,6 +867,9 @@
       "attention": [
         "create table \"pikku_attention\" (\"widget\" text not null, \"project_key\" text not null, \"status\" text, \"score\" text, \"error\" text, \"updated_at\" bigint, constraint \"pikku_attention_pk\" primary key (\"widget\", \"project_key\"))",
         "create index \"idx_pikku_attention_project_key\" on \"pikku_attention\" (\"project_key\")"
+      ],
+      "loro": [
+        "create table \"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"actor\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default now() not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
       ]
     }
   }

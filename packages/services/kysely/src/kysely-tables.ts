@@ -629,6 +629,16 @@ export interface KyselyPikkuDB {
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
   pikkuCache: PikkuCacheTable
+  pikkuLoroUpdates: {
+    collection: string
+    documentId: string
+    version: number
+    actor: string
+    payload: string
+    metadata: string | null
+    snapshotKey: string | null
+    createdAt: import('kysely').Generated<Date>
+  }
   pikkuMessaging: PikkuMessagingTable
   pikkuIncidentGroup: PikkuIncidentGroupTable
   pikkuIncidentEntry: PikkuIncidentEntryTable

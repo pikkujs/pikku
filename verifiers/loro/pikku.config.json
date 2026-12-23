@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json",
+  "tsconfig": "./tsconfig.json",
+  "scenarios": {
+    "emailDomain": "virtualuser.local"
+  },
+  "backends": {
+    "api": {
+      "filter": {}
+    }
+  },
+  "environments": {
+    "local": {
+      "backends": {
+        "api": "http://127.0.0.1:4143"
+      }
+    }
+  }
+}

@@ -85,6 +85,7 @@ export {
   leaseSchema,
   rateLimitSchema,
   cacheSchema,
+  loroSchema,
   incidentsSchema,
   messagingSchema,
   attentionSchema,

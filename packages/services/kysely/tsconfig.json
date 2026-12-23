@@ -7,11 +7,22 @@
     "target": "esnext",
     "declaration": true
   },
-  "include": ["src/**/*.ts", "bin/**/*.ts", "bin/pikku-kysely-pure.ts"],
-  "exclude": ["**/*.test.ts", "node_modules", "bin/dist"],
+  "include": [
+    "src/**/*.ts",
+    "bin/**/*.ts",
+    "bin/pikku-kysely-pure.ts"
+  ],
+  "exclude": [
+    "**/*.test.ts",
+    "node_modules",
+    "bin/dist"
+  ],
   "references": [
     {
       "path": "../../core/tsconfig.json"
+    },
+    {
+      "path": "../../loro/tsconfig.json"
     }
   ]
 }
