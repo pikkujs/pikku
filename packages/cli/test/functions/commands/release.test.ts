@@ -278,6 +278,48 @@ describe('pikku release', () => {
       )
     })
 
+    test('--since starts over from what shipped, not from a release that failed', async () => {
+      const release = async (input: object = {}) => {
+        const prepared = await local(input)
+        sh(app, 'add', '--', ...prepared.files)
+        sh(app, 'commit', '-q', '-m', `release: v${prepared.version}`)
+        return prepared
+      }
+      const shipped = await release()
+      const live = sh(app, 'rev-parse', 'HEAD')
+      commit('feat: pickup times')
+      const failed = await release({ since: live })
+      // The failed release's own snapshot is never what it counts from.
+      writeFileSync(join(app, 'pikku.surface.json'), 'not a snapshot')
+      sh(app, 'commit', '-q', '-am', 'chore: broken snapshot')
+      commit('fix: totals')
+      const again = await release({ since: live })
+      assert.equal(again.previousVersion, shipped.version)
+      assert.equal(again.version, failed.version)
+      assert.equal(version(), failed.version)
+      assert.deepEqual(
+        again.notes.map((n: { text: string }) => n.text).sort(),
+        ['Pickup times', 'Totals']
+      )
+      const changelog = readFileSync(join(app, 'CHANGELOG.md'), 'utf-8')
+      assert.equal(changelog.match(/^## /gm)?.length, 2)
+    })
+
+    test('--since refuses a commit the branch does not build on, and needs --local', async () => {
+      await assert.rejects(local({ since: 'nope' }), /not a commit/)
+      sh(app, 'checkout', '-q', '-b', 'other')
+      commit('feat: elsewhere')
+      const elsewhere = sh(app, 'rev-parse', 'HEAD')
+      sh(app, 'checkout', '-q', '-')
+      for (const since of [elsewhere, '', '^HEAD'])
+        await assert.rejects(local({ since }), /not a commit/)
+      for (const since of ['HEAD', ''])
+        await assert.rejects(
+          run(pikkuReleasePrepare, { since }),
+          /together with --local/
+        )
+    })
+
     test('counts for an app in a subdirectory', async () => {
       mkdirSync(join(app, 'apps'))
       mkdirSync(join(app, 'apps/shop'))

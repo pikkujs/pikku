@@ -232,6 +232,17 @@ function assertSurface(value: unknown, source: string): Surface {
   }
 }
 
+/** A snapshot's text as a surface; `source` names it in what is thrown. */
+export function parseSurface(text: string, source: string): Surface {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error(`Baseline at ${source} is not valid JSON.`)
+  }
+  return assertSurface(parsed, source)
+}
+
 export type FetchLike = (url: string) => Promise<{
   ok: boolean
   status: number
@@ -256,13 +267,7 @@ export async function loadSurface(
         `Could not fetch baseline surface from ${source}: ${response.status} ${response.statusText}`
       )
     }
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(await response.text())
-    } catch {
-      throw new Error(`Baseline at ${source} is not valid JSON.`)
-    }
-    return assertSurface(parsed, source)
+    return parseSurface(await response.text(), source)
   }
 
   if (!existsSync(source)) {
