@@ -15,7 +15,7 @@ and broke something.
 
 <!-- pikku:knowledge-index -->
 
-- [Realtime rooms have one owner per resource](realtime-room-ownership.md) — Keep the live roster local to a resource owner and the ordered edits in application storage.
+- [Realtime rooms have one owner per resource](realtime-room-ownership.md) — Keep membership and leases scoped to a room instance and edits in application storage.
 - [collections](collections/index.md) — rules about what core holds of the collection backend and how its functions are guarded, and why
 - [internals](internals/index.md) — a rule about how it works under the hood, and why
 - [security](security/index.md) — a rule about who may do what

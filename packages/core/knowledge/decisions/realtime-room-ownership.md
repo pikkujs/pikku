@@ -1,39 +1,40 @@
 ---
 type: decision
 title: Realtime rooms have one owner per resource
-description: Keep the live roster local to a resource owner and the ordered edits in application storage.
+description: Keep membership and leases scoped to a room instance and edits in application storage.
 tags: [realtime, event-hub]
 ---
 
 # Realtime rooms have one owner per resource
 
-Route each authorized resource, including its tenant, to one room owner.
-A process-local map works when all requests for that resource go to one process.
-A cluster needs sticky routing by resource or a shared room owner. Relaying the
-event alone cannot turn several rosters into a single presence list.
+The [Rooms contract](../../../../docs/realtime-rooms.md) gives a room
+authority over participation. Applications control the contents of the
+resource. Closing the final tab can empty a room without deleting a document.
 
-A user can connect from several tabs. The session supplies their identity and
-each tab supplies its own connection id. The server checks authorization on
-every request. An application grants an agent its own scoped identity.
-Everyone admitted to the same room must be entitled to read the same state.
+Scope a room by its definition, authorized tenant or project and instance key.
+Route each instance to one owner or coordinate the roster through shared
+infrastructure. A process-local map works when all requests for that resource
+reach the same process. Relaying events alone cannot unify several rosters.
+A cache can store a known member's transient values. Its expiry clock cannot
+decide whether the member is connected.
 
-Commit the new state and its bounded receipt window in one compare-and-swap.
-Only then acknowledge the request. Lost acknowledgements replay the original
-receipt with the latest snapshot. The receipt belongs to the submitted id
-and author. Its version can precede the snapshot if a teammate edited during
-a retry. The client must verify both before displaying either. A sync may
-omit state only at the version the caller already holds. Older bases outside
-the retained window fail closed. The application decides when a stale operation
-can be merged. Show a refused operation to its author.
+Use the authenticated session for identity and access. A user can join
+from several tabs. Each membership owns its own selection keys, one optional
+cursor and any locks it acquired. Ending one membership must leave the
+others intact. Applications grant server-side agents their own scoped
+identities. Every member must be authorized to see the room's shared roster.
 
-Publish only an invalidation on an authenticated Event Hub topic. An
-authenticated sync reads current state and presence after a missed message or
-reconnect. A writer can commit after the initial snapshot and before the Event
-Hub receives the subscription. Refresh on each successful stream opening,
-even if no event arrives. Continuous subscriptions report a clean shutdown as a
-disconnect so a restarted server can send invalidations again. A proxy may keep
-a dead stream open. The room returns an ephemeral membership id to its owner
-on every sync and edit. A change tells that tab to resubscribe and sync,
-even when the first reply went missing. This id grants no access. Selections
-expire independently of revisions. A storage outage must fail the edit
-without changing the state clients can read.
+A network interruption and a deliberate departure have different effects.
+Keeping the member briefly lets an authenticated reconnect recover selections
+without flicker. A member ID is public and cannot authenticate a resume.
+An old transport closing late must leave a resumed membership intact.
+Lease expiry remains authoritative during recovery. Use the original lease
+when releasing a lock so cleanup cannot release a successor's lease.
+
+The application owns edit ordering, conflict policy and revision history.
+For applications using versioned snapshots, commit the state and receipt
+together before acknowledging the edit. Bind each receipt to the author and
+operation ID. On a retry, an earlier receipt may accompany a newer snapshot.
+Reconcile missed edits after opening the stream so an edit between the
+initial read and subscription cannot be lost. Room cleanup never erases
+application history.
