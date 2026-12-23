@@ -1,3 +1,21 @@
+/** A single-use continuation. The JSON payload belongs to the channel runner. */
+export interface ChannelCheckpoint {
+  version: string
+  payload: string
+  expiresAt: number
+}
+
+/** Conditional writes fence delayed heartbeats and closes from earlier transports. */
+export interface ChannelResumptionStore {
+  read(id: string): Promise<ChannelCheckpoint | undefined>
+  /** Insert if expected is null. Otherwise replace or remove exactly that version. */
+  swap(
+    id: string,
+    expected: string | null,
+    next: ChannelCheckpoint | null
+  ): Promise<boolean>
+}
+
 /** A channel as a {@link ChannelStore} persists it between serverless invocations. */
 export type Channel<ChannelType = unknown, OpeningData = unknown> = {
   channelId: string
@@ -20,6 +38,8 @@ export abstract class ChannelStore<
   OpeningData = unknown,
   TypedChannel = Channel<ChannelType, OpeningData>,
 > {
+  readonly resumption?: ChannelResumptionStore
+
   public abstract addChannel(
     channel: Channel<ChannelType, OpeningData>
   ): Promise<void> | void

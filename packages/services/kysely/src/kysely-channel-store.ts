@@ -1,5 +1,5 @@
 import { ChannelStore } from '@pikku/core/channel'
-import type { Channel } from '@pikku/core/channel'
+import type { Channel, ChannelResumptionStore } from '@pikku/core/channel'
 import type { Kysely } from 'kysely'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { parseJson } from './kysely-json.js'
@@ -17,6 +17,68 @@ export class KyselyChannelStore extends ChannelStore {
     if (this.initialized) return
     await requirePikkuSchema(this.db, channelSchema)
     this.initialized = true
+  }
+
+  private sweepAfter = 0
+
+  readonly resumption: ChannelResumptionStore = {
+    read: async (id) => {
+      const row = await this.db
+        .selectFrom('channelResumptions')
+        .select(['version', 'payload', 'expiresAt'])
+        .where('channelId', '=', id)
+        .where('expiresAt', '>', Date.now())
+        .executeTakeFirst()
+      return (
+        row && {
+          ...row,
+          payload:
+            typeof row.payload === 'string'
+              ? row.payload
+              : JSON.stringify(row.payload),
+          expiresAt: Number(row.expiresAt),
+        }
+      )
+    },
+    swap: async (channelId, expected, next) => {
+      const now = Date.now()
+      if (expected === null) {
+        if (!next) return false
+        if (this.sweepAfter <= now) {
+          this.sweepAfter = now + 60_000
+          await this.db
+            .deleteFrom('channelResumptions')
+            .where('expiresAt', '<=', now)
+            .execute()
+        }
+        try {
+          await this.db
+            .insertInto('channelResumptions')
+            .values({ channelId, ...next })
+            .execute()
+          return true
+        } catch (error) {
+          if (await this.resumption.read(channelId)) return false
+          throw error
+        }
+      }
+      if (!next) {
+        const result = await this.db
+          .deleteFrom('channelResumptions')
+          .where('channelId', '=', channelId)
+          .where('version', '=', expected)
+          .executeTakeFirst()
+        return Number(result.numDeletedRows) === 1
+      }
+      const result = await this.db
+        .updateTable('channelResumptions')
+        .set(next)
+        .where('channelId', '=', channelId)
+        .where('version', '=', expected)
+        .where('expiresAt', '>', now)
+        .executeTakeFirst()
+      return Number(result.numUpdatedRows) === 1
+    },
   }
 
   public async addChannel({

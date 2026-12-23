@@ -24,6 +24,7 @@ import {
   agentSchema,
   applyPikkuSchemas,
   channelSchema,
+  channelResumeSchema,
   credentialSchema,
   deploymentSchema,
   secretSchema,
@@ -38,6 +39,7 @@ import {
  */
 const SERVICE_SCHEMAS = [
   channelSchema,
+  channelResumeSchema,
   workflowSchema,
   workflowStorageSchema,
   deploymentSchema,
@@ -77,6 +79,7 @@ async function dropAllTables(db: Kysely<KyselyPikkuDB>): Promise<void> {
     'agent_run',
     'agent_working_memory',
     'agent_threads',
+    'channel_resumptions',
     'channel_subscriptions',
     'channels',
     'workflow_step_history',

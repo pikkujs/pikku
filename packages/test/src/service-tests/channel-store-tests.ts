@@ -17,6 +17,31 @@ export const defineChannelStoreTests = (
       store = await factory()
     })
 
+    test('one resume can rotate a checkpoint and a stale close cannot erase it', async () => {
+      const sessions = store.resumption
+      if (!sessions) return
+      const id = crypto.randomUUID()
+      const record = () => ({
+        version: crypto.randomUUID(),
+        payload: '{"state":{"counter":42}}',
+        expiresAt: Date.now() + 60_000,
+      })
+      const original = record()
+      assert.equal(await sessions.swap(id, null, original), true)
+      assert.equal(await sessions.swap(id, null, record()), false)
+      assert.deepEqual(await sessions.read(id), original)
+      const candidates = [record(), record()]
+      const claims = await Promise.all(
+        candidates.map((next) => sessions.swap(id, original.version, next))
+      )
+      assert.equal(claims.filter(Boolean).length, 1)
+      const winner = candidates[claims.indexOf(true)]!
+      assert.equal(await sessions.swap(id, original.version, null), false)
+      assert.deepEqual(await sessions.read(id), winner)
+      assert.equal(await sessions.swap(id, winner.version, null), true)
+      assert.equal(await sessions.read(id), undefined)
+    })
+
     test('addChannel and getChannel', async () => {
       await store.addChannel({
         channelId: 'ch-1',

@@ -615,6 +615,12 @@ export interface KyselyPikkuDB {
   pikkuIncidentEntry: PikkuIncidentEntryTable
   pikkuAttention: PikkuAttentionTable
   pikkuKey: PikkuKeyTable
+  channelResumptions: {
+    channelId: string
+    version: string
+    payload: string
+    expiresAt: number
+  }
   channels: ChannelsTable
   channelSubscriptions: ChannelSubscriptionsTable
   workflowRuns: WorkflowRunsTable

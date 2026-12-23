@@ -1,5 +1,5 @@
 import { ChannelStore } from '@pikku/core/channel'
-import type { Channel } from '@pikku/core/channel'
+import type { Channel, ChannelResumptionStore } from '@pikku/core/channel'
 import { Redis, type RedisOptions } from 'ioredis'
 
 /**
@@ -55,6 +55,38 @@ export class RedisChannelStore extends ChannelStore {
 
   private channelKey(channelId: string): string {
     return `${this.keyPrefix}:channel:${channelId}`
+  }
+
+  readonly resumption: ChannelResumptionStore = {
+    read: async (id) => {
+      const row = await this.redis.hgetall(`${this.keyPrefix}:resume:${id}`)
+      return row.version && row.payload
+        ? {
+            version: row.version,
+            payload: row.payload,
+            expiresAt: Number(row.expiresAt),
+          }
+        : undefined
+    },
+    swap: async (id, expected, next) => {
+      const result = await this.redis.eval(
+        `
+        local v = redis.call('HGET', KEYS[1], 'version') or ''
+        if v ~= ARGV[1] then return 0 end
+        if ARGV[2] == '' then return redis.call('DEL', KEYS[1]) end
+        redis.call('HSET', KEYS[1], 'version', ARGV[2], 'payload', ARGV[3], 'expiresAt', ARGV[4])
+        redis.call('PEXPIREAT', KEYS[1], ARGV[4])
+        return 1
+      `,
+        1,
+        `${this.keyPrefix}:resume:${id}`,
+        expected ?? '',
+        next?.version ?? '',
+        next?.payload ?? '',
+        next?.expiresAt ?? 0
+      )
+      return result === 1
+    },
   }
 
   public async addChannel({

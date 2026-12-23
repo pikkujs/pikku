@@ -22,7 +22,7 @@ import {
 import { agentSchema } from './agent.schema.js'
 import { analyticsSchema } from './analytics.schema.js'
 import { auditSchema } from './audit.schema.js'
-import { channelSchema } from './channel.schema.js'
+import { channelSchema, channelResumeSchema } from './channel.schema.js'
 import { credentialSchema } from './credential.schema.js'
 import { deploymentSchema } from './deployment.schema.js'
 import { scopeSchema } from './scope.schema.js'
@@ -123,6 +123,7 @@ export const withUserTable = (
  */
 export const pikkuSchemas: PikkuSchema[] = [
   channelSchema,
+  channelResumeSchema,
   sessionSchema,
   secretSchema,
   credentialSchema,
@@ -154,7 +155,7 @@ export { analyticsSchema } from './analytics.schema.js'
 export { incidentsSchema } from './incidents.schema.js'
 export { attentionSchema } from './attention.schema.js'
 export { auditSchema } from './audit.schema.js'
-export { channelSchema } from './channel.schema.js'
+export { channelSchema, channelResumeSchema } from './channel.schema.js'
 export { credentialSchema } from './credential.schema.js'
 export { deploymentSchema } from './deployment.schema.js'
 export { flagSchema } from './flag.schema.js'
