@@ -11,11 +11,7 @@ import WebSocket from 'ws'
 
 import { CorePikkuWebsocket } from '@pikku/websocket'
 import { executeRawCLIViaChannel } from '@pikku/core/cli/channel'
-import { resolve } from 'node:path'
-import {
-  readDevSigningKey,
-  signVirtualUserStatement,
-} from '@pikku/cli/utils/virtual-user-signer'
+import { signVirtualUserStatement } from '@pikku/cli/utils/virtual-user-signer'
 import type { ApprovalRequester, Capabilities } from '@pikku/core/channel'
 
 import { startBackend } from '../../bin/backend-harness.js'
@@ -29,10 +25,8 @@ let token: string
  * server will run any.
  */
 const signIn = async (id: string): Promise<string> => {
-  const signingKey = readDevSigningKey(
-    resolve(import.meta.dirname, '../../.pikku-runtime')
-  )
-  assert.ok(signingKey, 'pikku dev did not write a virtual user signing key')
+  const signingKey = process.env.VIRTUAL_USER_SIGNING_KEY
+  assert.ok(signingKey, 'startBackend did not set a virtual user signing key')
   const res = await fetch(`${apiUrl}/api/auth/sign-in/virtual-user`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: apiUrl },

@@ -6,6 +6,7 @@ import {
   spawnDevServer,
   type SpawnedServer,
 } from '@pikku/cli/server/spawn-dev-server'
+import { generateVirtualUserKeyPair } from '@pikku/cli/utils/virtual-user-signer'
 import { mockRegistryUrl } from '../src/mock-registry-server.js'
 
 export interface StartBackendOptions {
@@ -64,6 +65,12 @@ export const startBackend = async (
 
   applyTestEnvDefaults()
   process.env.API_URL = apiUrl
+
+  // One key per test file, for its server and for the CLI it spawns. Files run
+  // concurrently in this one project, so a key kept in the project's folder
+  // could be replaced by a sibling's server after this one had read it.
+  process.env.VIRTUAL_USER_SIGNING_KEY ??=
+    generateVirtualUserKeyPair().signingKey
 
   // The mock registry is started by the spawned server, so it collides on a
   // fixed port for the same reason the server does.

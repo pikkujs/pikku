@@ -18,7 +18,11 @@ on one line (a PEM is also accepted). A stage without it registers no statement
 endpoint, and the CLI's error for that says which variable to set.
 
 **One pair per stage** so a statement for one stage verifies nowhere else; the
-audience check is a second line, not the first. **Unreserved names**: neither starts
+audience check is a second line, not the first. **A dev server's starter can own its key**: `pikku dev` started with
+`VIRTUAL_USER_SIGNING_KEY` uses that key, writes nothing, and blanks the variable before
+the app reads its environment. A host or a test that runs several servers gives each its
+key this way, because servers starting together in one folder would each make one and the
+last written would win. **Unreserved names**: neither starts
 with `PIKKU_` or `PIKKUSTUDIO_`, which a platform may refuse to let an app or a deployer
 set. **Users never manage keys**: `pikku dev` makes them and a deploy supplies them.
 

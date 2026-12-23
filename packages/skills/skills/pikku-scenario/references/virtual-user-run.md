@@ -89,6 +89,10 @@ app. The key comes from, in this order:
 2. **The file `pikku dev` wrote**, `.pikku-runtime/virtual-user/signing.key` —
    so a local run needs nothing set.
 
+`pikku dev` follows the same order: started with `VIRTUAL_USER_SIGNING_KEY` it
+trusts that key and writes no file. When you start both the server and the run
+(a test harness, CI), give both the same one.
+
 Neither belongs in `pikku.config.json`. The app only ever holds the public half,
 `VIRTUAL_USER_VERIFY_KEY`.
 
