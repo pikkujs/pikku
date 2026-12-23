@@ -1,3 +1,5 @@
+import { ROOM_FRAME } from './room-subscriptions.js'
+
 const prefix = '\u001epikku:'
 
 /** Negotiate once, holding early application frames until the connection is ready. */
@@ -43,7 +45,11 @@ export class ChannelHandshake {
   }
 
   async accept(data: unknown, negotiate: (ticket: string) => Promise<void>) {
-    if (typeof data === 'string' && data.startsWith(prefix)) {
+    if (
+      typeof data === 'string' &&
+      data.startsWith(prefix) &&
+      !data.startsWith(ROOM_FRAME)
+    ) {
       const frame = data.slice(prefix.length)
       if (
         this.phase === 'waiting' &&

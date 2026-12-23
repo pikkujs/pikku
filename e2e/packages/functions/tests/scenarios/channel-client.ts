@@ -28,7 +28,13 @@ export class EditorClient {
     error?: string
   }[] = []
 
-  constructor(apiUrl: string, path = '/editor', stableLogin = true) {
+  constructor(
+    apiUrl: string,
+    path = '/editor',
+    stableLogin = true,
+    headers?: Record<string, string>
+  ) {
+    Object.assign(this.headers, headers)
     if (!stableLogin) delete this.headers['x-session-id']
     const dial = () => {
       const socket = new WebSocket(socketUrl(apiUrl, path), {

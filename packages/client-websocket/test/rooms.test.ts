@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { ChannelRooms, ROOM_FRAME } from '../src/rooms.js'
+
+const member = { channelId: 'a', userId: 'alice', status: 'connected' }
+function setup() {
+  const sent: string[] = []
+  const rooms = new ChannelRooms((frame) => sent.push(frame))
+  const receive = (reply: object) =>
+    rooms.receive(
+      ROOM_FRAME +
+        JSON.stringify({ roomId: 'sheet', instanceId: '123', ...reply })
+    )
+  return { rooms, receive, sent }
+}
+
+test('duplicate joins and leaves share a request, and an old handle cannot leave a later join', async () => {
+  const { rooms, receive, sent } = setup()
+  const first = rooms.join('sheet', '123')
+  const second = rooms.join('sheet', '123')
+  receive({ type: 'joined', members: [member] })
+  const room = await first
+  assert.equal(room, await second)
+  const leaving = Promise.all([room.leave(), room.leave()])
+  receive({ type: 'left' })
+  await leaving
+  assert.deepEqual(room.members.get(), {})
+  const next = rooms.join('sheet', '123')
+  receive({ type: 'joined', members: [member] })
+  await room.leave()
+  assert.equal(sent.length, 3)
+  assert.deepEqual((await next).members.get('a'), member)
+})
+
+test('an interrupted request rejects and only established memberships retry', async () => {
+  const { rooms, receive, sent } = setup()
+  const ok = rooms.join('sheet', '123')
+  receive({ type: 'joined', members: [member] })
+  const room = await ok
+  const interrupted = rooms.join('sheet', '456')
+  rooms.disconnect(true)
+  await assert.rejects(interrupted, /closed/)
+  rooms.reconnect()
+  assert.deepEqual(sent, [sent[0], sent[1], sent[0]])
+  receive({ type: 'denied' })
+  assert.deepEqual(room.members.get(), {})
+  rooms.reconnect()
+  assert.equal(sent.length, 3)
+})
+
+test('rejoining many rooms sends only one frame before the handshake finishes', async () => {
+  const { rooms, receive, sent } = setup()
+  for (let i = 0; i < 20; i++) {
+    const joined = rooms.join('sheet', String(i))
+    receive({ type: 'joined', instanceId: String(i), members: [member] })
+    await joined
+  }
+  rooms.disconnect(true)
+  sent.length = 0
+  rooms.reconnect()
+  assert.equal(sent.length, 1)
+  receive({ type: 'denied', instanceId: '0' })
+  assert.equal(sent.length, 20)
+})

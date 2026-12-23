@@ -49,6 +49,7 @@
     "addChannelMiddleware",
     "combineChannelMiddleware",
     "defineChannelRoutes",
+    "defineRoom",
     "logChannels",
     "unsupportedChannelRemote",
     "wireChannel"

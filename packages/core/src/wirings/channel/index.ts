@@ -31,6 +31,8 @@ export type {
   PikkuChannelHandler,
   PikkuChannelHandlerFactory,
 } from './channel.types.js'
+export { defineRoom } from './define-room.js'
+export type { RoomDefinition, RoomInput } from './define-room.js'
 export { defineChannelRoutes } from './define-channel-routes.js'
 export {
   ChannelDeploymentService,

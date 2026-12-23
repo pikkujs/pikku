@@ -8,6 +8,8 @@ Set `heartbeat: { interval: '15s', timeout: '45s' }` to tune these durations. Th
 
 Heartbeat and resume handshake timeouts close the transport with code 1011 so a client with a reconnect factory or resume key can retry. A retry after expiry starts a fresh channel. Intentional closure (1000) and invalid handshake frames (1008) stop automatic retries.
 
+For membership changes during a disconnect, see [local rooms](channel-rooms.md).
+
 ## Resumption
 
 Use `resume: true` on an authenticated channel to keep its ID, JSON state and authorized subscriptions during a short network interruption. Node.js with `ws`, Bun and uWebSockets.js support this option. Existing channels keep their current behaviour.

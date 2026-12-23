@@ -38,6 +38,8 @@ import {
   getCreateWireServices,
   pikkuState,
 } from '../../../pikku-state.js'
+import { roomHandler } from './room-handler.js'
+import { ROOM_FRAME } from './room-subscriptions.js'
 import { childTraceWire, createTrace, tracedLogger } from '../../../trace.js'
 
 const runUpgradeMiddleware = async (
@@ -289,7 +291,15 @@ export const runLocalChannel = async ({
       )
       const { onMessage, onBinaryMessage } = handlers
       if (resumable) resumable.restoreSubscription = handlers.restore
+      const handleRoom = roomHandler(
+        channelConfig.name,
+        channelHandler,
+        singletonServices,
+        userSession
+      )
       channelHandler.registerOnMessage(async (data) => {
+        if (typeof data === 'string' && data.startsWith(ROOM_FRAME))
+          return handleRoom(data)
         try {
           const result = await onMessage(data)
           // Guarded exactly as the connect path above is. A handler with nothing
