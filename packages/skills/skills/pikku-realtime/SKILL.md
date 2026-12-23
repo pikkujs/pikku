@@ -39,6 +39,8 @@ For ordered, multi-author editing, import `createRealtimeRoom` and
    `pikku.fetch.subscribeToSSE(path, invalidate, disconnected)` or a channel.
    A room follows a continuous feed. Report a server closing its stream
    even when it sends a clean end-of-file, so the client resubscribes.
+   Forward the room snapshot intact. Its `membershipId` lets the client
+   replace a stale subscription when a proxy hides a server restart.
    Map rejected requests to `RoomError`. Keep one client per tab, call
    `setPresence` for selections and navigation, `edit` for committed changes,
    and `close` on unmount. The client retries transport failures with one

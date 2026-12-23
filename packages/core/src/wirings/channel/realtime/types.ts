@@ -36,6 +36,8 @@ export type RoomSnapshot<State, Presence = unknown> = {
   /** Omitted only when the caller supplied the current version. */
   state?: State
   self: RoomActor
+  /** Changes when this connection rejoins after a restart or expiry. */
+  membershipId?: string
   members: RoomMember<Presence>[]
   receipt?: RoomReceipt
 }

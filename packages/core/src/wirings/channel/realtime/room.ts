@@ -79,7 +79,7 @@ export const createRealtimeRoom = <
   }
   const members = new Map<
     string,
-    { member: RoomMember<Presence>; expires: number }
+    { member: RoomMember<Presence>; membershipId: string; expires: number }
   >()
   let tail = Promise.resolve()
   const run = <T>(task: () => Promise<T>) => {
@@ -213,7 +213,13 @@ export const createRealtimeRoom = <
         result.receipt = await accept(actor, request)
         result.version = record.version
       }
-      members.set(connectionId, { member, expires: now() + ttlMs })
+      const membershipId = entry?.membershipId ?? crypto.randomUUID()
+      members.set(connectionId, {
+        member,
+        membershipId,
+        expires: now() + ttlMs,
+      })
+      result.membershipId = membershipId
       if (JSON.stringify(entry?.member) !== JSON.stringify(member))
         signal('presence')
     }

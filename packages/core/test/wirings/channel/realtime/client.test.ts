@@ -164,3 +164,62 @@ test('exhausted or stale replies cannot associate an old value with a new revisi
     await client.close()
   }
 })
+
+test('a replaced room restores presence and replaces a silent stream even when the first reply went missing', async () => {
+  const events = new Set<() => void>()
+  const spawn = () =>
+    createRealtimeRoom<number, number, string, string>({
+      initial: 5,
+      authorize: (id) => ({ id, kind: 'human', name: id, writable: true }),
+      apply: (n, v) => n + v,
+      notify() {
+        for (const refresh of events) refresh()
+      },
+    })
+  let server = spawn()
+  let lost = false
+  let opened = 0
+  let closed = 0
+  const client = connectRealtimeRoom<number, number, string>({
+    retryMs: 1,
+    exchange: async (req) => {
+      const result = await server.handle('a', req)
+      if (lost) {
+        lost = false
+        throw new Error('dropped')
+      }
+      return result
+    },
+    subscribe(refresh) {
+      opened++
+      events.add(refresh)
+      return {
+        close() {
+          closed++
+          events.delete(refresh)
+        },
+      }
+    },
+    onSnapshot() {},
+  })
+  try {
+    await client.ready
+    client.setPresence('draft')
+    await client.sync()
+    assert.equal(opened, 1)
+    events.clear()
+    server = spawn()
+    lost = true
+    await client.sync()
+    assert.equal(opened, 2)
+    assert.equal(closed, 1)
+    assert.equal(events.size, 1)
+    assert.equal(client.current!.members[0].presence, 'draft')
+    await client.sync()
+    assert.equal(opened, 2)
+    assert.equal(client.current!.state, 5)
+  } finally {
+    await client.close()
+  }
+  assert.equal(closed, 2)
+})

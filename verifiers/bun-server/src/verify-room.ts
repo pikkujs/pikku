@@ -6,6 +6,7 @@ import { PikkuFetch } from '../.pikku/sdk/api/exposed/pikku-fetch.gen.js'
 export async function verifyRoomConnection(port: number) {
   const api = new PikkuFetch({ serverUrl: `http://localhost:${port}` })
   const attempts: string[] = []
+  let subscriptions = 0
   let connected = 0
   let ended = 0
   const room = connectRealtimeRoom<number, number, string>({
@@ -23,6 +24,7 @@ export async function verifyRoomConnection(port: number) {
       return result
     },
     subscribe(invalidate, disconnected) {
+      subscriptions++
       return api.subscribeToSSE(
         '/api/counter/events',
         () => {
@@ -62,6 +64,20 @@ export async function verifyRoomConnection(port: number) {
     )
       await delay(25)
     assert.ok(connected >= 2, 'The client did not resubscribe to the stream')
+    assert.equal(room.current!.state, total + 10)
+
+    // The proxy hasn't closed its side of the stream, but the live roster was lost.
+    const before = subscriptions
+    await api.post('/api/counter/live', {
+      ticket: 'ticket-one',
+      request: { type: 'leave', connectionId: room.connectionId },
+    })
+    await room.sync()
+    assert.equal(
+      subscriptions,
+      before + 1,
+      'The client kept an orphaned subscription'
+    )
     assert.equal(room.current!.state, total + 10)
   } finally {
     await room.close()

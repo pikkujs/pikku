@@ -124,7 +124,18 @@ export const connectRealtimeRoom = <State, Operation, Presence = unknown>(
     }
     if (signal.aborted) throw new RoomError('closed')
     const state = snapshot.state === undefined ? view!.state : snapshot.state
+    // A proxy can keep the previous stream open after the room owner
+    // restarts. A new membership also survives a lost first reply.
+    const rejoined =
+      view?.membershipId &&
+      snapshot.membershipId &&
+      snapshot.membershipId !== view.membershipId
     view = { ...snapshot, state }
+    if (rejoined && subscription && !reconnect) {
+      subscription.close()
+      listen()
+      invalidate()
+    }
     options.onConnection?.(true)
     options.onSnapshot(view)
     return snapshot.receipt
