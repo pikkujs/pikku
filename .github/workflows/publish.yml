@@ -218,7 +218,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       # No caches in a release build: any job on main can write one, and what
       # it restores would be compiled into the binary that ships.
       - uses: actions/setup-go@v7

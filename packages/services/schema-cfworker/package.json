@@ -27,7 +27,7 @@
     "@pikku/core": "^0.12.171"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.8"

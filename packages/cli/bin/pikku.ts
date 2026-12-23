@@ -155,7 +155,7 @@ const reexecUnderBun = (): Promise<void> =>
     const args = [__filename, ...process.argv.slice(2)]
     const env = { ...process.env, [RUNTIME_REEXEC_ENV]: '1' }
     // Becoming bun keeps the pid, so whoever stops this process stops the CLI,
-    // SIGKILL included. Windows and Node before 22.15 cannot, and start a child.
+    // SIGKILL included. Windows cannot, and starts a child.
     const bun = findBun()
     if (bun && process.platform !== 'win32' && process.execve) {
       try {

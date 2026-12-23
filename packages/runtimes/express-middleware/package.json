@@ -36,7 +36,7 @@
     "express": "^5"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "dependencies": {
     "cookie": "^2.0.2"

@@ -1182,7 +1182,7 @@ indexes: [{ columns: ['id'], where: { postgres: 'finished_at IS NULL', sqlite: '
 
 There are no codemods. The old names are removed with no aliases, and in most cases there is no deprecation shim either. Work through the steps below in order.
 
-1. **Check the runtime.** Node ≥ 24 is required (core 0.12.58). Server and container deploys run on bun (see [Runtimes](#runtimes)).
+1. **Check the runtime.** Node ≥ 26 is required. Server and container deploys run on bun (see [Runtimes](#runtimes)).
 2. **Update the dependencies.** `pikku update` reports which `@pikku/*` ranges can move and which peers they need. `pikku update --update` writes the new ranges into every `package.json`, and `--update-peers` writes the peer ranges as well.
 3. **Rename what this guide lists.** Each entry has a search pattern. The patterns use [ripgrep](https://github.com/BurntSushi/ripgrep); `grep -rnE` takes the same regular expressions. Search your source, `pikku.config.json`, `.env*` files and CI configuration.
 4. **Regenerate.** Run `pikku all`. Codegen now refuses removed config keys by name (for example `locale`, `startServerFnsFile` and `scaffold.*.auth`), so a stale config fails at load instead of being ignored.
@@ -1616,7 +1616,7 @@ The generated local services (`pikku serve`, `pikku dev`, a generated local CLI)
 
 ## Runtimes
 
-- **Node ≥ 24** for every package (core 0.12.58 `daec082`).
+- **Node ≥ 26** for every package. Node 24 was the minimum from core 0.12.58 (`daec082`).
 - **Server and container entries run on `@pikku/bun-server`**, and the generated Dockerfile uses `oven/bun` (cli 0.12.177 `fa83945`). `@pikku/node-http-server` no longer carries the `dispatchJobs` / `dispatchSecret` shim. The remote job inbox is served by the `scaffold.remoteJobs` routes.
 - **Dispatch routes fail closed** (`@pikku/cloudflare` 0.12.17 `c2d4f86`, `@pikku/node-http-server` 0.12.8 `b28e2da`). `POST /__pikku/queue-job` and `/__pikku/scheduler-job` reject every request until `PIKKU_DISPATCH_SECRET` is set on the worker and sent in `x-pikku-dispatch`.
 - **A deployed Cloudflare Worker is always production** (core 0.12.138 `6f11bb5`). The adapter pins `NODE_ENV=production`, so 5xx responses no longer include the error message or stack.

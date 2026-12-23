@@ -45,6 +45,6 @@
     "picoquery": "^3.0.2"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   }
 }

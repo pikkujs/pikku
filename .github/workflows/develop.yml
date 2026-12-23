@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Check licences (LICENSE files match, MIT never reaches AGPL)
         run: node scripts/check-licenses.mjs
       - name: Check test-only code stays out of core's production source
@@ -115,7 +115,7 @@ jobs:
           du -sh "$(go env GOCACHE)" "$(go env GOMODCACHE)" /tmp 2>/dev/null || true
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Cross-compile every target
         run: node scripts/build-go.mjs --all
       - name: Disk usage after the build
@@ -158,7 +158,7 @@ jobs:
           cache-dependency-path: packages/inspector-go/**/go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Build pikku-inspect
         run: node packages/inspector-go/scripts/build-go.mjs --target linux-x64 --target darwin-arm64
       - name: Smoke-test the linux-x64 binary
@@ -711,7 +711,7 @@ jobs:
           workspaces: e2e/packages/web/src-tauri -> target
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Package the app
         working-directory: e2e/packages/web
         shell: bash
@@ -764,7 +764,7 @@ jobs:
           workspaces: e2e/packages/web/src-tauri -> target
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       # gen/android is generated here rather than committed: the e2e app has no
       # manifest, signing or icon changes of its own, and a fresh `init` on every
       # run is what proves the generated project still initialises. A debug
