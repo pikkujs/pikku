@@ -1,18 +1,18 @@
 ---
 type: decision
 title: A default or onUpdate is data, spelled per engine when it is bound
-description: default and onUpdate take now, uuid (default only), a literal or sql written once per engine; the engine is read from the database the statement is bound to, a missing key is an error naming the column and engine, and onUpdate is a Postgres function plus trigger, a SQLite trigger or a MySQL column attribute
+description: default and onUpdate take now, uuid (default only), a literal or sql written once per engine; the engine is read from the database the statement is bound to, a missing key is an error naming the column and engine, and onUpdate is a Postgres function plus trigger or a SQLite trigger
 tags: [schema, declaration, compile-tables, defaults, triggers]
 ---
 
 # A default or onUpdate is data, spelled per engine when it is bound
 
 `ColumnDefault` and `ColumnOnUpdate` in `@pikku/core/db` are data: a literal, `{ now: true }`,
-`{ uuid: true }` (default only) or `{ sql: { postgres?, mysql?, sqlite? } }`. An index `where`
+`{ uuid: true }` (default only) or `{ sql: { postgres?, sqlite? } }`. An index `where`
 is the same per-engine object. `compileTables` validates the shape without an engine (unknown
 keys, a `uuid` on an `onUpdate`, `now` on a column that is not a timestamp) and settles the
-engine when a statement is bound, from the database it is bound to: `isPostgres`, then
-`ctx.mysql`, otherwise SQLite. A key missing for that engine throws a sentence naming the
+engine when a statement is bound, from the database it is bound to: `isPostgres`,
+otherwise SQLite. A key missing for that engine throws a sentence naming the
 column and the engine, so the project's `db.engine` is the only key required and nothing
 else has to be told which engine is configured.
 
@@ -26,7 +26,6 @@ else has to be told which engine is configured.
 - **SQLite** has an `AFTER UPDATE` trigger per column, `when new.c is old.c and new.c is not
 (expr)`. The second condition stops the trigger's own write from firing it again when the
   new value equals the old one, so it does not depend on `recursive_triggers` being off.
-- **MySQL** has `ON UPDATE CURRENT_TIMESTAMP`, a column attribute, which only `now` can use.
 
 A trigger is its own statement, so a statement factory may return `undefined` for an engine it
 has nothing to do on, and `compileTables` emits one trigger per column rather than one per

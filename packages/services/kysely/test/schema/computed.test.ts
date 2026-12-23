@@ -4,9 +4,6 @@ import assert from 'node:assert/strict'
 import {
   Kysely,
   SqliteDialect,
-  MysqlAdapter,
-  MysqlIntrospector,
-  MysqlQueryCompiler,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
@@ -48,16 +45,7 @@ const tables = defineTables({
   },
 })
 
-const ctx = (db: Kysely<any>) =>
-  ({
-    mysql: false,
-    table: (n: string) => n as never,
-    key: 'text' as never,
-    text: 'text' as never,
-    textDefault: (v: string) => v as never,
-    references: (c: any) => c,
-    foreignKeys: () => (b: any) => b,
-  }) as never
+const ctx = (db: Kysely<any>) => ({ table: (n: string) => n as never }) as never
 
 const statements = (db: Kysely<any>) =>
   compileTables(tables)
@@ -183,47 +171,41 @@ describe('computed columns and checks', () => {
       ...table,
     },
   })
-  for (const mysql of [true, false]) {
-    test(`reject unsupported ${mysql ? 'MySQL checks' : 'Postgres virtual columns'} before DDL`, async () => {
-      const queries: string[] = []
-      const driver = new DummyDriver()
-      const connection = await driver.acquireConnection()
-      Object.assign(connection, {
-        executeQuery: async ({ sql }: { sql: string }) => {
-          queries.push(sql)
-          return {
-            rows: /version\(\)|server_version_num/.test(sql)
-              ? [{ v: mysql ? '8.0.15' : '170000' }]
-              : [],
-          }
-        },
-      })
-      driver.acquireConnection = async () => connection
-      const db = new Kysely<any>({
-        dialect: {
-          createAdapter: () =>
-            mysql ? new MysqlAdapter() : new PostgresAdapter(),
-          createDriver: () => driver,
-          createIntrospector: (d) =>
-            mysql ? new MysqlIntrospector(d) : new PostgresIntrospector(d),
-          createQueryCompiler: () =>
-            mysql ? new MysqlQueryCompiler() : new PostgresQueryCompiler(),
-        },
-      })
-      await assert.rejects(
-        applyPikkuSchemas(db, [
-          {
-            name: 'example',
-            tables: mysql ? tables : (one({ stored: false }) as never),
-          },
-        ]),
-        mysql ? /MySQL 8.0.16/ : /PostgreSQL 18/
-      )
-      assert.ok(queries.some((q) => /version/.test(q)))
-      assert.ok(!queries.some((q) => /create table/i.test(q)))
-      await db.destroy()
+  test('reject unsupported Postgres virtual columns before DDL', async () => {
+    const queries: string[] = []
+    const driver = new DummyDriver()
+    const connection = await driver.acquireConnection()
+    Object.assign(connection, {
+      executeQuery: async ({ sql }: { sql: string }) => {
+        queries.push(sql)
+        return {
+          rows: /server_version_num/.test(sql) ? [{ v: '170000' }] : [],
+        }
+      },
     })
-  }
+    driver.acquireConnection = async () => connection
+    const db = new Kysely<any>({
+      dialect: {
+        createAdapter: () => new PostgresAdapter(),
+        createDriver: () => driver,
+        createIntrospector: (d) => new PostgresIntrospector(d),
+        createQueryCompiler: () => new PostgresQueryCompiler(),
+      },
+    })
+    await assert.rejects(
+      applyPikkuSchemas(db, [
+        {
+          name: 'example',
+          tables: one({ stored: false }) as never,
+        },
+      ]),
+      /PostgreSQL 18/
+    )
+    assert.ok(queries.some((q) => /version/.test(q)))
+    assert.ok(!queries.some((q) => /create table/i.test(q)))
+    await db.destroy()
+  })
+
   const build = (kind: 'postgres' | 'sqlite', declaration: object) => {
     const db = compiler(kind)
     return compileTables(declaration as never)

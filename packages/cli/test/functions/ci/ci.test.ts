@@ -135,13 +135,6 @@ describe('ciStageCommand', () => {
       )
       assert.equal(
         worktreeOwnsDatabase(
-          resolved({ mysqlUrl: 'mysql://root@127.0.0.1/app' }),
-          dir
-        ),
-        false
-      )
-      assert.equal(
-        worktreeOwnsDatabase(
           resolved({ sqliteDb: '/var/lib/app/app.db' }),
           dir
         ),

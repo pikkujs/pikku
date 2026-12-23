@@ -6,16 +6,14 @@
  * whole `LeaseService` contract, then is raced and skewed: a lease is judged by
  * the database's clock, never by the clock of the worker asking.
  *
- * Postgres comes from `DATABASE_URL` (migrated by `pikku db migrate`); MySQL
- * from `MYSQL_URL`, whose table is created here because pikku ships no MySQL
- * migrations; Redis from `REDIS_URL`.
+ * Postgres comes from `DATABASE_URL` (migrated by `pikku db migrate`), Redis
+ * from `REDIS_URL`.
  */
 import { describe, test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { CamelCasePlugin, Kysely, MysqlDialect, sql } from 'kysely'
+import { CamelCasePlugin, Kysely } from 'kysely'
 import { PostgresJSDialect } from 'kysely-postgres-js'
 import postgres from 'postgres'
-import { createPool } from 'mysql2'
 import type { LeaseService } from '@pikku/core/services'
 import { LocalVariablesService } from '@pikku/core/services'
 import { defineServiceTests } from '@pikku/test'
@@ -23,15 +21,10 @@ import {
   PgKyselyLeaseService,
   PgKyselyWorkflowService,
 } from '@pikku/kysely-postgres'
-import { MySQLKyselyLeaseService } from '@pikku/kysely-mysql'
 import { RedisLeaseService } from '@pikku/redis'
 import { connectionString } from '../config.js'
 
 const env = new LocalVariablesService()
-const mysqlUrl =
-  env.get<string>('MYSQL_URL') ??
-  'mysql://root:password@localhost:3306/pikku_leases'
-
 const redisUrl = env.get<string>('REDIS_URL') ?? 'redis://localhost:6379'
 
 const HOUR = 60 * 60 * 1000
@@ -52,16 +45,11 @@ const pg = new Kysely<any>({
   dialect: new PostgresJSDialect({ postgres: pgSql }),
   plugins: [new CamelCasePlugin()],
 })
-const mysql = new Kysely<any>({
-  dialect: new MysqlDialect({ pool: createPool(mysqlUrl) as any }),
-  plugins: [new CamelCasePlugin()],
-})
 
 const redisLeases: RedisLeaseService[] = []
 
 after(async () => {
   await pg.destroy()
-  await mysql.destroy()
   await Promise.all(redisLeases.map((leases) => leases.close()))
 })
 
@@ -69,18 +57,6 @@ const backends: Record<string, () => Promise<LeaseService>> = {
   postgres: async () => {
     await pg.deleteFrom('pikkuLease').execute()
     return new PgKyselyLeaseService(pg)
-  },
-  mysql: async () => {
-    await sql`
-      create table if not exists pikku_lease (
-        \`key\` varchar(255) primary key,
-        holder text not null,
-        token integer not null,
-        expires_at bigint not null
-      )
-    `.execute(mysql)
-    await mysql.deleteFrom('pikkuLease').execute()
-    return new MySQLKyselyLeaseService(mysql)
   },
   redis: async () => {
     const leases = new RedisLeaseService(redisUrl, {
@@ -146,38 +122,5 @@ describe('a Postgres step lease under clock skew', () => {
     const second = await withSkewedClock(claim)
 
     assert.equal(second, null, 'the step lease was judged by the worker clock')
-  })
-})
-
-describe('a MySQL lease across a daylight-saving fall-back', () => {
-  // 2026-11-01 01:30 in New York happens twice: 05:30 UTC, then 06:30 UTC.
-  const FIRST_0130 = Date.UTC(2026, 10, 1, 5, 30) / 1000
-  const SECOND_0130 = FIRST_0130 + HOUR / 1000
-
-  test('a lease taken at the first 01:30 has lapsed by the second', async () => {
-    await backends.mysql!()
-    const session = new Kysely<any>({
-      dialect: new MysqlDialect({
-        pool: createPool({ uri: mysqlUrl, connectionLimit: 1 }) as any,
-      }),
-      plugins: [new CamelCasePlugin()],
-    })
-    const at = (epochSeconds: number) =>
-      sql`set timestamp = ${sql.raw(String(epochSeconds))}`.execute(session)
-    try {
-      await sql`set time_zone = 'America/New_York'`.execute(session)
-      const leases = new MySQLKyselyLeaseService(session)
-
-      await at(FIRST_0130)
-      assert.ok(await leases.acquire('fall-back', 'worker-a', 60_000))
-
-      await at(SECOND_0130)
-      assert.ok(
-        await leases.acquire('fall-back', 'worker-b', 60_000),
-        'an hour later the lease still looked live: the clock went through the session time zone'
-      )
-    } finally {
-      await session.destroy()
-    }
   })
 })

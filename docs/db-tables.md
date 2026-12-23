@@ -28,8 +28,9 @@ export const tables = defineTables({
 ```
 
 Tables and columns are
-named the way queries name them (camelCase); the SQL gets snake_case. SQLite,
-Postgres and MySQL all work from the same declaration.
+named the way queries name them (camelCase); the SQL gets snake_case. SQLite
+and Postgres both work from the same declaration. To query a MySQL or MariaDB database,
+use `@pikku/addon-mysql`: Pikku does not manage its schema or keep its own tables there.
 
 ## Columns
 
@@ -37,12 +38,12 @@ Postgres and MySQL all work from the same declaration.
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `type`                                                    | `id`, `key`, `text`, `string(n)`, `integer`, `bigint`, `real`, `boolean`, `timestamp`, `timestamptz`, `uuid`, `json`. Optional on a `declareOnly` table |
 | `required`                                                | `NOT NULL`                                                                                                                                              |
-| `default`                                                 | A literal, `{ now: true }`, `{ uuid: true }`, or `{ sql: { postgres?, mysql?, sqlite? } }`. See [Defaults and onUpdate](#defaults-and-onupdate)         |
+| `default`                                                 | A literal, `{ now: true }`, `{ uuid: true }`, or `{ sql: { postgres?, sqlite? } }`. See [Defaults and onUpdate](#defaults-and-onupdate)                 |
 | `onUpdate`                                                | What the column is set to when an `UPDATE` leaves it alone: a literal, `{ now: true }` or `{ sql: { ... } }`                                            |
 | `primaryKey`, `unique`, `index`                           | Single-column key, constraint or index. Composite ones go on the table                                                                                  |
 | `references`                                              | `table.column`. Without a `type`, the column takes its target's type                                                                                    |
 | `onDelete`                                                | `cascade`, `setNull`, `restrict` (the default) or `noAction`                                                                                            |
-| `enum`, `min`, `max`, `minLength`, `maxLength`, `pattern` | Value constraints: `CHECK`s in the SQL on Postgres and MySQL (never `pattern`), and bounds in the generated zod schema                                  |
+| `enum`, `min`, `max`, `minLength`, `maxLength`, `pattern` | Value constraints: `CHECK`s in the SQL on Postgres (never `pattern`), and bounds in the generated zod schema                                            |
 | Annotation fields                                         | `security`, `form`, `keyId`, `classification`, `kind`, `tsType`, `format`, `description`                                                                |
 
 ### Column types
@@ -59,8 +60,8 @@ tables something else creates (see `declareOnly` below).
 | -------------------------------------------- | -------------------------------------------------- |
 | `integer`, `smallint`, `serial`, `real`      | `number`                                           |
 | `bigint` declared `type: 'bigint'` (or kind) | `number`, throwing above `Number.MAX_SAFE_INTEGER` |
-| `bigint`, undeclared                         | `string` on Postgres, `number` on SQLite and MySQL |
-| `numeric`, `decimal`                         | `string` on Postgres and MySQL, `number` on SQLite |
+| `bigint`, undeclared                         | `string` on Postgres, `number` on SQLite           |
+| `numeric`, `decimal`                         | `string` on Postgres, `number` on SQLite           |
 | `bytea`, `blob`                              | `Uint8Array`                                       |
 | `interval`, `point`                          | `string`                                           |
 
@@ -73,12 +74,12 @@ and `declareOnly`.
 A default or `onUpdate` is data, never a function, and the generator spells it
 for the project's engine (`db.engine`):
 
-| Declared            | Postgres            | MySQL               | SQLite                                   |
-| ------------------- | ------------------- | ------------------- | ---------------------------------------- |
-| `default: { now }`  | `now()`             | `CURRENT_TIMESTAMP` | `CURRENT_TIMESTAMP`                      |
-| `default: { uuid }` | `gen_random_uuid()` | `(UUID())`          | a version 4 UUID built from `randomblob` |
-| `default: 'draft'`  | `'draft'`           | `('draft')` on text | `'draft'`                                |
-| `{ sql: { ... } }`  | the `postgres` key  | the `mysql` key     | the `sqlite` key (libSQL and Turso too)  |
+| Declared            | Postgres            | SQLite                                   |
+| ------------------- | ------------------- | ---------------------------------------- |
+| `default: { now }`  | `now()`             | `CURRENT_TIMESTAMP`                      |
+| `default: { uuid }` | `gen_random_uuid()` | a version 4 UUID built from `randomblob` |
+| `default: 'draft'`  | `'draft'`           | `'draft'`                                |
+| `{ sql: { ... } }`  | the `postgres` key  | the `sqlite` key (libSQL and Turso too)  |
 
 ```ts
 createdAt: { type: 'timestamptz', required: true, default: { now: true } },
@@ -91,7 +92,7 @@ updatedAt: {
 token: { type: 'uuid', default: { sql: { postgres: 'gen_random_uuid()' } } },
 ```
 
-`{ sql }` (and an index `where`) hold the SQL for each engine, in physical names. A SQLite or MySQL default is wrapped in parentheses for you, as those engines require for an expression.
+`{ sql }` (and an index `where`) hold the SQL for each engine, in physical names. A SQLite default is wrapped in parentheses for you, as it requires for an expression.
 Only the key for the configured engine is required; a missing one is an error
 naming the column and the engine, and an unknown key is an error. `{ uuid: true }`
 is for `uuid`, `id`, `key`, `text` and `string(36)` or longer columns.
@@ -104,14 +105,12 @@ explicitly always wins:
   unchanged.
 - **SQLite**: an `AFTER UPDATE` trigger per column, guarded so its own write does
   not fire it again.
-- **MySQL**: the `ON UPDATE CURRENT_TIMESTAMP` column attribute, which only
-  `{ now: true }` can use. Any other `onUpdate` needs a trigger written by hand.
 
 Triggers are generated only for the configured engine. They are written with a new
 table, or when a column with an `onUpdate` is added to a table that exists; adding
 `onUpdate` to an existing column, or changing it, is a migration a person writes.
 On a `declareOnly` table nothing is generated, so `pikku db generate` checks that
-the migrations create the trigger (or the MySQL attribute) and refuses the
+the migrations create the trigger and refuses the
 declaration if they do not.
 
 ### The declared SQL is run
@@ -122,9 +121,7 @@ for Postgres and a scratch SQLite database for SQLite, on a probe table with the
 column in its declared type: the statement has to parse, the default has to fit the
 type when a row is inserted, and the `onUpdate` has to survive an `UPDATE` that does
 not name its column. A failure refuses the declaration with the column and the
-database's own message, and nothing is written. MySQL has no embedded engine, so only
-the engine keys and the generated statements are checked, and the output says the
-SQL was not executed.
+database's own message, and nothing is written.
 
 ### Server-set columns
 
@@ -171,12 +168,12 @@ write schemas exclude the result from inserts and updates.
 
 A computed column needs a type and can only depend on ordinary columns.
 It cannot have a default, an update action, a reference or a primary key.
-PostgreSQL and MySQL store computed values by default. Set `stored: false`
-to compute on read where supported (PostgreSQL 18+ or MySQL). SQLite
+PostgreSQL stores computed values by default. Set `stored: false`
+to compute on read where supported (PostgreSQL 18+). SQLite
 uses virtual columns and refuses `stored: true`. Changing an existing
 formula or storage mode requires a hand-written migration.
 
-Column `check` and named table `checks` require PostgreSQL or MySQL 8.0.16+.
+Column `check` and named table `checks` require PostgreSQL.
 For SQLite omit both fields, since SQLite cannot add these checks to an
 existing table.
 
@@ -215,14 +212,14 @@ regex dialects differ.
 
 Whether the database enforces them depends on the engine:
 
-- **Postgres and MySQL**: real inline `CHECK` constraints, named
+- **Postgres**: real inline `CHECK` constraints, named
   `<table>_<column>_<hash>_<kind>_check` (`kind` is `enum`, `min`, `max`,
   `minlength` or `maxlength`), written on `CREATE TABLE` and on a column added
   later. `<hash>` is eight hex digits of a hash of the table and column taken as
-  a pair: MySQL keeps check names schema-wide, and joining names with `_` is
+  a pair: joining names with `_` is
   ambiguous (`sales_line.qty` and `sales.line_qty` would both read
   `sales_line_qty`), so the pair, not the joined text, decides. A name that
-  would pass the engine's limit (63 bytes on Postgres, 64 characters on MySQL)
+  would pass the engine's limit (63 bytes)
   has its readable front cut, never the hash or the ending, so two bounds on one
   column stay distinct. This scheme has not shipped, so there are no deployed
   names of another form to carry. A check is recognised as generated by the
@@ -232,7 +229,7 @@ Whether the database enforces them depends on the engine:
   rebuilding the table, so Pikku generates none, for new tables, new columns or
   existing ones. `pikku db generate` and `pikku db check` print one notice
   listing each declared constraint with the `CHECK` you could add in a
-  hand-written migration, or you can use Postgres or MySQL, where Pikku manages
+  hand-written migration, or you can use Postgres, where Pikku manages
   them. A `CHECK` you wrote by hand in a SQLite migration is left alone, an
   `IN (...)` one still types the column as a union, and a constraint the
   migrations already enforce (a hand-written check whose condition says the same
@@ -248,7 +245,7 @@ A declared constraint is enforced at runtime only where a function uses the
 generated zod schema (`<Table>InsertZ`, `<Table>PatchZ` or `<Table>Z`, from
 `.pikku/db/zod.gen.ts`) as its `input`. A Kysely write that skips such a
 function (a direct `db.insertInto(...)`, a script, a migration, another
-service) is guarded only by the database's `CHECK`s: on Postgres and MySQL
+service) is guarded only by the database's `CHECK`s: on Postgres
 those, and on SQLite nothing at all. If a value must never be wrong, put it
 behind a function whose `input` is the generated schema, and on SQLite add the
 `CHECK` yourself.
@@ -264,14 +261,14 @@ Two details of the generated zod schema and types:
   on a column whose declaration changed), the generated union follows the
   declaration and `pikku db generate`/`migrate`/`codegen` warn once per column
   (`PKU488`): `Column "table.column": declared 'a' | 'b' but the database has
-'x' | 'y'`. On Postgres and MySQL, run `pikku db generate` for the migration
+'x' | 'y'`. On Postgres, run `pikku db generate` for the migration
   that brings the database in line; on SQLite, which gets no generated CHECK,
   the warning says to add the `CHECK` by hand, change the declaration to match,
   or drop the stale CHECK by hand. The same values in a different order are not a mismatch.
 
-On a Postgres or MySQL column that already exists:
+On a Postgres column that already exists:
 
-- **Postgres** adds it `NOT VALID` and then `VALIDATE`s it in a second
+- Pikku adds it `NOT VALID` and then `VALIDATE`s it in a second
   statement. Be clear about what that buys: the migrator runs a whole migration
   in one transaction, and `ADD CONSTRAINT` takes an `ACCESS EXCLUSIVE` lock that
   lasts until the commit, so writes to the table wait through the validating
@@ -286,29 +283,10 @@ On a Postgres or MySQL column that already exists:
   names); `db check` reports it as stale. A check you named yourself, not in
   that shape, is left alone, and a bound the declaration keeps is never dropped
   because an equal check under another name is going.
-- **MySQL** uses `ADD CONSTRAINT ... CHECK` and `DROP CHECK`, from 8.0.16.
-  An older server parses a `CHECK` and ignores it, so generate refuses as soon
-  as the declaration has a constraint. DDL
-  commits as it goes there, so a changed check is added under an interim name
-  first (`pikku_next_` followed by the check's own name,
-  `<table>_<column>_<hash>_<kind>_check`, with the front cut by code point
-  until the whole name fits 63 bytes), the old one dropped, the final name
-  added and the interim one dropped. A stale check under another name needs no
-  interim: the new name is added first and then the stale one dropped, and a
-  bound that was only removed is just dropped. Rows that break the new check refuse the first step and leave the old check in
-  place. A migration that stops after that step still has to be finished by hand.
-  MariaDB is refused up front, before anything runs against it ("MariaDB is
-  not supported; use MySQL 8.0.16+ or Postgres"). Aurora MySQL 3.x
-  (8.0-compatible) is accepted; Aurora 2.x and MySQL 5.7 are refused. A check MySQL
-  holds `NOT ENFORCED` is read as not enforcing: it is dropped and added again
-  rather than counted as the bound, and no enum is read from it. The checks are
-  read back from `information_schema` as a real MySQL 8.4 stores them
-  (charset introducers, escaped quotes and backslashes), and that read-back is
-  tested against output captured from one.
 
 A check's name hashes the table and column pair, so `sales_line.qty` and
-`sales.line_qty` cannot collide (MySQL keeps check names schema-wide). A name
-longer than the engine allows (63 bytes on Postgres, 64 characters on MySQL)
+`sales.line_qty` cannot collide. A name
+longer than Postgres allows (63 bytes)
 loses characters from the table-and-column part, by code point, never from the
 hash or the kind.
 
@@ -357,10 +335,9 @@ USING ...` (it rewrites the rows), and a `SELECT` that calls a function with
   migrations of the run had already applied. It refuses on a breaking
   row, on a table estimated above 10 million rows (`CHECK_PROBE_MAX_ROWS`), and
   on a scan that takes over 30 seconds (`CHECK_PROBE_TIMEOUT_MS`), which the
-  server itself cancels (`statement_timeout` on Postgres, `max_execution_time`
-  on MySQL; the MySQL probe puts the session's previous limit back afterwards). A table never
+  server itself cancels (`statement_timeout`). A table never
   analysed (Postgres reports `-1` rows) is counted up to the cap, not trusted.
-  A local `pikku db migrate` on postgres or MySQL and the standalone bundle's
+  A local `pikku db migrate` on postgres and the standalone bundle's
   Postgres `db migrate` both use it.
 
 A deploy runner outside this repository that applies these migrations has to do
@@ -437,9 +414,8 @@ part of a key, an index or a reference, when another column still has the old
 name, and on a `declareOnly` table. If the migrations hold both names, `generate`
 cannot tell which to keep and refuses. A name that matches no column is treated
 as a new column, and the note says so. A renamed column's generated checks
-(Postgres and MySQL) are dropped before the rename and re-added under the new
-column's name in the next file, because MySQL refuses to rename a column a
-`CHECK` still names.
+(Postgres) are dropped before the rename, in the same file, and added under the new
+column's name in the next one.
 
 ### Renaming a table
 
@@ -453,17 +429,15 @@ dashboard: {
 },
 ```
 
-| Engine   | Written                                                                                                                                                                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Postgres | `ALTER TABLE "desk" RENAME TO "dashboard"`, then `ALTER INDEX` / `ALTER TABLE ... RENAME CONSTRAINT` / `ALTER TRIGGER` for each name that began with `desk_`                                            |
-| MySQL    | ``ALTER TABLE `desk` RENAME TO `dashboard` ``, then `ALTER TABLE ... RENAME INDEX` for each index or unique key that began with `desk_`, and `DROP FOREIGN KEY` / `ADD CONSTRAINT` for each foreign key |
-| SQLite   | `DROP INDEX` / `DROP TRIGGER` for each name that began with `desk_`, then `ALTER TABLE "desk" RENAME TO "dashboard"`; the next file creates them under the new name                                     |
+| Engine   | Written                                                                                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Postgres | `ALTER TABLE "desk" RENAME TO "dashboard"`, then `ALTER INDEX` / `ALTER TABLE ... RENAME CONSTRAINT` / `ALTER TRIGGER` for each name that began with `desk_`        |
+| SQLite   | `DROP INDEX` / `DROP TRIGGER` for each name that began with `desk_`, then `ALTER TABLE "desk" RENAME TO "dashboard"`; the next file creates them under the new name |
 
 What the engine names after the table moves with it, so the schema is the one a
 fresh `CREATE TABLE dashboard` writes: the default index names
 `<table>_<columns>_idx`, `<table>_pk`, `<table>_<columns>_key`, the primary key,
-unique and foreign key constraints (Postgres by its defaults, MySQL's
-`<table>_<column>_fk` dropped and added back under the new name), and the
+unique and foreign key constraints (by Postgres's defaults), and the
 `onUpdate` triggers. A constraint or index you named yourself keeps its name. Generated
 `CHECK`s carry a hash of the table and column, so they are dropped and re-added
 under the new name in the next file, as a renamed column's are. A foreign key in

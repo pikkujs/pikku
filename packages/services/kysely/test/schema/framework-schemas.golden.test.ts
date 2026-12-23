@@ -4,9 +4,6 @@ import { readFileSync } from 'node:fs'
 import {
   DummyDriver,
   Kysely,
-  MysqlAdapter,
-  MysqlIntrospector,
-  MysqlQueryCompiler,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
@@ -36,13 +33,12 @@ const golden: Golden = JSON.parse(
   )
 )
 
-type Dialect = 'sqlite' | 'postgres' | 'mysql'
+type Dialect = 'sqlite' | 'postgres'
 type Variant = 'plain' | 'app' | 'users'
 
 const dialects = {
   sqlite: [SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler],
   postgres: [PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler],
-  mysql: [MysqlAdapter, MysqlIntrospector, MysqlQueryCompiler],
 } as const
 
 const compilerFor = (dialect: Dialect) => {

@@ -1,6 +1,6 @@
 /**
  * Adding, dropping and changing a `CHECK` on a column that already exists, on
- * postgres and MySQL. The probe that asks whether the rows already in
+ * postgres. The probe that asks whether the rows already in
  * the table satisfy a new check is in `@pikku/migrator-sql`, since the runners
  * that apply migrations are what read it.
  *
@@ -10,12 +10,6 @@
 import { checkProbeLine } from '@pikku/migrator-sql'
 import type { ColumnCheck, ColumnInfo } from './db-introspector.js'
 import { checkFingerprint, closingQuote } from './check-enums.js'
-
-import { mysqlCheckSupport, MYSQL_MIN_CHECK_VERSION } from '@pikku/kysely'
-export { mysqlCheckSupport, MYSQL_MIN_CHECK_VERSION }
-
-/** The databases whose `CHECK` syntax is written here. */
-export type CheckDialect = 'postgres' | 'mysql'
 
 type Quote = (name: string) => string
 
@@ -83,20 +77,10 @@ export function planConstraints(
       )
     }
   }
-  // A check MySQL holds `NOT ENFORCED` is ignored by the server, so it never
-  // stands in for a declared bound.
-  const staying = held.filter(
-    (h) => !plan.drop.includes(h.name) && h.enforced !== false
-  )
+  const staying = held.filter((h) => !plan.drop.includes(h.name))
   for (const check of wanted) {
     const sameName = held.find((h) => h.name === check.name)
-    if (sameName?.enforced === false) {
-      plan.drop.push(check.name)
-      plan.add.push(check)
-      plan.reasons.push(
-        `${check.name} is NOT ENFORCED in the migrations, so the server ignores it`
-      )
-    } else if (sameName) {
+    if (sameName) {
       if (
         checkFingerprint(sameName.expression) !==
         checkFingerprint(check.expression)
@@ -208,10 +192,9 @@ export interface CheckTable {
  * transactions; the migrator runs a whole migration in one, so there the table
  * stays locked from the add to the commit, validating scan included. It is kept
  * because it is the form a runner that does apply statements one at a time
- * benefits from, and costs nothing otherwise. MySQL has no such split.
+ * benefits from, and costs nothing otherwise.
  */
 export function addCheckStatements(
-  dialect: CheckDialect,
   where: CheckTable,
   name: string,
   expression: string,
@@ -223,125 +206,27 @@ export function addCheckStatements(
     sql: checkProbeSql(where.qualified, expression),
   })
   const add = `ALTER TABLE ${where.qualified} ADD CONSTRAINT ${quote(name)} CHECK (${expression})`
-  return dialect === 'postgres'
-    ? [
-        `${probe}\n${add} NOT VALID;`,
-        `ALTER TABLE ${where.qualified} VALIDATE CONSTRAINT ${quote(name)};`,
-      ]
-    : [`${probe}\n${add};`]
+  return [
+    `${probe}\n${add} NOT VALID;`,
+    `ALTER TABLE ${where.qualified} VALIDATE CONSTRAINT ${quote(name)};`,
+  ]
 }
 
 /**
- * The statement that drops one named check. MySQL, from 8.0.16, spells it
- * `DROP CHECK` (it accepts `DROP CONSTRAINT` only from 8.0.19); postgres
- * `DROP CONSTRAINT`.
- */
-export function dropCheckStatement(
-  dialect: CheckDialect,
-  qualifiedTable: string,
-  name: string,
-  quote: Quote
-): string {
-  return dialect === 'mysql'
-    ? `ALTER TABLE ${qualifiedTable} DROP CHECK ${quote(name)};`
-    : `ALTER TABLE ${qualifiedTable} DROP CONSTRAINT ${quote(name)};`
-}
-
-/** What Postgres keeps of an identifier (bytes); MySQL's 64 characters is never more than this. */
-const MAX_CHECK_NAME_BYTES = 63
-
-/**
- * The name a changed check is held under while its replacement goes in:
- * `pikku_next_` and the name, with the readable front of the name cut, by code
- * point, when that would not fit. The end of a generated name (its hash and
- * `_<kind>_check`) is what is kept, so the interim name stays unique and ends
- * the same way.
- */
-export const interimCheckName = (name: string) => {
-  const marker = 'pikku_next_'
-  const chars = [...name]
-  while (
-    chars.length > 1 &&
-    Buffer.byteLength(marker + chars.join('')) > MAX_CHECK_NAME_BYTES
-  ) {
-    chars.shift()
-  }
-  return marker + chars.join('')
-}
-
-/**
- * Every statement a column's constraint plan needs, in the order that is safe.
- *
- * Postgres runs the migration in one transaction, so dropping a check and
- * adding its replacement is atomic. MySQL commits each DDL
- * statement, so doing the same there would leave the column with no check if
- * the replacement is refused by rows that break it, and a rerun would then fail
- * on the drop. A changed check therefore goes in first under an interim name
- * (the step rows can fail), the old one is dropped, the final name added (it
- * cannot fail: the interim check has held every row to it), and the interim one
- * dropped. A rerun after any of the later steps still fails; the first leaves
- * the table untouched.
+ * Every statement a column's constraint plan needs: the drops, then the adds.
+ * The migration runs in one transaction, so replacing a check is atomic.
  */
 export function checkChangeStatements(
-  dialect: CheckDialect,
   where: CheckTable,
   plan: { drop: string[]; add: { name: string; expression: string }[] },
   quote: Quote
 ): string[] {
-  const drop = (name: string) =>
-    dropCheckStatement(dialect, where.qualified, name, quote)
-  const add = (name: string, expression: string) =>
-    addCheckStatements(dialect, where, name, expression, quote)
-  const changed = new Set(
-    plan.add.filter((c) => plan.drop.includes(c.name)).map((c) => c.name)
-  )
-  const out: string[] = []
-  if (dialect === 'postgres') {
-    for (const name of plan.drop) out.push(drop(name))
-    for (const check of plan.add) out.push(...add(check.name, check.expression))
-    return out
-  }
-  // A bound is never left unenforced: what is added goes in before what is
-  // dropped, so a replacement the rows refuse leaves the old check in place.
-  for (const check of plan.add) {
-    if (!changed.has(check.name)) {
-      out.push(...add(check.name, check.expression))
-      continue
-    }
-    const interim = interimCheckName(check.name)
-    out.push(
-      ...add(interim, check.expression),
-      drop(check.name),
-      `ALTER TABLE ${where.qualified} ADD CONSTRAINT ${quote(check.name)} CHECK (${check.expression});`,
-      drop(interim)
-    )
-  }
-  for (const name of plan.drop) if (!changed.has(name)) out.push(drop(name))
-  return out
-}
-
-/** The one sentence a MariaDB server is refused with. */
-export const MARIADB_REFUSAL =
-  'MariaDB is not supported; use MySQL 8.0.16+ or Postgres'
-
-/**
- * The refusal for a MySQL server that would silently ignore (or, for MariaDB,
- * is not supported for) the constraints a declaration asks for, or `undefined`
- * when the server enforces them. Said up front from the declaration: an older
- * server reports no checks on either side, so nothing downstream would notice
- * that none were ever applied.
- */
-export function mysqlCheckRefusal(
-  support: ReturnType<typeof mysqlCheckSupport>,
-  declared: readonly string[],
-  tablesFile: string
-): string | undefined {
-  if (support === 'ok' || declared.length === 0) return undefined
-  return (
-    `${tablesFile} declares constraints (${declared.join(', ')}), ` +
-    (support === 'mariadb'
-      ? `${MARIADB_REFUSAL}.`
-      : `but this MySQL server is older than ${MYSQL_MIN_CHECK_VERSION}, which parses a CHECK and ignores it, so generate will not write one. ` +
-        `Upgrade the server, or take the constraints out of ${tablesFile}.`)
-  )
+  return [
+    ...plan.drop.map(
+      (name) => `ALTER TABLE ${where.qualified} DROP CONSTRAINT ${quote(name)};`
+    ),
+    ...plan.add.flatMap((check) =>
+      addCheckStatements(where, check.name, check.expression, quote)
+    ),
+  ]
 }

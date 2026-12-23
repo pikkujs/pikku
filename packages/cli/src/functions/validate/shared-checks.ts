@@ -57,7 +57,7 @@ export type SharedPikkuConfig = {
     analytics?: PikkuScaffoldFeature
   }
   db?: {
-    engine?: 'sqlite' | 'postgres' | 'mysql'
+    engine?: 'sqlite' | 'postgres'
   }
   lint?: {
     customServerBootstrap?: 'off' | 'warn' | 'error'
@@ -78,7 +78,7 @@ export type SharedCheckResult = {
   pikkuConfig: SharedPikkuConfig | null
   fnPkg: SharedFnPkg | null
   fnDir: string
-  dbEngine: 'sqlite' | 'postgres' | 'mysql'
+  dbEngine: 'sqlite' | 'postgres'
   migrationsDir: string
 }
 
@@ -866,8 +866,7 @@ export async function runSharedProjectChecks(
     // unconditionally failed every project using the layout the CLI expects.
     const hasConventionalDbAssets =
       existsSync(join(root, 'db', 'sqlite')) ||
-      existsSync(join(root, 'db', 'postgres')) ||
-      existsSync(join(root, 'db', 'mysql'))
+      existsSync(join(root, 'db', 'postgres'))
     if (
       authEnabled &&
       dbEngine === 'sqlite' &&

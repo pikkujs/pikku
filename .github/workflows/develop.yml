@@ -374,11 +374,10 @@ jobs:
         run: node scripts/check-cli-binary-mutants.mjs
 
   # The real-engine half of the column-constraint work: check names that must
-  # not collide on a server that keeps them schema-wide, a rename that must not
-  # leave a stale check behind, MySQL's own CHECK text read back. Only a real
-  # server settles these, so they run on every pull request (the Full Suite runs
-  # the same two jobs on main). Each gets a database of its own: the run drops
-  # every table in it.
+  # not collide, a rename that must not
+  # leave a stale check behind. Only a real server settles these, so they run on
+  # every pull request (the Full Suite runs the same job on main). It gets a
+  # database of its own: the run drops every table in it.
   verifiers-db-schema-db:
     name: Verifiers (db-schema, postgres)
     runs-on: ubuntu-24.04
@@ -408,46 +407,6 @@ jobs:
     env:
       DATABASE_URL: postgres://postgres:password@localhost:5432/pikku_db_schema
       PIKKU_SCRATCH_DATABASE_URL: postgres://postgres:password@localhost:5432/postgres
-
-  verifiers-db-schema-mysql:
-    name: Verifiers (db-schema, mysql)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    needs: build
-    services:
-      mysql:
-        image: mirror.gcr.io/library/mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: password
-          MYSQL_DATABASE: pikku_db_schema
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -ppassword"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-      # Only a real MariaDB settles that it is refused, and refused before
-      # anything is written: the verifier fails, not skips, without it.
-      mariadb:
-        image: mirror.gcr.io/library/mariadb:11
-        env:
-          MARIADB_ROOT_PASSWORD: password
-          MARIADB_DATABASE: pikku_db_schema
-        ports:
-          - 3307:3306
-        options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - run: cd verifiers/db-schema && bun run test:mysql
-    env:
-      MYSQL_URL: mysql://root:password@127.0.0.1:3306/pikku_db_schema
-      MARIADB_URL: mysql://root:password@127.0.0.1:3307/pikku_db_schema
 
   cli-bunx-smoke:
     name: CLI bunx smoke

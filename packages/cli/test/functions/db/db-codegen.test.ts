@@ -43,7 +43,7 @@ function fakeIntrospector(columns: ColumnInfo[]): DbIntrospector {
 async function run(
   columns: ColumnInfo[],
   annotations?: Record<string, Record<string, unknown>>,
-  dialect: 'postgres' | 'mysql' | 'sqlite' = 'postgres'
+  dialect: 'postgres' | 'sqlite' = 'postgres'
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'db-codegen-'))
   if (annotations) {
@@ -621,60 +621,6 @@ test('coercion.gen.ts says where it is applied and warns against applying it twi
   assert.match(generated, /createSingletonServices/)
 })
 
-describe('mysql typing', () => {
-  const generated = async (columns: ColumnInfo[]) => {
-    const result = await run(columns, undefined, 'mysql')
-    return readFileSync(result.outFile, 'utf8')
-  }
-
-  test('a DATETIME or TIMESTAMP column is a Date, because mysql2 hands one back', async () => {
-    const out = await generated([
-      col({ name: 'created_at', type: 'timestamp' }),
-      col({ name: 'starts_on', type: 'date' }),
-      col({ name: 'seen_at', type: 'datetime(3)' }),
-    ])
-    assert.match(out, /createdAt: ColumnType<Private<Date>/)
-    assert.match(out, /startsOn: ColumnType<Private<Date>/)
-    assert.match(out, /seenAt: ColumnType<Private<Date>/)
-  })
-
-  test('TINYINT(1) is a boolean, coerced at runtime because mysql2 hands back 0/1', async () => {
-    const result = await run(
-      [col({ name: 'active', type: 'tinyint(1)' })],
-      undefined,
-      'mysql'
-    )
-    assert.match(
-      readFileSync(result.outFile, 'utf8'),
-      /active: ColumnType<Private<boolean>, boolean \| number/
-    )
-    assert.match(readFileSync(result.coercionFile, 'utf8'), /"active": "bool"/)
-  })
-
-  test('a wider TINYINT and an explicit tsType stay numbers', async () => {
-    const result = await run(
-      [
-        col({ name: 'level', type: 'tinyint' }),
-        col({ name: 'flags', type: 'tinyint(1)' }),
-      ],
-      { widget: { flags: { tsType: 'number' } } },
-      'mysql'
-    )
-    const out = readFileSync(result.outFile, 'utf8')
-    assert.match(out, /level: ColumnType<Private<number>/)
-    assert.match(out, /flags: ColumnType<Private<number>/)
-    assert.doesNotMatch(
-      readFileSync(result.coercionFile, 'utf8'),
-      /"flags"|"level"/
-    )
-  })
-
-  test('a text column is a string, and never derives a kind from its type', async () => {
-    const out = await generated([col({ name: 'body', type: 'varchar(255)' })])
-    assert.match(out, /body: ColumnType<Private<string>/)
-  })
-})
-
 describe('declared constraints', () => {
   const columns = [
     col({ name: 'qty', type: 'integer', notNull: false }),
@@ -725,8 +671,8 @@ describe('declared constraints', () => {
     assert.match(message, /pikku db generate/)
   })
 
-  test('the mismatch advice fits the engine: generate on postgres and mysql, a hand-written CHECK on sqlite', async () => {
-    const mismatch = async (dialect: 'postgres' | 'mysql' | 'sqlite') => {
+  test('the mismatch advice fits the engine: generate on postgres, a hand-written CHECK on sqlite', async () => {
+    const mismatch = async (dialect: 'postgres' | 'sqlite') => {
       const result = await run(
         [col({ name: 'kind', type: 'text', enumValues: ['x', 'y'] })],
         { widget: { kind: { enum: ['a', 'b'] } } },
@@ -734,10 +680,7 @@ describe('declared constraints', () => {
       )
       return byCode(result, ErrorCode.DB_ENUM_DECLARATION_MISMATCH)[0]!.message
     }
-    for (const dialect of ['postgres', 'mysql'] as const) {
-      const message = await mismatch(dialect)
-      assert.match(message, /Run `pikku db generate`/, dialect)
-    }
+    assert.match(await mismatch('postgres'), /Run `pikku db generate`/)
     // `pikku db generate` writes no CHECK on SQLite, so it is no way out there.
     const sqlite = await mismatch('sqlite')
     assert.doesNotMatch(sqlite, /Run `pikku db generate`/)

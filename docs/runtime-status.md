@@ -27,11 +27,11 @@ Until then the store keeps working for webhook sources and records no status.
 
 All three are exposed by the admin addon and take no input.
 
-| Function                      | Scope                 | Returns                                                     |
-| ----------------------------- | --------------------- | ----------------------------------------------------------- |
-| `admin:triggerListenerStatus` | `admin:triggers:read` | `{ listeners: ListenerStatus[] }`                           |
-| `admin:messagingStatus`         | `admin:messaging:read` | `{ messaging: MessagingStatus[] }`                             |
-| `admin:triggerDeclarations`   | `admin:triggers:read` | `{ disabledTriggers: string[], listenerSources: string[] }` |
+| Function                      | Scope                  | Returns                                                     |
+| ----------------------------- | ---------------------- | ----------------------------------------------------------- |
+| `admin:triggerListenerStatus` | `admin:triggers:read`  | `{ listeners: ListenerStatus[] }`                           |
+| `admin:messagingStatus`       | `admin:messaging:read` | `{ messaging: MessagingStatus[] }`                          |
+| `admin:triggerDeclarations`   | `admin:triggers:read`  | `{ disabledTriggers: string[], listenerSources: string[] }` |
 
 ```ts
 type ListenerStatus = {
@@ -107,7 +107,7 @@ replace that failure; the next start does.
 
 With `KyselyTriggerSourceStore`, `lastFiredAt`, `lastMessageAt` and `verifiedAt`
 only move forward: a held older time from another instance cannot overwrite a
-newer one. The columns are `timestamptz` on Postgres; MySQL keeps whole seconds.
+newer one. The columns are `timestamptz` on Postgres.
 
 If the status tables are missing, or checking for them fails, the Kysely store
 warns once and keeps status off, then looks again after 30 seconds (doubling to

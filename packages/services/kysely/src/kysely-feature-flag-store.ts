@@ -14,7 +14,7 @@ import { NotFoundError } from '@pikku/core/errors'
 import type { Kysely } from 'kysely'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { requirePikkuSchema } from './schema/index.js'
-import { INSERTED, insertOrIgnore, isMysql, upsert } from './kysely-upsert.js'
+import { INSERTED, insertOrIgnore, upsert } from './kysely-upsert.js'
 import { flagSchema } from './schema/flag.schema.js'
 
 export type KyselyFeatureFlagStoreOptions = CachedFlagSourceOptions
@@ -110,7 +110,6 @@ export class KyselyFeatureFlagStore
         // somebody killed an hour earlier would make the kill switch
         // useless exactly when it is being relied on.
         await upsert(
-          trx,
           trx.insertInto('pikkuFeatureFlags').values({
             name: flag.name,
             description: flag.description ?? null,
@@ -193,7 +192,6 @@ export class KyselyFeatureFlagStore
     const declared = this.declaredFlags().find((flag) => flag.name === key)
     if (declared) {
       await insertOrIgnore(
-        this.db,
         this.db.insertInto('pikkuFeatureFlags').values({
           name: declared.name,
           description: declared.description ?? null,
@@ -273,7 +271,6 @@ export class KyselyFeatureFlagStore
     // panel reads it as when the pin was last granted — not when the subject
     // was first pinned to something else.
     await upsert(
-      this.db,
       this.db.insertInto('pikkuFeatureFlagOverrides').values({
         flag: key,
         subjectId,
@@ -325,29 +322,12 @@ export class KyselyFeatureFlagStore
    * live flag and cascade away every override an operator had set on it.
    */
   async pruneFlags(): Promise<string[]> {
-    // MySQL has no `returning`: the matching names are read under a lock in the
-    // same transaction as the delete, so what is reported is what was deleted.
-    const names = await this.db.transaction().execute(async (trx) => {
-      if (isMysql(trx)) {
-        const rows = await trx
-          .selectFrom('pikkuFeatureFlags')
-          .select('name')
-          .where('declared', '=', false)
-          .forUpdate()
-          .execute()
-        await trx
-          .deleteFrom('pikkuFeatureFlags')
-          .where('declared', '=', false)
-          .execute()
-        return rows.map((row) => row.name)
-      }
-      const deleted = await trx
-        .deleteFrom('pikkuFeatureFlags')
-        .where('declared', '=', false)
-        .returning('name')
-        .execute()
-      return deleted.map((row) => row.name)
-    })
+    const deleted = await this.db
+      .deleteFrom('pikkuFeatureFlags')
+      .where('declared', '=', false)
+      .returning('name')
+      .execute()
+    const names = deleted.map((row) => row.name)
     if (names.length === 0) {
       return []
     }

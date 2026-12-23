@@ -52,7 +52,6 @@ export {
   CheckProbeError,
   checkProbeHook,
   checkProbeLine,
-  mysqlProbeExecutor,
   postgresProbeExecutor,
   probesIn,
   runCheckProbe,

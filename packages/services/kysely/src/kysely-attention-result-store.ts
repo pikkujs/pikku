@@ -42,7 +42,6 @@ export class KyselyAttentionResultStore implements AttentionResultStore {
   async put(result: AttentionResult): Promise<void> {
     await this.init()
     await upsert(
-      this.db,
       this.db.insertInto('pikkuAttention').values({
         widget: result.widget,
         projectKey: result.projectKey,
@@ -99,7 +98,6 @@ export class KyselyAttentionResultStore implements AttentionResultStore {
   async watch(projectKey: string, widget: string): Promise<void> {
     await this.init()
     await insertOrIgnore(
-      this.db,
       this.db.insertInto('pikkuAttention').values({
         widget,
         projectKey,

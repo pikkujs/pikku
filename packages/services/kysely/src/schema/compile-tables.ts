@@ -15,6 +15,7 @@ import type {
   DeclareOnlyColumnDeclaration,
   EngineSql,
   NamedConstraint,
+  OnDelete,
   TableDeclaration,
   TablesDeclaration,
 } from '@pikku/core/db'
@@ -26,9 +27,7 @@ import {
   sqlFor,
 } from './logical-sql.js'
 import type {
-  ForeignKeyTarget,
   RequiredTypes,
-  SchemaContext,
   SchemaRequirement,
   SchemaStatement,
   SchemaStatementFactory,
@@ -68,7 +67,7 @@ const snake = (name: string) => physicalNames.physical(name)
 
 /**
  * Whether `db` compiles for postgres. Placeholders are the tell: `$1` there,
- * `?` on sqlite and MySQL.
+ * `?` on sqlite.
  */
 export const isPostgres = (db: Kysely<any>): boolean =>
   db
@@ -128,7 +127,7 @@ const resolveType = (
   return resolveType(tables, targetTable, targetColumn, [...seen, here])
 }
 
-/** Columns that take part in a key, which MySQL needs a bounded type for. */
+/** Columns that take part in a key, which cannot be virtual on postgres. */
 const keyedColumns = (
   tables: TablesDeclaration,
   table: string
@@ -161,26 +160,28 @@ const keyedColumns = (
   return keyed
 }
 
-const dataType = (
-  type: ColumnType,
-  keyed: boolean,
-  ctx: SchemaContext,
-  postgres: boolean
-): DataTypeExpression => {
+/** `onDelete` as the schema builder spells it. */
+const ON_DELETE_SQL = {
+  cascade: 'cascade',
+  setNull: 'set null',
+  restrict: 'restrict',
+  noAction: 'no action',
+} as const satisfies Record<OnDelete, string>
+
+const dataType = (type: ColumnType, postgres: boolean): DataTypeExpression => {
   const bounded = BOUNDED_STRING.exec(type)
   if (bounded) return sql.raw(`varchar(${bounded[1]})`)
   switch (type) {
     case 'id':
     case 'key':
-      return ctx.key
     case 'text':
-      return keyed ? ctx.key : ctx.text
+      return 'text'
     case 'timestamptz':
       return postgres ? 'timestamptz' : 'timestamp'
     case 'uuid':
-      return postgres ? 'uuid' : ctx.mysql ? sql.raw('char(36)') : 'text'
+      return postgres ? 'uuid' : 'text'
     case 'json':
-      return postgres ? 'jsonb' : ctx.mysql ? 'json' : 'text'
+      return postgres ? 'jsonb' : 'text'
     default:
       return type as 'integer' | 'bigint' | 'real' | 'boolean' | 'timestamp'
   }
@@ -189,22 +190,18 @@ const dataType = (
 const defaultValue = (
   column: DeclareOnlyColumnDeclaration,
   engine: DbEngine,
-  ctx: SchemaContext,
   where: string
-) => {
-  const value = logicalExpression(column.default!, engine, `${where} default`)
-  return typeof value === 'string' ? ctx.defaultText(value) : value
-}
+) => logicalExpression(column.default!, engine, `${where} default`)
 
 /** Which engine a bound database is, which is what `default` and `onUpdate` are written for. */
-const engineOf = (db: Kysely<any>, ctx: SchemaContext): DbEngine =>
-  isPostgres(db) ? 'postgres' : ctx.mysql ? 'mysql' : 'sqlite'
+const engineOf = (db: Kysely<any>): DbEngine =>
+  isPostgres(db) ? 'postgres' : 'sqlite'
 
 /** The kind of a `CHECK` a column constraint compiles to, which names it. */
 export type CheckKind =
   'enum' | 'min' | 'max' | 'minlength' | 'maxlength' | 'custom' | 'rule'
 
-/** Postgres keeps 63 bytes of an identifier and MySQL 64 characters. */
+/** Postgres keeps 63 bytes of an identifier. */
 const MAX_NAME_BYTES = 63
 
 /**
@@ -212,8 +209,7 @@ const MAX_NAME_BYTES = 63
  * `<table>_<column>_<hash>_<kind>_check`, where `<hash>` is eight hex digits of
  * a hash of the table and column taken as a pair.
  *
- * The hash is what keeps names apart. MySQL keeps check names schema-wide, and
- * joining names with `_` is ambiguous (`sales_line.qty` and `sales.line_qty`
+ * The hash is what keeps names apart. Joining names with `_` is ambiguous (`sales_line.qty` and `sales.line_qty`
  * both read `sales_line_qty`), so the pair itself is hashed, with a separator
  * neither name can hold. When the readable part is too long for the engine it is
  * cut instead, which also keeps `_min_check` and `_max_check` from colliding.
@@ -244,7 +240,7 @@ export const checkName = (
 }
 
 /**
- * The `CHECK`s a column's constraints compile to on postgres and MySQL, as the SQL each one tests.
+ * The `CHECK`s a column's constraints compile to on postgres, as the SQL each one tests.
  *
  * The value is quoted by the engine's own rules (`sql.lit`), because DDL cannot
  * take bound parameters. `pattern` is not here: it never reaches SQL.
@@ -694,12 +690,11 @@ const createTable = (
   declaration: TableDeclaration
 ): SchemaStatementFactory => {
   const keyed = keyedColumns(tables, table)
-  return (db, types: RequiredTypes, ctx) => {
+  return (db, types: RequiredTypes) => {
     const postgres = isPostgres(db)
-    const engine = engineOf(db, ctx)
+    const engine = engineOf(db)
     engineProblems(table, declaration, keyed, engine)
     let builder = db.schema.createTable(table)
-    const foreignKeys: Record<string, ForeignKeyTarget> = {}
     for (const [name, column] of Object.entries(declaration.columns) as [
       string,
       DeclareOnlyColumnDeclaration,
@@ -707,7 +702,7 @@ const createTable = (
       const resolved = resolveType(tables, table, name)
       const type =
         resolved.kind === 'declared'
-          ? dataType(resolved.type, keyed.has(name), ctx, postgres)
+          ? dataType(resolved.type, postgres)
           : // Compiled without a database there is no type to read; only the shape matters.
             sql.raw(
               types[`${snake(resolved.table)}.${snake(resolved.column)}`] ??
@@ -725,40 +720,22 @@ const createTable = (
         }
         if (column.unique) col = col.unique()
         if (column.default !== undefined) {
-          col = col.defaultTo(
-            defaultValue(column, engine, ctx, `${table}.${name}`)
-          )
-        }
-        if (column.onUpdate !== undefined && engine === 'mysql') {
-          if (!(
-            typeof column.onUpdate === 'object' && 'now' in column.onUpdate
-          )) {
-            throw new Error(
-              `${table}.${name} has an onUpdate other than { now: true }, which MySQL cannot express as a column attribute. Write the trigger in a migration.`
-            )
-          }
-          col = col.modifyEnd(sql`on update CURRENT_TIMESTAMP`)
+          col = col.defaultTo(defaultValue(column, engine, `${table}.${name}`))
         }
         if (column.references) {
-          col = ctx.references(col, column.references, column.onDelete)
+          col = col
+            .references(column.references)
+            .onDelete(ON_DELETE_SQL[column.onDelete ?? 'restrict'])
         }
         // SQLite gets none: it cannot drop or change a CHECK without rebuilding
         // the table, so Pikku leaves enforcement there to the app's validation.
-        for (const check of postgres || ctx.mysql
-          ? columnChecks(table, name, column)
-          : []) {
+        for (const check of postgres ? columnChecks(table, name, column) : []) {
           col = col.modifyEnd(
             sql`constraint ${sql.id(check.name)} check (${check.test})`
           )
         }
         return col
       })
-      if (column.references) {
-        foreignKeys[name] = {
-          target: column.references,
-          onDelete: column.onDelete ?? 'restrict',
-        }
-      }
     }
     if (declaration.primaryKey) {
       const { columns, name } = constraint(declaration.primaryKey)
@@ -773,8 +750,7 @@ const createTable = (
         [...columns] as never
       )
     }
-    if (postgres || ctx.mysql) {
-      // MySQL only permits references to other columns in table constraints.
+    if (postgres) {
       for (const [name, column] of Object.entries(declaration.columns)) {
         if (column.check)
           builder = builder.addCheckConstraint(
@@ -789,7 +765,7 @@ const createTable = (
         )
       }
     }
-    return builder.$call(ctx.foreignKeys(table, foreignKeys))
+    return builder
   }
 }
 
@@ -800,13 +776,7 @@ const createIndex = (
 ): SchemaStatementFactory => {
   const name =
     options.name ?? `${snake(table)}_${columns.map(snake).join('_')}_idx`
-  return (db, _types, ctx) => {
-    if (options.where && ctx.mysql) {
-      throw new Error(
-        `Index '${name}' on '${table}' is partial, and MySQL has no partial indexes. ` +
-          'Drop the where, or write this index by hand in a migration.'
-      )
-    }
+  return (db) => {
     let builder = db.schema
       .createIndex(name)
       .on(table)
@@ -817,7 +787,7 @@ const createIndex = (
         sql.raw<SqlBool>(
           sqlFor(
             options.where,
-            engineOf(db, ctx),
+            engineOf(db),
             `Index '${name}' on '${table}' where`
           )
         )
@@ -873,8 +843,7 @@ $pikku$`
 /**
  * The trigger that sets one column when an `UPDATE` did not. Postgres runs the
  * shared function before the row is written; SQLite sets it after, guarded so
- * the trigger's own write does not fire it again. MySQL has the column attribute
- * instead and needs none.
+ * the trigger's own write does not fire it again.
  */
 const onUpdateTrigger =
   (
@@ -883,8 +852,7 @@ const onUpdateTrigger =
     value: ColumnOnUpdate
   ): SchemaStatementFactory =>
   (db, _types, ctx) => {
-    const engine = engineOf(db, ctx)
-    if (engine === 'mysql') return undefined
+    const engine = engineOf(db)
     const what = `${table}.${column} onUpdate`
     const expression = logicalText(value, engine, what)
     const [t, c] = [sql.id(snake(table)), sql.id(snake(column))]
@@ -909,8 +877,7 @@ const onUpdateTrigger =
  *
  * The declaration is checked up front, so a mistake in it is a sentence naming
  * the column rather than a database error. Dialect differences are settled when
- * a statement is bound to a database: MySQL gets bounded key types and
- * table-level foreign keys, postgres gets `timestamptz`, `uuid` and `jsonb`.
+ * a statement is bound to a database: postgres gets `timestamptz`, `uuid` and `jsonb`.
  *
  * A column that references something outside the declaration takes its type
  * from `types`, which `resolveRequirements` fills in from

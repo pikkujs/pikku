@@ -15,17 +15,13 @@ const declaration = {
   indexes: [{ columns: ['title'] }, { columns: ['ownerId'], name: 'mine' }],
 } as unknown as TablesDeclaration[string]
 
-const FOREIGN_KEY =
-  'constraint `dashboard_owner_id_fk` foreign key (`owner_id`) references `owner` (`id`) on delete restrict'
-
 const run = (
-  dialect: 'sqlite' | 'postgres' | 'mysql',
+  dialect: 'sqlite' | 'postgres',
   existing: Partial<ExistingObjects>,
   desiredSql: string,
   declared: TablesDeclaration[string] = declaration
 ) => {
-  const q =
-    dialect === 'mysql' ? (n: string) => `\`${n}\`` : (n: string) => `"${n}"`
+  const q = (n: string) => `"${n}"`
   return tableRenameStatements({
     dialect,
     rename: { from: 'desk', to: 'dashboard' },
@@ -84,25 +80,6 @@ describe('tableRenameStatements', () => {
     assert.deepEqual(statements, [
       'ALTER TABLE "desk" RENAME TO "dashboard";',
       guarded('desk_id_not_null', 'dashboard_id_not_null'),
-    ])
-  })
-
-  test('mysql renames indexes and swaps a foreign key for one under the new name', () => {
-    const { statements } = run(
-      'mysql',
-      {
-        indexes: new Set(['desk_title_idx', 'desk_owner_id_fk']),
-        foreignKeys: new Set(['desk_owner_id_fk']),
-      },
-      `create index \`dashboard_title_idx\` on \`dashboard\` (\`title\`);
-create table \`dashboard\` (\`id\` integer, ${FOREIGN_KEY});`
-    )
-    assert.deepEqual(statements, [
-      'ALTER TABLE `desk` RENAME TO `dashboard`;',
-      'ALTER TABLE `dashboard` RENAME INDEX `desk_title_idx` TO `dashboard_title_idx`;',
-      'ALTER TABLE `dashboard` DROP FOREIGN KEY `desk_owner_id_fk`;',
-      'ALTER TABLE `dashboard` RENAME INDEX `desk_owner_id_fk` TO `dashboard_owner_id_fk`;',
-      `ALTER TABLE \`dashboard\` ADD ${FOREIGN_KEY};`,
     ])
   })
 
@@ -234,20 +211,18 @@ create table \`dashboard\` (\`id\` integer, ${FOREIGN_KEY});`
     )
   })
 
-  test('mysql and sqlite write nothing for NOT NULL constraints', () => {
+  test('sqlite writes nothing for NOT NULL constraints', () => {
     const required = {
       columns: { id: { type: 'integer', primaryKey: true, required: true } },
     } as unknown as TablesDeclaration[string]
-    for (const dialect of ['mysql', 'sqlite'] as const) {
-      const { statements } = run(
-        dialect,
-        {
-          notNulls: new Map([['desk', new Map([['id', 'desk_id_not_null']])]]),
-        },
-        '',
-        required
-      )
-      assert.equal(statements.length, 1, dialect)
-    }
+    const { statements } = run(
+      'sqlite',
+      {
+        notNulls: new Map([['desk', new Map([['id', 'desk_id_not_null']])]]),
+      },
+      '',
+      required
+    )
+    assert.equal(statements.length, 1)
   })
 })

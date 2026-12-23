@@ -34,7 +34,6 @@ export class KyselySessionStore implements SessionStore {
 
   async set(pikkuUserId: string, session: CoreUserSession): Promise<void> {
     await upsert(
-      this.db,
       this.db.insertInto('pikkuUserSessions').values({
         pikkuUserId,
         session: JSON.stringify(session),

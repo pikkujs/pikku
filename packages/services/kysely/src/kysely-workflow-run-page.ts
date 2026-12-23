@@ -13,7 +13,6 @@ import {
   type WorkflowStatus,
 } from '@pikku/core/workflow'
 import type { KyselyPikkuDB } from './kysely-tables.js'
-import { isMysql } from './kysely-upsert.js'
 import {
   isPostgres,
   isSqlite,
@@ -38,11 +37,9 @@ const KEYS: Record<WorkflowRunSortColumn, Key[]> = {
  * `workflow-storage` schema spells it, so the planner can use it.
  */
 const durationExpression = (db: Kysely<any>) =>
-  isMysql(db)
-    ? sql`timestampdiff(microsecond, ${sql.ref('createdAt')}, ${sql.ref('updatedAt')})`
-    : isPostgres(db)
-      ? sql`(${sql.ref('updatedAt')} - ${sql.ref('createdAt')})`
-      : sql`(julianday(${sql.ref('updatedAt')}) - julianday(${sql.ref('createdAt')}))`
+  isPostgres(db)
+    ? sql`(${sql.ref('updatedAt')} - ${sql.ref('createdAt')})`
+    : sql`(julianday(${sql.ref('updatedAt')}) - julianday(${sql.ref('createdAt')}))`
 
 const keyExpression = (db: Kysely<any>, key: Key) => {
   switch (key) {
@@ -67,7 +64,6 @@ const keySelect = (db: Kysely<any>, key: Key, alias: string) => {
   const expression = keyExpression(db, key)
   if (key === 'createdAt' || key === 'updatedAt') {
     if (isSqlite(db)) return sql<string>`'k' || ${expression}`.as(alias)
-    if (isMysql(db)) return sql<string>`cast(${expression} as char)`.as(alias)
     return sql<string>`to_char(${expression}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`.as(
       alias
     )

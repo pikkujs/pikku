@@ -539,7 +539,7 @@ export interface PikkuAnalyticsEventsTable {
  */
 export interface VirtualUserRunStepTable {
   runId: string
-  /** The engine's step number. `stepIndex` because `index` is reserved in mysql. */
+  /** The engine's step number. `stepIndex` because `index` is reserved in SQL. */
   stepIndex: number
   intentId: string | null
   /** JSON: the action the engine scheduled, or the `invalid` shape. */

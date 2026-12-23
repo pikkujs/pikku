@@ -48,7 +48,7 @@ export class KyselyMessagingStore implements MessagingStore {
       const insert = this.db
         .insertInto('pikkuMessaging')
         .values({ ...update, partitionKey, recordId: id })
-      const result = await insertOrIgnore(this.db, insert, [
+      const result = await insertOrIgnore(insert, [
         'partitionKey',
         'recordId',
       ]).executeTakeFirstOrThrow()

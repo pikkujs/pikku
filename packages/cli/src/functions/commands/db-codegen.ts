@@ -29,7 +29,7 @@ export const dbCodegen = pikkuSessionlessFunc<{}, void>({
     )
     if (!resolved) {
       logger.error(
-        'pikku db codegen: no database configured — set sqliteDb, postgresUrl or mysqlUrl in your createConfig.'
+        'pikku db codegen: no database configured — set sqliteDb or postgresUrl in your createConfig.'
       )
       throw new Error('no database configured')
     }

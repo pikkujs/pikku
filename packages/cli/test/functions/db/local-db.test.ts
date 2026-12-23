@@ -1710,6 +1710,16 @@ test('the same holds on postgres', async () => {
   assert.equal((await driftOf(resolved)).inSync, true)
 })
 
+test('resolveDb refuses mysqlUrl as the only database', () => {
+  const config = { mysqlUrl: 'mysql://root:hunter2@127.0.0.1/app' } as never
+  assert.throws(
+    () => resolveDb(config, '/tmp/none', '/tmp/none/.pikku'),
+    (error: Error) =>
+      /does not run on MySQL/.test(error.message) &&
+      !error.message.includes('hunter2')
+  )
+})
+
 describe('parseDatabaseUrl', () => {
   test('postgres URL sets postgresUrl', () => {
     const url = 'postgres://user:pass@localhost:5432/mydb'
@@ -1743,6 +1753,21 @@ describe('parseDatabaseUrl', () => {
     assert.deepEqual(parseDatabaseUrl('/var/data/dev.db'), {
       sqliteDb: '/var/data/dev.db',
     })
+  })
+
+  test('another scheme is refused by name, never opened as a file, and the password is not echoed', () => {
+    assert.throws(
+      () => parseDatabaseUrl('mysql://root:hunter2@127.0.0.1/app'),
+      (error: Error) =>
+        /unsupported scheme 'mysql:\/\/'/.test(error.message) &&
+        !error.message.includes('hunter2')
+    )
+  })
+
+  test('a file: or sqlite: URL is not refused as an unknown scheme', () => {
+    for (const url of ['file:///var/data/dev.db', 'sqlite://dev.db']) {
+      assert.deepEqual(parseDatabaseUrl(url), { sqliteDb: url })
+    }
   })
 })
 
@@ -2004,7 +2029,7 @@ describe('assertLocalDatabase', () => {
     for (const url of [
       'postgres://u:p@localhost:5432/app',
       'postgres://u:p@127.0.0.1/app',
-      'mysql://u:p@[::1]:3306/app',
+      'postgres://u:p@[::1]:5432/app',
     ]) {
       assertLocalDatabase(db(url))
     }

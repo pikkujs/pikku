@@ -7,7 +7,6 @@ import type {
 import { PostgresAdapter, sql, type Kysely, type UpdateResult } from 'kysely'
 import type { KyselyPikkuDB, PikkuKeyTable } from './kysely-tables.js'
 import { parseJson } from './kysely-json.js'
-import { isMysql } from './kysely-upsert.js'
 import { keySchema } from './schema/key.schema.js'
 import { requirePikkuSchema } from './schema/index.js'
 
@@ -53,8 +52,8 @@ const LOOKUP_BATCH = 200
  * Postgres drivers that know the column is `jsonb` serialise a string
  * parameter as a JSON *string* (postgres.js does), which would store the JSON
  * text quoted inside the document. Passing it as text and casting in SQL
- * stores the document itself on every driver. SQLite and MySQL take the text
- * as it is.
+ * stores the document itself on every driver. SQLite takes the text as
+ * it is.
  */
 const jsonParam = (db: DB, json: string | null) =>
   json !== null && db.getExecutor().adapter instanceof PostgresAdapter
@@ -178,7 +177,7 @@ const importRank = (status: KeyRecordStatus) =>
 
 /**
  * The key ledger on the `pikku_key` table: what `KeyStore` means for any
- * database Kysely speaks to (SQLite, PostgreSQL, MySQL).
+ * database Kysely speaks to (SQLite, PostgreSQL).
  *
  * Construct it over a `Kysely` and call `init()`, which refuses to start when
  * the table is missing (`pikku db generate` writes it for an app whose
@@ -265,11 +264,7 @@ export class KyselyKeyStore implements KeyStore {
     return db
       .selectFrom('pikkuKey')
       .select([...PLAIN_COLUMNS])
-      .select((eb) =>
-        eb
-          .cast<string | null>('metadata', isMysql(db) ? 'char' : 'text')
-          .as('metadata')
-      )
+      .select((eb) => eb.cast<string | null>('metadata', 'text').as('metadata'))
   }
 
   async list(name: string, scopeKey: string, ctx?: StoreContext) {

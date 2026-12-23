@@ -3,9 +3,6 @@ import assert from 'node:assert/strict'
 import {
   DummyDriver,
   Kysely,
-  MysqlAdapter,
-  MysqlIntrospector,
-  MysqlQueryCompiler,
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
@@ -32,30 +29,22 @@ import {
   tableRequirements,
 } from '../../src/schema/index.js'
 
-type Dialect = 'sqlite' | 'postgres' | 'mysql'
+type Dialect = 'sqlite' | 'postgres'
 
 const compilerFor = (kind: Dialect) =>
   new Kysely<any>({
     dialect: {
       createAdapter: () =>
-        kind === 'postgres'
-          ? new PostgresAdapter()
-          : kind === 'mysql'
-            ? new MysqlAdapter()
-            : new SqliteAdapter(),
+        kind === 'postgres' ? new PostgresAdapter() : new SqliteAdapter(),
       createDriver: () => new DummyDriver(),
       createIntrospector: (db: Kysely<any>) =>
         kind === 'postgres'
           ? new PostgresIntrospector(db)
-          : kind === 'mysql'
-            ? new MysqlIntrospector(db)
-            : new SqliteIntrospector(db),
+          : new SqliteIntrospector(db),
       createQueryCompiler: () =>
         kind === 'postgres'
           ? new PostgresQueryCompiler()
-          : kind === 'mysql'
-            ? new MysqlQueryCompiler()
-            : new SqliteQueryCompiler(),
+          : new SqliteQueryCompiler(),
     },
   })
 
@@ -102,29 +91,11 @@ describe('compileTables: column types', () => {
     ])
   })
 
-  test('mysql', () => {
-    assert.deepEqual(compile('mysql', tables), [
-      'create table `everything` (`id` varchar(255) primary key, `key` varchar(255) not null, `body` longtext, `code` varchar(16), `count` integer, `big` bigint, `ratio` real, `active` boolean, `at` timestamp, `at_tz` timestamp, `uid` char(36), `doc` json);',
-    ])
-  })
-
   test('refuses a bounded string of length 0', () => {
     assert.throws(
       () => compileTables({ t: { columns: { a: { type: 'string(0)' } } } }),
       /'t.a' has type 'string\(0\)'. A bounded string needs a length of at least 1/
     )
-  })
-
-  test('a text column in a key is bounded on mysql and text elsewhere', () => {
-    const keyed = defineTables({
-      tag: { columns: { name: { type: 'text', unique: true } } },
-    })
-    assert.deepEqual(compile('mysql', keyed), [
-      'create table `tag` (`name` varchar(255) unique);',
-    ])
-    assert.deepEqual(compile('postgres', keyed), [
-      'create table "tag" ("name" text unique);',
-    ])
   })
 })
 
@@ -154,23 +125,6 @@ describe('compileTables: defaults', () => {
   test('postgres', () => {
     assert.deepEqual(compile('postgres', tables), [
       `create table "note" ("status" text default 'draft' not null, "count" integer default 0, "pinned" boolean default false, "created_at" timestamp default now() not null, "token" uuid default gen_random_uuid());`,
-    ])
-  })
-
-  test('mysql takes a bounded string default as an expression too', () => {
-    assert.deepEqual(
-      compile('mysql', {
-        run: {
-          columns: { status: { type: 'string(50)', default: 'running' } },
-        },
-      }),
-      ["create table `run` (`status` varchar(50) default ('running'));"]
-    )
-  })
-
-  test('mysql takes a text literal default as an expression', () => {
-    assert.deepEqual(compile('mysql', tables), [
-      "create table `note` (`status` longtext default ('draft') not null, `count` integer default 0, `pinned` boolean default false, `created_at` timestamp default CURRENT_TIMESTAMP not null, `token` char(36) default (UUID()));",
     ])
   })
 })
@@ -208,10 +162,6 @@ describe('compileTables: onDelete', () => {
       assert.equal(
         compile('postgres', tables)[1],
         `create table "child" ("parent_id" text references "parent" ("id") on delete ${clause});`
-      )
-      assert.equal(
-        compile('mysql', tables)[1],
-        `create table \`child\` (\`parent_id\` varchar(255), constraint \`child_parent_id_fk\` foreign key (\`parent_id\`) references \`parent\` (\`id\`) on delete ${clause});`
       )
     })
   }
@@ -263,7 +213,7 @@ describe('compileTables: onDelete', () => {
   })
 
   test('the framework schemas keep cascading on every dialect', () => {
-    for (const kind of ['sqlite', 'postgres', 'mysql'] as const) {
+    for (const kind of ['sqlite', 'postgres'] as const) {
       const out = compilePikkuSchemas(compilerFor(kind), pikkuSchemas)
       const clauses = out.match(/on delete [a-z ]+?(?=[,)])/g) ?? []
       assert.ok(clauses.length > 0)
@@ -295,12 +245,6 @@ describe('compileTables: primary keys and unique constraints', () => {
   test('postgres', () => {
     assert.deepEqual(compile('postgres', tables), [
       'create table "membership" ("org_id" text not null, "user_id" text not null, "seat" integer, "email" varchar(254) unique, constraint "membership_pk" primary key ("org_id", "user_id"), constraint "membership_org_id_seat_key" unique ("org_id", "seat"));',
-    ])
-  })
-
-  test('mysql', () => {
-    assert.deepEqual(compile('mysql', tables), [
-      'create table `membership` (`org_id` varchar(255) not null, `user_id` varchar(255) not null, `seat` integer, `email` varchar(254) unique, constraint `membership_pk` primary key (`org_id`, `user_id`), constraint `membership_org_id_seat_key` unique (`org_id`, `seat`));',
     ])
   })
 
@@ -402,16 +346,6 @@ describe('compileTables: indexes', () => {
     }
   })
 
-  test('mysql', () => {
-    const out = compile('mysql', tables)
-    assert.match(out[0]!, /`status` varchar\(255\)/)
-    assert.deepEqual(out.slice(1), [
-      'create index `invoice_org_id_idx` on `invoice` (`org_id`);',
-      'create index `invoice_org_id_status_idx` on `invoice` (`org_id`, `status`);',
-      'create unique index `invoice_number` on `invoice` (`org_id`, `number`);',
-    ])
-  })
-
   describe('partial', () => {
     const partial = defineTables({
       job: {
@@ -440,42 +374,22 @@ describe('compileTables: indexes', () => {
       }
     })
 
-    test('mysql refuses before applying anything', async () => {
-      const executed: string[] = []
-      class RecordingDriver extends DummyDriver {
-        override async acquireConnection() {
-          return {
-            executeQuery: async (query: CompiledQuery) => {
-              executed.push(query.sql)
-              return { rows: [] }
-            },
-            streamQuery: async function* () {},
-          }
-        }
-      }
+    test('a where without SQL for the engine is refused before anything is applied', async () => {
       const db = new Kysely<any>({
-        dialect: {
-          createAdapter: () => new MysqlAdapter(),
-          createDriver: () => new RecordingDriver(),
-          createIntrospector: (i: Kysely<any>) => new MysqlIntrospector(i),
-          createQueryCompiler: () => new MysqlQueryCompiler(),
-        },
+        dialect: new SqliteDialect({ database: new Database(':memory:') }),
       })
+      const tables = {
+        job: {
+          ...partial.job,
+          indexes: [{ columns: ['id'], where: { postgres: 'true' } }],
+        },
+      } as unknown as TablesDeclaration
       await assert.rejects(
-        applyPikkuSchemas(db, [{ name: 'app', tables: partial }]),
-        /MySQL has no partial indexes/
+        applyPikkuSchemas(db, [{ name: 'app', tables }]),
+        /has no SQL for sqlite/
       )
-      assert.deepEqual(
-        executed.filter((q) => /^create /i.test(q)),
-        []
-      )
-    })
-
-    test('mysql refuses, naming the index', () => {
-      assert.throws(
-        () => compile('mysql', partial),
-        /Index 'job_id_idx' on 'job' is partial, and MySQL has no partial indexes/
-      )
+      assert.deepEqual(await db.introspection.getTables(), [])
+      await db.destroy()
     })
   })
 })
@@ -748,19 +662,6 @@ describe('compileTables: constraints', () => {
     ])
   })
 
-  test('mysql (compile only)', () => {
-    const [statement] = compile('mysql', tables)
-    assert.match(
-      statement!,
-      /`amount_cents` integer not null constraint `invoice_amount_cents_6e4f0e7c_min_check` check \(`amount_cents` >= 0\)/
-    )
-    assert.match(
-      statement!,
-      /constraint `invoice_slug_df6a5011_maxlength_check` check \(char_length\(`slug`\) <= 64\)/
-    )
-    assert.match(statement!, /in \('draft', 'sent', 'it''s paid'\)/)
-  })
-
   test('long names keep the checks distinct, within the engine limit, ending _check', () => {
     const long = defineTables({
       a_table_with_a_really_long_name_for_testing_limits: {
@@ -774,19 +675,17 @@ describe('compileTables: constraints', () => {
         },
       },
     })
-    for (const dialect of ['postgres', 'mysql'] as const) {
-      const names = checkNames(dialect, long)
-      assert.equal(names.length, 2)
-      assert.equal(new Set(names).size, 2)
-      for (const name of names) {
-        assert.ok(Buffer.byteLength(name) <= 63, name)
-        assert.match(name, /_(min|max)_check$/)
-      }
-      assert.deepEqual(names, checkNames(dialect, long))
+    const names = checkNames('postgres', long)
+    assert.equal(names.length, 2)
+    assert.equal(new Set(names).size, 2)
+    for (const name of names) {
+      assert.ok(Buffer.byteLength(name) <= 63, name)
+      assert.match(name, /_(min|max)_check$/)
     }
+    assert.deepEqual(names, checkNames('postgres', long))
   })
 
-  test('two tables whose joined names agree still get distinct check names (MySQL keeps them schema-wide)', () => {
+  test('two tables whose joined names agree still get distinct check names', () => {
     const colliding = defineTables({
       sales_line: {
         columns: {
@@ -805,14 +704,12 @@ describe('compileTables: constraints', () => {
       checkName('sales_line', 'qty', 'min'),
       checkName('sales', 'line_qty', 'min')
     )
-    for (const dialect of ['postgres', 'mysql'] as const) {
-      const names = checkNames(dialect, colliding)
-      assert.equal(names.length, 2)
-      assert.equal(new Set(names).size, 2, names.join(', '))
-      for (const name of names) {
-        assert.ok(Buffer.byteLength(name) <= 63, name)
-        assert.match(name, /^sales_(line_qty|line_qty)_[0-9a-f]{8}_min_check$/)
-      }
+    const names = checkNames('postgres', colliding)
+    assert.equal(names.length, 2)
+    assert.equal(new Set(names).size, 2, names.join(', '))
+    for (const name of names) {
+      assert.ok(Buffer.byteLength(name) <= 63, name)
+      assert.match(name, /^sales_(line_qty|line_qty)_[0-9a-f]{8}_min_check$/)
     }
   })
 
@@ -836,7 +733,7 @@ describe('compileTables: constraints', () => {
   })
 
   test('pattern never reaches SQL', () => {
-    for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
+    for (const dialect of ['sqlite', 'postgres'] as const) {
       assert.doesNotMatch(compile(dialect, tables).join('\n'), /a-z0-9/)
     }
   })

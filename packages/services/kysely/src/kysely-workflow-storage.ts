@@ -11,7 +11,6 @@ import {
   type WorkflowStorageBucket,
 } from '@pikku/core/workflow'
 import type { KyselyPikkuDB } from './kysely-tables.js'
-import { isMysql } from './kysely-upsert.js'
 import { hasPikkuSchema } from './schema/index.js'
 import { workflowStorageSchema } from './schema/workflow-storage.schema.js'
 
@@ -20,9 +19,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export const isPostgres = (db: Kysely<any>): boolean =>
   db.getExecutor().adapter instanceof PostgresAdapter
 
-/** Neither Postgres nor MySQL: every sqlite flavour (better-sqlite3, libsql, bun, node). */
-export const isSqlite = (db: Kysely<any>): boolean =>
-  !isPostgres(db) && !isMysql(db)
+/** Every sqlite flavour (better-sqlite3, libsql, bun, node). */
+export const isSqlite = (db: Kysely<any>): boolean => !isPostgres(db)
 
 /**
  * `column op at` for a run timestamp.
@@ -102,7 +100,6 @@ const octets = (db: Kysely<any>, column: string) => {
   const ref = sql.ref(column)
   if (isPostgres(db))
     return sql<number>`coalesce(octet_length(cast(${ref} as text)), 0)`
-  if (isMysql(db)) return sql<number>`coalesce(length(${ref}), 0)`
   return sql<number>`coalesce(length(cast(${ref} as blob)), 0)`
 }
 
@@ -179,16 +176,6 @@ export class WorkflowStorageCounters {
       bytesWritten: delta.written ?? 0,
     }
     const insert = db.insertInto('workflowStorage').values(values)
-    if (isMysql(db)) {
-      await insert
-        .onDuplicateKeyUpdate({
-          bytes: sql`${sql.ref('bytes')} + values(${sql.ref('bytes')})`,
-          runs: sql`${sql.ref('runs')} + values(${sql.ref('runs')})`,
-          bytesWritten: sql`${sql.ref('bytesWritten')} + values(${sql.ref('bytesWritten')})`,
-        })
-        .execute()
-      return
-    }
     await insert
       .onConflict((oc) =>
         oc.columns(['workflow', 'day']).doUpdateSet((eb) => ({
@@ -391,11 +378,10 @@ const chunked = <T>(items: T[], size = ID_CHUNK): T[][] => {
  * once and used for measuring and for every delete, so a run that becomes
  * eligible afterwards (and was not measured) is left alone.
  *
- * PostgreSQL and MySQL: a locking read, which re-checks the selection against
+ * PostgreSQL: a locking read, which re-checks the selection against
  * the latest committed row, so a run that stopped qualifying while the lock
  * was awaited is not returned. sqlite has no row locks: a no-op write takes
- * its one write lock for the transaction, after which the read is exact. None
- * of this needs `RETURNING`, which MySQL has not got.
+ * its one write lock for the transaction, after which the read is exact.
  */
 const lockRuns = async (
   trx: Kysely<any>,
