@@ -152,6 +152,8 @@ The SDK rejoins after reconnect and the server rechecks access. Keep edit
 permissions on each operation. The initial roster uses local subscriptions.
 Matching EventHub relays carry subsequent changes. Use trusted relays.
 
+For selections, declare a Standard Schema in `locations`. Use `client.rooms.join<typeof sheetRoom>('sheet', id)` and `room.locations.set('selection', value)`. Read `room.locations.get(channelId)` and subscribe to keyed changes. `delete(key)` and `clear()` affect only the caller.
+
 ### Channel heartbeat
 
 Local WebSockets use native ping and pong by default, even with resumption disabled. `heartbeat: { interval: '10s', timeout: '30s' }` pings only idle sockets and closes them after 30 seconds without a message or pong. Use `heartbeat: false` to opt out on an ordinary channel. Resumption needs the heartbeat deadline.

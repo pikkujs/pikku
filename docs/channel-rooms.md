@@ -89,3 +89,20 @@ processes. This includes broad wildcard maps. Keep these topics on trusted
 infrastructure because the payload includes user IDs. The runtime reserves
 `@pikku/runtime/` from application publishers and subscribe functions.
 A relay alone cannot list members who already joined another server.
+
+## Named locations
+
+Set `locations: z.object({ sheet: z.string(), cell: z.string() })` on the room. Any Standard Schema accepting and returning JSON values works. Import the definition as a type and use `client.rooms.join<typeof sheetRoom>('sheet', '123')` for typed input and output.
+
+```ts
+const stop = room.locations.subscribe(({ channelId, key, previous, current }) => {
+  drawSelection(channelId, key, previous, current)
+})
+await room.locations.set('selection', { sheet: 'Stock', cell: 'B2' })
+const selections = room.locations.get()
+await room.locations.delete('selection')
+await room.locations.clear()
+stop()
+```
+
+`get()` groups selections by channel ID, then by application key. `get(channelId)` returns one map or `undefined`. Only your channel can write its selections. A successful resume preserves them. Leaving or losing access clears them. Treat all presence values as public to the room and keep sensitive edits in authorized functions.

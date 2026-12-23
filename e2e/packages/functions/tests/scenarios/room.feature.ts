@@ -67,9 +67,37 @@ export const roomExpiry = pikkuScenario({
   },
 })
 
+export const roomLocations = pikkuScenario({
+  title:
+    'Named locations belong to one member and survive a short interruption',
+  tags: ['rooms'],
+  after: closeRoomEditors,
+  func: async (_services, _input, { scenario }) => {
+    await scenario.given('an editor watching a sheet', 'watchSheetMembers')
+    await scenario.when(
+      'another editor and a second tab join',
+      'joinSheetEditors'
+    )
+    await scenario.then(
+      'the peer can edit only its own validated locations',
+      'checkRoomLocations'
+    )
+    await scenario.then(
+      'selections survive a short reconnect and disappear on leave',
+      'checkResumedLocations'
+    )
+  },
+})
+
 export const roomFeature = pikkuFeature({
   name: 'Local channel rooms',
   description: 'Share authenticated channel membership across editor sockets',
   tags: ['rooms'],
-  scenarios: [roomMembership, roomAccess, roomRecovery, roomExpiry],
+  scenarios: [
+    roomMembership,
+    roomAccess,
+    roomRecovery,
+    roomLocations,
+    roomExpiry,
+  ],
 })

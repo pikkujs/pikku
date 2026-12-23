@@ -33,3 +33,5 @@ the same channel ID. The channel store holds no roster or profile data.
 
 See [channel resumption](a-channel-resumes-with-a-single-use-key.md) and
 [subscription authorization](subscribing-is-a-function.md).
+
+Named locations use the existing member cache entry. The subscription retains its latest acknowledged state so a join that overlaps a write sees the current snapshot. The handler serializes the owner's requests. Look up its lifecycle directly on the distributor to avoid scanning every member for each update.

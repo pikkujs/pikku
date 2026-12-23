@@ -1,8 +1,21 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { defineRoom, wireChannel } from '#pikku/channel'
 import { onConnect } from './echo.channel.js'
 
+const coordinate: StandardSchemaV1<number, number> = {
+  '~standard': {
+    version: 1,
+    vendor: 'echo',
+    validate: (value) =>
+      typeof value === 'number'
+        ? { value }
+        : { issues: [{ message: 'Expected a coordinate' }] },
+  },
+}
+
 const echoRoom = defineRoom({
   id: 'echo',
+  locations: coordinate,
   name: 'Echo',
   description: 'Channel membership for a named echo test',
   permissions: {
@@ -10,6 +23,8 @@ const echoRoom = defineRoom({
       roomId === 'echo' && instanceId.startsWith('test-'),
   },
 })
+
+export const locationSchema: typeof coordinate | undefined = echoRoom.locations
 
 wireChannel({
   rooms: [echoRoom],

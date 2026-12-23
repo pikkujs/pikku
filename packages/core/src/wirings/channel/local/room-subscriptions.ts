@@ -1,3 +1,4 @@
+import type { SubscriptionLifecycle } from '../event-hub/event-hub.types.js'
 import type { CacheService } from '../../../cache/cache-service.js'
 import type { CoreUserSession } from '../../../types/core.types.js'
 import type { PikkuChannelHandler } from '../channel.types.js'
@@ -17,10 +18,26 @@ type Member = {
   status: 'connected' | 'disconnected'
 }
 
-const topicFor = ({ roomId, instanceId }: RoomInput, orgId?: string) =>
+export type Presence = { locations?: Record<string, unknown> }
+
+type RoomSubscription = SubscriptionLifecycle & {
+  presence: Presence
+  update(patch: Presence): Promise<void>
+}
+
+export function subscriptionFor(
+  hub: EventHubDistributor,
+  topic: string,
+  channelId: string
+) {
+  return hub.subscriptionLifecycle(channelId, topic) as
+    RoomSubscription | undefined
+}
+
+export const topicFor = ({ roomId, instanceId }: RoomInput, orgId?: string) =>
   runtimeTopic('rooms/' + JSON.stringify([orgId ?? null, roomId, instanceId]))
 
-const frame = (input: RoomInput, body: object) =>
+export const frame = (input: RoomInput, body: object) =>
   ROOM_FRAME + JSON.stringify({ ...input, ...body })
 
 export async function leaveRoom(
@@ -66,15 +83,36 @@ export async function joinRoom(
       { except: channelId }
     )
 
-  await cache.set(key(channelId), member, { ttl })
+  const previous = subscriptionFor(hub, topic, channelId)
+  const restored = previous
+    ? ((await cache.get(key(channelId))) as (Member & Presence) | undefined)
+    : undefined
+  const presence: Presence = {
+    locations:
+      restored?.userId === session.userId
+        ? restored.locations
+        : previous?.presence.locations,
+  }
+  const save = (state: Presence) =>
+    cache.set(key(channelId), { ...member, ...state }, { ttl })
+  await save(presence)
   if (!current()) return
-  const lifecycle = {
+  const lifecycle: RoomSubscription = {
+    presence,
+    async update(patch) {
+      const active = () =>
+        current() && subscriptionFor(hub, topic, channelId) === lifecycle
+      if (!active()) throw new Error('Membership ended')
+      await save({ ...presence, ...patch })
+      if (!active()) throw new Error('Membership ended')
+      Object.assign(presence, patch)
+    },
     owner,
     recheck,
     async onSuspend() {
       const disconnected: Member = { ...member, status: 'disconnected' }
       await Promise.all([
-        cache.set(key(channelId), disconnected, { ttl }),
+        cache.set(key(channelId), { ...disconnected, ...presence }, { ttl }),
         publish(disconnected),
       ])
     },
@@ -102,6 +140,7 @@ export async function joinRoom(
   )
   if (!current()) return
   const members: Member[] = []
+  const locations = new Map<string, Record<string, unknown>>()
   hub.addSubscription(channelId, topic, { session, lifecycle })
   const active = hub.subscriptions(topic)
   for (const sub of active) {
@@ -119,7 +158,15 @@ export async function joinRoom(
         ? 'connected'
         : 'disconnected'
     members.push({ channelId: id, userId, status })
+    const state = (sub.lifecycle as RoomSubscription).presence
+    if (state.locations) locations.set(id, state.locations)
   }
-  await owner.send(frame(input, { type: 'joined', members }))
+  await owner.send(
+    frame(input, {
+      type: 'joined',
+      members,
+      locations: Object.fromEntries(locations),
+    })
+  )
   if (current()) await publish(member)
 }
