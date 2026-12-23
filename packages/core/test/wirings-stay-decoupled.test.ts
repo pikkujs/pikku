@@ -78,9 +78,10 @@ const KNOWN_AREA_CYCLES = [
  * registry, and the cache backend an app picks in bootstrap
  * (`InMemoryCacheService`, with `cache-service.ts` and `cache-max-entries.ts`)
  * plus `typed-cache-service.ts`, the base of the generated `TypedCacheService`,
- * and `atomic-store-service.ts`, which declares `pikkuAtomicFunc`.
+ * `atomic-store-service.ts`, which declares `pikkuAtomicFunc`, and
+ * `cluster-relay.ts`, the base the Postgres, Redis and NATS relays extend.
  */
-const SERVICES_MODULE_BUDGET = 53
+const SERVICES_MODULE_BUDGET = 54
 
 const sourceFiles = (directory: string): string[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

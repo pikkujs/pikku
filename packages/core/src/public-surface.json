@@ -510,6 +510,7 @@
     "isExpectedError"
   ],
   "./services": [
+    "BaseClusterRelay",
     "ConsoleLogger",
     "DEFAULT_WEBHOOK_RETRIES",
     "InMemoryAgentRunStateService",
