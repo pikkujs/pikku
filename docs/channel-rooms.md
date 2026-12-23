@@ -75,7 +75,9 @@ room keeps the socket open and retains its other rooms.
 An ordinary disconnect removes the member. With [resumption](channel-resumption.md),
 an interrupted member stays disconnected until the channel resumes or its
 heartbeat expires. The SDK rejoins after reconnect and replaces its snapshot
-after authorization. A rejected rejoin clears the local roster. Explicit
+after authorization. Calling `rooms.join` again during recovery waits for
+that snapshot, even if everyone reconnects with the same channel id.
+A rejected rejoin clears the local roster. Explicit
 leave takes effect immediately. The EventHub subscription sweeper rechecks
 active grants.
 

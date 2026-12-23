@@ -72,7 +72,7 @@ type Entry = {
   locations: LocationList
   requests: Map<number, ReturnType<typeof pending<unknown>>>
   members: MemberList
-  joined: ReturnType<typeof pending<Room>>
+  joined?: ReturnType<typeof pending<Room>>
   leaving?: ReturnType<typeof pending<void>>
   active: boolean
   established: boolean
@@ -145,7 +145,8 @@ export class ChannelRooms implements Rooms {
       await existing.leaving.promise
       return this.join(roomId, instanceId)
     }
-    if (existing) return existing.joined.promise
+    if (existing) return (existing.joined ??= pending<Room>()).promise
+    const joined = pending<Room>()
     const entry: Entry = {
       roomId,
       instanceId,
@@ -157,14 +158,14 @@ export class ChannelRooms implements Rooms {
       locations: new LocationList((...args) => this.action(entry, ...args)),
       requests: new Map(),
       members: new MemberList(),
-      joined: pending<Room>(),
+      joined,
       active: false,
       established: false,
     }
     this.sendJoin(entry)
     if (!this.entries.size) this.waiting = []
     this.entries.set(key, entry)
-    return entry.joined.promise
+    return joined.promise
   }
 
   private async leave(key: string, entry: Entry) {
@@ -209,6 +210,7 @@ export class ChannelRooms implements Rooms {
       entry.members.replace(reply.members)
       entry.active = true
       entry.established = true
+      entry.joined ??= pending<Room>()
       entry.joined.resolve({
         locks: entry.locks,
         cursor: entry.cursor,
@@ -218,7 +220,7 @@ export class ChannelRooms implements Rooms {
       })
     } else {
       this.entries.delete(key)
-      entry.joined.reject(new Error('Room access denied'))
+      entry.joined?.reject(new Error('Room access denied'))
       entry.leaving?.resolve()
       this.cancel(entry)
       entry.locks.snapshot()
@@ -237,11 +239,14 @@ export class ChannelRooms implements Rooms {
   disconnect(retrying: boolean) {
     this.waiting = undefined
     for (const [key, entry] of this.entries) {
+      // A new join must wait for the next snapshot, even when the roster
+      // is identical. Keep pending callers through repeated network failures.
+      if (entry.active) entry.joined = undefined
       this.cancel(entry)
       if (retrying && entry.established && !entry.leaving) continue
       this.entries.delete(key)
       const error = new Error('Channel closed')
-      entry.joined.reject(error)
+      entry.joined?.reject(error)
       entry.leaving?.reject(error)
       entry.locks.snapshot()
       entry.locations.replace()

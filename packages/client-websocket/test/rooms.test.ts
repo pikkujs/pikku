@@ -134,3 +134,29 @@ test('a denied rejoin lets the next queued room recover', async () => {
   assert.deepEqual((await first).members.get(), {})
   assert.deepEqual((await second).members.get('a'), member)
 })
+
+test('joining during resume waits for the current snapshot even with the same members', async () => {
+  const { rooms, receive, sent } = setup()
+  const first = rooms.join('sheet', '123')
+  receive({ type: 'joined', members: [member] })
+  const room = await first
+  rooms.disconnect(true)
+  rooms.reconnect()
+  const resumed = rooms.join('sheet', '123').then((current) =>
+    current.locations.set('active', 'C4')
+  )
+  // No roster change signals the rejoin. The acknowledgement must do it.
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(sent.length, 2)
+  receive({ type: 'joined', members: [member] })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(sent.length, 3)
+  receive({ type: 'result', requestId: 1 })
+  await resumed
+  rooms.disconnect(true)
+  rooms.reconnect()
+  const denied = rooms.join('sheet', '123')
+  receive({ type: 'denied' })
+  await assert.rejects(denied, /denied/)
+  assert.deepEqual(room.members.get(), {})
+})

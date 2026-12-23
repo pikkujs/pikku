@@ -152,6 +152,10 @@ export const checkSheetRecovery = pikkuScenarioStep<void, void>({
     assert.ok(peer)
     const { editor, channelId } = peer
     editor.socket.terminate()
+    await eventually(() => changes.length >= 3)
+    const resumed = await editor.client.rooms.join('sheet', scenarioStep.runId)
+    await resumed.locations.set('selection', { sheet: 'Stock', cell: 'C4' })
+    await eventually(() => !!sheet.locations.get(channelId)?.selection)
     await eventually(() => changes.length >= 4)
     assert.deepEqual(changes.slice(2), [
       channelId + '/connected/disconnected',
