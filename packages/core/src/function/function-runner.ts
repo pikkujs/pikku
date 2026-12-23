@@ -5,7 +5,11 @@ import {
   forwardStepName,
   isCompensationStepName,
 } from '../compensation-name.js'
-import { runMiddleware, combineMiddleware } from '../middleware-runner.js'
+import {
+  runMiddleware,
+  combineMiddleware,
+  servicesForAddonMiddleware,
+} from '../middleware-runner.js'
 import {
   combineChannelMiddleware,
   wrapChannelWithMiddleware,
@@ -913,7 +917,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
           resolvedSingletonServices,
           invocationWire,
           allMiddleware,
-          executeFunction
+          executeFunction,
+          funcPackageName
+            ? servicesForAddonMiddleware(
+                resolvedSingletonServices,
+                singletonServices
+              )
+            : undefined
         )
       )) as Out
     } catch (error) {

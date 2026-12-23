@@ -21,11 +21,8 @@ Global middleware is application-wide by definition, and an addon's function
 still runs inside the host application, so the root namespace always applies.
 One addon's globals still do not reach another addon's dispatches.
 
-The consequence is that a global written against the application's services now
-runs where those services may not exist — an addon builds its own. Middleware
-that reaches for a service it was not given has to stand down rather than throw;
-see `a-session-middleware-stands-down-where-it-cannot-authenticate.md` in
-`@pikku/better-auth`, which is where this first surfaced.
+Those globals are handed the application's services, not the addon's; see
+`app-global-middleware-gets-the-app-services.md`.
 
 **What this rules out:** treating a package namespace as a middleware boundary
 in both directions. It is a boundary for what an addon contributes, not a wall
