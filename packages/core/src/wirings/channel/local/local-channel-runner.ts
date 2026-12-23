@@ -1,6 +1,5 @@
 import { ResumableChannelHandler } from './resumable-channel-handler.js'
 import { heartbeatTiming } from './channel-heartbeat.js'
-import { InMemoryChannelStore } from '../in-memory-channel-store.js'
 import { openChannel } from '../channel-runner.js'
 import { createHTTPWire } from '../../http/http-runner.js'
 import { closeWireServices } from '../../../utils.js'
@@ -40,16 +39,6 @@ import {
   pikkuState,
 } from '../../../pikku-state.js'
 import { childTraceWire, createTrace, tracedLogger } from '../../../trace.js'
-
-const localStores = new WeakMap<object, InMemoryChannelStore>()
-function localStore(host: object) {
-  let store = localStores.get(host)
-  if (!store) {
-    store = new InMemoryChannelStore()
-    localStores.set(host, store)
-  }
-  return store
-}
 
 const runUpgradeMiddleware = async (
   singletonServices: ReturnType<typeof getSingletonServices>,
@@ -154,12 +143,9 @@ export const runLocalChannel = async ({
   }
 
   const timing = heartbeatTiming(channelConfig.heartbeat)
-  const store =
-    channelConfig.resume && sessionStore
-      ? (singletonServices.channelStore ?? localStore(singletonServices))
-      : undefined
+  const store = singletonServices.channelStore
   const resumable =
-    store?.updateChannel && sessionStore && timing
+    channelConfig.resume && store?.updateChannel && sessionStore && timing
       ? new ResumableChannelHandler(
           channelId,
           channelConfig.name,

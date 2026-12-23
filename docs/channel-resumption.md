@@ -56,7 +56,7 @@ An interrupted connection stops receiving events immediately. A live server defe
 
 ## Storage
 
-Without an explicit `channelStore`, local runtimes use an `InMemoryChannelStore` per host. For restarts or multiple hosts, share both session and channel storage. The Kysely, MongoDB and Redis stores keep recovery metadata alongside the existing channel state. SQL deployments should generate and apply the migration for the existing `channels` table before upgrading. Run `pikku db generate` and `pikku db migrate`.
+`pikku dev` supplies an `InMemoryChannelStore` when a resumable channel needs one. Other hosts supply `channelStore` through singleton services. Without a store the connection stays ordinary. For restarts or multiple hosts, share both session and channel storage. The Kysely, MongoDB and Redis stores keep recovery metadata alongside the existing channel state. SQL deployments should generate and apply the migration for the existing `channels` table before upgrading. Run `pikku db generate` and `pikku db migrate`.
 
 A custom `ChannelStore` can support resumption by implementing `updateChannel`. Compare the expected key hash atomically on every update and deletion. Check `resumeUntil` before rotating a key. Apply the same ownership check to `setState` and `clearState` whenever an expected hash is supplied. A store without this capability keeps ordinary connection behaviour.
 

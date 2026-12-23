@@ -148,7 +148,7 @@ room.subscribe(appendMessage)
 room.close()
 ```
 
-Share both `sessionStore` and `channelStore` to survive process replacement. Apply the migration for the existing SQL `channels` table first. Keep setup idempotent and recheck permissions in subscribe functions. Refresh missed data from the application. Serverless transports reconnect with a fresh ID.
+Supply `channelStore` in singleton services. `pikku dev` can provide an in-memory default. Share both `sessionStore` and `channelStore` to survive process replacement. Apply the migration for the existing SQL `channels` table first. Keep setup idempotent and recheck permissions in subscribe functions. Refresh missed data from the application. Serverless transports reconnect with a fresh ID.
 
 ## Do NOT
 
