@@ -171,7 +171,13 @@ export async function joinRoom(
         )
     )
   )
-  if (!current() || subscriptionFor(hub, topic, channelId) !== previous) return
+  if (!current()) return
+  const existing = subscriptionFor(hub, topic, channelId)
+  if (existing !== previous) {
+    if (!existing) await cache.del(key(channelId))
+    if (current()) await owner.send(frame(input, { type: 'denied' }))
+    return
+  }
   const members: Member[] = []
   const cursors = new Map<string, unknown>()
   const locations = new Map<string, Record<string, unknown>>()
