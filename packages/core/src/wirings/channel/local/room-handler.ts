@@ -10,7 +10,8 @@ import type {
 import type { PikkuChannelHandler } from '../channel.types.js'
 import type { RoomDefinition, RoomInput } from '../define-room.js'
 import { getEventHubDistributor } from '../event-hub/runtime.js'
-import { ROOM_FRAME } from './room-subscriptions.js'
+import { TypedCacheService } from '../../../services/typed-cache-service.js'
+import { ROOM_FRAME, joinRoom, leaveRoom } from './room-subscriptions.js'
 
 // A reload replaces routes one at a time. Resolve the current policy on
 // every authorization and fail closed while definitions disagree.
@@ -57,7 +58,7 @@ export function roomHandler(
     const input: RoomInput = { roomId, instanceId }
     const session = userSession.get()
     const { orgId, userId } = session ?? {}
-    if (type === 'leave') return hub.rooms.leave(owner, input, orgId)
+    if (type === 'leave') return leaveRoom(hub, owner, input, orgId)
     const allowed = async () => {
       const definition = getChannelRoom(channelName, roomId)
       if (!definition || !userId || !instanceId.trim()) return false
@@ -81,8 +82,17 @@ export function roomHandler(
       }
     }
     if (!userId || !(await allowed()))
-      return hub.rooms.leave(owner, input, orgId, true)
-    hub.rooms.join(owner, input, { ...session, userId }, allowed)
+      return leaveRoom(hub, owner, input, orgId, true)
+    if (!services.cache)
+      throw new Error('Room membership requires the cache service')
+    await joinRoom(
+      hub,
+      TypedCacheService.backendOf(services.cache),
+      owner,
+      input,
+      { ...session, userId },
+      allowed
+    )
   }
 
   // A slow permission check must not let an earlier join overtake a leave.
@@ -90,7 +100,8 @@ export function roomHandler(
   return (frame: string) => {
     pending = pending
       .then(() => run(frame))
-      .catch(async () => {
+      .catch(async (error) => {
+        services.logger.error('Room request failed', error)
         await channel.close()
       })
     return pending

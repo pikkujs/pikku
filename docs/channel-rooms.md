@@ -29,7 +29,11 @@ wireChannel({
 })
 ```
 
-Run `pikku all` to regenerate the channel helpers. An application permission
+Run `pikku all` to regenerate the channel helpers. Return the host's `cache`
+from `createSingletonServices`, or supply an existing Pikku cache backend.
+Each membership has its own cache entry. Both raw and typed caches work.
+
+An application permission
 receives `{ roomId, instanceId }` and the authenticated session. Check access
 to the requested instance. The server also checks global permissions, the
 room's required scopes and the session's user ID. Two organizations using the
@@ -75,6 +79,13 @@ after authorization. A rejected rejoin clears the local roster. Explicit
 leave takes effect immediately. The EventHub subscription sweeper rechecks
 active grants.
 
-Use a single local WebSocket server. Rosters are process-local. A restart
-rebuilds membership as clients rejoin. Serverless and distributed rosters
-are outside this API.
+Use one WebSocket process for a complete roster. The initial snapshot reads
+the local EventHub's subscriptions and their cached member data. A restart
+rebuilds membership as clients rejoin.
+
+Changes use ordinary EventHub delivery. A trusted relay whose topic map
+matches `@pikku/runtime/rooms/${string}` carries member changes between
+processes. This includes broad wildcard maps. Keep these topics on trusted
+infrastructure because the payload includes user IDs. The runtime reserves
+`@pikku/runtime/` from application publishers and subscribe functions.
+A relay alone cannot list members who already joined another server.

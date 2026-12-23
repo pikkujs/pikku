@@ -12,11 +12,18 @@ instances. Channels that share a definition see the same roster for a given
 organization and instance. The server takes the organization and user from
 the authenticated session. Only the channel ID, user ID and status are public.
 
-The local EventHub uses the same subscription index and delivery backend as
-ordinary topics. It keeps memberships in a separate instance of the index
-so a broad topic pattern cannot expose membership to an application publish
-or a relay. A relay forwards events. It cannot answer who already joined on
-a different process. This API assumes one process.
+Rooms uses the EventHub's topic index, delivery backends, relay routing and
+subscription sweeper. The runtime supplies authorization and lifecycle
+callbacks. Ordinary publishers and subscribe functions cannot use the
+reserved runtime namespace even with a wildcard declaration.
+
+The application cache holds a public member entry per room and channel.
+A join reads the entries for that topic's subscribers. The subscriber list
+is authoritative if a cache entry expires or a channel leaves mid-read.
+Separate keys avoid rewriting a whole roster when two people join together.
+
+A matching relay forwards changes. It cannot enumerate existing subscribers
+on a different process. Complete initial snapshots assume a single process.
 
 A suspended channel owns its memberships until its existing heartbeat
 deadline. The SDK asks to join again when the socket reopens. Each join

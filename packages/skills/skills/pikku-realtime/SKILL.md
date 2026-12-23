@@ -133,7 +133,8 @@ A channel subscribes through a `pikkuSubscribeFunc` wired as a message action.
 ### Local room membership
 
 On one local WebSocket server, use `defineRoom` from `#pikku/channel` for
-presence. Pass `rooms: [sheetRoom]` to `wireChannel`. A room requires a
+presence. Pass `rooms: [sheetRoom]` to `wireChannel` and return the host's
+`cache` from `createSingletonServices` or provide your own backend. A room requires a
 session user ID, even on a public channel. Gate each instance with a
 permission that checks `{ roomId, instanceId }` against the session.
 
@@ -148,7 +149,8 @@ unsubscribe function to stop listening and `await room.leave()` to leave.
 
 Members are keyed by channel ID. Fetch profiles by user ID through the app.
 The SDK rejoins after reconnect and the server rechecks access. Keep edit
-permissions on each operation. Membership is process-local.
+permissions on each operation. The initial roster uses local subscriptions.
+Matching EventHub relays carry subsequent changes. Use trusted relays.
 
 ### Channel heartbeat
 

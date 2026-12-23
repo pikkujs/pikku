@@ -205,9 +205,7 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
   }
 
   private detach(suspend = false) {
-    const hub = getEventHubDistributor()
-    if (hub?.channelHandler(this.channelId) === this)
-      hub.detach(this.channelId, suspend)
+    getEventHubDistributor()?.detach(this.channelId, suspend, this)
   }
 
   protected override async onTransportClosed(code?: number) {
@@ -234,7 +232,6 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
   protected override async releaseChannel() {
     this.online = false
     this.detach()
-    getEventHubDistributor()?.rooms.detach(this)
     const connected = this.handshake.complete
     this.handshake.cancel()
     clearTimeout(this.expiry)
