@@ -1,3 +1,88 @@
+## 0.12.175
+
+### Patch Changes
+
+- ee04401: Declare short, typed storage operations with `pikkuAtomicFunc`. Run `pikku all` to compile their checks and writes to Lua. A host can install the generated functions with `createValkeyAtomicStore` and inject `atomicStore` for one server-side call per operation.
+- 252e9ba: Declare agent model aliases with `defineModel` and run `pikku all` for autocomplete and capability checks. A host can supply `agentModelResolver` to select the binding on each run and resume. Packages without declarations keep their current model configuration.
+- a3be7cb: Expose shared AI gateway storage contracts, a Redis cache adapter with a required per-gateway prefix and a Kysely usage writer that accepts deliveries directly. Compile bounded counter and lease reads, nullable field updates and multi-field audit entries in Pikku atomic functions.
+- 8b8ddcc: Document host dispatch, scheduler, shutdown, model discovery and token comparison with examples. Expose the related option, context and agent map types through the generated imports.
+- 2674be2: Fix a workflow run that could stay `running` forever when a worker finished a queued step before the step was marked `scheduled`. Marking a step `scheduled` now only moves it from `pending`, so it no longer overwrites a step that is already running or finished.
+
+## 0.12.174
+
+### Patch Changes
+
+- c4b11aa: `pikku addons remove <name>` takes an add-on out of an app. It removes the dependency with the project's own package manager, deletes the file that wires it, and runs `pikku all`. A package the app wires a second time stays installed. It never drops tables or deletes saved keys, and says so. It refuses an add-on that is not wired, one that another wired add-on uses, one whose package other files import, and a wiring file that holds other code, without changing anything; if the package manager fails, the add-on stays wired. On Windows, `pikku addons add` and `pikku addons remove` now run the package manager's `.cmd` shim through the shell.
+
+  Secrets and variables can now say `hostProvided: true`, which reaches `pikku-secrets-meta.gen.json` and `pikku-variables-meta.gen.json` so a console can stop asking for what a managed host supplies. The generated auth declarations mark the OAuth-proxy secret, its three settings, and the provider secrets an app does not configure itself.
+
+- 64f13c1: The CLI runs on Bun 1.5 or later only. Started on Node it re-runs itself on Bun, and says how to install Bun when there is none. `tsx`, `@jridgewell/trace-mapping`, `@pikku/node-http-server` and the optional `@pikku/ws` and `ws` peers are gone from its dependencies. A project that ran the CLI on Node without setting `deploy.bundler` is now bundled with Bun; set it to `"esbuild"` to keep esbuild. The Pikku libraries still run on Node.
+
+  `pikku dev --coverage` now always uses istanbul. A one-line guard such as `if (!item) throw …` is reported as missed until the `throw` runs, so coverage can go down.
+
+- 7bbedc4: Mark parentless HTTP server spans as trace roots so telemetry consumers can identify successful and failed requests. Preserve the parent of trusted inbound traces.
+- 2bc6cac: Order issue and incident pages by latest activity and ID. Pass the opaque next cursor back to the same scoped list to resume from its original boundary.
+- 27c278a: Return a conflict for stale or competing incident commands and a bad request for invalid pagination or ignore deadlines. Callers can handle these errors without parsing message text.
+- 7726ed9: Recheck the responder's current access and group identity before each direct issue or incident write, including retries after a concurrent update.
+- 3441484: Allow incident readers to detect recently completed HTTP failures from longer requests. Telemetry stores can apply the new completion interval before limiting root spans. The shared store tests check the interval boundaries.
+- 36eb173: Add opt-in incident MCP tools backed by scoped, expiring human confirmations. Public incident RPC now requires `scaffold.incidents.expose`. Direct mutations also require `pikku:incidents:direct`.
+- aac5ad9: Allow verified HTTP telemetry to build a per-group seven-day p95 baseline for sustained latency rules. Retain the reference during degradation and support isolated previews.
+- a80e79d: Evaluate rate, p95 and sustained incident rules from verified HTTP telemetry. Evaluate equal-time outcomes in a batch together and keep subsequent faults from hiding a proven breach.
+- 47a04c6: Recheck the current triage decision before dispatching automatic investigations. A human can still request a review after a rolling threshold expires.
+- 0ab2c07: Store scoped incident history, grouped observations and delivery leases together. Retry each configured destination independently with a stable delivery ID.
+- 5d05e5a: Report individual typed domain findings with durable receipts. Reconcile them against inventory snapshots while preserving tenant boundaries, positive observations and recovery requirements.
+- 344e6ad: Add typed issue definitions, partitioned snapshot reconciliation and persistent deadlines with idempotent receipt handling.
+- 903fdad: Bind incident requests to authorized managers and authenticated identities. Resume pending deliveries and overdue expectations through the generated scheduler.
+- 344f435: Expose the status of a returned web Response to HTTP middleware as it unwinds so that telemetry records failures before the HTTP runner writes the response body.
+- a451499: Expose literal incident policies keyed by defining export in the function metadata of both inspectors.
+- 26d3590: Keep an investigation superseded after issue or incident closure. Match workflow subscriptions to the reported issue type, including fault and latency events within the same group.
+- 85ac3ee: Version incident lifecycle events and persist opaque group and causation references, aggregate identity, episode and policy revision with each transition.
+- bccfb86: Preserve the HTTP outcome producer and sequence in OTLP exports. Keep recovery unknown when the most recent full window has no eligible requests.
+- 3cb5bb9: Keep event IDs bound to their terminal operations across redelivery. Reject contradictory outcome batches and invalid durations, and accept terminal reports carrying extra application input.
+- e279a57: Recheck the incident and severity before dispatching on-call pages. Skip obsolete alerts and acknowledgements across restarts and reviewed retries while preserving case creation for lifecycle sinks.
+- 231b4fa: Add provider-neutral issue and incident contracts, reusable function policies and deterministic triage for failure counts, rates and latency.
+- 8651ed6: Recheck current access and tenant identity before returning a list or individual issue or incident from the host.
+- d20f288: Audit incident provider references and retries, require reconciliation of ambiguous non-idempotent writes and reject stale recovery evidence.
+- 96bd3ca: Verify recovery from scoped, sequenced HTTP outcomes for an independently enrolled set of producers. Keep incidents open when coverage cannot be established.
+- 065b3e2: Allow incident sinks to return a confirmed provider rejection. Respect cooldowns on safe retries and retain the review requirement for uncertain sends.
+- 25b3d31: Enable scoped incident functions, system roles, a recovery schedule and a response workflow with scaffold.incidents. Opt into the read-only MCP tools with the mcp option.
+- 9628e5c: A finding that happens after a healthy snapshot is taken, but is reported after that snapshot closes the incident, now opens an issue. It was dropped as superseded.
+- 420d61b: Require the full run of healthy stock checks for every linked issue before verifying incident recovery, including after an operator resolves an issue.
+- 39db7ce: Read scoped HTTP failure evidence from TelemetryStore root spans for deterministic incident detection. Report capped reads and keep recovery disabled for partial coverage.
+- f6a3586: Support validated, time-scoped incident threshold revisions with a version on each revised match. Replays use the threshold in effect at the latest eligible observation.
+- 8a9046a: Deliver scoped incident workflow assignments independently of provider jobs. Regenerate the incident scaffold, configure a workflow grant on the host and use handoff to start one workflow run per assignment. Internal response jobs can now run from the scheduler without a signed-in user.
+- ad6757c: Validate recovery defaults and reject invalid policy fields or rates that round to zero. A malformed recovery condition from an older snapshot leaves the incident open for human review.
+- 3ab0235: Require the approved workflow name and graph hash in incident trigger grants. Pending assignments and start retries check that version. Concurrent starts in the in-memory workflow service can no longer overwrite the same run.
+- 9628e5c: The generated messaging functions answer 400, 403, 404, 409 or 413 for a bad request, a missing grant, an unknown delivery, a conflict or an oversized message. They used to answer 500.
+- 14d0ce9: Move the email singleton to messaging.email. Update service declarations, auth callbacks and allowShadowedServices to use messaging. Add typed message definitions and provider-specific renderers.
+- ae38dfc: Allow authorized reviewers to record verified outcomes for ambiguous message deliveries without retrying the send.
+- a8c4427: Configure scoped message routes at runtime, persist per-recipient delivery and retry state, and enqueue declared messages from incident sinks.
+- 90469f4: Generate scoped messaging operations and a scheduled delivery worker. Offer read-only delivery and catalog tools through opt-in MCP.
+- 53e5999: Adapt typed text connectors to routed messaging with scoped credential resolution and provider-specific content.
+- 21909d7: Runtime facts for a Triggers and Chat screen, all additive. `pikku all` now writes `trigger/pikku-trigger-declarations-meta-verbose.gen.json` (`{ disabledTriggers, listenerSources }`, names only; a verbose file that `pikku dist` ships like the others) because the runtime meta leaves out a `disabled` trigger and a `wireTriggerSource` whose function is not a named one; `LocalMetaService.getTriggerDeclarationsMeta()` reads it, and the inspector state now keeps both lists through `serializeInspectorState`. With a `triggerSourceStore`, the trigger runner records each listener's `state`, `startedAt`, `lastFiredAt` and last error, and the messaging runner each registration's `verifiedAt`, `lastMessageAt` and last refusal, through four new optional `TriggerSourceStore` methods (`recordListenerStatus`, `listListenerStatuses`, `recordMessagingStatus`, `listMessagingStatuses`); `lastFiredAt` and `lastMessageAt` are written at most once per 30 seconds, and an app with no store, or a store without the methods, records nothing. `KyselyTriggerSourceStore` keeps them in two new tables (`pikku_listener_status`, `pikku_messaging_status`, schema `runtime-status`: run `pikku db generate`), and keeps working without them until migrated. The admin addon gains `admin:triggerListenerStatus` and `admin:triggerDeclarations` (`admin:triggers:read`) and `admin:messagingStatus` under the new `admin:messaging:read` scope. `admin:triggerSourceList` is unchanged. The messaging runner records a refusal thrown from `verifyWebhook` (a forged Slack POST) as `rejected`, counts a request the adapter let through as verification evidence, debounces refusals, never records a bare GET probe, keeps one write out per source, retries a failed or unanswered one, and gives `flush()` a 2 second deadline; the newest start owns a listener's `state`, so an old process stopping during a rolling restart leaves the new one `running`; the Kysely store only moves its timestamps forward and retries the status-table check instead of switching status off for good. `ADMIN_SCOPE_TREE` in `@pikku/better-auth` now matches `@pikku/addon-admin`'s tree (adds `admin:messaging:read`, `virtualUsers.run` and `virtualUsers.schedule`).
+- c8ecdff: A workflow orchestrator job whose pass settled the run as failed is now discarded instead of rethrown, so queue backends no longer redeliver it. The redelivery only saw a settled run and did nothing, while the failure stays on the run and in the log. A run that is still unsettled, or unwinding, keeps its retry. A skipped job for a settled run that did not complete or get cancelled now logs a warning.
+
+  `@pikku/cloudflare` (the native `queue()` handler) and `@pikku/azure-functions` now acknowledge a discarded job instead of failing the batch or the invocation, so the rest of a Cloudflare batch still runs. The "workflows that need a session require a sessionStore" error and its decision doc name the real stores (`@pikku/kysely`, `@pikku/redis`, `@pikku/mongodb`; `InMemorySessionStore` from `@pikku/core/services` for local use) instead of `@pikku/better-auth`.
+
+- 77ba76c: `pikku doc` lists the methods of a service again, such as `getUploadURL` on `ContentService`, and `do` on `TypedWorkflow`. The Rust inspector had been leaving both out.
+
+  The core services, table declarations, agent input and key pairs now say what each key is for, and `defineTables`, `defineServiceAccount`, `getAttention` and `refreshAttention` come with an example.
+
+- 9cdef78: An HTTP error mapped to a 5xx status is now logged with `logger.error`. The client only gets the generic message and an error id, so the cause of a `ServiceUnavailableError` or `BadGatewayError` was recorded nowhere. This includes the 503 a disabled feature answers, so error-rate alerts may see more lines. The error id of an unmapped error moves from `logger.warn` to `logger.error`, beside its message.
+- f4dcde6: Register outbound providers and conversations with `wireMessaging` from `#pikku/messaging` or `@pikku/core/messaging`. Use `wire.messaging.reply` or return a message to reply in the originating Slack thread. Run `pikku update --update` to migrate legacy imports and recognized handler references, then run `pikku all`. The listener service is now `LocalMessagingService` from `@pikku/core/services/local-messaging`. Studio setup uses `definePlugin({ messaging })` and the admin status query uses `admin:messagingStatus` with `admin:messaging:read`. Review the runtime status table rename in the migration guide before applying schema changes.
+
+  Messaging adapters can specialize the shared input and reply contracts. Use `InboundMessage` and `OutboundMessage` for portable handlers, or the provider’s types for metadata and rich content. `wireMessaging` checks the handler against its adapter.
+
+- 1787069: Workflow summary for consoles: `WorkflowRunService.getWorkflowSummary({ since })` returns per-workflow run counts by status since a date, runs running now, the latest start, the top failed steps, slow running runs and approximate storage, all from indexed queries and write-time counters. `clearRuns` deletes a workflow's finished runs older than a date, `recountStorage` backfills the storage counters, and `listRunPage` pages through every run of a workflow by keyset (sorted by start, last update, status or duration). The admin addon exposes them as `getWorkflowSummary`, `clearWorkflowRuns`, `recountWorkflowStorage` and the list function `listWorkflowRuns`. Kysely stores keep the counters, and the listing's extra indexes on `workflow_runs`, in a new optional `workflow-storage` schema; run `pikku db generate` and `pikku db migrate` to create it.
+
+  The admin functions take dates as ISO 8601: a bare date (`2026-03-01`, UTC midnight) or a timestamp with `Z` or an offset. A timestamp without a zone is refused, since JavaScript would read it in the server's zone. A run filter gives each field once; an empty status list selects no runs.
+
+  Upgrading a Redis store: the summary, the run listing and `clearRuns` read indexes that only runs written after the upgrade are in. Run `recountStorage()` (or the admin `recountWorkflowStorage`) once, while workflow writes are quiet, to index the runs written before it. `clearRuns` leaves a `cancelled` run alone for `CANCELLED_CLEANUP_GRACE_MS` (5 minutes) after its last update, since compensation may not have started yet.
+
+  A `listRunPage` cursor whose sort values are not ones the store hands out (a start time that is not a time, say) is refused with `BadRequestError` instead of returning an empty page. On MongoDB, writing a step for a run that no longer exists, or that a cleanup has claimed, throws `WorkflowRunNotFoundError` and leaves no step behind.
+
+  On MongoDB, a deletion that was interrupted leaves its run claimed and hidden, with some of its steps already gone. The next `clearRuns` for that workflow finishes it once the claim's lease has lapsed, whatever that call's own cutoff, statuses or `keepFailed`, and counts it among the runs it deleted.
+
 ## 0.12.173
 
 ### Patch Changes

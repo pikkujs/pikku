@@ -336,12 +336,12 @@ export type StudioArrangedScreen<
 }
 
 /**
- * What a step of a gateway's setup tells the person doing it. `text` is a
+ * What a step of a messaging registration's setup tells the person doing it. `text` is a
  * message key in the package's catalog; `values` fills its `{placeholders}`
  * (a provider's own UI names, such as the label of a field in its console, go
  * here, never into the catalog).
  */
-type StudioGatewayStepBase<Key extends string = string> = {
+type StudioMessagingStepBase<Key extends string = string> = {
   /** A message key in the package's catalog: what the step tells the person. */
   text: Key
   /** Fills the text's `{placeholders}` with names that are not the package's to translate. */
@@ -349,33 +349,33 @@ type StudioGatewayStepBase<Key extends string = string> = {
 }
 
 /**
- * One step of connecting a chat-app gateway, in the order a person does them.
+ * One step of connecting a chat-app messaging, in the order a person does them.
  * `keys` asks for the secret the adapter reads, by the name of the secret.
  * `address` shows the URL the provider is to post to. `check` waits for the
  * proof that it works: the provider's verification handshake (`'verified'`)
  * or the first message it sends (`'message'`). `link` shows a QR code, for a
- * gateway that is a `listener` and has no address.
+ * messaging that is a `listener` and has no address.
  */
-export type StudioGatewayStep<
+export type StudioMessagingStep<
   Key extends string = string,
   SecretName extends string = string,
 > =
-  | (StudioGatewayStepBase<Key> & {
+  | (StudioMessagingStepBase<Key> & {
       kind: 'keys'
       /** The name of the secret the adapter reads, which the person fills in. */
       secret: SecretName
     })
-  | (StudioGatewayStepBase<Key> & { kind: 'address' })
-  | (StudioGatewayStepBase<Key> & {
+  | (StudioMessagingStepBase<Key> & { kind: 'address' })
+  | (StudioMessagingStepBase<Key> & {
       kind: 'check'
       /** `'verified'` waits for the provider's handshake, `'message'` for its first message. */
       expect: 'verified' | 'message'
     })
-  | (StudioGatewayStepBase<Key> & { kind: 'link' })
-  | (StudioGatewayStepBase<Key> & { kind: 'manual' })
+  | (StudioMessagingStepBase<Key> & { kind: 'link' })
+  | (StudioMessagingStepBase<Key> & { kind: 'manual' })
 
 /**
- * One step of connecting a webhook trigger source: the gateway steps but
+ * One step of connecting a webhook trigger source: the messaging steps but
  * `link`, since a webhook has an address and no QR code. A `keys` step names
  * the credential the source reads its signing secret from, or a secret the
  * package declares with `defineSecret` (a provider API key).
@@ -383,20 +383,20 @@ export type StudioGatewayStep<
 export type StudioTriggerSourceStep<
   Key extends string = string,
   CredentialName extends string = string,
-> = Exclude<StudioGatewayStep<Key, CredentialName>, { kind: 'link' }>
+> = Exclude<StudioMessagingStep<Key, CredentialName>, { kind: 'link' }>
 
 /**
- * How Studio walks a person through connecting one chat-app gateway: the
- * steps, in order. Its key in `gateways` is the `platform` of the `wireGateway`
+ * How Studio walks a person through connecting one chat-app messaging: the
+ * steps, in order. Its key in `messaging` is the `platform` of the `wireMessaging`
  * it sets up.
  */
-export type StudioGateway<
+export type StudioMessaging<
   Key extends string = string,
   SecretName extends string = string,
 > = {
   /** A message key in the package's catalog. */
   title: Key
-  setup: readonly StudioGatewayStep<Key, SecretName>[]
+  setup: readonly StudioMessagingStep<Key, SecretName>[]
 }
 
 /**
@@ -415,7 +415,7 @@ export type StudioTriggerSource<
 
 /**
  * The manifest passed to `definePlugin`: the addon's title, a message key, its
- * screens, and optionally the widgets, things, arranged screens, gateway
+ * screens, and optionally the widgets, things, arranged screens, messaging
  * setups and webhook trigger source setups it ships.
  */
 export type StudioManifest = {
@@ -424,7 +424,7 @@ export type StudioManifest = {
   widgets?: Record<string, StudioWidget>
   things?: Record<string, StudioThing>
   arrangedScreens?: Record<string, StudioArrangedScreen>
-  gateways?: Record<string, StudioGateway>
+  messaging?: Record<string, StudioMessaging>
   triggerSources?: Record<string, StudioTriggerSource>
 }
 
@@ -523,7 +523,7 @@ type CheckedArrangedScreens<
  * slot's `widget` must be one of the addon's own `widgets` or a core widget in
  * `WidgetRegistry`; `related` and `shows` name the addon's own thing kinds;
  * `source` names one of `Fns`, and `from` a key of that function's output, or
- * a project RPC (`StudioRpcRef`), whose output is not checked; a gateway's
+ * a project RPC (`StudioRpcRef`), whose output is not checked; a messaging registration's
  * `title` and every step's `text` are `Key`s, and a `keys` step's `secret` is a
  * `SecretName`; a trigger source's `title` and steps are `Key`s, keyed
  * by a wired `WebhookSourceName`, and its `keys` step names a
@@ -548,7 +548,7 @@ export type DefinePlugin<
   widgets?: W
   things?: T
   arrangedScreens?: A
-  gateways?: Record<string, StudioGateway<Key, SecretName>>
+  messaging?: Record<string, StudioMessaging<Key, SecretName>>
   triggerSources?: {
     [Name in WebhookSourceName]?: StudioTriggerSource<Key, CredentialName>
   }

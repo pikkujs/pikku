@@ -10,13 +10,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { cp, mkdir, rm, writeFile, copyFile } from 'node:fs/promises'
 import type { InspectorState } from '@pikku/inspector'
 import { PikkuError } from '@pikku/core/errors'
-import type { GatewaysMeta } from '@pikku/core/gateway'
+import type { MessagingMeta } from '@pikku/core/messaging'
 
 import {
   analyzeDeployment,
   serverlessSseRoutes,
   unroutedHttpWirings,
-  unservedGateways,
+  unservedMessaging,
 } from './analyzer/index.js'
 import type { GroupingConfig } from './analyzer/index.js'
 import { withoutScenarios } from '../functions/wirings/scenarios/scenario-partition.js'
@@ -60,7 +60,7 @@ export interface BuildLogger {
   debug(msg: string): void
 }
 
-type UnservedGateway = Pick<GatewaysMeta[string], 'name' | 'type' | 'route'>
+type UnservedMessaging = Pick<MessagingMeta[string], 'name' | 'type' | 'route'>
 
 export interface BuildPipelineResult {
   manifest: DeploymentManifest
@@ -72,8 +72,8 @@ export interface BuildPipelineResult {
   bundleErrors: Array<{ unitName: string; error: string }>
   codegenErrors: Array<{ unitName: string; error: string }>
   unroutedWirings: HttpRouteInfo[]
-  /** `wireGateway`s no unit serves — websocket and listener gateways. */
-  unservedGateways: UnservedGateway[]
+  /** Inbound messaging registrations that require a standalone deployment. */
+  unservedMessaging: UnservedMessaging[]
 }
 
 /**
@@ -115,7 +115,7 @@ export async function stageMigrations(
 export function describeBuildFailure(
   result: Pick<
     BuildPipelineResult,
-    'bundleErrors' | 'codegenErrors' | 'unroutedWirings' | 'unservedGateways'
+    'bundleErrors' | 'codegenErrors' | 'unroutedWirings' | 'unservedMessaging'
   >
 ): string | null {
   const failures = [
@@ -123,8 +123,12 @@ export function describeBuildFailure(
     ...result.bundleErrors.map((e) => `bundle ${e.unitName}: ${e.error}`),
   ]
   const unrouted = result.unroutedWirings ?? []
-  const gateways = result.unservedGateways ?? []
-  if (failures.length === 0 && unrouted.length === 0 && gateways.length === 0) {
+  const messaging = result.unservedMessaging ?? []
+  if (
+    failures.length === 0 &&
+    unrouted.length === 0 &&
+    messaging.length === 0
+  ) {
     return null
   }
   const parts: string[] = []
@@ -141,18 +145,18 @@ export function describeBuildFailure(
           .join('\n  ')
     )
   }
-  if (gateways.length > 0) {
+  if (messaging.length > 0) {
     parts.push(
-      `Deploy build failed — ${gateways.length} gateway(s) cannot be deployed to separate units; only webhook gateways can:\n  ` +
-        gateways.map(describeUnservedGateway).join('\n  ') +
+      `Deploy build failed — ${messaging.length} messaging registrations require a standalone deployment. Only webhooks can run in separate units.\n  ` +
+        messaging.map(describeUnservedMessaging).join('\n  ') +
         `\n  Serve them from a standalone deploy, or change them to type: 'webhook'.`
     )
   }
   return parts.join('\n\n')
 }
 
-export const describeUnservedGateway = (gateway: UnservedGateway) =>
-  `${gateway.name} (${gateway.type}${gateway.route ? ` ${gateway.route}` : ''})`
+export const describeUnservedMessaging = (messaging: UnservedMessaging) =>
+  `${messaging.name} (${messaging.type}${messaging.route ? ` ${messaging.route}` : ''})`
 
 const MERGED_SERVER_UNIT_NAME = 'pikku-server-container'
 const UNITS_DIR_NAME = 'units'
@@ -364,13 +368,15 @@ export async function runBuildPipeline(options: {
   debugArtifacts?: boolean
   /** Overrides the provider's own choice when set. See PikkuCLIConfig. */
   mangleIdentifiers?: boolean
+  /** `deploy.splitting`; applied only where the provider ships the chunks. */
+  splitting?: boolean
   /**
    * The resolved modules the host passed with `--platformServices`. The build
    * is refused when the provider does not include them.
    */
   platformServices?: readonly string[]
   logger: BuildLogger
-  /** Runtime-specific bundler (esbuild for node, Bun.build for bun). */
+  /** Bun.build, or esbuild when `deploy.bundler` asks for it. */
   bundler: Bundler
 }): Promise<BuildPipelineResult> {
   const {
@@ -381,10 +387,16 @@ export async function runBuildPipeline(options: {
     getEntryContext,
     debugArtifacts,
     mangleIdentifiers,
+    splitting,
     logger,
     bundler,
   } = options
   assertProviderTakesPlatformServices(provider, options.platformServices)
+  if (splitting && !provider.shipsBundleChunks) {
+    logger.info(
+      `deploy.splitting does not apply to ${provider.name}; bundling into one file`
+    )
+  }
   const deployDir = options.deployDir ?? join(projectDir, '.deploy')
   const providerDir = join(deployDir, provider.deployDirName)
 
@@ -408,9 +420,9 @@ export async function runBuildPipeline(options: {
   const unroutedWirings = provider.singleUnit
     ? []
     : unroutedHttpWirings(inspectorState.http.meta, manifest.units)
-  const unservedGatewayList = provider.singleUnit
+  const unservedMessagingList = provider.singleUnit
     ? []
-    : unservedGateways(inspectorState.gateways?.meta, manifest).map(
+    : unservedMessaging(inspectorState.messaging?.meta, manifest).map(
         ({ name, type, route }) => ({ name, type, route })
       )
 
@@ -525,6 +537,7 @@ export async function runBuildPipeline(options: {
         format: provider.getFormat?.(),
         mangleIdentifiers:
           mangleIdentifiers ?? provider.getMangleIdentifiers?.(),
+        splitting: splitting && provider.shipsBundleChunks,
         noRequireShim: provider.getNoRequireShim?.(),
         sourcemap: debugArtifacts,
         emitMetafile: debugArtifacts,
@@ -903,6 +916,6 @@ export async function runBuildPipeline(options: {
     bundleErrors,
     codegenErrors,
     unroutedWirings,
-    unservedGateways: unservedGatewayList,
+    unservedMessaging: unservedMessagingList,
   }
 }

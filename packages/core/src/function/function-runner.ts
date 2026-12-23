@@ -1,3 +1,4 @@
+import { createUserCredentialWireProps } from './credential-wire-props.js'
 import { traceCacheService } from './trace-cache-service.js'
 import { beginChanges } from './abort-scope.js'
 import {
@@ -58,7 +59,6 @@ import { verifyScopes, withLiveScopes } from '../scopes.js'
 import { assertFeatureAvailable } from '../wirings/flag/assert-feature-available.js'
 import {
   PikkuCredentialWireService,
-  createLazyCredentialWireProps,
   createWireServicesCredentialWireProps,
 } from '../services/credential-wire-service.js'
 import {
@@ -472,19 +472,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
       resolvedWire,
       credentialWireService
         ? createWireServicesCredentialWireProps(credentialWireService)
-        : createLazyCredentialWireProps(
-            () =>
-              new PikkuCredentialWireService(
-                resolvedSingletonServices.credentialService,
-                resolvedWire,
-                undefined,
-                {
-                  resolutions: buildCredentialResolutions(
-                    declaredCredentials,
-                    undefined
-                  ),
-                }
-              )
+        : createUserCredentialWireProps(
+            resolvedSingletonServices.credentialService,
+            resolvedWire,
+            funcPackageName ?? null
           )
     )
   }
@@ -615,6 +606,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
     if (effectiveSession !== session) {
       sessionService?.setInitial(effectiveSession!)
       invocationWire.session = effectiveSession
+      // With no session service, `getSession` came with the wire (a workflow step's).
+      if (!sessionService && invocationWire.getSession) {
+        invocationWire.getSession = () => effectiveSession
+      }
     }
     verifyScopes(
       addonScopes.length > 0
@@ -813,11 +808,22 @@ export const runPikkuFunc = async <In = any, Out = any>(
       if (openSpan) recordFunctionSpanIdentity(openSpan)
       const functionStartedAt = performance.now()
       try {
-        return await (bodyOverrides.get(wire) ?? funcConfig.func)(
+        const result = await (bodyOverrides.get(wire) ?? funcConfig.func)(
           withoutSecrets(services, 'a pikku function'),
           actualData,
           invocationWire
         )
+        // HTTP middleware records the outcome as next() unwinds, before the
+        // HTTP runner copies the web response headers and body.
+        if (
+          wireType === 'http' &&
+          !wire.channel &&
+          typeof Response !== 'undefined' &&
+          result instanceof Response
+        ) {
+          wire.http?.response?.status(result.status)
+        }
+        return result
       } finally {
         functionDurationMs = Math.round(performance.now() - functionStartedAt)
       }
@@ -890,7 +896,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
         : {}),
       ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
       ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
-      'pikku.trace.root': rootTrace,
+      'pikku.trace.root':
+        rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
       ...(forcedUnderParent
         ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }
         : {}),

@@ -4,8 +4,8 @@ export const sendWelcome = pikkuSessionlessFunc<
   { email: string; name: string },
   void
 >({
-  func: async ({ emailService }, { email, name }) => {
-    await emailService.send({
+  func: async ({ messaging }, { email, name }) => {
+    await messaging.email.send({
       to: email,
       template: {
         name: 'welcome',

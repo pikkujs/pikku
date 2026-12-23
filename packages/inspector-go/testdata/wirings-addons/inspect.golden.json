@@ -312,26 +312,26 @@
           "inputHash": "162b36de",
           "outputHash": "342eeba0"
         },
-        "gateway__whatsapp__post": {
-          "pikkuFuncId": "gateway__whatsapp__post",
+        "messaging__whatsapp__post": {
+          "pikkuFuncId": "messaging__whatsapp__post",
           "inputSchemaName": null,
           "outputSchemaName": null,
           "sessionless": true,
-          "contractHash": "2705825aa54cea2c",
-          "inputHash": "dedb796f",
-          "outputHash": "da68d7e9"
+          "contractHash": "c359058105772799",
+          "inputHash": "b03922c2",
+          "outputHash": "bfdf5063"
         },
-        "gateway__whatsapp__verify": {
-          "pikkuFuncId": "gateway__whatsapp__verify",
+        "messaging__whatsapp__verify": {
+          "pikkuFuncId": "messaging__whatsapp__verify",
           "inputSchemaName": null,
           "outputSchemaName": null,
           "sessionless": true,
-          "contractHash": "143556c64763c21f",
-          "inputHash": "39cc4fce",
-          "outputHash": "717ae0a7"
+          "contractHash": "fc6677c76584fb43",
+          "inputHash": "58721bdc",
+          "outputHash": "905dce82"
         },
-        "gateway:chat-ws": {
-          "pikkuFuncId": "gateway:chat-ws",
+        "messaging:chat-ws": {
+          "pikkuFuncId": "messaging:chat-ws",
           "functionType": "inline",
           "name": "chat-ws",
           "services": {
@@ -342,11 +342,11 @@
           "outputSchemaName": null,
           "inputs": [],
           "outputs": [],
-          "sourceFile": "<fixture>/src/gateway.ts",
+          "sourceFile": "<fixture>/src/messaging.ts",
           "sessionless": true,
-          "contractHash": "1b07f18b78268cfd",
-          "inputHash": "8630affb",
-          "outputHash": "f904d622"
+          "contractHash": "44413daf7dc5b4b3",
+          "inputHash": "33a0b5f0",
+          "outputHash": "494f5cf5"
         },
         "scheduler:inline-job": {
           "pikkuFuncId": "scheduler:inline-job",
@@ -454,20 +454,14 @@
       "metaInputTypes": [],
       "meta": {
         "get": {
-          "/gateways/whatsapp": {
-            "pikkuFuncId": "gateway__whatsapp__verify",
-            "route": "/gateways/whatsapp",
+          "/messaging/whatsapp": {
+            "pikkuFuncId": "messaging__whatsapp__verify",
+            "route": "/messaging/whatsapp",
             "method": "get",
             "requiresSession": false
           }
         },
         "post": {
-          "/gateways/whatsapp": {
-            "pikkuFuncId": "gateway__whatsapp__post",
-            "route": "/gateways/whatsapp",
-            "method": "post",
-            "requiresSession": false
-          },
           "/api/shop/charge": {
             "pikkuFuncId": "shop:charge",
             "packageName": "@fixture/shop-addon",
@@ -533,6 +527,12 @@
             "method": "post",
             "groupBasePath": "/shop",
             "requiresSession": false
+          },
+          "/messaging/whatsapp": {
+            "pikkuFuncId": "messaging__whatsapp__post",
+            "route": "/messaging/whatsapp",
+            "method": "post",
+            "requiresSession": false
           }
         },
         "put": {},
@@ -542,8 +542,8 @@
         "options": {}
       },
       "files": [
-        "<fixture>/src/gateway.ts",
-        "<fixture>/src/http.ts"
+        "<fixture>/src/http.ts",
+        "<fixture>/src/messaging.ts"
       ],
       "routeMiddleware": []
     },
@@ -551,36 +551,36 @@
       "files": [],
       "meta": {}
     },
-    "gateways": {
+    "messaging": {
       "meta": {
         "whatsapp": {
           "pikkuFuncId": "chatHandler",
           "name": "whatsapp",
           "type": "webhook",
-          "route": "/gateways/whatsapp",
+          "route": "/messaging/whatsapp",
           "platform": "whatsapp",
           "auth": false,
-          "gateway": true,
+          "messaging": true,
           "tags": [
             "chat"
           ]
         },
         "chat-ws": {
-          "pikkuFuncId": "gateway:chat-ws",
+          "pikkuFuncId": "messaging:chat-ws",
           "name": "chat-ws",
           "type": "websocket",
-          "gateway": true,
+          "messaging": true,
           "description": "Live chat"
         },
         "listener": {
           "pikkuFuncId": "chatHandler",
           "name": "listener",
           "type": "listener",
-          "gateway": true
+          "messaging": true
         }
       },
       "files": [
-        "<fixture>/src/gateway.ts"
+        "<fixture>/src/messaging.ts"
       ]
     },
     "triggers": {
@@ -1180,30 +1180,30 @@
               }
             }
           },
-          "gateway__whatsapp__post": {
+          "messaging__whatsapp__post": {
             "latest": 1,
             "versions": {
               "1": {
-                "inputHash": "dedb796f",
-                "outputHash": "da68d7e9"
+                "inputHash": "b03922c2",
+                "outputHash": "bfdf5063"
               }
             }
           },
-          "gateway__whatsapp__verify": {
+          "messaging__whatsapp__verify": {
             "latest": 1,
             "versions": {
               "1": {
-                "inputHash": "39cc4fce",
-                "outputHash": "717ae0a7"
+                "inputHash": "58721bdc",
+                "outputHash": "905dce82"
               }
             }
           },
-          "gateway:chat-ws": {
+          "messaging:chat-ws": {
             "latest": 1,
             "versions": {
               "1": {
-                "inputHash": "8630affb",
-                "outputHash": "f904d622"
+                "inputHash": "33a0b5f0",
+                "outputHash": "494f5cf5"
               }
             }
           },
@@ -1267,9 +1267,9 @@
         "other:check",
         "shop:charge",
         "bare:ping",
-        "chatHandler",
-        "gateway:chat-ws",
         "shop:refund",
+        "chatHandler",
+        "messaging:chat-ws",
         "nightly",
         "scheduler:inline-job",
         "onPush",
@@ -1314,15 +1314,15 @@
         "inputType": "null",
         "outputType": "null"
       },
-      "gateway__whatsapp__post": {
+      "messaging__whatsapp__post": {
         "inputType": "null",
         "outputType": "null"
       },
-      "gateway__whatsapp__verify": {
+      "messaging__whatsapp__verify": {
         "inputType": "null",
         "outputType": "null"
       },
-      "gateway:chat-ws": {
+      "messaging:chat-ws": {
         "inputType": "null",
         "outputType": "null"
       },
@@ -2012,7 +2012,7 @@
     {
       "level": "critical",
       "code": "PKU346",
-      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things, widgets, gateways or trigger sources. Add a definePlugin call to the package, or drop ui."
+      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things, widgets, messaging or trigger sources. Add a definePlugin call to the package, or drop ui."
     },
     {
       "level": "warn",
@@ -2033,23 +2033,23 @@
     },
     {
       "level": "critical",
+      "code": "PKU559",
+      "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
+      "code": "PKU559",
+      "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
+      "code": "PKU559",
+      "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
       "code": "PKU236",
-      "message": "No valid 'func' property for gateway 'nofunc'."
-    },
-    {
-      "level": "critical",
-      "code": "PKU559",
-      "message": "No function metadata found for 'x:listCharges'."
-    },
-    {
-      "level": "critical",
-      "code": "PKU559",
-      "message": "No function metadata found for 'x:listCharges'."
-    },
-    {
-      "level": "critical",
-      "code": "PKU559",
-      "message": "No function metadata found for 'x:listCharges'."
+      "message": "No valid 'func' property for messaging 'nofunc'."
     },
     {
       "level": "critical",
@@ -2256,7 +2256,7 @@
     {
       "level": "warn",
       "code": "PKU372",
-      "message": "Gateway 'whatsapp' is wired for the platform 'whatsapp', but no definePlugin declares gateways['whatsapp'], so Studio has no steps to connect it. Add `gateways: { whatsapp: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+      "message": "Messaging wiring 'whatsapp' uses platform 'whatsapp', but no definePlugin declares messaging['whatsapp'], so Studio has no steps to connect it. Add `messaging: { whatsapp: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
     },
     {
       "level": "warn",

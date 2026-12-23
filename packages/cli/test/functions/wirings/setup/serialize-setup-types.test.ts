@@ -19,6 +19,15 @@ const emit = (
   )
 
 describe('serializeSetupTypes', () => {
+  test('only the host supplies platform services and owns shutdown', () => {
+    const addon = emit('Config', [], { addon: true })
+    for (const name of ['pikkuPlatformServices', 'stopSingletonServices']) {
+      const exported = new RegExp('export \\{[^}]*\\b' + name + '\\b[^}]*\\}')
+      assert.match(emit('Config'), exported)
+      assert.doesNotMatch(addon, exported)
+    }
+  })
+
   // These three are declared once, by bootstrap, and never touched again —
   // unlike everything on `#pikku/function`, which a feature imports daily.
   // Keeping them together is what lets the function leaf read as "how do I

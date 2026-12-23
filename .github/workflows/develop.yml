@@ -52,6 +52,8 @@ jobs:
         run: node --test scripts/native-gate.test.mjs
       - name: Test the Go gate
         run: node --test scripts/inspector-go-gate.test.mjs
+      - name: Test macOS inspector release rules
+        run: node --test scripts/inspector-mac-release.test.mjs
       - name: Check peer dependency ranges agree across the monorepo
         run: node scripts/check-peer-dependency-consistency.mjs
       - name: Check every verifier runs in the full suite
@@ -192,28 +194,9 @@ jobs:
             os: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/inspector-rs-build
         with:
-          cache-key: ${{ matrix.target }}
-      - name: Build pikku-inspect-rs
-        run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
-      - name: Place the binary where the TypeScript wrapper looks
-        run: |
-          mkdir -p packages/inspector-rust/prebuilt/${{ matrix.target }}
-          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-rust/prebuilt/${{ matrix.target }}/
-      - name: Smoke-test the binary
-        run: |
-          out=$(printf '%s' '{"fileName":"a.ts","content":"export * from \"./b.js\""}' \
-            | packages/inspector-rust/prebuilt/${{ matrix.target }}/pikku-inspect-rs helper readModuleSpecifiers)
-          echo "$out"
-          [ "$out" = '{"result":["./b.js"]}' ]
-      - name: Pack
-        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-rust/prebuilt/${{ matrix.target }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pikku-inspect-rs-${{ matrix.target }}
-          path: pikku-inspect-rs-${{ matrix.target }}.tar
-          retention-days: 1
+          target: ${{ matrix.target }}
 
   # The Rust crate's own tests. Not blocking yet: the crate is new beside Go.
   inspector-rust:

@@ -54,6 +54,7 @@ export interface SerializableInspectorState {
   addonRequiredParentServices: string[]
   addonCreatedServices: string[]
   addonServicesFactorySeen: boolean
+  atomicFunctions?: InspectorState['atomicFunctions']
   analytics?: InspectorState['analytics']
   outgoingWebhooks?: InspectorState['outgoingWebhooks']
   addonServerlessIncompatible: Array<[string, string[]]>
@@ -129,8 +130,8 @@ export interface SerializableInspectorState {
     files: string[]
     meta: InspectorState['channels']['meta']
   }
-  gateways: {
-    meta: InspectorState['gateways']['meta']
+  messaging: {
+    meta: InspectorState['messaging']['meta']
     files: string[]
   }
   triggers: {
@@ -204,6 +205,7 @@ export interface SerializableInspectorState {
   }
   agents: {
     invokedAgentsByFile?: Array<[string, string[]]>
+    models?: InspectorState['agents']['models']
     agentsMeta: InspectorState['agents']['agentsMeta']
     files: [string, { path: string; exportedName: string }][]
   }
@@ -377,6 +379,7 @@ export function serializeInspectorState(
     addonRequiredParentServices: state.addonRequiredParentServices,
     addonCreatedServices: state.addonCreatedServices,
     addonServicesFactorySeen: state.addonServicesFactorySeen,
+    atomicFunctions: state.atomicFunctions,
     analytics: state.analytics,
     outgoingWebhooks: state.outgoingWebhooks,
     addonServerlessIncompatible: Array.from(
@@ -412,9 +415,9 @@ export function serializeInspectorState(
       files: Array.from(state.channels.files),
       meta: state.channels.meta,
     },
-    gateways: {
-      meta: state.gateways.meta,
-      files: Array.from(state.gateways.files),
+    messaging: {
+      meta: state.messaging.meta,
+      files: Array.from(state.messaging.files),
     },
     triggers: {
       meta: state.triggers.meta,
@@ -471,6 +474,7 @@ export function serializeInspectorState(
       surfaces: state.mcpEndpoints.surfaces,
     },
     agents: {
+      models: state.agents?.models,
       agentsMeta: state.agents?.agentsMeta ?? {},
       files: Array.from(state.agents?.files?.entries() ?? []),
       invokedAgentsByFile: Array.from(
@@ -633,6 +637,7 @@ export function deserializeInspectorState(
     addonRequiredParentServices: data.addonRequiredParentServices || [],
     addonCreatedServices: data.addonCreatedServices || [],
     addonServicesFactorySeen: data.addonServicesFactorySeen ?? false,
+    atomicFunctions: data.atomicFunctions,
     analytics: data.analytics,
     outgoingWebhooks: data.outgoingWebhooks,
     addonServerlessIncompatible: new Map(
@@ -667,9 +672,9 @@ export function deserializeInspectorState(
       files: new Set(data.channels.files),
       meta: data.channels.meta,
     },
-    gateways: {
-      meta: data.gateways?.meta ?? {},
-      files: new Set(data.gateways?.files ?? []),
+    messaging: {
+      meta: data.messaging?.meta ?? {},
+      files: new Set(data.messaging?.files ?? []),
     },
     triggers: {
       meta: data.triggers?.meta ?? {},
@@ -724,6 +729,7 @@ export function deserializeInspectorState(
       surfaces: data.mcpEndpoints.surfaces ?? {},
     },
     agents: {
+      models: data.agents?.models,
       agentsMeta: data.agents?.agentsMeta || {},
       files: new Map(data.agents?.files || []),
       invokedAgentsByFile: new Map(

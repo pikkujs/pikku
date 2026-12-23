@@ -64,6 +64,60 @@ describe('starting a workflow under a caller-chosen run id', () => {
     assert.equal(bodyRuns, 1, 'the second start ran the workflow again')
   })
 
+  test('a pinned start checks the name and graph before creation and on replay', async () => {
+    const wire = { type: 'trigger', id: 'review' }
+    const expectedWorkflow = { name: 'flow', graphHash: 'flow-hash' }
+    const start = (graph = expectedWorkflow, source = wire) =>
+      service.startWorkflow('flow', {}, source, rpc as any, {
+        runId: 'fixed',
+        expectedWorkflow: graph,
+      })
+    for (const existing of [false, true]) {
+      await assert.rejects(
+        start({ ...expectedWorkflow, graphHash: 'wrong' }),
+        /version/i
+      )
+      await assert.rejects(
+        start({ ...expectedWorkflow, name: 'other' }),
+        /version/i
+      )
+      assert.equal(bodyRuns, existing ? 1 : 0)
+      await start()
+    }
+    await assert.rejects(
+      start(expectedWorkflow, { ...wire, id: 'other' }),
+      /version/i
+    )
+    pikkuState(null, 'workflows', 'meta').flow.graphHash = 'new'
+    await start()
+    assert.equal(bodyRuns, 1)
+    assert.equal((await service.getRun('fixed'))?.graphHash, 'flow-hash')
+  })
+
+  test('two concurrent starts cannot overwrite the same run', async () => {
+    const start = () =>
+      service.startWorkflow('flow', {}, { type: 'test' }, rpc as any, {
+        runId: 'fixed',
+      })
+    const attempts = await Promise.all([start(), start()])
+    assert.deepEqual(attempts, [{ runId: 'fixed' }, { runId: 'fixed' }])
+    assert.equal(bodyRuns, 1)
+    assert.equal((await service.listRuns()).length, 1)
+  })
+
+  test('concurrent pinned starts reject a different trigger origin', async () => {
+    const start = (id: string) =>
+      service.startWorkflow('flow', {}, { type: 'trigger', id }, rpc as any, {
+        runId: 'shared',
+        expectedWorkflow: { name: 'flow', graphHash: 'flow-hash' },
+      })
+    const results = await Promise.allSettled([start('first'), start('second')])
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+    const rejected = results.find((r) => r.status === 'rejected')
+    assert.match(String(rejected?.reason), /origin/)
+    assert.equal(bodyRuns, 1)
+  })
+
   test('without an id every start is its own run', async () => {
     await service.startWorkflow('flow', {}, { type: 'test' }, rpc as any)
     await service.startWorkflow('flow', {}, { type: 'test' }, rpc as any)

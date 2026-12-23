@@ -186,6 +186,26 @@ The generated input schema of a `pikkuListFunc` no longer merges the fields of `
 
 `pikku verify` also fails with `PKU492` when a generated input or output schema contains an `unknown` that the source did not write, or any `never`. Write `unknown` explicitly in the type or Zod schema where it is meant; a `never` always fails, even when declared.
 
+### A list function needs a session
+
+A `pikkuListFunc` ran without a session, although its types say `session` is present. An exposed one with no `auth`, `scopes` or `permissions` answered callers who were not signed in. It now needs a session, like a `pikkuFunc`.
+
+For a list that is meant to be public, set `auth: false` on the function:
+
+```ts
+export const listProducts = pikkuListFunc<{}, Product>({
+  expose: true,
+  auth: false,
+  func: async ({ kysely }, input) => { ... },
+})
+```
+
+`session` is still typed as present on a public list, so check it before reading it. A route with `auth: false` on an exported list function that does not say so itself now fails the build. A list written inline in a route follows the route's `auth`, like an inline `pikkuFunc`.
+
+Callers with no session are refused too: a scheduled job, a queue worker, a sessionless function that calls `rpc.invoke('someList')`, and a list on a message route of an `auth: false` channel. These build, and fail with `MissingSessionError` when they run. An installed addon keeps its old behaviour until it is rebuilt with this version.
+
+A helper of your own around `pikkuListFunc` is still registered as sessionless, as one around `pikkuFunc` is. `pikku all` reports it as PKU574 when it is exposed. Search for `pikkuListFunc`.
+
 ### `WiringService` moved to `@pikku/core`; `agentCredentialCheck` moved to `@pikku/addon-admin`
 
 `WiringService`, `readAllMeta` and the `AllMeta` types now live in `@pikku/core/services/wiring-service` (MIT). `@pikku/addon-console` no longer exports them and the `@pikku/addon-console/services` entry is removed; import from `@pikku/core/services/wiring-service` instead.
@@ -372,7 +392,7 @@ A config declares the servers it builds as `backends` (`"backends": { "api": { "
 
 ### `deploy` is a project default with per-backend overrides, and `standalone` is the default provider
 
-`deploy` at the top of `pikku.config.json` is the default for every backend and frontend: `provider`, `target` (`serverless` or `server`), `bundler`, `mangleIdentifiers`, `serverlessIncompatible`, and the `providers` name-to-package map. A backend overrides `provider` and `target` in `backends.<name>.deploy`, and a frontend in `frontends.<name>.deploy` (`deploy: false` still keeps a frontend out of the deploy). `grouping` and `embed` are per backend only. `target` in a backend `filter` is unchanged: it selects which functions the backend carries, and `deploy.target` says how the backend is deployed.
+`deploy` at the top of `pikku.config.json` is the default for every backend and frontend: `provider`, `target` (`serverless` or `server`), `bundler`, `mangleIdentifiers`, `splitting`, `serverlessIncompatible`, and the `providers` name-to-package map. A backend overrides `provider` and `target` in `backends.<name>.deploy`, and a frontend in `frontends.<name>.deploy` (`deploy: false` still keeps a frontend out of the deploy). `grouping` and `embed` are per backend only. `target` in a backend `filter` is unchanged: it selects which functions the backend carries, and `deploy.target` says how the backend is deployed.
 
 - `deploy.defaultProvider` is now `deploy.provider`. `deploy.defaultTarget` is now `deploy.target`. `deploy.grouping` and `deploy.embed` moved to `backends.<name>.deploy.grouping` and `.embed`. The loader refuses the old keys and names the new home. `deploy.contributors` stays refused (register contributors in an addon).
 - A deploy with no provider resolves to `standalone` with target `server`. It used to fall back to cloudflare, and never does now. Precedence is `-p`, then `backends.<n>.deploy` / `frontends.<n>.deploy`, then `deploy.provider`, then `standalone`. A project that relied on the cloudflare fallback must set `deploy.provider: "cloudflare"`.
@@ -849,7 +869,8 @@ To relax a key for the whole project, set it to `'warn'` or `'off'`:
     "enforceContentService": "off",
     "enforceVariablesService": "warn",
     "enforceSupervisor": "off",
-    "enforceCliCommands": "off"
+    "enforceCliCommands": "off",
+    "enforceThrowingQueries": "off"
   }
 }
 ```
@@ -857,6 +878,24 @@ To relax a key for the whole project, set it to `'warn'` or `'off'`:
 `pikkuConfig()` runs before any service exists, so a `process.env` read there is flagged too. Read the value through the `variables` argument instead: `pikkuConfig(async (variables) => ({ port: Number(variables?.get('API_PORT') ?? 4003) }))`. Every host passes one (Cloudflare, Lambda and Azure from their bindings, the CLI runner), and `pikku serve`, `pikku dev` and the `pikku db` commands now do too; before, they called `createConfig()` with no argument. Note `variables.get` parses JSON, so a port can arrive as a number: coerce it. Tools that read a developer's project files, environment or command line, or start processes (CLIs, addons that edit a checkout, test harnesses), should set the relevant key to `'off'`.
 
 To find the affected code, run `pikku validate`. Each finding names the file and line.
+
+### A missing row is thrown by the query, not by the next line
+
+`lint.enforceThrowingQueries` (default `'error'`) requires `pikku/prefer-execute-take-first-or-throw` from the `@pikku/cli/oxlint` JS plugin, listed in the config's `jsPlugins`. It reports `executeTakeFirst()` followed at once by `if (!row) throw ...`; write `executeTakeFirstOrThrow(() => ...)` instead. It has no autofix. It matches the method name, whatever library the object comes from, and an error that reads the row is not reported. Run `pikku enable oxlint` to add it, or set the key to `'off'`. The app needs `@pikku/cli` resolvable from the directory of its oxlint config.
+
+### Three rules for function bodies
+
+The `@pikku/cli/oxlint` plugin has three more rules, each under its own key, all defaulting to `'error'`. They look only at code written inside a function's handler.
+
+| Key                          | Reports                                                                   | Write instead                                        |
+| ---------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `lint.enforceTypedErrors`    | `new Error` thrown from a function, or made for `executeTakeFirstOrThrow` | a typed error from `#pikku/error`                    |
+| `lint.enforcePermissionGate` | `new ForbiddenError` thrown from a function                               | a `permissions` check                                |
+| `lint.enforceNoSessionGuard` | `if (!session) throw` in a `pikkuFunc`, which always has a session        | nothing; or `pikkuSessionlessFunc` if it is optional |
+
+The session rule covers `pikkuFunc` only: a `pikkuListFunc` or `pikkuSubscribeFunc` can be public, and then a guard there is a real check. Keep it.
+
+They do not see a handler declared apart from its `pikku*Func` call, an error built first and thrown later, an error caught and thrown again, or anything in `pikkuVoidFunc`. A permission may throw its own `ForbiddenError` to keep a specific message. Where a check cannot run before the function, disable the rule on that line with a reason. Run `pikku enable oxlint`.
 
 ### `@ts-ignore`, `any` and a blanket lint disable fail validate
 
@@ -868,6 +907,25 @@ To find the affected code, run `pikku validate`. Each finding names the file and
 - **Strict preset:** `typescript/no-explicit-any` moves from `warn` to `error` there too.
 
 To find affected code, run `pikku validate`.
+
+### The CLI runs on Bun only
+
+`pikku` needs Bun 1.5 or later. Install it from https://bun.sh, or run `bun upgrade`. Started on Node, for example by `npx pikku`, it re-runs itself on Bun, so scripts keep working wherever `bun` is on PATH. Where it is not, such as a Node-only CI image, install Bun first.
+
+- **Your app can still run on Node.** The Pikku libraries and the servers you deploy are unchanged.
+- **Bundling:** a project that ran the CLI on Node without setting `deploy.bundler` was bundled with esbuild, and is now bundled with Bun. Set `"deploy": { "bundler": "esbuild" }` to keep esbuild.
+- **WebSockets:** `pikku dev` and `pikku serve` no longer use `@pikku/ws` and `ws`. The `websocket-deps-missing` finding is gone.
+- **Your config and services are loaded by Bun**, not by `tsx`.
+
+### On Bun, validate lints with `bun lint`
+
+When Pikku runs on Bun 1.5 or newer, `pikku validate` lints with the linter built into Bun. It reads the same `.oxlintrc.json`, and finding ids do not change. You can remove `oxlint` and `oxlint-tsgolint` if nothing else in your project uses them, and point your script at Bun:
+
+```json
+"lint": "bun lint --type-aware"
+```
+
+Keep a JS plugin such as `@shadcn/lint` installed: Bun loads it from your project. On Node nothing changes, and both packages are still required.
 
 ### Opt in to the strict oxlint preset with `lint.strict`
 
@@ -1905,11 +1963,37 @@ Logs export the message text only. Object fields leave only with `PIKKU_OTLP_LOG
 
 **Find:** search for `.pikku/runs` and for imports of `run-telemetry`. Anything that read the samples should read the exported spans instead.
 
-## Gateway setup moves into `definePlugin`
+## Messaging wiring
 
-`definePlugin` takes `gateways`, keyed by a `wireGateway`'s `platform`, so a package declares how Studio sets up its chat-app gateways without any code at runtime; see [pikku-studio-screens.md](./pikku-studio-screens.md#gateway-setup). Two checks are new:
+Use `wireMessaging` from `#pikku/messaging` in apps and `@pikku/core/messaging` in libraries.
+Run `pikku update --update` to migrate named imports, calls and re-exports
+from `@pikku/core/gateway` and `#pikku/gateway`, then run `pikku all` to
+regenerate the project. This covers both `wireGateway` and `wireMessagingGateway`.
+Use the direct `wireMessaging(...)` spelling so the inspector can find the wiring.
 
-- `PKU372`: a `wireGateway` with a `platform` that no `definePlugin` sets up is a warning, and a failure under `pikku all --strict-meta`, so `pikku validate --strict --codegen` now fails on it. Add the platform's `gateways` entry to the `definePlugin` of an addon wired with `ui: true` (an addon's `definePlugin` is only read for a `wireAddon` with `ui: true`), or to the app's own `definePlugin`.
+The new type names are `MessagingAdapter`, `InboundMessage` and `OutboundMessage`.
+The codemod recognizes `wire.gateway.send` in Pikku callbacks and converts it
+to `wire.messaging.reply`. Check namespace imports, destructured handlers and
+custom wrappers manually. Replace `wire.gateway.gatewayName` with `wire.messaging.name`.
+
+The listener service is now `LocalMessagingService` from
+`@pikku/core/services/local-messaging`. Slack apps replace `@pikku/gateway-slack`
+with `@pikku/addon-slack`, and import `SlackMessagingAdapter` from `@pikku/addon-slack/messaging`. Check the package name in workspace catalogs or
+custom dependency ranges after updating. Update any external consumers of
+generated metadata to read `messaging`, including deployment manifests.
+
+For runtime status, grant `admin:messaging:read` to roles that need it and
+read `messaging` from `admin:messagingStatus`. If you already applied the
+earlier runtime status schema, preserve its rows by renaming the table in
+your migration before generating a new schema diff. For example, on PostgreSQL
+run `ALTER TABLE pikku_gateway_status RENAME TO pikku_messaging_status` if
+only the old table exists. New installations can use the generated schema.
+
+## Messaging setup moves into `definePlugin`
+
+In `definePlugin`, rename `gateways` to `messaging`. Each key matches the `platform` on a `wireMessaging` registration. Studio uses this metadata to guide setup. See [Messaging setup](./pikku-studio-screens.md#messaging-setup) for the available steps and validation rules.
+
+- `PKU372`: a `wireMessaging` with a `platform` that no `definePlugin` sets up is a warning, and a failure under `pikku all --strict-meta`, so `pikku validate --strict --codegen` now fails on it. Add the platform's `messaging` entry to the `definePlugin` of an addon wired with `ui: true` (an addon's `definePlugin` is only read for a `wireAddon` with `ui: true`), or to the app's own `definePlugin`.
 - `PKU373`: a `keys` step of the app's own `definePlugin` that names a secret no `defineSecret` declares is a warning, and a failure under `--strict-meta`. The typed `definePlugin` also types `secret` as one of the declared secret ids (any string when the app declares none). Declare the secret, or fix the name.
 - `PKU345` also refuses an empty `setup: []`.
 - `PKU371`: a second `definePlugin` in one package silently replaced the first. It is now a build error naming both files; merge them into one call.
@@ -1931,3 +2015,7 @@ A webhook source's event whose schema is an identifier with no traceable vendor 
 Each webhook source's `events` also records, for an event whose schema is an exported variable, the name of its JSON schema under `eventSchemas` in the generated meta. An event whose schema is written inline has none, and the build warns.
 
 **Find:** `pikku all --strict-meta` (or `pikku validate --strict --codegen`) now reports PKU376 for every `wireTrigger` without a `description` and PKU377 for every webhook source you wire without a `triggerSources` entry. Add `description` (and, if you like, `title`) to each `wireTrigger`, and the setup entry to your `definePlugin`.
+
+## Move email to messaging
+
+Replace the singleton `emailService` with `messaging: { email: ... }` in host and project services. Change the project type to `messaging: { email: TypedEmailService<EmailTemplateRef> }`, pass `existingServices?.messaging?.email` as the template delegate and send with `messaging.email.send(input)`. Change the shadowed service key to `messaging`. Run code generation again. Existing transports and React Email templates still implement the same email contract. The local scenario spy records `email.send`.

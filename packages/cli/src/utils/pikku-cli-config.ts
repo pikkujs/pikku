@@ -37,6 +37,7 @@ import { assertKnownConfigKeys } from './config-keys.js'
 import { assertContentConfig } from './content-buckets.js'
 import { normalizeEnvironments } from './normalize-environments.js'
 import { DEFAULT_ADDON_REGISTRY } from './remote-addon-sync.js'
+import { byName } from './by-name.js'
 
 // Frontend glue a person still places in the frontend's own source. The
 // clients themselves are SDK outputs and not config keys (REMOVED_CLIENT_FILES).
@@ -104,7 +105,8 @@ export async function findConfigFileOrNull(): Promise<string | null> {
   let dir = process.cwd()
   const { root } = parsePath(dir)
   while (true) {
-    const files = await readdir(dir)
+    // The first match wins, so two config files must not be a coin toss.
+    const files = (await readdir(dir)).sort()
     const match = files.find((f) => /pikku\.config\.(ts|js|json)$/.test(f))
     if (match) return join(dir, match)
     // Stop if we've reached the git repo root or the filesystem root
@@ -134,7 +136,7 @@ export async function findConfigFilesBelow(
   const walk = async (dir: string, level: number): Promise<void> => {
     let entries
     try {
-      entries = await readdir(dir, { withFileTypes: true })
+      entries = (await readdir(dir, { withFileTypes: true })).sort(byName)
     } catch {
       return
     }
@@ -384,6 +386,7 @@ const PROJECT_DEPLOY_KEYS = [
   'target',
   'serverlessIncompatible',
   'mangleIdentifiers',
+  'splitting',
   'bundler',
 ]
 const BACKEND_DEPLOY_KEYS = ['provider', 'target', 'grouping', 'embed']
@@ -829,27 +832,31 @@ const _getPikkuCLIConfig = async (
       result.httpTypesFile = join(httpDir, 'pikku-http-types.gen.ts')
     }
 
-    // Gateways
-    const gatewayDir = join(result.outDir, 'gateway')
-    if (!result.gatewaysTypesFile) {
-      result.gatewaysTypesFile = join(gatewayDir, 'pikku-gateway-types.gen.ts')
-    }
-    if (!result.gatewaysWiringFile) {
-      result.gatewaysWiringFile = join(
-        gatewayDir,
-        'pikku-gateway-wirings.gen.ts'
+    // Messaging
+    const messagingDir = join(result.outDir, 'messaging')
+    if (!result.messagingTypesFile) {
+      result.messagingTypesFile = join(
+        result.outDir,
+        'messaging',
+        'pikku-messaging-types.gen.ts'
       )
     }
-    if (!result.gatewaysWiringMetaFile) {
-      result.gatewaysWiringMetaFile = join(
-        gatewayDir,
-        'pikku-gateway-wirings-meta.gen.ts'
+    if (!result.messagingWiringFile) {
+      result.messagingWiringFile = join(
+        messagingDir,
+        'pikku-messaging-wirings.gen.ts'
       )
     }
-    if (!result.gatewaysWiringMetaJsonFile) {
-      result.gatewaysWiringMetaJsonFile = join(
-        gatewayDir,
-        'pikku-gateway-wirings-meta.gen.json'
+    if (!result.messagingWiringMetaFile) {
+      result.messagingWiringMetaFile = join(
+        messagingDir,
+        'pikku-messaging-wirings-meta.gen.ts'
+      )
+    }
+    if (!result.messagingWiringMetaJsonFile) {
+      result.messagingWiringMetaJsonFile = join(
+        messagingDir,
+        'pikku-messaging-wirings-meta.gen.json'
       )
     }
 
@@ -964,6 +971,8 @@ const _getPikkuCLIConfig = async (
       featureFlags: 'featureFlagsFile',
       attention: 'attentionFunctionsFile',
       otlpRuns: 'otlpRunsFile',
+      incidents: 'incidentsFile',
+      messaging: 'messagingFile',
       agent: 'publicAgentFile',
       admin: 'adminFunctionsFile',
       scenarios: 'scenariosFunctionsFile',
@@ -1096,6 +1105,20 @@ const _getPikkuCLIConfig = async (
         resolvedScaffoldDir,
         'feature-flags',
         'feature-flags.gen.ts'
+      )
+    }
+    if (result.scaffold?.incidents && !result.incidentsFile) {
+      result.incidentsFile = join(
+        resolvedScaffoldDir,
+        'incidents',
+        'incidents.gen.ts'
+      )
+    }
+    if (result.scaffold?.messaging && !result.messagingFile) {
+      result.messagingFile = join(
+        resolvedScaffoldDir,
+        'messaging',
+        'messaging.gen.ts'
       )
     }
     if (result.scaffold?.otlpRuns && !result.otlpRunsFile) {

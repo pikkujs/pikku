@@ -1,11 +1,11 @@
 import { validationProfile } from './validation-profile.js'
-import { readImports } from '@pikku/inspector/native'
+import {
+  InspectorHelperError,
+  readModuleBindingsBatch,
+} from '@pikku/inspector/native'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
-import {
-  collectSurface,
-  readModuleSpecifiersOf,
-} from '../../inspector-helpers.js'
+import { collectSurface } from '../../inspector-helpers.js'
 import { findPikkuRoot } from '@pikku/code-edit/verify'
 import { collectAppSources } from './app-sources.js'
 import { readJsonSafe } from './shared-checks.js'
@@ -71,7 +71,7 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
   ['@pikku/core/errors', 'error'],
   ['@pikku/core/flag', 'scopes'],
   ['@pikku/core/function', 'function'],
-  ['@pikku/core/gateway', 'gateway'],
+  ['@pikku/core/messaging', 'messaging'],
   ['@pikku/core/http', 'http'],
   ['@pikku/core/mcp', 'mcp'],
   ['@pikku/core/middleware', 'middleware'],
@@ -85,6 +85,25 @@ const LEAF_FOR_SUBPATH = new Map<string, string>([
   ['@pikku/core/variable', 'variables'],
   ['@pikku/core/workflow', 'workflow'],
   ['@pikku/core/workflow/types', 'workflow'],
+])
+
+const partialLeaves = new Map<
+  string,
+  { leaf: string; names: string[]; hostOnly?: boolean }
+>([
+  ['@pikku/core/hmac', { leaf: 'utils', names: ['timingSafeStringEqual'] }],
+  [
+    '@pikku/core/lifecycle',
+    {
+      leaf: 'setup',
+      names: [
+        'pikkuPlatformServices',
+        'stopSingletonServices',
+        'PlatformServicesContext',
+      ],
+      hostOnly: true,
+    },
+  ],
 ])
 
 /** The subpaths whose app-facing half lives behind the scenario entry. */
@@ -192,12 +211,35 @@ export const runCoreImportChecks = async (
     if (content.includes('@pikku/core') || content.includes('@pikku/test'))
       sources.push({ fileName, content })
   }
-  const specifiersOf = readModuleSpecifiersOf(sources)
+  let bindings: ReturnType<typeof readModuleBindingsBatch>
+  try {
+    bindings = readModuleBindingsBatch(sources)
+  } catch (error) {
+    if (!(error instanceof InspectorHelperError)) throw error
+    return [
+      {
+        id: 'core-import',
+        severity,
+        path: dir,
+        message: `Could not inspect core imports. ${error.message}`,
+        fixHint:
+          'Select a working native inspector matching this CLI with readModuleBindingsBatch support, then rerun validation.',
+      },
+    ]
+  }
   for (const [index, { fileName: file }] of sources.entries()) {
-    let imports: ReturnType<typeof readImports>['imports'] | undefined
-    for (const specifier of specifiersOf[index]!) {
+    for (const { module: specifier, names } of bindings[index]!) {
       if (!isCoreImport(specifier) || isAllowed(specifier)) continue
-      const leaf = LEAF_FOR_SUBPATH.get(specifier)
+      let leaf = LEAF_FOR_SUBPATH.get(specifier)
+      const partial = partialLeaves.get(specifier)
+      if (
+        partial &&
+        !(partial.hostOnly && pikkuConfig?.addon) &&
+        names.length &&
+        names.every((name) => partial.names.includes(name))
+      ) {
+        leaf = partial.leaf
+      }
       const alias = SCENARIO_SUBPATHS.has(specifier)
         ? (scenarioEntry ??= await scenarioAlias(dir))
         : leaf && `${leafPrefix}${leaf}`
@@ -209,14 +251,10 @@ export const runCoreImportChecks = async (
           (entry) => entry.subpath === alias
         )?.symbols
         if (!exported) continue
-        imports ??= readImports(sources[index]!.content).imports
         if (
-          !imports.some(
-            (i) =>
-              i.module === specifier &&
-              i.names.some((name) =>
-                exported.some((symbol) => symbol.name === name)
-              )
+          !names.length ||
+          !names.every((name) =>
+            exported.some((symbol) => symbol.name === name)
           )
         )
           continue

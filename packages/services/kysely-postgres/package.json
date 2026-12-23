@@ -1,6 +1,6 @@
 {
   "name": "@pikku/kysely-postgres",
-  "version": "0.12.35",
+  "version": "0.12.36",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -23,18 +23,18 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "dependencies": {
-    "@pikku/kysely": "^0.13.52",
+    "@pikku/kysely": "^0.13.53",
     "kysely": "^0.29.10",
     "kysely-postgres-js": "^5.1.0",
     "postgres": "^4.3.0"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.171"
+    "@pikku/core": "^0.12.174"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
-    "@pikku/core": "^0.12.171",
-    "@pikku/test": "^0.12.5"
+    "@pikku/core": "^0.12.174",
+    "@pikku/test": "^0.12.6"
   },
   "exports": {
     ".": "./dist/src/index.js",

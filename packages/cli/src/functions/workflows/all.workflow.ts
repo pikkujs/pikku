@@ -88,7 +88,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
         await Promise.all([
           workflow.do('Bootstrap scheduler types', 'pikkuSchedulerTypes', null),
           workflow.do('Bootstrap queue types', 'pikkuQueueTypes', null),
-          workflow.do('Bootstrap gateway types', 'pikkuGatewayTypes', {
+          workflow.do('Bootstrap messaging types', 'pikkuMessagingTypes', {
             bootstrap: true,
           }),
         ])
@@ -261,7 +261,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     ])
     if (!plan.addon) {
       await Promise.all([
-        workflow.do('Gateway types', 'pikkuGatewayTypes', {}),
+        workflow.do('Messaging types', 'pikkuMessagingTypes', {}),
         workflow.do('Scheduler types', 'pikkuSchedulerTypes', null),
         workflow.do('Queue types', 'pikkuQueueTypes', null),
       ])
@@ -300,12 +300,14 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
 
     allImports.push(plan.files.modelAliases)
 
-    if (agents) {
+    if (agents.hasMeta) {
       allImports.push(plan.files.agentWiringMeta)
+    }
+    if (agents.hasAgents) {
       allImports.push(plan.files.agentWirings)
     }
 
-    if (agents && plan.scaffoldAgent) {
+    if (agents.hasAgents && plan.scaffoldAgent) {
       await workflow.do('Public agent scaffold', 'pikkuPublicAgent', null)
     }
 
@@ -347,6 +349,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       workflow.do('VirtualUsers', 'pikkuVirtualUsers', {}),
       workflow.do('Variables', 'pikkuVariables', null),
       workflow.do('Caches', 'pikkuCaches', {}),
+      workflow.do('Atomic functions', 'pikkuAtomicFunctions', null),
       workflow.do('Outgoing webhooks', 'pikkuOutgoingWebhooks', null),
       workflow.do('Addon types', 'pikkuAddonTypes', {}),
       workflow.do('Screens', 'pikkuScreens', null),
@@ -362,7 +365,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       allImports.push(plan.files.analyticsMeta)
     }
 
-    if (agents || !plan.addon) {
+    if (agents.hasAgents || !plan.addon) {
       await workflow.do('Re-inspect after agents', 'pikkuAllInspect', {
         refresh: true,
       })
@@ -577,26 +580,26 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
 
     let queues = false
     let channels = false
-    let gateways = false
+    let messaging = false
     let mcp = false
     let cli = false
     if (!plan.addon) {
       const [
         queuesGenerated,
         channelsGenerated,
-        gatewaysGenerated,
+        messagingGenerated,
         mcpGenerated,
         cliGenerated,
       ] = await Promise.all([
         workflow.do('Queue', 'pikkuCommandQueue', null),
         workflow.do('Channels', 'pikkuCommandChannels', null),
-        workflow.do('Gateway', 'pikkuGateway', null),
+        workflow.do('Messaging', 'pikkuMessaging', null),
         workflow.do('MCP', 'pikkuMCP', null),
         workflow.do('CLI', 'pikkuCLI', null),
       ])
       queues = queuesGenerated
       channels = channelsGenerated
-      gateways = gatewaysGenerated
+      messaging = messagingGenerated
       mcp = mcpGenerated
       cli = cliGenerated
     }
@@ -619,9 +622,9 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       allImports.push(plan.files.channelsWiring)
     }
 
-    if (gateways) {
-      allImports.push(plan.files.gatewaysWiringMeta)
-      allImports.push(plan.files.gatewaysWiring)
+    if (messaging) {
+      allImports.push(plan.files.messagingWiringMeta)
+      allImports.push(plan.files.messagingWiring)
     }
 
     if (!plan.addon) {

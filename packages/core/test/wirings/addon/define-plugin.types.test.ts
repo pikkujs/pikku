@@ -665,13 +665,13 @@ const _badFigure: StudioCardHead<'fine', 'fig_asked'> = {
 }
 void _badFigure
 
-// A gateway's setup, keyed by the platform; every kind has its own fields.
+// A messaging registration's setup, keyed by the platform; every kind has its own fields.
 definePlugin({
   title: 'slack__title',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
-      title: 'slack_gateway__title',
+      title: 'slack_messaging__title',
       setup: [
         { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
         {
@@ -683,7 +683,7 @@ definePlugin({
       ],
     },
     whatsapp: {
-      title: 'whatsapp_gateway__title',
+      title: 'whatsapp_messaging__title',
       setup: [{ kind: 'link', text: 'whatsapp_link' }],
     },
   },
@@ -692,7 +692,7 @@ definePlugin({
 definePlugin({
   title: 't',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
       title: 'g',
       setup: [
@@ -706,7 +706,7 @@ definePlugin({
 definePlugin({
   title: 't',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
       title: 'g',
       setup: [
@@ -723,12 +723,12 @@ definePlugin({
   },
 })
 
-// The typed definePlugin checks a gateway's title and every step's text
+// The typed definePlugin checks a messaging registration's title and every step's text
 // against the catalog.
 typedDefinePlugin({
   title: 'problem__title',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
       title: 'health__title',
       setup: [{ kind: 'link', text: 'tag' }],
@@ -739,7 +739,7 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 'problem__title',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
       // @ts-expect-error not a key of the catalog
       title: 'nowhere',
@@ -759,7 +759,7 @@ const secretDefinePlugin = definePlugin as DefinePlugin<
 secretDefinePlugin({
   title: 'problem__title',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
       title: 'health__title',
       setup: [{ kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'tag' }],
@@ -770,7 +770,7 @@ secretDefinePlugin({
 secretDefinePlugin({
   title: 'problem__title',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
       title: 'health__title',
       setup: [
@@ -785,7 +785,7 @@ secretDefinePlugin({
 typedDefinePlugin({
   title: 'problem__title',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
       title: 'health__title',
       setup: [{ kind: 'keys', secret: 'ANY_NAME', text: 'tag' }],
@@ -793,12 +793,12 @@ typedDefinePlugin({
   },
 })
 
-// A `manual` step is a person's action at the provider's console; a gateway
+// A `manual` step is a person's action at the provider's console; a messaging
 // takes one too.
 definePlugin({
   title: 't',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
       title: 'g',
       setup: [

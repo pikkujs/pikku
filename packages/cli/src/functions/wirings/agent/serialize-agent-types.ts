@@ -4,7 +4,9 @@ export const serializeAgentTypes = (
   authTypesImportPath: string,
   agentMapImportPath: string,
   scopesImportPath: string,
-  scorerNamesImportPath: string
+  scorerNamesImportPath: string,
+  modelAliasesImportPath = './pikku-model-aliases.gen.js',
+  addonName?: string
 ) => {
   return `import { CoreAgent } from '@pikku/core/agent'
 import {
@@ -21,12 +23,24 @@ import type { Services, PikkuFunctionConfig } from '${functionTypesImportPath}'
 import type { PikkuPermission } from '${authTypesImportPath}'
 import type { PikkuMiddleware } from '${middlewareTypesImportPath}'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
-import type { AgentMemoryConfig, AgentInput } from '@pikku/core/agent'
+import type { AgentMemoryConfig, AgentInput, ModelDefinition } from '@pikku/core/agent'
+import { pikkuState } from '@pikku/core/state'
 import type { AgentMap } from '${agentMapImportPath}'
 import type { ScopeId } from '${scopesImportPath}'
 import type { ScorerName } from '${scorerNamesImportPath}'
+import type { ModelAlias } from '${modelAliasesImportPath}'
 
+export type { AgentMap, ModelAlias }
+export { defineModel } from '@pikku/core/agent'
 export type { AgentInput, AgentStreamEvent } from '@pikku/core/agent'
+export type { AgentModelResolver, ModelCapability, ModelDefinition } from '@pikku/core/agent'
+
+/**
+ * Snapshot of this package's inspected model declarations, keyed by export name.
+ * @example snippet: getModelDefinitions
+ */
+export const getModelDefinitions = (): Readonly<Record<string, ModelDefinition>> =>
+  structuredClone(pikkuState(${JSON.stringify(addonName ?? null)}, 'agent', 'modelDefinitions') ?? {})
 
 /**
  * Running an agent outside a wired function, and resolving a model alias to the
@@ -37,7 +51,9 @@ export { runAgent, resolveModelAlias } from '@pikku/core/agent'
 type AgentConfig<
   InputSchema extends StandardSchemaV1 | undefined = undefined,
   OutputSchema extends StandardSchemaV1 | undefined = undefined
-> = Omit<CoreAgent<PikkuPermission, PikkuMiddleware, ScopeId, ScorerName>, 'tools' | 'agents' | 'workflows' | 'memory' | 'input' | 'output'> & {
+> = Omit<CoreAgent<PikkuPermission, PikkuMiddleware, ScopeId, ScorerName>, 'tools' | 'agents' | 'workflows' | 'memory' | 'input' | 'output' | 'model'> & {
+  /** Use a defineModel export name. Run pikku all after editing declarations. */
+  model: ModelAlias
   input?: InputSchema
   output?: OutputSchema
   memory?: Omit<AgentMemoryConfig, 'workingMemory'> & { workingMemory?: StandardSchemaV1 }

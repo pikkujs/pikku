@@ -27,6 +27,6 @@
   "scripts": {
     "tsc": "tsc",
     "pikku": "pikku",
-    "test": "pikku && tsc --noEmit && npx tsx test/test-cache.ts"
+    "test": "pikku && tsc --noEmit && tsx test/test-atomic.ts && npx tsx test/test-cache.ts"
   }
 }

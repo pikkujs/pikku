@@ -10,7 +10,7 @@ use super::util_wire_meta::num_value;
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::{Level, codes};
 use crate::jsjson::format_number;
-use crate::state::{AgentMeta, FileExport, Raw, Record, ScorerMeta};
+use crate::state::{AgentMeta, FileExport, ModelDefinition, Raw, Record, ScorerMeta};
 use crate::tsutil::{self, PropValue, file_name_of, func_id_to_type_name, node_text, unwrap_as};
 
 pub fn register(r: &mut Registry) {
@@ -70,7 +70,7 @@ fn literal_property(obj: P<Node>, name: &str) -> Option<P<Node>> {
 
 /// literal-properties.ts readJsonValue: the JSON of a JSON-shaped literal, all
 /// or nothing.
-fn read_json_literal(node: P<Node>) -> Option<Value> {
+pub(super) fn read_json_literal(node: P<Node>) -> Option<Value> {
     let value = unwrap_as(node);
     if ast::is_string_literal_like(value) {
         return Some(Value::from(value.text()));
@@ -146,11 +146,49 @@ fn string_call_arg(node: P<Node>, callees: &[&str]) -> Option<(String, Option<St
 }
 
 impl Context<'_> {
+    fn add_model(&mut self, node: P<Node>) {
+        let decl = node.parent().unwrap();
+        let exported_const = decl.parent().is_some_and(|list| {
+            ast::is_variable_declaration_list(list) && list.flags().intersects(ast::NodeFlags::Const)
+                && list.parent().is_some_and(|stmt| ast::is_variable_statement(stmt) && tsutil::has_export_modifier(stmt))
+        });
+        if !exported_const || !ast::is_variable_declaration(decl)
+            || !decl.name().is_some_and(ast::is_identifier) || node.arguments().len() != 1
+        {
+            self.log.critical(codes::INVALID_MODEL, "Declare a model with export const alias = defineModel({...}).");
+            return;
+        }
+        let alias = decl.name().unwrap().text().to_string();
+        let model = read_json_literal(node.arguments()[0])
+            .and_then(|v| serde_json::from_value::<ModelDefinition>(v).ok())
+            .filter(|m| !m.name.trim().is_empty() && !m.description.trim().is_empty());
+        let Some(model) = model else {
+            self.log.critical(codes::INVALID_MODEL, format!("Model '{alias}' requires a literal name, description and optional capabilities array."));
+            return;
+        };
+        for capability in &model.capabilities {
+            if !matches!(capability.as_str(), "tools" | "stream" | "json_schema") {
+                self.log.critical(codes::INVALID_MODEL, format!("Model '{alias}' has unknown capability '{capability}'."));
+                return;
+            }
+        }
+        let models = self.state.agents.models.get_or_insert_with(Record::default);
+        if models.has(&alias) {
+            self.log.critical(codes::INVALID_MODEL, format!("Duplicate model alias '{alias}'."));
+            return;
+        }
+        models.set(alias, model);
+    }
+
     pub fn add_agent(&mut self, node: P<Node>) {
         if !ast::is_call_expression(node) {
             return;
         }
         let expression = node.expression().unwrap();
+        if self.calls_imported_definer(expression, "defineModel") {
+            self.add_model(node);
+            return;
+        }
         if !ast::is_identifier(expression) || expression.text() != "pikkuAgent" {
             return;
         }

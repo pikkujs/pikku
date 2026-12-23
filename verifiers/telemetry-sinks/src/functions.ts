@@ -1,3 +1,4 @@
+import { rapidFailures as burst } from './policies.js'
 import { z } from 'zod'
 import { defineAnalyticsEvents } from '#pikku/analytics'
 import { pikkuSessionlessFunc } from '#pikku/function'
@@ -9,6 +10,7 @@ export const analyticsEvents = defineAnalyticsEvents({
 })
 
 export const checkout = pikkuSessionlessFunc<{ amount: number }, { ok: true }>({
+  incidentPolicy: [burst],
   func: async ({ analytics }, { amount }) => {
     await analytics!.record({ name: 'checkout_completed', amount })
     await analytics!.record({ name: 'page_viewed', path: '/done' })

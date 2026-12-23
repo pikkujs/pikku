@@ -3,7 +3,7 @@ import { describe, test } from 'node:test'
 import { serializeChannelTypes } from '../../../src/functions/wirings/channels/serialize-channel-types.js'
 import { serializeAddonInstallTypes } from '../../../src/functions/wirings/functions/serialize-addon-types.js'
 import { serializeFunctionTypes } from '../../../src/functions/wirings/functions/serialize-function-types.js'
-import { serializeGatewayTypes } from '../../../src/functions/wirings/gateway/serialize-gateway-types.js'
+import { serializeMessagingTypes } from '../../../src/functions/wirings/messaging/serialize-messaging-types.js'
 import { serializeHTTPTypes } from '../../../src/functions/wirings/http/serialize-http-types.js'
 import { serializeMCPTypes } from '../../../src/functions/wirings/mcp/serialize-mcp-types.js'
 import { serializeQueueTypes } from '../../../src/functions/wirings/queue/serialize-queue-types.js'
@@ -42,7 +42,7 @@ const cases: Array<{
     app: () => serializeHTTPTypes(PATH, MIDDLEWARE_PATH, AUTH_PATH),
     addon: () =>
       serializeHTTPTypes(PATH, MIDDLEWARE_PATH, AUTH_PATH, { addon: true }),
-    wiring: ['wireHTTP', 'wireHTTPRoutes'],
+    wiring: ['wireHTTP', 'wireHTTPRoutes', 'fetch'],
     kept: ['defineHTTPRoutes'],
   },
   {
@@ -67,7 +67,7 @@ const cases: Array<{
     app: () => serializeSchedulerTypes(PATH, MIDDLEWARE_PATH),
     addon: () =>
       serializeSchedulerTypes(PATH, MIDDLEWARE_PATH, { addon: true }),
-    wiring: ['wireScheduler'],
+    wiring: ['wireScheduler', 'runScheduledTask'],
     kept: [],
   },
   {
@@ -87,11 +87,11 @@ const cases: Array<{
     kept: ['pikkuMCPToolFunc', 'pikkuMCPPromptFunc', 'pikkuMCPResourceFunc'],
   },
   {
-    leaf: 'gateway',
-    app: () => serializeGatewayTypes(PATH, 'SingletonServices'),
+    leaf: 'messaging',
+    app: () => serializeMessagingTypes(PATH, 'SingletonServices'),
     addon: () =>
-      serializeGatewayTypes(PATH, 'SingletonServices', { addon: true }),
-    wiring: ['wireGateway'],
+      serializeMessagingTypes(PATH, 'SingletonServices', { addon: true }),
+    wiring: ['wireMessaging'],
     kept: [],
   },
 ]

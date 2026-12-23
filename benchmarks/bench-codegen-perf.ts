@@ -367,9 +367,7 @@ function runAll(opts: { measure?: boolean } = {}): {
   const probeOut = resolve(PROJECT_DIR, 'heap-probe.json')
   rmSync(probeOut, { force: true })
   const start = performance.now()
-  // No `--max-old-space-size` override: the child gets Node's default heap,
-  // like the CI jobs that run `pikku all`, so a memory regression fails here
-  // before it fails there.
+  // `pikku` hands over to bun, so the probe is loaded there and not into node.
   const result = spawnSync(PIKKU_BIN, ['all'], {
     cwd: PROJECT_DIR,
     timeout: 300_000,
@@ -377,7 +375,8 @@ function runAll(opts: { measure?: boolean } = {}): {
       ...process.env,
       ...(opts.measure
         ? {
-            NODE_OPTIONS: `--expose-gc --require ${HEAP_PROBE}`,
+            NODE_OPTIONS: '',
+            BUN_OPTIONS: `--expose-gc --preload=${HEAP_PROBE}`,
             PIKKU_HEAP_PROBE_OUT: probeOut,
             PIKKU_TIMING: '1',
           }

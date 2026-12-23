@@ -182,10 +182,15 @@ export class InMemoryWorkflowService
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
       runId?: string
+      onExistingRun?: (run: WorkflowRun) => void
     }
   ): Promise<string> {
     const runId = options?.runId ?? globalThis.crypto.randomUUID()
-    if (options?.runId !== undefined && this.runs.has(runId)) return runId
+    const existing = this.runs.get(runId)
+    if (existing) {
+      options?.onExistingRun?.(existing)
+      return runId
+    }
     const now = new Date()
 
     const run: WorkflowRun = {
@@ -356,6 +361,7 @@ export class InMemoryWorkflowService
   protected async setStepScheduledImpl(stepId: string): Promise<void> {
     for (const step of this.steps.values()) {
       if (step.stepId === stepId) {
+        if (step.status !== 'pending') return
         step.status = 'scheduled'
         step.scheduledAt = new Date()
         step.updatedAt = new Date()

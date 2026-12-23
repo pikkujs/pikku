@@ -64,13 +64,14 @@ const readScenarios = async (
     dirs = (await readdir(mocksDir, { withFileTypes: true }))
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
+      .sort()
   } catch {
     return
   }
   for (const dir of dirs) {
-    const files = (await readdir(join(mocksDir, dir))).filter((file) =>
-      file.endsWith('.json')
-    )
+    const files = (await readdir(join(mocksDir, dir)))
+      .filter((file) => file.endsWith('.json'))
+      .sort()
     if (!files.length) continue
     const scenarios = into.get(rpcOf(dir)) ?? new Map<string, Scenario>()
     for (const file of files) {

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { pikkuFunc } from '#pikku/function'
+import { hasProfileRole, isOrderOwner } from '../../wirings/shop.security.js'
+import { NotFoundError } from '#pikku/error'
 
 export const StreamOrderPreparationInput = z.object({ orderId: z.string() })
 
@@ -24,17 +26,16 @@ export const streamOrderPreparation = pikkuFunc({
   input: StreamOrderPreparationInput,
   output: StreamOrderPreparationOutput,
   scopes: ['orders:read'],
-  func: async ({ kysely }, { orderId }, { session, channel }) => {
-    const order = await kysely
+  permissions: {
+    owner: isOrderOwner,
+    admin: hasProfileRole({ role: 'admin' }),
+  },
+  func: async ({ kysely }, { orderId }, { channel }) => {
+    await kysely
       .selectFrom('order')
-      .select(['orderId', 'userId'])
+      .select('orderId')
       .where('orderId', '=', orderId)
-      .executeTakeFirst()
-
-    if (!order) throw new Error('Order not found')
-    if (order.userId !== session.userId && session.role !== 'admin') {
-      throw new Error('Forbidden')
-    }
+      .executeTakeFirstOrThrow(() => new NotFoundError('Order not found'))
 
     const lines = await kysely
       .selectFrom('orderItem')

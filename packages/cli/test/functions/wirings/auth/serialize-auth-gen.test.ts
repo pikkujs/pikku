@@ -210,6 +210,29 @@ describe('serializeAuthGen', () => {
       }
     })
 
+    test('mark every host-provided declaration with hostProvided: true', () => {
+      const secrets = genSecrets([])
+      for (const id of [
+        'OAUTH_PROXY_SECRET',
+        'OAUTH_PROXY_URL',
+        'OAUTH_PROXY_PROVIDERS',
+        'OAUTH_PROXY_KEY_ID',
+        'GOOGLE_OAUTH',
+        'GITHUB_OAUTH',
+      ]) {
+        const block = secrets.split('\n\n').find((b) => b.includes(`'${id}'`))
+        assert.match(block!, /hostProvided: true,/, `${id} is host-provided`)
+      }
+    })
+
+    test('never mark what the app owns as host-provided', () => {
+      const secrets = genSecrets(['github'])
+      for (const id of ['GITHUB_OAUTH', 'BETTER_AUTH_SECRET']) {
+        const block = secrets.split('\n\n').find((b) => b.includes(`'${id}'`))
+        assert.doesNotMatch(block!, /hostProvided/, `${id} is the app's own`)
+      }
+    })
+
     test('declare google and github as optional when the app has neither', () => {
       const secrets = genSecrets([])
       for (const id of ['GOOGLE_OAUTH', 'GITHUB_OAUTH']) {

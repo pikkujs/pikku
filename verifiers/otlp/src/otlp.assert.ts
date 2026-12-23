@@ -99,7 +99,8 @@ describe('createRuntimeTelemetry against a real HTTP receiver', () => {
     assert.deepEqual(root.attributes['http.response.status_code'], {
       int: 201n,
     })
-    assert.deepEqual(root.attributes['pikku.trace.root'], { bool: false })
+    assert.deepEqual(root.attributes['pikku.trace.root'], { bool: true })
+    assert.deepEqual(child.attributes['pikku.trace.root'], { bool: false })
 
     const refused = byName('refuse')
     assert.equal(refused.traceId, failing.traceId)

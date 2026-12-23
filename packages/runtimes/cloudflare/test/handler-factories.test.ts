@@ -178,6 +178,118 @@ describe('cloudflare dispatch routes', () => {
   }
 })
 
+describe('cloudflare queue-job outcomes', () => {
+  const deliver = async (queueName: string, func: any) => {
+    const { wireQueueWorker } = await import('@pikku/core/queue')
+    const funcId = `queue_${queueName}`
+    pikkuState(null, 'queue', 'meta')[queueName] = {
+      pikkuFuncId: funcId,
+      name: queueName,
+    } as any
+    pikkuState(null, 'function', 'meta')[funcId] = {
+      pikkuFuncId: funcId,
+      inputSchemaName: null,
+      outputSchemaName: null,
+      sessionless: true,
+    } as any
+    wireQueueWorker({ name: queueName, func: { func, auth: false } } as any)
+    const Handler = createCloudflareHandler(
+      {
+        createConfig: async () => ({}),
+        createSingletonServices: async () =>
+          ({
+            logger: {
+              info: () => {},
+              warn: () => {},
+              error: () => {},
+              debug: () => {},
+            },
+          }) as any,
+      },
+      ['queue']
+    )
+    return new Handler(
+      {} as any,
+      { PIKKU_DISPATCH_SECRET: 'dispatch-secret' } as any
+    ).fetch(
+      new Request('https://unit.example.com/__pikku/queue-job', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-pikku-dispatch': 'dispatch-secret',
+        },
+        body: JSON.stringify({ queueName, data: {}, jobId: 'j1' }),
+      })
+    )
+  }
+
+  test('a discarded job is acknowledged without a retry', async () => {
+    const response = await deliver(
+      'discarded-job',
+      async (_services: any, _data: any, wire: any) => {
+        await wire.queue.discard('run settled')
+      }
+    )
+    assert.equal(response.status, 422)
+  })
+
+  test('a discard in a native queue batch acks the message and the rest still run', async () => {
+    const { wireQueueWorker } = await import('@pikku/core/queue')
+    const queueName = 'batch-job'
+    const seen: unknown[] = []
+    pikkuState(null, 'queue', 'meta')[queueName] = {
+      pikkuFuncId: `queue_${queueName}`,
+      name: queueName,
+    } as any
+    pikkuState(null, 'function', 'meta')[`queue_${queueName}`] = {
+      pikkuFuncId: `queue_${queueName}`,
+      inputSchemaName: null,
+      outputSchemaName: null,
+      sessionless: true,
+    } as any
+    wireQueueWorker({
+      name: queueName,
+      func: {
+        func: async (_s: any, data: any, wire: any) => {
+          if (data.discard) await wire.queue.discard('settled')
+          seen.push(data.id)
+        },
+        auth: false,
+      },
+    } as any)
+    const Handler = createCloudflareHandler(
+      {
+        createConfig: async () => ({}),
+        createSingletonServices: async () =>
+          ({
+            logger: {
+              info: () => {},
+              warn: () => {},
+              error: () => {},
+              debug: () => {},
+            },
+          }) as any,
+      },
+      ['queue']
+    )
+    await new Handler({} as any, {} as any).queue({
+      queue: queueName,
+      messages: [
+        { id: 'm1', body: { discard: true, id: 1 } },
+        { id: 'm2', body: { id: 2 } },
+      ],
+    })
+    assert.deepEqual(seen, [2])
+  })
+
+  test('an ordinary failure is retried', async () => {
+    const response = await deliver('failing-job', async () => {
+      throw new Error('boom')
+    })
+    assert.equal(response.status, 503)
+  })
+})
+
 const { createCloudflareQueueHandler, createCloudflareHandler: createHandler } =
   await import('../src/handler-factories.js')
 

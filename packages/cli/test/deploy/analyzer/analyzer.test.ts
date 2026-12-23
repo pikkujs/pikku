@@ -5,7 +5,7 @@ import {
   toSafeKebab,
   serverlessSseRoutes,
   unroutedHttpWirings,
-  unservedGateways,
+  unservedMessaging,
 } from '../../../src/deploy/analyzer/analyzer.js'
 import type { InspectorState } from '@pikku/inspector'
 
@@ -121,10 +121,10 @@ describe('analyzeDeployment - scenarios are not deployable', () => {
     assert.deepEqual(manifest.queues, [])
   })
 
-  test('a scenario wired as an MCP tool reaches neither the gateway nor its dependencies', () => {
+  test('a scenario wired as an MCP tool reaches neither the MCP unit nor its dependencies', () => {
     // The MCP metas are keyed by wiring, so they are the one place a scenario id
     // can still arrive from raw state after the function and workflow filters. A
-    // gateway listing one would depend on a unit that was never emitted.
+    // unit listing one would depend on a unit that was never emitted.
     const state = stateWithScenario()
     ;(state as any).mcpEndpoints = {
       toolsMeta: {
@@ -149,7 +149,7 @@ describe('analyzeDeployment - scenarios are not deployable', () => {
     )
   })
 
-  test('a harness gate gets no unit and no MCP gateway', () => {
+  test('a harness gate gets no unit and no MCP unit', () => {
     const state = stateWithScenario()
     ;(state.functions.meta as any).checkGate = {
       pikkuFuncId: 'checkGate',
@@ -174,7 +174,7 @@ describe('analyzeDeployment - scenarios are not deployable', () => {
     assert.deepEqual(manifest.mcpEndpoints, [])
   })
 
-  test('an application MCP tool still gets its gateway alongside a scenario', () => {
+  test('an application MCP tool still gets its MCP unit alongside a scenario', () => {
     const state = stateWithScenario()
     ;(state as any).mcpEndpoints = {
       toolsMeta: {
@@ -350,7 +350,7 @@ describe('analyzeDeployment - scenarios are not deployable', () => {
 
   // An MCP unit with an empty route table deploys and then never receives a
   // request: the provider builds its routing from exactly this list.
-  test('the MCP gateway is routable', () => {
+  test('the MCP unit is routable', () => {
     const state = stateWithScenario()
     ;(state as any).mcpEndpoints = {
       toolsMeta: {
@@ -742,7 +742,7 @@ function stateWithFunctionInvokingAgent(
 
 describe('analyzeDeployment - agents invoked from a function body', () => {
   // `runAgent(...)` resolves against the in-process registry, so the calling
-  // unit has to register the agent itself — the agent gateway unit is a
+  // unit has to register the agent itself — the agent unit is a
   // different worker.
   const unitOf = (state: InspectorState) =>
     analyzeDeployment(state, { projectId: 'test' }).units.find(
@@ -1527,7 +1527,7 @@ describe('unroutedHttpWirings - ownership', () => {
           {
             type: 'fetch',
             routes: [
-              { method: 'GET', route: '/mcp', pikkuFuncId: 'mcpGateway' },
+              { method: 'GET', route: '/mcp', pikkuFuncId: 'mcpHandler' },
             ],
           },
         ],
@@ -1539,7 +1539,7 @@ describe('unroutedHttpWirings - ownership', () => {
     )
   })
 
-  // The thread readers ride the gateway unit but declare no route of their own,
+  // The thread readers ride the agent unit but declare no route of their own,
   // so a declared HTTP route onto one reaches nothing and must be reported.
   test('a declared route onto a thread reader is reported', () => {
     const httpMeta = {
@@ -1676,11 +1676,11 @@ describe('analyzeDeployment - rpc.invoke between units', () => {
 })
 
 /**
- * A webhook gateway as the inspector records it: the gateway meta naming its
+ * A messaging webhook as the inspector records it: the messaging meta naming its
  * handler, and the POST/GET wrappers it projects into `http.meta` so the route
  * is visible.
  */
-function stateWithGateways(): InspectorState {
+function stateWithMessaging(): InspectorState {
   return {
     functions: {
       meta: {
@@ -1689,14 +1689,14 @@ function stateWithGateways(): InspectorState {
           name: 'handleSlack',
           services: { optimized: true, services: ['kysely'] },
         },
-        gateway__slack__post: {
-          pikkuFuncId: 'gateway__slack__post',
+        messaging__slack__post: {
+          pikkuFuncId: 'messaging__slack__post',
           inputSchemaName: null,
           outputSchemaName: null,
           sessionless: true,
         },
-        gateway__slack__verify: {
-          pikkuFuncId: 'gateway__slack__verify',
+        messaging__slack__verify: {
+          pikkuFuncId: 'messaging__slack__verify',
           inputSchemaName: null,
           outputSchemaName: null,
           sessionless: true,
@@ -1708,28 +1708,28 @@ function stateWithGateways(): InspectorState {
       meta: {
         post: {
           '/webhooks/slack': {
-            pikkuFuncId: 'gateway__slack__post',
+            pikkuFuncId: 'messaging__slack__post',
             route: '/webhooks/slack',
             method: 'post',
           },
         },
         get: {
           '/webhooks/slack': {
-            pikkuFuncId: 'gateway__slack__verify',
+            pikkuFuncId: 'messaging__slack__verify',
             route: '/webhooks/slack',
             method: 'get',
           },
         },
       },
     },
-    gateways: {
+    messaging: {
       meta: {
         slack: {
           pikkuFuncId: 'handleSlack',
           name: 'slack',
           type: 'webhook',
           route: '/webhooks/slack',
-          gateway: true,
+          messaging: true,
           tags: ['chat'],
         },
         chat: {
@@ -1737,7 +1737,7 @@ function stateWithGateways(): InspectorState {
           name: 'chat',
           type: 'websocket',
           route: '/chat',
-          gateway: true,
+          messaging: true,
         },
       },
       files: new Set(),
@@ -1753,12 +1753,12 @@ function stateWithGateways(): InspectorState {
   } as unknown as InspectorState
 }
 
-describe('analyzeDeployment - wireGateway', () => {
+describe('analyzeDeployment - wireMessaging', () => {
   // The wrappers used to become two units of their own, holding neither the
-  // handler they call nor the services it builds, and the gateway itself never
+  // handler they call nor the services it builds, and the messaging itself never
   // reached the manifest.
-  test('a webhook gateway is served from its handler unit', () => {
-    const manifest = analyzeDeployment(stateWithGateways(), {
+  test('a messaging webhook is served from its handler unit', () => {
+    const manifest = analyzeDeployment(stateWithMessaging(), {
       projectId: 'test',
     })
 
@@ -1769,8 +1769,8 @@ describe('analyzeDeployment - wireGateway', () => {
     const unit = manifest.units[0]!
     assert.deepEqual(unit.functionIds, [
       'handleSlack',
-      'gateway__slack__post',
-      'gateway__slack__verify',
+      'messaging__slack__post',
+      'messaging__slack__verify',
     ])
     assert.deepEqual(unit.services, [
       { capability: 'database', sourceServiceName: 'kysely' },
@@ -1783,17 +1783,17 @@ describe('analyzeDeployment - wireGateway', () => {
           {
             method: 'POST',
             route: '/webhooks/slack',
-            pikkuFuncId: 'gateway__slack__post',
+            pikkuFuncId: 'messaging__slack__post',
           },
           {
             method: 'GET',
             route: '/webhooks/slack',
-            pikkuFuncId: 'gateway__slack__verify',
+            pikkuFuncId: 'messaging__slack__verify',
           },
         ],
       },
     ])
-    assert.deepEqual(manifest.gateways, [
+    assert.deepEqual(manifest.messaging, [
       {
         name: 'slack',
         type: 'webhook',
@@ -1802,25 +1802,25 @@ describe('analyzeDeployment - wireGateway', () => {
         functionId: 'handleSlack',
       },
     ])
-    const state = stateWithGateways()
+    const state = stateWithMessaging()
     assert.deepEqual(unroutedHttpWirings(state.http.meta, manifest.units), [])
   })
 
-  test('a websocket gateway is reported rather than dropped', () => {
-    const state = stateWithGateways()
+  test('a messaging WebSocket is reported rather than dropped', () => {
+    const state = stateWithMessaging()
     const manifest = analyzeDeployment(state, { projectId: 'test' })
     assert.deepEqual(
-      unservedGateways(state.gateways.meta, manifest).map((g) => g.name),
+      unservedMessaging(state.messaging.meta, manifest).map((g) => g.name),
       ['chat']
     )
   })
 
-  test('a project without gateways has nothing to report', () => {
+  test('a project without messaging has nothing to report', () => {
     const manifest = analyzeDeployment(stateWithScenario(), {
       projectId: 'test',
     })
-    assert.deepEqual(manifest.gateways, [])
-    assert.deepEqual(unservedGateways(undefined, manifest), [])
+    assert.deepEqual(manifest.messaging, [])
+    assert.deepEqual(unservedMessaging(undefined, manifest), [])
   })
 })
 

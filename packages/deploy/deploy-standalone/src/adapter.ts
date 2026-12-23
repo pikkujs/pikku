@@ -4,7 +4,8 @@
  * Produces a self-contained distributable directory:
  *
  *   {app-name}/
- *   ├── bundle.js            # esbuild bundle (all deps inlined)
+ *   ├── bundle.js            # the bundle (all deps inlined)
+ *   ├── bundle.chunk-*.js    # lazily imported code, with `deploy.splitting`
  *   ├── config/              # user config (env, secrets, etc.)
  *
  * Runs on `@pikku/bun-server` (Bun.serve, native WebSockets) and compiles the
@@ -598,6 +599,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
   } as const
   readonly supportedRuntimes = ['bun'] as const
   readonly bundlesSqliteLibrary = true
+  readonly shipsBundleChunks = true
   readonly buildsLocalContent = true
   private readonly port: number
   readonly nativeSidecars: ReadonlyArray<{ name: string; dir: string }>
@@ -840,7 +842,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
     const { buildDir, logger } = options
 
     const { join, dirname } = await import('node:path')
-    const { cp, readdir, writeFile, copyFile, mkdir } =
+    const { cp, readdir, writeFile, copyFile, mkdir, rm } =
       await import('node:fs/promises')
     const { existsSync } = await import('node:fs')
 
@@ -876,6 +878,14 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
         join(unitDir, 'bundle.js.map'),
         join(outDir, 'bundle.js.map')
       )
+    }
+    const isChunk = (name: string) => name.startsWith('bundle.chunk-')
+    for (const name of (await readdir(outDir)).filter(isChunk)) {
+      await rm(join(outDir, name))
+    }
+    const chunks = (await readdir(unitDir)).filter(isChunk)
+    for (const name of chunks) {
+      await copyFile(join(unitDir, name), join(outDir, name))
     }
     logger.info(`Bundle: ${join(outDir, 'bundle.js')}`)
 
@@ -945,6 +955,8 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ? [`--target=${process.env.PIKKU_COMPILE_TARGET}`]
             : []),
           '--minify',
+          // Without it the compile merges the chunks back into one module.
+          ...(chunks.length > 0 ? ['--splitting'] : []),
           ...Object.entries(this.getDefine()).flatMap(([name, value]) => [
             '--define',
             `${name}=${value}`,

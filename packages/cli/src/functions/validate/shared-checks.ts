@@ -19,10 +19,6 @@ import {
   runRequiredDepsChecks,
 } from './required-deps-checks.js'
 import {
-  projectWiresChannels,
-  runWebsocketDepsChecks,
-} from './websocket-deps-checks.js'
-import {
   readProjectPackages,
   runPostgresDriverChecks,
 } from './postgres-driver-checks.js'
@@ -990,21 +986,6 @@ export async function runSharedProjectChecks(
     ...runPostgresDriverChecks(
       platform ? packages.filter(({ path }) => path === fnPkgPath) : packages
     )
-  )
-
-  findings.push(
-    ...runWebsocketDepsChecks({
-      root,
-      runtime:
-        typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined'
-          ? 'bun'
-          : 'node',
-      hasChannels: await projectWiresChannels(
-        root,
-        typeof pikkuConfig?.outDir === 'string' ? pikkuConfig.outDir : '.pikku'
-      ),
-      resolve: (specifier) => resolveFromProject(root, specifier),
-    })
   )
 
   findings.push(

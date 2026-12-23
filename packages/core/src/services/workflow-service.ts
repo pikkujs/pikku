@@ -79,7 +79,12 @@ export interface WorkflowService {
     input: I,
     wire: WorkflowRunWire,
     rpcService: any,
-    options?: { inline?: boolean; startNode?: string }
+    options?: {
+      inline?: boolean
+      startNode?: string
+      runId?: string
+      expectedWorkflow?: { name: string; graphHash: string }
+    }
   ): Promise<{ runId: string }>
   /** `pollIntervalMs` is a CEILING on the wait between reads, not a cadence. */
   runToCompletion<I>(

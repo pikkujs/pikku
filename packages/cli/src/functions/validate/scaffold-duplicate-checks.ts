@@ -86,6 +86,8 @@ export const SCAFFOLD_OUTPUTS: ReadonlyArray<{
     'attention.schemas.gen.ts',
     false,
   ],
+  ['incidents', 'incidentsFile', 'incidents', 'incidents.gen.ts', true],
+  ['messaging', 'messagingFile', 'messaging', 'messaging.gen.ts', true],
   ['otlpRuns', 'otlpRunsFile', 'otlp', 'otlp-runs.gen.ts', true],
   ['agent', 'publicAgentFile', 'agent', 'agent.gen.ts', true],
   ['agent', 'publicAgentSchemasFile', 'agent', 'agent.schemas.gen.ts', false],

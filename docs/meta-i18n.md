@@ -51,7 +51,7 @@ from code.
 | Kind                                          | Id                                      | Properties                                                                               |
 | --------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `function`                                    | function id                             | `title`, `summary`, `description`                                                        |
-| `trigger`, `gateway`                          | wiring name                             | `title`, `summary`, `description`                                                        |
+| `trigger`, `messaging`                          | wiring name                             | `title`, `summary`, `description`                                                        |
 | `workflow`                                    | workflow name                           | `title`, `summary`, `description`, and `node` → `{ "<step name>": "…" }` for named steps |
 | `node`                                        | node name (add-ons)                     | `displayName`, `category`, `description`                                                 |
 | `secret`, `variable`, `credential`, `keypair` | name                                    | `displayName`, `description`                                                             |

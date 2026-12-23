@@ -22,7 +22,7 @@ the union of the project's template references), because it is production runtim
 deploy runs. `pikku dev` passes a `LocalEmailService` whose `renderTemplate` reads the project's built emails again when they
 changed (`@pikku/react-email/dev`, found from the emails package). `TemplateEmailService` prefers its transport's
 `renderTemplate` to the emails it was given. The project's wiring is one line, `new TemplateEmailService({ emails,
-delegate: existingServices?.emailService })`, and does not mention dev. It is an explicit property the runtime sets, not
+delegate: existingServices?.messaging?.email })`, and does not mention dev. It is an explicit property the runtime sets, not
 a check for `LocalEmailService`: a transport is what carries it, so a test double or another runtime can too.
 
 **What this rules out:** a reload, a file read or a dynamic import in core, a project copying the service, and core

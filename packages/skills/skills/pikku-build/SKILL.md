@@ -40,7 +40,37 @@ agent:
 
 Apart from `app.md`, which indexes its own phase files, each reference names the topics it leans on but never tells you to open another file; this list is the only routing. Open a reference when its line matches, not up front.
 
-## Bootstrap before anything else
+## Choose the smallest setup that serves the brief
+
+Read `pikku.config.json` first. Check `frontends`, `backends`, `scaffold` and the
+existing functions package. Keep the project's current names and settings.
+For a browser-only feature (for example a one-minute countdown), build and
+exercise the UI directly. Leave existing infrastructure alone. If the project
+has no backend and the feature runs entirely in the browser, skip the server
+bootstrap, virtual users and database steps.
+
+App sign-in and browser analytics ingestion both require a backend. If the
+project has none, run `pikku backend new api`, then `bun install`,
+`pikku bootstrap`, `pikku all` and `pikku db generate`. Review the migrations
+and apply them locally with `pikku db migrate` before enabling the feature.
+
+| Approved need | What to do when missing |
+| --- | --- |
+| Server code, shared state or a scheduled job | `pikku backend new api` creates the first backend with SQLite. Reuse an existing backend for new features. |
+| App sign-in | `pikku enable auth --providers google` for Google only. Use `google,email-password` only when both are wanted. See `pikku-auth`. |
+| Browser analytics ingest | Declare the requested events and run `pikku enable analytics`. See `pikku-analytics`. |
+| HTTP access to workflows | `pikku enable workflow` generates routes. A daily reminder uses a scheduler and a workflow, and needs no public route. See `pikku-workflow`. |
+| Live updates | Follow `pikku-realtime`. `pikku enable events` alone exposes no stream. |
+
+Run only the commands needed for the approved change, from the project root.
+Check the installed command's help first. If unavailable, report the version
+gap. Avoid replacing a scaffold, deleting migrations or relaxing checks to
+make a feature fit. After setup, install any new dependencies and regenerate
+with `pikku all`. For a new SQLite backend or a schema change, run
+`pikku db generate`, review the migrations and apply them locally with
+`pikku db migrate`. Verify the requested behaviour.
+
+## Bootstrap before backend codegen
 
 ```sh
 bunx --bun pikku bootstrap

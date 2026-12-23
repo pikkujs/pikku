@@ -64,6 +64,10 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 	expression := node.Expression()
 	wrapper := s.resolveCalleeName(node, isFunctionHelper)
+	if wrapper == "pikkuAtomicFunc" {
+		s.visitAtomic(node)
+		return
+	}
 	// Refused by addWorkflow (PKU643); it is not a function to register.
 	if wrapper == "" || wrapper == "pikkuWorkflowComplexFunc" {
 		return
@@ -163,6 +167,14 @@ func (s *Context) addFunctions(node *ast.Node) {
 		mock = s.readFunctionMock(firstArg, name)
 		m.Mock = tsutil.OrNil(mock)
 		m.Deploy = tsutil.GetPropertyValue(firstArg, "deploy").AsString()
+		if p := literalProperty(firstArg, "incidentPolicy"); p != nil {
+			policies, ok := s.incidentPolicies(p)
+			if !ok {
+				s.Log.Critical(diag.InvalidValue, "Function '"+name+"' requires incidentPolicy to be an array of exported defineIncidentPolicy constants with literal rules and unique export names.")
+				return
+			}
+			m.IncidentPolicy = policies
+		}
 		m.ApprovalRequired = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "approvalRequired").Truthy())
 		if v := tsutil.GetPropertyValue(firstArg, "workflowQueued"); v.Bool != nil && *v.Bool {
 			m.WorkflowQueued = tsutil.BoolPtr(true)
@@ -315,7 +327,8 @@ func (s *Context) addFunctions(node *ast.Node) {
 		}
 		// A harness workflow has no body: like any workflow, only an explicit
 		// `auth: false` opens it.
-		if wrapper == harnessWorkflowWrapper {
+		// So is a list function whose handler cannot be read.
+		if wrapper == harnessWorkflowWrapper || isListFunc {
 			minimal.Auth = m.Auth
 			minimal.Sessionless = tsutil.BoolPtr(m.Auth != nil && !*m.Auth)
 		}
@@ -517,12 +530,12 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 
 	if s.Options.ClassificationCheck && handler != nil {
-		s.checkClassification(name, handler, wrapper != "pikkuFunc")
+		s.checkClassification(name, handler, wrapper != "pikkuFunc" && !isSessionedList(wrapper, m.Auth))
 	}
 
 	// A subscribe function authorises like pikkuFunc: it wants a session until a
 	// route wires it auth: false (a public topic).
-	sessionless := wrapper != "pikkuFunc" && !isSubscribe
+	sessionless := wrapper != "pikkuFunc" && !isSubscribe && !isSessionedList(wrapper, m.Auth)
 	if isWorkflowWrapper(wrapper) {
 		// A workflow is a function, so unset auth wants a session. Only an explicit
 		// `auth: false` opens it.
@@ -1042,4 +1055,29 @@ func unionMembers(t *checker.Type) []*checker.Type {
 		return t.Types()
 	}
 	return []*checker.Type{t}
+}
+
+func (s *Context) incidentPolicies(node *ast.Node) (map[string]state.Raw, bool) {
+	list := s.constArrayLiteral(node)
+	if list == nil {
+		return nil, false
+	}
+	policies := map[string]state.Raw{}
+	for _, entry := range list.Elements() {
+		init := s.constInitializer(entry)
+		if init == nil || !s.isNamedExport(init.Parent) || s.resolveCalleeName(init, func(name string) bool { return name == "defineIncidentPolicy" }) == "" || len(init.Arguments()) != 1 {
+			return nil, false
+		}
+		id := init.Parent.Name().Text()
+		arg := init.Arguments()[0]
+		value, ok := readJSONLiteral(arg)
+		if !ok || !ast.IsObjectLiteralExpression(tsutil.UnwrapAs(arg)) {
+			return nil, false
+		}
+		if prior, exists := policies[id]; exists && string(prior) != string(value) {
+			return nil, false
+		}
+		policies[id] = value
+	}
+	return policies, true
 }

@@ -1,0 +1,7 @@
+{
+  "name": "messaging-setup-fixture",
+  "private": true,
+  "files": [
+    "messages"
+  ]
+}

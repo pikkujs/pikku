@@ -8,7 +8,7 @@ use tsrs_checker::{ObjectFlags, SignatureKind, Type, TypeFlags};
 use tsrs_core::P;
 
 use super::util_channel_cli::resolve_ref_contract;
-use super::util_callee::is_pikku_func;
+use super::util_callee::{is_pikku_or_list_func, is_sessioned_list};
 use super::util_shared::wiring_call;
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::codes;
@@ -637,9 +637,14 @@ impl Context<'_> {
             && ast::is_call_expression(fi)
             && ast::is_identifier(fi.expression().unwrap());
         if needs {
-            let r = self.resolve_callee_name(fi, &is_pikku_func);
+            let r = self.resolve_callee_name(fi, &is_pikku_or_list_func);
+            let literal_auth = fi
+                .arguments()
+                .first()
+                .filter(|a| ast::is_object_literal_expression(**a))
+                .and_then(|a| tsutil::get_property_value(*a, "auth").bool);
             if let Some(m) = self.state.functions.meta.get_mut(pikku_func_id) {
-                m.sessionless = Some(r != "pikkuFunc");
+                m.sessionless = Some(r != "pikkuFunc" && !is_sessioned_list(&r, m.auth.or(literal_auth)));
             }
         }
     }

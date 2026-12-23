@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import semver from 'semver'
 import type { ValidateFinding } from './virtual-user-checks.js'
 import { applyRuleSeverity } from './rule-severity.js'
 import {
@@ -152,6 +154,10 @@ export type PolicyKey =
   | 'enforceVariablesService'
   | 'enforceSupervisor'
   | 'enforceCliCommands'
+  | 'enforceThrowingQueries'
+  | 'enforceTypedErrors'
+  | 'enforcePermissionGate'
+  | 'enforceNoSessionGuard'
 export type PolicyLevel = 'off' | 'warn' | 'error'
 export type PolicyLevels = Record<PolicyKey, PolicyLevel>
 
@@ -175,6 +181,72 @@ const restrictedProperties = (
   properties: RestrictedProperty[],
   message: string
 ) => ['error', ...properties.map((p) => ({ ...p, message }))]
+
+/** The oxlint plugin `@pikku/cli` ships, as an app's `jsPlugins` names it. */
+export const OXLINT_PIKKU_PLUGIN = '@pikku/cli/oxlint'
+
+/** The Pikku plugin's rules the active policies turn on. */
+export const policyPluginRules = (levels: PolicyLevels): string[] =>
+  (Object.keys(OXLINT_POLICY_RULES) as PolicyKey[])
+    .filter((key) => levels[key] !== 'off')
+    .flatMap((key) => Object.keys(OXLINT_POLICY_RULES[key].rules))
+    .filter((rule) => pluginOf(rule) === 'pikku')
+
+/** `jsPlugins` the active policies need loaded; empty when none does. */
+export const policyJsPlugins = (levels: PolicyLevels): string[] =>
+  policyPluginRules(levels).length > 0 ? [OXLINT_PIKKU_PLUGIN] : []
+
+type ConfigObject = {
+  extends?: unknown
+  jsPlugins?: unknown[]
+  rules?: Record<string, unknown>
+}
+
+const readConfig = async (file: string): Promise<ConfigObject> => {
+  try {
+    if (file.endsWith('.ts')) {
+      return (await import(pathToFileURL(file).href)).default ?? {}
+    }
+    const { Bun } = globalThis as unknown as {
+      Bun: { JSONC: { parse: (text: string) => unknown } }
+    }
+    return Bun.JSONC.parse(await readFile(file, 'utf8')) as ConfigObject
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * The JS plugins and Pikku rules an oxlint config and what it extends set.
+ * `bun lint --print-config` runs JS plugin rules but leaves them out of
+ * `rules`, and leaves out inherited `jsPlugins`, so they are read from the
+ * files.
+ */
+const pluginSettingsIn = async (
+  config: ConfigObject,
+  dir: string,
+  seen = new Set<string>()
+): Promise<{ jsPlugins: unknown[]; rules: Record<string, unknown> }> => {
+  const jsPlugins: unknown[] = []
+  const rules: Record<string, unknown> = {}
+  for (const base of [config.extends ?? []].flat()) {
+    const file = typeof base === 'string' ? resolve(dir, base) : undefined
+    if (file && seen.has(file)) continue
+    if (file) seen.add(file)
+    const inherited = await pluginSettingsIn(
+      file ? await readConfig(file) : (base as ConfigObject),
+      file ? dirname(file) : dir,
+      seen
+    )
+    jsPlugins.push(...inherited.jsPlugins)
+    Object.assign(rules, inherited.rules)
+  }
+  jsPlugins.push(...(config.jsPlugins ?? []))
+  for (const [rule, value] of Object.entries(config.rules ?? {})) {
+    if (pluginOf(rule) === 'pikku') rules[rule] = value
+  }
+  return { jsPlugins, rules }
+}
 
 /**
  * Rules a `pikku.config.json` `lint` key requires while it is not `'off'`.
@@ -247,6 +319,30 @@ export const OXLINT_POLICY_RULES: Record<
         ],
         'Expose a `pikku` CLI command rather than reading argv.'
       ),
+    },
+  },
+  enforceThrowingQueries: {
+    use: '`executeTakeFirstOrThrow(() => new SomeError())`, one statement instead of a query and a check',
+    rules: {
+      'pikku/prefer-execute-take-first-or-throw': 'error',
+    },
+  },
+  enforceTypedErrors: {
+    use: 'a typed error from `#pikku/error`, which gives the caller the right status',
+    rules: {
+      'pikku/no-plain-error': 'error',
+    },
+  },
+  enforcePermissionGate: {
+    use: '`permissions`, where authorization can be seen and reused',
+    rules: {
+      'pikku/no-forbidden-in-function': 'error',
+    },
+  },
+  enforceNoSessionGuard: {
+    use: 'the session the runner already requires',
+    rules: {
+      'pikku/no-session-guard': 'error',
     },
   },
 }
@@ -366,6 +462,10 @@ export const policyLevels = (lint: unknown): PolicyLevels => {
     enforceVariablesService: levelOfKey('enforceVariablesService'),
     enforceSupervisor: levelOfKey('enforceSupervisor'),
     enforceCliCommands: levelOfKey('enforceCliCommands'),
+    enforceThrowingQueries: levelOfKey('enforceThrowingQueries'),
+    enforceTypedErrors: levelOfKey('enforceTypedErrors'),
+    enforcePermissionGate: levelOfKey('enforcePermissionGate'),
+    enforceNoSessionGuard: levelOfKey('enforceNoSessionGuard'),
   }
 }
 
@@ -553,7 +653,7 @@ export const defaultExec: OxlintExec = (file, args, { cwd, timeoutMs }) =>
         killSignal: 'SIGKILL',
         maxBuffer: 512 * 1024 * 1024,
         // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
-        env: { ...process.env, NO_COLOR: '1' },
+        env: { ...process.env, NO_COLOR: '1', BUN_BE_BUN: '1' },
       },
       (error, stdout, stderr) => {
         const e = error as
@@ -701,6 +801,36 @@ export const loadProject = async (root: string): Promise<Project | null> => {
   }
 }
 
+/** What lints an app: an executable and the arguments that come before the run's own. */
+export type Linter = { file: string; args: string[]; shown: string }
+
+/**
+ * `bun lint`, which reads the app's oxlint config, has the type-aware rules
+ * built in and prints what oxlint prints, so an app on Bun installs nothing.
+ * `--no-script` keeps Bun from running the app's own `lint` script instead, and
+ * `--flavor=oxlint` from picking up an ESLint config beside the oxlint one.
+ * Undefined on Node and on a Bun older than 1.5, where the app's own oxlint runs.
+ */
+export const bunLinter = (
+  version: string | undefined = process.versions.bun
+): Linter | undefined =>
+  version && semver.gte(semver.coerce(version) ?? '0.0.0', '1.5.0')
+    ? {
+        file: process.execPath,
+        args: ['lint', '--no-script', '--flavor=oxlint'],
+        shown: 'bun lint --no-script --flavor=oxlint',
+      }
+    : undefined
+
+const ownOxlint = (root: string, bin: string): Linter => ({
+  file: bin,
+  args: [],
+  shown: rel(root, bin),
+})
+
+/** A script that runs the linter, whichever way it is started. */
+export const LINT_COMMAND = /\boxlint\b|\bbun lint\b/
+
 export type Located = {
   /** Absolute path of the oxlint executable, if one is installed. */
   bin?: string
@@ -838,6 +968,7 @@ const NO_ANY = [
 
 /** The typed shape of `oxlint --print-config` that these checks read. */
 type ResolvedConfig = {
+  jsPlugins?: unknown[]
   plugins?: string[] | null
   rules?: Record<string, unknown>
   options?: { typeAware?: unknown } | null
@@ -875,7 +1006,9 @@ const DEFEATING_HINT = Object.entries(DEFEATING_OPTIONS)
   .join(', ')
 
 /**
- * Check 1 — oxlint is installed and configured for the rules that matter.
+ * Check 1 — there is a linter, and it is configured for the rules that matter.
+ *
+ * On Bun the linter is `bun lint` and nothing has to be installed.
  *
  * Reports `oxlint-not-installed`, `oxlint-config-missing`,
  * `oxlint-rule-missing` and `oxlint-type-aware-off`. The resolved config comes
@@ -888,18 +1021,21 @@ const DEFEATING_HINT = Object.entries(DEFEATING_OPTIONS)
 export const runOxlintSetupChecks = async (
   root: string,
   exec: OxlintExec = defaultExec,
-  platform = false
+  platform = false,
+  builtIn: Linter | undefined | null = bunLinter()
 ): Promise<ValidateFinding[]> => {
   const project = await loadProject(root)
   if (!project) return []
   const findings: ValidateFinding[] = []
   const pkgPath = join(project.installDir, 'package.json')
   const located = await locateOxlint(project)
+  const linter =
+    builtIn ?? (located.bin ? ownOxlint(root, located.bin) : undefined)
 
   // (a) installed and declared
   const problems: string[] = []
   const names: string[] = []
-  for (const name of OXLINT_PACKAGES) {
+  for (const name of builtIn ? [] : OXLINT_PACKAGES) {
     const installed =
       name === 'oxlint' ? !!located.bin : located.tsgolintInstalled
     if (!located.declared[name]) {
@@ -943,13 +1079,24 @@ export const runOxlintSetupChecks = async (
 
   let resolved: ResolvedConfig | undefined
   let resolveError: string | undefined
-  if (config && located.bin) {
-    const result = await exec(located.bin, ['--print-config'], {
+  if (config && linter) {
+    const result = await exec(linter.file, [...linter.args, '--print-config'], {
       cwd: config.dir,
       timeoutMs: 60_000,
     })
     try {
       resolved = JSON.parse(result.stdout) as ResolvedConfig
+      const written = await pluginSettingsIn(
+        await readConfig(config.file),
+        config.dir
+      )
+      if (
+        [...written.jsPlugins, ...(resolved.jsPlugins ?? [])].includes(
+          OXLINT_PIKKU_PLUGIN
+        )
+      ) {
+        resolved.rules = { ...written.rules, ...resolved.rules }
+      }
     } catch {
       resolveError = (
         result.spawnError ||
@@ -1027,7 +1174,7 @@ export const runOxlintSetupChecks = async (
       )
     )
     const scriptTypeAware = scripts.some(
-      (s) => /\boxlint\b/.test(s) && s.includes('--type-aware')
+      (s) => LINT_COMMAND.test(s) && s.includes('--type-aware')
     )
     if (resolved.options?.typeAware !== true && !scriptTypeAware) {
       findings.push({
@@ -1051,14 +1198,15 @@ export const runOxlintSetupChecks = async (
       )
     )
     if (strict) findings.push(...strictFindings(root, config.file, resolved))
-  } else if (config && located.bin && resolveError !== undefined) {
+  } else if (config && linter && resolveError !== undefined) {
     findings.push({
       id: 'oxlint-rule-missing',
       severity: 'error',
       message: `could not resolve the oxlint config ${rel(root, config.file)}, so ${OXLINT_REQUIRED_RULES.join(' and ')} cannot be shown to be on: ${resolveError.split('\n')[0]}`,
       path: config.file,
       fixHint: [
-        `Run \`${rel(root, located.bin)} --print-config\` in ${rel(root, config.dir)} and fix what it reports (a directory with both .oxlintrc.json and .oxlintrc.jsonc, an unreadable extends, an oxlint too old for --print-config).`,
+        `Run \`${linter.shown} --print-config\` in ${rel(root, config.dir)} and fix what it reports (a directory with both .oxlintrc.json and .oxlintrc.jsonc, an unreadable extends, an oxlint too old for --print-config).`,
+        `A "jsPlugins" entry that cannot be resolved also stops it: ${OXLINT_PIKKU_PLUGIN} needs @pikku/cli in the app's devDependencies.`,
         'The resolved config must enable, at "error":',
         CONFIG_SNIPPET,
       ].join('\n'),
@@ -1111,7 +1259,16 @@ const policyFindings = (
       path: configFile,
       fixHint: [
         `In ${rel(root, configFile)} make sure these are set (an "overrides" entry may switch them off for specific files):`,
-        JSON.stringify({ rules: policy.rules }, null, 2),
+        JSON.stringify(
+          {
+            ...(Object.keys(policy.rules).some((r) => pluginOf(r) === 'pikku')
+              ? { jsPlugins: [OXLINT_PIKKU_PLUGIN] }
+              : {}),
+            rules: policy.rules,
+          },
+          null,
+          2
+        ),
         `Or set "lint": { "${key}": "off" } in pikku.config.json.`,
         ENABLE_HINT,
       ].join('\n'),
@@ -1211,9 +1368,9 @@ const rank = (f: ValidateFinding, required: Set<string>): number =>
   (required.has(f.id) ? 0 : 1)
 
 /**
- * Check 2 — run the app's own oxlint, type-aware, over the project's source directories.
+ * Check 2 — run `bun lint`, or on Node the app's own oxlint, type-aware, over the project's source directories.
  *
- * Runs last. Skipped (with an info finding saying why) when check 1 found
+ * Runs last. On Node, skipped (with an info finding saying why) when check 1 found
  * oxlint or oxlint-tsgolint not installed, since there is nothing to run.
  * Generated output is excluded, and no fix flag is ever passed: `--fix` leaves
  * these rules alone and `--fix-dangerously` rewrites a bare `verify(sig)` to
@@ -1226,7 +1383,8 @@ const rank = (f: ValidateFinding, required: Set<string>): number =>
  */
 export const runOxlintRun = async (
   root: string,
-  exec: OxlintExec = defaultExec
+  exec: OxlintExec = defaultExec,
+  builtIn: Linter | undefined | null = bunLinter()
 ): Promise<ValidateFinding[]> => {
   const project = await loadProject(root)
   if (!project) return []
@@ -1250,7 +1408,12 @@ export const runOxlintRun = async (
     )
 
   const located = await locateOxlint(project)
-  if (!located.bin || !located.tsgolintInstalled) {
+  const linter =
+    builtIn ??
+    (located.bin && located.tsgolintInstalled
+      ? ownOxlint(root, located.bin)
+      : undefined)
+  if (!linter) {
     return skip(
       `${[!located.bin && 'oxlint', !located.tsgolintInstalled && 'oxlint-tsgolint'].filter(Boolean).join(' and ')} not installed`
     )
@@ -1265,9 +1428,9 @@ export const runOxlintRun = async (
       ? project.config.validate.oxlint.timeoutSeconds
       : OXLINT_DEFAULT_TIMEOUT_SECONDS
   const args = oxlintRunArgs({ ...project, srcDirs }, cwd)
-  const command = `${rel(root, located.bin)} ${args.join(' ')}`
+  const command = `${linter.shown} ${args.join(' ')}`
 
-  const result = await exec(located.bin, args, {
+  const result = await exec(linter.file, [...linter.args, ...args], {
     cwd,
     timeoutMs: timeoutSeconds * 1000,
   })

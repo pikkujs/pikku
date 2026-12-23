@@ -329,8 +329,8 @@ test('outbound middleware sees explicit sends and returned replies once each', a
 test('a message handler that returns nothing does not attempt to send', async () => {
   // The connect path already guards this; the message path did not, so a handler
   // with nothing to say produced `send requires a non-empty message` on every
-  // message. Gateway websockets hit it every time — their generated message
-  // handler returns undefined by design — which is why a chat gateway could
+  // message. Messaging websockets hit it every time — their generated message
+  // handler returns undefined by design — which is why a chat messaging could
   // accept a connection and never deliver anything to its handler.
   resetPikkuState()
   pikkuState(null, 'package', 'singletonServices', mockSingletonServices as any)

@@ -1,4 +1,4 @@
-import type { StaticMount } from '@pikku/node-http-server'
+import type { StaticMount } from '../../server/dev-server-runner.interface.js'
 import {
   assertFrontendBuilt,
   type ServedFrontend,

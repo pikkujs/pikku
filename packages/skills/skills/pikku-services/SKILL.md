@@ -22,6 +22,18 @@ request-scoped logger or audit buffer is a wire service, and startup work that
 needs the singletons goes in `pikkuServerLifecycle` rather than in a module's
 top level.
 
+## Where to construct services
+
+**Required for tree shaking.** Define each service as a class under `src/services/`. Construct it in the owning `services.ts` inside the generated `requiredSingletonServices.<name>` or `requiredWireServices.<name>` branch. Check the package’s imports map. With `#pikku/*.js` mapped to `./.pikku/*.ts`, use `#pikku/pikku-services.gen.js` in apps and `#pikku/addon/pikku-services.gen.js` in addons. If the addon already maps that alias into `./.pikku/addon/*.ts`, use `#pikku/pikku-services.gen.js`. Put heavy imports and credential reads inside that branch. Platform factories use the supplied `requiredServices` list for the consuming unit. Check both the enabled and unused paths.
+
+Trace consumers before choosing the guard. If `api` needs `database`, construct the database when `requiredSingletonServices.database || requiredSingletonServices.api`. A function that only asks for `api` can leave the database flag false. Lifecycle hooks alone do not mark a service as required. For a service every unit needs at startup, add its name to `forceRequiredServices` in `pikku.config.json`. This affects the generated manifest only. Dev and serve build the platform factory’s `requiredServices` list separately. Destructure platform dependencies from `existingServices` in the `pikkuServices` factory so inspection includes them in that list. For unit-specific hooks, use the same condition for the hook and its dependencies.
+
+Follow the host's existing `services.ts`. Build the application's services in `pikkuServices` and the addon's private services in `pikkuAddonServices`. When several hosts need the same service at startup, share its factory in the owning services module and call it from each host's service composition. Reserve `lib/` for pure functions that compute a result from their arguments. Put shared interfaces in `types/`, schemas in `schemas/` or next to their declarations, and all Pikku functions including `pikkuAtomicFunc` in `functions/`. Use the host’s database service and conventions, including injected Kysely where available.
+
+Trace each dependency to its owner. Reuse an injected cache, secrets service, logger or scheduler. A host-specific connection belongs in platform services. Only the owner closes it. Pikku runs the scheduler in dev, serve and the generated standalone binary. Declare jobs with `wireScheduler`.
+
+Use `pikkuPlatformServices` for host infrastructure. If a linked addon needs the host's vault or storage, supply its platform module after the host's through repeated `--platform-services` flags in dev and serve, and `--platformServices` in standalone builds. Keep wire files declarative. Put stateful service implementations in named classes under `src/services/` and let the factory inject their dependencies.
+
 ## Services the runtime injects
 
 `pikku dev` and `pikku serve` build a set of singletons before your
@@ -51,6 +63,15 @@ gets one from a platform services module. Building it in `pikkuServices`, a
 `pikku.cache.hit` after validation to count hits and misses. Keys and values
 stay private. See `docs/cache.md`.
 
+## Atomic functions
+
+For a conditional update shared across replicas, export a `pikkuAtomicFunc`
+from `@pikku/core/services`. Use a flat destructured input, awaited store reads,
+guard returns before writes, and a final return. The inspector compiles only
+bounded operations. Keep external calls outside the body. Run `pikku all`,
+then call `atomicStore.run(operation, input)` on the host's injected service.
+See `docs/atomic-functions.md` for the supported subset and deployment limits.
+
 ## Pick the reference
 
 | You are…                                                                     | Read                                                         |
@@ -64,13 +85,9 @@ stay private. See `docs/cache.md`.
 
 ## Where a value may be read
 
-- **Never `process.env` inside a Pikku function.** Use `services.variables.get()`
-  or `services.secrets`. `process.env` belongs to server bootstrap (`start.ts`)
-  — and under `pikku dev` / `pikku serve` there is no `start.ts` at all, so
-  startup work goes in a `pikkuServerLifecycle` hook, which receives the
-  singletons and reads through `variables` too.
+- **Never use `process.env` inside a Pikku function.** Use `services.variables.get()` for non-sensitive values. Read secrets in a service factory and inject the configured client into the function. A URL that can carry credentials belongs in `defineSecret` even if a local example has no password. Non-sensitive settings such as a cache prefix belong in `defineVariable`. A schema alone declares neither.
 - **Never `fs`, `child_process` or `process.argv` in app code either.**
-  `pikku validate` reports each of them through the app's oxlint, so a
+  `pikku validate` reports each of them through the app's lint rules, so a
   function that needs one has the wrong shape:
 
   | Instead of                                                                                                 | Use                                                                    | `lint` key                |
@@ -80,7 +97,7 @@ stay private. See `docs/cache.md`.
   | `child_process`, `execa`, `cross-spawn`, `shelljs`, `Bun.spawn`, `Bun.$`                                   | the Supervisor, which owns the process and its output                  | `enforceSupervisor`       |
   | `process.argv`, `Bun.argv`, `Deno.args`, `commander`, `yargs`, `minimist`, `parseArgs`                     | a `pikku` CLI command, which receives typed input                      | `enforceCliCommands`      |
 
-  Opting out: `start.ts`, `server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are already
+  Existing `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are already
   exempt by the `overrides` entry `pikku enable oxlint` writes. One line
   elsewhere takes a plain comment, `// oxlint-disable-next-line
 no-restricted-properties -- why`. These rules apply to apps and addons, not library packages. A whole

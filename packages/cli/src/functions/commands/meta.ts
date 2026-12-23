@@ -10,6 +10,7 @@ import { databaseContext } from '../db/db-context.js'
 import { workspaceRoot } from '../../utils/workspace-root.js'
 import {
   agentRows,
+  modelRows,
   agentRunnerFacts,
   agentSummaries,
   layoutFacts,
@@ -71,6 +72,7 @@ const frontendDirs = (config: any): string[] => {
   const appsDir = join(config.rootDir, 'apps')
   return existsSync(appsDir)
     ? readdirSync(appsDir)
+        .sort()
         .map((app) => join(appsDir, app))
         .filter((dir) => existsSync(join(dir, 'src')))
     : []
@@ -102,6 +104,7 @@ const readProjectFacts = async (config: any, state: any): Promise<string[]> => {
   return formatProjectFacts({
     agents: agentSummaries(state.agents?.agentsMeta),
     models: config.models ?? {},
+    modelDefinitions: state.agents?.models,
     configFile: config.configFile
       ? relative(rootDir, config.configFile)
       : 'pikku.config.json',
@@ -131,7 +134,9 @@ const readProjectFacts = async (config: any, state: any): Promise<string[]> => {
 const messageDirs = (config: any): string[] => {
   const appsDir = join(config.rootDir, 'apps')
   const apps = existsSync(appsDir)
-    ? readdirSync(appsDir).map((app) => join(appsDir, app))
+    ? readdirSync(appsDir)
+        .sort()
+        .map((app) => join(appsDir, app))
     : []
   return [
     ...new Set([
@@ -814,6 +819,7 @@ const readProjectRows = async (
     ...messageDirs(config).flatMap((dir) =>
       translationRows(dir, config.rootDir)
     ),
+    ...modelRows(state.agents?.models ?? {}),
     ...Object.entries(config.models ?? {}).map(([alias, model]) => ({
       kind: 'model',
       name: alias,

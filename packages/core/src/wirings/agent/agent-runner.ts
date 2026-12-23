@@ -61,7 +61,7 @@ import {
   finalizeAgentRun,
   lastUserMessageText,
 } from './agent-finalize.js'
-import { resolveModelConfig } from './agent-model-config.js'
+import { resolveAgentModel } from './agent-model-config.js'
 import { validateAgentOutput } from './agent-output.js'
 import { deniedToolResult, randomUUID } from './agent-utils.js'
 import {
@@ -727,7 +727,13 @@ async function continueAfterToolResultSync(
     agentMiddlewares
   )
 
-  const resolved = resolveModelConfig(resolvedName, agent)
+  const resolved = await resolveAgentModel(resolvedName, agent, {
+    packageName,
+    resolver: singletonServices.agentModelResolver,
+    tools: resumeTools.length > 0,
+    stream: false,
+    json_schema: !!meta?.outputSchema,
+  })
   const maxSteps = resolved.maxSteps ?? 10
 
   const runnerParams: AgentRunnerParams = {

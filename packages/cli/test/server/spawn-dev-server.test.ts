@@ -253,8 +253,10 @@ test('a server whose pid cannot be recorded is not left running', async () => {
     )
     // A server that was ended before it wrote anything is ended too.
     await new Promise((resolve) => setTimeout(resolve, 1000))
-    if (!existsSync(pidFile)) return
-    const pid = Number(readFileSync(pidFile, 'utf8').trim())
+    // Killed between creating the file and writing to it, it leaves an empty one,
+    // and pid 0 would ask after this process's own group.
+    const pid = existsSync(pidFile) && Number(readFileSync(pidFile, 'utf8'))
+    if (!pid) return
     const alive = () => {
       try {
         process.kill(pid, 0)

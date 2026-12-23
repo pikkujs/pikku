@@ -1,3 +1,5 @@
+import { messagingSchema } from './messaging.schema.js'
+export { messagingSchema }
 import { CamelCasePlugin, sql, type Kysely } from 'kysely'
 import type { TablesDeclaration } from '@pikku/core/db'
 import {
@@ -32,6 +34,7 @@ import { keySchema } from './key.schema.js'
 import { leaseSchema } from './lease.schema.js'
 import { rateLimitSchema } from './rate-limit.schema.js'
 import { cacheSchema } from './cache.schema.js'
+import { incidentsSchema } from './incidents.schema.js'
 import { attentionSchema } from './attention.schema.js'
 import { secretSchema } from './secret.schema.js'
 import { sessionSchema } from './session.schema.js'
@@ -141,11 +144,14 @@ export const pikkuSchemas: PikkuSchema[] = [
   virtualUserSchema,
   virtualUserScheduleSchema,
   keySchema,
+  incidentsSchema,
+  messagingSchema,
   attentionSchema,
 ]
 
 export { agentSchema } from './agent.schema.js'
 export { analyticsSchema } from './analytics.schema.js'
+export { incidentsSchema } from './incidents.schema.js'
 export { attentionSchema } from './attention.schema.js'
 export { auditSchema } from './audit.schema.js'
 export { channelSchema } from './channel.schema.js'

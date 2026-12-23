@@ -36,7 +36,7 @@ should go through `getUploadURL` and be sent by the client directly.
 (building it there is PKU726):
 
 ```typescript
-import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { pikkuPlatformServices } from '#pikku/setup'
 import { ConsoleLogger } from '@pikku/core/services'
 
 export const createPlatformServices = pikkuPlatformServices(

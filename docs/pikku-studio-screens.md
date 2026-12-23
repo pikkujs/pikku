@@ -312,12 +312,12 @@ it is shown. A plain string is never a way to show text.
 `{placeholders}` are not typed against `values`: a key whose placeholder the
 data does not carry renders the placeholder's name. Keep the two in step.
 
-### Gateway setup
+### Messaging setup
 
-A package that ships a chat-app gateway adapter declares how Studio walks a
+A package that ships a chat-app messaging adapter declares how Studio walks a
 person through connecting it, in the same `definePlugin`, never in the
-gateway's runtime code. `gateways` is keyed by the `platform` of the
-`wireGateway` it sets up:
+messaging adapter's runtime code. `messaging` is keyed by the `platform` of the
+`wireMessaging` it sets up:
 
 ```ts
 import { definePlugin } from '#pikku/addon/screens'
@@ -325,9 +325,9 @@ import { definePlugin } from '#pikku/addon/screens'
 export default definePlugin({
   title: 'slack__title',
   screens: [],
-  gateways: {
+  messaging: {
     slack: {
-      title: 'slack_gateway__title',
+      title: 'slack_messaging__title',
       setup: [
         { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
         {
@@ -347,7 +347,7 @@ export default definePlugin({
 | `keys`    | `secret`                        | pastes the credentials the adapter reads, stored as the secret of that name |
 | `address` |                                 | copies the address the provider is to post to                               |
 | `check`   | `expect: 'verified'\|'message'` | waits for the provider's verification handshake, or for its first message   |
-| `link`    |                                 | scans a QR code, for a `listener` gateway that has no address               |
+| `link`    |                                 | scans a QR code, for a `listener` messaging that has no address               |
 | `manual`  |                                 | does something only a person can, at the provider's console                 |
 
 `title` and every step's `text` are message keys in the package's
@@ -355,14 +355,14 @@ export default definePlugin({
 names (the label of a field in its console) are never translated: pass them as
 `values`, which fill the text's `{placeholders}`. Every field is a literal.
 
-The main app declares its own gateways the same way, in its own
+The main app declares its own messaging the same way, in its own
 `definePlugin` (`src/studio.ts`) imported from `#pikku/screens`, and wires
 addons with `ui: true` so that Studio reads the ones they ship.
 
-A `wireGateway` with a `platform` that no `definePlugin` of the app or of an
+A `wireMessaging` with a `platform` that no `definePlugin` of the app or of an
 addon wired with `ui: true` sets up gives Studio nothing to show, so
 `pikku all` warns with PKU372, and fails under `--strict-meta` (which
-`pikku validate --strict --codegen` passes). A gateway with no `platform` has
+`pikku validate --strict --codegen` passes). A messaging registration with no `platform` has
 nothing to key a setup by and is not checked. Where an addon's `definePlugin` is read:
 only when it is wired with `ui: true`; adding the entry to the adapter package alone
 is not enough.
@@ -425,7 +425,7 @@ export default definePlugin({
 
 A trigger source's `title` and every step's `text` are message keys, like every
 other `definePlugin` key, so a missing one is PKU358. Its `setup` uses the
-gateway steps, but not `link` (a webhook has an address, not a QR code). A
+messaging steps, but not `link` (a webhook has an address, not a QR code). A
 `keys` step's `secret` names either the source's
 **credential**, the one that holds its signing secret (`credential` on the
 source, `<name>WebhookSecret` by default), or a secret the app declares with
@@ -479,7 +479,7 @@ Imported from there rather than from `@pikku/core/addon`, tsc checks:
 - each `copy` words every `variant` its data can name, figures included;
 - `redirect` keys are variants of the source and its targets are arranged
   screen ids or paths;
-- every message key, a gateway's `title` and its steps' `text` included, is in
+- every message key, a messaging registration's `title` and its steps' `text` included, is in
   `messages/en.json`;
 - a `triggerSources` key is a webhook source, and its `keys` step names a
   credential a webhook source declares or a secret the package declares (any
@@ -506,7 +506,7 @@ host's own project client.
 ### What the host receives
 
 The generated `installedAddons` carries each addon's `widgets`, `things`,
-`arrangedScreens`, `gateways` (by platform) and
+`arrangedScreens`, `messaging` (by platform) and
 `triggerSources` (by source name) as records keyed by id (a thing's by its
 kind), and their `actions` the same way, as `definePlugin` declares them. A widget's
 `component` is a lazy import through the package's `./widgets/*` export.
@@ -527,7 +527,7 @@ addon's `studio` metadata. It fails the build on:
 | PKU371           | the package calls `definePlugin` more than once; the message names both files                                                                                                                                                                                                                                                                                                      |
 | PKU373           | a `keys` step in the app's own `definePlugin` names a `secret` that no `defineSecret` declares; a warning, a failure under `--strict-meta` (an addon's steps are not checked: its secrets are its own, lent with `secretGrants`)                                                                                                                                                   |
 | PKU374 to PKU378 | triggers and trigger sources: see the table under [Triggers and trigger sources](#triggers-and-trigger-sources)                                                                                                                                                                                                                                                                    |
-| PKU372           | a `wireGateway` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `gateways`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                             |
+| PKU372           | a `wireMessaging` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `messaging`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                             |
 
 A key missing from any other locale's catalog is a warning.
 

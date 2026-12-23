@@ -1,3 +1,4 @@
+import type { IncidentPolicy } from '../incidents/contracts.js'
 import type { FunctionTelemetry } from './function-telemetry.js'
 import type {
   CoreServices,
@@ -358,6 +359,8 @@ export type CorePikkuFunctionConfig<
    * Internal calls are never counted.
    */
   rateLimit?: RateLimitConfig | false
+  /** When this function's failures become an incident. Each policy is an exported `defineIncidentPolicy`. */
+  incidentPolicy?: readonly IncidentPolicy[]
   /** Under an agent's `explicit` approval policy, calling this pauses for a human to approve it. */
   approvalRequired?: boolean
   /** When true, workflow steps calling this function are dispatched via the queue. No queue service configured is a hard error. Defaults to false (inline). */
@@ -417,6 +420,7 @@ export type CorePikkuFunctionConfig<
   node?: CoreNodeConfig
   /** Error classes this may throw, so each one's registered HTTP status is used instead of a 500. */
   errors?: Array<typeof PikkuError>
+  /** Whether calls are traced: `spans` is `off`, `on`, `always` or a sample rate. */
   telemetry?: FunctionTelemetry
 }
 

@@ -131,14 +131,14 @@ describe('runtime status recorder', () => {
     assert.equal(runtimeStatusFor({ triggerSourceStore: old }), undefined)
   })
 
-  test('gateway events keep their other fields', async () => {
+  test('messaging events keep their other fields', async () => {
     const store = new InMemoryTriggerSourceStore()
     const status = createRuntimeStatusRecorder(store)!
-    status.gatewayVerified('slack')
-    status.gatewayRejected('slack', 'bad signature')
-    status.gatewayMessage('slack')
+    status.messagingVerified('slack')
+    status.messagingRejected('slack', 'bad signature')
+    status.messageReceived('slack')
     await status.flush()
-    assert.deepEqual(await store.listGatewayStatuses(), [
+    assert.deepEqual(await store.listMessagingStatuses(), [
       {
         name: 'slack',
         verifiedAt: new Date(0).toISOString(),
@@ -151,19 +151,20 @@ describe('runtime status recorder', () => {
   test('refusals are coalesced and keep the last reason, cut to a bounded length', async () => {
     const store = new InMemoryTriggerSourceStore()
     let writes = 0
-    const record = store.recordGatewayStatus.bind(store)
-    store.recordGatewayStatus = async (name, patch) => {
+    const record = store.recordMessagingStatus.bind(store)
+    store.recordMessagingStatus = async (name, patch) => {
       writes++
       await record(name, patch)
     }
     const status = createRuntimeStatusRecorder(store, { debounceMs: 1000 })!
-    status.gatewayRejected('slack', 'first')
-    for (let i = 0; i < 30; i++) status.gatewayRejected('slack', `reason ${i}`)
-    status.gatewayRejected('slack', 'x'.repeat(5000))
+    status.messagingRejected('slack', 'first')
+    for (let i = 0; i < 30; i++)
+      status.messagingRejected('slack', `reason ${i}`)
+    status.messagingRejected('slack', 'x'.repeat(5000))
     assert.equal(writes, 1)
     await status.flush()
     assert.equal(writes, 2)
-    const [row] = await store.listGatewayStatuses()
+    const [row] = await store.listMessagingStatuses()
     assert.equal(row!.rejected!.reason.length, 200)
   })
 
@@ -287,15 +288,15 @@ describe('runtime status recorder', () => {
   test('an event writes what an overdue timer never did', async () => {
     const store = new InMemoryTriggerSourceStore()
     const status = createRuntimeStatusRecorder(store, { debounceMs: 1000 })!
-    status.gatewayMessage('slack')
+    status.messageReceived('slack')
     await settle()
-    status.gatewayMessage('slack')
+    status.messageReceived('slack')
     // The platform drops the timer: time passes and it never fires.
     mock.timers.reset()
     mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 5000 })
-    status.gatewayMessage('slack')
+    status.messageReceived('slack')
     await settle()
-    const [row] = await store.listGatewayStatuses()
+    const [row] = await store.listMessagingStatuses()
     assert.equal(row!.lastMessageAt, new Date(5000).toISOString())
   })
 })

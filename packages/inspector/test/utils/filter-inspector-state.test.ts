@@ -62,3 +62,20 @@ describe('a function-level filter selects an addon by namespace', () => {
     assert.ok(!state.serviceAggregation.usedFunctions.has('agent:run'))
   })
 })
+
+test('outbound messaging survives selection by name without adding a missing handler', () => {
+  const state = getInitialInspectorState('/test/project')
+  state.messaging.meta.alerts = {
+    name: 'alerts',
+    type: 'outbound',
+    messaging: true,
+  }
+  state.messaging.files.add('src/alerts.ts')
+  const selected = filterInspectorState(state, { names: ['alerts'] }, logger)
+  assert.deepEqual(selected.messaging.meta, state.messaging.meta)
+  assert.ok(selected.messaging.files.has('src/alerts.ts'))
+  assert.equal(selected.serviceAggregation.usedFunctions.size, 0)
+  const excluded = filterInspectorState(state, { names: ['other'] }, logger)
+  assert.deepEqual(excluded.messaging.meta, {})
+  assert.equal(excluded.messaging.files.size, 0)
+})

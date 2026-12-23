@@ -15,6 +15,7 @@ export type ResolvedDeploy = {
   target: DeployTarget
   bundler: 'auto' | 'bun' | 'esbuild'
   mangleIdentifiers?: boolean
+  splitting?: boolean
   serverlessIncompatible?: string[]
   grouping?: PikkuDeployGrouping
   embed?: Record<string, string>
@@ -65,6 +66,7 @@ export const resolveDeploy = (
       override?.target ?? base.target ?? (named ? 'serverless' : 'server'),
     bundler: base.bundler ?? 'auto',
     mangleIdentifiers: base.mangleIdentifiers,
+    splitting: base.splitting,
     serverlessIncompatible: base.serverlessIncompatible,
     grouping: backend?.grouping,
     embed: backend?.embed,

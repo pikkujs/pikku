@@ -21,6 +21,7 @@ pub const METHODS: &[&str] = &[
     "readJsxLiteralTextBatch",
     "readModuleSpecifiers",
     "readModuleSpecifiersBatch",
+    "readModuleBindingsBatch",
     "readTsconfigOutDir",
     "scanFrontend",
     "scanHooks",
@@ -208,6 +209,10 @@ fn run(method: &str, params: &[u8]) -> Result<Box<RawValue>, Error> {
         "readModuleSpecifiers" => {
             let p: SourceFileParams = decode(params)?;
             json(modspec::read_module_specifiers(&p.file_name, &p.content))
+        }
+        "readModuleBindingsBatch" => {
+            let p: Batch = decode(params)?;
+            json(p.files.iter().map(|f| modspec::read_module_bindings(&f.file_name, &f.content)).collect::<Vec<_>>())
         }
         "readModuleSpecifiersBatch" => {
             let p: Batch = decode(params)?;

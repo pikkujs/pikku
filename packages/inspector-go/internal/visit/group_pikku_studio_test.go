@@ -66,7 +66,7 @@ func TestStudioMessageKeysCoverWidgetsThingsAndArrangedScreens(t *testing.T) {
 	    "actions": [{"id": "f", "run": "admin:f", "label": "a_l", "confirm": "a_c", "destructive": true}]}],
 	  "arrangedScreens": [{"id": "h", "title": "h_t", "about": "h_a",
 	    "slots": [{"widget": "v", "from": "v", "copy": {"wrong": {"headline": "v_w"}, "fine": {"headline": "v_f"}}, "own": false}]}],
-	  "gateways": [{"platform": "slack", "title": "g_t", "setup": [{"kind": "keys", "secret": "S", "text": "g_keys"}, {"kind": "check", "expect": "verified", "text": "g_check"}]}],
+	  "messaging": [{"platform": "slack", "title": "g_t", "setup": [{"kind": "keys", "secret": "S", "text": "g_keys"}, {"kind": "check", "expect": "verified", "text": "g_check"}]}],
 	  "triggerSources": [{"source": "bank", "title": "ts_t", "setup": [{"kind": "manual", "text": "ts_manual"}]}]
 	}`
 	var studio studioView
@@ -87,8 +87,8 @@ func TestStudioManifestDeclaresUI(t *testing.T) {
 		`{"screens": [], "arrangedScreens": [{"id": "h"}]}`:    true,
 		`{"things": [{"kind": "k"}]}`:                          true,
 		`{"widgets": [{"id": "w"}]}`:                           true,
-		`{"screens": [], "gateways": []}`:                      false,
-		`{"screens": [], "gateways": [{"platform": "x"}]}`:     true,
+		`{"screens": [], "messaging": []}`:                     false,
+		`{"screens": [], "messaging": [{"platform": "x"}]}`:    true,
 		`{"screens": [], "triggerSources": [{"source": "a"}]}`: true,
 	} {
 		m, err := parseOJSON([]byte(raw))

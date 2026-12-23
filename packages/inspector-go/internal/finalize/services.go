@@ -293,6 +293,9 @@ func aggregateRequiredServices(st *state.State) {
 		required.Add("agentRunState")
 		required.Add("agentRunService")
 		required.Add("agentRunner")
+		if st.Agents.Models != nil {
+			required.Add("agentModelResolver")
+		}
 	}
 	// Channels and subscribe functions (an `sse: true` route has no channel)
 	// both need the event hub.

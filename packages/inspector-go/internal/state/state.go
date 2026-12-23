@@ -33,6 +33,7 @@ type State struct {
 	AddonRequiredParentServicesByNamespace map[string][]string     `json:"-"`
 	AddonCreatedServices                   Strings                 `json:"addonCreatedServices"`
 	AddonServicesFactorySeen               bool                    `json:"addonServicesFactorySeen"`
+	AtomicFunctions                        []Raw                   `json:"atomicFunctions,omitempty"`
 	Analytics                              []*AnalyticsDeclaration `json:"analytics,omitempty"`
 	OutgoingWebhooks                       []*OutgoingWebhook      `json:"outgoingWebhooks,omitempty"`
 	AddonServerlessIncompatible            Map[Strings]            `json:"addonServerlessIncompatible"`
@@ -46,7 +47,7 @@ type State struct {
 	Functions             Functions                      `json:"functions"`
 	HTTP                  HTTP                           `json:"http"`
 	Channels              FilesFirst                     `json:"channels"`
-	Gateways              MetaFiles                      `json:"gateways"`
+	Messaging             MetaFiles                      `json:"messaging"`
 	Triggers              Triggers                       `json:"triggers"`
 	ScheduledTasks        MetaFiles                      `json:"scheduledTasks"`
 	QueueWorkers          QueueWorkers                   `json:"queueWorkers"`
@@ -216,10 +217,17 @@ type MCPEndpoints struct {
 
 // Agents follows the serializer's literal, which writes agentsMeta, files,
 // invokedAgentsByFile in that order.
+type ModelDefinition struct {
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	Capabilities []string `json:"capabilities,omitempty"`
+}
+
 type Agents struct {
-	AgentsMeta          Record[*AgentMeta] `json:"agentsMeta"`
-	Files               Map[FileExport]    `json:"files"`
-	InvokedAgentsByFile Map[*Set]          `json:"invokedAgentsByFile"`
+	Models              *Record[ModelDefinition] `json:"models,omitempty"`
+	AgentsMeta          Record[*AgentMeta]       `json:"agentsMeta"`
+	Files               Map[FileExport]          `json:"files"`
+	InvokedAgentsByFile Map[*Set]                `json:"invokedAgentsByFile"`
 }
 
 type Scorers struct {

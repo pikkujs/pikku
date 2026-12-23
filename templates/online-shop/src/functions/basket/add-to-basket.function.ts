@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { pikkuSessionlessFunc } from '#pikku/function'
+import { ConflictError } from '#pikku/error'
 
 export const AddToBasketInput = z.object({
   basketId: z.string(),
@@ -22,7 +23,7 @@ export const addToBasket = pikkuSessionlessFunc({
       .where('itemId', '=', itemId)
       .executeTakeFirst()
 
-    if (!item || !item.isActive) throw new Error('Item not available')
+    if (!item || !item.isActive) throw new ConflictError('Item not available')
 
     const existing = await kysely
       .selectFrom('basketItem')
@@ -33,14 +34,14 @@ export const addToBasket = pikkuSessionlessFunc({
 
     if (existing) {
       const newQty = existing.quantity + quantity
-      if (newQty > item.stock) throw new Error('Not enough stock')
+      if (newQty > item.stock) throw new ConflictError('Not enough stock')
       await kysely
         .updateTable('basketItem')
         .set({ quantity: newQty })
         .where('basketItemId', '=', existing.basketItemId)
         .execute()
     } else {
-      if (quantity > item.stock) throw new Error('Not enough stock')
+      if (quantity > item.stock) throw new ConflictError('Not enough stock')
       await kysely
         .insertInto('basketItem')
         .values({ basketItemId: randomUUID(), basketId, itemId, quantity })

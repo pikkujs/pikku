@@ -1,21 +1,21 @@
 ---
 type: decision
 title: Runtime status reads are new admin functions, not fields on the trigger source list
-description: admin:triggerListenerStatus, admin:gatewayStatus and admin:triggerDeclarations are separate reads, the gateway one under a new admin:gateways:read scope, and a store without status answers empty while no store at all is refused
-tags: admin, triggers, gateways, scopes
+description: admin:triggerListenerStatus, admin:messagingStatus and admin:triggerDeclarations are separate reads, the messaging one under a new admin:messaging:read scope, and a store without status answers empty while no store at all is refused
+tags: admin, triggers, messaging, scopes
 ---
 
 # Runtime status reads are new admin functions, not fields on the trigger source list
 
 `trigger-source-list.function.ts` returns `TriggerSourceRow[]`, every one a
-webhook registration. Listener and gateway status are added as three new
+webhook registration. Listener and messaging status are added as three new
 functions instead of new rows or fields on it:
 
 - `trigger-listener-status.function.ts` returns `{ listeners: ListenerStatus[] }`
   under `admin:triggers:read`.
-- `gateway-status.function.ts` returns `{ gateways: GatewayStatus[] }` under
-  `admin:gateways:read`, a new scope group, because a gateway is not a trigger
-  and a grant of the trigger read scope should not reveal it.
+- `messaging-status.function.ts` returns `{ messaging: MessagingStatus[] }` under
+  `admin:messaging:read`. The separate scope lets an operator grant access to
+  trigger status without disclosing messaging status.
 - `trigger-declarations.function.ts` returns the disabled triggers and listener
   sources the meta service reads from the generated declarations file, under
   `admin:triggers:read`.
@@ -33,5 +33,5 @@ the list is, so a screen can tell "not configured" from "nothing running".
 `trigger-declarations` returns two empty lists when the meta service has no
 declarations file.
 
-**What this rules out:** reading gateway status with the trigger scope, and a
+**What this rules out:** reading messaging status with the trigger scope, and a
 second shape under `TriggerSourceRow`.

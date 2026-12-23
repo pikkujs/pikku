@@ -38,7 +38,7 @@ pikkuAgent({
   personality?: string,          // How it sounds: tone, verbosity
   goal: string,                  // REQUIRED — what it is for
 
-  model: string,                 // an alias from `models` in pikku.config.json, e.g. 'fast' (define it there first)
+  model: ModelAlias,             // a defineModel export name, or a config alias in a package without declarations
   temperature?: number,
   providerOptions?: {            // passed through untouched, keyed by provider
     openai?: { reasoningEffort?: 'minimal' | ... },

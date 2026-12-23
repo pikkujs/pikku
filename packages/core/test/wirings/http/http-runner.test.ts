@@ -571,6 +571,31 @@ describe('http-runner helpers', () => {
     assert.equal(response.jsonBody, undefined)
   })
 
+  test('HTTP middleware observes a returned error Response before the body is written', async () => {
+    setRouteMeta('/unavailable')
+    let observed: number | undefined
+    const captureStatus: CorePikkuMiddleware = async (_, wire, next) => {
+      await next()
+      observed = wire.http?.response?.statusCode
+    }
+    wireHTTP({
+      route: '/unavailable',
+      method: 'get',
+      auth: false,
+      middleware: [captureStatus],
+      func: { func: async () => new Response('unavailable', { status: 503 }) },
+    })
+    httpRouter.initialize()
+
+    const result = await pikkuFetch(
+      new Request('https://example.com/unavailable')
+    )
+    const response = result.toResponse()
+    assert.equal(observed, 503)
+    assert.equal(response.status, 503)
+    assert.equal(await response.text(), 'unavailable')
+  })
+
   test('fetchData applies native Response results', async () => {
     setRouteMeta('/native-response')
     wireHTTP({

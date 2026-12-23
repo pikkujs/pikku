@@ -8,6 +8,9 @@
     "declarationMap": false
   },
   "files": [
+    "test/messaging/message.test.ts",
+    "test/incidents/domain.test.ts",
+    "test/incidents/host.test.ts",
     "test/analytics/analytics-sink.types.test.ts",
     "test/otlp/otlp-sink.types.test.ts",
     "test/classification/secret-value.test.ts",

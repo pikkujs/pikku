@@ -1,6 +1,7 @@
 package visit
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -25,11 +26,56 @@ func init() {
 // not visible through parameter destructuring.
 var agentPlatformServices = []string{"agentStorage", "agentRunState", "agentRunService", "agentRunner"}
 
+func (s *Context) addModel(node *ast.Node) {
+	decl := node.Parent
+	list := decl.Parent
+	exportedConst := list != nil && ast.IsVariableDeclarationList(list) && list.Flags&ast.NodeFlagsConst != 0 &&
+		list.Parent != nil && ast.IsVariableStatement(list.Parent) && tsutil.HasExportModifier(list.Parent)
+	if !exportedConst || !ast.IsVariableDeclaration(decl) || !ast.IsIdentifier(decl.Name()) || len(node.Arguments()) != 1 {
+		s.Log.Critical(diag.InvalidModel, "Declare a model with export const alias = defineModel({...}).")
+		return
+	}
+	alias := decl.Name().Text()
+	raw, ok := readJSONLiteral(node.Arguments()[0])
+	var model state.ModelDefinition
+	var fields map[string]json.RawMessage
+	valid := ok && json.Unmarshal(raw, &fields) == nil &&
+		json.Unmarshal(fields["name"], &model.Name) == nil && strings.TrimSpace(model.Name) != "" &&
+		json.Unmarshal(fields["description"], &model.Description) == nil && strings.TrimSpace(model.Description) != ""
+	if caps, exists := fields["capabilities"]; exists {
+		valid = valid && json.Unmarshal(caps, &model.Capabilities) == nil && model.Capabilities != nil
+	}
+	if !valid {
+		s.Log.Critical(diag.InvalidModel, "Model '"+alias+"' requires a literal name, description and optional capabilities array.")
+		return
+	}
+	for _, capability := range model.Capabilities {
+		switch capability {
+		case "tools", "stream", "json_schema":
+		default:
+			s.Log.Critical(diag.InvalidModel, "Model '"+alias+"' has unknown capability '"+capability+"'.")
+			return
+		}
+	}
+	if s.State.Agents.Models == nil {
+		s.State.Agents.Models = &state.Record[state.ModelDefinition]{}
+	}
+	if s.State.Agents.Models.Has(alias) {
+		s.Log.Critical(diag.InvalidModel, "Duplicate model alias '"+alias+"'.")
+		return
+	}
+	s.State.Agents.Models.Set(alias, model)
+}
+
 func (s *Context) addAgent(node *ast.Node) {
 	if !ast.IsCallExpression(node) {
 		return
 	}
 	expression := node.Expression()
+	if s.callsImportedDefiner(expression, "defineModel") {
+		s.addModel(node)
+		return
+	}
 	if !ast.IsIdentifier(expression) || expression.Text() != "pikkuAgent" {
 		return
 	}

@@ -8,7 +8,7 @@ import {
 
 export const enableOxlint = pikkuSessionlessFunc({
   description:
-    'Set oxlint up for this app: devDependencies, a config with the type-aware promise rules at error, and a lint script. Touches configuration and dependencies only, never source.',
+    'Set linting up for this app: a config with the type-aware promise rules at error, and a lint script. On Node also the oxlint devDependencies; on Bun `bun lint` needs none. Never touches source.',
   input: EnableOxlintInput,
   output: EnableOxlintOutput,
   func: async ({ config }, { dryRun, strict }) =>

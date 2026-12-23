@@ -246,11 +246,11 @@ describe('widgets, things and arranged screens', () => {
   })
 })
 
-describe('gateway setups', () => {
-  const gateways = [
+describe('messaging setups', () => {
+  const messaging = [
     {
       platform: 'slack',
-      title: 'slack_gateway__title',
+      title: 'slack_messaging__title',
       setup: [
         { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
         {
@@ -262,11 +262,11 @@ describe('gateway setups', () => {
       ],
     },
   ]
-  const declared = { ...manifest, file: 'src/studio.ts', gateways }
+  const declared = { ...manifest, file: 'src/studio.ts', messaging }
 
   test('the published meta keeps them as declared', () => {
     const meta = JSON.parse(serializeScreensMeta(declared as any, '/', []))
-    assert.deepEqual(meta.gateways, gateways)
+    assert.deepEqual(meta.messaging, messaging)
   })
 
   test('the host gets them as a record keyed by platform', () => {
@@ -282,15 +282,15 @@ describe('gateway setups', () => {
         )
       )
     )
-    const { platform: _, ...slack } = gateways[0]!
-    assert.deepEqual(addon.gateways, { slack })
+    const { platform: _, ...slack } = messaging[0]!
+    assert.deepEqual(addon.messaging, { slack })
   })
 
   test('an addon without them has none in the host emit', () => {
     const out = serializeInstalledAddons([
       { name: 'invoices', package: '@acme/addon-invoices', manifest },
     ] as any)
-    assert.doesNotMatch(out, /gateways:/)
+    assert.doesNotMatch(out, /messaging:/)
   })
 })
 
@@ -409,7 +409,7 @@ describe('#pikku/screens', () => {
     )
   })
 
-  test('a gateway keys step names one of the declared secrets', () => {
+  test('a messaging keys step names one of the declared secrets', () => {
     assert.match(
       serializePluginTypes('./m.js', undefined, ['SLACK_CREDENTIALS', 'B']),
       /export type StudioSecretName =\n {2}\| "SLACK_CREDENTIALS"\n {2}\| "B"/

@@ -4,6 +4,10 @@ Part of the app workflow (`app.md` is the index and the rules that hold througho
 
 ## 6. Build each changeset
 
+Apply the steps that match the approved change. A browser-only feature needs
+no new tables, seed data, server functions or SDK. If the change needs the
+project's first backend, follow the setup in `pikku-build` before adding code.
+
 **Per changeset** — claim it, plan it if the claim says so (§5a), do the six
 steps one commit per change, close it out (§6a), mark its changes done. Do not
 mark the last one done until §6a passes, §7 is green for it _and §7a shows its

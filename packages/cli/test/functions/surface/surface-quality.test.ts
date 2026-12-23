@@ -12,6 +12,12 @@ import type {
 
 const doc: SurfaceDoc | null = readShippedSurfaceDoc()
 
+// A checkout nobody has built has no doc, so these skip there. CI builds first:
+// skipping would hide that the doc was never shipped to the job.
+if (!doc && process.env.CI) {
+  throw new Error('no shipped surface.json — build the CLI first')
+}
+
 const BUILTIN = new Set(
   `string number boolean void unknown any never null undefined object symbol bigint true false
    Promise Record Partial Pick Omit Array ReadonlyArray Readonly Required Exclude Extract Map Set
@@ -22,21 +28,45 @@ const BUILTIN = new Set(
 
 const NAME = /\b[A-Z][A-Za-z0-9_]*\b/g
 
-const typeParameters = (signature: string | undefined): string[] => {
+const IDENTIFIER_CHARACTER = /[A-Za-z0-9_$]/
+
+/**
+ * Every type parameter a line declares: a `<...>` that opens a call signature,
+ * a method or a type, not the arguments of a type it names. Overloads each
+ * declare their own, and a member's own parameters (`K` in `do<K extends ...>`)
+ * resolve on that member without being exported. A symbol's own signature
+ * (`Foo<T>`) opens with its declaration, which is why `declaration` counts the
+ * first `<` there.
+ */
+const typeParameters = (
+  signature: string | undefined,
+  declaration = false
+): string[] => {
   if (!signature) return []
-  const open = signature.indexOf('<')
-  if (open < 0) return []
-  let depth = 0
-  let end = open
-  for (; end < signature.length; end++) {
-    if (signature[end] === '<') depth++
-    else if (signature[end] === '>' && --depth === 0) break
+  const names: string[] = []
+  for (let open = signature.indexOf('<'); open >= 0;) {
+    let depth = 0
+    let end = open
+    for (; end < signature.length; end++) {
+      if (signature[end] === '<') depth++
+      else if (signature[end] === '>' && --depth === 0) break
+    }
+    const declares =
+      (declaration && names.length === 0 && open === signature.indexOf('<')) ||
+      !IDENTIFIER_CHARACTER.test(signature[open - 1] ?? ' ') ||
+      /^\s*\(/.test(signature.slice(end + 1))
+    if (declares) {
+      names.push(
+        ...signature
+          .slice(open + 1, end)
+          .split(/,(?![^<]*>)/)
+          .map((parameter) => parameter.trim().split(' ')[0]!)
+          .filter(Boolean)
+      )
+    }
+    open = signature.indexOf('<', open + 1)
   }
-  return signature
-    .slice(open + 1, end)
-    .split(/,(?![^<]*>)/)
-    .map((parameter) => parameter.trim().split(' ')[0]!)
-    .filter(Boolean)
+  return names
 }
 
 const typed = (symbol: SurfaceDocSymbol): string[] => [
@@ -56,7 +86,12 @@ const read = () => {
   )
   const resolvable = new Set([
     ...symbols.map((symbol) => symbol.name),
-    ...symbols.flatMap((symbol) => typeParameters(symbol.signature)),
+    ...symbols.flatMap((symbol) => [
+      ...typeParameters(symbol.signature, true),
+      ...(symbol.members ?? []).flatMap((member) =>
+        typeParameters(member.line)
+      ),
+    ]),
   ])
   return { symbols, resolvable }
 }
@@ -94,15 +129,26 @@ const WIRED_BY_EXAMPLE = [
  * Raised again when this branch was rebased: main grew the surface underneath
  * the baseline, by 15 Core* references, 24 unresolvable types and 3 callables
  * with no example. Nothing on this branch added any of them.
+ *
+ * UNRESOLVABLE is what the doc CI builds measures. A checkout whose recipes were
+ * generated without their scenarios leaves out that leaf and measures lower.
+ *
+ * UNRESOLVABLE is re-measured now that a type parameter a member declares for
+ * itself (`K` in `do<K extends keyof FlattenedRPCMap>`) counts as resolved, as
+ * the symbol's own already did. That is 1097 before the surface listed service
+ * and config members again and 1187 after: the 90 new references are
+ * StandardSchemaV1, SchemaInferred, FlattenedRPCMap, FlattenedWorkflowMap,
+ * CorePermissionGroup, the Webhook* types and WorkflowQueueConfig, named by
+ * the members it lists now.
  */
 const CORE_LEAK = 175
-const UNRESOLVABLE = 1234
+const UNRESOLVABLE = 1187
 const BARE_ERRORS = 5
 const FUNCTIONS_WITHOUT_EXAMPLE = 0
 const BARE_SYMBOLS = 0
 
 /** A floor rather than a ceiling: the assertion is `>=`. */
-const DOCUMENTED_KEYS = 80
+const DOCUMENTED_KEYS = 90
 
 describe('the shipped surface doc', { skip: doc ? false : 'not built' }, () => {
   test('does not name the internals the generated aliases exist to hide', () => {

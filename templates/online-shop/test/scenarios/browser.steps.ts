@@ -502,7 +502,7 @@ export const PostsToOutput = z.object({
 /**
  * POST to a route from inside the signed-in browser.
  *
- * The reason this exists: not every surface is RPC. A gateway receiver, an
+ * The reason this exists: not every surface is RPC. A messaging handler, an
  * analytics beacon and an MCP endpoint are all reachable only over their own
  * HTTP route, so `scenario.do` cannot call them and they went untested — while
  * the alternative, exposing them over the generic RPC endpoint purely so a test

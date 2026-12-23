@@ -136,17 +136,17 @@ describe('runtime status', () => {
     assert.equal((await store.listListenerStatuses())[0]!.error, null)
   })
 
-  test('a gateway keeps each field until that event happens again', async () => {
-    await store.recordGatewayStatus('slack', {
+  test('a messaging keeps each field until that event happens again', async () => {
+    await store.recordMessagingStatus('slack', {
       verifiedAt: '2026-01-01T00:00:00.000Z',
     })
-    await store.recordGatewayStatus('slack', {
+    await store.recordMessagingStatus('slack', {
       rejected: { at: '2026-01-01T00:01:00.000Z', reason: 'bad signature' },
     })
-    await store.recordGatewayStatus('slack', {
+    await store.recordMessagingStatus('slack', {
       lastMessageAt: '2026-01-01T00:02:00.000Z',
     })
-    assert.deepEqual(await store.listGatewayStatuses(), [
+    assert.deepEqual(await store.listMessagingStatuses(), [
       {
         name: 'slack',
         verifiedAt: '2026-01-01T00:00:00.000Z',
@@ -156,9 +156,9 @@ describe('runtime status', () => {
     ])
   })
 
-  test('webhook rows never list a listener or a gateway', async () => {
+  test('webhook rows never list a listener or a messaging', async () => {
     await store.recordListenerStatus('poller', { state: 'running' })
-    await store.recordGatewayStatus('slack', {
+    await store.recordMessagingStatus('slack', {
       verifiedAt: '2026-01-01T00:00:00.000Z',
     })
     assert.deepEqual(
@@ -178,12 +178,12 @@ describe('runtime status', () => {
     await old.syncTriggerSources([{ name: 'stripe', kind: 'webhook' }])
 
     await old.recordListenerStatus('poller', { state: 'running' })
-    await old.recordGatewayStatus('slack', {
+    await old.recordMessagingStatus('slack', {
       verifiedAt: '2026-01-01T00:00:00.000Z',
     })
 
     assert.deepEqual(await old.listListenerStatuses(), [])
-    assert.deepEqual(await old.listGatewayStatuses(), [])
+    assert.deepEqual(await old.listMessagingStatuses(), [])
     assert.equal((await old.listTriggerSources()).length, 1)
   })
 
@@ -206,17 +206,17 @@ describe('runtime status', () => {
       '2026-01-01T00:15:00.000Z'
     )
 
-    await store.recordGatewayStatus('slack', {
+    await store.recordMessagingStatus('slack', {
       verifiedAt: '2026-01-01T00:10:00.000Z',
       lastMessageAt: '2026-01-01T00:10:00.000Z',
     })
-    await store.recordGatewayStatus('slack', {
+    await store.recordMessagingStatus('slack', {
       verifiedAt: '2026-01-01T00:01:00.000Z',
       lastMessageAt: '2026-01-01T00:01:00.000Z',
     })
-    const [gateway] = await store.listGatewayStatuses()
-    assert.equal(gateway!.verifiedAt, '2026-01-01T00:10:00.000Z')
-    assert.equal(gateway!.lastMessageAt, '2026-01-01T00:10:00.000Z')
+    const [messaging] = await store.listMessagingStatuses()
+    assert.equal(messaging!.verifiedAt, '2026-01-01T00:10:00.000Z')
+    assert.equal(messaging!.lastMessageAt, '2026-01-01T00:10:00.000Z')
   })
 })
 
@@ -276,24 +276,24 @@ for (const [dialect, connect] of Object.entries({
     test('timestamps are stored and never move backwards', async () => {
       for (const minute of [10, 5]) {
         await status.recordListenerStatus('poller', { lastFiredAt: at(minute) })
-        await status.recordGatewayStatus('slack', {
+        await status.recordMessagingStatus('slack', {
           verifiedAt: at(minute),
           lastMessageAt: at(minute),
         })
       }
       const read = async () => {
         const [listener] = await status.listListenerStatuses()
-        const [gateway] = await status.listGatewayStatuses()
+        const [messaging] = await status.listMessagingStatuses()
         return [
           listener!.lastFiredAt,
-          gateway!.verifiedAt,
-          gateway!.lastMessageAt,
+          messaging!.verifiedAt,
+          messaging!.lastMessageAt,
         ]
       }
       assert.deepEqual(await read(), [at(10), at(10), at(10)])
 
       await status.recordListenerStatus('poller', { lastFiredAt: at(15) })
-      await status.recordGatewayStatus('slack', {
+      await status.recordMessagingStatus('slack', {
         verifiedAt: at(15),
         lastMessageAt: at(15),
       })

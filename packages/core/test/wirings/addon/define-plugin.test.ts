@@ -29,13 +29,13 @@ describe('definePlugin', () => {
     assert.equal(definePlugin(manifest), manifest)
   })
 
-  test('keeps a gateway setup as declared', () => {
+  test('keeps a messaging setup as declared', () => {
     const manifest = {
       title: 't',
       screens: [],
-      gateways: {
+      messaging: {
         slack: {
-          title: 'slack_gateway__title',
+          title: 'slack_messaging__title',
           setup: [
             { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
             { kind: 'check', expect: 'verified', text: 'slack_check' },

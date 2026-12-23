@@ -139,11 +139,11 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       'Wires a function to an event a source emits, rather than to a caller that asks for it.',
   },
-  gateway: {
+  messaging: {
     step: 'wire it up',
     skill: 'pikku-wiring',
     summary:
-      'Wires a function behind a gateway that receives requests on behalf of another system.',
+      'Registers outbound delivery, an inbound conversation handler or both.',
   },
   mcp: {
     step: 'wire it up',
@@ -203,7 +203,7 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     step: 'wire it up',
     skill: null,
     summary:
-      'Sends mail through the `emailService` service. Templated emails are React components in a `packages/emails` package built with `@pikku/react-email`, rendered by the service when it sends.',
+      'Sends mail through the `messaging.email` service. Templated emails are React components in a `packages/emails` package built with `@pikku/react-email`, rendered by the service when it sends.',
   },
   eventhub: {
     step: 'wire it up',
@@ -233,7 +233,7 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     step: 'orchestrate it',
     skill: 'pikku-agent',
     summary:
-      'Defines an AI agent, the tools it may call and the scorers that judge what it did. `model` is `provider/model` or an alias from the `models` table in pikku.config.json. Threads and messages live in the `agentStorage` service, in-flight run state in `agentRunState`, and `agentRunService` reads them back. `pikku doc agents` is the whole recipe: tools, agent, how it is reached, approval, permissions, guardrails.',
+      'Defines an AI agent, the tools it may call and the scorers that judge what it did. Use a `defineModel` export name for `model`. Packages without declarations accept config aliases and `provider/model`. Threads and messages live in the `agentStorage` service, in-flight run state in `agentRunState`, and `agentRunService` reads them back. `pikku doc agents` is the whole recipe: tools, agent, how it is reached, approval, permissions, guardrails.',
   },
   attention: {
     step: 'enhance it',
@@ -368,7 +368,7 @@ export const tables = defineTables({
     points: [
       'Order: the tools, the agent, how it is reached, then `pikku all` and `pikku meta grep <agentName>` (it prints the model and the tools the build resolved; `pikku meta context` lists every agent). An agent is a `*.agent.ts` file anywhere under `srcDirectories`; its export name is what `rpc.agent.run` and `usePikkuAgent` take, and `name` is a kebab-case label.',
       "A tool is any function listed as `ref('exportName')` or by value. The model picks tools on their `description`, so give every tool one; `readonly: true` for lookups. `approvalRequired: true` on a tool pauses the run until a human approves (the default policy); do not also `expose` that tool.",
-      "`model` is an alias from `models` in pikku.config.json (`pikku doc models`); one that is missing fails codegen. The prompt is `goal` (required), with optional `role` and `personality`. `memory: { storage: 'agentStorage', lastMessages: 20 }` keeps history per `threadId` and `resourceId` the caller sends.",
+      "Pick a declared alias or, in a package without declarations, a config alias (`pikku doc models`). The prompt is `goal` (required), with optional `role` and `personality`. `memory: { storage: 'agentStorage', lastMessages: 20 }` keeps history per `threadId` and `resourceId` the caller sends.",
       "Reaching it. `expose: true` serves `POST /rpc/agent/<name>`. From your own function: `rpc.agent.run('agentExport', { message, threadId, resourceId })` answers `{ runId, result, usage }`. A cron or other sessionless caller needs `auth: false` on the agent, and the cron's function is `pikkuVoidFunc`, which runs the agent and returns nothing. `permissions` and `scopes` are enforced either way.",
       '`permissions: { name: guard }` takes a `pikkuPermission` that reads the input, or a `pikkuAuth(async (services, session) => ...)` when it reads only the session (PKU586 otherwise). Hooks for guardrails: `agentMiddleware: [pikkuAgentMiddleware({ beforeToolCall, modifyOutput })]` from `#pikku/middleware`; a hook that throws stops the call. `pikku doc pikkuAgentMiddleware` lists the hooks.',
       'A file that declares zod schemas must not also call `wireHTTP` or `wireScheduler` (PKU490): keep the functions in one file and the wirings in another.',
@@ -437,7 +437,7 @@ import { pikkuAgent } from '#pikku/agent'`,
     title: 'calling functions, workflows and agents from a function',
     points: [
       '`rpc` is on the third argument of `func`, beside `session`. Names are export names and are type-checked. A function does not need `expose` to be called this way.',
-      "`rpc.agent.run` also takes `attachments`, `model`, `temperature` and `context`. It answers `status: 'suspended'` with `pendingApprovals` when a tool needs approval; `rpc.agent.approve` carries on and answers the same shape.",
+      "`rpc.agent.run` also takes `attachments`, `temperature` and `context`. Only packages without model declarations allow a `model` override. It answers `status: 'suspended'` with `pendingApprovals` when a tool needs approval; `rpc.agent.approve` carries on and answers the same shape.",
     ],
     example: `func: async (_services, { itemId }, { session, rpc }) => {
   const item = await rpc.invoke('getItem', { itemId })
@@ -455,14 +455,24 @@ import { pikkuAgent } from '#pikku/agent'`,
     names: ['models', 'model', 'PIKKU_MODEL_ALIASES'],
     title: 'what `model` accepts on an agent',
     points: [
-      'A name with a `/` is used as written. A bare name is an alias from the `models` table in pikku.config.json, and one missing from the table fails codegen. An empty table is not a reason to spell `provider/model` in an agent: add an alias to the table, name it for its job, and use that, so one edit repoints every agent.',
-      '`PIKKU_MODEL_ALIASES=fast:openai/gpt-5-mini` overrides the table at runtime.',
+      'Export a literal `defineModel` from `#pikku/agent`. Run `pikku all` to generate `ModelAlias`. Every agent in that package uses an export name. Display names and descriptions can change independently.',
+      'Declare `tools` for tools, workflows or sub-agents, `json_schema` for structured output and `stream` for streaming. The host supplies `agentModelResolver`. Pikku checks the selected target on run and resume and rejects per-run model overrides.',
+      'Without declarations, use `provider/model` or an alias from the `models` table in pikku.config.json. `PIKKU_MODEL_ALIASES=fast:openai/gpt-5-mini` overrides that table at runtime.',
     ],
-    example: `// pikku.config.json
-{ "models": { "fast": "openai/gpt-5-mini" } }
+    example: `import { defineModel, pikkuAgent } from '#pikku/agent'
 
-// the agent
-model: 'fast'`,
+export const fast = defineModel({
+  name: 'Fast',
+  description: 'Short answers',
+  capabilities: ['stream'],
+})
+
+export const assistant = pikkuAgent({
+  name: 'Assistant',
+  description: 'Help customers',
+  goal: 'Answer questions',
+  model: 'fast',
+})`,
   },
   {
     names: [

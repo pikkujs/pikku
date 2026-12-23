@@ -33,11 +33,12 @@ export type TemplateEmailInput<Ref extends EmailTemplateReference> =
   | (Omit<SendTemplateEmailInput, 'template'> & { template: Ref })
 
 /**
- * The type of the `emailService` a project declares. Generic over
+ * The type of the `messaging.email` a project declares. Generic over
  * `SendEmailInput` and narrowed in the parameter, or it stops being an
  * {@link EmailService}.
  */
 export interface TypedEmailService<Ref extends EmailTemplateReference> {
+  readonly templateType?: Ref
   send<T extends SendEmailInput>(
     input: T & TemplateEmailInput<Ref>
   ): Promise<SendEmailResult>
@@ -80,12 +81,13 @@ export type TemplateEmailServiceOptions<Ref extends EmailTemplateReference> = {
  *
  * ```ts
  * import * as emails from '@project/emails'
- * const emailService = new TemplateEmailService({ emails, delegate: existingServices?.emailService })
+ * const emailService = new TemplateEmailService({ emails, delegate: existingServices?.messaging?.email })
  * ```
  */
 export class TemplateEmailService<
   Ref extends EmailTemplateReference,
 > implements TypedEmailService<Ref> {
+  declare readonly templateType?: Ref
   private readonly delegate: TemplateRenderingEmailService
   private readonly defaultLocale: string
   private readonly render: TemplateRender<Ref>

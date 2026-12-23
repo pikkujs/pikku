@@ -56,7 +56,7 @@ export const createSingletonServices = pikkuServices(
       logger,
       schema,
       metaService,
-      emailService,
+      messaging,
       analyticsSinks: hostSinks,
     }
   ) => {
@@ -352,7 +352,7 @@ export const createSingletonServices = pikkuServices(
     // so scenarios can assert sends (expectService) and walk the error branch
     // (expectError). Outside test runs the dev-provided service is forwarded.
     const email = isTestRun()
-      ? stub<EmailService>('emailService', {
+      ? stub<EmailService>('email', {
           send: async ({ to }) => {
             if (to === 'support@virtualuser.local') {
               throw new Error('smtp relay declined for support virtual user')
@@ -360,13 +360,13 @@ export const createSingletonServices = pikkuServices(
             return { messageId: 'stubbed-message' }
           },
         })
-      : emailService
+      : messaging?.email
 
     singletonServices = {
       config,
       variables,
       secrets,
-      emailService: email,
+      messaging: { email },
       kysely,
       scopeDb,
       scopeService,

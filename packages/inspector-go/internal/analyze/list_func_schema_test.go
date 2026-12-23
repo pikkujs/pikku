@@ -118,3 +118,47 @@ func TestGeneratedSchemaUnknownNever(t *testing.T) {
 		t.Errorf("diagnostic = %+v", got[0])
 	}
 }
+
+// The Rust inspector asserts the same in tests/list_func_schema.rs.
+func TestListFuncNeedsASession(t *testing.T) {
+	res := listFuncRun(t)
+	for id, want := range map[string]bool{
+		"ownItems":            false,
+		"signedInItems":       false,
+		"guardedItems":        false,
+		"publicItems":         true,
+		"builtItems":          false,
+		"builtPublicItems":    true,
+		"queue:inline":        false,
+		"queue:inline-public": true,
+	} {
+		m := res.State.Functions.Meta.At(id)
+		if m == nil {
+			t.Fatalf("no meta for %s", id)
+		}
+		if m.Sessionless == nil || *m.Sessionless != want {
+			t.Errorf("%s sessionless = %v, want %v", id, m.Sessionless, want)
+		}
+	}
+	var got []string
+	for _, d := range res.Diagnostics {
+		if d.Code == diag.AuthDisabledRequiresSessionless {
+			got = append(got, d.Message)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "'guardedItems'") || !strings.Contains(got[0], "`auth: false` on a pikkuListFunc") {
+		t.Errorf("a public route on a list function that is not public must be refused, got %q", got)
+	}
+}
+
+func TestPublicListFuncMayNotReturnPrivateFields(t *testing.T) {
+	var got []string
+	for _, d := range classificationDiagnostics(t, protocol.Options{ClassificationCheck: true}, "../../testdata/list-func") {
+		if d.Code == diag.PiiInOutput {
+			got = append(got, d.Message)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "'publicPrivate'") {
+		t.Errorf("only the public list returns private fields to anyone, got %q", got)
+	}
+}

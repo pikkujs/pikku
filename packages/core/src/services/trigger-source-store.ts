@@ -63,9 +63,9 @@ export type ListenerStatus = {
 /** The fields of a {@link ListenerStatus} one event changes; the rest are kept. */
 export type ListenerStatusPatch = Partial<Omit<ListenerStatus, 'name'>>
 
-/** What the gateway runner last recorded for one wired gateway. */
-export type GatewayStatus = {
-  /** The `wireGateway` name. */
+/** What the messaging runner last recorded for one messaging registration. */
+export type MessagingStatus = {
+  /** The `wireMessaging` name. */
   name: string
   /** When a platform's `verifyWebhook` handshake last succeeded. */
   verifiedAt: string | null
@@ -75,13 +75,13 @@ export type GatewayStatus = {
   rejected: { at: string; reason: string } | null
 }
 
-/** The fields of a {@link GatewayStatus} one event changes; the rest are kept. */
-export type GatewayStatusPatch = Partial<Omit<GatewayStatus, 'name'>>
+/** The fields of a {@link MessagingStatus} one event changes; the rest are kept. */
+export type MessagingStatusPatch = Partial<Omit<MessagingStatus, 'name'>>
 
 /**
  * What each declared trigger source registered with its provider, plus, where
  * the store implements the optional methods, the runtime status of listener
- * sources and gateways.
+ * sources and messaging.
  *
  * The status methods are optional so a store written before they existed keeps
  * compiling and keeps working: a runner that finds them missing records
@@ -104,10 +104,13 @@ export interface TriggerSourceStore {
   recordListenerStatus?(name: string, patch: ListenerStatusPatch): Promise<void>
   /** Every listener a runner has recorded, by name. */
   listListenerStatuses?(): Promise<ListenerStatus[]>
-  /** Merges `patch` into the gateway's row, creating it. Last writer wins across instances. */
-  recordGatewayStatus?(name: string, patch: GatewayStatusPatch): Promise<void>
-  /** Every gateway a runner has recorded, by name. */
-  listGatewayStatuses?(): Promise<GatewayStatus[]>
+  /** Merges `patch` into the registration's row, creating it. Last writer wins across instances. */
+  recordMessagingStatus?(
+    name: string,
+    patch: MessagingStatusPatch
+  ): Promise<void>
+  /** Every messaging registration a runner has recorded, by name. */
+  listMessagingStatuses?(): Promise<MessagingStatus[]>
 }
 
 /**
@@ -120,7 +123,7 @@ export interface TriggerSourceStore {
 export class InMemoryTriggerSourceStore implements TriggerSourceStore {
   private rows = new Map<string, TriggerSourceRow>()
   private listeners = new Map<string, ListenerStatus>()
-  private gateways = new Map<string, GatewayStatus>()
+  private messaging = new Map<string, MessagingStatus>()
 
   async syncTriggerSources(sources: DeclaredTriggerSource[]) {
     const names = new Set(sources.map((s) => s.name))
@@ -202,18 +205,18 @@ export class InMemoryTriggerSourceStore implements TriggerSourceStore {
       .map((row) => ({ ...row }))
   }
 
-  async recordGatewayStatus(name: string, patch: GatewayStatusPatch) {
-    const row = this.gateways.get(name) ?? {
+  async recordMessagingStatus(name: string, patch: MessagingStatusPatch) {
+    const row = this.messaging.get(name) ?? {
       name,
       verifiedAt: null,
       lastMessageAt: null,
       rejected: null,
     }
-    this.gateways.set(name, { ...row, ...patch })
+    this.messaging.set(name, { ...row, ...patch })
   }
 
-  async listGatewayStatuses() {
-    return [...this.gateways.values()]
+  async listMessagingStatuses() {
+    return [...this.messaging.values()]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((row) => ({ ...row }))
   }

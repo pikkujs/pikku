@@ -1,3 +1,4 @@
+export { KyselyMessagingStore } from './kysely-messaging-store.js'
 export { KyselyChannelStore } from './kysely-channel-store.js'
 export { KyselyEventHubStore } from './kysely-eventhub-store.js'
 export { KyselyWorkflowService } from './kysely-workflow-service.js'
@@ -18,6 +19,7 @@ export { KyselyTriggerSourceStore } from './kysely-trigger-source-store.js'
 export { KyselyLeaseService } from './kysely-lease-service.js'
 export { KyselyRateLimitService } from './kysely-rate-limit-service.js'
 export { KyselyCacheService } from './kysely-cache-service.js'
+export { KyselyIncidentStore } from './kysely-incident-store.js'
 export { KyselyAttentionResultStore } from './kysely-attention-result-store.js'
 export { KyselyKeyStore } from './kysely-key-store.js'
 export { KyselyIncomingWebhookService } from './kysely-incoming-webhook-service.js'
@@ -87,6 +89,8 @@ export {
   leaseSchema,
   rateLimitSchema,
   cacheSchema,
+  incidentsSchema,
+  messagingSchema,
   attentionSchema,
   scopeSchema,
   secretSchema,
@@ -129,3 +133,7 @@ export {
   MYSQL_MIN_CHECK_VERSION,
   postgresVirtualColumnProblem,
 } from './schema/server-capabilities.js'
+export {
+  KyselyAIGatewayUsageService,
+  type AIGatewayUsageDB,
+} from './kysely-ai-gateway-usage-service.js'

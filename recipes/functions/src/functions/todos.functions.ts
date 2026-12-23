@@ -163,6 +163,7 @@ export const listTodoRows = pikkuListFunc<
   },
   Todo
 >({
+  auth: false,
   func: async ({ todoStore }, data) => {
     const limit = data.limit ?? 20
     const todos = todoStore.getTodosByUser('user1').slice(0, limit)

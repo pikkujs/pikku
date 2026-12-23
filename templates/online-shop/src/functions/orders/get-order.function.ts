@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { pikkuFunc } from '#pikku/function'
+import { hasProfileRole, isOrderOwner } from '../../wirings/shop.security.js'
+import { NotFoundError } from '#pikku/error'
 
 export const GetOrderInput = z.object({ orderId: z.string() })
 
@@ -31,17 +33,16 @@ export const getOrder = pikkuFunc({
   description: 'Get a single order. Users can only access their own orders.',
   input: GetOrderInput,
   output: GetOrderOutput,
-  func: async ({ kysely }, { orderId }, { session }) => {
+  permissions: {
+    owner: isOrderOwner,
+    admin: hasProfileRole({ role: 'admin' }),
+  },
+  func: async ({ kysely }, { orderId }) => {
     const order = await kysely
       .selectFrom('order')
       .selectAll()
       .where('orderId', '=', orderId)
-      .executeTakeFirst()
-
-    if (!order) throw new Error('Order not found')
-    if (order.userId !== session.userId && session.role !== 'admin') {
-      throw new Error('Forbidden')
-    }
+      .executeTakeFirstOrThrow(() => new NotFoundError('Order not found'))
 
     const items = await kysely
       .selectFrom('orderItem')

@@ -1,3 +1,5 @@
+import { writeIncidentScaffold } from '../wirings/incidents/scaffold.js'
+import { writeMessagingScaffold } from '../wirings/messaging/scaffold.js'
 import { existsSync, readdirSync } from 'fs'
 import { join, relative, resolve } from 'path'
 import { pikkuSessionlessFunc } from '#pikku/function'
@@ -180,8 +182,8 @@ export type AllPlan = {
     queueWorkersWiring: string
     channelsWiringMeta: string
     channelsWiring: string
-    gatewaysWiringMeta: string
-    gatewaysWiring: string
+    messagingWiringMeta: string
+    messagingWiring: string
     mcpWiringsMeta: string
     mcpWirings: string
     cliWiringMeta: string
@@ -191,7 +193,7 @@ export type AllPlan = {
 }
 
 export const pikkuAllPreflight = pikkuSessionlessFunc<void, void>({
-  func: async ({ logger, config }) => {
+  func: async ({ logger, config, variables }) => {
     // A split @pikku/core install silently breaks wiring registration
     // (workflows/RPCs "disappear"), so refuse to codegen against it.
     await assertSingleCoreVersion(config.rootDir, logger)
@@ -206,6 +208,8 @@ export const pikkuAllPreflight = pikkuSessionlessFunc<void, void>({
     await refreshScaffoldsImportingRemovedEntryPoints(config)
     await removeRetiredScaffoldFiles(config)
     await removeDisabledOriginScaffolds(config)
+    await writeIncidentScaffold(config, logger, variables)
+    await writeMessagingScaffold(config, logger, variables)
   },
 })
 
@@ -258,8 +262,8 @@ export const pikkuAllPlan = pikkuSessionlessFunc<void, AllPlan>({
       queueWorkersWiring: config.queueWorkersWiringFile,
       channelsWiringMeta: config.channelsWiringMetaFile,
       channelsWiring: config.channelsWiringFile,
-      gatewaysWiringMeta: config.gatewaysWiringMetaFile,
-      gatewaysWiring: config.gatewaysWiringFile,
+      messagingWiringMeta: config.messagingWiringMetaFile,
+      messagingWiring: config.messagingWiringFile,
       mcpWiringsMeta: config.mcpWiringsMetaFile,
       mcpWirings: config.mcpWiringsFile,
       cliWiringMeta: config.cliWiringMetaFile,

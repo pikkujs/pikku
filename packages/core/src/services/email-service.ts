@@ -69,7 +69,7 @@ export interface SendEmailResult {
 
 /**
  * Sends email through a provider (Resend, SES, SMTP, or {@link
- * LocalEmailService} in development), provided as the `emailService` singleton
+ * LocalEmailService} in development), provided as the `messaging.email` singleton
  * service.
  *
  * The input is `Safe<>`-guarded: a `SecretValue` anywhere in it fails to

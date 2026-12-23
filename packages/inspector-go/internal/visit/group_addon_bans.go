@@ -14,7 +14,7 @@ func init() {
 
 var bannedAddonWirings = map[string]bool{
 	"wireAddon": true, "wireRemoteAddon": true, "wireChannel": true, "wireCLI": true,
-	"wireGateway": true, "wireHTTP": true, "wireHTTPRoutes": true, "wireMCPPrompt": true,
+	"wireMessaging": true, "wireHTTP": true, "wireHTTPRoutes": true, "wireMCPPrompt": true,
 	"wireMCPResource": true, "wireQueueWorker": true, "wireScheduler": true,
 	"wireTrigger": true, "wireTriggerSource": true,
 }

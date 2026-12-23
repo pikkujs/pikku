@@ -15,6 +15,7 @@ export interface ListInput<
   limit?: number
   /** Ordered sort criteria — first entry is primary. */
   sort?: Array<{ column: S; direction: 'asc' | 'desc' }>
+  /** Conditions on fields. An array means all of them, an object means any of them. */
   filter?: Filter<F>
   /** Unstructured text search across server-configured fields. */
   search?: string
@@ -25,6 +26,7 @@ export interface ListInput<
  * next.
  */
 export interface ListOutput<Row> {
+  /** This page of rows. */
   rows: Row[]
   /** Null when no more pages. */
   nextCursor: string | null

@@ -1,6 +1,6 @@
 //~ name: transactional-email
 //~ title: Themed transactional email (React component + send call)
-//~ when: The app sends an email — welcome, confirmation, digest, notification. Pass the EMAIL as the entity (`--entity order-confirmation`) and it writes the React email in packages/emails plus the sending function, both already named for it. Registering the email is still yours (see the steps). Build the emails package and run pikku-verify afterwards, before the `name:` you pass to `emailService.send` type-checks. Style with theme classes (never a literal colour), and add a Button ONLY if you already hold a real ABSOLUTE url to point it at — emails cannot use relative links.
+//~ when: The app sends an email — welcome, confirmation, digest, notification. Pass the EMAIL as the entity (`--entity order-confirmation`) and it writes the React email in packages/emails plus the sending function, both already named for it. Registering the email is still yours (see the steps). Build the emails package and run pikku-verify afterwards, before the `name:` you pass to `messaging.email.send` type-checks. Style with theme classes (never a literal colour), and add a Button ONLY if you already hold a real ABSOLUTE url to point it at — emails cannot use relative links.
 //~ entity: welcomeEmail
 //~ steps:
 //~ The project needs a `packages/emails` package; the pikku-emails skill shows how to set one up.
@@ -44,7 +44,7 @@ import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 //~ input/output are named module-level consts — never inline at the input:/output:
-//~ site (PKU489). `emailService` is always wired; there is nothing to register.
+//~ site (PKU489). `messaging` is always wired; there is nothing to register.
 export const SendWelcomeEmailInput = z.object({
   email: z.string().email(),
   firstName: z.string(),
@@ -56,8 +56,8 @@ export const sendWelcomeEmail = pikkuSessionlessFunc({
   description: 'Send the welcome-email email.',
   input: SendWelcomeEmailInput,
   output: SendWelcomeEmailOutput,
-  func: async ({ emailService }, input) => {
-    await emailService.send({
+  func: async ({ messaging }, input) => {
+    await messaging.email.send({
       to: input.email,
       //~ `name` and `data` are typed against packages/emails — a red squiggle here means
       //~ the email is not registered yet, or the emails package has not been rebuilt.

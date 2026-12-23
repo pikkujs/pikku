@@ -33,6 +33,7 @@ import type {
   MCPPromptMeta,
   MCPWireNames,
 } from '../wirings/mcp/mcp.types.js'
+import type { ModelDefinition } from '../wirings/agent/agent-model-config.js'
 import type {
   CoreAgent,
   AgentsMeta,
@@ -46,10 +47,11 @@ import type {
   AttentionFuncMeta,
   PikkuAttentionFunc,
 } from '../wirings/attention-func/attention-func.types.js'
+import type { OutboundAdapter } from '../wirings/messaging/registry.js'
 import type {
-  CoreGateway,
-  GatewaysMeta,
-} from '../wirings/gateway/gateway.types.js'
+  RegisteredMessagingWiring,
+  MessagingMeta,
+} from '../wirings/messaging/messaging.types.js'
 import type {
   CoreQueueWorker,
   QueueWorkersMeta,
@@ -216,15 +218,17 @@ export interface PikkuPackageState {
     scorersMeta: ScorerMeta
     /** Alias -> `provider/model`, from the `models` table in pikku.config.json. */
     modelAliases: Record<string, string>
+    modelDefinitions?: Record<string, ModelDefinition>
     /**
      * Set by `@pikku/core/agent` on import. Absent in a deployment unit that
      * holds no agent, which is what keeps the agent runtime out of its bundle.
      */
     rpcFactory?: AgentRPCFactory
   }
-  gateway: {
-    gateways: Map<string, CoreGateway>
-    meta: GatewaysMeta
+  messaging: {
+    wirings: Map<string, RegisteredMessagingWiring>
+    providers: Map<string, OutboundAdapter>
+    meta: MessagingMeta
   }
   cli: {
     meta: CLIMeta

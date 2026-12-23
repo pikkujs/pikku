@@ -151,7 +151,12 @@ import { pikkuNewWiring } from './functions/commands/new-wiring.js'
 import { pikkuNewMiddleware } from './functions/commands/new-middleware.js'
 import { pikkuNewPermission } from './functions/commands/new-permission.js'
 import { pikkuNewAddon } from './functions/commands/new-addon.js'
-import { pikkuAddonsAdd } from './functions/commands/addons.js'
+import {
+  pikkuAddonsAdd,
+  pikkuAddonsRemove,
+} from './functions/commands/addons.js'
+import { pikkuBackendNew } from './functions/commands/backend-new.js'
+import { enableAuth } from './functions/commands/enable-auth.js'
 import { pikkuAppNew, renderAppNew } from './functions/commands/app-new.js'
 import {
   appBuild,
@@ -179,6 +184,7 @@ import {
   pikkuInfoPermissions,
 } from './functions/commands/info.js'
 import {
+  enableAnalytics,
   enableRpc,
   enableScenarios,
   enableAgent,
@@ -284,7 +290,7 @@ wireCLI({
     },
     strictMeta: {
       description:
-        "Fail the build when an AI agent's tool has no description, when a pikkuPermission never uses its data (PKU586), when a wireGateway's platform has no `gateways` setup in any definePlugin (PKU372), when a wireTrigger no source fires (PKU374), when a wired trigger has no `description` (PKU376), when a webhook source has no `triggerSources` entry (PKU377), or when a trigger setup's `keys` step names a secret that is neither declared nor the source's credential (PKU378); each of the setup and trigger checks is a warning otherwise. Without a description the model is offered the tool under its own name, so these are quality gates rather than correctness ones — hence off by default. A 'title' does not satisfy it.",
+        "Fail the build when an AI agent's tool has no description, when a pikkuPermission never uses its data (PKU586), when a wireMessaging's platform has no `messaging` setup in any definePlugin (PKU372), when a wireTrigger no source fires (PKU374), when a wired trigger has no `description` (PKU376), when a webhook source has no `triggerSources` entry (PKU377), or when a trigger setup's `keys` step names a secret that is neither declared nor the source's credential (PKU378); each of the setup and trigger checks is a warning otherwise. Without a description the model is offered the tool under its own name, so these are quality gates rather than correctness ones — hence off by default. A 'title' does not satisfy it.",
       default: false,
     },
     tsc: {
@@ -635,7 +641,7 @@ wireCLI({
         },
         coverage: {
           description:
-            'Collect V8 precise coverage in-process; snapshot/reset via the scenario coverage RPCs',
+            'Collect coverage in-process; snapshot/reset via the scenario coverage RPCs',
           default: false,
         },
         test: {
@@ -1866,6 +1872,12 @@ wireCLI({
             },
           },
         }),
+        remove: pikkuCLICommand({
+          func: pikkuAddonsRemove,
+          description:
+            'Remove an addon from this app: deletes the file that wires it, removes the package with the same package manager, and runs pikku all. Your data is kept: no tables are dropped and saved keys are not deleted. Refuses an addon that is not wired, or that another addon uses',
+          parameters: '<name>',
+        }),
       },
     },
     'virtual-user': {
@@ -2016,6 +2028,22 @@ wireCLI({
     enable: {
       description: 'Enable Pikku features',
       subcommands: {
+        auth: pikkuCLICommand({
+          func: enableAuth,
+          description:
+            'Configure Better Auth on the backend without adding sign-in pages',
+          options: {
+            providers: {
+              type: 'string',
+              description:
+                'Comma-separated sign-in providers (google,email-password). Omit to review an existing setup.',
+            },
+          },
+        }),
+        analytics: pikkuCLICommand({
+          func: enableAnalytics,
+          description: 'Enable analytics ingestion',
+        }),
         rpc: pikkuCLICommand({
           func: enableRpc,
           description: 'Enable public RPC endpoint',
@@ -2030,12 +2058,12 @@ wireCLI({
         }),
         workflow: pikkuCLICommand({
           func: enableWorkflow,
-          description: 'Enable workflow workers',
+          description: 'Generate workflow HTTP routes for exposed workflows',
         }),
         events: pikkuCLICommand({
           func: enableEvents,
           description:
-            'Enable the realtime events channel + SSE stream (scaffolds events.gen.ts)',
+            'Enable events scaffolding. Wire authorized subscriptions and SSE explicitly',
         }),
         'mesh-rpc': pikkuCLICommand({
           func: enableMeshRpc,
@@ -2046,7 +2074,7 @@ wireCLI({
           func: enableOxlint,
           render: renderEnableOxlint,
           description:
-            'Set up oxlint for validate: devDependencies, a config with the type-aware promise rules at error, and a lint script. Config and dependencies only, never source.',
+            'Set up linting for validate: a config with the type-aware promise rules at error, and a lint script. On Node also the oxlint devDependencies; on Bun `bun lint` needs none. Never touches source.',
           options: {
             dryRun: {
               description:
@@ -2069,6 +2097,17 @@ wireCLI({
           func: enableRemoteJobs,
           description:
             'Enable the remote job inbox routes for queue and scheduled work (scaffolds remote-jobs.gen.ts)',
+        }),
+      },
+    },
+    backend: {
+      description: 'Manage the named servers in backends',
+      subcommands: {
+        new: pikkuCLICommand({
+          func: pikkuBackendNew,
+          description:
+            'Add a backend. The first creates a functions package with SQLite.',
+          parameters: '<name>',
         }),
       },
     },

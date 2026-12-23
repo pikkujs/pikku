@@ -24,6 +24,8 @@ const stopService = async (
 /**
  * Stops addon package services first, then the parent singleton services.
  * Within each group services stop in reverse of the order they were built.
+ *
+ * @example snippet: stopSingletonServices
  */
 export const stopSingletonServices = async (): Promise<void> => {
   const singletonServices = getSingletonServices()

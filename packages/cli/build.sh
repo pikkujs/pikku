@@ -40,6 +40,12 @@ echo "Bootstrapping with published @pikku/cli..."
 # Only for a release wave whose core already shipped a breaking change the
 # published CLI does not yet match (the CLI that matches it is what this very
 # release publishes). Unset in normal builds.
+#
+# PIKKU_BOOTSTRAP_BEFORE installs the bootstrap set as npm had it at that moment.
+# TEMPORARY default: core 0.12.174 and ten more packages were published on
+# 2026-12-22 without the CLI that matches them, so today's set does not run.
+# Drop the default once @pikku/cli 0.12.232 or later is on npm.
+: "${PIKKU_BOOTSTRAP_BEFORE=2026-12-22T17:00:00Z}"
 _bootstrap_overrides=""
 if [ -n "${PIKKU_BOOTSTRAP_CORE:-}" ]; then
   _bootstrap_overrides=", \"overrides\": { \"@pikku/core\": \"${PIKKU_BOOTSTRAP_CORE}\" }"
@@ -57,7 +63,7 @@ cat > "$_bootstrap_dir/package.json" <<JSON
   }${_bootstrap_overrides}
 }
 JSON
-(cd "$_bootstrap_dir" && npm install --no-save --no-package-lock)
+(cd "$_bootstrap_dir" && npm install --no-save --no-package-lock ${PIKKU_BOOTSTRAP_BEFORE:+--before="$PIKKU_BOOTSTRAP_BEFORE"})
 # Fail early, with the resolved versions on screen, when the bootstrap CLI does
 # not load. The import is the module `dist/bin/pikku.js` loads to run the CLI, so
 # a package that floated onto a release its neighbours do not match dies here,
@@ -134,10 +140,10 @@ done
 "$_bootstrap_dir/node_modules/.bin/pikku" all --outDir .pikku
 rm -rf "$_bootstrap_dir"
 
-# The published CLI still generates the contributor leaves, which import a module
-# @pikku/core no longer has; the local CLI never writes them, so tsc must not see them.
+# Older published CLIs emit leaves for modules that core has removed.
+# The local CLI never overwrites those leaves, so discard them before tsc.
 test -f package.json || { echo "Refusing to run outside package root"; exit 1; }
-rm -rf -- .pikku/contributor .pikku/backends/cli/contributor
+rm -rf -- .pikku/{contributor,gateway} .pikku/backends/cli/{contributor,gateway}
 
 # Build TypeScript (may fail if published CLI generates stale types)
 echo "Building TypeScript to dist..."
@@ -155,7 +161,7 @@ npx tsc -b || true
 # build it.
 _shim_dir="$PWD/.tmp/build/shim"
 mkdir -p "$_shim_dir"
-printf '#!/bin/sh\nexec node "%s" "$@"\n' "$PWD/dist/bin/pikku.js" > "$_shim_dir/pikku"
+printf '#!/bin/sh\nexec bun "%s" "$@"\n' "$PWD/dist/bin/pikku.js" > "$_shim_dir/pikku"
 chmod +x "$_shim_dir/pikku"
 for _addon in ../addon/pikku-changes-cli ../addon/pikku-cloud-cli; do
   if [ ! -f "$_addon/dist/.pikku/addon/pikku-bootstrap.gen.js" ]; then
@@ -169,7 +175,7 @@ for _addon in ../addon/pikku-changes-cli ../addon/pikku-cloud-cli; do
 done
 rm -rf "$_shim_dir"
 
-# Rebuild Pikku using the local CLI and recompile. `node`, not `npx pikku`: the
+# Rebuild Pikku using the local CLI and recompile. `bun`, not `npx pikku`: the
 # chmod that makes `dist/bin/pikku.js` executable only happens further down, so
 # execing it directly here exits 126 — and an `npx` that cannot find a runnable
 # local bin goes to the registry and runs the published CLI instead.
@@ -183,11 +189,11 @@ rm -rf "$_shim_dir"
 if [ "${PIKKU_CLI_WITHOUT_REGISTRY_SDK:-}" = "1" ]; then
   echo "PIKKU_CLI_WITHOUT_REGISTRY_SDK=1: building without the registry SDK."
   _hide_registry_wiring
-  node dist/bin/pikku.js
+  bun dist/bin/pikku.js
   _restore_registry_wiring
   _import_registry_wiring
 else
-  node dist/bin/pikku.js
+  bun dist/bin/pikku.js
 fi
 
 # `npx`, not `bun run tsc -b`: the package's `tsc` script chains a second pass over
@@ -227,8 +233,8 @@ _cli_bin="$PWD/dist/bin/pikku.js"
 # PIKKU_FULL_SCENARIO_BARREL: neither project declares a scenario, so they would
 # get the stub scenario barrel and the doc would lose pikkuScenario, pikkuFeature
 # and the step definers. The full barrel is what a project with scenarios gets.
-(cd ../../recipes/function-addon && PIKKU_FULL_SCENARIO_BARREL=1 node "$_cli_bin")
-(cd ../../recipes/functions && PIKKU_FULL_SCENARIO_BARREL=1 node "$_cli_bin")
+(cd ../../recipes/function-addon && PIKKU_FULL_SCENARIO_BARREL=1 bun "$_cli_bin")
+(cd ../../recipes/functions && PIKKU_FULL_SCENARIO_BARREL=1 bun "$_cli_bin")
 node dist/src/functions/surface/generate-surface-doc.js \
   --app ../../recipes/functions \
   --addon ../../recipes/function-addon \

@@ -1,3 +1,6 @@
+import type { MessageSender } from '../wirings/messaging/message.js'
+import type { MessagingHost } from '../wirings/messaging/host.js'
+import type { IncidentHost } from '../incidents/contracts.js'
 import type { AbortScope } from '../function/abort-scope.js'
 import type { TraceContext } from '../trace.js'
 import type { Tracer } from '../tracer.js'
@@ -6,6 +9,7 @@ export type { TraceContext }
 import type { IncomingWebhookService } from '../services/incoming-webhook-service.js'
 import type { TriggerSourceStore } from '../services/trigger-source-store.js'
 import type { LeaseService } from '../services/lease-service.js'
+import type { AtomicStoreService } from '../services/atomic-store-service.js'
 import type { RateLimitService } from '../services/rate-limit-service.js'
 import type { CacheService } from '../cache/cache-service.js'
 import type { TypedCacheService } from '../services/typed-cache-service.js'
@@ -34,7 +38,7 @@ import type {
 } from '../wirings/workflow/workflow.types.js'
 import type { PikkuGraphWire } from '../wirings/workflow/graph/workflow-graph.types.js'
 import type { PikkuTrigger } from '../wirings/trigger/trigger.types.js'
-import type { PikkuGateway } from '../wirings/gateway/gateway.types.js'
+import type { PikkuMessaging } from '../wirings/messaging/messaging.types.js'
 import type { SchedulerService } from '../services/scheduler-service.js'
 import type { DeploymentService } from '../services/deployment-service.js'
 import type { AgentStorageService } from '../services/agent-storage-service.js'
@@ -44,6 +48,7 @@ import type {
   VirtualUserClientOf,
   VirtualUserClients,
 } from '../services/virtual-users-service.js'
+import type { AgentModelResolver } from '../wirings/agent/agent-model-config.js'
 import type { AgentRunnerService } from '../services/agent-runner-service.js'
 import type { AIEmbeddingService } from '../services/ai-embedding-service.js'
 import type { AgentRunStateService } from '../services/agent-run-state-service.js'
@@ -92,7 +97,7 @@ export type PikkuWiringTypes =
   | 'cli'
   | 'workflow'
   | 'agent'
-  | 'gateway'
+  | 'messaging'
 
 /**
  * Runtime pool tuning for the Postgres adapter. The connection string stays
@@ -218,34 +223,57 @@ export interface AuthInstance {
  * need it fail with `MissingServiceError` or stay inert without it.
  */
 export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
+  /** Validates function input against its generated schema. Without one, input is not validated. */
   schema?: SchemaService
+  /** Signs and verifies the tokens the cookie and bearer auth middleware turn into a session. */
   jwt?: JWTService
+  /** What `createConfig` returned. */
   config: Config
+  /** The log. It refuses a `SecretValue` at compile time. */
   logger: Logger
+  /** Non-secret configuration, such as environment variables. */
   variables: VariablesService
+  /** Secret values, wrapped until `.reveal()`. For service factories only: a function body cannot reach it. */
   secrets: SecretService
   /** Where spans go; unset means spans are not recorded (the no-op tracer). */
   tracer?: Tracer
+  /** Stores and drives workflow runs, so a run can resume after a crash or a wait. */
   workflowService?: WorkflowService
+  /** Adds jobs to a queue. */
   queueService?: QueueService
   /** Publishes to the subscribers of an event hub topic. Publish only: a stream subscribes through a `pikkuSubscribeFunc`, never from here. */
   eventHub?: EventHubPublisher
   /** Where an app or addon adds a relay (`eventHubRegistry.add(relay, { topics })`). Created by the runtime before `createSingletonServices`. */
   eventHubRegistry?: EventHubRegistry
+  /** Runs an RPC once, later. Recurring work is declared with `wireScheduler`. */
   schedulerService?: SchedulerService
+  /** Finds and calls functions served by another deployment of the same app. */
   deploymentService?: DeploymentService
+  /** Agent memory: threads, their messages and working memory. */
   agentStorage?: AgentStorageService
 
+  /** File storage: signed upload and download URLs, and the bytes when a function needs them. */
   content?: ContentService
+  /** Talks to the AI model, one step at a time. */
   agentRunner?: AgentRunnerService
+  /** Selects a target for an alias declared with defineModel. */
+  agentModelResolver?: AgentModelResolver
+  /** Turns text into vectors for semantic search. */
   aiEmbedding?: AIEmbeddingService
+  /** Keeps agent runs between steps, so one waiting for an approval can resume. */
   agentRunState?: AgentRunStateService
   /** Where attention funcs keep their latest result per project and widget. Defaults to an in-process store. */
   attentionResults?: AttentionResultStore
+  /** Reads and deletes stored agent threads, messages and runs. Pass `owners` when results go to a client. */
   agentRunService?: AgentRunService
+  /** Reads and deletes stored workflow runs. It checks no ownership itself. */
   workflowRunService?: WorkflowRunService
+  /** Credentials that change at runtime, such as a user's OAuth tokens. */
   credentialService?: CredentialService
-  emailService?: EmailService
+  /** Sends messages. `messaging.email` sends email through a provider. */
+  messaging?: Partial<MessageSender> & {
+    email?: EmailService
+  }
   /**
    * Queue-backed outgoing webhook delivery. The queue-only default throws on
    * the delivery-read methods; a store-backed implementation records history.
@@ -255,15 +283,19 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   incomingWebhookService?: IncomingWebhookService
   /** Which trigger sources an operator enabled, and what enabling registered. */
   triggerSourceStore?: TriggerSourceStore
+  /** Named leases shared by every process on the same store, so one of them does the work. */
   leaseService?: LeaseService
   /** Counts hits against a limit. Required once a rate limiter is set. */
   rateLimitService?: RateLimitService
+  /** Runs compiled operations on the configured store. */
+  atomicStore?: AtomicStoreService
   /**
    * The caches declared with `defineCache`: the generated `TypedCacheService`
    * over a backend. There is no default; `services.ts` constructs it, and a
    * host may inject the backend as `existingServices.cache`.
    */
   cache?: CacheService | TypedCacheService<any>
+  /** Reads the metadata generated into `.pikku`. */
   metaService?: MetaService
   /**
    * Where virtual-user runs are recorded. A run is dispatched and answered for
@@ -277,8 +309,13 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
    * nothing is how an app says it only wants the runs it starts itself.
    */
   virtualUserScheduleStore?: VirtualUserScheduleStore
-  /** V8 precise-coverage collector (`pikku dev --coverage` only) */
+  /** Collects coverage (`pikku dev --coverage` only) */
   coverageService?: CoverageService
+  /** Serves the functions `scaffold.messaging` generates. */
+  messagingHost?: MessagingHost
+  /** Serves the functions `scaffold.incidents` generates. */
+  incidentHost?: IncidentHost
+  /** The durable sink for audit events. A function writes through `auditLog` instead. */
   audit?: AuditService
   /** Where product-analytics events go; with no sink registered (or unset) they go to the logger. */
   analyticsSinks?: AnalyticsSinkRegistry
@@ -428,7 +465,7 @@ export type PikkuWire<
   workflowStep: WorkflowStepWire
   graph: PikkuGraphWire
   trigger: PikkuTrigger<TriggerOutput>
-  gateway: PikkuGateway
+  messaging: PikkuMessaging
   session: HasInitialSession extends true
     ? UserSession
     : UserSession | undefined

@@ -70,7 +70,10 @@ import type {
 import { RunContexts } from './workflow-run-contexts.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
 import { declareWireExtension } from './workflow-wire-extension.js'
-import { storeWorkflowVersion } from './workflow-version-store.js'
+import {
+  replayWorkflowRun,
+  storeWorkflowVersion,
+} from './workflow-version-store.js'
 import {
   jobGroupFor,
   orchestratorQueueName,
@@ -153,6 +156,12 @@ import {
   type UndispatchedSweepOptions,
   type WorkflowRecoveryPass,
 } from './workflow-recovery.js'
+
+type CreateRunOptions = {
+  deterministic?: boolean
+  plannedSteps?: WorkflowPlannedStep[]
+  runId?: string
+}
 
 /** The workflow engine; subclasses supply storage. Leases serialise runs and step claims over a shared store. */
 export abstract class PikkuWorkflowService implements WorkflowService {
@@ -262,26 +271,50 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     inline: boolean,
     graphHash: string,
     wire: WorkflowRunWire,
-    options?: {
-      deterministic?: boolean
-      plannedSteps?: WorkflowPlannedStep[]
-      /** A caller-chosen run id, so starting the same run twice is one run. */
-      runId?: string
-    }
+    options?: CreateRunOptions
   ): Promise<string> {
+    const result = await this.createRunIfAbsent(
+      workflowName,
+      input,
+      inline,
+      graphHash,
+      wire,
+      options
+    )
+    return typeof result === 'string' ? result : result.existing.id
+  }
+
+  private async createRunIfAbsent(
+    workflowName: string,
+    input: any,
+    inline: boolean,
+    graphHash: string,
+    wire: WorkflowRunWire,
+    options?: CreateRunOptions
+  ): Promise<string | { existing: WorkflowRun }> {
     wire = withRunTrace(wire)
     await storeWorkflowVersion(this, workflowName, graphHash)
-    return this.mirrored(
-      () =>
-        this.createRunImpl(
-          workflowName,
-          input,
-          inline,
-          graphHash,
-          wire,
-          options
-        ),
-      (mirror, runId) =>
+    let existing: WorkflowRun | undefined
+    const runId = await this.createRunImpl(
+      workflowName,
+      input,
+      inline,
+      graphHash,
+      wire,
+      options?.runId === undefined
+        ? options
+        : {
+            ...options,
+            onExistingRun: (run) => {
+              existing = run
+            },
+          }
+    )
+    if (existing) return { existing }
+    await writeRunMirror(
+      this.mirror,
+      () => this.logger,
+      (mirror) =>
         mirror.createRun(
           runId,
           workflowName,
@@ -292,6 +325,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           options
         )
     )
+    return runId
   }
 
   protected abstract createRunImpl(
@@ -300,12 +334,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     inline: boolean,
     graphHash: string,
     wire: WorkflowRunWire,
-    options?: {
-      deterministic?: boolean
-      plannedSteps?: WorkflowPlannedStep[]
-      /** A caller-chosen run id, so starting the same run twice is one run. */
-      runId?: string
-    }
+    options?: CreateRunOptions & { onExistingRun?: (run: WorkflowRun) => void }
   ): Promise<string>
 
   abstract getRun(id: string): Promise<WorkflowRun | null>
@@ -442,6 +471,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     )
   }
 
+  /** Only from `pending`: a worker may already have claimed or finished it. */
   protected abstract setStepScheduledImpl(stepId: string): Promise<void>
 
   /** `attempt` fences it: a newer claim's step throws `WorkflowStepSupersededError`. */
@@ -897,10 +927,13 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       onRunCreated?: (runId: string) => void
       /** Start the run under this id; if it already exists, that run is the answer. */
       runId?: string
+      expectedWorkflow?: { name: string; graphHash: string }
     }
   ): Promise<{ runId: string }> {
-    if (options?.runId && (await this.getRun(options.runId))) {
-      return { runId: options.runId }
+    const expected = options?.expectedWorkflow
+    if (options?.runId !== undefined) {
+      const existing = await this.getRun(options.runId)
+      if (existing) return replayWorkflowRun(existing, name, wire, expected)
     }
     wire = {
       ...wire,
@@ -909,6 +942,13 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     const resolved = resolveWorkflowMeta(name)
     const workflowMeta = resolved?.meta
     const packageName = resolved?.packageName ?? null
+    if (
+      expected &&
+      (expected.name !== name ||
+        !expected.graphHash ||
+        workflowMeta?.graphHash !== expected.graphHash)
+    )
+      throw new Error('Workflow version differs from the approved version')
 
     if (!workflowMeta) {
       throw new WorkflowNotFoundError(name)
@@ -952,7 +992,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       throw new WorkflowNotFoundError(name)
     }
 
-    const runId = await this.createRun(
+    const result = await this.createRunIfAbsent(
       name,
       input,
       shouldInline,
@@ -964,6 +1004,10 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         runId: options?.runId,
       }
     )
+
+    if (typeof result !== 'string')
+      return replayWorkflowRun(result.existing, name, wire, expected)
+    const runId = result
 
     if (walkerGraph && options?.startNode) {
       await this.updateRunState(
@@ -1191,7 +1235,14 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     if (!run) {
       throw new WorkflowRunNotFoundError(runId)
     }
-    if (isRunSettled(run.status)) return
+    if (isRunSettled(run.status)) {
+      if (run.status !== 'completed' && run.status !== 'cancelled') {
+        this.logger?.warn(
+          `Workflow run ${runId} is already ${run.status}; an orchestrator job for it was skipped`
+        )
+      }
+      return
+    }
 
     if (run.status === 'compensating') {
       const host = createUnwindHost(this.compensationApi(rpcService))

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  symlink,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import {
@@ -9,7 +17,8 @@ import {
   lineDiff,
   mergeOxlintConfig,
   newOxlintConfig,
-  runEnableOxlint,
+  renderEnableOxlint,
+  runEnableOxlint as enableOxlint,
   type InstallFn,
 } from '../../../src/functions/validate/oxlint-enable.js'
 import {
@@ -17,6 +26,12 @@ import {
   strictOverrides,
   type OxlintExec,
 } from '../../../src/functions/validate/oxlint-checks.js'
+
+/** The command as it runs on Node, with the app's own oxlint; the `bun lint` test names its own. */
+const runEnableOxlint: typeof enableOxlint = (root, options = {}) =>
+  enableOxlint(root, { linter: null, ...options })
+
+const CLI_DIR = fileURLToPath(new URL('../../..', import.meta.url))
 
 const write = async (root: string, rel: string, contents: string) => {
   const path = join(root, rel)
@@ -40,10 +55,12 @@ const makeApp = async (
     JSON.stringify({
       name: 'app',
       scripts: opts.scripts ?? {},
-      devDependencies: opts.devDependencies ?? {},
+      devDependencies: { '@pikku/cli': '*', ...opts.devDependencies },
     })
   )
   if (opts.lockfile !== '') await write(root, opts.lockfile ?? 'bun.lock', '')
+  await mkdir(join(root, 'node_modules/@pikku'), { recursive: true })
+  await symlink(CLI_DIR, join(root, 'node_modules/@pikku/cli'))
   await write(root, 'src/index.ts', 'export {}\n')
   if (opts.config) await write(root, opts.config[0], opts.config[1])
   return root
@@ -107,6 +124,10 @@ const NO_POLICIES = {
   enforceVariablesService: 'off',
   enforceSupervisor: 'off',
   enforceCliCommands: 'off',
+  enforceThrowingQueries: 'off',
+  enforceTypedErrors: 'off',
+  enforcePermissionGate: 'off',
+  enforceNoSessionGuard: 'off',
 } as const
 
 describe('mergeOxlintConfig', () => {
@@ -196,6 +217,8 @@ describe('mergeOxlintConfig', () => {
         'self.Deno',
       ]
     )
+    assert.deepEqual(out.jsPlugins, ['@pikku/cli/oxlint'])
+    assert.equal(out.rules['pikku/prefer-execute-take-first-or-throw'], 'error')
     assert.deepEqual(out.overrides, [
       {
         files: [
@@ -213,6 +236,10 @@ describe('mergeOxlintConfig', () => {
           'no-restricted-imports': 'off',
           'typescript/no-require-imports': 'off',
           'no-restricted-properties': 'off',
+          'pikku/prefer-execute-take-first-or-throw': 'off',
+          'pikku/no-plain-error': 'off',
+          'pikku/no-forbidden-in-function': 'off',
+          'pikku/no-session-guard': 'off',
         },
       },
     ])
@@ -286,6 +313,28 @@ describe('mergeOxlintConfig', () => {
     assert.equal(out.overrides[1].files.includes('**/start.ts'), true)
     const again = mergeOxlintConfig(merged.text)
     assert.equal(again.kind === 'merged' && again.changed, false)
+  })
+
+  test('upgrading keeps a customised exemption and adds only the new rule to it', () => {
+    const before = newOxlintConfig() as {
+      rules: Record<string, unknown>
+      overrides: Array<{ rules: Record<string, unknown> }>
+    }
+    delete before.rules['pikku/prefer-execute-take-first-or-throw']
+    delete before.overrides[0]!.rules[
+      'pikku/prefer-execute-take-first-or-throw'
+    ]
+    before.overrides[0]!.rules['no-restricted-properties'] = 'error'
+    const merged = mergeOxlintConfig(JSON.stringify(before))
+    assert.equal(merged.kind, 'merged')
+    if (merged.kind !== 'merged') return
+    const out = JSON.parse(merged.text)
+    assert.equal(out.overrides.length, 1)
+    assert.equal(out.overrides[0].rules['no-restricted-properties'], 'error')
+    assert.equal(
+      out.overrides[0].rules['pikku/prefer-execute-take-first-or-throw'],
+      'off'
+    )
   })
 
   test('a user node:util path restricted for other names gets parseArgs added as its own entry', () => {
@@ -501,6 +550,12 @@ describe('helpers', () => {
     assert.equal(fixLintScript('oxlint src', false), 'oxlint --type-aware src')
     assert.equal(fixLintScript('oxlint src', true), undefined)
     assert.equal(fixLintScript('oxlint --type-aware', false), undefined)
+    assert.equal(
+      fixLintScript('bun lint src', false),
+      'bun lint --type-aware src'
+    )
+    assert.equal(fixLintScript('bun lint --type-aware', false), undefined)
+    assert.equal(fixLintScript(undefined, true, true), 'bun lint --type-aware')
     assert.equal(fixLintScript('eslint .', false), undefined)
   })
 
@@ -552,7 +607,32 @@ describe('runEnableOxlint', () => {
     }
   })
 
-  test('sets a bare app up, then a second run is a no-op', async () => {
+  test('on Bun a bare app is set up with bun lint and nothing is installed', async (t) => {
+    const root = await makeApp()
+    try {
+      const { install, calls } = fakeInstall(root)
+      const first = await enableOxlint(root, { install })
+      assert.equal(first.ok, true, JSON.stringify(first))
+      assert.equal(first.lintFindings, 0)
+      assert.equal(calls.length, 0)
+      const pkg = await json(root, 'package.json')
+      assert.equal(pkg.scripts.lint, 'bun lint --type-aware')
+      assert.deepEqual(pkg.devDependencies, { '@pikku/cli': '*' })
+      const text = await readFile(join(root, 'package.json'), 'utf8')
+      assert.equal((await enableOxlint(root, { install })).ok, true)
+      const output = t.mock.method(console, 'log', () => {})
+      renderEnableOxlint(undefined, first)
+      assert.match(
+        output.mock.calls.at(-1)!.arguments[0],
+        /Run bun lint --type-aware/
+      )
+      assert.equal(await readFile(join(root, 'package.json'), 'utf8'), text)
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('sets a bare app up, then a second run is a no-op', async (t) => {
     const root = await makeApp({ lockfile: 'yarn.lock' })
     try {
       const { install, calls } = fakeInstall(root)
@@ -576,6 +656,15 @@ describe('runEnableOxlint', () => {
       const cfgText = await readFile(join(root, '.oxlintrc.json'), 'utf8')
       const second = await runEnableOxlint(root, { install, exec })
       assert.equal(second.ok, true)
+      assert.ok(second.actions.includes('oxlint is already enabled'))
+      const output = t.mock.method(console, 'log', () => {})
+      for (const result of [first, second]) {
+        renderEnableOxlint(undefined, result)
+        assert.match(
+          output.mock.calls.at(-1)!.arguments[0],
+          /oxlint --type-aware.*pikku validate/
+        )
+      }
       assert.equal(calls.length, 1, 'no second install')
       assert.equal(await readFile(join(root, 'package.json'), 'utf8'), pkgText)
       assert.equal(
@@ -650,6 +739,53 @@ describe('runEnableOxlint', () => {
       await cleanup(root)
     }
   })
+
+  test('an app without @pikku/cli gets it, for the lint plugin', async () => {
+    const root = await makeApp()
+    try {
+      await write(root, 'package.json', JSON.stringify({ name: 'app' }))
+      await rm(join(root, 'node_modules/@pikku/cli'))
+      const out = await runEnableOxlint(root, { dryRun: true, linter: null })
+      assert.match(out.actions[0]!, /add @pikku\/cli oxlint@/)
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  for (const [name, manifest] of [
+    ['only a workspace member has @pikku/cli', undefined],
+    ['the installed @pikku/cli predates the plugin', { exports: {} }],
+  ] as const) {
+    test(`${name}: an install that does not help leaves the rule out`, async () => {
+      const root = await makeApp()
+      try {
+        await rm(join(root, 'node_modules/@pikku/cli'))
+        if (manifest) {
+          await write(
+            root,
+            'node_modules/@pikku/cli/package.json',
+            JSON.stringify(manifest)
+          )
+        }
+        const { install, calls } = fakeInstall(root)
+        const out = await runEnableOxlint(root, {
+          install,
+          exec: execFromFile(root),
+        })
+        assert.ok(calls[0]!.args.includes('@pikku/cli'))
+        assert.equal(out.ok, false)
+        assert.match(out.manual.join('\n'), /does not resolve/)
+        const config = await json(root, '.oxlintrc.json')
+        assert.equal(config.jsPlugins, undefined)
+        assert.equal(
+          config.rules['pikku/prefer-execute-take-first-or-throw'],
+          undefined
+        )
+      } finally {
+        await cleanup(root)
+      }
+    })
+  }
 
   test('installs only what is missing; declared-but-absent gets a plain install', async () => {
     const root = await makeApp({

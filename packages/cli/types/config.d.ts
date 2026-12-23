@@ -73,10 +73,10 @@ export interface PikkuCLICoreOutputFiles {
   httpMapDeclarationFile: string
   httpTypesFile: string
 
-  // Gateways
-  gatewaysWiringFile: string
-  gatewaysWiringMetaFile: string
-  gatewaysWiringMetaJsonFile: string
+  // Messaging
+  messagingWiringFile: string
+  messagingWiringMetaFile: string
+  messagingWiringMetaJsonFile: string
 
   // Channels
   channelsWiringFile: string
@@ -143,6 +143,8 @@ export interface PikkuCLICoreOutputFiles {
   // when scaffold.otlpRuns is enabled).
   // Optional: left undefined when the feature is off, so consumers must guard.
   otlpRunsFile?: string
+  incidentsFile?: string
+  messagingFile?: string
   publicAgentFile: string
   publicAgentSchemasFile?: string
   // The admin addon wiring and the workflow-run stream route (derived from
@@ -166,7 +168,7 @@ export interface PikkuCLICoreOutputFiles {
   eventsSchemasFile?: string
 
   // Triggers
-  gatewaysTypesFile: string
+  messagingTypesFile: string
   triggersTypesFile: string
   triggersWiringFile: string
   triggersWiringMetaFile: string
@@ -996,6 +998,15 @@ export type PikkuCLIInput = {
      * `@pikku/cli/otlp-runs`, so a deployed bundle should leave it off.
      */
     otlpRuns?: PikkuScaffoldFeature
+    incidents?: PikkuScaffoldFeature<{
+      /** Permit public RPC access to scoped incident functions. Off by default. */
+      expose?: boolean
+      /** Advertise list and get operations to MCP clients. */
+      mcp?: boolean
+      /** Register separate MCP commands backed by human confirmation records. */
+      mcpCommands?: boolean
+    }>
+    messaging?: PikkuScaffoldFeature<{ mcp?: boolean }>
     /**
      * Wire `@pikku/addon-admin` and the `/workflow-run/:runId/stream` route onto
      * `admin:streamWorkflowRun`. The addon's functions are ordinary scoped RPCs,
@@ -1095,6 +1106,36 @@ export type PikkuCLIInput = {
      */
     enforceCliCommands?: 'off' | 'warn' | 'error'
     /**
+     * Whether `pikku validate` requires the app's oxlint to reject
+     * `executeTakeFirst()` followed by `if (!row) throw ...`, in favour of
+     * `executeTakeFirstOrThrow(() => ...)`
+     * (`pikku/prefer-execute-take-first-or-throw`, from the
+     * `@pikku/cli/oxlint` JS plugin) at this level.
+     * Defaults to 'error'; set 'off' to opt out.
+     */
+    enforceThrowingQueries?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's oxlint to reject a bare
+     * `new Error` thrown from a function, which reaches the caller as a 500
+     * (`pikku/no-plain-error`) at this level. Defaults to 'error'; set 'off'
+     * to opt out.
+     */
+    enforceTypedErrors?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's oxlint to reject
+     * `ForbiddenError` thrown in a function body instead of a `permissions`
+     * check (`pikku/no-forbidden-in-function`) at this level. Defaults to
+     * 'error'; set 'off' to opt out.
+     */
+    enforcePermissionGate?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's oxlint to reject
+     * `if (!session) throw ...` in a `pikkuFunc`, which always has a session
+     * (`pikku/no-session-guard`) at this level. Defaults to 'error'; set
+     * 'off' to opt out.
+     */
+    enforceNoSessionGuard?: 'off' | 'warn' | 'error'
+    /**
      * Opt in to the strict oxlint preset. While true, `pikku validate`
      * requires the app's oxlint to enforce it: at `error`
      * `typescript/no-floating-promises`, `no-misused-promises`,
@@ -1189,8 +1230,16 @@ export type PikkuCLIInput = {
      */
     mangleIdentifiers?: boolean
     /**
-     * Which bundler builds the deployment units. 'auto' (the default) picks
-     * Bun.build under bun and esbuild otherwise. Pin it to 'esbuild' where a
+     * Keep each lazily imported module (`await import('./x.js')`) in its own
+     * file, so a server only holds in memory the code it has used. Defaults to
+     * false, which bundles everything into one `bundle.js`. The extra files are
+     * named `bundle.chunk-*.js` and must be shipped beside `bundle.js`. Only
+     * the standalone provider splits; the others keep one file.
+     */
+    splitting?: boolean
+    /**
+     * Which bundler builds the deployment units. 'auto' (the default) and
+     * 'bun' use Bun.build. Pin it to 'esbuild' where a
      * Bun.build output misbehaves at runtime.
      */
     bundler?: 'auto' | 'bun' | 'esbuild'

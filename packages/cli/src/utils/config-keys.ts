@@ -29,6 +29,8 @@ const SCAFFOLD = obj({
   featureFlags: 'any',
   attention: 'any',
   otlpRuns: 'any',
+  incidents: 'any',
+  messaging: 'any',
   admin: 'any',
   scenarios: 'any',
   virtualUser: 'any',
@@ -265,7 +267,7 @@ const MOVED_TOP_LEVEL: Record<
   clientAuthFile: UNREAD,
   workflows: WORKFLOWS_UNREAD,
   emailTemplatesDir:
-    'is no longer a key: HTML email templates are not compiled any more. Write the emails as React components in a packages/emails workspace package built with `@pikku/react-email`, send them through your emailService, then delete this key and the template directory. The `pikku-emails` skill describes the package',
+    'is no longer a key: HTML email templates are not compiled any more. Write the emails as React components in a packages/emails workspace package built with `@pikku/react-email`, send them through your messaging.email, then delete this key and the template directory. The `pikku-emails` skill describes the package',
 }
 
 const NESTED_MOVED: Record<string, string> = {

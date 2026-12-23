@@ -10,6 +10,7 @@ use tsrs_core::P;
 use super::group_functions_node::NodeConfig;
 use super::group_harness::HARNESS_GATE_WRAPPER;
 use super::group_workflow::HARNESS_WORKFLOW_WRAPPER;
+use super::util_callee::is_sessioned_list;
 use super::util_props::extract_used_wires;
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::{Level, codes};
@@ -96,12 +97,39 @@ fn is_scenario_instrumentation(name: &str) -> bool {
 }
 
 impl Context<'_> {
+    fn incident_policies(&mut self, node: P<Node>) -> Option<std::collections::BTreeMap<String, serde_json::Value>> {
+        let list = self.const_array_literal(node)?;
+        let mut policies = std::collections::BTreeMap::new();
+        for entry in list.elements() {
+            let init = self.const_initializer(*entry)?;
+            let decl = init.parent()?;
+            if !self.is_named_export(decl)
+                || self.resolve_callee_name(init, &|name| name == "defineIncidentPolicy").is_empty()
+                || init.arguments().len() != 1
+            {
+                return None;
+            }
+            let name = decl.name()?.text().to_string();
+            let config = *init.arguments().first()?;
+            let value = super::group_agent::read_json_literal(config)?;
+            if !value.is_object() || policies.get(&name).is_some_and(|prior| prior != &value) {
+                return None;
+            }
+            policies.insert(name, value);
+        }
+        Some(policies)
+    }
+
     pub fn add_functions(&mut self, node: P<Node>) {
         if !ast::is_call_expression(node) {
             return;
         }
         let expression = node.expression().unwrap();
         let wrapper = self.resolve_callee_name(node, &is_function_helper);
+        if wrapper == "pikkuAtomicFunc" {
+            self.visit_atomic(node);
+            return;
+        }
         // Refused by add_workflow (PKU643); it is not a function to register.
         if wrapper.is_empty() || wrapper == "pikkuWorkflowComplexFunc" {
             return;
@@ -217,6 +245,13 @@ impl Context<'_> {
             mock = self.read_function_mock(first_arg, &name);
             m.mock = or_nil(mock);
             m.deploy = tsutil::get_property_value(first_arg, "deploy").as_string();
+            if let Some(prop) = tsutil::find_property_assignment(first_arg, "incidentPolicy") {
+                let Some(policies) = self.incident_policies(tsutil::initializer_of(prop)) else {
+                    self.log.critical(codes::INVALID_VALUE, format!("Function '{name}' requires incidentPolicy to be an array of exported defineIncidentPolicy constants with literal rules and unique export names."));
+                    return;
+                };
+                m.incident_policy = (!policies.is_empty()).then_some(policies);
+            }
             m.approval_required = or_nil(tsutil::get_property_value(first_arg, "approvalRequired").truthy());
             let v = tsutil::get_property_value(first_arg, "workflowQueued");
             if v.bool == Some(true) {
@@ -384,8 +419,9 @@ impl Context<'_> {
             stub.inputs = vec![];
             stub.outputs = vec![];
             // A harness workflow has no body: like any workflow, only an
-            // explicit `auth: false` opens it.
-            if wrapper == HARNESS_WORKFLOW_WRAPPER {
+            // explicit `auth: false` opens it. So is a list function whose
+            // handler cannot be read.
+            if wrapper == HARNESS_WORKFLOW_WRAPPER || is_list_func {
                 stub.auth = m.auth;
                 stub.sessionless = Some(m.auth == Some(false));
             }
@@ -612,12 +648,12 @@ impl Context<'_> {
         }
 
         if let (true, Some(h)) = (self.options.classification_check, handler) {
-            self.check_classification(&name, h, wrapper != "pikkuFunc");
+            self.check_classification(&name, h, wrapper != "pikkuFunc" && !is_sessioned_list(&wrapper, m.auth));
         }
 
         // A subscribe function authorises like pikkuFunc: it wants a session until a
         // route wires it auth: false (a public topic).
-        let mut sessionless = wrapper != "pikkuFunc" && !is_subscribe;
+        let mut sessionless = wrapper != "pikkuFunc" && !is_subscribe && !is_sessioned_list(&wrapper, m.auth);
         if is_workflow_wrapper(&wrapper) {
             // A workflow is a function, so unset auth wants a session. Only an
             // explicit `auth: false` opens it.

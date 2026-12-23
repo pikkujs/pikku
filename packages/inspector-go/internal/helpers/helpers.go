@@ -111,7 +111,7 @@ type scanHooksParams struct {
 var Methods = []string{
 	"collectSurface",
 	"readJsxLiteralText", "readJsxLiteralTextBatch",
-	"readModuleSpecifiers", "readModuleSpecifiersBatch",
+	"readModuleSpecifiers", "readModuleSpecifiersBatch", "readModuleBindingsBatch",
 	"readTsconfigOutDir",
 	"scanFrontend", "scanHooks",
 	"readSyntaxErrors", "scanMessageUsage",
@@ -199,6 +199,16 @@ func dispatch(method string, params json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return nonNil(sourcescan.ReadModuleSpecifiers(p.FileName, p.Content)), nil
+	case "readModuleBindingsBatch":
+		var p batch
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		out := make([][]sourcescan.ModuleBinding, len(p.Files))
+		for i, f := range p.Files {
+			out[i] = sourcescan.ReadModuleBindings(f.FileName, f.Content)
+		}
+		return out, nil
 	case "readModuleSpecifiersBatch":
 		var p batch
 		if err := decode(params, &p); err != nil {

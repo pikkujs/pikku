@@ -16,6 +16,7 @@ export type RowExpression<T = unknown> = { readonly resultType?: T } & (
   | { kind: 'oneOf'; value: RowExpression; options: readonly Scalar[] }
   | { kind: 'and' | 'or'; terms: readonly RowCheck[] }
 )
+/** A condition on one row, built with the `op` a `check` or `checks` rule is given. */
 export type RowCheck = RowExpression<boolean>
 type Numeric = number | RowExpression<number>
 const arithmetic =
@@ -99,7 +100,15 @@ type Built<T> = T extends (...args: never[]) => infer R
     ? { [K in keyof T]: Built<T[K]> }
     : T
 
-/** Infer the row from sibling columns before checking expression callbacks. */
+/**
+ * Declares an app's tables: their columns, keys, indexes and row rules. Export
+ * the result as `tables` from `db/tables.ts`; `pikku db generate` writes the
+ * migration.
+ *
+ * @example snippet: tablesDeclaration
+ */
+// `S` is inferred from the sibling columns first, so expression callbacks are
+// checked against the row.
 export function defineTables<
   const S extends Record<string, Shape>,
   const T extends RequiredColumns,

@@ -19,7 +19,7 @@ export type GraphState = Pick<
   | 'functions'
   | 'http'
   | 'channels'
-  | 'gateways'
+  | 'messaging'
   | 'scheduledTasks'
   | 'queueWorkers'
   | 'triggers'
@@ -48,7 +48,7 @@ export type GraphCaller = {
   kind:
     | 'http'
     | 'channel'
-    | 'gateway'
+    | 'messaging'
     | 'scheduler'
     | 'queue'
     | 'trigger'
@@ -340,10 +340,10 @@ export const buildFunctionGraph = (
     }
   }
 
-  for (const [name, g] of entriesOf<any>(state.gateways?.meta)) {
+  for (const [name, g] of entriesOf<any>(state.messaging?.meta)) {
     if (!mine(g)) continue
     add({
-      kind: 'gateway',
+      kind: 'messaging',
       name,
       detail: { type: g.type, route: g.route ?? null, auth: g.auth ?? null },
       middleware: refs(g.middleware),

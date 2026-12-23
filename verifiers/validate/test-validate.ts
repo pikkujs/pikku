@@ -1,7 +1,16 @@
+import './test/schema-inspection.test.js'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import * as assert from 'node:assert'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runValidate } from '@pikku/cli/validate'
@@ -409,7 +418,11 @@ test('a config that only has the old node/no-process-env rule is refused for eve
       [
         'oxlint-enforce-cli-commands',
         'oxlint-enforce-content-service',
+        'oxlint-enforce-no-session-guard',
+        'oxlint-enforce-permission-gate',
         'oxlint-enforce-supervisor',
+        'oxlint-enforce-throwing-queries',
+        'oxlint-enforce-typed-errors',
         'oxlint-enforce-variables-service',
       ]
     )
@@ -426,6 +439,10 @@ test('turning a key off stops requiring and reporting its rules', async () => {
         enforceVariablesService: 'off',
         enforceSupervisor: 'off',
         enforceCliCommands: 'off',
+        enforceThrowingQueries: 'off',
+        enforceTypedErrors: 'off',
+        enforcePermissionGate: 'off',
+        enforceNoSessionGuard: 'off',
       },
     },
     async () => {
@@ -629,4 +646,53 @@ test('the factory receives a logger, variables and secrets when no host passes t
   assert.strictEqual(typeof services.logger.info, 'function')
   assert.strictEqual(typeof services.variables.get, 'function')
   assert.strictEqual(typeof services.secrets.getSecret, 'function')
+})
+
+test('on Bun an app with no oxlint installed is linted, and passes the setup check', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'pikku-validate-bun-'))
+  try {
+    await mkdir(join(app, 'src'))
+    await writeFile(join(app, 'pikku.config.json'), '{}')
+    await writeFile(join(app, 'package.json'), '{"name":"app"}')
+    // the config's jsPlugins entry resolves through the app's own @pikku/cli
+    await mkdir(join(app, 'node_modules/@pikku'), { recursive: true })
+    await symlink(
+      fileURLToPath(new URL('../../packages/cli', import.meta.url)),
+      join(app, 'node_modules/@pikku/cli')
+    )
+    await writeFile(
+      join(app, 'tsconfig.json'),
+      '{"compilerOptions":{"strict":true,"noEmit":true},"include":["src"]}'
+    )
+    await writeFile(
+      join(app, '.oxlintrc.json'),
+      JSON.stringify(newOxlintConfig())
+    )
+    await writeFile(
+      join(app, 'src/webhook.ts'),
+      [
+        'declare function verify(sig: string): Promise<boolean>',
+        "export const handle = (sig: string) => (!verify(sig) ? 'no' : 'yes')",
+        '',
+      ].join('\n')
+    )
+    const validate = import.meta.resolve('@pikku/cli/validate')
+    const { stdout, stderr } = spawnSync(
+      'bun',
+      [
+        '-e',
+        `const { runValidate } = await import(${JSON.stringify(validate)})
+const { findings } = await runValidate(${JSON.stringify(app)})
+console.log('IDS ' + findings.map((f) => f.id).filter((id) => id.startsWith('oxlint-')).join(' '))`,
+      ],
+      { cwd: root, encoding: 'utf8' }
+    )
+    assert.match(
+      stdout,
+      /^IDS oxlint-typescript-no-misused-promises$/m,
+      stdout + stderr
+    )
+  } finally {
+    await rm(app, { recursive: true, force: true })
+  }
 })

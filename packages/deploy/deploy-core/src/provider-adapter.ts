@@ -261,6 +261,13 @@ export interface ProviderAdapter {
   readonly bundlesSqliteLibrary?: boolean
 
   /**
+   * Whether the artifact carries the `bundle.chunk-*.js` files a split build
+   * writes beside `bundle.js`. Leave it unset for a provider that uploads
+   * `bundle.js` alone: the first lazy import would fail at runtime.
+   */
+  readonly shipsBundleChunks?: boolean
+
+  /**
    * Generate the entry file source for a deployment unit.
    * Called once per unit.
    */

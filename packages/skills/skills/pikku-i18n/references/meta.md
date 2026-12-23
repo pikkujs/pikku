@@ -31,7 +31,7 @@ language (`metaLocale`, normally English). Another language is an override in
 
 - The shape is kind → id → property. The id is exactly what the meta is keyed
   by: `pikku meta functions` shows function ids, a workflow step is its
-  `workflow.do('<name>', …)` name. Kinds: `function`, `trigger`, `gateway`,
+  `workflow.do('<name>', …)` name. Kinds: `function`, `trigger`, `messaging`,
   `workflow` (+ `node`), `node`, `secret`, `variable`, `credential`, `keypair`,
   `scope` (+ `scopes` children), `role`, `flag`, and `addon.<namespace>` in an
   app.

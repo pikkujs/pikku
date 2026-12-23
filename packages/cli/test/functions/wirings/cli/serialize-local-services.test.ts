@@ -390,8 +390,9 @@ describe('the generated createLocalServices', async () => {
   test('boots the in-memory set serve does when there is no database', async () => {
     const { createLocalServices } = await load('no-db', {})
     const services = await createLocalServices({}, { kysely: null })
+    assert.equal(typeof services.messaging.email.send, 'function')
     for (const name of [
-      'emailService',
+      'messaging',
       'metaService',
       'schedulerService',
       'queueService',

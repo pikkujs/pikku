@@ -122,6 +122,8 @@ runs:
           for dir in recipes/functions/pikku; do
             [ -d "$dir" ] && echo "$dir"
           done
+          # What `pikku doc` ships. The surface tests read them.
+          ls packages/cli/surface.json packages/cli/snippets.json packages/cli/snippets-meta.json
         } > "$RUNNER_TEMP/build-output.list"
         tar cf build-output.tar -T "$RUNNER_TEMP/build-output.list"
         ls -lh build-output.tar

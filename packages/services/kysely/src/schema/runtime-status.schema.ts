@@ -2,8 +2,8 @@ import type { PikkuSchema } from './pikku-schema.types.js'
 
 // knowledge: decisions/runtime-status-tables-are-a-separate-schema-the-store-tolerates-missing.md
 /**
- * What the in-process trigger runner and gateway runner last saw: one row per
- * listener source and one per wired gateway. A separate schema from
+ * What the in-process trigger runner and messaging runner last saw: one row per
+ * listener source and one per messaging registration. A separate schema from
  * `trigger-source` so an app upgrading before it has migrated keeps its
  * trigger source store working, and only loses the status.
  */
@@ -21,7 +21,7 @@ export const runtimeStatusSchema: PikkuSchema = {
         errorMessage: { type: 'text' },
       },
     },
-    pikkuGatewayStatus: {
+    pikkuMessagingStatus: {
       columns: {
         name: { type: 'key', primaryKey: true },
         verifiedAt: { type: 'timestamptz' },

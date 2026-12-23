@@ -230,20 +230,7 @@ failed, and no discovery happens.
 `tools/list` is never gated, so a client can still see what exists before it has
 a token.
 
-Nothing needs configuring: the metadata document defaults to advertising the
-origin the request arrived on, which is right whenever the app is its own
-authorization server. To point elsewhere, pass `mcpAuth` to the runtime:
-
-```typescript
-new PikkuNodeHTTPServer(config, logger, {
-  mcpJson,
-  mcpAuth: {
-    authorizationServers: ['https://auth.example.com'],
-    scopesSupported: ['mcp'],
-    resourceName: 'Example API',
-  },
-})
-```
+The metadata document advertises the request origin by default. Check whether the runtime supports `mcpAuth.authorizationServers` before using a separate authorization server.
 
 The transport never verifies a token itself — session resolution stays with the
 app's own middleware, exactly as it works over HTTP. One consequence: only a
