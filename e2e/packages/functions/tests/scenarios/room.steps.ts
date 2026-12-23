@@ -6,7 +6,7 @@ import {
 } from '#pikku/scenario'
 import { openRoomEditor, viewerFor, watch } from './room-editors.js'
 
-async function eventually(check: () => boolean) {
+export async function eventually(check: () => boolean) {
   assert.ok(
     await pollUntil(() => check() || undefined, {
       intervalMs: 10,

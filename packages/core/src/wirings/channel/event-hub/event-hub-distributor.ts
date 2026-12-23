@@ -290,6 +290,15 @@ export class EventHubDistributor {
     return result
   }
 
+  /** Look up one lifecycle without enumerating the topic's subscribers. */
+  subscriptionLifecycle(
+    channelId: string,
+    topic: string
+  ): SubscriptionLifecycle | undefined {
+    const sub = this.stored.get(channelId)?.get(topic)
+    return sub && 'lifecycle' in sub ? sub.lifecycle : undefined
+  }
+
   /** Every subscription and its reauthorization inputs. */
   subscriptions(filter?: string): ActiveSubscription[] {
     if (filter !== undefined) {

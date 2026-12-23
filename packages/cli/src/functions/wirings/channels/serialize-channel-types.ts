@@ -38,8 +38,8 @@ ${
  * Declare a room and check access to each instance with the project's permissions.
  * @example snippet: sheetRoom
  */
-export const defineRoom = <const Id extends string>(
-  definition: RoomDefinition<PikkuPermission<RoomInput>> & { id: Id }
+export const defineRoom = <const Id extends string, Locations extends StandardSchemaV1 = StandardSchemaV1>(
+  definition: RoomDefinition<PikkuPermission<RoomInput>, Locations> & { id: Id }
 ) => defineRoomCore(definition)
 
 /**

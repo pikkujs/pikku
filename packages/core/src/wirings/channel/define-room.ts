@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec'
 import type {
   CorePermissionGroup,
   CorePikkuPermission,
@@ -7,10 +8,14 @@ import type {
 export type RoomInput = { roomId: string; instanceId: string }
 
 /** Shared access policy and capabilities for every instance of a named room. */
-export type RoomDefinition<Permission = CorePikkuPermission<RoomInput>> = {
+export type RoomDefinition<
+  Permission = CorePikkuPermission<RoomInput>,
+  Locations extends StandardSchemaV1 = StandardSchemaV1,
+> = {
   id: string
   name: string
   description: string
+  locations?: Locations
   scopes?: readonly string[]
   permissions?: CorePermissionGroup<Permission>
 }
@@ -19,7 +24,8 @@ export type RoomDefinition<Permission = CorePikkuPermission<RoomInput>> = {
 export function defineRoom<
   const Id extends string,
   Permission = CorePikkuPermission<RoomInput>,
->(definition: RoomDefinition<Permission> & { id: Id }) {
+  Locations extends StandardSchemaV1 = StandardSchemaV1,
+>(definition: RoomDefinition<Permission, Locations> & { id: Id }) {
   if (!definition.id.trim()) throw new Error('A room requires an id')
   return definition
 }

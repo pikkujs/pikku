@@ -10,6 +10,7 @@ export type {
   RoomMemberChange,
   RoomMembers,
 } from './room-members.js'
+export type { RoomLocations, RoomLocationChange } from './room-locations.js'
 export type { Room, Rooms } from './rooms.js'
 export { CorePikkuWebsocket } from './core-pikku-websocket.js'
 export { CorePikkuRouteHandler } from './core-pikku-route-handler.js'

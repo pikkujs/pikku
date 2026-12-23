@@ -62,3 +62,24 @@ test('rejoining many rooms sends only one frame before the handshake finishes', 
   receive({ type: 'denied', instanceId: '0' })
   assert.equal(sent.length, 20)
 })
+
+test('location keys are data and edits require an authorized live membership', async () => {
+  const { rooms, receive, sent } = setup()
+  const joined = rooms.join('sheet', '123')
+  receive({
+    type: 'joined',
+    members: [member],
+    locations: { a: { ['__proto__']: 1 } },
+  })
+  const room = await joined
+  assert.equal(room.locations.get('a')?.['__proto__'], 1)
+  const edit = room.locations.delete('__proto__')
+  rooms.disconnect(true)
+  await assert.rejects(edit, /disconnected/)
+  rooms.reconnect()
+  await assert.rejects(room.locations.clear(), /active/)
+  assert.equal(sent.length, 3)
+  receive({ type: 'denied' })
+  assert.deepEqual(room.locations.get(), {})
+  await assert.rejects(room.locations.set('x', 1), /active/)
+})

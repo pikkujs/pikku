@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { pikkuPermission } from '#pikku/auth'
 import { defineRoom, wireChannel } from '#pikku/channel'
 import {
@@ -13,7 +14,8 @@ const canViewSheet = pikkuPermission<{ instanceId: string }>(
 )
 
 // @snippet start sheetRoom
-const sheetRoom = defineRoom({
+export const sheetRoom = defineRoom({
+  locations: z.object({ sheet: z.string(), cell: z.string() }),
   id: 'sheet',
   name: 'Spreadsheet',
   description: 'Live spreadsheet collaboration',
