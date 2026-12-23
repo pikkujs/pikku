@@ -11,13 +11,13 @@ export const serializeChannelTypes = (
  * Channel-specific type definitions for tree-shaking optimization
  */
 
-import { ${addon ? '' : 'wireChannel as wireChannelCore, '}defineChannelRoutes as defineChannelRoutesCore } from '@pikku/core/channel'
+import { ${addon ? '' : 'wireChannel as wireChannelCore, defineRoom as defineRoomCore, '}defineChannelRoutes as defineChannelRoutesCore } from '@pikku/core/channel'
 ${
   addon
     ? ''
     : `export type { ChannelStore, Channel } from '@pikku/core/channel'
 import {
-  CoreChannel,
+  CoreChannel, RoomDefinition, RoomInput,
 } from '@pikku/core/channel'\n`
 }${addon ? '' : `import { AssertHTTPWiringParams } from '@pikku/core/http'\n`}import type { PikkuFunctionConfig, PikkuFunctionSessionless } from '${functionTypesImportPath}'
 import type { PikkuPermission } from '${authTypesImportPath}'
@@ -33,7 +33,12 @@ type InferSchemaOutput<T> = T extends StandardSchemaV1<any, infer Output> ? Outp
 ${
   addon
     ? ''
-    : `/**
+    : `/** Declare a room and check access to each instance with the project's permissions. */
+export const defineRoom = <const Id extends string>(
+  definition: RoomDefinition<PikkuPermission<RoomInput>> & { id: Id }
+) => defineRoomCore(definition)
+
+/**
  * Type definition for WebSocket channels with typed data exchange.
  * Supports connection, disconnection, and message handling.
  * Accepts both session-based (PikkuFunction) and sessionless (PikkuFunctionSessionless) functions.
@@ -47,7 +52,7 @@ type ChannelWiring<ChannelData, Channel extends string> = CoreChannel<
   PikkuFunctionConfig<void, any, 'channel' | 'session' | 'rpc'>,
   PikkuFunctionConfig<void, void, 'channel' | 'session' | 'rpc'>,
   PikkuFunctionConfig<any, any, 'channel' | 'session' | 'rpc'>,
-  PikkuPermission,
+  PikkuPermission<RoomInput>,
   PikkuMiddleware
 >
 `

@@ -89,9 +89,10 @@ export const createSubscriptionSweeper = (
 
   const sweep = (): Promise<void> => {
     // A slow re-run must not stack a second sweep on top of the first.
-    sweeping ??= Promise.all(
-      distributor.subscriptions().map((subscription) => check(subscription))
-    )
+    sweeping ??= Promise.all([
+      distributor.rooms.sweep(distributor.now()),
+      ...distributor.subscriptions().map(check),
+    ])
       .then(() => undefined)
       .finally(() => {
         sweeping = undefined

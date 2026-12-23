@@ -1,3 +1,5 @@
+import { SubscriptionIndex } from './subscription-index.js'
+import { LocalRoomSubscriptions } from '../local/room-subscriptions.js'
 import type { PikkuChannelHandler } from '../channel.types.js'
 import type {
   EventHubDeliveryBackend,
@@ -54,6 +56,7 @@ interface Attached {
   handler: PikkuChannelHandler
   backend: EventHubDeliveryBackend
   session: unknown
+  roomDelivery?: Promise<void>
 }
 
 interface RegisteredRelay {
@@ -74,8 +77,13 @@ export class EventHubDistributor {
   private readonly deliveries = new Map<string, EventHubDeliveryBackend>()
   private readonly relays = new Map<string, RegisteredRelay>()
   private readonly channels = new Map<string, Attached>()
-  private readonly byTopic = new Map<string, Set<string>>()
-  private readonly stored = new Map<string, Map<string, StoredSubscription>>()
+  private readonly stored = new SubscriptionIndex<StoredSubscription>()
+  readonly rooms = new LocalRoomSubscriptions(
+    (id) => this.channelHandler(id),
+    (topic, frame, ids) =>
+      this.deliverRoom(createMessage(topic, frame, false), ids),
+    (session) => this.expiryFor(session)
+  )
 
   constructor(private readonly options: EventHubDistributorOptions) {}
 
@@ -127,13 +135,11 @@ export class EventHubDistributor {
   }
 
   /** Forgets a channel and every subscription it holds. Safe to call for a channel that is not attached. */
-  detach(channelId: string): void {
+  detach(channelId: string, suspend = false): void {
     const attached = this.channels.get(channelId)
-    const topics = this.stored.get(channelId)
-    if (topics) {
-      for (const topic of topics.keys()) this.dropTopicEntry(topic, channelId)
-      this.stored.delete(channelId)
-    }
+    for (const topic of this.stored.topics(channelId)?.keys() ?? [])
+      this.stored.remove(channelId, topic)
+    if (attached) this.rooms.detach(attached.handler, suspend)
     if (attached) {
       this.channels.delete(channelId)
       attached.backend.onDetach?.(channelId)
@@ -167,18 +173,13 @@ export class EventHubDistributor {
       throw new Error(`Event hub channel ${channelId} is not attached`)
     }
     this.assertDeclared(topic)
-    let channelTopics = this.stored.get(channelId)
-    if (!channelTopics) {
-      channelTopics = new Map()
-      this.stored.set(channelId, channelTopics)
-    }
-    channelTopics.set(topic, this.withExpiry(subscription))
-    let ids = this.byTopic.get(topic)
-    if (!ids) {
-      ids = new Set()
-      this.byTopic.set(topic, ids)
-    }
-    ids.add(channelId)
+    const expiresAt =
+      subscription.expiresAt ?? this.expiryFor(subscription.session)
+    this.stored.set(
+      channelId,
+      topic,
+      expiresAt === undefined ? subscription : { ...subscription, expiresAt }
+    )
   }
 
   /**
@@ -186,16 +187,14 @@ export class EventHubDistributor {
    * `mapKey`, or none) can never be re-read, so the subscription is given a hard
    * end instead of a re-check.
    */
-  private withExpiry(subscription: StoredSubscription): StoredSubscription {
-    if (subscription.expiresAt !== undefined) return subscription
+  private expiryFor(value: unknown): number | undefined {
     const max =
       this.options.maxSubscriptionLifetime ??
       DEFAULT_MAX_SUBSCRIPTION_LIFETIME_MS
-    if (!(max > 0) || max === Infinity) return subscription
-    const session = subscription.session as
-      { scopesResolvedAt?: number } | undefined
-    if (session?.scopesResolvedAt !== undefined) return subscription
-    return { ...subscription, expiresAt: this.now() + max }
+    if (!(max > 0) || max === Infinity) return undefined
+    const session = value as { scopesResolvedAt?: number } | undefined
+    if (session?.scopesResolvedAt !== undefined) return undefined
+    return this.now() + max
   }
 
   /** The current time in Unix milliseconds. */
@@ -210,7 +209,7 @@ export class EventHubDistributor {
    */
   async dropSubscription(channelId: string, topic: string): Promise<void> {
     this.removeSubscription(channelId, topic)
-    if (this.stored.has(channelId)) return
+    if (this.stored.topics(channelId) || this.rooms.has(channelId)) return
     const attached = this.channels.get(channelId)
     this.detach(channelId)
     try {
@@ -222,27 +221,25 @@ export class EventHubDistributor {
 
   /** Ends every subscription held by a user, for when their access is withdrawn. Returns how many were dropped. */
   async dropSession(userId: string): Promise<number> {
+    const removed = this.rooms.dropSession(userId)
     const doomed = this.subscriptions().filter(
       (sub) =>
         (sub.session as { userId?: string } | undefined)?.userId === userId
     )
     for (const sub of doomed)
       await this.dropSubscription(sub.channelId, sub.topic)
-    return doomed.length
+    return doomed.length + removed
   }
 
   /** Removes one topic from one channel. */
   removeSubscription(channelId: string, topic: string): void {
-    const channelTopics = this.stored.get(channelId)
-    if (!channelTopics?.delete(topic)) return
-    if (channelTopics.size === 0) this.stored.delete(channelId)
-    this.dropTopicEntry(topic, channelId)
+    this.stored.remove(channelId, topic)
   }
 
   /** Save the inputs needed to reauthorize one socket. Sessions stay on the server. */
   resumableSubscriptions(channelId: string) {
     return Array.from(
-      this.stored.get(channelId) ?? [],
+      this.stored.topics(channelId) ?? [],
       ([topic, { session: _session, ...rest }]) => ({ topic, ...rest })
     )
   }
@@ -250,7 +247,7 @@ export class EventHubDistributor {
   /** Every open subscription with what is needed to run its subscribe function again. */
   subscriptions(): EventHubSubscription[] {
     const all: EventHubSubscription[] = []
-    for (const [channelId, topics] of this.stored) {
+    for (const [channelId, topics] of this.stored.entries()) {
       for (const [topic, record] of topics) {
         all.push({ channelId, topic, ...record })
       }
@@ -260,7 +257,7 @@ export class EventHubDistributor {
 
   subscriptionCount(): number {
     let count = 0
-    for (const topics of this.stored.values()) count += topics.size
+    for (const [, topics] of this.stored.entries()) count += topics.size
     return count
   }
 
@@ -374,11 +371,41 @@ export class EventHubDistributor {
     }
   }
 
+  // Enqueue snapshots and changes on the recipient's attachment. A slow
+  // backend cannot reorder them or send a queued snapshot to a new owner.
+  private deliverRoom(message: EventHubMessage, ids: Iterable<string>) {
+    for (const id of ids) {
+      const attached = this.channels.get(id)
+      if (!attached) continue
+      attached.roomDelivery = (attached.roomDelivery ?? Promise.resolve()).then(
+        () => {
+          if (this.channels.get(id) === attached)
+            return this.deliver(attached.backend, message, [attached.handler])
+        }
+      )
+    }
+  }
+
+  private async deliver(
+    backend: EventHubDeliveryBackend,
+    message: EventHubMessage,
+    handlers: PikkuChannelHandler[]
+  ) {
+    try {
+      for (const failed of await backend.deliver(message, handlers)) {
+        const owner = this.channelHandler(failed)
+        if (owner && handlers.includes(owner)) this.detach(failed)
+      }
+    } catch (error) {
+      this.options.onError?.(error)
+    }
+  }
+
   private async deliverLocally(
     message: EventHubMessage,
     except: string | undefined
   ): Promise<void> {
-    const ids = this.byTopic.get(message.topic)
+    const ids = this.stored.subscribers(message.topic)
     if (!ids) return
     const groups = new Map<EventHubDeliveryBackend, PikkuChannelHandler[]>()
     for (const channelId of ids) {
@@ -390,15 +417,9 @@ export class EventHubDistributor {
       else groups.set(attached.backend, [attached.handler])
     }
     await Promise.all(
-      [...groups].map(async ([backend, handlers]) => {
-        try {
-          for (const failed of await backend.deliver(message, handlers)) {
-            this.detach(failed)
-          }
-        } catch (error) {
-          this.options.onError?.(error)
-        }
-      })
+      [...groups].map(([backend, handlers]) =>
+        this.deliver(backend, message, handlers)
+      )
     )
   }
 
@@ -429,13 +450,6 @@ export class EventHubDistributor {
         `"${topic}" is not a declared event hub topic: no subscribe function can return it`
       )
     }
-  }
-
-  private dropTopicEntry(topic: string, channelId: string): void {
-    const ids = this.byTopic.get(topic)
-    if (!ids) return
-    ids.delete(channelId)
-    if (ids.size === 0) this.byTopic.delete(topic)
   }
 }
 

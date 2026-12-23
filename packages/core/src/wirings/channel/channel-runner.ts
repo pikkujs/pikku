@@ -66,6 +66,16 @@ export const wireChannel = <
   if (channel.resume && channel.heartbeat === false)
     throw new Error('Channel resumption requires heartbeat expiry')
   if (channel.heartbeat) heartbeatTiming(channel.heartbeat)
+  if (channel.rooms) {
+    const ids = new Set<string>()
+    for (const room of channel.rooms) {
+      if (ids.has(room.id))
+        throw new Error(
+          `Duplicate room '${room.id}' on channel '${channel.name}'`
+        )
+      ids.add(room.id)
+    }
+  }
   const channelsMeta = pikkuState(null, 'channel', 'meta')
   const channelMeta = channelsMeta[channel.name]
   if (!channelMeta) {

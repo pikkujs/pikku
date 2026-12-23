@@ -1,0 +1,98 @@
+import { pikkuState } from '../../../pikku-state.js'
+import { runPermissions, type PermissionWire } from '../../../permissions.js'
+import { verifyScopes, withLiveScopes } from '../../../scopes.js'
+import { secretlessView } from '../../../services/secretless.js'
+import type { SessionService } from '../../../services/user-session-service.js'
+import type {
+  CoreServices,
+  CoreUserSession,
+} from '../../../types/core.types.js'
+import type { PikkuChannelHandler } from '../channel.types.js'
+import type { RoomDefinition, RoomInput } from '../define-room.js'
+import { getEventHubDistributor } from '../event-hub/runtime.js'
+import { ROOM_FRAME } from './room-subscriptions.js'
+
+// A reload replaces routes one at a time. Resolve the current policy on
+// every authorization and fail closed while definitions disagree.
+export function getChannelRoom(
+  channelName: string,
+  roomId: string
+): RoomDefinition | undefined {
+  const channels = pikkuState(null, 'channel', 'channels')
+  const definition = channels
+    .get(channelName)
+    ?.rooms?.find((room) => room.id === roomId)
+  if (!definition) return
+  for (const channel of channels.values()) {
+    if (
+      channel.rooms?.some(
+        (other) => other.id === roomId && other !== definition
+      )
+    )
+      return
+  }
+  return definition
+}
+
+export function roomHandler(
+  channelName: string,
+  owner: PikkuChannelHandler,
+  services: CoreServices,
+  userSession: SessionService<CoreUserSession>
+) {
+  const channel = owner.getChannel()
+  const run = async (frame: string) => {
+    const hub = getEventHubDistributor()
+    if (!hub || hub.channelHandler(channel.channelId) !== owner)
+      return channel.close()
+    const { type, roomId, instanceId } = JSON.parse(
+      frame.slice(ROOM_FRAME.length)
+    )
+    if (
+      typeof roomId !== 'string' ||
+      typeof instanceId !== 'string' ||
+      (type !== 'join' && type !== 'leave')
+    )
+      return channel.close()
+    const input: RoomInput = { roomId, instanceId }
+    const session = userSession.get()
+    const { orgId, userId } = session ?? {}
+    if (type === 'leave') return hub.rooms.leave(owner, input, orgId)
+    const allowed = async () => {
+      const definition = getChannelRoom(channelName, roomId)
+      if (!definition || !userId || !instanceId.trim()) return false
+      try {
+        const live = await withLiveScopes(
+          userSession.get(),
+          services.scopeService
+        )
+        if (live?.userId !== userId || live.orgId !== orgId) return false
+        verifyScopes(definition.scopes, live)
+        await runPermissions({
+          funcPermissions: definition.permissions,
+          services: secretlessView(services, 'a permission') as CoreServices,
+          wire: { channel, session: live } as PermissionWire,
+          data: input,
+          label: 'room',
+        })
+        return true
+      } catch {
+        return false
+      }
+    }
+    if (!userId || !(await allowed()))
+      return hub.rooms.leave(owner, input, orgId, true)
+    hub.rooms.join(owner, input, { ...session, userId }, allowed)
+  }
+
+  // A slow permission check must not let an earlier join overtake a leave.
+  let pending = Promise.resolve()
+  return (frame: string) => {
+    pending = pending
+      .then(() => run(frame))
+      .catch(async () => {
+        await channel.close()
+      })
+    return pending
+  }
+}

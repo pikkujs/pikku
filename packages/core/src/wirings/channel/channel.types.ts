@@ -29,6 +29,7 @@ import type {
   CorePikkuFunctionSessionless,
   CorePikkuPermission,
 } from '../../function/functions.types.js'
+import type { RoomDefinition, RoomInput } from './define-room.js'
 import type { TraceContext } from '../../trace.js'
 
 /** Options for running a channel connection. They mean the same as the matching {@link RunHTTPWiringOptions}. */
@@ -116,7 +117,7 @@ export type CoreChannel<
     CorePikkuPermission<unknown>,
     CorePikkuMiddleware
   >,
-  PikkuPermission = CorePikkuPermission<ChannelData>,
+  PikkuPermission = CorePikkuPermission<RoomInput>,
   PikkuMiddleware = CorePikkuMiddleware,
 > = {
   /** Unique across the project. It is how the channel is addressed in `pikku meta` and by the generated client. */
@@ -127,6 +128,8 @@ export type CoreChannel<
   heartbeat?: boolean | { interval?: string; timeout?: string }
   /** Recover an authenticated channel until its heartbeat deadline. Requires a stable sessionId and sessionStore. */
   resume?: boolean
+  /** Room definitions available on this local channel. Membership always requires a user session. */
+  rooms?: readonly RoomDefinition<PikkuPermission>[]
   /** Runs once when a client connects, before any message. Its return value is sent as the first message. */
   onConnect?:
     | ChannelConnect
