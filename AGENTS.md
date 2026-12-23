@@ -220,6 +220,8 @@ aliases for these changes. `pikku all` flags pending migrations and
 - **Tests live in `test/`, not `src/`.** Every package keeps code in `src/` and tests in `test/`, which mirrors the layout of `src/` (`packages/core/src/foo/bar.ts` is tested by `packages/core/test/foo/bar.test.ts`, importing `../../src/foo/bar.js`). Put new tests, and helpers and fixtures only tests use, there; `run-tests.sh` and the test tsconfigs look nowhere else. `scripts/split-src-test.mjs` performs (and re-performs) the split for tests that still sit in `src/`.
 - **Every change, branch, or PR needs verifier coverage following a TDD/BDD flow** — the verifier test fails before the code change and passes after.
 
+- **Always use Pikku features and scenarios for acceptance and end-to-end journeys.** Group named `pikkuScenario` flows in a `pikkuFeature`. Bind effects through typed `pikkuScenarioStep` implementations and verify observable outcomes with `scenario.then`. Keep fixture provisioning in the test harness and run the generated graph through Pikku. Never introduce a parallel scenario scheduler. Keep package unit tests and compiler verifiers alongside this coverage.
+
 ### Testing templates
 
 Build a real app from the template rather than testing inside `recipes/` — that's the only way code generation (workflow workers, queue processors, …) runs properly, the app is structured as end users see it, dependencies are linked as they would be, and tests run in the right environment.
