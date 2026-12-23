@@ -432,7 +432,9 @@ await db.close()
 
 It builds a postgres.js-backed Kysely with the CamelCasePlugin. Pass an existing
 `postgres.Sql` when something else owns the pool — the wrapper then leaves it
-open on `close()`. `poolConfig` keys are only forwarded when set, so postgres.js
+open on `close()` and `stop()`. Pikku calls `stop()` on the singleton directly.
+Use `postgresAIGatewayPlatformServices` for dedicated gateway connections.
+Only enable `provision` for a database managed by the host. `poolConfig` keys are only forwarded when set, so postgres.js
 keeps its own defaults for the rest, and it is ignored entirely when you hand in
 an already-constructed connection.
 

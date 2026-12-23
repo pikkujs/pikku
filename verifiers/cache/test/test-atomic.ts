@@ -2,6 +2,7 @@ import { LocalVariablesService } from '@pikku/core/services'
 import assert from 'node:assert/strict'
 import {
   createValkeyAtomicStore,
+  redisAIGatewayPlatformServices,
   RedisAIGatewayCacheService,
 } from '@pikku/redis'
 import { Redis } from 'ioredis'
@@ -24,6 +25,29 @@ if (url) {
   const key = prefix + ':stock'
   const commands: string[] = []
   try {
+    const platform = await redisAIGatewayPlatformServices(
+      { prefix, atomicFunctions, connection: async () => ({ url }) },
+      {},
+      { requiredServices: ['aiGateway'] }
+    )
+    const { aiGatewayCache, assignmentCache } = platform
+    assert.ok(aiGatewayCache && assignmentCache)
+    try {
+      await assignmentCache.set('version', 1, { ttl: 60 })
+      assert.equal(await assignmentCache.get('version'), 1)
+      await assignmentCache.del('version')
+      await redis.hset(key, 'mug', 2)
+      const reservation = await aiGatewayCache.atomicStore.run(reserveStock, {
+        sku: 'mug',
+        units: 1,
+      })
+      assert.equal(reservation.remaining, 1)
+    } finally {
+      aiGatewayCache.stop?.()
+    }
+    await assert.rejects(assignmentCache.get('version'))
+    assert.equal(await redis.hget(key, 'mug'), '1')
+
     const send = (command: string, args: string[]) => {
       commands.push(command)
       return redis.call(command, ...args)

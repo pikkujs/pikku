@@ -1,3 +1,5 @@
+import { Redis } from 'ioredis'
+import { RedisCacheService } from './redis-cache-service.js'
 import type {
   AIGatewayAttempt,
   AIGatewayCacheService,
@@ -10,13 +12,53 @@ import { createValkeyAtomicStore } from './valkey-atomic-store.js'
 
 type Send = (command: string, args: string[]) => Promise<unknown>
 
-/** Uses the host's connection for both atomic functions and receipt delivery. */
+/** Shares a connection across atomic functions and receipt delivery. */
 export class RedisAIGatewayCacheService implements AIGatewayCacheService {
   private constructor(
     private readonly send: Send,
     private readonly prefix: string,
     readonly atomicStore: AtomicStoreService
   ) {}
+
+  private connection?: Redis
+
+  /** Open a dedicated connection. create() instead borrows the caller's transport. */
+  static async connect(
+    url: string,
+    operations: readonly CompiledAtomicFunction[],
+    prefix: string,
+    supervised = false
+  ) {
+    const redis = new Redis(url, {
+      lazyConnect: true,
+      // Supervised instances have already passed a health check and may deny INFO.
+      enableReadyCheck: !supervised,
+      enableOfflineQueue: false,
+      autoResendUnfulfilledCommands: false,
+      maxRetriesPerRequest: 0,
+    })
+    try {
+      await redis.connect()
+      const cache = await this.create(
+        (command, args) => redis.call(command, ...args),
+        operations,
+        prefix
+      )
+      cache.connection = redis
+      return {
+        aiGatewayCache: cache,
+        assignmentCache: new RedisCacheService(redis, { keyPrefix: prefix }),
+      }
+    } catch (error) {
+      redis.disconnect()
+      throw error
+    }
+  }
+
+  stop() {
+    this.connection?.disconnect()
+    this.connection = undefined
+  }
 
   /** Replicas share a prefix. Independent gateways on the same database must use distinct prefixes. */
   static async create(
