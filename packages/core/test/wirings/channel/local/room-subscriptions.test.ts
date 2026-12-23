@@ -1,3 +1,4 @@
+import { InMemoryLeaseService } from '../../../../src/services/in-memory-lease-service.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { EventHubInbound } from '../../../../src/wirings/channel/event-hub/event-hub.types.js'
@@ -8,6 +9,8 @@ import { createSubscriptionSweeper } from '../../../../src/wirings/channel/event
 import { PikkuLocalChannelHandler } from '../../../../src/wirings/channel/local/local-channel-handler.js'
 import { InMemoryCacheService } from '../../../../src/cache/in-memory-cache-service.js'
 import {
+  subscriptionFor,
+  topicFor,
   joinRoom,
   ROOM_FRAME,
 } from '../../../../src/wirings/channel/local/room-subscriptions.js'
@@ -180,4 +183,32 @@ test('suspended memberships share the subscription index and expire independentl
   hub.detach('member', false, owner)
   assert.equal(hub.subscriptionCount(), 0)
   assert.equal(await cache.get(key), undefined)
+})
+
+test('an old heartbeat expiring during the new join settles the request without reviving state', async () => {
+  const { hub, cache, attach } = setup()
+  const service = new InMemoryLeaseService()
+  const old = attach('a')
+  const join = (owner: typeof old.owner) =>
+    joinRoom(hub, cache, owner, input, session, async () => true, true, service)
+  await join(old.owner)
+  const topic = topicFor(input)
+  const sub = subscriptionFor(hub, topic, 'a')
+  assert.ok(sub?.locks)
+  await sub.update({ locations: { selection: 'A2' } })
+  assert.ok(await sub.locks.acquire('A2'))
+  hub.detach('a', true, old.owner)
+  const current = attach('a')
+  const resuming = join(current.owner)
+  hub.detach('a', false, old.owner)
+  await resuming
+  assert.deepEqual(current.replies, ['denied'])
+  assert.equal(hub.subscriptionCount(), 0)
+  assert.equal(await cache.get(topic + '/a'), undefined)
+  await join(current.owner)
+  const fresh = subscriptionFor(hub, topic, 'a')
+  assert.equal(fresh?.presence.locations, undefined)
+  assert.deepEqual(fresh?.locks?.snapshot(), [])
+  assert.deepEqual(current.replies, ['denied', 'joined'])
+  hub.detach('a')
 })

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { pikkuPermission } from '#pikku/auth'
 import { defineRoom, wireChannel } from '#pikku/channel'
 import {
+  checkChannelLock,
   rememberChannelValue,
   readChannelValue,
   watchChannelUpdates,
@@ -15,6 +16,7 @@ const canViewSheet = pikkuPermission<{ instanceId: string }>(
 
 // @snippet start sheetRoom
 export const sheetRoom = defineRoom({
+  locks: { ttl: '900ms' },
   cursor: z.object({ x: z.number(), y: z.number(), t: z.number() }),
   locations: z.object({ sheet: z.string(), cell: z.string() }),
   id: 'sheet',
@@ -27,7 +29,15 @@ export const sheetRoom = defineRoom({
 
 wireChannel({
   name: 'editor',
-  rooms: [sheetRoom],
+  rooms: [
+    sheetRoom,
+    defineRoom({
+      id: 'roster',
+      name: 'Roster',
+      description: 'Membership only',
+      scopes: ['updates'],
+    }),
+  ],
   route: '/editor',
   auth: true,
   // A cold dev-server restart can spend up to 120s rebuilding the app.
@@ -36,6 +46,7 @@ wireChannel({
   resume: true,
   onMessageWiring: {
     action: {
+      ownership: checkChannelLock,
       remember: rememberChannelValue,
       read: readChannelValue,
       watch: watchChannelUpdates,

@@ -17,6 +17,7 @@ const echoRoom = defineRoom({
   id: 'echo',
   locations: coordinate,
   cursor: coordinate,
+  locks: true,
   name: 'Echo',
   description: 'Channel membership for a named echo test',
   permissions: {

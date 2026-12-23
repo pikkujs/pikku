@@ -45,26 +45,63 @@ async function updatePresence(
   return { locations: Object.fromEntries(locations) }
 }
 
+function ownedSubscription(
+  hub: EventHubDistributor,
+  owner: PikkuChannelHandler,
+  topic: string
+) {
+  const { channelId } = owner.getChannel()
+  const sub = subscriptionFor(hub, topic, channelId)
+  if (sub?.owner === owner && hub.channelHandler(channelId) === owner)
+    return sub
+}
+
+export async function assertRoomLock(
+  hub: EventHubDistributor,
+  owner: PikkuChannelHandler,
+  topic: string,
+  key: string
+) {
+  const sub = ownedSubscription(hub, owner, topic)
+  if (!sub?.locks || !(await sub.recheck()))
+    throw new Error('Room membership required')
+  const token = await sub.locks.assertOwnership(key)
+  if (ownedSubscription(hub, owner, topic) !== sub)
+    throw new Error('Room membership ended')
+  return token
+}
+
 export async function handleRoomAction(
   hub: EventHubDistributor,
   owner: PikkuChannelHandler,
   input: RoomInput,
   orgId: string | undefined,
-  definition: RoomDefinition | undefined,
+  definition: RoomDefinition,
   request: Action
 ) {
   const topic = topicFor(input, orgId)
   const { channelId } = owner.getChannel()
   const reply = { type: 'result', requestId: request.requestId }
-  const subscription = subscriptionFor(hub, topic, channelId)
-  if (
-    !definition ||
-    !subscription ||
-    subscription.owner !== owner ||
-    !Number.isSafeInteger(request.requestId)
-  )
+  const subscription = ownedSubscription(hub, owner, topic)
+  if (!subscription || !Number.isSafeInteger(request.requestId))
     return owner.send(frame(input, { ...reply, error: true }))
   try {
+    const { action, key, value } = request
+    if (action === 'locks.acquire' || action === 'locks.release') {
+      if (
+        !definition.locks ||
+        !subscription.locks ||
+        typeof key !== 'string' ||
+        !key.trim() ||
+        (action === 'locks.release' && !Number.isSafeInteger(value))
+      )
+        throw new Error('Invalid lock operation')
+      const result =
+        action === 'locks.acquire'
+          ? await subscription.locks.acquire(key)
+          : await subscription.locks.release(key, value as number)
+      return owner.send(frame(input, { ...reply, value: result }))
+    }
     const patch = await updatePresence(
       definition,
       subscription.presence,
