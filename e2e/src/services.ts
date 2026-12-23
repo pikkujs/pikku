@@ -17,11 +17,13 @@ import { VercelAgentRunner } from '@pikku/ai-vercel'
 import { createDeepInfra } from '@pikku/ai-deepinfra'
 import { JoseJWTService } from '@pikku/jose'
 import { createOpenAI } from '@ai-sdk/openai'
+import type { ChannelStore } from '@pikku/core/channel'
 import type { KyselyPikkuDB } from '@pikku/kysely'
 import {
   KyselyFeatureFlagStore,
   KyselyScopeService,
   agentSchema,
+  channelSchema,
   applyPikkuSchemas,
   auditSchema,
   flagSchema,
@@ -94,6 +96,7 @@ export const createSingletonServices = pikkuServices(
     )
 
     const backend = String((await variables.get('DB_BACKEND')) ?? 'sqlite')
+    let channelStore: ChannelStore | undefined
     let agentStorage: any
     let agentRunService: any
 
@@ -104,6 +107,7 @@ export const createSingletonServices = pikkuServices(
     if (backend === 'sqlite') {
       const { CamelCasePlugin, Kysely, SqliteDialect } = await import('kysely')
       const {
+        SQLiteKyselyChannelStore,
         SQLiteKyselyAgentStorageService,
         SQLiteKyselyAgentRunService,
         SQLiteKyselyWorkflowService,
@@ -132,8 +136,16 @@ export const createSingletonServices = pikkuServices(
         plugins: [new CamelCasePlugin(), new SerializePlugin()],
       })
       if (freshDb) {
-        await applyPikkuSchemas(db, [workflowSchema, agentSchema, leaseSchema])
+        await applyPikkuSchemas(db, [
+          workflowSchema,
+          agentSchema,
+          leaseSchema,
+          channelSchema,
+        ])
       }
+      const channels = new SQLiteKyselyChannelStore(db)
+      await channels.init()
+      channelStore = channels
       agentStorage = new SQLiteKyselyAgentStorageService(db)
       await agentStorage.init()
       agentRunService = new SQLiteKyselyAgentRunService(db)
@@ -370,6 +382,7 @@ export const createSingletonServices = pikkuServices(
       kysely,
       scopeDb,
       scopeService,
+      channelStore,
       sessionStore: new InMemorySessionStore(),
       featureFlags,
       analyticsSinks,
