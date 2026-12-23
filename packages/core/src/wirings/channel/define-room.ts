@@ -8,6 +8,7 @@ import type {
 /** The address a room permission checks. Identity comes from the session. */
 export type RoomInput = { roomId: string; instanceId: string }
 
+/** Shared access policy and capabilities for every instance of a named room. */
 export type RoomDefinition<
   Permission = CorePikkuPermission<RoomInput>,
   Locations extends StandardSchemaV1 = StandardSchemaV1,
