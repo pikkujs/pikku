@@ -130,6 +130,26 @@ Publish server→client fan-out from a channel handler with
 the sender, so the browser that sent the message does not receive its own echo.
 A channel subscribes through a `pikkuSubscribeFunc` wired as a message action.
 
+### Local room membership
+
+On one local WebSocket server, use `defineRoom` from `#pikku/channel` for
+presence. Pass `rooms: [sheetRoom]` to `wireChannel`. A room requires a
+session user ID, even on a public channel. Gate each instance with a
+permission that checks `{ roomId, instanceId }` against the session.
+
+```ts snippet:sheetRoom
+
+```
+
+On an open socket, use `const room = await client.rooms.join('sheet', '123')`.
+Read `room.members.get()` and subscribe with `room.members.subscribe(listener)`.
+The listener receives `{ channelId, previous, current }`. Call the returned
+unsubscribe function to stop listening and `await room.leave()` to leave.
+
+Members are keyed by channel ID. Fetch profiles by user ID through the app.
+The SDK rejoins after reconnect and the server rechecks access. Keep edit
+permissions on each operation. Membership is process-local.
+
 ### Channel heartbeat
 
 Local WebSockets use native ping and pong by default, even with resumption disabled. `heartbeat: { interval: '10s', timeout: '30s' }` pings only idle sockets and closes them after 30 seconds without a message or pong. Use `heartbeat: false` to opt out on an ordinary channel. Resumption needs the heartbeat deadline.

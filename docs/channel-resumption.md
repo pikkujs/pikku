@@ -6,6 +6,8 @@ Node ws, Bun and uWebSockets.js use native WebSocket ping and pong frames by def
 
 Set `heartbeat: { interval: '15s', timeout: '45s' }` to tune these durations. The interval must be positive and shorter than the timeout. Set `heartbeat: false` on an ordinary channel to disable the timer. A resumable channel needs the heartbeat deadline.
 
+For membership changes during a disconnect, see [local rooms](channel-rooms.md).
+
 ## Resumption
 
 Use `resume: true` on an authenticated channel to keep its ID, JSON state and authorized subscriptions during a short network interruption. Node.js with `ws`, Bun and uWebSockets.js support this option. Existing channels keep their current behaviour.
