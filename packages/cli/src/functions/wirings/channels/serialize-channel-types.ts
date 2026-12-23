@@ -24,6 +24,7 @@ import type { PikkuPermission } from '${authTypesImportPath}'
 import type { PikkuMiddleware } from '${middlewareTypesImportPath}'
 import type { CorePermissionGroup } from '@pikku/core/function'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
+export type { StandardSchemaV1 } from '@standard-schema/spec'
 
 /**
  * Helper type to infer the output type from a Standard Schema
