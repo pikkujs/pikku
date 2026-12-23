@@ -633,7 +633,7 @@ export interface KyselyPikkuDB {
     collection: string
     documentId: string
     version: number
-    actor: string
+    author: string
     payload: string
     metadata: string | null
     snapshotKey: string | null

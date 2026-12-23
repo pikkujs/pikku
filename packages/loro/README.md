@@ -15,9 +15,9 @@ if (!await documents.commit(id, current, session.userId)) {
 }
 ```
 
-Derive the collection and actor from authenticated access. For trusted editors
+Derive the collection and author from authenticated access. For trusted editors
 of the entire document, wire `wireLoro` from `@pikku/loro/client` to authorized
-functions that call `sync(id, vector)` and `apply(id, update, actor)`. Start
+functions that call `sync(id, vector)` and `apply(id, update, author)`. Start
 with an empty replica or a previously acknowledged one. Call `sync()` on
 reconnect, `await flush()` before closing and `close()` to unsubscribe.
 Use `subscribe` for remote invalidations. Keep presence in Pikku rooms.

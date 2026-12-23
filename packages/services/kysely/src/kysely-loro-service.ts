@@ -50,27 +50,27 @@ function storage({
         }
       }
       const result = await rows
-        .select(['version', 'actor', 'payload'])
+        .select(['version', 'author', 'payload'])
         .where('version', '>', snapshot?.version ?? 0)
         .orderBy('version')
         .execute()
       return {
         snapshot,
-        updates: result.map(({ version, actor, payload }) => ({
+        updates: result.map(({ version, author, payload }) => ({
           version,
-          actor,
+          author,
           bytes: Buffer.from(payload.slice(1), 'base64'),
         })),
       }
     },
-    async append(documentId, { version, actor, bytes, metadata }) {
+    async append(documentId, { version, author, bytes, metadata }) {
       const result = await kysely
         .insertInto('pikkuLoroUpdates')
         .values({
           collection,
           documentId,
           version,
-          actor,
+          author,
           payload: ':' + Buffer.from(bytes).toString('base64'),
           metadata: metadata === undefined ? null : ':' + metadata,
           snapshotKey: null,
@@ -127,7 +127,7 @@ export class KyselyLoroService extends LoroService {
   }
   async history(id: string, through: number, limit = 100) {
     const rows = await this.rows()
-      .select(['version', 'metadata', 'actor', 'createdAt'])
+      .select(['version', 'metadata', 'author', 'createdAt'])
       .where('documentId', '=', id)
       .where('version', '<=', through)
       .orderBy('version', 'desc')

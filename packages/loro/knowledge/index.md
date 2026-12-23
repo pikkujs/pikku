@@ -6,7 +6,7 @@ description: Persistence and trust boundaries for Loro documents
 
 # Document synchronization
 
-The application authorizes access and assigns actors. Loro peer IDs describe
+The application authorizes access and assigns authors. Loro peer IDs describe
 replicas and carry no authority. Services that enforce rules per field should
 validate typed operations on the server and commit the resulting document.
 Raw updates are appropriate only for writers trusted to change the whole document.

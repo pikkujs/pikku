@@ -9,7 +9,7 @@ export const loroSchema: PikkuSchema = {
         collection: { type: 'key', required: true },
         documentId: { type: 'key', required: true },
         version: { type: 'integer', required: true },
-        actor: { type: 'text', required: true, security: 'private' },
+        author: { type: 'text', required: true, security: 'private' },
         payload: { type: 'text', required: true, security: 'private' },
         metadata: { type: 'text', security: 'private' },
         snapshotKey: { type: 'text', security: 'private' },

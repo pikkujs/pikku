@@ -43,7 +43,7 @@ test('retries a lost acknowledgement without a second revision or an echo', asyn
   refresh()
   await client.flush()
   expect(client.doc.getMap('cells').get('b')).toBe(2)
-  expect(updates.map((x) => x.actor)).toEqual(['owner', 'agent'])
+  expect(updates.map((x) => x.author)).toEqual(['owner', 'agent'])
   client.close()
 })
 

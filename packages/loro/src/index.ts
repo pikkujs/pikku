@@ -3,7 +3,7 @@ export { LoroDoc } from 'loro-crdt'
 
 export interface LoroUpdate {
   version: number
-  actor: string
+  author: string
   bytes: Uint8Array
   metadata?: string
 }
@@ -59,8 +59,8 @@ export class LoroService {
     })
   }
 
-  async apply(id: string, bytes: Uint8Array, actor: string) {
-    if (!actor || !id || decodeImportBlobMeta(bytes, true).mode !== 'update')
+  async apply(id: string, bytes: Uint8Array, author: string) {
+    if (!author || !id || decodeImportBlobMeta(bytes, true).mode !== 'update')
       throw new Error('Expected an attributed Loro update')
     for (let attempt = 0; attempt < 8; attempt++) {
       const current = await this.load(id)
@@ -68,7 +68,7 @@ export class LoroService {
       if (current.doc.import(bytes).pending?.size)
         throw new Error('Missing document dependencies')
       if (current.doc.version().compare(before) === 0) return current.version
-      if (await this.commit(id, current, actor)) return current.version + 1
+      if (await this.commit(id, current, author)) return current.version + 1
     }
     throw new Error('Concurrent document updates. Retry the edit.')
   }
@@ -77,11 +77,11 @@ export class LoroService {
   async commit(
     id: string,
     current: { id: string; doc: LoroDoc; version: number; base: VersionVector },
-    actor: string,
+    author: string,
     metadata?: string
   ) {
     if (current.id !== id) throw new Error('Document ID changed')
-    if (!id || !actor) throw new Error('Document and actor are required')
+    if (!id || !author) throw new Error('Document and author are required')
     const { doc, version: base } = current
     const version = base + 1
     const bytes = doc.export({ mode: 'update', from: current.base })
@@ -92,7 +92,7 @@ export class LoroService {
         : undefined
     const appended = await this.storage.append(id, {
       version,
-      actor,
+      author,
       bytes,
       metadata,
     })

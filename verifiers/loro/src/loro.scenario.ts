@@ -28,11 +28,11 @@ export const convergeDocuments = pikkuScenarioStep<{ id: string }, Result>({
       await applyPikkuSchemas(kysely, [loroSchema])
       const a = new KyselyLoroService({ kysely })
       const b = new KyselyLoroService({ kysely })
-      const connect = (service: KyselyLoroService, actor: string) =>
+      const connect = (service: KyselyLoroService, author: string) =>
         wireLoro({
           doc: new LoroDoc(),
           sync: (version) => service.sync(id, version),
-          update: (bytes) => service.apply(id, bytes, actor),
+          update: (bytes) => service.apply(id, bytes, author),
         })
       const alice = await connect(a, 'alice')
       const bob = await connect(b, 'bob')
