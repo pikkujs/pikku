@@ -15,7 +15,8 @@ import { ${addon ? '' : 'wireChannel as wireChannelCore, '}defineChannelRoutes a
 ${
   addon
     ? ''
-    : `import {
+    : `export type { ChannelStore, Channel } from '@pikku/core/channel'
+import {
   CoreChannel,
 } from '@pikku/core/channel'\n`
 }${addon ? '' : `import { AssertHTTPWiringParams } from '@pikku/core/http'\n`}import type { PikkuFunctionConfig, PikkuFunctionSessionless } from '${functionTypesImportPath}'
@@ -23,6 +24,7 @@ import type { PikkuPermission } from '${authTypesImportPath}'
 import type { PikkuMiddleware } from '${middlewareTypesImportPath}'
 import type { CorePermissionGroup } from '@pikku/core/function'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
+export type { StandardSchemaV1 } from '@standard-schema/spec'
 
 /**
  * Helper type to infer the output type from a Standard Schema

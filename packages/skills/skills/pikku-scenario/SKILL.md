@@ -250,6 +250,8 @@ Output is `PASS <name> (<ms>) → <output>` / `FAIL <name> (<ms>): <error>`, the
 
 ## Coverage
 
+For a crash recovery scenario, read `const { restartServer } = requireScenarioEnv(scenarioStep)` in a local step. Throw if it is missing, then call `await restartServer()`. Only `--spawn` supplies it. It kills the run's own server and waits for the replacement on the same port. Use a persistent test database and isolate the feature from other scenarios that depend on in-memory state.
+
 Coverage is attributed by running scenarios against a server that is collecting it — it is **not**
 derived from unit tests:
 

@@ -111,6 +111,8 @@ export interface StoredSubscription {
   pikkuFuncId: string
   wireType: string
   wireId: string
+  routingProperty?: string
+  routerValue?: string
   input: unknown
   session: unknown
   /** The package the function belongs to, `null` for the app, so a re-run finds an addon's function. */

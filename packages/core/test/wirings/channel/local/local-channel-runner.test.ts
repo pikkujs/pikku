@@ -1,5 +1,6 @@
 import { test, beforeEach, afterEach } from 'node:test'
 import * as assert from 'node:assert/strict'
+import { InMemorySessionStore } from '../../../../src/services/in-memory-session-store.js'
 import { runLocalChannel } from '../../../../src/wirings/channel/local/local-channel-runner.js'
 import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
 import { wireChannel } from '../../../../src/wirings/channel/channel-runner.js'
@@ -316,7 +317,9 @@ test('outbound middleware sees explicit sends and returned replies once each', a
   })
   assert.ok(handler)
   const sent: unknown[] = []
-  handler.registerOnSend((event) => { sent.push(event) })
+  handler.registerOnSend((event) => {
+    sent.push(event)
+  })
   await handler.open()
   await handler.message('{}')
   await handler.close()
@@ -391,4 +394,88 @@ test('a message handler that returns nothing does not attempt to send', async ()
     [],
     'nothing should have been sent for an empty result'
   )
+})
+
+test('a missing session store leaves heartbeat active without negotiating a key', async () => {
+  pikkuState(null, 'channel', 'meta', {
+    editor: { name: 'editor', route: '/editor' },
+  } as any)
+  wireChannel({
+    name: 'editor',
+    route: '/editor',
+    auth: true,
+    resume: true,
+    heartbeat: { interval: '20ms', timeout: '300ms' },
+  })
+  httpRouter.initialize()
+  const handler = await runLocalChannel({
+    channelId: 'no-store',
+    request: new PikkuMockRequest('/editor', 'get'),
+  })
+  assert.ok(handler)
+  const frames: unknown[] = []
+  handler.registerOnSend((frame) => frames.push(frame))
+  const ping = new Promise<void>((resolve) => handler.registerPing(resolve))
+  await handler.open()
+  try {
+    await Promise.race([
+      ping,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('No ping')), 500)
+      ),
+    ])
+    assert.deepEqual(frames, [])
+    handler.pong()
+    assert.equal(handler.getChannel().state, 'open')
+  } finally {
+    await handler.close()
+  }
+})
+
+test('an opted-out channel cannot depend on heartbeat expiry for resumption', () => {
+  assert.throws(
+    () =>
+      wireChannel({
+        name: 'invalid',
+        route: '/invalid',
+        resume: true,
+        heartbeat: false,
+      }),
+    /heartbeat expiry/
+  )
+})
+
+test('an authenticated channel without a host channel store stays ordinary', async () => {
+  pikkuState(null, 'package', 'singletonServices', {
+    ...mockSingletonServices,
+    sessionStore: new InMemorySessionStore(),
+  })
+  addHTTPMiddleware(
+    '*',
+    [
+      pikkuMiddleware(async (_services, { setSession }, next) => {
+        await setSession?.({ userId: 'reader', sessionId: 'login' })
+        await next()
+      }),
+    ],
+    null
+  )
+  pikkuState(null, 'channel', 'meta', {
+    editor: { name: 'editor', route: '/editor' },
+  } as any)
+  wireChannel({ name: 'editor', route: '/editor', auth: true, resume: true })
+  httpRouter.initialize()
+  const handler = await runLocalChannel({
+    channelId: 'no-channel-store',
+    request: new PikkuMockRequest('/editor', 'get'),
+  })
+  assert.ok(handler)
+  const frames: unknown[] = []
+  handler.registerOnSend((frame) => frames.push(frame))
+  try {
+    await handler.open()
+    assert.deepEqual(frames, [])
+  } finally {
+    await handler.close()
+  }
 })

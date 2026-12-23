@@ -239,6 +239,14 @@ export class EventHubDistributor {
     this.dropTopicEntry(topic, channelId)
   }
 
+  /** Save the inputs needed to reauthorize one socket. Sessions stay on the server. */
+  resumableSubscriptions(channelId: string) {
+    return Array.from(
+      this.stored.get(channelId) ?? [],
+      ([topic, { session: _session, ...rest }]) => ({ topic, ...rest })
+    )
+  }
+
   /** Every open subscription with what is needed to run its subscribe function again. */
   subscriptions(): EventHubSubscription[] {
     const all: EventHubSubscription[] = []

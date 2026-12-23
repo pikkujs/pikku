@@ -18,8 +18,14 @@ export const channelSchema: PikkuSchema = {
         traceparent: { type: 'text' },
         pikkuUserId: { type: 'text' },
         state: { type: 'text' },
+        resumeKeyHash: { type: 'key', security: 'private' },
+        resumeUntil: { type: 'bigint' },
+        subscriptions: { type: 'text', security: 'private' },
         lastWire: { type: 'timestamp', required: true, default: { now: true } },
       },
+      indexes: [
+        { name: 'idx_channels_resume_until', columns: ['resumeUntil'] },
+      ],
     },
     channelSubscriptions: {
       columns: {
