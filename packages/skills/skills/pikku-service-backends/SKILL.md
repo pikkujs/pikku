@@ -88,7 +88,13 @@ The host can supply `aiGatewayService` for persistent model assignments and
 `aiGatewayUsageService` for receipts independently. Seed aliases on startup.
 An edit uses the revision the operator read. If the update returns `undefined`,
 reload the assignment before offering another edit.
-The host supplies the cache and optional usage writer when required. Pass a stable cache prefix to `RedisAIGatewayCacheService.create`. Share it across replicas of one gateway. Give independent gateways distinct prefixes on a shared database so each can only acknowledge its own receipts. Acknowledge receipts only after a successful
+Keep driver imports, connection creation and schema setup out of domain addons.
+For dedicated connections, import `redisAIGatewayPlatformServices` from
+`@pikku/redis` and `postgresAIGatewayPlatformServices` from
+`@pikku/kysely-postgres` in the host platform factory. Pass the host services
+and required-services context through and return all contributed singletons
+for shutdown. Use `RedisAIGatewayCacheService.create` for a borrowed transport.
+Pass a stable cache prefix. Share it across replicas of one gateway. Give independent gateways distinct prefixes on a shared database so each can only acknowledge its own receipts. Acknowledge receipts only after a successful
 write. Replaying a receipt must preserve its payload.
 
 SQL also supports several of these store interfaces.
