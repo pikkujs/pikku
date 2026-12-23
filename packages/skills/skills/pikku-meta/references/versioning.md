@@ -207,7 +207,22 @@ bunx pikku release prepare --local
 
 `--local` fetches nothing and counts from the last release committed on that
 branch: the commit that last changed `version` in
-`package.json`. Branch names are configurable in `pikku.config.json`:
+`package.json`.
+
+If a release was committed and then never shipped (its build failed, say), pass
+the commit that is live. The version, changelog and snapshot start over from
+there, so the failed release is replaced and not counted:
+
+```bash
+bunx pikku release prepare --local --since <live commit>
+```
+
+The replacement can get the failed release's version, and then no commit
+changes `version` for it. So keep passing the live commit from then on; a tool
+that knows what is live should always pass it. Edits made to older changelog
+entries after that commit are not kept.
+
+Branch names are configurable in `pikku.config.json`:
 
 ```json
 {

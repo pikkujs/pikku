@@ -587,6 +587,10 @@ wireCLI({
                 'Release from the current branch, counting from the last release committed on it; no remote is needed',
               default: false,
             },
+            since: {
+              description:
+                'With --local: count from this commit instead, for when what was prepared after it never shipped',
+            },
           },
         }),
       },

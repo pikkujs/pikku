@@ -10,7 +10,12 @@ import {
   resolveRef,
 } from '../../utils/git.js'
 import { loadManifest } from '../../utils/contract-versions.js'
-import { loadSurface, readSurface, type Surface } from '../../utils/surface.js'
+import {
+  loadSurface,
+  parseSurface,
+  readSurface,
+  type Surface,
+} from '../../utils/surface.js'
 import {
   computeSurfaceDiff,
   type SurfaceChanges,
@@ -130,15 +135,44 @@ async function remoteRefs(
   return { trunk: s.trunk, trunkSha, production: s.production, productionSha }
 }
 
+const fileAt = (rev: string, file: string, cwd: string) =>
+  git(['show', `${rev}:./${file}`], cwd).then(
+    (text) => `${text}\n`,
+    () => null
+  )
+
 const versionAt = async (rev: string, cwd: string): Promise<string | null> => {
   try {
-    return readPackageVersion(await git(['show', `${rev}:./package.json`], cwd))
+    return readPackageVersion((await fileAt(rev, 'package.json', cwd)) ?? '')
   } catch {
     return null
   }
 }
 
-/** The last commit that changed the app's version, which every release does. */
+/** `--since`, as the commit it names: one the checked-out branch builds on. */
+async function sinceSha(since: string, cwd: string): Promise<string> {
+  const sha = since ? await resolveRef(since, cwd) : null
+  if (sha && /^[0-9a-f]+$/.test(sha) && (await isAncestor(sha, 'HEAD', cwd))) {
+    return sha
+  }
+  await assertNotShallow(cwd, `--since ${since}`)
+  throw new PikkuError(
+    `--since "${since}" is not a commit the checked-out branch builds on.`
+  )
+}
+
+async function assertNotShallow(cwd: string, wanted: string): Promise<void> {
+  if ((await git(['rev-parse', '--is-shallow-repository'], cwd)) === 'true') {
+    throw new PikkuError(
+      `This clone does not reach back to ${wanted}. Run \`git fetch --unshallow\` first.`
+    )
+  }
+}
+
+/**
+ * The last commit that changed the app's version. A release that replaces a
+ * failed one can have its version, which is why `since` is given from then on.
+ */
 async function lastReleaseSha(cwd: string): Promise<string | null> {
   const touched = await git(
     ['log', '--format=%H', '-G"version"', '--', 'package.json'],
@@ -148,16 +182,12 @@ async function lastReleaseSha(cwd: string): Promise<string | null> {
     const previous = await versionAt(`${sha}^`, cwd)
     if (previous && previous !== (await versionAt(sha, cwd))) return sha
   }
-  if ((await git(['rev-parse', '--is-shallow-repository'], cwd)) === 'true') {
-    throw new PikkuError(
-      'This clone does not reach back to the last release. Run `git fetch --unshallow` first.'
-    )
-  }
+  await assertNotShallow(cwd, 'the last release')
   return null
 }
 
 /** The branch that is checked out, with no remote asked. */
-async function localRefs(cwd: string): Promise<ReleaseRefs> {
+async function localRefs(cwd: string, since?: string): Promise<ReleaseRefs> {
   await assertClean(cwd)
   const trunk = await git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd)
   if (trunk === 'HEAD') {
@@ -169,7 +199,10 @@ async function localRefs(cwd: string): Promise<ReleaseRefs> {
     trunk,
     trunkSha: await headSha(cwd),
     production: trunk,
-    productionSha: await lastReleaseSha(cwd),
+    productionSha:
+      since === undefined
+        ? await lastReleaseSha(cwd)
+        : await sinceSha(since, cwd),
   }
 }
 
@@ -307,6 +340,7 @@ export type ReleasePrepareInput = {
   dryRun?: boolean
   goLive?: boolean
   local?: boolean
+  since?: string
 }
 export type ReleasePrepareResult =
   | { status: 'nothing'; trunk: string; trunkSha: string }
@@ -335,8 +369,12 @@ export const pikkuReleasePrepare = pikkuSessionlessFunc<
     const s = settings(config)
     const cwd = config.rootDir
 
+    const since = input?.since
+    if (since !== undefined && !input?.local) {
+      throw new PikkuError('--since only works together with --local.')
+    }
     const { trunk, trunkSha, production, productionSha } = input?.local
-      ? await localRefs(cwd)
+      ? await localRefs(cwd, since)
       : await remoteRefs(s, cwd)
 
     const range = productionSha ? `${productionSha}..${trunkSha}` : trunkSha
@@ -356,8 +394,29 @@ export const pikkuReleasePrepare = pikkuSessionlessFunc<
         `No ${SNAPSHOT_FILE} on ${trunk}. Run \`pikku release init\` and commit what it writes.`
       )
     }
+    // What was prepared after `since` never shipped, so the version, changelog
+    // and snapshot start over from what that commit has.
+    const released = async (file: string) =>
+      since
+        ? fileAt(productionSha!, file, cwd)
+        : existsSync(join(cwd, file))
+          ? readFileSync(join(cwd, file), 'utf-8')
+          : null
+    const releasedSurface = since
+      ? ((await released(SNAPSHOT_FILE)) ??
+        (await released(LEGACY_SNAPSHOT_FILE)))
+      : null
+    if (since && !releasedSurface) {
+      throw new PikkuError(`${since} has no ${SNAPSHOT_FILE} in ${cwd}.`)
+    }
+    const releasedVersion = since ? await versionAt(productionSha!, cwd) : null
+    if (since && !releasedVersion) {
+      throw new PikkuError(`${since} has no version in package.json.`)
+    }
     const [before, after] = await Promise.all([
-      loadSurface(baselinePath),
+      releasedSurface
+        ? parseSurface(releasedSurface, since!)
+        : loadSurface(baselinePath),
       currentSurface(config),
     ])
     const surface = computeSurfaceDiff(
@@ -368,7 +427,7 @@ export const pikkuReleasePrepare = pikkuSessionlessFunc<
 
     const packagePath = join(cwd, 'package.json')
     const packageJson = readFileSync(packagePath, 'utf-8')
-    const previousVersion = readPackageVersion(packageJson)
+    const previousVersion = releasedVersion ?? readPackageVersion(packageJson)
     const level = surface.verdict
     let version: string
     try {
@@ -411,10 +470,7 @@ export const pikkuReleasePrepare = pikkuSessionlessFunc<
     writeFileSync(packagePath, setPackageVersion(packageJson, version), 'utf-8')
     writeFileSync(
       changelogPath,
-      prependChangelog(
-        existsSync(changelogPath) ? readFileSync(changelogPath, 'utf-8') : null,
-        changelog
-      ),
+      prependChangelog(await released(CHANGELOG_FILE), changelog),
       'utf-8'
     )
     writeFileSync(snapshotPath, serializeSnapshot(after), 'utf-8')
