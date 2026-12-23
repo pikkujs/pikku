@@ -1,3 +1,4 @@
+import type { ClusterRelay } from '../../../services/cluster-relay.js'
 import type { PikkuChannelHandler } from '../channel.types.js'
 import type {
   EventHubDeliveryBackend,
@@ -49,6 +50,13 @@ const createMessage = (
   }
 }
 
+function binaryPayload(data: unknown): Uint8Array {
+  if (data instanceof ArrayBuffer) return new Uint8Array(data)
+  if (ArrayBuffer.isView(data))
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  throw new TypeError('Expected binary event data')
+}
+
 /** Topics that never leave this process: no relay carries them out, and none may deliver them in. */
 const isLocalOnly = (topic: string): boolean => topic === OTLP_RUNS_TOPIC
 
@@ -71,13 +79,59 @@ export class LocalEventHub {
 
   constructor(
     protected readonly options: Omit<EventHubDistributorOptions, 'topics'>,
-    private readonly connections = new ChannelConnections()
+    protected readonly connections = new ChannelConnections()
   ) {
     connections.hubs.add(this)
   }
 
   createLocalHub(): LocalEventHub {
     return new LocalEventHub(this.options, this.connections)
+  }
+
+  protected cluster?: {
+    relay: ClusterRelay
+    namespace: string
+    unsubscribe: () => void
+  }
+
+  /** The host owns the relay. Each hub owns only its namespace subscription. */
+  async connectRelay(relay: ClusterRelay, namespace: string): Promise<void> {
+    if (this.cluster) throw new Error('Event hub already has a cluster relay')
+    const unsubscribe = await relay.subscribe(
+      namespace,
+      async (topic, data) => {
+        try {
+          await this.receiveClusterMessage(
+            createMessage(topic, data, typeof data !== 'string')
+          )
+        } catch (error) {
+          this.options.onError?.(error)
+        }
+      }
+    )
+    this.cluster = { relay, namespace, unsubscribe }
+  }
+
+  disconnectRelay(): void {
+    this.cluster?.unsubscribe()
+    this.cluster = undefined
+  }
+
+  protected receiveClusterMessage(message: EventHubMessage): Promise<void> {
+    return this.deliverLocally(message, undefined)
+  }
+
+  protected async forward(message: EventHubMessage): Promise<void> {
+    if (!this.cluster) return
+    const { relay, namespace } = this.cluster
+    try {
+      const data = message.isBinary
+        ? binaryPayload(message.data)
+        : message.serialized()
+      await relay.publish(namespace, message.topic, data)
+    } catch (error) {
+      this.options.onError?.(error)
+    }
   }
 
   /** Visit each subscription with the distributor responsible for revoking it. */
@@ -343,10 +397,11 @@ export class LocalEventHub {
     data: unknown,
     options: EventHubPublishOptions = {}
   ): Promise<void> {
-    await this.deliverLocally(
-      createMessage(topic, data, options.isBinary === true),
-      options.except
-    )
+    const message = createMessage(topic, data, options.isBinary === true)
+    await Promise.all([
+      this.deliverLocally(message, options.except),
+      this.forward(message),
+    ])
   }
 
   protected async deliverLocally(
@@ -413,18 +468,32 @@ export class EventHubDistributor extends LocalEventHub {
     super.addSubscription(channelId, topic, subscription)
   }
 
-  /** Delivers to local subscribers and forwards to the relays whose map names the topic. */
+  /** App publishers can reach only declared topics, even over a cluster relay. */
   override async publish(
     topic: string,
     data: unknown,
     options: EventHubPublishOptions = {}
   ): Promise<void> {
     this.assertDeclared(topic)
-    const message = createMessage(topic, data, options.isBinary === true)
-    await Promise.all([
-      this.deliverLocally(message, options.except),
-      this.forward(message),
-    ])
+    await super.publish(topic, data, options)
+  }
+
+  override async connectRelay(
+    relay: ClusterRelay,
+    namespace: string
+  ): Promise<void> {
+    if (this.relays.size)
+      throw new Error('clusterRelay overlaps existing eventHubRegistry routes')
+    await super.connectRelay(relay, namespace)
+  }
+
+  protected override receiveClusterMessage(
+    message: EventHubMessage
+  ): Promise<void> {
+    if (isLocalOnly(message.topic))
+      throw new Error('Event hub topic is local to this process')
+    this.assertDeclared(message.topic)
+    return super.receiveClusterMessage(message)
   }
 
   /** `services.eventHub`: publish and nothing else. */
@@ -441,8 +510,9 @@ export class EventHubDistributor extends LocalEventHub {
     return Object.freeze({ add }) as EventHubRegistry
   }
 
-  /** Stops every relay. */
+  /** Detach cluster listeners. The singleton lifecycle stops the shared relay. */
   async close(): Promise<void> {
+    for (const hub of this.connections.hubs) hub.disconnectRelay()
     for (const { relay } of this.relays.values()) {
       try {
         await relay.stop?.()
@@ -466,6 +536,10 @@ export class EventHubDistributor extends LocalEventHub {
         `eventHubRegistry.add needs a map naming the topics relay "${relay.name}" carries`
       )
     }
+    if (this.cluster)
+      throw new Error(
+        'eventHubRegistry routes overlap the configured clusterRelay'
+      )
     if (this.relays.has(relay.name)) {
       throw new Error(`Event hub relay "${relay.name}" is already registered`)
     }
@@ -523,8 +597,9 @@ export class EventHubDistributor extends LocalEventHub {
     }
   }
 
-  private async forward(message: EventHubMessage): Promise<void> {
+  protected override async forward(message: EventHubMessage): Promise<void> {
     if (isLocalOnly(message.topic)) return
+    if (this.cluster) return super.forward(message)
     await Promise.all(
       [...this.relays.values()]
         .filter(({ topics }) =>

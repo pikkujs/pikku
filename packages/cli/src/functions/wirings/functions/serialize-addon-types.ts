@@ -161,6 +161,8 @@ export type AddonBaseServices = {
   secrets: TypedSecretService${typedCredentialServiceImport ? `\n  credentials: TypedCredentialService` : ''}
 }
 
+type AddonParentServices = Omit<Partial<SingletonServices>, 'variables' | 'secrets' | 'clusterRelay' | 'eventHubRegistry'> & AddonBaseServices
+
 /**
  * Creates a Pikku config factory for addon packages.
  * Unlike pikkuConfig, this receives AddonBaseServices (logger, variables, secrets)
@@ -168,7 +170,7 @@ export type AddonBaseServices = {
  *
  * @example snippet: pikkuAddonConfig
  */
-export const pikkuAddonConfig = <ExistingServices extends Omit<Partial<SingletonServices>, 'variables' | 'secrets'> & AddonBaseServices>(
+export const pikkuAddonConfig = <ExistingServices extends AddonParentServices>(
   func: (services: ExistingServices) => Promise<Config>
 ): CreateConfig<Config> => {
   return (async (_variables: any, existingServices?: Partial<SingletonServices>): Promise<Config> => {
@@ -197,7 +199,7 @@ export const pikkuAddonConfig = <ExistingServices extends Omit<Partial<Singleton
  * })
  * \`\`\`
  */
-export const pikkuAddonServices = <T extends Record<string, any>, ExistingServices extends Omit<Partial<SingletonServices>, 'variables' | 'secrets'> & AddonBaseServices>(
+export const pikkuAddonServices = <T extends Record<string, any>, ExistingServices extends AddonParentServices>(
   func: (config: Config, services: ExistingServices) => Promise<T>
 ) => {
   return async (config: Config, existingServices?: Partial<SingletonServices>): Promise<RequiredSingletonServices> => {
@@ -232,7 +234,7 @@ export const pikkuAddonServices = <T extends Record<string, any>, ExistingServic
  * })
  * \`\`\`
  */
-export const pikkuAddonWireServices = <ExistingServices extends Omit<Partial<SingletonServices>, 'variables' | 'secrets'> & AddonBaseServices>(
+export const pikkuAddonWireServices = <ExistingServices extends AddonParentServices>(
   func: (services: ExistingServices, wire: PikkuWire) => Promise<Record<string, any>>
 ) => {
   return ((services: any, wire: PikkuWire) => {

@@ -81,14 +81,30 @@ A rejected rejoin clears the local roster. Explicit
 leave takes effect immediately. The EventHub subscription sweeper rechecks
 active grants.
 
-Keep all members of a room on one WebSocket server. The room EventHub
-delivers membership, location, cursor and lock updates within that process.
-It builds the roster from local memberships and cached member data. After
-a restart, clients rejoin to rebuild the roster.
+Keep all members of a room on one WebSocket server for a complete initial
+roster. Each server builds the roster from local memberships and cached
+member data. After a restart, clients rejoin to rebuild the roster.
 
-Application subscriptions use a separate EventHub. Publishing to a matching
-application topic cannot send a room update. Rooms need no topic declarations
-or relay configuration.
+## Optional cluster relay
+
+By default, room changes stay on the local server. To share live updates,
+return one `clusterRelay` from the host's singleton service factory.
+For PostgreSQL, import `PgClusterRelay` from `@pikku/kysely-postgres`
+and use the same channel on every node in one deployment.
+
+```ts
+const clusterRelay = new PgClusterRelay(connection, { channel: 'editor_production' })
+```
+
+The dev, serve and standalone hosts connect this service to both EventHubs.
+The `rooms` and `subscriptions` namespaces share one PostgreSQL listener.
+A publish through `eventHub` can only reach application subscribers.
+The runtime withholds `clusterRelay` and `eventHubRegistry` from addons.
+Leave the legacy registry empty when using a cluster relay.
+
+The relay carries live changes only. It cannot replay missed updates or
+enumerate earlier joins on other nodes. Use a trusted database and keep
+messages small enough for the PostgreSQL NOTIFY limit, including the envelope.
 
 ## Named locations
 

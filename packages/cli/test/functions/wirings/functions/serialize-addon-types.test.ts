@@ -127,6 +127,7 @@ describe('installing an addon reaches core through its own subpath', () => {
       "import { TypedVariablesService } from '../variables/pikku-variables.gen.js'"
     )
 
+    assert.match(content, /'clusterRelay' \| 'eventHubRegistry'/)
     assert.ok(content.includes('pikkuAddonConfig'))
     assert.ok(content.includes('pikkuAddonServices'))
     assert.ok(!content.includes('wireAddon'))

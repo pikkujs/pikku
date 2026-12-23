@@ -1,3 +1,4 @@
+export type { ClusterListener, ClusterRelay } from './cluster-relay.js'
 export { LogLevel } from './logger.js'
 export { ScopedSecretService } from './scoped-secret-service.js'
 export { ScopedCredentialService } from './scoped-credential-service.js'

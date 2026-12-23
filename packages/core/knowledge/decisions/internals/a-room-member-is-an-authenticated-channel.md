@@ -15,16 +15,18 @@ the authenticated session. Only the channel ID, user ID and status are public.
 The host creates separate EventHubs for rooms and application subscriptions.
 They share socket connections, delivery backends and one subscription sweeper.
 Each hub owns its topic index. Room permissions authorize membership.
-Subscribe function declarations and relay routing apply only to the
-application hub.
+Subscribe function declarations apply to the application hub. The host
+can connect both hubs to one optional cluster relay. The `rooms` and
+`subscriptions` namespaces keep identical topic names independent.
 
 The application cache holds a public member entry per room and channel.
 A join reads the entries for that topic's subscribers. The subscriber list
 is authoritative if a cache entry expires or a channel leaves mid-read.
 Separate keys avoid rewriting a whole roster when two people join together.
 
-Membership snapshots and updates are local to one WebSocket process.
-A shared cache alone cannot enumerate members on another server.
+Membership snapshots are local to one WebSocket process. The cluster
+relay carries subsequent updates. Neither the relay nor a shared cache
+can enumerate all members on another server.
 
 A suspended channel owns its memberships until its existing heartbeat
 deadline. The SDK asks to join again when the socket reopens. Each join

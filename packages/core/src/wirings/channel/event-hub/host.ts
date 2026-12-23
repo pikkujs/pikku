@@ -1,3 +1,4 @@
+import type { ClusterRelay } from '../../../services/cluster-relay.js'
 import { createEventHubDistributor } from './event-hub-distributor.js'
 import type { EventHubDistributor } from './event-hub-distributor.js'
 import type {
@@ -6,7 +7,7 @@ import type {
   EventHubRegistry,
 } from './event-hub.types.js'
 import { createLocalDeliveryBackend } from './local-delivery-backend.js'
-import { setEventHubDistributor } from './runtime.js'
+import { getRoomEventHub, setEventHubDistributor } from './runtime.js'
 import {
   createSubscriptionSweeper,
   type SubscriptionSweeper,
@@ -27,7 +28,8 @@ export interface EventHubHostServices {
  * holds it in package state for the runtime. Call it before
  * `createSingletonServices`; hand `services` in, and assign them back over what
  * the app returned, so an app that built its own cannot replace the runtime's.
- * The distributor itself never goes into services.
+ * The distributor itself never goes into services. Once services resolve,
+ * await `connectClusterRelay(singletonServices.clusterRelay)` before listening.
  *
  * Open subscriptions are re-checked every `subscriptionRecheckMs` (default one
  * minute, `0` off): the sweeper re-runs each subscribe function and drops the
@@ -42,11 +44,13 @@ export const installEventHubDistributor = (
   distributor: EventHubDistributor
   services: EventHubHostServices
   sweeper: SubscriptionSweeper
+  connectClusterRelay(relay?: ClusterRelay): Promise<void>
 } => {
   const { subscriptionRecheckMs, ...distributorOptions } = options
   const distributor = createEventHubDistributor(distributorOptions)
   distributor.registerDelivery(createLocalDeliveryBackend())
   setEventHubDistributor(distributor)
+  const rooms = getRoomEventHub()!
   const sweeper = createSubscriptionSweeper({
     distributor,
     recheckIntervalMs: subscriptionRecheckMs ?? DEFAULT_SUBSCRIPTION_RECHECK_MS,
@@ -63,6 +67,16 @@ export const installEventHubDistributor = (
   return {
     distributor,
     sweeper,
+    async connectClusterRelay(relay) {
+      if (!relay) return
+      await distributor.connectRelay(relay, 'subscriptions')
+      try {
+        await rooms.connectRelay(relay, 'rooms')
+      } catch (error) {
+        distributor.disconnectRelay()
+        throw error
+      }
+    },
     services: {
       eventHub: distributor.publisher(),
       eventHubRegistry: distributor.registry(),

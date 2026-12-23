@@ -1,3 +1,4 @@
+import type { ClusterRelay } from '../services/cluster-relay.js'
 import type { MessageSender } from '../wirings/messaging/message.js'
 import type { MessagingHost } from '../wirings/messaging/host.js'
 import type { IncidentHost } from '../incidents/contracts.js'
@@ -250,7 +251,9 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   queueService?: QueueService
   /** Publishes to the subscribers of an event hub topic. Publish only: a stream subscribes through a `pikkuSubscribeFunc`, never from here. */
   eventHub?: EventHubPublisher
-  /** Where an app or addon adds a relay (`eventHubRegistry.add(relay, { topics })`). Created by the runtime before `createSingletonServices`. */
+  /** Optional cross-node transport shared by the host. Never inherited by addons. */
+  clusterRelay?: ClusterRelay
+  /** Host-only registry for application topic relays. */
   eventHubRegistry?: EventHubRegistry
   /** Runs an RPC once, later. Recurring work is declared with `wireScheduler`. */
   schedulerService?: SchedulerService
