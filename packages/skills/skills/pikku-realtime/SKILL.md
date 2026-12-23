@@ -130,6 +130,22 @@ Publish server→client fan-out from a channel handler with
 the sender, so the browser that sent the message does not receive its own echo.
 A channel subscribes through a `pikkuSubscribeFunc` wired as a message action.
 
+### Resuming an authenticated channel
+
+On Node ws, Bun or uWebSockets.js, use `resume: true` on `wireChannel` when a brief interruption should preserve the channel ID, JSON state and authorized subscriptions. Authenticate at upgrade. The defaults are `resume: { heartbeat: '10s', timeout: '30s' }`. Use the SDK for the private handshake.
+
+```ts
+import { CorePikkuWebsocket } from '@pikku/websocket'
+
+const dial = () => realtime.connectToChannel('/room')
+const room = new CorePikkuWebsocket(dial(), dial)
+room.subscribe(appendMessage)
+// When leaving the page
+room.close()
+```
+
+Use a shared, initialized `channelStore` with resumption support to survive process replacement. Apply the channel-resume migration for SQL first. Keep setup idempotent and recheck permissions in subscribe functions. Refresh missed data from the application. Serverless transports reconnect with a fresh ID.
+
 ## Do NOT
 
 - Do **not** grep the project for existing SSE/eventHub infra to reverse-engineer

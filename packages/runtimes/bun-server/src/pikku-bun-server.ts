@@ -420,7 +420,7 @@ export class PikkuBunServer {
           channelHandler.registerOnSendBinary((data) => {
             ws.send(data, true)
           })
-          channelHandler.registerOnClose(() => {
+          channelHandler.registerTransportClose(() => {
             ws.close()
           })
           // Attached to the process's event hub, so a function's publish reaches
@@ -441,12 +441,13 @@ export class PikkuBunServer {
           })
         },
 
-        close: (ws: ServerWebSocket<WsData>) => {
+        close: (ws: ServerWebSocket<WsData>, code: number) => {
           const { channelHandler } = ws.data
-          getEventHubDistributor()?.detach(channelHandler.channelId)
-          Promise.resolve(channelHandler.close()).catch((error: unknown) => {
-            logger.error(`Error closing websocket channel: ${error}`)
-          })
+          Promise.resolve(channelHandler.transportClosed(code)).catch(
+            (error: unknown) => {
+              logger.error(`Error closing websocket channel: ${error}`)
+            }
+          )
         },
       },
     })

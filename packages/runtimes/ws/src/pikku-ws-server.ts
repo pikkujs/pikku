@@ -135,11 +135,15 @@ export const pikkuWebsocketHandler = ({
         })
       })
 
-      ws.on('close', () => {
-        distributor?.detach(channelHandler.channelId)
-        Promise.resolve(channelHandler.close()).catch((error: unknown) => {
-          logger.error(`Error closing websocket channel: ${error}`)
-        })
+      channelHandler.registerTransportClose(() => {
+        ws.close(1000)
+      })
+      ws.on('close', (code) => {
+        Promise.resolve(channelHandler.transportClosed(code)).catch(
+          (error: unknown) => {
+            logger.error(`Error closing websocket channel: ${error}`)
+          }
+        )
       })
 
       Promise.resolve(channelHandler.open()).catch((error: unknown) => {

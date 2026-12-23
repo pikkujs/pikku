@@ -1,3 +1,4 @@
+import type { Subscription } from './local/resume-store.js'
 import type { CoreServices, CoreUserSession } from '../../types/core.types.js'
 import type { JSONValue } from '../../utils.js'
 import type {
@@ -76,7 +77,8 @@ export const processMessageHandlers = (
   channelConfig: CoreChannel<any, any>,
   channelHandler: PikkuChannelHandler,
   userSession?: SessionService<CoreUserSession>,
-  wireServices?: Record<string, unknown>
+  wireServices?: Record<string, unknown>,
+  onSubscribed?: () => Promise<void>
 ) => {
   const logger = services.logger
   const requiresSession = channelConfig.auth !== false
@@ -85,7 +87,8 @@ export const processMessageHandlers = (
     data: JSONValue,
     onMessage: any,
     routingProperty?: string,
-    routerValue?: string
+    routerValue?: string,
+    expectedTopic?: string
   ): Promise<unknown> => {
     if (
       !validateAuth(
@@ -170,6 +173,7 @@ export const processMessageHandlers = (
     })
 
     if (subscribe) {
+      if (expectedTopic !== undefined && result !== expectedTopic) return
       // The function ran the normal path (session, scopes, permissions) and
       // answered with a topic. That is the framework's, not the client's: the
       // channel is subscribed to it and the client is told nothing of it.
@@ -184,9 +188,12 @@ export const processMessageHandlers = (
         packageName,
         wireType: 'channel',
         wireId: cacheKey,
+        routingProperty,
+        routerValue,
         input: data,
         session: userSession?.get(),
       })
+      if (expectedTopic === undefined) await onSubscribed?.()
       return undefined
     }
     return result
@@ -293,5 +300,34 @@ export const processMessageHandlers = (
       }
     : undefined
 
-  return { onMessage, onBinaryMessage }
+  const restore = async (stored: Subscription) => {
+    const {
+      routingProperty,
+      routerValue,
+      pikkuFuncId,
+      packageName,
+      expiresAt,
+    } = stored
+    if (expiresAt !== undefined && expiresAt <= Date.now()) return
+    const route = getRouteMeta(channelConfig.name, routingProperty, routerValue)
+    if (
+      route.pikkuFuncId !== pikkuFuncId ||
+      route.packageName !== packageName ||
+      !getSubscribeMeta(pikkuFuncId, packageName)
+    )
+      return
+    const handler =
+      routingProperty && routerValue
+        ? channelConfig.onMessageWiring?.[routingProperty]?.[routerValue]
+        : channelConfig.onMessage
+    if (handler)
+      await processMessage(
+        stored.input as JSONValue,
+        handler,
+        routingProperty,
+        routerValue,
+        stored.topic
+      )
+  }
+  return { onMessage, onBinaryMessage, restore }
 }

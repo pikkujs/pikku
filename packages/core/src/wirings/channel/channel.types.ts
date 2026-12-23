@@ -123,6 +123,8 @@ export type CoreChannel<
   name: string
   /** The path a client opens the socket on. */
   route: Channel
+  /** Allow the SDK to resume an interrupted local WebSocket. Defaults to 30s timeout and 10s idle heartbeat when enabled. */
+  resume?: boolean | { timeout?: string; heartbeat?: string }
   /** Runs once when a client connects, before any message. Its return value is sent as the first message. */
   onConnect?:
     | ChannelConnect

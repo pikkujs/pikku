@@ -67,6 +67,7 @@ import type {
 } from '../services/webhook-service.js'
 import type { MetaService } from '../services/meta-service.js'
 import type { CoverageService } from '../services/v8-coverage-service.js'
+import type { ChannelStore } from '../wirings/channel/channel-store.js'
 import type { SessionStore } from '../services/session-store.js'
 import type { ScopeService } from '../services/scope-service.js'
 import type { FeatureFlagSource } from '../services/feature-flag-service.js'
@@ -341,6 +342,8 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   auditLog?: AuditLog
   /** Session store for persisting user sessions keyed by pikkuUserId */
   sessionStore?: SessionStore
+  /** A shared store with resumption support allows opted-in local sockets to move between processes. */
+  channelStore?: ChannelStore
   /**
    * Resolves and administers user scopes. Called when building a session,
    * never by the function runner.
