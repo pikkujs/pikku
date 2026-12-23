@@ -16,7 +16,7 @@ export interface AIGatewayService {
   /** Return the next revision, or undefined if the alias or revision no longer matches. */
   updateModelAssignment(
     change: AIGatewayModelAssignment,
-    actor: string
+    updatedBy: string
   ): Promise<AIGatewayModelAssignment | undefined>
 }
 

@@ -44,11 +44,11 @@ export class KyselyAIGatewayService implements AIGatewayService {
 
   async updateModelAssignment(
     { alias, target, revision }: AIGatewayModelAssignment,
-    actor: string
+    updatedBy: string
   ) {
     const { numUpdatedRows } = await this.db
       .updateTable('aiGatewayModelAssignments')
-      .set({ target, revision: revision + 1, updatedBy: actor })
+      .set({ target, revision: revision + 1, updatedBy })
       .where('namespace', '=', this.namespace)
       .where('alias', '=', alias)
       .where('revision', '=', revision)
