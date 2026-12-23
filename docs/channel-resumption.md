@@ -67,3 +67,5 @@ Heartbeat writes are coalesced. After a sudden process failure, recovery uses th
 ## Verification
 
 With the workspace built and the E2E environment configured, run `bun run pretest` then `bun run test:channels` from `e2e`. This runs `pikku scenario run local --spawn --features channelResumeFeature --strict` against the generated application with a temporary file-backed SQLite database. The restart step kills only the server owned by that run and waits for its replacement on the same port. The generated WebSocket client reconnects and reads the original state. Plain sockets exercise heartbeat expiry independently.
+
+For accounts with multiple logins, implement the optional second argument to `SessionStore.get(pikkuUserId, sessionId)`. Load that specific active login for the user. An expired or revoked login must return `undefined`. Ordinary lookups still supply only the user ID.

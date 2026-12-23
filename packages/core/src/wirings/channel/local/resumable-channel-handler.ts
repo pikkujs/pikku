@@ -84,7 +84,10 @@ export class ResumableChannelHandler extends PikkuLocalChannelHandler {
       return false
     if (
       channelIdentity(
-        await sessionStore.get(userSession.getPikkuUserId() ?? session.userId)
+        await sessionStore.get(
+          userSession.getPikkuUserId() ?? session.userId,
+          session.sessionId
+        )
       ) !== this.login
     )
       return false
