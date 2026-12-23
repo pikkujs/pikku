@@ -98,3 +98,21 @@ test('a queued cursor cannot escape after a disconnect', async () => {
   assert.deepEqual(room.cursor.get(), {})
   assert.equal(sent.length, 1)
 })
+
+test('silent renewal and late cleanup cannot displace a newer lock', async () => {
+  const { rooms, receive } = setup()
+  const join = rooms.join('sheet', '123')
+  const lock = { key: 'A1', channelId: 'a', token: 1, expiresAt: 100 }
+  receive({ type: 'joined', members: [member], locks: [lock] })
+  const room = await join
+  const seen: unknown[] = []
+  const stop = room.locks.subscribe('A1', (change) => seen.push(change))
+  receive({ type: 'lock', update: { ...lock, expiresAt: 200 } })
+  assert.equal(room.locks.get('A1')?.expiresAt, 200)
+  assert.equal(seen.length, 0)
+  receive({ type: 'lock', update: { ...lock, token: 2, expiresAt: 300 } })
+  receive({ type: 'lock', update: { ...lock, expiresAt: undefined } })
+  assert.deepEqual(room.locks.get('A1'), { channelId: 'a', expiresAt: 300 })
+  assert.equal(seen.length, 1)
+  stop()
+})

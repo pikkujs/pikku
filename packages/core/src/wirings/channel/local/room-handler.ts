@@ -11,8 +11,13 @@ import type { PikkuChannelHandler } from '../channel.types.js'
 import type { RoomDefinition, RoomInput } from '../define-room.js'
 import { getEventHubDistributor } from '../event-hub/runtime.js'
 import { TypedCacheService } from '../../../services/typed-cache-service.js'
-import { handleRoomAction } from './room-actions.js'
-import { ROOM_FRAME, joinRoom, leaveRoom } from './room-subscriptions.js'
+import { assertRoomLock, handleRoomAction } from './room-actions.js'
+import {
+  ROOM_FRAME,
+  joinRoom,
+  leaveRoom,
+  topicFor,
+} from './room-subscriptions.js'
 
 // A reload replaces routes one at a time. Resolve the current policy on
 // every authorization and fail closed while definitions disagree.
@@ -43,6 +48,28 @@ export function roomHandler(
   userSession: SessionService<CoreUserSession>
 ) {
   const channel = owner.getChannel()
+  if (
+    pikkuState(null, 'channel', 'channels')
+      .get(channelName)
+      ?.rooms?.some((room) => room.locks)
+  ) {
+    channel.rooms = {
+      get: (roomId, instanceId) => ({
+        locks: {
+          assertOwnership: async (key) => {
+            const hub = getEventHubDistributor()
+            if (!hub || !getChannelRoom(channelName, roomId)?.locks)
+              throw new Error('Room locks unavailable')
+            const topic = topicFor(
+              { roomId, instanceId },
+              userSession.get()?.orgId
+            )
+            return assertRoomLock(hub, owner, topic, key)
+          },
+        },
+      }),
+    }
+  }
   const run = async (frame: string) => {
     const hub = getEventHubDistributor()
     if (!hub || hub.channelHandler(channel.channelId) !== owner)
@@ -59,8 +86,9 @@ export function roomHandler(
     const session = userSession.get()
     const { orgId, userId } = session ?? {}
     if (type === 'leave') return leaveRoom(hub, owner, input, orgId)
-    const allowed = async () => {
-      const definition = getChannelRoom(channelName, roomId)
+    const allowed = async (
+      definition = getChannelRoom(channelName, roomId)
+    ) => {
       if (!definition || !userId || !instanceId.trim()) return false
       try {
         const live = await withLiveScopes(
@@ -81,19 +109,18 @@ export function roomHandler(
         return false
       }
     }
-    if (!userId || !(await allowed()))
+    const definition = getChannelRoom(channelName, roomId)
+    if (
+      !userId ||
+      !definition ||
+      (definition.locks && !services.leaseService) ||
+      !(await allowed(definition))
+    )
       return leaveRoom(hub, owner, input, orgId, true)
     if (!services.cache)
       throw new Error('Room membership requires the cache service')
     if (type === 'action') {
-      return handleRoomAction(
-        hub,
-        owner,
-        input,
-        orgId,
-        getChannelRoom(channelName, roomId),
-        request
-      )
+      return handleRoomAction(hub, owner, input, orgId, definition, request)
     }
     await joinRoom(
       hub,
@@ -101,7 +128,9 @@ export function roomHandler(
       owner,
       input,
       { ...session, userId },
-      allowed
+      () => allowed(),
+      definition.locks,
+      services.leaseService
     )
   }
 

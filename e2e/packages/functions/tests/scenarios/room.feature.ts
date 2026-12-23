@@ -110,6 +110,31 @@ export const roomCursor = pikkuScenario({
   },
 })
 
+export const roomLocks = pikkuScenario({
+  title: 'Coordinate edits with renewable room locks',
+  tags: ['rooms'],
+  after: closeRoomEditors,
+  func: async (_services, _input, { scenario }) => {
+    await scenario.given('an editor watching a sheet', 'watchSheetMembers')
+    await scenario.when(
+      'another editor and a second tab join',
+      'joinSheetEditors'
+    )
+    await scenario.then(
+      'contention and stale releases respect ownership',
+      'checkRoomLocks'
+    )
+    await scenario.then(
+      'unexpired locks survive a successful resume',
+      'checkResumedLocks'
+    )
+    await scenario.then(
+      'unattended locks expire before the channel deadline',
+      'checkExpiredLocks'
+    )
+  },
+})
+
 export const roomFeature = pikkuFeature({
   name: 'Local channel rooms',
   description: 'Share authenticated channel membership across editor sockets',
@@ -118,6 +143,7 @@ export const roomFeature = pikkuFeature({
     roomMembership,
     roomAccess,
     roomRecovery,
+    roomLocks,
     roomCursor,
     roomLocations,
     roomExpiry,
