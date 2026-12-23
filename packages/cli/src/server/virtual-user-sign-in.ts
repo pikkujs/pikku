@@ -3,31 +3,62 @@ import {
   DEV_VIRTUAL_USER_SIGN_IN_ENV,
 } from '@pikku/better-auth/constants'
 import {
+  VIRTUAL_USER_SIGNING_KEY_VARIABLE,
   VIRTUAL_USER_VERIFY_KEY_VARIABLE,
   type Logger,
 } from '@pikku/core/services'
 import { VIRTUAL_USER_VARIABLES } from '@pikku/core/virtual-user'
 
-import { loadOrCreateDevKeyPair } from '../utils/virtual-user-signer.js'
+import {
+  loadOrCreateDevKeyPair,
+  verifyKeyFor,
+} from '../utils/virtual-user-signer.js'
+
+const verifyKeyOfGiven = (signingKey: string): string => {
+  try {
+    return verifyKeyFor(signingKey)
+  } catch (error) {
+    throw new Error(
+      `${VIRTUAL_USER_SIGNING_KEY_VARIABLE} is not a private key pikku dev can read (PKCS8, as base64 DER or a PEM).`,
+      { cause: error }
+    )
+  }
+}
 
 /**
  * Turn on virtual user sign-in for this `pikku dev` run.
  *
- * The key pair is made on first start and kept, so statements signed by the CLI
- * in another terminal verify against the same public key after a restart. Only
- * the public half goes into the app's environment.
+ * Whoever starts the server can give it the key, in `VIRTUAL_USER_SIGNING_KEY`,
+ * and sign with the same one. Otherwise the key pair is made on first start and
+ * kept, so statements signed by the CLI in another terminal verify against the
+ * same public key after a restart. Only the public half goes into the app's
+ * environment. With `supervisor`, this process serves no app, and leaves a
+ * given key in place for the backends that inherit its environment.
  */
 export const enableDevVirtualUserSignIn = (
   logger: Logger,
-  runtimeDir: string
+  runtimeDir: string,
+  { supervisor = false }: { supervisor?: boolean } = {}
 ): void => {
   // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV] = 'true'
-  const { verifyKey } = loadOrCreateDevKeyPair(runtimeDir)
+  // oxlint-disable-next-line node/no-process-env -- read before the app's services, and its VariablesService, exist
+  const given = process.env[VIRTUAL_USER_SIGNING_KEY_VARIABLE]
+  const verifyKey = given
+    ? verifyKeyOfGiven(given)
+    : loadOrCreateDevKeyPair(runtimeDir).verifyKey
+  if (given && !supervisor) {
+    // Blanked rather than deleted: `.env` is merged in again later and fills
+    // whatever is absent.
+    // oxlint-disable-next-line node/no-process-env -- keeps the private key out of the env the app reads
+    process.env[VIRTUAL_USER_SIGNING_KEY_VARIABLE] = ''
+  }
   // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   process.env[VIRTUAL_USER_VERIFY_KEY_VARIABLE] = verifyKey
   logger.info(
-    'Virtual user sign-in enabled for this dev server. Its signing key is kept under the runtime dir and never leaves this machine.'
+    given
+      ? `Virtual user sign-in enabled for this dev server, with the key given in ${VIRTUAL_USER_SIGNING_KEY_VARIABLE}.`
+      : 'Virtual user sign-in enabled for this dev server. Its signing key is kept under the runtime dir and never leaves this machine.'
   )
 }
 
