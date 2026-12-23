@@ -34,8 +34,8 @@ ${
   addon
     ? ''
     : `/** Declare a room and check access to each instance with the project's permissions. */
-export const defineRoom = <const Id extends string, Locations extends StandardSchemaV1 = StandardSchemaV1>(
-  definition: RoomDefinition<PikkuPermission<RoomInput>, Locations> & { id: Id }
+export const defineRoom = <const Id extends string, Locations extends StandardSchemaV1 = StandardSchemaV1, Cursor extends StandardSchemaV1=StandardSchemaV1>(
+  definition: RoomDefinition<PikkuPermission<RoomInput>, Locations, Cursor> & { id: Id }
 ) => defineRoomCore(definition)
 
 /**

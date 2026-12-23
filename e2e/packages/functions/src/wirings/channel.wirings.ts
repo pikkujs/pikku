@@ -15,6 +15,7 @@ const canViewSheet = pikkuPermission<{ instanceId: string }>(
 
 // @snippet start sheetRoom
 export const sheetRoom = defineRoom({
+  cursor: z.object({ x: z.number(), y: z.number(), t: z.number() }),
   locations: z.object({ sheet: z.string(), cell: z.string() }),
   id: 'sheet',
   name: 'Spreadsheet',

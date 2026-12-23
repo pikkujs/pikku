@@ -10,11 +10,13 @@ export type RoomInput = { roomId: string; instanceId: string }
 export type RoomDefinition<
   Permission = CorePikkuPermission<RoomInput>,
   Locations extends StandardSchemaV1 = StandardSchemaV1,
+  Cursor extends StandardSchemaV1 = StandardSchemaV1,
 > = {
   id: string
   name: string
   description: string
   locations?: Locations
+  cursor?: Cursor
   scopes?: readonly string[]
   permissions?: CorePermissionGroup<Permission>
 }
@@ -24,7 +26,8 @@ export function defineRoom<
   const Id extends string,
   Permission = CorePikkuPermission<RoomInput>,
   Locations extends StandardSchemaV1 = StandardSchemaV1,
->(definition: RoomDefinition<Permission, Locations> & { id: Id }) {
+  Cursor extends StandardSchemaV1 = StandardSchemaV1,
+>(definition: RoomDefinition<Permission, Locations, Cursor> & { id: Id }) {
   if (!definition.id.trim()) throw new Error('A room requires an id')
   return definition
 }

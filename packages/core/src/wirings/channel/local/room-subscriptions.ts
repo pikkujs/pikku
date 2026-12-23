@@ -18,7 +18,10 @@ type Member = {
   status: 'connected' | 'disconnected'
 }
 
-export type Presence = { locations?: Record<string, unknown> }
+export type Presence = {
+  cursor?: { value?: unknown }
+  locations?: Record<string, unknown>
+}
 
 type RoomSubscription = SubscriptionLifecycle & {
   presence: Presence
@@ -110,6 +113,7 @@ export async function joinRoom(
     owner,
     recheck,
     async onSuspend() {
+      delete presence.cursor
       const disconnected: Member = { ...member, status: 'disconnected' }
       await Promise.all([
         cache.set(key(channelId), { ...disconnected, ...presence }, { ttl }),
@@ -140,6 +144,7 @@ export async function joinRoom(
   )
   if (!current()) return
   const members: Member[] = []
+  const cursors = new Map<string, unknown>()
   const locations = new Map<string, Record<string, unknown>>()
   hub.addSubscription(channelId, topic, { session, lifecycle })
   const active = hub.subscriptions(topic)
@@ -159,6 +164,8 @@ export async function joinRoom(
         : 'disconnected'
     members.push({ channelId: id, userId, status })
     const state = (sub.lifecycle as RoomSubscription).presence
+    if (status === 'connected' && state.cursor?.value !== undefined)
+      cursors.set(id, state.cursor.value)
     if (state.locations) locations.set(id, state.locations)
   }
   await owner.send(
@@ -166,6 +173,7 @@ export async function joinRoom(
       type: 'joined',
       members,
       locations: Object.fromEntries(locations),
+      cursors: Object.fromEntries(cursors),
     })
   )
   if (current()) await publish(member)

@@ -16,6 +16,7 @@ const coordinate: StandardSchemaV1<number, number> = {
 const echoRoom = defineRoom({
   id: 'echo',
   locations: coordinate,
+  cursor: coordinate,
   name: 'Echo',
   description: 'Channel membership for a named echo test',
   permissions: {
@@ -26,6 +27,7 @@ const echoRoom = defineRoom({
 
 export const locationSchema: typeof coordinate | undefined = echoRoom.locations
 
+export const cursorSchema: typeof coordinate | undefined = echoRoom.cursor
 wireChannel({
   rooms: [echoRoom],
   name: 'echo',
