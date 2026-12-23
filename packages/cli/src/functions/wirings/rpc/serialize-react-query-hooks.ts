@@ -4,7 +4,9 @@ export const serializeReactQueryHooks = (
   rpcMapPath: string,
   workflowMapPath?: string,
   hasAuth?: boolean,
-  stubs: StubMock[] = []
+  stubs: StubMock[] = [],
+  /** Namespaces wired with `wireRemoteAddon`. */
+  remoteAddons: string[] = []
 ) => {
   const stubMap = stubs.length
     ? `{\n${stubs.map((stub) => `  ${JSON.stringify(stub.name)}: { output: ${stub.outputType} }`).join('\n')}\n}`
@@ -310,6 +312,16 @@ export const createMockPikkuClient = (flagged: Iterable<string>, options: MockPi
   return { ...fallback, rpc, fetch: fetch as PikkuInstance['fetch'], dispose: () => void scenarioListeners.delete(listener) }
 }
 
+const remoteAddons = new Set<string>(${JSON.stringify([...remoteAddons].sort())})
+
+/* A remote addon's reads need the network even when the app's own backend does
+   not (an app whose backend runs on the same computer sets
+   \`networkMode: 'always'\` on its QueryClient). They wait, without retries or
+   polling, while \`onlineManager\` says offline. Mutations are left alone: one
+   that waited would run long after it was asked for. */
+const remoteNetworkMode = (name: string) =>
+  remoteAddons.has(name.slice(0, Math.max(0, name.indexOf(':')))) ? { networkMode: 'online' as const } : undefined
+
 export const usePikkuQuery = <Name extends keyof FlattenedRPCMap>(
   name: Name,
   data: FlattenedRPCMap[Name]['input'],
@@ -324,6 +336,7 @@ export const usePikkuQuery = <Name extends keyof FlattenedRPCMap>(
       return rpc.invoke(name, data)
     },
     retry: retryUnlessClientError,
+    ...remoteNetworkMode(name as string),
     ...options,
   })
 }
@@ -405,6 +418,7 @@ export const usePikkuInfiniteQuery = <Name extends PaginatedKeys>(
     queryFn: ({ pageParam }: { pageParam: string | undefined }) => rpc.invoke(name, { ...data, cursor: pageParam } as unknown as FlattenedRPCMap[Name]['input']),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage: FlattenedRPCMap[Name]['output']) => (lastPage as { nextCursor?: string | null }).nextCursor ?? undefined,
+    ...remoteNetworkMode(name as string),
     ...options,
   })
 }

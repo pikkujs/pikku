@@ -24,7 +24,41 @@ describe('serializeReactQueryHooks', () => {
     assert.strictEqual(retry(0, withStatus(500)), true)
     assert.strictEqual(retry(0, withStatus()), true)
     assert.strictEqual(retry(3, withStatus(500)), false)
-    assert.match(output, /retry: retryUnlessClientError,\n    \.\.\.options,/)
+    assert.match(
+      output,
+      /retry: retryUnlessClientError,\n    \.\.\.remoteNetworkMode\(name as string\),\n    \.\.\.options,/
+    )
+  })
+
+  test("a remote addon's reads wait while offline; its mutations and everything else keep the client's own mode", () => {
+    const output = serializeReactQueryHooks(
+      RPC_MAP,
+      undefined,
+      false,
+      [],
+      ['cloud', 'billing']
+    )
+    const source = output.match(
+      /const remoteAddons = [^\n]*\n|const remoteNetworkMode = [\s\S]*?: undefined\n/g
+    )!
+    assert.strictEqual(source.length, 2)
+    const modeOf = new Function(
+      `${ts.transpileModule(source.join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText}; return remoteNetworkMode`
+    )()
+    assert.deepStrictEqual(modeOf('cloud:listStages'), {
+      networkMode: 'online',
+    })
+    assert.strictEqual(modeOf('studio:listProjects'), undefined)
+    assert.strictEqual(modeOf('listProjects'), undefined)
+    assert.strictEqual(modeOf('cloud'), undefined)
+    const hook = (name: string) =>
+      output.slice(output.indexOf(`export const ${name} =`)).split('\n}\n')[0]!
+    for (const name of ['usePikkuQuery', 'usePikkuInfiniteQuery'])
+      assert.match(
+        hook(name),
+        /\.\.\.remoteNetworkMode\(name as string\),\n    \.\.\.options,/
+      )
+    assert.doesNotMatch(hook('usePikkuMutation'), /remoteNetworkMode/)
   })
 
   test('registers the app agents with usePikkuAgent from @pikku/react', () => {
