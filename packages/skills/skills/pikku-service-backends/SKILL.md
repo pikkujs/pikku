@@ -79,10 +79,15 @@ deployed build gets the host's content, queue or cache backend, or none.
 | `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                           | `@pikku/mongodb`                                        |
 | `AtomicStoreService` | `createValkeyAtomicStore` with the generated atomic functions | `@pikku/redis` |
 | `AIGatewayCacheService` | `RedisAIGatewayCacheService.create` with the generated atomic functions | `@pikku/redis` |
+| `AIGatewayService` | `KyselyAIGatewayService` with a host-owned database and stable gateway namespace | `@pikku/kysely` |
 | `AIGatewayUsageService` | `KyselyAIGatewayUsageService` with a host-owned database | `@pikku/kysely` |
 | `LeaseService`                                         | `RedisLeaseService`                                        | `@pikku/redis`                                          |
 
 Keep gateway policy and `pikkuAtomicFunc` declarations in the application or addon.
+The host can supply `aiGatewayService` for persistent model assignments and
+`aiGatewayUsageService` for receipts independently. Seed aliases on startup.
+An edit uses the revision the operator read. If the update returns `undefined`,
+reload the assignment before offering another edit.
 The host supplies the cache and optional usage writer when required. Pass a stable cache prefix to `RedisAIGatewayCacheService.create`. Share it across replicas of one gateway. Give independent gateways distinct prefixes on a shared database so each can only acknowledge its own receipts. Acknowledge receipts only after a successful
 write. Replaying a receipt must preserve its payload.
 

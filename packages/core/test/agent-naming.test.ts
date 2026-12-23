@@ -17,9 +17,11 @@ const GATEWAY_CONTRACTS = new Set([
   'AIGatewayAttempt',
   'AIGatewayCacheService',
   'AIGatewayDelivery',
+  'AIGatewayModelAssignment',
   'AIGatewayPrice',
   'AIGatewayReceipt',
   'AIGatewayRevision',
+  'AIGatewayService',
   'AIGatewayUsageService',
 ])
 

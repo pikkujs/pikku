@@ -67,6 +67,12 @@
         "create table \"agent_run_score\" (\"id\" varchar(36) primary key, \"run_id\" varchar(36) not null references \"agent_run\" (\"run_id\") on delete cascade, \"scorer_name\" varchar(255) not null, \"score\" real not null, \"reason\" text, \"metadata\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null)",
         "create index \"idx_agent_run_score_run\" on \"agent_run_score\" (\"run_id\", \"created_at\")"
       ],
+      "ai-gateway": [
+        "create table \"ai_gateway_model_assignments\" (\"namespace\" text not null, \"alias\" text not null, \"target\" text not null, \"revision\" integer not null, \"updated_by\" text, constraint \"ai_gateway_model_assignments_pk\" primary key (\"namespace\", \"alias\"))"
+      ],
+      "ai-gateway-usage": [
+        "create table \"ai_gateway_usage\" (\"id\" text primary key, \"payload\" text not null, \"received_at\" timestamp default CURRENT_TIMESTAMP not null)"
+      ],
       "scope": [
         "create table \"pikku_scopes\" (\"name\" text primary key, \"description\" text, \"declared\" boolean default true not null)",
         "create table \"pikku_roles\" (\"name\" text primary key, \"description\" text, \"system\" boolean default false not null, \"declared\" boolean default true not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null)",
@@ -202,6 +208,12 @@
         "create table \"app\".\"agent_run_score\" (\"id\" varchar(36) primary key, \"run_id\" varchar(36) not null references \"app\".\"agent_run\" (\"run_id\") on delete cascade, \"scorer_name\" varchar(255) not null, \"score\" real not null, \"reason\" text, \"metadata\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null)",
         "create index \"idx_agent_run_score_run\" on \"app\".\"agent_run_score\" (\"run_id\", \"created_at\")"
       ],
+      "ai-gateway": [
+        "create table \"app\".\"ai_gateway_model_assignments\" (\"namespace\" text not null, \"alias\" text not null, \"target\" text not null, \"revision\" integer not null, \"updated_by\" text, constraint \"ai_gateway_model_assignments_pk\" primary key (\"namespace\", \"alias\"))"
+      ],
+      "ai-gateway-usage": [
+        "create table \"app\".\"ai_gateway_usage\" (\"id\" text primary key, \"payload\" text not null, \"received_at\" timestamp default CURRENT_TIMESTAMP not null)"
+      ],
       "scope": [
         "create table \"app\".\"pikku_scopes\" (\"name\" text primary key, \"description\" text, \"declared\" boolean default true not null)",
         "create table \"app\".\"pikku_roles\" (\"name\" text primary key, \"description\" text, \"system\" boolean default false not null, \"declared\" boolean default true not null, \"created_at\" timestamp default CURRENT_TIMESTAMP not null)",
@@ -336,6 +348,12 @@
         "create index \"idx_agent_run_thread\" on \"agent_run\" (\"thread_id\", \"created_at\")",
         "create table \"agent_run_score\" (\"id\" varchar(36) primary key, \"run_id\" varchar(36) not null references \"agent_run\" (\"run_id\") on delete cascade, \"scorer_name\" varchar(255) not null, \"score\" real not null, \"reason\" text, \"metadata\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null)",
         "create index \"idx_agent_run_score_run\" on \"agent_run_score\" (\"run_id\", \"created_at\")"
+      ],
+      "ai-gateway": [
+        "create table \"ai_gateway_model_assignments\" (\"namespace\" text not null, \"alias\" text not null, \"target\" text not null, \"revision\" integer not null, \"updated_by\" text, constraint \"ai_gateway_model_assignments_pk\" primary key (\"namespace\", \"alias\"))"
+      ],
+      "ai-gateway-usage": [
+        "create table \"ai_gateway_usage\" (\"id\" text primary key, \"payload\" text not null, \"received_at\" timestamp default CURRENT_TIMESTAMP not null)"
       ],
       "scope": [
         "create table \"pikku_scopes\" (\"name\" text primary key, \"description\" text, \"declared\" boolean default true not null)",
@@ -474,6 +492,12 @@
         "create table \"agent_run_score\" (\"id\" varchar(36) primary key, \"run_id\" varchar(36) not null references \"agent_run\" (\"run_id\") on delete cascade, \"scorer_name\" varchar(255) not null, \"score\" real not null, \"reason\" text, \"metadata\" text, \"created_at\" timestamp default now() not null)",
         "create index \"idx_agent_run_score_run\" on \"agent_run_score\" (\"run_id\", \"created_at\")"
       ],
+      "ai-gateway": [
+        "create table \"ai_gateway_model_assignments\" (\"namespace\" text not null, \"alias\" text not null, \"target\" text not null, \"revision\" integer not null, \"updated_by\" text, constraint \"ai_gateway_model_assignments_pk\" primary key (\"namespace\", \"alias\"))"
+      ],
+      "ai-gateway-usage": [
+        "create table \"ai_gateway_usage\" (\"id\" uuid primary key, \"payload\" text not null, \"received_at\" timestamptz default now() not null)"
+      ],
       "scope": [
         "create table \"pikku_scopes\" (\"name\" text primary key, \"description\" text, \"declared\" boolean default true not null)",
         "create table \"pikku_roles\" (\"name\" text primary key, \"description\" text, \"system\" boolean default false not null, \"declared\" boolean default true not null, \"created_at\" timestamp default now() not null)",
@@ -609,6 +633,12 @@
         "create table \"app\".\"agent_run_score\" (\"id\" varchar(36) primary key, \"run_id\" varchar(36) not null references \"app\".\"agent_run\" (\"run_id\") on delete cascade, \"scorer_name\" varchar(255) not null, \"score\" real not null, \"reason\" text, \"metadata\" text, \"created_at\" timestamp default now() not null)",
         "create index \"idx_agent_run_score_run\" on \"app\".\"agent_run_score\" (\"run_id\", \"created_at\")"
       ],
+      "ai-gateway": [
+        "create table \"app\".\"ai_gateway_model_assignments\" (\"namespace\" text not null, \"alias\" text not null, \"target\" text not null, \"revision\" integer not null, \"updated_by\" text, constraint \"ai_gateway_model_assignments_pk\" primary key (\"namespace\", \"alias\"))"
+      ],
+      "ai-gateway-usage": [
+        "create table \"app\".\"ai_gateway_usage\" (\"id\" uuid primary key, \"payload\" text not null, \"received_at\" timestamptz default now() not null)"
+      ],
       "scope": [
         "create table \"app\".\"pikku_scopes\" (\"name\" text primary key, \"description\" text, \"declared\" boolean default true not null)",
         "create table \"app\".\"pikku_roles\" (\"name\" text primary key, \"description\" text, \"system\" boolean default false not null, \"declared\" boolean default true not null, \"created_at\" timestamp default now() not null)",
@@ -743,6 +773,12 @@
         "create index \"idx_agent_run_thread\" on \"agent_run\" (\"thread_id\", \"created_at\")",
         "create table \"agent_run_score\" (\"id\" varchar(36) primary key, \"run_id\" varchar(36) not null references \"agent_run\" (\"run_id\") on delete cascade, \"scorer_name\" varchar(255) not null, \"score\" real not null, \"reason\" text, \"metadata\" text, \"created_at\" timestamp default now() not null)",
         "create index \"idx_agent_run_score_run\" on \"agent_run_score\" (\"run_id\", \"created_at\")"
+      ],
+      "ai-gateway": [
+        "create table \"ai_gateway_model_assignments\" (\"namespace\" text not null, \"alias\" text not null, \"target\" text not null, \"revision\" integer not null, \"updated_by\" text, constraint \"ai_gateway_model_assignments_pk\" primary key (\"namespace\", \"alias\"))"
+      ],
+      "ai-gateway-usage": [
+        "create table \"ai_gateway_usage\" (\"id\" uuid primary key, \"payload\" text not null, \"received_at\" timestamptz default now() not null)"
       ],
       "scope": [
         "create table \"pikku_scopes\" (\"name\" text primary key, \"description\" text, \"declared\" boolean default true not null)",
@@ -880,6 +916,12 @@
         "create table `agent_run_score` (`id` varchar(36) primary key, `run_id` varchar(36) not null, `scorer_name` varchar(255) not null, `score` real not null, `reason` longtext, `metadata` longtext, `created_at` timestamp default CURRENT_TIMESTAMP not null, constraint `agent_run_score_run_id_fk` foreign key (`run_id`) references `agent_run` (`run_id`) on delete cascade)",
         "create index `idx_agent_run_score_run` on `agent_run_score` (`run_id`, `created_at`)"
       ],
+      "ai-gateway": [
+        "create table `ai_gateway_model_assignments` (`namespace` varchar(255) not null, `alias` varchar(255) not null, `target` longtext not null, `revision` integer not null, `updated_by` longtext, constraint `ai_gateway_model_assignments_pk` primary key (`namespace`, `alias`))"
+      ],
+      "ai-gateway-usage": [
+        "create table `ai_gateway_usage` (`id` char(36) primary key, `payload` longtext not null, `received_at` timestamp default CURRENT_TIMESTAMP not null)"
+      ],
       "scope": [
         "create table `pikku_scopes` (`name` varchar(255) primary key, `description` longtext, `declared` boolean default true not null)",
         "create table `pikku_roles` (`name` varchar(255) primary key, `description` longtext, `system` boolean default false not null, `declared` boolean default true not null, `created_at` timestamp default CURRENT_TIMESTAMP not null)",
@@ -1014,6 +1056,12 @@
         "create table `app`.`agent_run_score` (`id` varchar(36) primary key, `run_id` varchar(36) not null, `scorer_name` varchar(255) not null, `score` real not null, `reason` longtext, `metadata` longtext, `created_at` timestamp default CURRENT_TIMESTAMP not null, constraint `agent_run_score_run_id_fk` foreign key (`run_id`) references `app`.`agent_run` (`run_id`) on delete cascade)",
         "create index `idx_agent_run_score_run` on `app`.`agent_run_score` (`run_id`, `created_at`)"
       ],
+      "ai-gateway": [
+        "create table `app`.`ai_gateway_model_assignments` (`namespace` varchar(255) not null, `alias` varchar(255) not null, `target` longtext not null, `revision` integer not null, `updated_by` longtext, constraint `ai_gateway_model_assignments_pk` primary key (`namespace`, `alias`))"
+      ],
+      "ai-gateway-usage": [
+        "create table `app`.`ai_gateway_usage` (`id` char(36) primary key, `payload` longtext not null, `received_at` timestamp default CURRENT_TIMESTAMP not null)"
+      ],
       "scope": [
         "create table `app`.`pikku_scopes` (`name` varchar(255) primary key, `description` longtext, `declared` boolean default true not null)",
         "create table `app`.`pikku_roles` (`name` varchar(255) primary key, `description` longtext, `system` boolean default false not null, `declared` boolean default true not null, `created_at` timestamp default CURRENT_TIMESTAMP not null)",
@@ -1147,6 +1195,12 @@
         "create index `idx_agent_run_thread` on `agent_run` (`thread_id`, `created_at`)",
         "create table `agent_run_score` (`id` varchar(36) primary key, `run_id` varchar(36) not null, `scorer_name` varchar(255) not null, `score` real not null, `reason` longtext, `metadata` longtext, `created_at` timestamp default CURRENT_TIMESTAMP not null, constraint `agent_run_score_run_id_fk` foreign key (`run_id`) references `agent_run` (`run_id`) on delete cascade)",
         "create index `idx_agent_run_score_run` on `agent_run_score` (`run_id`, `created_at`)"
+      ],
+      "ai-gateway": [
+        "create table `ai_gateway_model_assignments` (`namespace` varchar(255) not null, `alias` varchar(255) not null, `target` longtext not null, `revision` integer not null, `updated_by` longtext, constraint `ai_gateway_model_assignments_pk` primary key (`namespace`, `alias`))"
+      ],
+      "ai-gateway-usage": [
+        "create table `ai_gateway_usage` (`id` char(36) primary key, `payload` longtext not null, `received_at` timestamp default CURRENT_TIMESTAMP not null)"
       ],
       "scope": [
         "create table `pikku_scopes` (`name` varchar(255) primary key, `description` longtext, `declared` boolean default true not null)",

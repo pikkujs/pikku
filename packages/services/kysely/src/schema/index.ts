@@ -20,6 +20,7 @@ import {
   type SchemaStatementFactory,
 } from './pikku-schema.types.js'
 import { agentSchema } from './agent.schema.js'
+import { aiGatewaySchema, aiGatewayUsageSchema } from './ai-gateway.schema.js'
 import { analyticsSchema } from './analytics.schema.js'
 import { auditSchema } from './audit.schema.js'
 import { channelSchema } from './channel.schema.js'
@@ -132,6 +133,8 @@ export const pikkuSchemas: PikkuSchema[] = [
   workflowSchema,
   workflowStorageSchema,
   agentSchema,
+  aiGatewaySchema,
+  aiGatewayUsageSchema,
   scopeSchema,
   flagSchema,
   triggerSourceSchema,
@@ -150,6 +153,7 @@ export const pikkuSchemas: PikkuSchema[] = [
 ]
 
 export { agentSchema } from './agent.schema.js'
+export { aiGatewaySchema, aiGatewayUsageSchema }
 export { analyticsSchema } from './analytics.schema.js'
 export { incidentsSchema } from './incidents.schema.js'
 export { attentionSchema } from './attention.schema.js'

@@ -513,8 +513,14 @@ variant to reach for, you import them from `@pikku/kysely` whatever the engine:
 | `KyselyAgentRunStateService` | AI run state (also implemented by AIStorage)                        |
 | `KyselyWorkflowMirror`       | Mirrors workflow runs into queryable tables                         |
 | `KyselyAuditService`         | Durable audit sink (see `pikku-services`)                           |
+| `KyselyAIGatewayService`     | Revisioned model assignments within a gateway namespace              |
+| `KyselyAIGatewayUsageService` | Durable gateway receipts with replay checks                          |
 
-All services take a `Kysely<KyselyPikkuDB>` instance in their constructor and have an `init()` method that creates tables if needed.
+Pass the host's Kysely instance to the service. Run `pikku db generate` and
+`pikku db migrate` before startup. Gateway services check their tables in
+`init()`. The `aiGatewayService` and `aiGatewayUsageService` keys select their
+schemas independently. Pass a stable namespace as the second argument to
+`KyselyAIGatewayService` and share it across replicas of one gateway.
 
 ### Secret Service
 

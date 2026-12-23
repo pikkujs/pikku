@@ -731,7 +731,12 @@ if (useMysql) {
     'MySQL discards an inline references, so the key to user.id is a table constraint'
   )
 }
-for (const table of ['workflow_runs', 'agent_run', 'secrets']) {
+for (const table of [
+  'workflow_runs',
+  'agent_run',
+  'secrets',
+  'ai_gateway_model_assignments',
+]) {
   contains(runtimeSql, table, 'runtime table')
 }
 
@@ -740,6 +745,7 @@ for (const table of ['workflow_runs', 'agent_run', 'secrets']) {
 // unfalsifiable — everything would still be generated and still pass.
 for (const table of [
   'channels',
+  'ai_gateway_usage',
   'webhook_delivery',
   'credentials',
   'audit',
