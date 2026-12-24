@@ -120,7 +120,7 @@ if (url) {
       atomicFunctions,
       prefix
     )
-    await denied.stop()
+    denied.aiGatewayCache.stop()
     await redis.acl('DELUSER', 'no-info')
     const receipts = await gateway.receipts(2)
     await assert.rejects(
