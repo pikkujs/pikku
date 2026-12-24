@@ -39,6 +39,31 @@ describe('wire services verifier', () => {
     assert.equal(wireServicesBuilt(), before)
   })
 
+  test('a function that never reads analytics skips its setup', async () => {
+    const services = pikkuState(null, 'package', 'singletonServices')!
+    const previous = Object.getOwnPropertyDescriptor(
+      services,
+      'analyticsIdentity'
+    )
+    let reads = 0
+    Object.defineProperty(services, 'analyticsIdentity', {
+      configurable: true,
+      enumerable: false,
+      get() {
+        reads++
+        return undefined
+      },
+    })
+    try {
+      assert.equal(await get('/wire-services/singletons-only'), 'singleton')
+      assert.equal(reads, 0)
+    } finally {
+      if (previous)
+        Object.defineProperty(services, 'analyticsIdentity', previous)
+      else delete services.analyticsIdentity
+    }
+  })
+
   test('an audited function gets the factory’s replacement for a singleton', async () => {
     const meta = pikkuState(null, 'function', 'meta')
     for (const [name, route, greeting] of [

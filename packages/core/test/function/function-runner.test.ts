@@ -1953,6 +1953,24 @@ describe('runPikkuFunc - secrets', () => {
       wire: {},
     })
 
+  test('the secretless view keeps analytics lazy and scoped to one call', async () => {
+    addTestFunction('usesAnalytics', {
+      func: async (services: CoreServices) => {
+        const descriptor = Object.getOwnPropertyDescriptor(
+          services,
+          'analytics'
+        )
+        assert.equal(typeof descriptor?.get, 'function')
+        assert.throws(() => services.secrets, SecretAccessDeniedError)
+        const analytics = services.analytics
+        assert.ok(analytics)
+        assert.equal(services.analytics, analytics)
+        return analytics
+      },
+    })
+    assert.notEqual(await run('usesAnalytics'), await run('usesAnalytics'))
+  })
+
   test('a function never receives the secrets service', async () => {
     const seen: { error?: unknown } = {}
     addSecretReadingFunction('readsSecrets', seen)

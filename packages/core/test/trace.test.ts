@@ -70,6 +70,36 @@ describe('parseTraceparent', () => {
 })
 
 describe('createTrace', () => {
+  test('uses native hex when available and retries all-zero ids on both paths', () => {
+    const draw = globalThis.crypto.getRandomValues
+    let draws = 0
+    let conversions = 0
+    try {
+      Object.assign(globalThis.crypto, {
+        getRandomValues(bytes: Uint8Array) {
+          if (++draws % 2 === 0) bytes.set([0, 15, 160, 255])
+          Object.defineProperty(bytes, 'toHex', {
+            value:
+              bytes.length === 16
+                ? () => {
+                    conversions++
+                    return Buffer.from(bytes).toString('hex')
+                  }
+                : undefined,
+          })
+          return bytes
+        },
+      })
+      const trace = createTrace()
+      assert.equal(trace.traceId, '000fa0ff' + '0'.repeat(24))
+      assert.equal(trace.spanId, '000fa0ff00000000')
+      assert.equal(draws, 4)
+      assert.equal(conversions, 2)
+    } finally {
+      globalThis.crypto.getRandomValues = draw
+    }
+  })
+
   test('issues W3C ids that differ per request', () => {
     const a = createTrace()
     const b = createTrace()

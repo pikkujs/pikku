@@ -767,11 +767,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
           ),
         }),
       }
-      // Unconditional, unlike the audit — every function can record. Built on
-      // first access, since most invocations record nothing.
-      if (!services.analytics) {
-        services = { ...services }
-        Object.defineProperty(services, 'analytics', {
+      // knowledge: decisions/internals/a-secretless-view-of-the-singleton-services-is-built-once.md
+      const functionServices = withoutSecrets(services, 'a pikku function')
+      if (!functionServices.analytics) {
+        Object.defineProperty(functionServices, 'analytics', {
           get() {
             invocationAnalytics ??= createInvocationAnalytics(
               fanOutAnalytics(
@@ -812,7 +811,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
       const functionStartedAt = performance.now()
       try {
         const result = await (bodyOverrides.get(wire) ?? funcConfig.func)(
-          withoutSecrets(services, 'a pikku function'),
+          functionServices,
           actualData,
           invocationWire
         )

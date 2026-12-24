@@ -27,10 +27,10 @@ const TRACEPARENT =
 const ALL_ZERO = /^0+$/
 
 const randomHex = (bytes: number): string => {
-  const hex = Array.from(
-    globalThis.crypto.getRandomValues(new Uint8Array(bytes)),
-    (byte) => byte.toString(16).padStart(2, '0')
-  ).join('')
+  const random = globalThis.crypto.getRandomValues(new Uint8Array(bytes))
+  const hex =
+    random.toHex?.() ??
+    Array.from(random, (byte) => byte.toString(16).padStart(2, '0')).join('')
   // All zeroes means "invalid" in W3C, so it can never be issued.
   return ALL_ZERO.test(hex) ? randomHex(bytes) : hex
 }
