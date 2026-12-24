@@ -361,6 +361,18 @@ export interface PikkuCacheTable {
   expiresAt: number
 }
 
+/** One revision of a Loro document. `payload` and `metadata` start with a colon. */
+export interface PikkuLoroUpdatesTable {
+  collection: string
+  documentId: string
+  version: number
+  author: string
+  payload: string
+  metadata: string | null
+  snapshotKey: string | null
+  createdAt: Generated<Date>
+}
+
 /** One key version in the ledger `KyselyKeyStore` keeps. Timestamps are ISO 8601 text. */
 export interface PikkuKeyTable {
   kid: string
@@ -629,6 +641,7 @@ export interface KyselyPikkuDB {
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
   pikkuCache: PikkuCacheTable
+  pikkuLoroUpdates: PikkuLoroUpdatesTable
   pikkuMessaging: PikkuMessagingTable
   pikkuIncidentGroup: PikkuIncidentGroupTable
   pikkuIncidentEntry: PikkuIncidentEntryTable

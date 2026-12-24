@@ -1,0 +1,30 @@
+{
+  "name": "@pikku/loro",
+  "version": "0.1.0",
+  "description": "Loro document synchronization for Pikku services and clients",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pikkujs/pikku.git",
+    "directory": "packages/loro"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "tsc": "tsc",
+    "test": "bun test ./test",
+    "prepublishOnly": "bun run build"
+  },
+  "dependencies": {
+    "loro-crdt": "^1.21.2"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@pikku/verifiers-loro",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "dependencies": {
+    "@pikku/core": "workspace:*",
+    "@pikku/kysely": "workspace:*",
+    "@pikku/schema-cfworker": "workspace:*",
+    "better-sqlite3": "^13.2.0",
+    "kysely": "^0.29.10",
+    "zod": "^4",
+    "@pikku/loro": "workspace:*"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26",
+    "tsx": "^4.23.16",
+    "@pikku/test": "workspace:*"
+  },
+  "scripts": {
+    "tsc": "tsc",
+    "pikku": "pikku",
+    "test": "pikku all && tsc --noEmit && sh test.sh"
+  }
+}
