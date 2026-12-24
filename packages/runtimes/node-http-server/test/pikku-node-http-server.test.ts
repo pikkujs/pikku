@@ -1,3 +1,5 @@
+import { connect, type AddressInfo } from 'node:net'
+import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -873,6 +875,31 @@ describe('PikkuNodeHTTPServer shutdown', { concurrency: false }, () => {
     }
     return { errors, listening: server.server.listening }
   }
+
+  test('an open WebSocket does not hold the shutdown', async () => {
+    const server = new PikkuNodeHTTPServer(
+      { port: 0, hostname: '127.0.0.1', shutdownGracePeriodMs: 100 },
+      createMockLogger() as any
+    )
+    await server.init()
+    await server.start()
+    server.server.on('upgrade', (_request, socket) => {
+      socket.on('error', () => {})
+      socket.write('HTTP/1.1 101 Switching Protocols\r\n\r\n')
+    })
+    const { port } = server.server.address() as AddressInfo
+    const client = connect(port, '127.0.0.1')
+    client.on('error', () => {})
+    client.write(
+      'GET / HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'
+    )
+    await once(client, 'data')
+    const closed = once(client, 'close')
+    const started = Date.now()
+    await server.stop()
+    await closed
+    assert.ok(Date.now() - started < 2_000)
+  })
 
   test('a rejected beforeStop does not skip the server stop', async () => {
     const { errors, listening } = await runShutdown({

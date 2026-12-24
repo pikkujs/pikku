@@ -14,7 +14,11 @@ interface GatewayCacheServices {
 interface GatewayCacheConfig {
   prefix?: string
   atomicFunctions: readonly CompiledAtomicFunction[]
-  connection: () => Promise<{ url: string; supervised?: boolean }>
+  /** Several URLs name nodes of one cluster, so a start survives a lost node. */
+  connection: () => Promise<{
+    url: string | readonly string[]
+    supervised?: boolean
+  }>
 }
 
 export const redisAIGatewayPlatformServices = pikkuPlatformServices<
