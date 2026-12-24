@@ -2448,7 +2448,7 @@ wireCLI({
     binary: pikkuCLICommand({
       func: binary,
       description:
-        'Compile a TypeScript entrypoint to a self-contained native binary using bun build --compile',
+        'Compile a TypeScript entrypoint with Bun AOT (Bun 1.5+). Set PIKKU_COMPILE_AOT=0 for JIT.',
       options: {
         compileTarget: {
           description:

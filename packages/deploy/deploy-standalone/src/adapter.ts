@@ -9,9 +9,10 @@
  *   ├── config/              # user config (env, secrets, etc.)
  *
  * Runs on `@pikku/bun-server` (Bun.serve, native WebSockets) and compiles the
- * bundle into a single self-contained executable via `bun build --compile`.
+ * bundle into a single self-contained executable via `bun build --compile --aot`.
  * No runtime needed on the target host.
  */
+import { bunCompileArgs } from './bun-compile.js'
 import type { EntryGenerationContext, ProviderAdapter } from '@pikku/deploy'
 import {
   entryLifecycleVariable,
@@ -953,12 +954,10 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       execFileSync(
         'bun',
         [
-          'build',
-          '--compile',
-          ...(process.env.PIKKU_COMPILE_TARGET
-            ? [`--target=${process.env.PIKKU_COMPILE_TARGET}`]
-            : []),
+          ...bunCompileArgs(process.env.PIKKU_COMPILE_TARGET),
           '--minify',
+          // Error class names are part of Pikku's HTTP responses.
+          '--keep-names',
           // Without it the compile merges the chunks back into one module.
           ...(chunks.length > 0 ? ['--splitting'] : []),
           ...Object.entries(this.getDefine()).flatMap(([name, value]) => [
@@ -978,7 +977,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
         errors: [
           {
             step: 'compile',
-            error: `bun build --compile failed (is bun installed?): ${message}`,
+            error: `Bun compilation failed: ${message}`,
           },
         ],
       }
