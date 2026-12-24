@@ -808,7 +808,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
         enumerable: true,
       })
       if (openSpan) recordFunctionSpanIdentity(openSpan)
-      const functionStartedAt = performance.now()
+      const functionStartedAt = openSpan ? performance.now() : 0
       try {
         const result = await (bodyOverrides.get(wire) ?? funcConfig.func)(
           functionServices,
@@ -827,7 +827,9 @@ export const runPikkuFunc = async <In = any, Out = any>(
         }
         return result
       } finally {
-        functionDurationMs = Math.round(performance.now() - functionStartedAt)
+        if (openSpan) {
+          functionDurationMs = Math.round(performance.now() - functionStartedAt)
+        }
       }
     } finally {
       // Flush the runner-installed audit buffer before wire services close.
@@ -870,39 +872,41 @@ export const runPikkuFunc = async <In = any, Out = any>(
   // knowledge: decisions/internals/the-function-runner-owns-the-span-middleware-cannot.md
   // The span wraps the middleware chain, so its duration is the whole
   // invocation; the function body alone is `pikku.function.duration_ms`.
-  const functionVersion = parseVersionedId(resolvedFunctionId).version
-  // Contract routes (HTTP, channel, CLI) carry the package directly.
-  // Use the namespace chosen by the package service factory for those too.
-  const spanNamespace =
-    addonInstance?.namespace ??
-    (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
   const openSpan = openFunctionSpan(
     resolvedSingletonServices.tracer,
     resolvedSingletonServices.logger,
     invocationWire,
     wireType,
-    {
-      'pikku.wire.type': wireType,
-      'pikku.wire.id': wireId,
-      // Preserve the subscription on its immediate RPC target. Calls that
-      // target makes are normal children, not new trigger deliveries.
-      ...(wireType === 'rpc' &&
-      !previousFunctionId &&
-      invocationWire.wireType === 'trigger' &&
-      invocationWire.wireId
-        ? { 'pikku.trigger.name': invocationWire.wireId }
-        : {}),
-      'pikku.function.id': spanFunctionId ?? resolvedFunctionId,
-      ...(functionVersion !== null
-        ? { 'pikku.function.version': functionVersion }
-        : {}),
-      ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
-      ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
-      'pikku.trace.root':
-        rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
-      ...(forcedUnderParent
-        ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }
-        : {}),
+    () => {
+      const functionVersion = parseVersionedId(resolvedFunctionId).version
+      // Contract routes (HTTP, channel, CLI) carry the package directly.
+      // Use the namespace chosen by the package service factory for those too.
+      const spanNamespace =
+        addonInstance?.namespace ??
+        (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
+      return {
+        'pikku.wire.type': wireType,
+        'pikku.wire.id': wireId,
+        // Preserve the subscription on its immediate RPC target. Calls that
+        // target makes are normal children, not new trigger deliveries.
+        ...(wireType === 'rpc' &&
+        !previousFunctionId &&
+        invocationWire.wireType === 'trigger' &&
+        invocationWire.wireId
+          ? { 'pikku.trigger.name': invocationWire.wireId }
+          : {}),
+        'pikku.function.id': spanFunctionId ?? resolvedFunctionId,
+        ...(functionVersion !== null
+          ? { 'pikku.function.version': functionVersion }
+          : {}),
+        ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
+        ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
+        'pikku.trace.root':
+          rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
+        ...(forcedUnderParent
+          ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }
+          : {}),
+      }
     },
     spanFunctionId
   )

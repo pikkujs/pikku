@@ -79,7 +79,7 @@ export const openFunctionSpan = (
   logger: Logger,
   wire: PikkuWire,
   wireType: PikkuWiringTypes,
-  attributes: Record<string, SpanAttributeValue>,
+  getAttributes: () => Record<string, SpanAttributeValue>,
   name?: string
 ): FunctionSpan | undefined => {
   const trace = wire.trace
@@ -107,7 +107,7 @@ export const openFunctionSpan = (
     // The live feed classifies a hop when its start arrives. A later update
     // cannot tell it that this RPC belongs to a workflow.
     const step = workflowStepOfTrace(trace)
-    const startAttributes = { ...stamped, ...attributes }
+    const startAttributes = { ...stamped, ...getAttributes() }
     if (step) {
       startAttributes['pikku.workflow.run_id'] = step.runId
       startAttributes['pikku.workflow.step'] = step.stepId

@@ -157,6 +157,9 @@ const toRecord = (
   fields: boolean
 ): { body: string; attributes: Record<string, SpanAttributeValue> } => {
   const attributes: Record<string, SpanAttributeValue> = {}
+  if (typeof messageOrObj === 'string' && meta.length === 0) {
+    return { body: clip(scrubText(messageOrObj), BODY_LENGTH), attributes }
+  }
   const add = (key: string, value: unknown) => {
     const attribute = asAttribute(value)
     if (
