@@ -847,6 +847,10 @@ wireCLI({
                 'Apply migrations marked `-- pikku:destructive` (a migration that drops or rewrites data). Refused without it',
               default: false,
             },
+            allowDestructiveInside: {
+              description:
+                'As --allowDestructive, but only when the database is a SQLite file or embedded database inside this directory. `pikku ci` passes its worktree',
+            },
           },
         }),
         generate: pikkuCLICommand({

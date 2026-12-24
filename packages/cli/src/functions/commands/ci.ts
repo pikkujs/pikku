@@ -22,7 +22,6 @@ import {
   ciStageCommand,
   planResultFile,
 } from '../ci/stages.js'
-import { worktreeOwnsConfiguredDatabase } from '../ci/ownership.js'
 import {
   assertWorktreeReady,
   createWorktree,
@@ -194,16 +193,7 @@ export const pikkuCi = pikkuSessionlessFunc({
         run = {
           dir,
           inWorktree: !!worktree,
-          // The caller's say-so, or a database that goes with the worktree.
-          allowDestructive:
-            !!data.allowDestructive ||
-            (!!worktree &&
-              (await worktreeOwnsConfiguredDatabase(
-                config,
-                logger,
-                dir,
-                moved(outDir)
-              ))),
+          allowDestructive: !!data.allowDestructive,
           provider: data.provider,
           deploy: !!data.deploy,
           runTests: !data.skipTests,

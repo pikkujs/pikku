@@ -297,9 +297,10 @@ hash or the kind.
   `pikku db migrate --allowDestructive` and the standalone bundle's
   `db migrate --allow-destructive` do; `db status` on the bundle marks such
   migrations. `pikku db reset` and scratch databases allow it, since there is
-  nothing to lose. `pikku ci` passes it only when its worktree's database is its own
-  (a SQLite file or embedded Postgres inside the worktree), or when you pass
-  `pikku ci --allowDestructive`; a worktree whose committed config points at a
+  nothing to lose. `pikku ci` allows it only when its worktree's database is its own
+  (a SQLite file or embedded Postgres inside the worktree; `db migrate` checks the
+  database it opens, given `--allowDestructiveInside=<dir>`), or when you
+  pass `pikku ci --allowDestructive`; a worktree whose committed config points at a
   local server does not get it, and never your own tree. The line may be bare, indented, in any case, or written
   `--pikku:destructive`. `db generate` writes it above every `DROP COLUMN` and
   `DROP TABLE` it produces, and you can write it by hand on any migration you
