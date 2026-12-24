@@ -18,6 +18,9 @@ type Send = (command: string, args: string[]) => Promise<unknown>
 /** A lost host leaves its connections open, so every command needs a deadline. */
 const COMMAND_TIMEOUT_MS = 5_000
 
+/** Longer than a failover, so a gateway that starts during one waits it out. */
+const CLUSTER_READY_TIMEOUT_MS = 30_000
+
 const connectionOptions: RedisOptions = {
   lazyConnect: true,
   // A lost reply does not mean the operation was lost: never send one again.
@@ -69,7 +72,11 @@ async function firstReachable(urls: readonly string[], supervised: boolean) {
   throw failure ?? new Error('Set at least one Valkey URL for the gateway')
 }
 
-async function openCluster(urls: readonly string[], url: string) {
+export async function openCluster(
+  urls: readonly string[],
+  url: string,
+  readyTimeoutMs = CLUSTER_READY_TIMEOUT_MS
+) {
   const { username, password, protocol } = new URL(url)
   const cluster = new Cluster(urls.map(nodeAddress), {
     lazyConnect: true,
@@ -83,12 +90,26 @@ async function openCluster(urls: readonly string[], url: string) {
       ...(protocol === 'rediss:' && { tls: {} }),
     },
   })
+  let deadline: ReturnType<typeof setTimeout> | undefined
   try {
-    await cluster.connect()
+    // ioredis reconnects when the first ready check fails, but the promise from
+    // that connect() then never settles. Only the event reports the recovery.
+    await Promise.race([
+      cluster.connect(),
+      new Promise<void>((resolve) => cluster.once('ready', () => resolve())),
+      new Promise<never>((_, reject) => {
+        deadline = setTimeout(
+          () => reject(new Error('The Valkey cluster did not become ready')),
+          readyTimeoutMs
+        )
+      }),
+    ])
     return cluster
   } catch (error) {
     cluster.disconnect()
     throw error
+  } finally {
+    clearTimeout(deadline)
   }
 }
 
