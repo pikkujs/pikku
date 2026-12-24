@@ -6,7 +6,7 @@
  * - `requestCliAuth`, `pollCliAuth`, `submitFinding` live in the controlplane's
  *   `api-functions` package itself and are served bare, before anyone has a
  *   session. They belong to no addon, so no SDK describes them.
- * - `createSandboxChange` is in `@pikkustudio/addon-machine-api`, wired as
+ * - `createWorkspaceChange` is in `@pikkustudio/addon-machine-api`, wired as
  *   `machine`; that addon publishes no SDK yet.
  *
  * Keep this list to what the contract genuinely cannot cover. When either
@@ -52,7 +52,7 @@ export type UncontractedRPCMap = {
     }
     output: { findingId: string }
   }
-  'machine:createSandboxChange': {
+  'machine:createWorkspaceChange': {
     input: { title: string; body?: string; route?: string }
     output: {
       change: { changeId: string; shortId: string; title: string }

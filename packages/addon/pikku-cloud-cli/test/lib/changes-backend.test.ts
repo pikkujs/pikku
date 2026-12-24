@@ -55,7 +55,7 @@ void mock.module('../../src/lib/http.js', () => ({
             }
             if (
               name === 'cloud:createChange' ||
-              name === 'machine:createSandboxChange'
+              name === 'machine:createWorkspaceChange'
             )
               return {
                 change: { changeId: 'fab_1', shortId: '1', title: data.title },
@@ -304,14 +304,14 @@ describe('changes on a project backed by cloud', () => {
     await assert.rejects(file('Ambiguous'), /No stage for main among 2 stages/)
   })
 
-  test('a sandbox, which may not list stages, files through createSandboxChange', async () => {
+  test('a sandbox, which may not list stages, files through createWorkspaceChange', async () => {
     token = 'sandbox-tok'
     process.env.PIKKUSTUDIO_PROJECT_ID = 'proj_1'
     stagesDenied = true
     await file('From a sandbox')
     assert.ok(!cloudCalls.some((c) => c.name === 'cloud:createChange'))
     const created = cloudCalls.find(
-      (c) => c.name === 'machine:createSandboxChange'
+      (c) => c.name === 'machine:createWorkspaceChange'
     )!
     assert.strictEqual(created.data.title, 'From a sandbox')
     assert.strictEqual(created.data.stageId, undefined)
