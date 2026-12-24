@@ -126,6 +126,10 @@ local function execute(keys,args,body)
 end
 `
 
+/** The call never ran: this server has no such function. */
+export const isMissingFunction = (error: unknown) =>
+  /Function not found/i.test(String(error))
+
 /** Use a host-owned connection. Install one immutable library for this set of operations. */
 export async function createValkeyAtomicStore(
   send: (command: string, args: string[]) => Promise<unknown>,
@@ -160,7 +164,8 @@ end)
     const result = await send('FUNCTION', ['LIST', 'LIBRARYNAME', library])
     return Array.isArray(result) && result.length === 1
   }
-  if (operations.length && !(await installed())) {
+  async function install() {
+    if (!operations.length || (await installed())) return
     try {
       await send('FUNCTION', ['LOAD', code])
     } catch (error) {
@@ -168,6 +173,7 @@ end)
       if (!(await installed())) throw error
     }
   }
+  await install()
   return createAtomicStore(async (operation, input) => {
     const program = registered.get(operation)
     if (!program)
@@ -181,13 +187,22 @@ end)
         throw new TypeError('Expected a non-empty atomic store key')
       return keyPrefix + ':' + key
     })
-    const reply = await send('FCALL', [
+    const args = [
       program.id,
       String(keys.length),
       ...keys,
       JSON.stringify(input),
       ...(untrimmedStream ? [keyPrefix + ':' + untrimmedStream] : []),
-    ])
+    ]
+    let reply: unknown
+    try {
+      reply = await send('FCALL', args)
+    } catch (error) {
+      // A replaced server or a new cluster primary starts without the library.
+      if (!isMissingFunction(error)) throw error
+      await install()
+      reply = await send('FCALL', args)
+    }
     if (typeof reply !== 'string') throw new Error('Invalid atomic reply')
     return JSON.parse(reply)
   })

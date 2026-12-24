@@ -219,6 +219,7 @@ export class PikkuFetchHTTPRequest<
       if (
         encoded ||
         contentType.includes('application/octet-stream') ||
+        contentType.includes('multipart/form-data') ||
         contentType.includes('application/x-protobuf')
       ) {
         const buffer = await this.arrayBuffer()

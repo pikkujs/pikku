@@ -145,9 +145,9 @@ describe('PikkuBunServer with a server-rendered frontend', () => {
             { headers: { 'content-type': 'text/html' } }
           )
         },
+        maxBodySize: 64,
       } as any,
-      logger,
-      { maxBodySize: 64 }
+      logger
     )
     await server.init()
     await server.start()
