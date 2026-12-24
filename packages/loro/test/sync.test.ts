@@ -25,7 +25,7 @@ test('retries a lost acknowledgement without a second revision or an echo', asyn
       await service.apply('a', bytes, 'owner')
       if (failed) {
         failed = false
-        throw Error('offline')
+        throw new Error('offline')
       }
     },
     subscribe: (onEdit) => {
