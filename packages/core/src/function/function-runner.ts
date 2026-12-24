@@ -47,7 +47,7 @@ import { parseVersionedId } from '../version.js'
 import type { SessionService } from '../services/user-session-service.js'
 import {
   PikkuSessionService,
-  createFunctionSessionWireProps,
+  attachFunctionSession,
 } from '../services/user-session-service.js'
 import {
   BadRequestError,
@@ -423,7 +423,11 @@ export const runPikkuFunc = async <In = any, Out = any>(
     ? undefined
     : providedWireServices
   const resolvedCreateWireServices =
-    packageCreateWireServices ?? createWireServices ?? getCreateWireServices()
+    funcMeta.singletonServicesOnly || reusedWireServices
+      ? undefined
+      : (packageCreateWireServices ??
+        createWireServices ??
+        getCreateWireServices())
 
   const allChannelMiddleware = combineChannelMiddleware(wireType, wireId, {
     wireInheritedChannelMiddleware: inheritedChannelMiddleware,
@@ -440,16 +444,15 @@ export const runPikkuFunc = async <In = any, Out = any>(
         )
       : wire
 
-  const declaredCredentials = pikkuState(
-    funcPackageName ?? null,
-    'package',
-    'credentialsMeta'
-  )
-
   // Set up early so middleware can use setCredential. An addon instance with
   // credentialOverrides always gets a fresh alias-aware service, even when a
   // parent credential service is already present on the wire.
   if (addonInstance?.credentialOverrides) {
+    const declaredCredentials = pikkuState(
+      funcPackageName ?? null,
+      'package',
+      'credentialsMeta'
+    )
     // Credentials belong to the consuming project, so resolve them via the
     // project's credentialService (the addon's own singletons may not carry it).
     const aliasedCredentialWireService = new PikkuCredentialWireService(
@@ -549,10 +552,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
     )
 
     if (sessionService) {
-      Object.assign(
-        invocationWire,
-        createFunctionSessionWireProps(sessionService)
-      )
+      attachFunctionSession(invocationWire, sessionService)
     }
 
     const session = invocationWire.session

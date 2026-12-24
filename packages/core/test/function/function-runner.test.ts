@@ -621,6 +621,32 @@ describe('runPikkuFunc - Integration Tests', () => {
     assert.equal(result, 'needsWire')
   })
 
+  test('an in-flight invocation keeps the factory selected before middleware', async () => {
+    const register = (owner: string) =>
+      pikkuState(null, 'package', 'factories', {
+        createWireServices: async () => ({ owner }),
+      })
+    register('initial')
+    addTestFunction('readOwner', {
+      func: async ({ owner }: { owner: string }) => owner,
+    })
+    const invoke = () =>
+      runPikkuFunc('rpc', 'readOwner', 'readOwner', {
+        singletonServices: mockSingletonServices,
+        data: () => ({}),
+        auth: false,
+        wire: {},
+        wireMiddleware: [
+          async (_services, _wire, next) => {
+            register('replacement')
+            await next()
+          },
+        ],
+      })
+    assert.equal(await invoke(), 'initial')
+    assert.equal(await invoke(), 'replacement')
+  })
+
   test('reuses wire services the caller passes in and leaves them open', async () => {
     let built = 0
     let closed = 0

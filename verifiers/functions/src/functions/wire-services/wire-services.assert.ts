@@ -5,6 +5,7 @@ import '../../../.pikku/pikku-bootstrap.gen.js'
 import { fetch, PikkuFetchHTTPRequest } from '@pikku/core/http'
 import { PikkuFetchHTTPResponse } from '@pikku/core/http'
 import { runLocalChannel } from '@pikku/core/channel/local'
+import { rpcService } from '@pikku/core/rpc'
 import { pikkuState } from '@pikku/core/state'
 import {
   auditedStoresClosed,
@@ -37,6 +38,31 @@ describe('wire services verifier', () => {
     const before = wireServicesBuilt()
     assert.equal(await get('/wire-services/singletons-only'), 'singleton')
     assert.equal(wireServicesBuilt(), before)
+  })
+
+  test('local RPC only looks up the app wire factory for a function that needs it', async () => {
+    const services = pikkuState(null, 'package', 'singletonServices')!
+    const rpc = rpcService.getContextRPCService(services, {})
+    const factories = pikkuState(null, 'package', 'factories')!
+    let reads = 0
+    pikkuState(null, 'package', 'factories', {
+      ...factories,
+      get createWireServices() {
+        reads++
+        return factories.createWireServices
+      },
+    })
+    try {
+      assert.equal(await rpc.invoke('readsSingletonsOnly', null), 'singleton')
+      assert.equal(reads, 0)
+      assert.equal(
+        typeof (await rpc.invoke('readsWireService', null)),
+        'string'
+      )
+      assert.equal(reads, 1)
+    } finally {
+      pikkuState(null, 'package', 'factories', factories)
+    }
   })
 
   test('a function that never reads analytics skips its setup', async () => {
