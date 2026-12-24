@@ -6,11 +6,15 @@ through the existing Pikku schema migration before serving requests.
 ```ts
 import { KyselyLoroService } from '@pikku/kysely/loro'
 
-const documents = new KyselyLoroService({ kysely, content, collection: projectId })
+const documents = new KyselyLoroService({
+  kysely,
+  content,
+  collection: projectId,
+})
 await documents.init()
 const current = await documents.load(id)
 current.doc.getText('title').insert(0, 'Draft ')
-if (!await documents.commit(id, current, session.userId)) {
+if (!(await documents.commit(id, current, session.userId))) {
   throw new Error('Reload and revalidate the edit')
 }
 ```
