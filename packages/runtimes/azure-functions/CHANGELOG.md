@@ -1,3 +1,24 @@
+## 0.12.16
+
+### Patch Changes
+
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- Updated dependencies [7e59d26]
+- Updated dependencies [f94d02a]
+- Updated dependencies [1ecc75b]
+- Updated dependencies [7762181]
+- Updated dependencies [3d3decf]
+- Updated dependencies [43af444]
+- Updated dependencies [7762181]
+- Updated dependencies [7d89452]
+- Updated dependencies [81b4e3a]
+- Updated dependencies [b7795e4]
+- Updated dependencies [db3652b]
+- Updated dependencies [fe5ce90]
+- Updated dependencies [1ec5dbd]
+- Updated dependencies [a001d76]
+  - @pikku/core@0.12.176
+
 ## 0.12.15
 
 ### Patch Changes

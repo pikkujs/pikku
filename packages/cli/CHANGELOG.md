@@ -1,3 +1,68 @@
+## 0.12.234
+
+### Patch Changes
+
+- 1ecc75b: Enable native heartbeat on local WebSockets by default. Set heartbeat to false to opt out. Set resume to true for authenticated logins with a stable sessionId and sessionStore. Apply the migration for the existing channels table before upgrading SQL channel stores. The SDK reconnects after transport loss, retains channel state and restores subscriptions that pass authorization again.
+- 1ff1546: `pikku dev` started with `VIRTUAL_USER_SIGNING_KEY` trusts that key, instead of ignoring it for the one in the project's runtime dir. The CLI already signed with the variable when it was set, so exporting it made every virtual user sign-in to a dev server fail. The private key is blanked from the environment before the app reads it. Without the variable nothing changes.
+- 43af444: Add authenticated room membership to local WebSocket channels. Return the configured cache in singleton services. Declare rooms with `defineRoom`, opt in with `wireChannel({ rooms })`, and join from the generated WebSocket client. Membership follows the channel heartbeat and rechecks access on reconnect. Run `pikku all` after upgrading.
+
+  Rooms have their own local EventHub. Keep all members on the same server for a complete initial roster.
+
+- 368a2ee: The CLI now installs both inspectors and uses Go if the default Rust binary is unavailable. Explicit engine choices stay strict. A release can omit macOS ARM64 Rust after a confirmed runner shortage and human approval.
+- 7d89452: Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached through `@pikku/addon-mysql`, like any other outside database; Pikku's own tables and the `pikku db` commands need Postgres or SQLite. `@pikku/kysely-mysql` is now an empty package. Removed: `@pikku/migrator-sql/mysql`, `mysqlUrl`, `db/mysql`, `db.engine: 'mysql'`, the `mysql` key in per-engine SQL and the MySQL exports of `@pikku/kysely`. A `DATABASE_URL` with a scheme Pikku does not know is now an error instead of being opened as a SQLite file. See "MySQL is an addon, not a database Pikku runs on" in docs/MIGRATION.md.
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- b7795e4: Replace the event hub relay registry and per-topic maps with one optional host `clusterRelay` shared by rooms and application subscriptions. Return a `PgClusterRelay`, `RedisClusterRelay` or `NatsClusterRelay` from the singleton factory to forward live updates across nodes. Remove old relay registrations. Addons retain the application publisher and cannot receive the host relay through service injection.
+- d537950: `pikku release prepare --local` releases from the branch that is checked out, for apps with no remote or trunk branch. It counts from the last release committed on that branch.
+
+  The changelog now leads with what people will notice, in plain words taken from conventional commits: `feat:` under New, `fix:` under Fixed, `perf:` and breaking commits under Changed. A `Release-Note` trailer replaces a commit's words. The JSON result carries the same lines as `notes`.
+
+  A new function version next to the old one is a minor release that lists the old version under Deprecated. Removing a version from the source is now always a major release. Before, it was a minor while `versions.pikku.json` still listed the version, although nothing served it. A wiring that moves to a function its callers do not fit is a major release too.
+
+- 7b380c4: `pikku release prepare --local --since <commit>` counts from the commit that is live. A release that was committed but never shipped is replaced, so its version is not skipped and its changes are not lost from the next changelog.
+- 9049ece: New setting in `pikku.config.json`: `experimental: { remoteAddonAlwaysRemote: true }` says every `wireRemoteAddon` addon is reached over the internet. `usePikkuQuery` and `usePikkuInfiniteQuery` then read them with `networkMode: 'online'`, so those reads wait while offline even when the app's `QueryClient` says `'always'`. Off by default. Options passed to the hook still win, and mutations are unchanged.
+- db3652b: Share a typed, coalesced cursor for each connected room member.
+- fe5ce90: Add schema-validated, keyed locations to channel rooms.
+- Updated dependencies [7e59d26]
+- Updated dependencies [7762181]
+- Updated dependencies [f94d02a]
+- Updated dependencies [1ecc75b]
+- Updated dependencies [1ff1546]
+- Updated dependencies [7762181]
+- Updated dependencies [3d3decf]
+- Updated dependencies [a46e01a]
+- Updated dependencies [43af444]
+- Updated dependencies [368a2ee]
+- Updated dependencies [7762181]
+- Updated dependencies [7d89452]
+- Updated dependencies [81b4e3a]
+- Updated dependencies [b7795e4]
+- Updated dependencies [d537950]
+- Updated dependencies [7b380c4]
+- Updated dependencies [db3652b]
+- Updated dependencies [fe5ce90]
+- Updated dependencies [1ec5dbd]
+- Updated dependencies [b0762b2]
+- Updated dependencies [a001d76]
+  - @pikku/core@0.12.176
+  - @pikku/better-auth@0.12.73
+  - @pikku/skills@0.12.94
+  - @pikku/bun-server@0.12.21
+  - @pikku/kysely@0.13.55
+  - @pikku/test@0.12.7
+  - @pikku/websocket@0.12.10
+  - @pikku/kysely-postgres@0.12.37
+  - @pikku/inspector-rs@0.12.10
+  - @pikku/migrator-sql@0.12.15
+  - @pikku/code-edit@0.12.19
+  - @pikku/fetch@0.12.17
+  - @pikku/harness@0.12.7
+  - @pikku/inspector@0.12.136
+  - @pikku/inspector-go@0.12.31
+  - @pikku/knowledge@0.12.26
+  - @pikku/schedule@0.12.17
+  - @pikku/queue-nats@0.12.12
+  - @pikku/deploy-standalone@0.12.41
+
 ## 0.12.233
 
 ### Patch Changes

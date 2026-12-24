@@ -1,5 +1,14 @@
 # @pikku/inspector-rs
 
+## 0.12.10
+
+### Patch Changes
+
+- 368a2ee: The CLI now installs both inspectors and uses Go if the default Rust binary is unavailable. Explicit engine choices stay strict. A release can omit macOS ARM64 Rust after a confirmed runner shortage and human approval.
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- Updated dependencies [81b4e3a]
+  - @pikku/inspector@0.12.136
+
 ## 0.12.9
 
 ### Patch Changes

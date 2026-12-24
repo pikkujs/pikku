@@ -1,5 +1,26 @@
 # @pikku/better-auth
 
+## 0.12.73
+
+### Patch Changes
+
+- 7e59d26: The app's own global middleware gets the app's services when it wraps an addon's function, instead of the addon's scoped ones. Middleware that reads the app's variables or secrets no longer fails with `Access denied` on every addon call, and a session middleware registered with `addGlobalMiddleware` now authenticates there. The addon's function and its own middleware stay scoped.
+- Updated dependencies [7e59d26]
+- Updated dependencies [f94d02a]
+- Updated dependencies [1ecc75b]
+- Updated dependencies [7762181]
+- Updated dependencies [3d3decf]
+- Updated dependencies [43af444]
+- Updated dependencies [7762181]
+- Updated dependencies [7d89452]
+- Updated dependencies [81b4e3a]
+- Updated dependencies [b7795e4]
+- Updated dependencies [db3652b]
+- Updated dependencies [fe5ce90]
+- Updated dependencies [1ec5dbd]
+- Updated dependencies [a001d76]
+  - @pikku/core@0.12.176
+
 ## 0.12.72
 
 ### Patch Changes

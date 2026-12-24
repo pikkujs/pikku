@@ -1,5 +1,32 @@
 # @pikku/skills
 
+## 0.12.94
+
+### Patch Changes
+
+- 7e59d26: The app's own global middleware gets the app's services when it wraps an addon's function, instead of the addon's scoped ones. Middleware that reads the app's variables or secrets no longer fails with `Access denied` on every addon call, and a session middleware registered with `addGlobalMiddleware` now authenticates there. The addon's function and its own middleware stay scoped.
+- 1ecc75b: Enable native heartbeat on local WebSockets by default. Set heartbeat to false to opt out. Set resume to true for authenticated logins with a stable sessionId and sessionStore. Apply the migration for the existing channels table before upgrading SQL channel stores. The SDK reconnects after transport loss, retains channel state and restores subscriptions that pass authorization again.
+- 1ff1546: `pikku dev` started with `VIRTUAL_USER_SIGNING_KEY` trusts that key, instead of ignoring it for the one in the project's runtime dir. The CLI already signed with the variable when it was set, so exporting it made every virtual user sign-in to a dev server fail. The private key is blanked from the environment before the app reads it. Without the variable nothing changes.
+- 3d3decf: Hosts can supply an `AIGatewayService` for persistent model assignments. `KyselyAIGatewayService` seeds missing aliases, keeps operator edits across restarts and rejects stale revisions. `pikku db generate` includes the assignment and usage tables independently when an app reaches `aiGatewayService` or `aiGatewayUsageService`.
+- a46e01a: Hosts can import gateway platform services for Valkey and PostgreSQL. Each provider skips injected services and owns the connections it opens. `PikkuKysely.stop()` closes owned pools and keeps borrowed pools usable after queries.
+- 43af444: Add authenticated room membership to local WebSocket channels. Return the configured cache in singleton services. Declare rooms with `defineRoom`, opt in with `wireChannel({ rooms })`, and join from the generated WebSocket client. Membership follows the channel heartbeat and rechecks access on reconnect. Run `pikku all` after upgrading.
+
+  Rooms have their own local EventHub. Keep all members on the same server for a complete initial roster.
+
+- 7d89452: Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached through `@pikku/addon-mysql`, like any other outside database; Pikku's own tables and the `pikku db` commands need Postgres or SQLite. `@pikku/kysely-mysql` is now an empty package. Removed: `@pikku/migrator-sql/mysql`, `mysqlUrl`, `db/mysql`, `db.engine: 'mysql'`, the `mysql` key in per-engine SQL and the MySQL exports of `@pikku/kysely`. A `DATABASE_URL` with a scheme Pikku does not know is now an error instead of being opened as a SQLite file. See "MySQL is an addon, not a database Pikku runs on" in docs/MIGRATION.md.
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- b7795e4: Replace the event hub relay registry and per-topic maps with one optional host `clusterRelay` shared by rooms and application subscriptions. Return a `PgClusterRelay`, `RedisClusterRelay` or `NatsClusterRelay` from the singleton factory to forward live updates across nodes. Remove old relay registrations. Addons retain the application publisher and cannot receive the host relay through service injection.
+- d537950: `pikku release prepare --local` releases from the branch that is checked out, for apps with no remote or trunk branch. It counts from the last release committed on that branch.
+
+  The changelog now leads with what people will notice, in plain words taken from conventional commits: `feat:` under New, `fix:` under Fixed, `perf:` and breaking commits under Changed. A `Release-Note` trailer replaces a commit's words. The JSON result carries the same lines as `notes`.
+
+  A new function version next to the old one is a minor release that lists the old version under Deprecated. Removing a version from the source is now always a major release. Before, it was a minor while `versions.pikku.json` still listed the version, although nothing served it. A wiring that moves to a function its callers do not fit is a major release too.
+
+- 7b380c4: `pikku release prepare --local --since <commit>` counts from the commit that is live. A release that was committed but never shipped is replaced, so its version is not skipped and its changes are not lost from the next changelog.
+- db3652b: Share a typed, coalesced cursor for each connected room member.
+- fe5ce90: Add schema-validated, keyed locations to channel rooms.
+- 1ec5dbd: Coordinate room members with renewable, observable locks backed by LeaseService.
+
 ## 0.12.93
 
 ### Patch Changes

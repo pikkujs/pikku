@@ -1,3 +1,34 @@
+## 0.12.176
+
+### Patch Changes
+
+- 7e59d26: The app's own global middleware gets the app's services when it wraps an addon's function, instead of the addon's scoped ones. Middleware that reads the app's variables or secrets no longer fails with `Access denied` on every addon call, and a session middleware registered with `addGlobalMiddleware` now authenticates there. The addon's function and its own middleware stay scoped.
+- f94d02a: Pass the authenticated login ID to SessionStore.get when revalidating a resumable channel. Stores with one session per user may ignore the optional argument.
+- 1ecc75b: Enable native heartbeat on local WebSockets by default. Set heartbeat to false to opt out. Set resume to true for authenticated logins with a stable sessionId and sessionStore. Apply the migration for the existing channels table before upgrading SQL channel stores. The SDK reconnects after transport loss, retains channel state and restores subscriptions that pass authorization again.
+- 7762181: AI gateway storage runs on a Valkey cluster. It accepts several node URLs, keeps one gateway's keys in one slot, installs its functions on every primary and reinstalls them on a server that lost them. Commands to Valkey time out after five seconds.
+
+  A stopping server finishes its open requests before it stops the services they use. `PikkuBunServer` accepts `shutdownGracePeriodMs` (default 8s) and closes what is still open after it, WebSockets and event streams included. `PikkuNodeHTTPServer` now also closes WebSockets, and its default is 8s instead of 10s. Services used to stop first, so give the process longer than the grace period before it is killed.
+
+  `authBearer` answers 503 instead of 401 when `verify` throws `ServiceUnavailableError`.
+
+- 3d3decf: Hosts can supply an `AIGatewayService` for persistent model assignments. `KyselyAIGatewayService` seeds missing aliases, keeps operator edits across restarts and rejects stale revisions. `pikku db generate` includes the assignment and usage tables independently when an app reaches `aiGatewayService` or `aiGatewayUsageService`.
+- 43af444: Add authenticated room membership to local WebSocket channels. Return the configured cache in singleton services. Declare rooms with `defineRoom`, opt in with `wireChannel({ rooms })`, and join from the generated WebSocket client. Membership follows the channel heartbeat and rechecks access on reconnect. Run `pikku all` after upgrading.
+
+  Rooms have their own local EventHub. Keep all members on the same server for a complete initial roster.
+
+- 7762181: Pass a `multipart/form-data` request body to the function as raw bytes instead of refusing it with a 422.
+- 7d89452: Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached through `@pikku/addon-mysql`, like any other outside database; Pikku's own tables and the `pikku db` commands need Postgres or SQLite. `@pikku/kysely-mysql` is now an empty package. Removed: `@pikku/migrator-sql/mysql`, `mysqlUrl`, `db/mysql`, `db.engine: 'mysql'`, the `mysql` key in per-engine SQL and the MySQL exports of `@pikku/kysely`. A `DATABASE_URL` with a scheme Pikku does not know is now an error instead of being opened as a SQLite file. See "MySQL is an addon, not a database Pikku runs on" in docs/MIGRATION.md.
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- b7795e4: Replace the event hub relay registry and per-topic maps with one optional host `clusterRelay` shared by rooms and application subscriptions. Return a `PgClusterRelay`, `RedisClusterRelay` or `NatsClusterRelay` from the singleton factory to forward live updates across nodes. Remove old relay registrations. Addons retain the application publisher and cannot receive the host relay through service injection.
+- db3652b: Share a typed, coalesced cursor for each connected room member.
+- fe5ce90: Add schema-validated, keyed locations to channel rooms.
+- 1ec5dbd: Coordinate room members with renewable, observable locks backed by LeaseService.
+- a001d76: A workflow run with an owner no longer demands a `sessionStore` when its work needs no session. A DSL or graph workflow declared `auth: false` now runs without a store, and so do sessionless steps and graph nodes inside it. Before, any run with an owner and no store failed, so workflows started by a signed-in user never ran on deploys without a core `sessionStore` (#2841). A step that needs a session still fails closed with `MissingSessionError` and reloads its owner's session on every execution. A workflow that needs a session is still refused before it runs. The decision doc now says a run loads its owner's session every time it executes work that needs one.
+
+  A step of a run that has an owner no longer inherits the session of whoever started the run. With no queue (an inline run), the step's wire carried the starter's session, so a step that needs a session could run with no store, and after a store change it ran with a stale session. The step wire now always sets `session` for an owned run, to `undefined` when there is none, so the function runner loads the owner's current session or refuses. Its `getSession` now returns the session the step runs with, and `setSession`, `setInitialSession`, `clearSession` and `hasSessionChanged` are absent: a step cannot change the starter's session. A remote step (one run through `deploymentService`) of an owned run is now sent the owner's session, where a human-owned run sent none before.
+
+  A step that runs an agent is now called as the run's owner: the agent gets the owner's session and credentials, on inline and queued runs alike. Before, an agent that needs a session worked only in an inline run, where it used the starter's. An `auth: false` agent whose owner has no stored session now runs as an anonymous caller, where an inline run used the starter's user id for its threads.
+
 ## 0.12.175
 
 ### Patch Changes

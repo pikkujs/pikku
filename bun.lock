@@ -148,7 +148,7 @@
         "@modelcontextprotocol/client": "2.5.0",
         "@pikku/cli": "workspace:*",
         "@pikku/playwright": "workspace:*",
-        "@pikku/test": "^0.12.6",
+        "@pikku/test": "^0.12.7",
         "@pikku/ws": "workspace:*",
         "@playwright/test": "^1.66.0",
         "@standard-schema/spec": "^1.1.0",
@@ -315,8 +315,8 @@
       "name": "@pikku/addon-changes-cli",
       "version": "0.12.2",
       "dependencies": {
-        "@pikku/harness": "^0.12.6",
-        "@pikku/knowledge": "^0.12.25",
+        "@pikku/harness": "^0.12.7",
+        "@pikku/knowledge": "^0.12.26",
       },
       "devDependencies": {
         "@pikku/cli": "workspace:*",
@@ -325,8 +325,8 @@
         "zod": "^4",
       },
       "peerDependencies": {
-        "@pikku/cli": "^0.12.233",
-        "@pikku/core": "^0.12.175",
+        "@pikku/cli": "^0.12.234",
+        "@pikku/core": "^0.12.176",
         "zod": "^4",
       },
     },
@@ -334,7 +334,7 @@
       "name": "@pikku/addon-cloud-cli",
       "version": "0.12.2",
       "dependencies": {
-        "@pikku/fetch": "^0.12.16",
+        "@pikku/fetch": "^0.12.17",
       },
       "devDependencies": {
         "@pikku/addon-changes-cli": "workspace:*",
@@ -346,8 +346,8 @@
       },
       "peerDependencies": {
         "@pikku/addon-changes-cli": "^0.12.2",
-        "@pikku/cli": "^0.12.233",
-        "@pikku/core": "^0.12.175",
+        "@pikku/cli": "^0.12.234",
+        "@pikku/core": "^0.12.176",
         "@pikku/jose": "^0.12.13",
         "zod": "^4",
       },
@@ -393,7 +393,7 @@
     },
     "packages/cli": {
       "name": "@pikku/cli",
-      "version": "0.12.233",
+      "version": "0.12.234",
       "bin": {
         "pikku": "dist/bin/pikku.js",
       },
@@ -405,31 +405,31 @@
         "@electric-sql/pglite-pgvector": "0.1.3",
         "@faker-js/faker": "^10.6.0",
         "@pikku/ai-vercel": "^0.12.18",
-        "@pikku/better-auth": "^0.12.72",
-        "@pikku/bun-server": "^0.12.20",
-        "@pikku/code-edit": "^0.12.18",
-        "@pikku/core": "^0.12.175",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/bun-server": "^0.12.21",
+        "@pikku/code-edit": "^0.12.19",
+        "@pikku/core": "^0.12.176",
         "@pikku/deploy": "^0.12.29",
         "@pikku/deploy-cloudflare": "^0.12.27",
-        "@pikku/deploy-standalone": "^0.12.40",
-        "@pikku/fetch": "^0.12.16",
-        "@pikku/harness": "^0.12.6",
-        "@pikku/inspector": "^0.12.135",
-        "@pikku/inspector-go": "^0.12.30",
-        "@pikku/inspector-rs": "^0.12.9",
+        "@pikku/deploy-standalone": "^0.12.41",
+        "@pikku/fetch": "^0.12.17",
+        "@pikku/harness": "^0.12.7",
+        "@pikku/inspector": "^0.12.136",
+        "@pikku/inspector-go": "^0.12.31",
+        "@pikku/inspector-rs": "^0.12.10",
         "@pikku/jose": "^0.12.13",
-        "@pikku/knowledge": "^0.12.25",
-        "@pikku/kysely": "^0.13.54",
-        "@pikku/kysely-postgres": "^0.12.36",
+        "@pikku/knowledge": "^0.12.26",
+        "@pikku/kysely": "^0.13.55",
+        "@pikku/kysely-postgres": "^0.12.37",
         "@pikku/kysely-sqlite": "^0.12.22",
-        "@pikku/migrator-sql": "^0.12.14",
+        "@pikku/migrator-sql": "^0.12.15",
         "@pikku/n8n-import": "^0.0.14",
         "@pikku/openapi-parser": "^0.12.28",
-        "@pikku/queue-nats": "^0.12.11",
-        "@pikku/schedule": "^0.12.16",
-        "@pikku/skills": "^0.12.93",
-        "@pikku/test": "^0.12.6",
-        "@pikku/websocket": "^0.12.9",
+        "@pikku/queue-nats": "^0.12.12",
+        "@pikku/schedule": "^0.12.17",
+        "@pikku/skills": "^0.12.94",
+        "@pikku/test": "^0.12.7",
+        "@pikku/websocket": "^0.12.10",
         "@stryker-mutator/instrumenter": "10.1.1",
         "@types/cookie": "^1.0.0",
         "@types/json-schema": "^7.0.15",
@@ -479,30 +479,30 @@
     },
     "packages/client-fetch": {
       "name": "@pikku/fetch",
-      "version": "0.12.16",
+      "version": "0.12.17",
     },
     "packages/client-websocket": {
       "name": "@pikku/websocket",
-      "version": "0.12.9",
+      "version": "0.12.10",
       "optionalDependencies": {
         "ws": "^8.23.3",
       },
     },
     "packages/code-edit": {
       "name": "@pikku/code-edit",
-      "version": "0.12.18",
+      "version": "0.12.19",
       "dependencies": {
-        "@pikku/inspector": "^0.12.134",
+        "@pikku/inspector": "^0.12.136",
       },
       "devDependencies": {
-        "@pikku/inspector-go": "^0.12.29",
-        "@pikku/inspector-rs": "^0.12.8",
+        "@pikku/inspector-go": "^0.12.31",
+        "@pikku/inspector-rs": "^0.12.10",
         "@types/node": "^26.6.12",
       },
     },
     "packages/core": {
       "name": "@pikku/core",
-      "version": "0.12.175",
+      "version": "0.12.176",
       "dependencies": {
         "@standard-schema/spec": "^1.1.0",
         "@types/json-schema": "^7.0.15",
@@ -584,13 +584,13 @@
     },
     "packages/deploy/deploy-standalone": {
       "name": "@pikku/deploy-standalone",
-      "version": "0.12.40",
+      "version": "0.12.41",
       "dependencies": {
         "@pikku/deploy": "^0.12.28",
-        "@pikku/migrator-sql": "^0.12.14",
+        "@pikku/migrator-sql": "^0.12.15",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.174",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/frontend/react": {
@@ -622,7 +622,7 @@
         "vite": "^8.4.4",
       },
       "peerDependencies": {
-        "@pikku/better-auth": "^0.12.72",
+        "@pikku/better-auth": "^0.12.73",
         "vite": "^5 || ^6 || ^7 || ^8",
       },
       "optionalPeers": [
@@ -644,12 +644,12 @@
         "@pikku/core": "workspace:*",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/harness": {
       "name": "@pikku/harness",
-      "version": "0.12.6",
+      "version": "0.12.7",
       "devDependencies": {
         "@pikku/core": "workspace:*",
         "@pikku/kysely": "workspace:*",
@@ -658,7 +658,7 @@
         "zod": "^4",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
         "zod": "^4",
       },
       "optionalPeers": [
@@ -668,28 +668,28 @@
     },
     "packages/inspector": {
       "name": "@pikku/inspector",
-      "version": "0.12.135",
+      "version": "0.12.136",
       "dependencies": {
         "@openapi-contrib/json-schema-to-openapi-schema": "^4.3.4",
-        "@pikku/harness": "^0.12.6",
+        "@pikku/harness": "^0.12.7",
         "tsx": "^4.23.16",
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
         "@types/node": "^26.6.12",
         "ajv": "^8.20.0",
         "tinyglobby": "^0.2.17",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/inspector-go": {
       "name": "@pikku/inspector-go",
-      "version": "0.12.30",
+      "version": "0.12.31",
       "dependencies": {
-        "@pikku/inspector": "^0.12.135",
+        "@pikku/inspector": "^0.12.136",
       },
       "devDependencies": {
         "@types/node": "^26.6.12",
@@ -697,9 +697,9 @@
     },
     "packages/inspector-rust": {
       "name": "@pikku/inspector-rs",
-      "version": "0.12.9",
+      "version": "0.12.10",
       "dependencies": {
-        "@pikku/inspector": "^0.12.135",
+        "@pikku/inspector": "^0.12.136",
       },
       "devDependencies": {
         "@types/node": "^26.6.12",
@@ -707,7 +707,7 @@
     },
     "packages/knowledge": {
       "name": "@pikku/knowledge",
-      "version": "0.12.25",
+      "version": "0.12.26",
       "dependencies": {
         "zod": "^4.6.7",
       },
@@ -717,7 +717,7 @@
     },
     "packages/migrator-sql": {
       "name": "@pikku/migrator-sql",
-      "version": "0.12.14",
+      "version": "0.12.15",
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "@types/node": "^26",
@@ -761,11 +761,11 @@
     },
     "packages/pikku": {
       "name": "pikku",
-      "version": "0.12.5",
+      "version": "0.12.6",
       "dependencies": {
-        "@pikku/core": "^0.12.144",
+        "@pikku/core": "^0.12.176",
         "@pikku/jose": "^0.12.10",
-        "@pikku/schema-ajv": "^0.12.8",
+        "@pikku/schema-ajv": "^0.12.10",
       },
     },
     "packages/playwright": {
@@ -784,7 +784,7 @@
     },
     "packages/react-email": {
       "name": "@pikku/react-email",
-      "version": "0.12.3",
+      "version": "0.12.4",
       "bin": {
         "pikku-react-email": "bin/pikku-react-email.mjs",
       },
@@ -821,47 +821,47 @@
     },
     "packages/runtimes/aws-lambda": {
       "name": "@pikku/lambda",
-      "version": "0.12.20",
+      "version": "0.12.21",
       "devDependencies": {
         "@aws-sdk/client-apigatewaymanagementapi": "^3.1192.0",
         "@aws-sdk/client-lambda": "^3.1192.0",
         "@aws-sdk/client-sqs": "^3.1192.0",
-        "@pikku/test": "^0.12.5",
+        "@pikku/test": "^0.12.7",
         "@types/aws-lambda": "^8.10.165",
       },
       "peerDependencies": {
         "@aws-sdk/client-apigatewaymanagementapi": "^3.713.0",
         "@aws-sdk/client-lambda": "^3.713.0",
         "@aws-sdk/client-sqs": "^3.713.0",
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
         "@types/aws-lambda": "^8.10.161",
       },
     },
     "packages/runtimes/azure-functions": {
       "name": "@pikku/azure-functions",
-      "version": "0.12.15",
+      "version": "0.12.16",
       "dependencies": {
         "@azure/functions": "4.17.1",
         "@azure/storage-queue": "^12.32.0",
       },
       "devDependencies": {
-        "@pikku/test": "^0.12.6",
+        "@pikku/test": "^0.12.7",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.174",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/runtimes/bun-server": {
       "name": "@pikku/bun-server",
-      "version": "0.12.20",
+      "version": "0.12.21",
       "devDependencies": {
-        "@pikku/core": "^0.12.171",
-        "@pikku/modelcontextprotocol": "^0.12.21",
+        "@pikku/core": "^0.12.176",
+        "@pikku/modelcontextprotocol": "^0.12.22",
         "@types/bun": "^1.4.5",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
-        "@pikku/modelcontextprotocol": "^0.12.21",
+        "@pikku/core": "^0.12.176",
+        "@pikku/modelcontextprotocol": "^0.12.22",
       },
       "optionalPeers": [
         "@pikku/modelcontextprotocol",
@@ -869,17 +869,17 @@
     },
     "packages/runtimes/cloudflare": {
       "name": "@pikku/cloudflare",
-      "version": "0.12.43",
+      "version": "0.12.44",
       "dependencies": {
         "kysely-d1": "^0.4.0",
       },
       "devDependencies": {
         "@cloudflare/vitest-pool-workers": "^0.23.0",
         "@cloudflare/workers-types": "^5.20261216.1",
-        "@pikku/core": "^0.12.174",
-        "@pikku/kysely": "^0.13.53",
-        "@pikku/modelcontextprotocol": "^0.12.21",
-        "@pikku/test": "^0.12.6",
+        "@pikku/core": "^0.12.176",
+        "@pikku/kysely": "^0.13.55",
+        "@pikku/modelcontextprotocol": "^0.12.22",
+        "@pikku/test": "^0.12.7",
         "@types/better-sqlite3": "^9.6.0",
         "@vitest/runner": "^4.1.12",
         "@vitest/snapshot": "^5.1.2",
@@ -888,9 +888,9 @@
         "vitest": "^5.1.2",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.174",
-        "@pikku/kysely": "^0.13.53",
-        "@pikku/modelcontextprotocol": "^0.12.21",
+        "@pikku/core": "^0.12.176",
+        "@pikku/kysely": "^0.13.55",
+        "@pikku/modelcontextprotocol": "^0.12.22",
         "kysely": "^0.29.0",
       },
       "optionalPeers": [
@@ -899,18 +899,18 @@
     },
     "packages/runtimes/express-middleware": {
       "name": "@pikku/express-middleware",
-      "version": "0.12.14",
+      "version": "0.12.15",
       "dependencies": {
         "cookie": "^2.0.2",
       },
       "devDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
         "@types/express": "^5",
         "@types/express-serve-static-core": "^5.1.5",
         "express": "^5",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
         "@types/express": "^5",
         "@types/express-serve-static-core": "^5.0.0",
         "express": "^5",
@@ -918,9 +918,9 @@
     },
     "packages/runtimes/express-server": {
       "name": "@pikku/express",
-      "version": "0.12.20",
+      "version": "0.12.21",
       "dependencies": {
-        "@pikku/express-middleware": "^0.12.14",
+        "@pikku/express-middleware": "^0.12.15",
         "@types/cookie-parser": "^1.4.10",
         "@types/cors": "^2.8.19",
         "@types/express": "^5",
@@ -932,12 +932,12 @@
         "raw-body": "^4.0.0",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/runtimes/fastify-plugin": {
       "name": "@pikku/fastify-plugin",
-      "version": "0.12.13",
+      "version": "0.12.14",
       "dependencies": {
         "cookie": "^2.0.2",
       },
@@ -946,29 +946,29 @@
         "fastify-plugin": "^6.0.1",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
         "fastify": "^5.8.2",
         "fastify-plugin": "^6.0.0",
       },
     },
     "packages/runtimes/fastify-server": {
       "name": "@pikku/fastify",
-      "version": "0.12.13",
+      "version": "0.12.14",
       "dependencies": {
-        "@pikku/fastify-plugin": "^0.12.13",
+        "@pikku/fastify-plugin": "^0.12.14",
       },
       "devDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
         "fastify": "^5.12.10",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
         "fastify": "^5.8.2",
       },
     },
     "packages/runtimes/modelcontextprotocol": {
       "name": "@pikku/modelcontextprotocol",
-      "version": "0.12.21",
+      "version": "0.12.22",
       "dependencies": {
         "@modelcontextprotocol/server": "2.5.0",
       },
@@ -976,20 +976,20 @@
         "@modelcontextprotocol/sdk": "1.32.2",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/runtimes/next": {
       "name": "@pikku/next",
-      "version": "0.12.15",
+      "version": "0.12.16",
       "dependencies": {
         "cookie": "^2.0.2",
         "eventemitter3": "^5.0.4",
         "path-to-regexp": "^9.0.1",
       },
       "devDependencies": {
-        "@pikku/better-auth": "^0.12.70",
-        "@pikku/core": "^0.12.171",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
         "@types/react": "^19.3.4",
         "better-auth": "^1.7.30",
         "next": "16.5.3",
@@ -997,8 +997,8 @@
         "react-dom": "^19",
       },
       "peerDependencies": {
-        "@pikku/better-auth": "^0.12.70",
-        "@pikku/core": "^0.12.171",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
         "better-auth": "^1.7.29",
         "next": "^15 || ^16",
         "react-dom": "^18 || ^19",
@@ -1006,14 +1006,14 @@
     },
     "packages/runtimes/node-http-server": {
       "name": "@pikku/node-http-server",
-      "version": "0.12.23",
+      "version": "0.12.24",
       "devDependencies": {
-        "@pikku/core": "^0.12.171",
-        "@pikku/modelcontextprotocol": "^0.12.21",
+        "@pikku/core": "^0.12.176",
+        "@pikku/modelcontextprotocol": "^0.12.22",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
-        "@pikku/modelcontextprotocol": "^0.12.21",
+        "@pikku/core": "^0.12.176",
+        "@pikku/modelcontextprotocol": "^0.12.22",
       },
       "optionalPeers": [
         "@pikku/modelcontextprotocol",
@@ -1021,31 +1021,31 @@
     },
     "packages/runtimes/tanstack-start": {
       "name": "@pikku/tanstack-start",
-      "version": "0.12.10",
+      "version": "0.12.11",
       "devDependencies": {
-        "@pikku/better-auth": "^0.12.70",
-        "@pikku/core": "^0.12.171",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
         "@tanstack/react-start": "^1.170.1",
         "better-auth": "^1.7.30",
         "react": "^19",
         "react-dom": "^19",
       },
       "peerDependencies": {
-        "@pikku/better-auth": "^0.12.70",
-        "@pikku/core": "^0.12.171",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
         "@tanstack/react-start": "^1.0.0",
         "better-auth": "^1.7.29",
       },
     },
     "packages/runtimes/uws-handler": {
       "name": "@pikku/uws-handler",
-      "version": "0.12.15",
+      "version": "0.12.16",
       "dependencies": {
         "cookie": "^2.0.2",
         "picoquery": "^3.0.2",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
         "uWebSockets.js": "*",
       },
       "optionalPeers": [
@@ -1054,23 +1054,23 @@
     },
     "packages/runtimes/uws-server": {
       "name": "@pikku/uws",
-      "version": "0.12.16",
+      "version": "0.12.17",
       "dependencies": {
-        "@pikku/uws-handler": "^0.12.15",
+        "@pikku/uws-handler": "^0.12.16",
         "@types/qs": "^6",
         "qs": "^6.17.2",
         "uWebSockets.js": "github:uNetworking/uWebSockets.js#dddd8ffd1b2c28a66022160923ca92f064cdacb4",
       },
       "devDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/runtimes/ws": {
       "name": "@pikku/ws",
-      "version": "0.12.13",
+      "version": "0.12.14",
       "dependencies": {
         "cookie": "^2.0.2",
       },
@@ -1078,13 +1078,13 @@
         "@types/ws": "^8",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.167",
+        "@pikku/core": "^0.12.176",
         "ws": "^8.18.0",
       },
     },
     "packages/schedule": {
       "name": "@pikku/schedule",
-      "version": "0.12.16",
+      "version": "0.12.17",
       "dependencies": {
         "cron": "^5.0.0",
         "cron-schedule": "^8.0.1",
@@ -1093,7 +1093,7 @@
         "@types/node": "^26.6.12",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/services/addon-broker": {
@@ -1293,7 +1293,7 @@
         "zod": "^4",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
         "zod": "^4",
       },
     },
@@ -1322,7 +1322,7 @@
     },
     "packages/services/aws-services": {
       "name": "@pikku/aws-services",
-      "version": "0.12.20",
+      "version": "0.12.21",
       "devDependencies": {
         "@aws-sdk/client-s3": "^3.1192.0",
         "@aws-sdk/client-secrets-manager": "^3.1192.0",
@@ -1338,7 +1338,7 @@
         "@aws-sdk/client-sqs": "^3.732.0",
         "@aws-sdk/cloudfront-signer": "^3.723.0",
         "@aws-sdk/s3-request-presigner": "^3.732.0",
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/services/backblaze": {
@@ -1350,7 +1350,7 @@
     },
     "packages/services/better-auth": {
       "name": "@pikku/better-auth",
-      "version": "0.12.72",
+      "version": "0.12.73",
       "dependencies": {
         "@pikku/jose": "^0.12.13",
       },
@@ -1367,7 +1367,7 @@
         "vite": "^8.4.4",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.174",
+        "@pikku/core": "^0.12.176",
         "better-auth": "^1.7.29",
         "vite": "^5 || ^6 || ^7 || ^8",
         "zod": "^4",
@@ -1378,7 +1378,7 @@
     },
     "packages/services/browser": {
       "name": "@pikku/browser",
-      "version": "0.12.50",
+      "version": "0.12.51",
       "devDependencies": {
         "puppeteer-core": "26.2.0",
       },
@@ -1401,7 +1401,7 @@
     },
     "packages/services/kysely": {
       "name": "@pikku/kysely",
-      "version": "0.13.54",
+      "version": "0.13.55",
       "bin": {
         "pikku-kysely-pure": "dist/bin/pikku-kysely-pure.js",
       },
@@ -1410,7 +1410,7 @@
       },
       "devDependencies": {
         "@electric-sql/pglite": "^0.6.3",
-        "@pikku/test": "^0.12.6",
+        "@pikku/test": "^0.12.7",
         "@types/better-sqlite3": "^9.6.0",
         "better-sqlite3": "^13.2.0",
         "kysely-codegen": "^0.20.0",
@@ -1418,7 +1418,7 @@
         "postgres": "^4.3.0",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/services/kysely-bun-sqlite": {
@@ -1440,7 +1440,7 @@
     },
     "packages/services/kysely-mysql": {
       "name": "@pikku/kysely-mysql",
-      "version": "0.12.33",
+      "version": "0.12.34",
     },
     "packages/services/kysely-node-sqlite": {
       "name": "@pikku/kysely-node-sqlite",
@@ -1462,20 +1462,20 @@
     },
     "packages/services/kysely-postgres": {
       "name": "@pikku/kysely-postgres",
-      "version": "0.12.36",
+      "version": "0.12.37",
       "dependencies": {
-        "@pikku/kysely": "^0.13.53",
+        "@pikku/kysely": "^0.13.55",
         "kysely": "^0.29.10",
         "kysely-postgres-js": "^5.1.0",
         "postgres": "^4.3.0",
       },
       "devDependencies": {
         "@electric-sql/pglite": "^0.6.3",
-        "@pikku/core": "^0.12.174",
-        "@pikku/test": "^0.12.6",
+        "@pikku/core": "^0.12.176",
+        "@pikku/test": "^0.12.7",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.174",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/services/kysely-sqlite": {
@@ -1495,17 +1495,17 @@
     },
     "packages/services/mongodb": {
       "name": "@pikku/mongodb",
-      "version": "0.12.35",
+      "version": "0.12.36",
       "dependencies": {
         "mongodb": "^7.10.1",
       },
       "devDependencies": {
-        "@pikku/test": "^0.12.6",
+        "@pikku/test": "^0.12.7",
         "mongodb": "^7.10.1",
         "mongodb-memory-server": "^12.0.0",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/services/pino": {
@@ -1535,17 +1535,17 @@
     },
     "packages/services/queue-nats": {
       "name": "@pikku/queue-nats",
-      "version": "0.12.11",
+      "version": "0.12.12",
       "dependencies": {
         "@nats-io/jetstream": "^3.5.0",
         "@nats-io/nats-core": "^3.5.0",
         "@nats-io/transport-node": "^3.5.0",
       },
       "devDependencies": {
-        "@pikku/test": "^0.12.5",
+        "@pikku/test": "^0.12.7",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/services/queue-pg-boss": {
@@ -1563,43 +1563,43 @@
     },
     "packages/services/redis": {
       "name": "@pikku/redis",
-      "version": "0.12.34",
+      "version": "0.12.35",
       "dependencies": {
         "ioredis": "^6.2.0",
       },
       "devDependencies": {
-        "@pikku/test": "^0.12.6",
+        "@pikku/test": "^0.12.7",
         "@types/ioredis-mock": "^8.2.9",
         "ioredis-mock": "^9.0.0",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/services/schema-ajv": {
       "name": "@pikku/schema-ajv",
-      "version": "0.12.9",
+      "version": "0.12.10",
       "dependencies": {
         "ajv": "^8.20.0",
         "ajv-formats": "^3.0.1",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.167",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/services/schema-cfworker": {
       "name": "@pikku/schema-cfworker",
-      "version": "0.12.11",
+      "version": "0.12.12",
       "dependencies": {
         "@cfworker/json-schema": "^4.1.8",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.171",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/skills": {
       "name": "@pikku/skills",
-      "version": "0.12.93",
+      "version": "0.12.94",
       "devDependencies": {
         "@types/node": "^26.6.12",
         "yaml": "^2.9.1",
@@ -1607,12 +1607,12 @@
     },
     "packages/test": {
       "name": "@pikku/test",
-      "version": "0.12.6",
+      "version": "0.12.7",
       "devDependencies": {
         "@types/node": "^26.6.12",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.174",
+        "@pikku/core": "^0.12.176",
       },
     },
     "packages/tsc": {
@@ -1644,10 +1644,10 @@
         "@ai-sdk/anthropic": "^4.0.123",
         "@ai-sdk/openai": "^4.0.138",
         "@pikku/ai-vercel": "^0.12.18",
-        "@pikku/core": "^0.12.175",
-        "@pikku/express": "^0.12.20",
-        "@pikku/kysely-postgres": "^0.12.36",
-        "@pikku/schema-cfworker": "^0.12.11",
+        "@pikku/core": "^0.12.176",
+        "@pikku/express": "^0.12.21",
+        "@pikku/kysely-postgres": "^0.12.37",
+        "@pikku/schema-cfworker": "^0.12.12",
         "kysely": "^0.29.10",
         "kysely-postgres-js": "^5.1.0",
         "postgres": "^4.3.0",
@@ -1656,7 +1656,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
       },
@@ -1664,11 +1664,11 @@
     "recipes/aws-lambda": {
       "name": "@pikku/templates-aws-lambda",
       "dependencies": {
-        "@pikku/aws-services": "^0.12.20",
-        "@pikku/core": "^0.12.175",
+        "@pikku/aws-services": "^0.12.21",
+        "@pikku/core": "^0.12.176",
         "@pikku/jose": "^0.12.13",
-        "@pikku/lambda": "^0.12.20",
-        "@pikku/schema-cfworker": "^0.12.11",
+        "@pikku/lambda": "^0.12.21",
+        "@pikku/schema-cfworker": "^0.12.12",
         "tslib": "^2.9.1",
       },
       "devDependencies": {
@@ -1691,10 +1691,10 @@
     "recipes/aws-lambda-websocket": {
       "name": "@pikku/templates-aws-lambda-websocket",
       "dependencies": {
-        "@pikku/aws-services": "^0.12.20",
-        "@pikku/core": "^0.12.175",
-        "@pikku/kysely-postgres": "^0.12.36",
-        "@pikku/lambda": "^0.12.20",
+        "@pikku/aws-services": "^0.12.21",
+        "@pikku/core": "^0.12.176",
+        "@pikku/kysely-postgres": "^0.12.37",
+        "@pikku/lambda": "^0.12.21",
         "kysely": "^0.29.10",
         "kysely-postgres-js": "^5.1.0",
         "postgres": "^4.3.0",
@@ -1721,7 +1721,7 @@
     "recipes/bullmq": {
       "name": "@pikku/templates-bullmq",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
         "@pikku/queue-bullmq": "^0.12.15",
         "tslib": "^2.9.1",
         "tsx": "^4.23.16",
@@ -1735,9 +1735,9 @@
     "recipes/bun": {
       "name": "@pikku/templates-bun",
       "dependencies": {
-        "@pikku/bun-server": "^0.12.20",
-        "@pikku/core": "^0.12.175",
-        "@pikku/schedule": "^0.12.16",
+        "@pikku/bun-server": "^0.12.21",
+        "@pikku/core": "^0.12.176",
+        "@pikku/schedule": "^0.12.17",
         "tslib": "^2.9.1",
         "typescript": "^7.0.2",
       },
@@ -1749,13 +1749,13 @@
     "recipes/cli": {
       "name": "@pikku/templates-cli",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
-        "@pikku/schedule": "^0.12.16",
-        "@pikku/uws": "^0.12.16",
-        "@pikku/websocket": "^0.12.9",
+        "@pikku/core": "^0.12.176",
+        "@pikku/schedule": "^0.12.17",
+        "@pikku/uws": "^0.12.17",
+        "@pikku/websocket": "^0.12.10",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "tsx": "^4.23.16",
@@ -1765,8 +1765,8 @@
     "recipes/cloudflare-websocket": {
       "name": "@pikku/templates-cloudflare-websocket",
       "dependencies": {
-        "@pikku/cloudflare": "^0.12.43",
-        "@pikku/core": "^0.12.175",
+        "@pikku/cloudflare": "^0.12.44",
+        "@pikku/core": "^0.12.176",
       },
       "devDependencies": {
         "@cloudflare/workers-types": "^5.20261216.1",
@@ -1780,8 +1780,8 @@
     "recipes/cloudflare-workers": {
       "name": "@pikku/templates-cloudflare-workers",
       "dependencies": {
-        "@pikku/cloudflare": "^0.12.43",
-        "@pikku/core": "^0.12.175",
+        "@pikku/cloudflare": "^0.12.44",
+        "@pikku/core": "^0.12.176",
       },
       "devDependencies": {
         "@cloudflare/workers-types": "^5.20261216.1",
@@ -1794,9 +1794,9 @@
     "recipes/express": {
       "name": "@pikku/templates-express-server",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
-        "@pikku/express": "^0.12.20",
-        "@pikku/schedule": "^0.12.16",
+        "@pikku/core": "^0.12.176",
+        "@pikku/express": "^0.12.21",
+        "@pikku/schedule": "^0.12.17",
         "pino-pretty": "^13.2.0",
         "tslib": "^2.9.1",
         "tsx": "^4.23.16",
@@ -1811,15 +1811,15 @@
     "recipes/express-middleware": {
       "name": "@pikku/templates-express-middleware",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
-        "@pikku/express-middleware": "^0.12.14",
+        "@pikku/core": "^0.12.176",
+        "@pikku/express-middleware": "^0.12.15",
         "@pikku/jose": "^0.12.13",
-        "@pikku/schedule": "^0.12.16",
+        "@pikku/schedule": "^0.12.17",
         "cookie-parser": "^1.4.7",
         "express": "^5",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@standard-schema/spec": "^1.1.0",
         "@types/cookie-parser": "^1.4.10",
         "@types/express": "^5.0.6",
@@ -1832,8 +1832,8 @@
     "recipes/fastify": {
       "name": "@pikku/templates-fastify-server",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
-        "@pikku/fastify": "^0.12.13",
+        "@pikku/core": "^0.12.176",
+        "@pikku/fastify": "^0.12.14",
         "fastify": "^5.12.10",
         "tslib": "^2.9.1",
         "tsx": "^4.23.16",
@@ -1847,9 +1847,9 @@
     "recipes/fastify-plugin": {
       "name": "@pikku/templates-fastify-plugin",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
-        "@pikku/fastify-plugin": "^0.12.13",
-        "@pikku/schedule": "^0.12.16",
+        "@pikku/core": "^0.12.176",
+        "@pikku/fastify-plugin": "^0.12.14",
+        "@pikku/schedule": "^0.12.17",
         "fastify": "^5.12.10",
         "fastify-plugin": "^6.0.1",
         "tslib": "^2.9.1",
@@ -1866,14 +1866,14 @@
       "name": "@pikku/templates-function-addon",
       "version": "0.0.0",
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
-        "@pikku/core": "^0.12.175",
+        "@pikku/cli": "^0.12.234",
+        "@pikku/core": "^0.12.176",
         "@standard-schema/spec": "^1.1.0",
         "typescript": "^7.0.2",
         "zod": "^4",
       },
       "peerDependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
         "zod": "^4",
       },
     },
@@ -1881,12 +1881,12 @@
       "name": "@pikku/templates-functions",
       "dependencies": {
         "@pikku/addon-graph": "workspace:*",
-        "@pikku/better-auth": "^0.12.72",
+        "@pikku/better-auth": "^0.12.73",
         "@pikku/code-edit": "workspace:*",
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
         "@pikku/jose": "workspace:^",
         "@pikku/kysely": "workspace:^",
-        "@pikku/schema-cfworker": "^0.12.11",
+        "@pikku/schema-cfworker": "^0.12.12",
         "@pikku/templates-function-addon": "workspace:*",
         "better-auth": "^1.7.30",
         "eventsource": "^5.1.7",
@@ -1899,21 +1899,21 @@
         "@modelcontextprotocol/sdk": "1.32.2",
         "@pikku/azure-functions": "workspace:*",
         "@pikku/bun-server": "workspace:*",
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@pikku/cloudflare": "workspace:*",
         "@pikku/deploy-azure": "workspace:*",
         "@pikku/deploy-cloudflare": "workspace:*",
         "@pikku/deploy-serverless": "workspace:*",
         "@pikku/deploy-standalone": "workspace:*",
-        "@pikku/fetch": "^0.12.16",
+        "@pikku/fetch": "^0.12.17",
         "@pikku/kysely-node-sqlite": "workspace:*",
         "@pikku/kysely-sqlite": "workspace:*",
         "@pikku/lambda": "workspace:*",
         "@pikku/modelcontextprotocol": "workspace:*",
         "@pikku/node-http-server": "workspace:*",
         "@pikku/schedule": "workspace:*",
-        "@pikku/websocket": "^0.12.9",
-        "@pikku/ws": "^0.12.13",
+        "@pikku/websocket": "^0.12.10",
+        "@pikku/ws": "^0.12.14",
         "@standard-schema/spec": "^1.1.0",
         "@types/aws-lambda": "^8.10.165",
         "@types/node": "^26",
@@ -1932,13 +1932,13 @@
       "version": "0.1.4",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.32.2",
-        "@pikku/better-auth": "^0.12.72",
-        "@pikku/core": "^0.12.175",
-        "@pikku/modelcontextprotocol": "^0.12.21",
-        "@pikku/schedule": "^0.12.16",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
+        "@pikku/modelcontextprotocol": "^0.12.22",
+        "@pikku/schedule": "^0.12.17",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26.6.12",
         "tsx": "^4.23.16",
@@ -1948,11 +1948,11 @@
     "recipes/mesh-rpc-pg": {
       "name": "@pikku/templates-mesh-rpc-pg",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
-        "@pikku/express": "^0.12.20",
+        "@pikku/core": "^0.12.176",
+        "@pikku/express": "^0.12.21",
         "@pikku/jose": "^0.12.13",
-        "@pikku/kysely-postgres": "^0.12.36",
-        "@pikku/schema-cfworker": "^0.12.11",
+        "@pikku/kysely-postgres": "^0.12.37",
+        "@pikku/schema-cfworker": "^0.12.12",
         "kysely": "^0.29.10",
         "kysely-postgres-js": "^5.1.0",
         "pino-pretty": "^13.2.0",
@@ -1962,7 +1962,7 @@
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
       },
@@ -1970,11 +1970,11 @@
     "recipes/mesh-rpc-redis": {
       "name": "@pikku/templates-mesh-rpc-redis",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
-        "@pikku/express": "^0.12.20",
+        "@pikku/core": "^0.12.176",
+        "@pikku/express": "^0.12.21",
         "@pikku/jose": "^0.12.13",
-        "@pikku/redis": "^0.12.34",
-        "@pikku/schema-cfworker": "^0.12.11",
+        "@pikku/redis": "^0.12.35",
+        "@pikku/schema-cfworker": "^0.12.12",
         "ioredis": "^6.2.0",
         "pino-pretty": "^13.2.0",
         "tslib": "^2.9.1",
@@ -1982,7 +1982,7 @@
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
       },
@@ -1991,12 +1991,12 @@
       "name": "@pikku/templates-nextjs",
       "dependencies": {
         "@next/swc-darwin-arm64": "^16.5.3",
-        "@pikku/better-auth": "^0.12.72",
-        "@pikku/core": "^0.12.175",
-        "@pikku/fetch": "^0.12.16",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
+        "@pikku/fetch": "^0.12.17",
         "@pikku/jose": "^0.12.13",
-        "@pikku/next": "^0.12.15",
-        "@pikku/schedule": "^0.12.16",
+        "@pikku/next": "^0.12.16",
+        "@pikku/schedule": "^0.12.17",
         "better-auth": "^1.7.30",
         "next": "16.5.3",
         "react": "^19",
@@ -2005,7 +2005,7 @@
         "tsx": "^4.23.16",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "@types/react": "^19.3.4",
@@ -2018,7 +2018,7 @@
     "recipes/pg-boss": {
       "name": "@pikku/templates-pg-boss",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
         "@pikku/queue-pg-boss": "^0.12.17",
         "tslib": "^2.9.1",
         "tsx": "^4.23.16",
@@ -2032,10 +2032,10 @@
     "recipes/tanstack": {
       "name": "@pikku/templates-tanstack",
       "dependencies": {
-        "@pikku/better-auth": "^0.12.72",
-        "@pikku/core": "^0.12.175",
-        "@pikku/fetch": "^0.12.16",
-        "@pikku/schedule": "^0.12.16",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
+        "@pikku/fetch": "^0.12.17",
+        "@pikku/schedule": "^0.12.17",
         "@tanstack/react-router": "^1.171.0",
         "@tanstack/react-start": "^1.170.1",
         "better-auth": "^1.7.30",
@@ -2045,7 +2045,7 @@
         "tsx": "^4.23.16",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@playwright/test": "1.66.0",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
@@ -2060,9 +2060,9 @@
     "recipes/uws": {
       "name": "@pikku/templates-uws",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
-        "@pikku/uws": "^0.12.16",
-        "@pikku/websocket": "^0.12.9",
+        "@pikku/core": "^0.12.176",
+        "@pikku/uws": "^0.12.17",
+        "@pikku/websocket": "^0.12.10",
         "tslib": "^2.9.1",
         "tsx": "^4.23.16",
         "ws": "^8.23.3",
@@ -2077,19 +2077,19 @@
     "recipes/workflows-bullmq": {
       "name": "@pikku/templates-workflows-bullmq",
       "dependencies": {
-        "@pikku/better-auth": "^0.12.72",
-        "@pikku/core": "^0.12.175",
-        "@pikku/express": "^0.12.20",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
+        "@pikku/express": "^0.12.21",
         "@pikku/queue-bullmq": "^0.12.15",
-        "@pikku/redis": "^0.12.34",
-        "@pikku/schedule": "^0.12.16",
+        "@pikku/redis": "^0.12.35",
+        "@pikku/schedule": "^0.12.17",
         "tslib": "^2.9.1",
         "tsx": "^4.23.16",
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
-        "@pikku/inspector": "^0.12.135",
+        "@pikku/cli": "^0.12.234",
+        "@pikku/inspector": "^0.12.136",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
       },
@@ -2097,13 +2097,13 @@
     "recipes/workflows-pg-boss": {
       "name": "@pikku/templates-workflows-pg-boss",
       "dependencies": {
-        "@pikku/better-auth": "^0.12.72",
-        "@pikku/core": "^0.12.175",
-        "@pikku/express": "^0.12.20",
-        "@pikku/kysely": "^0.13.54",
-        "@pikku/kysely-postgres": "^0.12.36",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
+        "@pikku/express": "^0.12.21",
+        "@pikku/kysely": "^0.13.55",
+        "@pikku/kysely-postgres": "^0.12.37",
         "@pikku/queue-pg-boss": "^0.12.17",
-        "@pikku/schedule": "^0.12.16",
+        "@pikku/schedule": "^0.12.17",
         "kysely": "^0.29.10",
         "kysely-postgres-js": "^5.1.0",
         "postgres": "^4.3.0",
@@ -2112,8 +2112,8 @@
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
-        "@pikku/inspector": "^0.12.135",
+        "@pikku/cli": "^0.12.234",
+        "@pikku/inspector": "^0.12.136",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
       },
@@ -2121,8 +2121,8 @@
     "recipes/ws": {
       "name": "@pikku/templates-ws-server",
       "dependencies": {
-        "@pikku/core": "^0.12.175",
-        "@pikku/ws": "^0.12.13",
+        "@pikku/core": "^0.12.176",
+        "@pikku/ws": "^0.12.14",
         "tslib": "^2.9.1",
         "tsx": "^4.23.16",
         "typescript": "^7.0.2",
@@ -2139,16 +2139,16 @@
       "dependencies": {
         "@ai-sdk/openai-compatible": "^3.0.107",
         "@pikku/ai-vercel": "workspace:*",
-        "@pikku/better-auth": "^0.12.72",
-        "@pikku/core": "^0.12.175",
+        "@pikku/better-auth": "^0.12.73",
+        "@pikku/core": "^0.12.176",
         "@pikku/example-field-service-emails": "workspace:*",
-        "@pikku/fetch": "^0.12.16",
+        "@pikku/fetch": "^0.12.17",
         "@pikku/jose": "^0.12.13",
         "@pikku/kysely": "workspace:^",
         "@pikku/kysely-sqlite": "workspace:^",
         "@pikku/react": "workspace:*",
-        "@pikku/schema-cfworker": "^0.12.11",
-        "@pikku/websocket": "^0.12.9",
+        "@pikku/schema-cfworker": "^0.12.12",
+        "@pikku/websocket": "^0.12.10",
         "@standard-schema/spec": "^1.1.0",
         "@tanstack/react-query": "^5.108.7",
         "ai": "^7.1.10",
@@ -2159,8 +2159,8 @@
         "zod": "^4",
       },
       "devDependencies": {
-        "@pikku/cli": "^0.12.233",
-        "@pikku/test": "^0.12.6",
+        "@pikku/cli": "^0.12.234",
+        "@pikku/test": "^0.12.7",
         "@types/node": "^26",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19",
@@ -2194,16 +2194,16 @@
         "@ai-sdk/openai-compatible": "^3.0.107",
         "@pikku/addon-stripe": "^0.3.1",
         "@pikku/ai-vercel": "workspace:*",
-        "@pikku/better-auth": "^0.12.72",
+        "@pikku/better-auth": "^0.12.73",
         "@pikku/cloudflare": "workspace:*",
-        "@pikku/core": "^0.12.175",
+        "@pikku/core": "^0.12.176",
         "@pikku/example-online-shop-emails": "workspace:*",
-        "@pikku/fetch": "^0.12.16",
+        "@pikku/fetch": "^0.12.17",
         "@pikku/jose": "^0.12.13",
         "@pikku/kysely": "workspace:^",
         "@pikku/kysely-sqlite": "workspace:*",
-        "@pikku/schema-cfworker": "^0.12.11",
-        "@pikku/websocket": "^0.12.9",
+        "@pikku/schema-cfworker": "^0.12.12",
+        "@pikku/websocket": "^0.12.10",
         "@standard-schema/spec": "^1.1.0",
         "ai": "^7.1.10",
         "better-auth": "^1.7.30",
@@ -2212,10 +2212,10 @@
       },
       "devDependencies": {
         "@modelcontextprotocol/sdk": "1.32.2",
-        "@pikku/cli": "^0.12.233",
+        "@pikku/cli": "^0.12.234",
         "@pikku/deploy-standalone": "workspace:*",
         "@pikku/playwright": "workspace:*",
-        "@pikku/test": "^0.12.6",
+        "@pikku/test": "^0.12.7",
         "@playwright/test": "^1.66.0",
         "@types/node": "^26",
         "tsx": "^4.23.16",
@@ -2598,7 +2598,7 @@
       "name": "@pikku/verifier-db-addon",
       "version": "0.1.0",
       "dependencies": {
-        "@pikku/kysely": "^0.13.54",
+        "@pikku/kysely": "^0.13.55",
       },
       "devDependencies": {
         "@pikku/cli": "*",
@@ -2617,7 +2617,7 @@
       "name": "@pikku/verifier-db-remote-addon",
       "version": "0.1.0",
       "dependencies": {
-        "@pikku/kysely": "^0.13.54",
+        "@pikku/kysely": "^0.13.55",
       },
       "devDependencies": {
         "@pikku/cli": "*",
@@ -3392,7 +3392,7 @@
       },
       "devDependencies": {
         "@pikku/cli": "workspace:*",
-        "@pikku/test": "^0.12.6",
+        "@pikku/test": "^0.12.7",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
         "zod": "^4",
