@@ -79,7 +79,7 @@ const KNOWN_AREA_CYCLES = [
  * (`InMemoryCacheService`, with `cache-service.ts` and `cache-max-entries.ts`)
  * plus `typed-cache-service.ts`, the base of the generated `TypedCacheService`,
  * `atomic-store-service.ts`, which declares `pikkuAtomicFunc`, and
- * `cluster-relay.ts`, the base the Postgres, Redis and NATS relays extend.
+ * `cluster-relay.ts`, the base class of the cluster relays.
  */
 const SERVICES_MODULE_BUDGET = 54
 

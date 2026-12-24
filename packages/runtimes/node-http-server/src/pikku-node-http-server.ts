@@ -4,6 +4,7 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from 'node:http'
+import type { Socket } from 'node:net'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { normalize, resolve } from 'node:path'
@@ -84,7 +85,7 @@ export type NodeHTTPServerConfig = CoreConfig & {
   maxRequestsPerSocket?: number
   /**
    * Grace period during `stop()` before force-closing in-flight
-   * connections. Idle connections close immediately. Default 10_000ms.
+   * connections. Idle connections close immediately. Default 8_000ms.
    */
   shutdownGracePeriodMs?: number
 }
@@ -155,7 +156,8 @@ const HARDENING_DEFAULTS = {
   requestTimeout: 30_000,
   keepAliveTimeout: 65_000,
   maxRequestsPerSocket: 1000,
-  shutdownGracePeriodMs: 10_000,
+  // Below the 10 s most container runtimes wait, so services still get to stop.
+  shutdownGracePeriodMs: 8_000,
 } as const
 
 /**
@@ -183,6 +185,7 @@ export class PikkuNodeHTTPServer {
   private listening = false
   private loggedMissingVerifier = false
   private shutdownGracePeriodMs: number
+  private readonly sockets = new Set<Socket>()
   private mcpPath: string
   private mcpAuth?: MCPAuthOptions
   private mcpMounts: Array<{
@@ -208,6 +211,10 @@ export class PikkuNodeHTTPServer {
         if (!res.headersSent) res.statusCode = 500
         res.end()
       })
+    })
+    this.server.on('connection', (socket) => {
+      this.sockets.add(socket)
+      socket.once('close', () => this.sockets.delete(socket))
     })
     this.server.headersTimeout =
       config.headersTimeout ?? HARDENING_DEFAULTS.headersTimeout
@@ -739,7 +746,8 @@ export class PikkuNodeHTTPServer {
     //  2. closeIdleConnections() — drops idle keep-alive sockets now,
     //     so they don't hold the close() promise open indefinitely.
     //  3. After the grace window, closeAllConnections() force-closes
-    //     anything still in flight so the process can actually exit.
+    //     anything still in flight so the process can actually exit. It
+    //     skips upgraded sockets (WebSockets), so those are destroyed here.
     const closePromise = new Promise<void>((resolve, reject) => {
       this.server.close((err) => (err ? reject(err) : resolve()))
     })
@@ -751,6 +759,7 @@ export class PikkuNodeHTTPServer {
         `pikku-node-http-server: shutdown grace (${this.shutdownGracePeriodMs}ms) elapsed, force-closing in-flight connections`
       )
       this.server.closeAllConnections()
+      for (const socket of this.sockets) socket.destroy()
     }, this.shutdownGracePeriodMs)
     forceTimer.unref()
 
@@ -783,10 +792,11 @@ export class PikkuNodeHTTPServer {
       this.logger.info(`pikku-node-http-server: ${signal} received, stopping`)
       try {
         await phase('beforeStop', () => hooks?.beforeStop?.())
+        // Open requests still need the services to finish.
+        await phase('stopping the server', () => this.stop())
         await phase('stopping singleton services', () =>
           stopSingletonServices()
         )
-        await phase('stopping the server', () => this.stop())
         await phase('afterStop', () => hooks?.afterStop?.())
       } finally {
         process.exit(0)
