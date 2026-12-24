@@ -60,7 +60,7 @@ export const checkDocument = pikkuScenarioStep<Result, void>({
   description: 'Both edits survive with a single revision each',
   default: async (_services, { first, second, version }) => {
     if (first !== 'two' || second !== 'one' || version !== 2)
-      throw Error('Lost or duplicated a document edit')
+      throw new Error('Lost or duplicated a document edit')
   },
 })
 export const recoverDocument = pikkuScenario<void, void>({
