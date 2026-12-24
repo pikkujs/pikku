@@ -58,7 +58,8 @@ const BUN_IDLE_TIMEOUT = 10
 
 const DEFAULT_FRONTEND_IDLE_TIMEOUT = 120
 
-const DEFAULT_SHUTDOWN_GRACE_PERIOD_MS = 10_000
+/** Below the 10 s most container runtimes wait, so services still get to stop. */
+const DEFAULT_SHUTDOWN_GRACE_PERIOD_MS = 8_000
 
 /** Calls `done` once the whole body of `response` has been handed on. */
 const onceSent = (
@@ -106,7 +107,7 @@ export type BunServerConfig = CoreConfig & {
   healthCheckPath?: string
   /**
    * How long a stopping server waits for open requests, streams and sockets
-   * before it closes them. Default 10s, as in `PikkuNodeHTTPServer`.
+   * before it closes them. Default 8s, as in `PikkuNodeHTTPServer`.
    */
   shutdownGracePeriodMs?: number
   /**

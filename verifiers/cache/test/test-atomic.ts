@@ -103,6 +103,25 @@ if (url) {
       prefix
     )
     await redis.xadd(prefix + ':receipts', '*', 'receipt', '{"id":"keep"}')
+    const restricted = new URL(url)
+    restricted.username = 'no-info'
+    restricted.password = 'secret'
+    await redis.acl(
+      'SETUSER',
+      'no-info',
+      'on',
+      '>secret',
+      '~*',
+      '+@all',
+      '-info'
+    )
+    const denied = await RedisAIGatewayCacheService.connect(
+      restricted.href,
+      atomicFunctions,
+      prefix
+    )
+    await denied.stop()
+    await redis.acl('DELUSER', 'no-info')
     const receipts = await gateway.receipts(2)
     await assert.rejects(
       gateway.atomicStore.run(labelItem, {

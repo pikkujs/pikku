@@ -27,8 +27,15 @@ const connectionOptions: RedisOptions = {
   commandTimeout: COMMAND_TIMEOUT_MS,
 }
 
-const isClusterNode = async (redis: Redis) =>
-  /^cluster_enabled:1\r?$/m.test(await redis.info('cluster'))
+/** An ACL may deny INFO. Such a server is used as it is, on its own. */
+const isClusterNode = async (redis: Redis) => {
+  try {
+    return /^cluster_enabled:1\r?$/m.test(await redis.info('cluster'))
+  } catch (error) {
+    if (/NOPERM/.test(String(error))) return false
+    throw error
+  }
+}
 
 function nodeAddress(url: string) {
   const { hostname, port } = new URL(url)
