@@ -79,7 +79,7 @@ describe('getCloudRPC rpc names', () => {
     expect(names).toContain('cloud:cloudCliProjects')
     expect(names).toContain('cloud:listStages')
     for (const name of BARE) expect(names).toContain(name)
-    expect(names).toContain('machine:createSandboxChange')
+    expect(names).toContain('machine:createWorkspaceChange')
   })
 
   // Unknown names are tsc's to refuse (CloudInvoke is keyed by the synced
@@ -91,7 +91,7 @@ describe('getCloudRPC rpc names', () => {
       expect(CONTRACT.has(name.slice(6))).toBe(true)
     else
       expect(
-        name === 'machine:createSandboxChange' || BARE.includes(name)
+        name === 'machine:createWorkspaceChange' || BARE.includes(name)
       ).toBe(true)
   })
 
