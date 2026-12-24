@@ -25,6 +25,7 @@ export interface ContextStorage {
 
 export interface OtlpTracerOptions {
   contextStorage?: ContextStorage
+  outcomeProducer?: string
 }
 
 const NOOP_SPAN_METHODS = {
@@ -50,6 +51,12 @@ export class OtlpTracer implements Tracer {
     TraceContext,
     Record<string, SpanAttributeValue>
   >()
+
+  private outcomeSequence: number | undefined = 0
+
+  onSkippedHttpRoot() {
+    this.outcomeSequence = undefined
+  }
 
   constructor(
     private readonly exporter: OtlpSinkBase,
@@ -125,6 +132,21 @@ export class OtlpTracer implements Tracer {
       end: (status) => {
         if (ended) return
         ended = true
+        const producer = this.options.outcomeProducer
+        if (
+          producer &&
+          !context.parentSpanId &&
+          attributes['pikku.trace.root'] === true &&
+          attributes['pikku.wire.type'] === 'http' &&
+          attributes['pikku.trace.unrecorded_parent_span_id'] === undefined
+        ) {
+          set(attributes, 'pikku.outcome.producer', producer)
+          if (this.outcomeSequence !== undefined) {
+            set(attributes, 'pikku.outcome.sequence', ++this.outcomeSequence)
+          } else {
+            delete attributes['pikku.outcome.sequence']
+          }
+        }
         this.exporter.exportSpans([
           {
             traceId: context.traceId,

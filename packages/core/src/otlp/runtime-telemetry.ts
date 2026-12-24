@@ -191,6 +191,7 @@ export const createRuntimeTelemetry = (
   const fanOut = fanOutOtlp(otlpSinks)
 
   const tracer = new OtlpTracer(fanOut, {
+    outcomeProducer: env.PIKKU_OTLP_OUTCOME_PRODUCER?.trim(),
     ...(options.contextStorage
       ? { contextStorage: options.contextStorage }
       : {}),

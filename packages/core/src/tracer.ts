@@ -49,6 +49,9 @@ export interface Span {
 
 /** The service a runtime injects as `singletonServices.tracer`. */
 export interface Tracer {
+  /** A skipped HTTP root makes a managed producer's completion sequence incomplete. */
+  onSkippedHttpRoot?(): void
+
   /**
    * Opens a span for `context`. Ids come from the wire, never from the tracer.
    * Must not throw; the runner wraps it anyway.

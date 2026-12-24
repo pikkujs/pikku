@@ -1,6 +1,8 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Logger } from '../../src/services/logger.js'
+import { openFunctionSpan } from '../../src/function/function-span.js'
+import type { PikkuWire } from '../../src/types/core.types.js'
 import { NOOP_TRACER } from '../../src/tracer.js'
 import { decodeLogs, decodeTraces } from '../support/otlp-decoder.js'
 import { createTrace, type TraceContext } from '../../src/trace.js'
@@ -434,6 +436,50 @@ describe('createRuntimeTelemetry', () => {
         string: 'u_admin',
       })
     }
+  })
+
+  test('sequences only terminal HTTP roots in completion order for a managed boot', async () => {
+    const { fetchImpl, requests } = capture()
+    const telemetry = createRuntimeTelemetry(
+      {
+        PIKKU_OTLP_ENDPOINT: 'http://localhost:4000',
+        PIKKU_OTLP_OUTCOME_PRODUCER: 'boot-1',
+      },
+      options({ fetch: fetchImpl })
+    )
+    const http = (status: number, root = true) =>
+      telemetry.tracer.startSpan('checkout', createTrace(), {
+        attributes: {
+          'pikku.wire.type': 'http',
+          'pikku.trace.root': root,
+          'http.response.status_code': status,
+        },
+      })
+    const first = http(500)
+    http(404).end()
+    http(200, false).end()
+    first.end()
+    first.end()
+    http(200).end()
+    openFunctionSpan(
+      telemetry.tracer,
+      logger(),
+      { trace: { ...createTrace(), sampled: false } } as PikkuWire,
+      'http',
+      { 'pikku.trace.root': true }
+    )
+    http(200).end()
+    await telemetry.close()
+    const rows = decodeTraces(
+      requests.find((r) => r.url.endsWith('/traces'))!.body
+    ).items
+    assert.deepEqual(
+      rows.map(({ attributes: a }) => a['pikku.outcome.sequence']),
+      [{ int: 1n }, undefined, { int: 2n }, { int: 3n }, undefined]
+    )
+    assert.deepEqual(rows[0]!.attributes['pikku.outcome.producer'], {
+      string: 'boot-1',
+    })
   })
 
   test('service name falls back to the explicit override, then project, then the package', () => {

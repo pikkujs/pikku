@@ -74,3 +74,8 @@ with no marker (a bare API key or password in prose). Known gaps: a raw JWT, pro
 (`AKIA...`, `ghp_...`), PEM blocks, url-encoded separators (`%3D`), and userinfo
 whose password contains `/`. A secret in the message text can still leave; do
 not log one. A `SecretValue` serializes to `[secret]`.
+
+- An optional `PIKKU_OTLP_OUTCOME_PRODUCER` identifies one managed boot.
+  The tracer numbers recorded HTTP roots at completion before export so
+  dropped batches leave gaps. Recovery requires full recording and an
+  independent roster. A sampled stream cannot establish completeness.

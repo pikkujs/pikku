@@ -66,7 +66,8 @@ const readIdentity = (
   set('pikku.user.id', () => readUserId(wire))
   set('pikku.org.id', () => wire.session?.orgId)
   try {
-    if (wire.session?.virtualUser === true) attributes['pikku.user.virtual'] = true
+    if (wire.session?.virtualUser === true)
+      attributes['pikku.user.virtual'] = true
   } catch {}
   setImpersonation(wire, attributes)
 }
@@ -99,6 +100,17 @@ export const openFunctionSpan = (
     tracer.active === false ||
     isTracerDisabled(tracer)
   ) {
+    if (
+      wireType === 'http' &&
+      attributes['pikku.trace.root'] === true &&
+      tracer
+    ) {
+      try {
+        tracer.onSkippedHttpRoot?.()
+      } catch (error) {
+        disableTracer(tracer, logger, error)
+      }
+    }
     return undefined
   }
   try {

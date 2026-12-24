@@ -103,7 +103,7 @@ const incidentHost = createIncidentHost(
 
 before(async () => {
   const telemetry = createRuntimeTelemetry(
-    {},
+    { PIKKU_OTLP_OUTCOME_PRODUCER: 'stage-boot' },
     { logger: quiet, serviceName: 'sinks-verifier' }
   )
   telemetry.stopMetrics()
@@ -136,6 +136,11 @@ describe('sinks registered in createSingletonServices', () => {
       functionSpan,
       `no checkout span in ${ended.map((s) => s.name).join(', ')}`
     )
+    assert.equal(
+      functionSpan.attributes['pikku.outcome.producer'],
+      'stage-boot'
+    )
+    assert.equal(functionSpan.attributes['pikku.outcome.sequence'], 1)
     assert.ok(
       started.some((span) => span.spanId === functionSpan.spanId),
       'onSpanStart saw the span before it ended'
