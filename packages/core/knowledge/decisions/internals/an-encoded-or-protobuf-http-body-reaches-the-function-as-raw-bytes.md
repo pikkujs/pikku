@@ -9,7 +9,8 @@ tags: http
 
 The runner reads the body before the function runs, so a body core cannot parse
 would fail with a 422 before the function could decode it itself.
-`PikkuFetchHTTPRequest.body()` therefore treats `application/x-protobuf` like
+`PikkuFetchHTTPRequest.body()` therefore treats `application/x-protobuf` and
+`multipart/form-data` like
 `application/octet-stream`, and any body whose `content-encoding` is present and
 not `identity` the same way, as `{ data: ArrayBuffer }`. The encoding check runs
 first, so gzip-compressed JSON stays compressed bytes rather than failing
