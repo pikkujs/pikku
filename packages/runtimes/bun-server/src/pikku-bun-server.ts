@@ -110,6 +110,8 @@ export type BunServerConfig = CoreConfig & {
    * before it closes them. Default 8s, as in `PikkuNodeHTTPServer`.
    */
   shutdownGracePeriodMs?: number
+  /** The largest request body in bytes, 10 MiB by default. A larger one gets a 413. */
+  maxBodySize?: number
   /**
    * Serve the `LocalContent` upload and asset prefixes. Pass the same config the
    * `LocalContent` service was built from — it is that service which hands the
@@ -222,7 +224,10 @@ export class PikkuBunServer {
     this.mcpPath = mcpPath ?? '/mcp'
     this.mcpSurfaces = mcpSurfaces
     this.mcpAuth = mcpAuth
-    this.options = httpOptions
+    this.options = {
+      ...httpOptions,
+      maxBodySize: httpOptions.maxBodySize ?? config.maxBodySize,
+    }
     this.localContent = config.content
       ? createLocalContentRequestHandler({
           content: config.content,
