@@ -1,0 +1,25 @@
+{
+  "name": "@pikku/verifiers-time-series",
+  "type": "module",
+  "private": true,
+  "description": "Generates an app and an addon that each declare time series, then records and reads through the generated services",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "scripts": {
+    "tsc": "tsc --noEmit",
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "@pikku/core": "workspace:*",
+    "@pikku/verifier-time-series-addon": "workspace:*"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^26",
+    "tsx": "^4.23.16",
+    "zod": "^4"
+  }
+}

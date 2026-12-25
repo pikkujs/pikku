@@ -199,6 +199,12 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       'Declare directed relationships with `defineGraph`. Pass the injected `graph` service and an authorized scope to `use` to connect nodes and query either direction. A graph declared `temporal: true` also keeps history: write with `{ at }` and read with `at(validAt, { knownAt })`.',
   },
+  'time-series': {
+    step: 'enhance it',
+    skill: 'pikku-services',
+    summary:
+      'Declare series of number or text readings with `defineTimeSeries`. Pass the injected `timeSeries` service and an authorized scope to `use` to record, read and aggregate them.',
+  },
   webhook: {
     step: 'wire it up',
     skill: null,

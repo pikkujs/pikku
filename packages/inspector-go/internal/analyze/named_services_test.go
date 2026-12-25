@@ -21,7 +21,7 @@ func TestNamedServices(t *testing.T) {
 		got = append(got, entry.FuncID+":"+entry.Service+"."+entry.Name)
 	}
 	slices.Sort(got)
-	want := []string{"direct:graph.infrastructure", "direct:messaging.slack", "direct:messaging.sms", "dynamic:graph.infrastructure", "dynamic:messaging.*", "whole:graph.social", "whole:messaging.email"}
+	want := []string{":timeSeries.health", "anySeries:timeSeries.*", "direct:graph.infrastructure", "direct:messaging.slack", "direct:messaging.sms", "dynamic:graph.infrastructure", "dynamic:messaging.*", "readings:timeSeries.health", "whole:graph.social", "whole:messaging.email"}
 	if !slices.Equal(got, want) {
 		t.Errorf("named services = %v, want %v", got, want)
 	}
@@ -34,14 +34,14 @@ func TestNamedServices(t *testing.T) {
 			messages = append(messages, d.Message)
 		}
 	}
-	for _, name := range []string{"computed", "escaped", "rest"} {
+	for _, name := range []string{"computed", "escaped", "rest", "series"} {
 		if !slices.ContainsFunc(messages, func(msg string) bool {
 			return strings.Contains(msg, "'"+name+"'") && strings.Contains(msg, "dynamicServices")
 		}) {
 			t.Errorf("expected actionable refusal for %s, got %v", name, messages)
 		}
 	}
-	if len(messages) != 3 {
-		t.Fatalf("expected 3 dynamic access refusals, got %v", messages)
+	if len(messages) != 4 {
+		t.Fatalf("expected 4 dynamic access refusals, got %v", messages)
 	}
 }

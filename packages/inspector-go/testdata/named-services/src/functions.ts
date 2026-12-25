@@ -1,4 +1,10 @@
 import { pikkuFunc } from './core.js'
+import { defineTimeSeries } from '@pikku/core/time-series'
+
+export const health = defineTimeSeries({
+  name: 'health',
+  series: { heartRate: { value: 'number' } },
+})
 
 export const direct = pikkuFunc<void, void>({
   func: async ({ graph: { infrastructure: infra }, messaging: channels }) => {
@@ -37,4 +43,19 @@ export const escaped = pikkuFunc<void, void>({
 
 export const rest = pikkuFunc<void, void>({
   func: async ({ messaging: { ...providers } }) => passToHelper(providers),
+})
+
+export const readings = pikkuFunc<string, void>({
+  func: async ({ timeSeries: { health: readings } }, user) => {
+    readings.reader(user)
+  },
+})
+
+export const anySeries = pikkuFunc<string, void>({
+  dynamicServices: ['timeSeries'],
+  func: async ({ timeSeries }, name) => timeSeries[name].scope('project'),
+})
+
+export const series = pikkuFunc<string, void>({
+  func: async ({ timeSeries }, name) => timeSeries[name].scope('project'),
 })

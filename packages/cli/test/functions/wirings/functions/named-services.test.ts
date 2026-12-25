@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   namedServicePlan,
+  serializeAddonTimeSeries,
   serializeNamedServices,
 } from '../../../../src/functions/wirings/functions/named-services.js'
 
@@ -95,4 +96,61 @@ test('the named graph registry keeps the provider history store', () => {
   const code = serializeNamedServices(state('notify'), '/gen/services.ts', {})
   assert.match(code, /temporal: graph\.temporal,/)
   assert.doesNotMatch(code, /graph\.temporal\.bind/)
+})
+
+const timeSeriesState = (
+  ...functions: string[]
+): Parameters<typeof namedServicePlan>[0] => ({
+  serviceAggregation: { usedFunctions: new Set(functions) },
+  namedServices: [
+    {
+      service: 'timeSeries',
+      name: 'health',
+      file: '/src/health.ts',
+      variable: 'health',
+    },
+    {
+      service: 'timeSeries',
+      name: 'sales',
+      file: '/src/sales.ts',
+      variable: 'sales',
+    },
+    { service: 'timeSeries', name: 'health', funcId: 'measure' },
+  ],
+})
+
+test('named time series bind the retained definitions to the service', () => {
+  const unit = timeSeriesState('measure')
+  const { required } = namedServicePlan(unit)
+  assert.deepEqual({ ...required.timeSeries }, { health: true, sales: false })
+  const code = serializeNamedServices(unit, '/gen/services.ts', {})
+  assert.match(code, /ReturnType<typeof import\("..\/src\/sales.js"\)/)
+  assert.match(code, /\["health"\]\.bind\(timeSeries\)/)
+  assert.match(code, /removeScope: timeSeries\.removeScope\.bind\(timeSeries\)/)
+  assert.doesNotMatch(code, /await import\("..\/src\/sales.js"/)
+})
+
+test('a time series cannot take the name of a service method', () => {
+  const unit = timeSeriesState()
+  unit.namedServices!.push({
+    service: 'timeSeries',
+    name: 'record',
+    file: '/other.ts',
+    variable: 'other',
+  })
+  assert.throws(() => namedServicePlan(unit), /Reserved named service/)
+})
+
+test('an addon binds its time series over the app service', () => {
+  const code = serializeAddonTimeSeries(
+    timeSeriesState('measure'),
+    '/gen/package.ts',
+    {}
+  )
+  assert.match(code, /services\.timeSeries \?\? host\.timeSeries/)
+  assert.match(code, /\["health"\]\.bind\(timeSeries\)/)
+  assert.equal(
+    serializeAddonTimeSeries(timeSeriesState(), '/gen/package.ts', {}),
+    ''
+  )
 })

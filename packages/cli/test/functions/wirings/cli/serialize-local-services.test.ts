@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import {
   applyPikkuSchemas,
   graphSchema,
+  timeSeriesSchema,
   leaseSchema,
   workflowSchema,
 } from '@pikku/kysely'
@@ -376,6 +377,47 @@ describe('the generated createLocalServices', async () => {
       assert.equal((await createLocalServices({}, host)).graph, host.graph)
     })
   }
+
+  for (const database of [true, false]) {
+    test(`only provisions requested time series and respects the host (database=${database})`, async () => {
+      assert.doesNotMatch(emit({ database }), /TimeSeriesService/)
+      const { createLocalServices } = await load(`series-${database}`, {
+        database,
+        requiredServices: ['timeSeries'],
+        localCLI: undefined,
+      })
+      const services = await createLocalServices({})
+      assert.equal(
+        services.timeSeries.constructor.name,
+        'InMemoryTimeSeriesService'
+      )
+      const host = { timeSeries: services.timeSeries }
+      assert.equal(
+        (await createLocalServices({}, host)).timeSeries,
+        host.timeSeries
+      )
+    })
+  }
+
+  test('stores readings in the open database once it is migrated', async (t) => {
+    const { createLocalServices } = await load('series-sqlite', {
+      database: true,
+      engine: 'sqlite',
+      requiredServices: ['timeSeries'],
+      localCLI: undefined,
+    })
+    const runtime = await loadSqliteRuntime()
+    const db = createSqliteKysely({
+      db: runtime.open(join(dir, 'series.db')),
+    })
+    t.after(() => db.destroy())
+    const boot = () =>
+      createLocalServices({}, { kysely: db }, { logger: { warn() {} } })
+    await assert.rejects(boot(), /pikku_time_series.*pikku db migrate/)
+    await applyPikkuSchemas(db, [timeSeriesSchema])
+    const { timeSeries } = await boot()
+    assert.equal(timeSeries.constructor.name, 'KyselyTimeSeriesService')
+  })
 
   test('uses the migrated graph across local boots and honours an explicit host', async (t) => {
     const { createLocalServices } = await load('graph-sqlite', {

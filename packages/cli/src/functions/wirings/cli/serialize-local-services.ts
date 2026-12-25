@@ -106,6 +106,7 @@ export const localServicesPackages = ({
  */
 const GATED_SERVICES = [
   'graph',
+  'timeSeries',
   'scopeService',
   'webhookService',
   'incomingWebhookService',
@@ -236,7 +237,8 @@ export const openLocalDatabase = async (
 const inMemoryBody = (
   localCLI: boolean,
   messaging: string,
-  usesGraph: boolean
+  usesGraph: boolean,
+  usesTimeSeries: boolean
 ): string => `export const createLocalServices = async (
   config: LocalServicesConfig,
   extras: LocalServicesExtras = {},
@@ -269,7 +271,7 @@ ${messaging}${localCLI ? cliOnlyServices : ''}    queueService,
     cache: new InMemoryCacheService({ maxEntries: config.cache?.maxEntries }),
     analyticsSinks: analyticsSinks ?? createAnalyticsSinks(),
     ...(kysely ? { kysely } : {}),
-    ...hostServices,${usesGraph ? '\n    graph: hostServices.graph ?? new InMemoryGraphService(),' : ''}
+    ...hostServices,${usesGraph ? '\n    graph: hostServices.graph ?? new InMemoryGraphService(),' : ''}${usesTimeSeries ? '\n    timeSeries: hostServices.timeSeries ?? new InMemoryTimeSeriesService(),' : ''}
   }
 }
 `
@@ -283,6 +285,7 @@ const databaseBody = (
   localCLI: boolean,
   messaging: string,
   usesGraph: boolean,
+  usesTimeSeries: boolean,
   engine: DatabaseEngine | undefined
 ): string => `/**
  * Brings a database-backed service up, or drops it with the reason.
@@ -336,6 +339,21 @@ ${
       graph = provider
     } else {
       graph = new InMemoryGraphService()
+    }
+  }
+
+`
+    : ''
+}${
+  usesTimeSeries
+    ? `  let timeSeries = hostServices.timeSeries
+  if (timeSeries == null && isRequired('timeSeries')) {
+    if (kysely) {
+      const provider = new KyselyTimeSeriesService(kysely)
+      await provider.init()
+      timeSeries = provider
+    } else {
+      timeSeries = new InMemoryTimeSeriesService()
     }
   }
 
@@ -494,7 +512,7 @@ ${messaging}${localCLI ? cliOnlyServices : ''}    queueService,
     ...(attentionResults ? { attentionResults } : {}),
     analyticsSinks,
     ...(kysely ? { kysely } : {}),
-    ...hostServices,${usesGraph ? '\n    graph,' : ''}
+    ...hostServices,${usesGraph ? '\n    graph,' : ''}${usesTimeSeries ? '\n    timeSeries,' : ''}
   }
 }
 `
@@ -547,6 +565,11 @@ export const serializeLocalServices = ({
   const usesGraph = required.has('graph')
   if (usesGraph)
     imports.push(`import { InMemoryGraphService } from '@pikku/core/graph'`)
+  const usesTimeSeries = required.has('timeSeries')
+  if (usesTimeSeries)
+    imports.push(
+      `import { InMemoryTimeSeriesService } from '@pikku/core/time-series'`
+    )
   if (localCLI) {
     imports.push(
       opens
@@ -598,7 +621,7 @@ export const serializeLocalServices = ({
   KyselyAnalyticsService,
   KyselyAttentionResultStore,
   KyselyCacheService,
-  ${usesGraph ? 'KyselyGraphService,\n  ' : ''}KyselyFeatureFlagStore,
+  ${usesGraph ? 'KyselyGraphService,\n  ' : ''}${usesTimeSeries ? 'KyselyTimeSeriesService,\n  ' : ''}KyselyFeatureFlagStore,
   KyselyIncomingWebhookService,
   ${engine && ENGINE_WORKFLOW[engine].leasePkg === '@pikku/kysely' ? `${ENGINE_WORKFLOW[engine].leaseService},\n  ` : ''}KyselyScopeService,
   KyselyTriggerSourceStore,
@@ -683,5 +706,5 @@ type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string }
 type LocalServicesConfig = DatabaseTarget & { cache?: { maxEntries?: number } }
 
 ${opens && localCLI ? databaseOpener(localCLI, coerces) : ''}
-${database ? databaseBody(!!localCLI, messaging, usesGraph, engine) : inMemoryBody(!!localCLI, messaging, usesGraph)}`
+${database ? databaseBody(!!localCLI, messaging, usesGraph, usesTimeSeries, engine) : inMemoryBody(!!localCLI, messaging, usesGraph, usesTimeSeries)}`
 }

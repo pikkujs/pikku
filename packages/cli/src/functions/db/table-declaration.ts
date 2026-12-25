@@ -726,6 +726,7 @@ const acceptedFamilies = (type: ColumnType, dialect: string): TypeFamily[] => {
     case 'bigint':
       return dialect === 'sqlite' ? ['bigint', 'integer'] : ['bigint']
     case 'real':
+    case 'double':
       return ['real']
     case 'boolean':
       return ['boolean', 'integer']

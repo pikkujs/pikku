@@ -44,6 +44,7 @@ const SIMPLE_TYPES = new Set<string>([
   'integer',
   'bigint',
   'real',
+  'double',
   'boolean',
   'timestamp',
   'timestamptz',
@@ -51,7 +52,7 @@ const SIMPLE_TYPES = new Set<string>([
   'json',
 ])
 const BOUNDED_STRING = /^string\((\d+)\)$/
-const NUMERIC_TYPES = new Set<string>(['integer', 'bigint', 'real'])
+const NUMERIC_TYPES = new Set<string>(['integer', 'bigint', 'real', 'double'])
 const TEXT_TYPES = new Set<string>(['id', 'key', 'text'])
 
 /** Exposes the conversion `CamelCasePlugin` applies, so names match it exactly (`apiURL` is `api_url`). */
@@ -176,6 +177,8 @@ const dataType = (type: ColumnType, postgres: boolean): DataTypeExpression => {
     case 'key':
     case 'text':
       return 'text'
+    case 'double':
+      return sql`double precision`
     case 'timestamptz':
       return postgres ? 'timestamptz' : 'timestamp'
     case 'uuid':

@@ -93,6 +93,7 @@ export type TableAnnotations = Record<
  * - `timestamptz`: a timestamp with a time zone on postgres; a plain
  *   timestamp elsewhere, where there is no such type.
  * - `integer`: a 32-bit integer, read as a `number`.
+ * - `double`: a 64-bit float. `real` is 32-bit on PostgreSQL.
  * - `bigint`: a 64-bit integer, still read as a `number`. A value above
  *   `Number.MAX_SAFE_INTEGER` throws on read instead of rounding.
  */
@@ -104,6 +105,7 @@ export type ColumnType =
   | 'integer'
   | 'bigint'
   | 'real'
+  | 'double'
   | 'boolean'
   | 'timestamp'
   | 'timestamptz'

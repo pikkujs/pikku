@@ -52,7 +52,7 @@ const operations = {
 type Shape = Record<string, unknown>
 type Value<C> = unknown extends C
   ? unknown
-  : C extends 'integer' | 'real' | 'bigint'
+  : C extends 'integer' | 'real' | 'double' | 'bigint'
     ? number
     : C extends 'boolean'
       ? boolean

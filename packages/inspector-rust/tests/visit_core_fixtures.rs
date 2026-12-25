@@ -331,8 +331,8 @@ fn named_services_fixture() {
     let mut reads: Vec<_> = res.state.as_ref().unwrap().named_services.iter()
         .map(|r| format!("{}:{}.{}", r.func_id, r.service, r.name)).collect();
     reads.sort();
-    assert_eq!(reads, ["direct:graph.infrastructure", "direct:messaging.slack", "direct:messaging.sms",
-        "dynamic:graph.infrastructure", "dynamic:messaging.*", "whole:graph.social", "whole:messaging.email"]);
+    assert_eq!(reads, [":timeSeries.health", "anySeries:timeSeries.*", "direct:graph.infrastructure", "direct:messaging.slack", "direct:messaging.sms",
+        "dynamic:graph.infrastructure", "dynamic:messaging.*", "readings:timeSeries.health", "whole:graph.social", "whole:messaging.email"]);
     let mut errors: Vec<_> = res.diagnostics.iter().filter(|d| d.code.as_deref() == Some("PKU958"))
         .map(|d| {
             assert_eq!(d.level, pikku_inspect::diag::Level::Critical);
@@ -340,5 +340,5 @@ fn named_services_fixture() {
             d.message.split('\'').nth(1).unwrap().to_string()
         }).collect();
     errors.sort();
-    assert_eq!(errors, ["computed", "escaped", "rest"]);
+    assert_eq!(errors, ["computed", "escaped", "rest", "series"]);
 }

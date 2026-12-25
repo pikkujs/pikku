@@ -19,6 +19,10 @@ export type {
   GraphMoment,
   TemporalGraphStore,
 } from '../graph/graph-service.js'
+export type {
+  TimeSeriesReader,
+  TimeSeriesService,
+} from '../time-series/time-series-service.js'
 export { InMemoryCacheService } from '../cache/in-memory-cache-service.js'
 export type { CacheService } from '../cache/cache-service.js'
 export { LocalSecretService } from './local-secrets.js'

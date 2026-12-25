@@ -383,6 +383,7 @@
     "randomDigits"
   ],
   "./graph": ["InMemoryGraphService", "defineGraph"],
+  "./time-series": ["InMemoryTimeSeriesService", "defineTimeSeries"],
   "./cache": [
     "CACHE_MIN_TTL_SECONDS",
     "InMemoryCacheService",

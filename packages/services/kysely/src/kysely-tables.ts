@@ -385,6 +385,17 @@ export interface PikkuGraphHistoryTable {
   due: number
 }
 
+/** One reading. Exactly one of the value columns is set. */
+export interface PikkuTimeSeriesTable {
+  name: string
+  scope: string
+  series: string
+  at: number
+  id: string
+  numberValue: number | null
+  textValue: string | null
+}
+
 /** One cached JSON value and when it expires. */
 export interface PikkuCacheTable {
   key: string
@@ -675,6 +686,7 @@ export interface KyselyPikkuDB {
   pikkuRateLimit: PikkuRateLimitTable
   pikkuGraphEdges: PikkuGraphEdgesTable
   pikkuGraphHistory: PikkuGraphHistoryTable
+  pikkuTimeSeries: PikkuTimeSeriesTable
   pikkuCache: PikkuCacheTable
   pikkuLoroUpdates: PikkuLoroUpdatesTable
   pikkuMessaging: PikkuMessagingTable

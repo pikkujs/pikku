@@ -1,7 +1,7 @@
 ---
 type: decision
 title: Named service selection follows each retained function
-description: Only graph and messaging track named reads, and dynamic selection requires a function-level opt-out
+description: Only graph, messaging and time series track named reads, and dynamic selection requires a function-level opt-out
 tags: inspector, services, deployment
 ---
 

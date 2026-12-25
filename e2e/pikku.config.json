@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json",
   "rootDir": ".",
-  "allowShadowedServices": ["graph"],
+  "allowShadowedServices": ["graph", "timeSeries"],
   "ignoreFiles": [
     "bin/**",
     "tests/**",

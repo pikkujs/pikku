@@ -13,6 +13,7 @@ import type {
   LeaseService,
   RateLimitService,
 } from '@pikku/core/services'
+import type { TimeSeriesService } from '@pikku/core/time-series'
 import type { CacheService } from '@pikku/core/cache'
 import type { AgentRunService } from '@pikku/core/agent'
 import type {
@@ -60,6 +61,7 @@ export interface ServiceTestConfig {
     keyStore?: () => Promise<KeyStoreHarness>
     keyStoreOptions?: KeyStoreTestOptions
     rateLimitService?: () => Promise<RateLimitService>
+    timeSeriesService?: () => Promise<TimeSeriesService>
     cacheService?: (now: () => number) => Promise<CacheService>
     cacheServiceOptions?: CacheServiceTestOptions
     /** A workflow service that fences each step write to the claim that made it. */
@@ -87,6 +89,7 @@ import { defineLeaseServiceTests } from './service-tests/lease-service-tests.js'
 import { defineKeyStoreTests } from './service-tests/key-store-tests.js'
 import { defineCacheServiceTests } from './service-tests/cache-service-tests.js'
 import { defineRateLimitServiceTests } from './service-tests/rate-limit-service-tests.js'
+import { defineTimeSeriesServiceTests } from './service-tests/time-series-service-tests.js'
 import { defineWorkflowFencingTests } from './service-tests/workflow-fencing-tests.js'
 import { defineWorkflowLostInlineStepTests } from './service-tests/workflow-lost-inline-step-tests.js'
 import { defineTemporalGraphServiceTests } from './service-tests/temporal-graph-tests.js'
@@ -163,6 +166,10 @@ export function defineServiceTests(config: ServiceTestConfig): void {
   if (services.keyStore) {
     defineKeyStoreTests(name, services.keyStore, services.keyStoreOptions)
   }
+  if (services.timeSeriesService) {
+    defineTimeSeriesServiceTests(name, services.timeSeriesService)
+  }
+
   if (services.rateLimitService) {
     defineRateLimitServiceTests(name, services.rateLimitService)
   }
