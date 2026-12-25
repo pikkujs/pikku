@@ -1,3 +1,10 @@
+## 0.12.25
+
+### Patch Changes
+
+- 7aa3d48: Lint is `bun lint`, configured in the `[lint]` section of `bunfig.toml`; oxlint and its Node fallback are gone. Run `pikku enable lint` and delete `.oxlintrc.json`, ESLint configs and the `oxlint` dependencies, which would otherwise override `bunfig.toml`. Renamed with no alias: `enable oxlint` → `enable lint`, `@pikku/cli/oxlint` → `@pikku/cli/lint`, `oxlint-*` finding ids → `lint-*`.
+- 7e77179: Enable two Bun lint rules for exported const arrows and blank lines between adjacent functions and callback steps. Run `pikku enable lint` on existing projects and `bun lint --fix` to insert missing blank lines.
+
 ## 0.12.24
 
 ### Patch Changes
