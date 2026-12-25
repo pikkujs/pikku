@@ -24,12 +24,13 @@ import type {
  * already outside the `#pikku` contract; it is where `process.env` is allowed
  * too.
  *
- * `db/collections.ts` names `@pikku/core/collections`: the CLI loads that file to generate from
- * it, before there is a leaf to name.
+ * The CLI loads `*.compiler.ts` and `db/collections.ts` before generation,
+ * when the project has no generated leaves to import yet.
  */
 // Outgoing webhook declarations and TypedWebhookService live in core (CORE_DOORS).
 const ALLOWED_SUBPATHS = [
   '@pikku/core/services',
+  '@pikku/core/compiler',
   '@pikku/core/collections',
   '@pikku/core/graph',
   '@pikku/core/webhook',

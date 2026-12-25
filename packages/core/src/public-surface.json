@@ -744,6 +744,11 @@
     "validateSchema"
   ],
   "./db": ["defineTables"],
+  "./compiler": [
+    "defineCollections",
+    "pikkuCheck",
+    "pikkuCompiler"
+  ],
   "./collections": [
     "collectionBasicFilterTree",
     "collectionDatetime",
