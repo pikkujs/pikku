@@ -71,6 +71,8 @@ func targetExists(importer, from string) bool {
 	if !strings.HasPrefix(from, ".") {
 		return false
 	}
+	// A bundler reads `./styles.css?inline` as that file, loaded its own way.
+	from, _, _ = strings.Cut(from, "?")
 	base := filepath.Join(filepath.Dir(importer), from)
 	stem := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(base, ".js"), ".mjs"), ".cjs")
 	candidates := []string{base}

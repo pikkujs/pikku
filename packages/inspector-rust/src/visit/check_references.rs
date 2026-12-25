@@ -32,7 +32,8 @@ fn target_exists(importer: &str, from: &str) -> bool {
         return false;
     }
     let Some(dir) = std::path::Path::new(importer).parent() else { return false };
-    let base = dir.join(from);
+    // A bundler reads `./styles.css?inline` as that file, loaded its own way.
+    let base = dir.join(from.split('?').next().unwrap_or(from));
     let base_str = base.to_string_lossy().into_owned();
     let stem = [".js", ".mjs", ".cjs"]
         .iter()
