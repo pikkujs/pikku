@@ -939,7 +939,7 @@ The rules are off in `**/components/ui/**`, in stories and in tests. A library c
 
 To adopt the rules in an app that already has hand-made parts, run `bun lint --suppress-all` once. It records today's count for each file in `oxlint-suppressions.json`; a count that grows fails, and `--prune-suppressions` lowers it as parts are replaced.
 
-The `ownParts()` Vite plugin from `@pikku/cli/vite` writes every reason to `.pikku/own-parts.md`, by file, for a review to question:
+`pikku validate --explain` prints every reason, by file, for a review to question. It runs no checks. While developing, the `ownParts()` Vite plugin keeps the same list in `.pikku/own-parts.md`:
 
 ```ts
 import { ownParts } from '@pikku/cli/vite'

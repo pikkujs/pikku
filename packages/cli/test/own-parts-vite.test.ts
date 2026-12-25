@@ -3,7 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { findOwnParts, ownParts } from '../src/own-parts-vite.js'
+import { explainProject } from '../src/functions/validate/validate.js'
+import { findOwnParts } from '../src/oxlint/find-own-parts.js'
+import { ownParts } from '../src/own-parts-vite.js'
 
 const withApp = async (run: (root: string) => Promise<void>) => {
   const root = await mkdtemp(join(tmpdir(), 'pikku-own-parts-'))
@@ -50,4 +52,15 @@ test('writes the list at the start and again when a file changes', () =>
     await plugin.watchChange(page)
     assert.match(await list(), /2 parts in 2 files/)
     assert.match(await list(), /\*\*a map\*\*/)
+  }))
+
+test('validate explains the whole workspace from anywhere inside it', () =>
+  withApp(async (root) => {
+    await writeFile(join(root, 'package.json'), '{ "workspaces": ["src"] }')
+    const { ok, ownParts } = await explainProject(join(root, 'src/chart'))
+    assert.equal(ok, true)
+    assert.deepEqual(
+      ownParts?.map((p) => `${p.file}: ${p.why}`),
+      ['src/chart/Bar.tsx: the bar is a length in time']
+    )
   }))
