@@ -17,9 +17,14 @@ export type NamedServiceBinders = Partial<
 
 const names = Object.keys(NAMED_SERVICES) as NamedServiceName[]
 
-const providerOf = (service: any) => {
-  while (service?.[NAMED_PROVIDER]) service = service[NAMED_PROVIDER]
-  return service
+type NamedProviders = Partial<
+  Record<NamedServiceName, { [NAMED_PROVIDER]?: object }>
+>
+
+const providerOf = (service: object | undefined) => {
+  let provider: { [NAMED_PROVIDER]?: object } | undefined = service
+  while (provider?.[NAMED_PROVIDER]) provider = provider[NAMED_PROVIDER]
+  return provider as object | undefined
 }
 
 /**
@@ -31,12 +36,14 @@ export const namedProvidersFor = (
   binders: NamedServiceBinders | null | undefined,
   app: Partial<CoreSingletonServices> | null | undefined
 ): CoreSingletonServices => {
-  const result: any = { ...services }
+  const result = { ...services }
+  const slots = result as NamedProviders
   for (const name of names) {
     const provider = providerOf(
-      result[name] ?? (binders?.[name] ? app?.[name] : undefined)
+      slots[name] ??
+        (binders?.[name] ? (app as NamedProviders)?.[name] : undefined)
     )
-    if (provider) result[name] = provider
+    if (provider) slots[name] = provider
   }
   return result
 }
@@ -60,13 +67,14 @@ export const bindAddonNamedServices = async (
   host: CoreSingletonServices,
   binders: NamedServiceBinders
 ): Promise<CoreSingletonServices> => {
-  const result: any = { ...services }
+  const result = { ...services }
+  const slots = result as NamedProviders
   for (const name of names) {
     const bind = binders[name]
     if (!bind) continue
-    const provider = providerOf(result[name] ?? (host as any)[name])
+    const provider = providerOf(slots[name] ?? (host as NamedProviders)[name])
     if (!provider) throw new Error(NAMED_SERVICES[name])
-    result[name] = registry(provider, await bind(provider))
+    slots[name] = registry(provider, await bind(provider))
   }
   return result
 }
