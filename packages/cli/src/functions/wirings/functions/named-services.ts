@@ -151,6 +151,8 @@ export function serializeNamedServices(
   if (!${service}) throw new Error('Named ${label} require a ${service} service')`)
       // Class-backed providers can have private state. Keep the original receiver.
       values.unshift(
+        // What an addon is handed instead of this app's definitions.
+        `      [Symbol.for('pikku.namedProvider')]: ${service},`,
         ...boundMethods[service].map(
           (method) => `      ${method}: ${service}.${method}.bind(${service}),`
         ),
@@ -182,37 +184,31 @@ ${assignments.join('\n')}
 }
 
 /**
- * An addon's services are built by its own factory, or are the app's, so its
- * time series are bound where the app asks for them.
+ * An addon's services are built by its own factory, or are the app's, so the
+ * runner binds what it declares where the app asks for them.
  */
-export function serializeAddonTimeSeries(
+export function serializeAddonNamedServices(
   state: State,
   output: string,
   mappings: Record<string, string>
 ) {
   if (!state.namedServices?.length) return ''
   const { definitions, required } = namedServicePlan(state)
-  const values = definitions
-    .filter((d) => d.service === 'timeSeries' && required.timeSeries[d.name])
-    .map(({ file, variable, name }) => {
-      const path = JSON.stringify(
-        getFileImportRelativePath(output, file, mappings)
-      )
-      return `      [${JSON.stringify(name)}]: (await import(${path}))[${JSON.stringify(variable)}].bind(timeSeries),`
-    })
-  if (!values.length) return ''
-  return `async (services, host) => {
-  const timeSeries = services.timeSeries ?? host.timeSeries
-  if (!timeSeries) return services
-  return {
-    ...services,
-    timeSeries: {
-      ...services.timeSeries,
-${timeSeriesMethods
-  .map((method) => `      ${method}: timeSeries.${method}.bind(timeSeries),`)
-  .join('\n')}
+  const binders: string[] = []
+  for (const service of ['timeSeries'] as const) {
+    const values = definitions
+      .filter((d) => d.service === service && required[service][d.name])
+      .map(({ file, variable, name }) => {
+        const path = JSON.stringify(
+          getFileImportRelativePath(output, file, mappings)
+        )
+        return `    [${JSON.stringify(name)}]: (await import(${path}))[${JSON.stringify(variable)}].bind(${service}),`
+      })
+    if (values.length) {
+      binders.push(`  ${service}: async (${service}) => ({
 ${values.join('\n')}
-    },
+  }),`)
+    }
   }
-}`
+  return binders.length ? `{\n${binders.join('\n')}\n}` : ''
 }

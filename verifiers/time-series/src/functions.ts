@@ -5,14 +5,19 @@ wireAddon({ name: 'clinic', package: '@pikku/verifier-time-series-addon' })
 
 export const recordHealth = pikkuSessionlessFunc<
   { user: string; heartRate: number; mood: string },
-  { average: number; mood: string | null; pulse: number | null }
+  {
+    average: number
+    mood: string | null
+    pulse: number | null
+    seesApp: boolean
+  }
 >({
   expose: true,
   func: async ({ timeSeries }, { user, heartRate, mood }, { rpc }) => {
     const series = timeSeries.health.scope(user)
     await series.heartRate.record(heartRate, { at: 1000 })
     await series.mood.record(mood, { at: 1000 })
-    const { pulse } = await rpc.invoke('clinic:recordPulse', {
+    const { pulse, seesApp } = await rpc.invoke('clinic:recordPulse', {
       patient: user,
       bpm: heartRate,
     })
@@ -27,6 +32,7 @@ export const recordHealth = pikkuSessionlessFunc<
       average: window!.value,
       mood: (await reader.mood.latest())?.value ?? null,
       pulse,
+      seesApp,
     }
   },
 })

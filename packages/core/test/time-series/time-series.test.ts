@@ -6,8 +6,6 @@ import {
   type TimeSeriesObservation,
 } from '../../src/time-series/index.js'
 import { observationId } from '../../src/time-series/observation-id.js'
-import { getOrCreatePackageSingletonServices } from '../../src/wirings/addon/addon-runner.js'
-import { pikkuState, resetPikkuState } from '../../src/pikku-state.js'
 
 const health = defineTimeSeries({
   name: 'health',
@@ -95,61 +93,5 @@ describe('defineTimeSeries', () => {
     const ids = Array.from({ length: 10_000 }, observationId)
     assert.deepEqual([...ids].sort(), ids)
     assert.equal(new Set(ids).size, ids.length)
-  })
-})
-
-describe('addon time series', () => {
-  test('are bound over the services an addon without a factory gets', async () => {
-    resetPikkuState()
-    const host = {
-      logger: console,
-      timeSeries: new InMemoryTimeSeriesService(),
-    }
-    let bound = 0
-    pikkuState(
-      'readings-addon',
-      'package',
-      'bindNamedServices',
-      (services: any) => {
-        bound++
-        return { ...services, marker: true }
-      }
-    )
-    const first: any = await getOrCreatePackageSingletonServices(
-      'readings-addon',
-      host as any
-    )
-    const second = await getOrCreatePackageSingletonServices(
-      'readings-addon',
-      host as any
-    )
-    assert.equal(first.marker, true)
-    assert.equal(second.timeSeries, first.timeSeries)
-    assert.equal(bound, 1)
-  })
-
-  test('are bound over what an addon factory builds', async () => {
-    resetPikkuState()
-    const host = {
-      logger: console,
-      timeSeries: new InMemoryTimeSeriesService(),
-    }
-    pikkuState('readings-addon', 'package', 'factories', {
-      createSingletonServices: async () => ({ logger: console }) as any,
-    })
-    pikkuState(
-      'readings-addon',
-      'package',
-      'bindNamedServices',
-      (services: any, from: any) => ({
-        ...services,
-        timeSeries: from.timeSeries,
-      })
-    )
-    const services = await getOrCreatePackageSingletonServices(
-      'readings-addon',
-      host as any
-    )
-    assert.equal(services.timeSeries, host.timeSeries)
   })
 })

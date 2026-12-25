@@ -9,6 +9,10 @@ import { ScopedVariablesService } from '../../services/scoped-variables-service.
 import { ScopedCredentialService } from '../../services/scoped-credential-service.js'
 import { ScopedContentService } from '../../services/scoped-content-service.js'
 import { ScopedCacheService } from '../../services/scoped-cache-service.js'
+import {
+  bindAddonNamedServices,
+  namedProvidersFor,
+} from './addon-named-services.js'
 import type { CredentialOverrides } from '../credential/credential-overrides.js'
 import type { VariablesService } from '../../services/variables-service.js'
 import type { SendWebhookInput } from '../../services/webhook-service.js'
@@ -213,8 +217,17 @@ export const getOrCreatePackageSingletonServices = async (
   }
 
   const factories = pikkuState(packageName, 'package', 'factories')
+  const bindNamedServices = pikkuState(
+    packageName,
+    'package',
+    'bindNamedServices'
+  )
 
-  let existingServices = withoutRelayAccess(parentServices)
+  let existingServices = namedProvidersFor(
+    withoutRelayAccess(parentServices),
+    bindNamedServices,
+    pikkuState(null, 'package', 'singletonServices')
+  )
   if (
     typeof existingServices.auth !== 'function' &&
     pikkuState(null, 'package', 'authFactory')
@@ -317,15 +330,13 @@ export const getOrCreatePackageSingletonServices = async (
     }
   }
 
-  const bindNamedServices = pikkuState(
-    packageName,
-    'package',
-    'bindNamedServices'
-  )
-
   if (!factories || !factories.createSingletonServices) {
     if (!bindNamedServices) return existingServices
-    const bound = await bindNamedServices(existingServices, parentServices)
+    const bound = await bindAddonNamedServices(
+      existingServices,
+      existingServices,
+      bindNamedServices
+    )
     pikkuState(cacheKey, 'package', 'singletonServices', bound)
     return bound
   }
@@ -340,7 +351,11 @@ export const getOrCreatePackageSingletonServices = async (
     parentServices
   )
   if (bindNamedServices) {
-    packageServices = await bindNamedServices(packageServices, parentServices)
+    packageServices = await bindAddonNamedServices(
+      packageServices,
+      existingServices,
+      bindNamedServices
+    )
   }
 
   if (

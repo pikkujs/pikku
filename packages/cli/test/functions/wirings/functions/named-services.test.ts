@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   namedServicePlan,
-  serializeAddonTimeSeries,
+  serializeAddonNamedServices,
   serializeNamedServices,
 } from '../../../../src/functions/wirings/functions/named-services.js'
 
@@ -141,16 +141,26 @@ test('a time series cannot take the name of a service method', () => {
   assert.throws(() => namedServicePlan(unit), /Reserved named service/)
 })
 
-test('an addon binds its time series over the app service', () => {
-  const code = serializeAddonTimeSeries(
+test('the app registry keeps the provider an addon is handed', () => {
+  const code = serializeNamedServices(
+    timeSeriesState('measure'),
+    '/gen/services.ts',
+    {}
+  )
+  assert.match(code, /\[Symbol\.for\('pikku\.namedProvider'\)\]: timeSeries,/)
+})
+
+test('an addon emits binders for its own definitions only', () => {
+  const code = serializeAddonNamedServices(
     timeSeriesState('measure'),
     '/gen/package.ts',
     {}
   )
-  assert.match(code, /services\.timeSeries \?\? host\.timeSeries/)
+  assert.match(code, /timeSeries: async \(timeSeries\) => \(\{/)
   assert.match(code, /\["health"\]\.bind\(timeSeries\)/)
+  assert.doesNotMatch(code, /sales|\.\.\./)
   assert.equal(
-    serializeAddonTimeSeries(timeSeriesState(), '/gen/package.ts', {}),
+    serializeAddonNamedServices(timeSeriesState(), '/gen/package.ts', {}),
     ''
   )
 })
