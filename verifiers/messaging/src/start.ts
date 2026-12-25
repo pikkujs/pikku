@@ -216,6 +216,43 @@ async function main(): Promise<void> {
   )
 
   await runTest(
+    'a temporal graph keeps its history through the generated registry',
+    async () => {
+      const { members } = await import('./membership.js')
+      const membership = singletonServices.graph.membership
+      const sam = membership.node('person', 'sam')
+      const core = membership.node('team', 'core')
+      const january = Date.UTC(2026, 0, 1)
+      const february = Date.UTC(2026, 1, 1)
+      const before = Date.now() - 1
+      await membership
+        .scope('project')
+        .belongsTo.connect(sam, core, { at: january })
+      const listed = (knownAt?: number) =>
+        runPikkuFunc<{ team: string; at: number; knownAt?: number }, string[]>(
+          'rpc',
+          'listMembersAt',
+          'listMembersAt',
+          {
+            singletonServices,
+            createWireServices,
+            data: () => ({ team: 'core', at: february, knownAt }),
+            wire: {},
+          }
+        )
+      assertEqual((await listed()).join(), 'sam', 'known today')
+      assertEqual((await listed(before)).join(), '', 'not yet known')
+      // A host may also bind a definition to the registry itself.
+      const { belongsTo } = members.use(singletonServices.graph, 'project')
+      assertEqual(
+        await belongsTo.at(february).has(sam, core),
+        true,
+        'the registry carries the history store'
+      )
+    }
+  )
+
+  await runTest(
     'outbound-only registration reaches the messaging registry',
     async () => {
       const messaging = createMessaging()

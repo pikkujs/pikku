@@ -197,7 +197,7 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     step: 'enhance it',
     skill: 'pikku-services',
     summary:
-      'Declare directed relationships with `defineGraph`. Pass the injected `graph` service and an authorized scope to `use` to connect nodes and query either direction.',
+      'Declare directed relationships with `defineGraph`. Pass the injected `graph` service and an authorized scope to `use` to connect nodes and query either direction. A graph declared `temporal: true` also keeps history: write with `{ at }` and read with `at(validAt, { knownAt })`.',
   },
   webhook: {
     step: 'wire it up',

@@ -647,6 +647,7 @@ for (const table of [
   'secrets',
   'ai_gateway_model_assignments',
   'pikku_graph_edges',
+  'pikku_graph_history',
 ]) {
   contains(runtimeSql, table, 'runtime table')
 }
