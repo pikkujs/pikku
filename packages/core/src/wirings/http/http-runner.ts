@@ -289,7 +289,7 @@ const executeRoute = async (
   const requiresSession = route.auth !== false
   let result: any
 
-  singletonServices.logger.info(
+  singletonServices.logger.debug?.(
     `Matched route: ${route.route} | method: ${route.method.toUpperCase()} | auth: ${requiresSession.toString()}`
   )
 
