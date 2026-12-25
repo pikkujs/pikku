@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { explainProject } from '../src/functions/validate/validate.js'
-import { findOwnParts } from '../src/oxlint/find-own-parts.js'
+import { findOwnParts } from '../src/lint/find-own-parts.js'
 import { ownParts } from '../src/own-parts-vite.js'
 
 const withApp = async (run: (root: string) => Promise<void>) => {

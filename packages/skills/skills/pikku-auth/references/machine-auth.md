@@ -22,7 +22,6 @@ Both resolve to a Pikku `UserSession` through one middleware:
 > better-auth's oidc-provider. The API Key plugin gives the same capability (a
 > baked secret a service presents for scoped access), not the wire protocol.
 
-
 ## Human path — `pikku login`
 
 ```bash

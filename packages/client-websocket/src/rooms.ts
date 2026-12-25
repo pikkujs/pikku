@@ -8,7 +8,7 @@ import {
   type RoomMembers,
 } from './room-members.js'
 
-// oxlint-disable-next-line pikku/no-exported-constants -- Fixed wire protocol shared with the WebSocket peer.
+// eslint-disable-next-line pikku/no-exported-constants -- Fixed wire protocol shared with the WebSocket peer.
 export const ROOM_FRAME = '\u001epikku:room:'
 
 type SchemaType<

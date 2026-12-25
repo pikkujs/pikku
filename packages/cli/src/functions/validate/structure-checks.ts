@@ -17,7 +17,7 @@ export const runWorkspaceChecks = async (
 ): Promise<ValidateFinding[]> => {
   const findings: ValidateFinding[] = []
   if (existsSync(join(root, 'node_modules'))) {
-    // oxlint-disable-next-line node/no-process-env -- the same way out the warning before codegen offers
+    // eslint-disable-next-line node/no-process-env -- the same way out the warning before codegen offers
     if (!process.env?.PIKKU_SKIP_TYPE_IDENTITY_CHECK) {
       findings.push(...(await runTypeIdentityChecks(root)))
     }

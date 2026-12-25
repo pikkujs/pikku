@@ -1,0 +1,59 @@
+import { projectSystem, type Field, type Projected } from './project.js'
+
+/** A named piece of state. Declaring it does not allocate storage. */
+export const defineComponent = <
+  const T extends { name: string; schema: unknown },
+>(
+  definition: T
+): T => definition
+
+type Component = { name: string }
+type Handler =
+  ((...args: never[]) => unknown) | { func: (...args: never[]) => unknown }
+type System = {
+  requires: readonly Component[]
+  produces: readonly Component[]
+} & ({ func: Handler; workflow?: never } | { workflow: Handler; func?: never })
+
+/** Describe an execution dependency without running the function or workflow. */
+export const defineSystem = <const T extends System>(definition: T): T =>
+  definition
+
+/** Group the systems a host can use. Membership alone never dispatches work. */
+export function defineWorld<const S extends readonly System[]>(definition: {
+  systems: S
+}) {
+  const { systems } = definition
+  if (new Set(systems).size !== systems.length)
+    throw new Error('Duplicate system in world')
+  return Object.freeze({ systems: Object.freeze([...systems]) as Readonly<S> })
+}
+
+/**
+ * Publish a typed domain declaration backed by a system. Mapping is data so
+ * inspection never has to import the addon or execute its validation schema.
+ */
+export function definePrimitive<
+  C extends object,
+  const M extends Record<string, Field<keyof C & string>>,
+  const D extends Partial<System> = {},
+>(definition: {
+  kind: string
+  /** Validation only. Mapped values are taken from the declaration itself. */
+  schema: { parse: (input: unknown) => C }
+  extends: typeof defineSystem
+  defaults?: D
+  map: M & (D & Projected<C, M> extends System ? unknown : never)
+  /** Public package export path when the function is shipped below the root. */
+  subpath?: `./${string}`
+}) {
+  return (config: C) => {
+    definition.schema.parse(config)
+    const system = projectSystem<C, D, M>(
+      config,
+      definition.defaults ?? ({} as D),
+      definition.map
+    )
+    return definition.extends(system as System & typeof system)
+  }
+}

@@ -543,7 +543,7 @@ const assertBackendsDeclared = (
   // An addon is a package other projects wire, not a server; it builds no backend.
   // A main or addon package of a root project is run for that root,
   // which builds the backends from what they generate.
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (config.addon || process.env.PIKKU_PACKAGE_PASS === '1') {
     return
   }
@@ -606,7 +606,7 @@ type MainPass = { mainDir: string; rootConfigFile: string }
 const resolveMainPass = async (
   configFile: string
 ): Promise<MainPass | undefined> => {
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   const rootConfigFile = process.env[ROOT_CONFIG_ENV]
   if (!rootConfigFile) return undefined
   const own = JSON.parse(await readFile(configFile, 'utf-8'))

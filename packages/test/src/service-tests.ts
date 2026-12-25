@@ -20,6 +20,7 @@ import type {
   KeyStoreTestOptions,
 } from './service-tests/key-store-tests.js'
 import type { CacheServiceTestOptions } from './service-tests/cache-service-tests.js'
+import type { TemporalGraphServiceFactory } from './service-tests/temporal-graph-tests.js'
 import type { WorkflowFencingHarness } from './service-tests/workflow-fencing-tests.js'
 import type { WorkflowSummaryHarness } from './service-tests/workflow-summary-tests.js'
 
@@ -66,6 +67,8 @@ export interface ServiceTestConfig {
     /** A workflow service to run saga compensation and graph `recover` against, driven through a queue. */
     workflowCompensationQueued?: () => Promise<PikkuWorkflowService>
     workflowCompensationQueuedOptions?: QueuedCompensationOptions
+    /** A graph service whose `temporal` store starts empty and reads the given clock. */
+    temporalGraphService?: TemporalGraphServiceFactory
   }
 }
 
@@ -86,6 +89,7 @@ import { defineCacheServiceTests } from './service-tests/cache-service-tests.js'
 import { defineRateLimitServiceTests } from './service-tests/rate-limit-service-tests.js'
 import { defineWorkflowFencingTests } from './service-tests/workflow-fencing-tests.js'
 import { defineWorkflowLostInlineStepTests } from './service-tests/workflow-lost-inline-step-tests.js'
+import { defineTemporalGraphServiceTests } from './service-tests/temporal-graph-tests.js'
 import {
   defineWorkflowCompensationQueuedTests,
   type QueuedCompensationOptions,
@@ -171,5 +175,8 @@ export function defineServiceTests(config: ServiceTestConfig): void {
   }
   if (services.workflowFencing) {
     defineWorkflowFencingTests(name, services.workflowFencing)
+  }
+  if (services.temporalGraphService) {
+    defineTemporalGraphServiceTests(name, services.temporalGraphService)
   }
 }

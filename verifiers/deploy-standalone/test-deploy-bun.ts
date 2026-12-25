@@ -3,8 +3,7 @@
  *
  * Runs `pikku deploy plan --provider standalone`, asserts the
  * generated entry targets PikkuBunServer (not the node http server), then
- * compiles the bundle into a self-contained executable with
- * `bun build --compile` and hits its endpoints.
+ * applies the plan with the standalone adapter and hits the executable’s endpoints.
  *
  * The compile + runtime checks are skipped (not failed) when `bun` is not on
  * PATH, so the entry-generation assertions still run on a bun-less host.
@@ -265,7 +264,7 @@ const port = await getFreePort()
 // Probe over loopback; binding stays 0.0.0.0 (HOST below) but fetching
 // 0.0.0.0 as a client target is unreliable on macOS/Windows.
 const clientHost = '127.0.0.1'
-const binaryPath = join(DEPLOY_DIR, unitName, 'server')
+const binaryPath = join(DEPLOY_DIR, unitName + '-dist', unitName)
 
 let serverProc: ReturnType<typeof spawn> | null = null
 
@@ -396,22 +395,22 @@ async function runToExit(
 if (!BUN_AVAILABLE) {
   console.log('bun not found on PATH — skipping compile + runtime checks.\n')
 } else {
-  await check('compile: bun build --compile produces an executable', () => {
-    execFileSync(
-      'bun',
-      [
-        'build',
-        '--compile',
-        `--outfile=${binaryPath}`,
-        join(DEPLOY_DIR, unitName, 'bundle.js'),
-      ],
-      { stdio: 'pipe' }
-    )
-    if (!existsSync(binaryPath)) throw new Error('No binary emitted')
-    const s = statSync(binaryPath)
-    if (s.size < 1024 * 1024)
-      throw new Error(`Binary too small: ${(s.size / 1024).toFixed(0)}KB`)
-  })
+  await check(
+    'compile: applying the standalone plan produces an executable',
+    () => {
+      execCli(
+        `node ${PIKKU_BIN} deploy apply --provider standalone --from-plan`,
+        {
+          cwd: FUNCTIONS_DIR,
+          timeout: 300_000,
+        }
+      )
+      if (!existsSync(binaryPath)) throw new Error('No binary emitted')
+      const s = statSync(binaryPath)
+      if (s.size < 1024 * 1024)
+        throw new Error(`Binary too small: ${(s.size / 1024).toFixed(0)}KB`)
+    }
+  )
 
   if (existsSync(binaryPath)) {
     process.env.PIKKU_DATA_DIR = join(DEPLOY_DIR, 'data')
@@ -437,6 +436,23 @@ if (!BUN_AVAILABLE) {
         if (!body.todos)
           throw new Error(`Missing todos: ${JSON.stringify(body)}`)
       })
+
+      await check(
+        'runtime: validation keeps the public error name',
+        async () => {
+          const res = await fetch(`http://${clientHost}:${port}/todos`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          })
+          const body = (await res.json()) as { name?: string }
+          if (res.status !== 422 || body.name !== 'UnprocessableContentError') {
+            throw new Error(
+              `Unexpected error ${res.status}: ${JSON.stringify(body)}`
+            )
+          }
+        }
+      )
 
       await check('runtime: POST /rpc/greet returns greeting', async () => {
         const res = await fetch(`http://${clientHost}:${port}/rpc/greet`, {

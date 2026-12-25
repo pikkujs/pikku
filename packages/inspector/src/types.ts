@@ -1,3 +1,4 @@
+import type { PrimitiveMetadata } from './primitive/manifest.js'
 import type { SecretUsage, SurfaceUsageCounts } from './utils/usage-types.js'
 import type { AddonDependency } from './utils/addon-dependencies.js'
 import type { ChannelMessageMeta, ChannelsMeta } from '@pikku/core/channel'
@@ -833,6 +834,8 @@ export interface AtomicSyntax {
 }
 
 export interface InspectorState {
+  /** Addon-defined primitives and the systems declared with them. */
+  primitives?: PrimitiveMetadata
   atomicFunctions?: { name: string; sourceFile: string; config: AtomicSyntax }[]
   /** Set when this package calls `definePlugin`: the screens it ships. */
   studio?: StudioMeta

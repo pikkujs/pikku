@@ -40,9 +40,9 @@ export const enableDevVirtualUserSignIn = (
   runtimeDir: string,
   { supervisor = false }: { supervisor?: boolean } = {}
 ): void => {
-  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
+  // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV] = 'true'
-  // oxlint-disable-next-line node/no-process-env -- read before the app's services, and its VariablesService, exist
+  // eslint-disable-next-line node/no-process-env -- read before the app's services, and its VariablesService, exist
   const given = process.env[VIRTUAL_USER_SIGNING_KEY_VARIABLE]
   const verifyKey = given
     ? verifyKeyOfGiven(given)
@@ -50,10 +50,10 @@ export const enableDevVirtualUserSignIn = (
   if (given && !supervisor) {
     // Blanked rather than deleted: `.env` is merged in again later and fills
     // whatever is absent.
-    // oxlint-disable-next-line node/no-process-env -- keeps the private key out of the env the app reads
+    // eslint-disable-next-line node/no-process-env -- keeps the private key out of the env the app reads
     process.env[VIRTUAL_USER_SIGNING_KEY_VARIABLE] = ''
   }
-  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
+  // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   process.env[VIRTUAL_USER_VERIFY_KEY_VARIABLE] = verifyKey
   logger.info(
     given
@@ -74,18 +74,18 @@ export const setDevVirtualUserApiUrl = (
   const prefix = configuredApiUrl
     ? new URL(configuredApiUrl).pathname.replace(/\/+$/, '')
     : ''
-  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that the virtual-user client in this process reads
+  // eslint-disable-next-line node/no-process-env -- sets the process-wide env that the virtual-user client in this process reads
   process.env[VIRTUAL_USER_VARIABLES.apiUrl] ??= `${origin}${prefix}`
 }
 
 export const disableDevVirtualUserSignIn = (logger: Logger): void => {
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV] !== undefined) {
     logger.warn(
       `${DEV_VIRTUAL_USER_SIGN_IN_ENV} was set in this environment and has been cleared — \`pikku serve\` never enables virtual user sign-in. Set ${VIRTUAL_USER_SIGN_IN_OPT_IN_ENV} if this stage is meant to run scenarios.`
     )
   }
-  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
+  // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   delete process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV]
 }
 
@@ -94,6 +94,6 @@ export const disableDevVirtualUserSignIn = (logger: Logger): void => {
  * later and fills whatever is absent.
  */
 export const closeDevVirtualUserSignIn = (): void => {
-  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
+  // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV] = 'false'
 }

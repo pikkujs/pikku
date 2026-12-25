@@ -1,5 +1,5 @@
 [lint]
-plugins = ["./scripts/lint/pikku-plugin.js"]
+plugins = ["./scripts/lint/pikku-plugin.ts"]
 typeAware = true
 ignorePatterns = [
   "packages/cli/examples/**",

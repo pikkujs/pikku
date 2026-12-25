@@ -1,5 +1,11 @@
 # @pikku/browser
 
+## 0.12.51
+
+### Patch Changes
+
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+
 ## 0.12.50
 
 ### Patch Changes

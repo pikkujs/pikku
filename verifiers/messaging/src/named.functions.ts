@@ -12,3 +12,17 @@ export const notifyDependents = pikkuSessionlessFunc<{ id: string }, string>({
     return result.reference ?? ''
   },
 })
+
+export const listMembersAt = pikkuSessionlessFunc<
+  { team: string; at: number; knownAt?: number },
+  string[]
+>({
+  expose: true,
+  func: async ({ graph: { membership } }, { team, at, knownAt }) => {
+    const { belongsTo } = membership.scope('project')
+    const members = await belongsTo
+      .at(at, { knownAt })
+      .incoming(membership.node('team', team))
+    return members.map((member) => member.id)
+  },
+})

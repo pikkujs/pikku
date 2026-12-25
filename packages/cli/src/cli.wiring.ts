@@ -195,9 +195,9 @@ import {
   enableWebhook,
 } from './functions/commands/enable.js'
 import {
-  enableOxlint,
-  renderEnableOxlint,
-} from './functions/commands/enable-oxlint.js'
+  enableLint,
+  renderEnableLint,
+} from './functions/commands/enable-lint.js'
 import { pikkuRealtime } from './functions/wirings/realtime/pikku-command-realtime.js'
 import { binary } from './functions/commands/binary.js'
 import { lint, renderLint } from './functions/commands/lint.js'
@@ -1369,7 +1369,7 @@ wireCLI({
       func: lint,
       render: renderLint,
       description:
-        'Check that oxlint is set up with the rules Pikku requires, then run it. Exits non-zero on any error',
+        'Check that bun lint is set up with the rules Pikku requires, then run it. Exits non-zero on any error',
     }),
     validate: pikkuCLICommand({
       func: validate,
@@ -1856,7 +1856,7 @@ wireCLI({
             },
             name: {
               description:
-                'For a spec: the addon name (defaults to the registry name, else the spec title)',
+                'The name to wire it under. A published addon defaults to its package name, and needs one to be wired a second time; a spec defaults to the registry name, else its title',
             },
             registry: {
               description:
@@ -2095,11 +2095,11 @@ wireCLI({
           description:
             'Enable the mesh RPC queue worker + HTTP endpoint (scaffolds rpc-mesh.gen.ts)',
         }),
-        oxlint: pikkuCLICommand({
-          func: enableOxlint,
-          render: renderEnableOxlint,
+        lint: pikkuCLICommand({
+          func: enableLint,
+          render: renderEnableLint,
           description:
-            'Set up linting for validate: a config with the type-aware promise rules at error, and a lint script. On Node also the oxlint devDependencies; on Bun `bun lint` needs none. Never touches source.',
+            'Set up linting: a [lint] section in bunfig.toml with the type-aware promise rules at error, and a lint script. Never touches source.',
           options: {
             dryRun: {
               description:
@@ -2455,7 +2455,7 @@ wireCLI({
     binary: pikkuCLICommand({
       func: binary,
       description:
-        'Compile a TypeScript entrypoint to a self-contained native binary using bun build --compile',
+        'Compile a TypeScript entrypoint with Bun AOT (Bun 1.5+). Set PIKKU_COMPILE_AOT=0 for JIT.',
       options: {
         compileTarget: {
           description:

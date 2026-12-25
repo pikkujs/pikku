@@ -174,7 +174,7 @@ export enum ErrorCode {
   FUNCTION_DYNAMIC_IMPORT = 'PKU498',
 
   // PKU412 (direct fs) and PKU413 (direct process.env) are retired, not free:
-  // they moved to oxlint rules that `pikku validate` requires. Do not reuse them.
+  // they moved to lint rules that `pikku validate` requires. Do not reuse them.
 
   // Dependency integrity errors
   DUPLICATE_CORE_VERSION = 'PKU717',

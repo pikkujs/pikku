@@ -97,7 +97,7 @@ export async function listBaseMigrations(
   | { ok: false; unresolvedBase?: string; reason?: string }
 > {
   if (!(await isGitRepo(root))) return { ok: false }
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   const wanted = explicitBase || process.env[MIGRATIONS_BASE_ENV] || undefined
   let baseName: string | undefined
   for (const candidate of wanted ? [wanted] : DEFAULT_BASES) {

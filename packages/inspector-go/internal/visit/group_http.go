@@ -602,13 +602,13 @@ func (s *Context) resolveFuncConfigTypes(m *FunctionMeta, pikkuFuncId string, ca
 		input := s.Checker.GetTypeOfSymbolAtLocation(ps[1], call)
 		if n := s.resolveTypeName(input, pikkuFuncId, "Input"); n != "" {
 			m.Inputs, m.InputSchemaName = []string{n}, tsutil.StrPtr(n)
-			s.recordDeclaredUnknowns("The input of a route", m.Inputs, []*checker.Type{input}, false)
+			s.recordDeclaredUnknowns("The input of '"+pikkuFuncId+"'", m.Inputs, []*checker.Type{input}, false)
 		}
 	}
 	output := s.unwrapPromiseOrVoid(s.Checker.GetReturnTypeOfSignature(sig))
 	if n := s.resolveTypeName(output, pikkuFuncId, "Output"); n != "" {
 		m.Outputs, m.OutputSchemaName = []string{n}, tsutil.StrPtr(n)
-		s.recordDeclaredUnknowns("The output of a route", m.Outputs, []*checker.Type{output}, false)
+		s.recordDeclaredUnknowns("The output of '"+pikkuFuncId+"'", m.Outputs, []*checker.Type{output}, false)
 	}
 
 	// resolveFromConfigTypeArgs
@@ -624,14 +624,14 @@ func (s *Context) resolveFuncConfigTypes(m *FunctionMeta, pikkuFuncId string, ca
 	if len(m.Inputs) == 0 {
 		if n := s.resolveTypeName(typeArgs[0], pikkuFuncId, "Input"); n != "" {
 			m.Inputs, m.InputSchemaName = []string{n}, tsutil.StrPtr(n)
-			s.recordDeclaredUnknowns("The input of a route", m.Inputs, []*checker.Type{typeArgs[0]}, false)
+			s.recordDeclaredUnknowns("The input of '"+pikkuFuncId+"'", m.Inputs, []*checker.Type{typeArgs[0]}, false)
 		}
 	}
 	if len(m.Outputs) == 0 {
 		output := s.unwrapPromiseOrVoid(typeArgs[1])
 		if n := s.resolveTypeName(output, pikkuFuncId, "Output"); n != "" {
 			m.Outputs, m.OutputSchemaName = []string{n}, tsutil.StrPtr(n)
-			s.recordDeclaredUnknowns("The output of a route", m.Outputs, []*checker.Type{output}, false)
+			s.recordDeclaredUnknowns("The output of '"+pikkuFuncId+"'", m.Outputs, []*checker.Type{output}, false)
 		}
 	}
 }

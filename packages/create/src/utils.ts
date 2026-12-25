@@ -1,4 +1,5 @@
 import chalk from 'chalk'
+import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
 import fs from 'fs'
 import path from 'path'
 
@@ -261,6 +262,7 @@ const FILE_FEATURE_MAPPING = {
   'todos.': ['http', 'mcp', 'cli', 'channel'],
   'workflow.': ['workflows'],
   'graph.': ['workflows'],
+  'flow.': ['workflows'],
   'cli.': ['cli'],
   'mesh-rpc.': ['mesh-rpc'],
 } as const
@@ -449,79 +451,64 @@ export function updatePackageJSONScripts(
 }
 
 /**
- * Versions of the lint tooling `pikku validate` requires. Keep in step with
- * OXLINT_VERSION / OXLINT_TSGOLINT_VERSION in packages/cli
- * (src/functions/validate/oxlint-enable.ts): oxlint 1.86 peers
- * `oxlint-tsgolint >=7.0.2003`.
+ * Sets a new app up so `pikku validate` passes its lint checks: a `[lint]`
+ * section in `bunfig.toml` with the type-aware promise rules at error (a
+ * forgotten `await` on an async webhook verifier is a truthy Promise), the
+ * code-policy rules with their bootstrap and test exemption, and a `lint`
+ * script. A `[lint]` section the template has is never overwritten.
  */
-export const OXLINT_VERSION = '^1.86.0'
-export const OXLINT_TSGOLINT_VERSION = '^7.0.2003'
-
-/**
- * Sets a new app up so `pikku validate` passes its oxlint checks: both
- * packages as devDependencies, a `.oxlintrc.json` with the type-aware promise
- * rules at error (a forgotten `await` on an async webhook verifier is a truthy
- * Promise), the code-policy rules with their bootstrap and test exemption, and
- * a `lint` script. Existing files are never overwritten.
- */
-export function ensureOxlintSetup(targetPath: string): void {
+export function ensureLintSetup(targetPath: string): void {
   const packageFilePath = path.join(targetPath, 'package.json')
   const packageJson = JSON.parse(fs.readFileSync(packageFilePath, 'utf-8'))
-  packageJson.devDependencies = {
-    ...packageJson.devDependencies,
-    oxlint: packageJson.devDependencies?.oxlint ?? OXLINT_VERSION,
-    'oxlint-tsgolint':
-      packageJson.devDependencies?.['oxlint-tsgolint'] ??
-      OXLINT_TSGOLINT_VERSION,
-  }
   packageJson.scripts = {
     ...packageJson.scripts,
-    lint: packageJson.scripts?.lint ?? 'oxlint --type-aware',
+    lint: packageJson.scripts?.lint ?? 'bun lint',
   }
   fs.writeFileSync(packageFilePath, JSON.stringify(packageJson, null, 2))
 
-  const configPath = path.join(targetPath, '.oxlintrc.json')
-  if (!fs.existsSync(configPath)) {
-    fs.writeFileSync(
-      configPath,
-      JSON.stringify(
-        {
-          $schema: './node_modules/oxlint/configuration_schema.json',
-          plugins: ['typescript', 'unicorn', 'oxc'],
-          jsPlugins: ['@pikku/cli/oxlint'],
-          options: { typeAware: true },
-          rules: {
-            'typescript/no-misused-promises': 'error',
-            'typescript/no-floating-promises': 'error',
-            'no-empty': 'error',
-            'typescript/ban-ts-comment': 'error',
-            'typescript/no-explicit-any': 'error',
-            'unicorn/no-abusive-eslint-disable': 'error',
-            ...oxlintPolicyRules(),
-            'pikku/prefer-execute-take-first-or-throw': 'error',
-            'pikku/no-plain-error': 'error',
-            'pikku/no-forbidden-in-function': 'error',
-            'pikku/no-session-guard': 'error',
-            'pikku/no-raw-control': 'error',
-            'pikku/no-idle-own-part': 'error',
-            'pikku/no-own-look': 'warn',
-          },
-          overrides: [oxlintExemptOverride(), oxlintLibraryOverride()],
-          ignorePatterns: ['**/*.gen.ts', '**/.pikku/**'],
-        },
-        null,
-        2
-      ) + '\n'
-    )
-  }
+  const configPath = path.join(targetPath, 'bunfig.toml')
+  const current = fs.existsSync(configPath)
+    ? fs.readFileSync(configPath, 'utf-8')
+    : ''
+  if (parseToml(current).lint !== undefined) return
+  const section = stringifyToml({
+    lint: {
+      plugins: ['@pikku/cli/lint'],
+      typeAware: true,
+      categories: { correctness: 'warn' },
+      rules: {
+        'typescript/require-await': 'off',
+        'typescript/no-misused-promises': 'error',
+        'typescript/no-floating-promises': 'error',
+        'no-empty': 'error',
+        'typescript/ban-ts-comment': 'error',
+        'typescript/no-explicit-any': 'error',
+        'unicorn/no-abusive-eslint-disable': 'error',
+        ...lintPolicyRules(),
+        'pikku/prefer-execute-take-first-or-throw': 'error',
+        'pikku/no-plain-error': 'error',
+        'pikku/no-forbidden-in-function': 'error',
+        'pikku/no-session-guard': 'error',
+        'pikku/no-raw-control': 'error',
+        'pikku/no-idle-own-part': 'error',
+        'pikku/no-own-look': 'warn',
+      },
+      overrides: [lintExemptOverride(), lintLibraryOverride()],
+      ignorePatterns: ['**/*.gen.ts', '**/.pikku/**'],
+    },
+  })
+  fs.writeFileSync(
+    configPath,
+    current.trim() ? `${current.trimEnd()}\n\n${section}\n` : `${section}\n`
+  )
 }
 
 /**
  * The code-policy rules `pikku validate` requires by default (`lint.enforce*`
- * in pikku.config.json). Kept equal to `newOxlintConfig()` in packages/cli
- * (src/functions/validate/oxlint-enable.ts); a test there compares the two.
+ * in pikku.config.json). Kept equal to `newLintConfig()` in packages/cli
+ * (src/functions/validate/lint-enable.ts); a test there compares the two.
  */
-const oxlintPolicyRules = () => {
+const lintPolicyRules = () => {
   const restrict = (
     names: Array<string | [string, string[]]>,
     message: string
@@ -668,7 +655,7 @@ const oxlintPolicyRules = () => {
 }
 
 /** Entry points, tooling and tests read the disk, the environment and argv. */
-const oxlintExemptOverride = () => ({
+const lintExemptOverride = () => ({
   files: [
     '**/start.ts',
     '**/server.ts',
@@ -695,7 +682,7 @@ const oxlintExemptOverride = () => ({
 })
 
 /** The component library is where raw elements are turned into components. */
-const oxlintLibraryOverride = () => ({
+const lintLibraryOverride = () => ({
   files: ['**/components/ui/**', '**/*.stories.tsx'],
   rules: {
     'pikku/no-raw-control': 'off',

@@ -13,7 +13,12 @@ export { TypedSecretService } from './typed-secret-service.js'
 export { PikkuCredentialWireService } from './credential-wire-service.js'
 export { TypedVariablesService } from './typed-variables-service.js'
 export { TypedCacheService } from './typed-cache-service.js'
-export type { GraphService, GraphRelationKey } from '../graph/graph-service.js'
+export type {
+  GraphService,
+  GraphRelationKey,
+  GraphMoment,
+  TemporalGraphStore,
+} from '../graph/graph-service.js'
 export { InMemoryCacheService } from '../cache/in-memory-cache-service.js'
 export type { CacheService } from '../cache/cache-service.js'
 export { LocalSecretService } from './local-secrets.js'

@@ -87,7 +87,7 @@ export const runLabelled = (
     const group = !!options.group && process.platform !== 'win32'
     const child = spawn(command, args, {
       cwd: options.cwd,
-      // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+      // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
       env: options.env ?? process.env,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: group,

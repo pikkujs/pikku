@@ -182,6 +182,13 @@ jobs:
           CI: '1'
           SKIP_DEPLOY_CHECKS: ${{ inputs.skip-deploy-checks && '1' || '' }}
         run: bunx --bun pikku validate ${SKIP_DEPLOY_CHECKS:+--skipDeployChecks}
+      # Validate lints only when it guards a release.
+      - name: Lint
+        if: ${{ !cancelled() }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CI: '1'
+        run: bunx --bun pikku lint
 
   audit:
     needs: prepare

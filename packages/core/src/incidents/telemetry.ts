@@ -144,18 +144,24 @@ function ordered(groups: Map<string, IncidentFailureGroup>) {
   return result
 }
 
+export function failureLookback(ms = 60_000) {
+  if (!Number.isSafeInteger(ms) || ms < 1 || ms > 86_400_000)
+    throw new RangeError('Invalid incident failure lookback')
+  return ms
+}
+
 /** Read recent HTTP 5xx evidence. Even an untruncated result cannot prove recovery. */
 export async function readIncidentFailures(
   store: Source,
   scope: TelemetryScope,
-  options: Options & { startLookbackMs?: number }
+  options: Options & { startLookbackMs?: number; failureLookbackMs?: number }
 ) {
   const groups = new Map<string, IncidentFailureGroup>()
   const { truncated } = await readRoots(
     store,
     scope,
     options,
-    60_000,
+    failureLookback(options.failureLookbackMs),
     (span, subject, tenant, status) => {
       if (status >= 500) append(groups, span, subject, tenant, status)
     },

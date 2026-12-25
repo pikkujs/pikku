@@ -18,8 +18,8 @@ bunx --bun pikku deploy apply --provider standalone
 ```
 
 `standalone` comes from the installed `@pikku/deploy-standalone` adapter: it
-bundles the project into a single unit and emits either a `bundle.js` you run
-with Node, or a self-contained executable compiled with `bun build --compile`.
+bundles the project into a single unit and emits a self-contained
+executable using Bun AOT by default. See `pikku-deploy` for cross-compilation.
 `cloudflare` (the default) and `aws` are the other providers — read the
 `pikku-deploy` skill before using it, as it ships the handler
 factories the deploy codegen expects, and hand-rolling an `ExportedHandler` is

@@ -1,6 +1,6 @@
 {
   "name": "@pikku/code-edit",
-  "version": "0.12.18",
+  "version": "0.12.19",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -89,11 +89,11 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "dependencies": {
-    "@pikku/inspector": "^0.12.134"
+    "@pikku/inspector": "^0.12.136"
   },
   "devDependencies": {
-    "@pikku/inspector-go": "^0.12.29",
-    "@pikku/inspector-rs": "^0.12.8",
+    "@pikku/inspector-go": "^0.12.31",
+    "@pikku/inspector-rs": "^0.12.10",
     "@types/node": "^26.6.12"
   },
   "engines": {

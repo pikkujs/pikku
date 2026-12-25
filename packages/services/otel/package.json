@@ -1,6 +1,6 @@
 {
   "name": "@pikku/otel",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -22,7 +22,7 @@
     "test": "node --import tsx --test test/*.test.ts"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.175"
+    "@pikku/core": "^0.12.176"
   },
   "exports": {
     ".": "./dist/index.js",

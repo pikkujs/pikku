@@ -17,7 +17,7 @@ import type { PGlite } from '@electric-sql/pglite'
 // A relative XDG_CACHE_HOME is ignored, as the XDG spec asks: it would resolve
 // against the working directory, which can be the project.
 export const userCacheDir = (): string => {
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   const configured = process.env.XDG_CACHE_HOME
   return configured && isAbsolute(configured)
     ? configured

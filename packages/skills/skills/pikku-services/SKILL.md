@@ -74,6 +74,14 @@ database uses `KyselyGraphService`. Run `pikku db generate` and `pikku db migrat
 to install `pikku_graph_edges` before boot. With no open database, edges live
 in memory until the process exits. See `pikku doc defineGraph` and `docs/graph.md`.
 
+Add `temporal: true` to keep history. Write with
+`connect(from, to, { at })` / `disconnect(..., { at })` and read with
+`at(validAt, { knownAt }).has/outgoing/incoming`, all in epoch milliseconds. The
+plain reads mean in effect now. A provider without `graph.temporal` refuses to
+bind it, and `pikku db generate` adds `pikku_graph_history`. History starts
+empty, is never erased, and never grants access: check present-day permission
+first. See the History section of `docs/graph.md`.
+
 ## Named service selection
 
 Use literal provider reads such as `graph.catalog` and `messaging.alerts`.
@@ -119,8 +127,8 @@ See `docs/atomic-functions.md` for the supported subset and deployment limits.
   | `process.argv`, `Bun.argv`, `Deno.args`, `commander`, `yargs`, `minimist`, `parseArgs`                     | a `pikku` CLI command, which receives typed input                      | `enforceCliCommands`      |
 
   Existing `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are already
-  exempt by the `overrides` entry `pikku enable oxlint` writes. One line
-  elsewhere takes a plain comment, `// oxlint-disable-next-line
+  exempt by the `overrides` entry `pikku enable lint` writes. One line
+  elsewhere takes a plain comment, `// eslint-disable-next-line
 no-restricted-properties -- why`. These rules apply to apps and addons, not library packages. A whole
   project that is a library or tool (a CLI, a harness that edits a checkout) sets the key to `"off"` in `pikku.config.json`.
   Do not exempt a services directory: the factory is where a service gets its
@@ -135,11 +143,11 @@ no-restricted-properties -- why`. These rules apply to apps and addons, not libr
   `// @ts-expect-error -- reason`; a lint exemption names its rule.
 
 - **No `await` in a loop in app code (strict mode).** With `lint.strict` on
-  (`pikku enable oxlint --strict`) `no-await-in-loop` warns. Use
+  (`pikku enable lint --strict`) `no-await-in-loop` warns. Use
   `mapConcurrent(items, fn, { concurrency })` from `@pikku/core/utils`
   (results in input order, `concurrency: 1` is sequential, first rejection
   stops new work, optional `signal`), or keep the loop with
-  `// oxlint-disable-next-line no-await-in-loop -- reason`. Inside a
+  `// eslint-disable-next-line no-await-in-loop -- reason`. Inside a
   `pikkuWorkflowFunc` do the opposite: `for...of` with `workflow.do` is the
   durable sequential fanout (`*.workflow.ts` is exempt), and `mapConcurrent`
   must not be used there. See `references/config.md` for the whole preset.

@@ -511,3 +511,73 @@ test('invalid completion lookbacks never open a store read', async () => {
     )
   }
 })
+
+test('overlapping scans can declare a late burst exactly once without expanding the rule window', async () => {
+  const clock = 180000
+  const lookback = 90000
+  const rows = [
+    span(1, clock - lookback - 2),
+    span(2, clock - lookback - 1),
+    span(3, clock - 75001),
+  ]
+  const store = {
+    async rootSpans() {
+      return rows
+    },
+  }
+  const read = (failureLookbackMs?: number) =>
+    readIncidentFailures(store, scope, {
+      now: clock,
+      startLookbackMs: 600000,
+      failureLookbackMs,
+    })
+  assert.equal((await read()).groups.length, 0)
+  const { groups } = await read(lookback)
+  const facts = groups[0].facts
+  assert.deepEqual(
+    facts.map((f) => f.at),
+    [90000, 105000]
+  )
+  const create = (failureLookbackMs?: number) =>
+    new IncidentManager(new MemoryIncidentStore(), {
+      scope: {
+        organizationId: 'org',
+        projectId: scope.project,
+        stageId: scope.stage,
+      },
+      subject: 'checkout',
+      policyVersion: '1',
+      now: () => clock,
+      failureLookbackMs,
+      policies: {
+        burst: {
+          name: 'Burst',
+          description: 'Fail',
+          rules: [
+            {
+              id: 'two',
+              when: { errors: 2, within: '30s' },
+              action: 'incident',
+              severity: 'high',
+            },
+          ],
+        },
+      },
+    })
+  const manager = create(lookback)
+  await manager.reportBatch(facts)
+  await manager.reportBatch(facts)
+  assert.equal((await manager.incidents.list()).items.length, 1)
+  assert.equal((await manager.inbox()).length, 1)
+  assert.equal((await manager.issues.list()).items[0].occurrences, 2)
+  const standard = create()
+  await standard.reportBatch(facts)
+  assert.equal((await standard.incidents.list()).items.length, 0)
+  const apart = create(lookback)
+  await apart.reportBatch([facts[0], { ...facts[1], at: facts[0].at + 30001 }])
+  assert.equal((await apart.incidents.list()).items.length, 0)
+  for (const invalid of [0, -1, NaN, 1.5, 86400001]) {
+    assert.throws(() => create(invalid), /lookback/)
+    await assert.rejects(read(invalid), /lookback/)
+  }
+})

@@ -6,7 +6,6 @@
 - [API Reference](#api-reference)
 - [Usage Patterns](#usage-patterns)
 
-
 ## Installation
 
 ```bash

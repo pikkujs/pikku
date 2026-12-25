@@ -18,7 +18,7 @@ const KEY_FILE = 'dev-credentials.key'
  */
 export const resolveDevCredentialsKey = (
   runtimeDir: string,
-  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+  // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env: NodeJS.ProcessEnv = process.env
 ): string => {
   const fromEnv = env[DEV_CREDENTIALS_KEY_ENV]?.trim()

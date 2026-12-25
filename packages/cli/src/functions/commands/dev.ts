@@ -240,10 +240,10 @@ export const dev = pikkuSessionlessFunc<
     // What the shell gave us, before any .env is merged in: a frontend's own
     // .env has to be able to override the root one, which it could not if the
     // root values were already indistinguishable from the process's.
-    // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+    // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
     const shellEnv = { ...process.env }
     const rootEnvPath = join(config.rootDir, '.env')
-    // oxlint-disable-next-line node/no-process-env -- loads the root .env into the process-wide env, which child processes and later code read
+    // eslint-disable-next-line node/no-process-env -- loads the root .env into the process-wide env, which child processes and later code read
     fillMissing(process.env, readEnvFile(rootEnvPath))
     if (plan.mode === 'frontends') {
       await runFrontendsOnly({
@@ -257,7 +257,7 @@ export const dev = pikkuSessionlessFunc<
     // Assigning undefined to process.env stores the string 'undefined'.
     const devEnvironment = resolveDevEnvironmentName(config.environments ?? {})
     if (devEnvironment) {
-      // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
+      // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
       process.env.PIKKU_ENV ??= devEnvironment
     }
     // Virtual user sign-in asks for no credentials, so it is only for a server
@@ -274,7 +274,7 @@ export const dev = pikkuSessionlessFunc<
     }
     applyModelAliasOverride(logger, model, config.models)
     if (test) {
-      // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
+      // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
       process.env.PIKKU_TEST_RUN = 'true'
     }
     const coverageService =
@@ -351,7 +351,7 @@ export const dev = pikkuSessionlessFunc<
     if (generatedNames.length > 0) {
       logger.info(`dev: generated ${generatedNames.join(', ')} in .env`)
     }
-    // oxlint-disable-next-line node/no-process-env -- loads the root .env into the process-wide env, which child processes and later code read
+    // eslint-disable-next-line node/no-process-env -- loads the root .env into the process-wide env, which child processes and later code read
     fillMissing(process.env, readEnvFile(rootEnvPath))
     // A vault holds secrets that never appear in .env, so there is nothing to
     // say about them here.
@@ -359,7 +359,7 @@ export const dev = pikkuSessionlessFunc<
       ? []
       : missingRequiredSecrets(
           inspectorState.secrets.definitions,
-          // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+          // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
           process.env,
           generatedSecrets
         )) {
@@ -525,7 +525,7 @@ export const dev = pikkuSessionlessFunc<
       resolveScaffoldFeature('otlpRuns', config.scaffold?.otlpRuns).enabled
     const telemetry = createDevTelemetry({
       mode: plan.mode === 'inline' ? 'inline' : 'parent',
-      // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+      // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
       env: process.env,
       rootDir: config.rootDir,
       backend: plan.mode === 'inline' ? plan.backend : undefined,
@@ -665,7 +665,7 @@ export const dev = pikkuSessionlessFunc<
       paths: hostModulePaths,
     } = await loadPlatformServicesOption(platformServices, baseLocalServices, {
       rootDir: config.rootDir,
-      // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+      // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
       env: process.env,
       requiredServices: [
         ...new Set([

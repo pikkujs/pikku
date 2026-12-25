@@ -12,6 +12,7 @@ caller is entitled to assume.
 <!-- pikku:knowledge-index -->
 
 - [Relationship graphs store edges by scope](relationship-graphs-store-edges-by-scope.md) — A graph provider owns directed edges and traversal within a scope while the application owns object data, authorization and execution order
+- [Temporal graphs keep a log of changes](temporal-graphs-keep-a-log-of-changes.md) — A temporal graph appends change points with a valid time and a provider-owned record time, through a separate provider capability, and history grants nothing
 - [A cached value that fails its schema reads as a miss](a-cached-value-that-fails-its-schema-reads-as-a-miss.md) — TypedCacheService validates on get and on set; a stored value that no longer matches reads as a miss and is left in place. It stores the schema's input side, as JSON text.
 - [A channel connection is one trace](a-channel-connection-is-one-trace.md) — A channel opens one trace per connection and each lifecycle hook, message and reverse RPC is a span in it. A serverless channel keeps it in ChannelStore.
 - [A room member is an authenticated channel](a-room-member-is-an-authenticated-channel.md) — The local EventHub indexes private room subscriptions by channel. The channel owns disconnect expiry and the SDK rejoins under the current session.

@@ -1,10 +1,12 @@
 import { INCOMPLETE_FILE } from '../wirings/checks/read-checks.js'
+import { writeFileInDir, removeFileInDir } from '../../utils/file-writer.js'
 import { writeIncidentScaffold } from '../wirings/incidents/scaffold.js'
 import { writeMessagingScaffold } from '../wirings/messaging/scaffold.js'
 import { existsSync, readdirSync } from 'fs'
 import { dirname, join, relative, resolve } from 'path'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
+  PRIMITIVE_FILE,
   ErrorCode,
   findUnusedFunctions,
   unresolvedSchemaReferences,
@@ -504,6 +506,21 @@ export const pikkuAllBackendSdk = pikkuSessionlessFunc<void, void>({
   },
 })
 
+export const pikkuAllPrimitives = pikkuSessionlessFunc<void, void>({
+  func: async ({ logger, config, getInspectorState }) => {
+    const { primitives } = await getInspectorState()
+    const file = join(config.outDir, PRIMITIVE_FILE)
+    if (primitives || config.addon) {
+      const metadata = primitives ?? {
+        version: 1,
+        primitives: {},
+        declarations: {},
+      }
+      await writeFileInDir(logger, file, JSON.stringify(metadata, null, 2))
+    } else if (existsSync(file)) await removeFileInDir(logger, file)
+  },
+})
+
 // Reads the counters the inspector accumulated during the sweep it already
 // makes — no second pass over the project's source, and nothing retained.
 export const pikkuAllSurfaceUsage = pikkuSessionlessFunc<void, void>({
@@ -524,7 +541,7 @@ export const pikkuAllStructureChecks = pikkuSessionlessFunc<void, void>({
     )
     for (const finding of findings) {
       const message =
-        `${finding.id}: ${finding.message} (${relative(projectDir, finding.path) || '.'})` +
+        `${finding.id}: ${finding.message} (${relative(projectDir, resolve(projectDir, finding.path)) || '.'})` +
         (finding.fixHint
           ? `\n  ${finding.fixHint.replaceAll('\n', '\n  ')}`
           : '')

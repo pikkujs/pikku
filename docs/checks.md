@@ -32,7 +32,7 @@ If one file can answer the question, write a lint rule instead.
 
 ## Lint
 
-`pikku lint` checks that oxlint is set up with the rules Pikku requires, then runs it over every app project. `pikku ci` has it as its own stage. `pikku validate` runs it only when it guards a release (`--strict` or `--deployTarget`).
+`pikku lint` checks that `bun lint` is set up with the rules Pikku requires, then runs it over every app project of the project you are in (the nearest `pikku.config.json`, or else the workspace). `pikku ci` has it as its own stage. `pikku validate` runs it only when it guards a release (`--strict` or `--deployTarget`).
 
 ## What `pikku all` checks
 

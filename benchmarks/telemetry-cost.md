@@ -2,6 +2,10 @@
 
 What OpenTelemetry-style telemetry costs a Pikku HTTP request in `@pikku/core`, at four levels, plus stress and failure runs. Harness: `benchmarks/bench-telemetry*.ts` (`yarn benchmark:telemetry`, `yarn benchmark:telemetry:stress`). Raw data: `telemetry-results.json` (matrix) and `telemetry-stress-results.json` (stress).
 
+The measurements below predate the change to Bun AOT. The HTTP benchmark
+records the compiler mode with its results. With `--no-build`, a reused
+executable is marked `prebuilt` because its compiler mode is unknown.
+
 ## What core actually does
 
 - "Off" (L0) is the inert runtime telemetry, returned only when `PIKKU_TELEMETRY` disables it. With no `PIKKU_OTLP_ENDPOINT` the tracer is real but the sink registry is empty (LE): the runner opens no span while `Tracer.active` is false, and the trace ids still flow. LE costs about +5.6 cpu-us/request on `bare` (42.0 -> 47.6, +13%) and +9.1 on `full` (59.5 -> 68.6, +15%) on a Mac, 7 interleaved runs; before the `active` check it was +17 and +18.6. The remainder is the logger wrapper, the metrics sampler timer and context creation.
@@ -35,7 +39,7 @@ In-process numbers (this matrix) have no network between client and app: request
 
 ## Over real HTTP, against the standalone deploy output
 
-`bun run benchmark:telemetry:http` (`benchmarks/bench-telemetry-http.ts`) builds `benchmarks/http-app` with `pikku all` and `pikku deploy plan --provider standalone`, compiles the bundle with `bun build --compile` (the standalone output is a Bun server, not Node), and runs the executable as a real HTTP server. Per cell: a fresh process, 4 s warm-up, an 8 s unthrottled autocannon window (req/s, saturated CPU) and an 8 s window at a fixed 8000 req/s (p50/p99 from every response time, CPU per request); cells interleaved in shuffled rounds. CPU is the server process's `ps` cputime (user + system, all threads). `bare` and `full` have the same bodies as `bench-shared.ts`; console output is silenced (`BENCH_QUIET=0` to restore it) because the entry's base logger is a ConsoleLogger. Other commands: `trace` prints the L3 spans of a `full` request, `profile` writes `bun --cpu-prof` profiles at L0 and LE.
+`bun run benchmark:telemetry:http` (`benchmarks/bench-telemetry-http.ts`) builds `benchmarks/http-app` with `pikku all` and `pikku deploy plan --provider standalone`, applies the plan through the standalone adapter (Bun AOT by default, `PIKKU_COMPILE_AOT=0` for the JIT build measured below), and runs the executable as a real HTTP server. Per cell: a fresh process, 4 s warm-up, an 8 s unthrottled autocannon window (req/s, saturated CPU) and an 8 s window at a fixed 8000 req/s (p50/p99 from every response time, CPU per request); cells interleaved in shuffled rounds. CPU is the server process's `ps` cputime (user + system, all threads). `bare` and `full` have the same bodies as `bench-shared.ts`; console output is silenced (`BENCH_QUIET=0` to restore it) because the entry's base logger is a ConsoleLogger. Other commands: `trace` prints the L3 spans of a `full` request, `profile` writes `bun --cpu-prof` profiles at L0 and LE.
 
 Run on an Apple M4 (10 cores) with Bun 1.4.3, **not idle**: other sessions kept the load average at 7-8, so spread is large (see the sd column in `telemetry-http-results.json`). Median of 7, the unthrottled saturated-CPU column also shown as best-of-7 in brackets:
 

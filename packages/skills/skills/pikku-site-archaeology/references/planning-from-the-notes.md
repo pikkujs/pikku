@@ -36,6 +36,7 @@ rules of the `pikku-changes` skill, and these on top:
 
   The real body of each public function, and each form with what it saves, is a later change of its own. Keep every
   change small enough to review at once: one that lists tables, a seed and several functions is several changes.
+
 - **A table of the site's own content the capture gives no seed for is not planned.** The capture fills `site_page` and
   `site_block` and nothing else, and no change types content in. Events with their dates, coaching rates, testimonials,
   placement records and other repeated facts of the site's content stay `site_block` rows (list or Markdown blocks) until a

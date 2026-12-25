@@ -35,6 +35,15 @@ export const inspect = async (
 
   const state: InspectorState = deserializeInspectorState(output.state)
 
+  if (!options.setupOnly) {
+    const { inspectPrimitives } = await import('../primitive/inspect.js')
+    const metadata = inspectPrimitives(
+      options.rootDir ?? state.rootDir,
+      input.routeFiles
+    )
+    if (metadata) state.primitives = metadata
+  }
+
   state.stats = {
     files: output.stats.files,
     projectFiles: output.stats.projectFiles,

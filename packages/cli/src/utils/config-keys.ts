@@ -159,7 +159,7 @@ const SHAPE: Shape = obj({
   validate: obj({
     profile: 'any',
     rules: 'any',
-    oxlint: obj({ timeoutSeconds: 'any' }),
+    lint: obj({ timeoutSeconds: 'any' }),
   }),
   scaffold: SCAFFOLD,
   models: 'any',

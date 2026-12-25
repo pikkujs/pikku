@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { findOwnParts, ownPartsReport } from './oxlint/find-own-parts.js'
+import { findOwnParts, ownPartsReport } from './lint/find-own-parts.js'
 
 export type OwnPartsOptions = {
   /** Folders to read, relative to the Vite root. Defaults to `['src']`. */

@@ -74,7 +74,7 @@ export async function captureScenarioBaseline(
   resolved: ResolvedDb,
   options: ScenarioBaselineOptions = {}
 ): Promise<ScenarioBaseline> {
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
       `Scenario database reset refused: NODE_ENV=production. It replaces live rows with seed data — it only runs in dev.`

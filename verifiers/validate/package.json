@@ -18,6 +18,7 @@
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
+    "smol-toml": "^1.4.2",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
     "zod": "^4"

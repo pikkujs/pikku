@@ -96,7 +96,7 @@ const run = (bin: string, dir: string, c: Case): Outcome => {
   let body: any
   try {
     body = JSON.parse(res.stdout)
-  } catch (e) {
+  } catch {
     throw new Error(
       `${bin} returned non-JSON output (exit ${res.status}): ${strip(res.stderr ?? '').slice(0, 500)}`
     )
