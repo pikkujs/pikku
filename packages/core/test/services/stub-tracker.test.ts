@@ -9,6 +9,12 @@ import {
 } from '../../src/services/stub-tracker.js'
 
 describe('StubTracker', () => {
+  test('a stubbed service has nothing under a symbol', () => {
+    const service = new StubTracker().stub<any>('graph')
+    assert.equal(service[Symbol.for('pikku.namedProvider')], undefined)
+    assert.equal(service[Symbol.toPrimitive], undefined)
+  })
+
   test('records calls and exposes them via getCalls', () => {
     const tracker = new StubTracker()
     tracker.record('email', 'send', [{ to: 'a@b.c' }])

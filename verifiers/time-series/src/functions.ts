@@ -9,7 +9,7 @@ export const recordHealth = pikkuSessionlessFunc<
     average: number
     mood: string | null
     pulse: number | null
-    seesApp: boolean
+    names: string[]
     patients: string[]
   }
 >({
@@ -18,7 +18,7 @@ export const recordHealth = pikkuSessionlessFunc<
     const series = timeSeries.health.scope(user)
     await series.heartRate.record(heartRate, { at: 1000 })
     await series.mood.record(mood, { at: 1000 })
-    const { pulse, seesApp } = await rpc.invoke('clinic:recordPulse', {
+    const { pulse, names } = await rpc.invoke('clinic:recordPulse', {
       patient: user,
       bpm: heartRate,
     })
@@ -37,7 +37,7 @@ export const recordHealth = pikkuSessionlessFunc<
       average: window!.value,
       mood: (await reader.mood.latest())?.value ?? null,
       pulse,
-      seesApp,
+      names,
       patients,
     }
   },

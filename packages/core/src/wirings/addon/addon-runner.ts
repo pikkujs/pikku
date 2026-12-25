@@ -200,6 +200,15 @@ export function withoutRelayAccess(
   return rest
 }
 
+/**
+ * What a factory built while a named service had no provider, per registration,
+ * so the factory runs once and only the binding is done again.
+ */
+const awaitingProvider = new WeakMap<
+  object,
+  Map<string, CoreSingletonServices>
+>()
+
 export const getOrCreatePackageSingletonServices = async (
   packageName: string,
   parentServices: CoreSingletonServices,
@@ -330,57 +339,59 @@ export const getOrCreatePackageSingletonServices = async (
     }
   }
 
-  if (!factories || !factories.createSingletonServices) {
-    if (!bindNamedServices) return existingServices
-    const bound = await bindAddonNamedServices(
-      existingServices,
-      existingServices,
-      bindNamedServices
+  const factory = factories?.createSingletonServices
+  if (!factory && !bindNamedServices) return existingServices
+
+  let built = factories && awaitingProvider.get(factories)?.get(cacheKey)
+  if (factory && !built) {
+    let config: CoreConfig = existingServices.config
+    if (factories.createConfig) {
+      config = await factories.createConfig(existingServices.variables)
+    }
+
+    built = withoutRelayAccess(
+      await factory(config, existingServices),
+      parentServices
     )
-    pikkuState(cacheKey, 'package', 'singletonServices', bound)
-    return bound
+
+    if (built.workflowService && typeof built.workflowService === 'object') {
+      built.workflowService = wrapWorkflowServiceForPackage(
+        built.workflowService as object,
+        packageName,
+        addonInstance?.namespace ?? null
+      ) as typeof built.workflowService
+    }
+
+    // knowledge: decisions/internals/an-addon-always-runs-under-the-app-tracer.md
+    if (existingServices.tracer) {
+      built.tracer = existingServices.tracer
+    } else {
+      delete built.tracer
+    }
+
+    if (namespace && built.webhookService) {
+      built.webhookService = scopeWebhookService(
+        built.webhookService,
+        namespace
+      )
+    }
   }
 
-  let config: CoreConfig = existingServices.config
-  if (factories.createConfig) {
-    config = await factories.createConfig(existingServices.variables)
-  }
-
-  let packageServices = withoutRelayAccess(
-    await factories.createSingletonServices(config, existingServices),
-    parentServices
-  )
+  let packageServices = built ?? existingServices
   if (bindNamedServices) {
-    packageServices = await bindAddonNamedServices(
+    const { bound, complete } = await bindAddonNamedServices(
       packageServices,
       existingServices,
       bindNamedServices
     )
-  }
-
-  if (
-    packageServices.workflowService &&
-    typeof packageServices.workflowService === 'object'
-  ) {
-    packageServices.workflowService = wrapWorkflowServiceForPackage(
-      packageServices.workflowService as object,
-      packageName,
-      addonInstance?.namespace ?? null
-    ) as typeof packageServices.workflowService
-  }
-
-  // knowledge: decisions/internals/an-addon-always-runs-under-the-app-tracer.md
-  if (existingServices.tracer) {
-    packageServices.tracer = existingServices.tracer
-  } else {
-    delete packageServices.tracer
-  }
-
-  if (namespace && packageServices.webhookService) {
-    packageServices.webhookService = scopeWebhookService(
-      packageServices.webhookService,
-      namespace
-    )
+    if (!complete) {
+      if (factories && built) {
+        const waiting = awaitingProvider.get(factories) ?? new Map()
+        awaitingProvider.set(factories, waiting.set(cacheKey, built))
+      }
+      return bound
+    }
+    packageServices = bound
   }
 
   pikkuState(cacheKey, 'package', 'singletonServices', packageServices)

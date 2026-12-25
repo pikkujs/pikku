@@ -68,7 +68,9 @@ infinities are refused.
 Readings at the same time are ordered by `id`. An interval is milliseconds or
 `'30s'`, `'15m'`, `'1h'`, `'1d'`; a day is 24 hours of UTC. Windows are aligned
 to 1970-01-01T00:00Z. The first and last window count only readings inside
-`[from, to)`, and empty windows are left out.
+`[from, to)`, and empty windows are left out. `aggregate` refuses a first window starting below
+`Number.MIN_SAFE_INTEGER`, so for "all time" use the earliest valid `Date`,
+`-8.64e15`.
 
 ## Removing
 
@@ -135,8 +137,10 @@ on the same id can fail, and the caller has to retry the transaction.
 ## Addons
 
 An addon declares its own series and uses `timeSeries` like an app does. It
-sees only its own definitions. The app supplies the provider, and an addon
-with none fails to start. Definitions with the same name share storage, so
+sees only its own definitions. The app supplies the provider. With none, the
+addon's other functions still work, and the first use of a series or provider
+method throws `Named time series require a timeSeries service`.
+Definitions with the same name share storage, so
 name an addon's definition after the addon.
 
 ## Deployment selection
