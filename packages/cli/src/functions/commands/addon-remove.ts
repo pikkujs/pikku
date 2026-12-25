@@ -142,6 +142,10 @@ const wiredIn = ({ file, code }: SourceFile): WiredAddon[] => {
   })
 }
 
+/** Every add-on wired in the hand-written source files under `dir`. */
+export const wiredAddons = (dir: string): WiredAddon[] =>
+  sourceFiles(dir).flatMap(wiredIn)
+
 /** Whether a file imports the package, or a path inside it. */
 const importsPackage = (code: string, packageName: string): boolean => {
   const name = packageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

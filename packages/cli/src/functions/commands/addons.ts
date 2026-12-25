@@ -1,11 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { dirname, extname, join, relative } from 'path'
 import semver from 'semver'
 import { spawnSync } from 'node:child_process'
@@ -14,6 +7,13 @@ import { parseOpenAPISpec } from '@pikku/openapi-parser'
 import { findInstallRoot } from './update.js'
 import { owningPackageDir, wireAddonFile } from './install-addon.js'
 import { newAddon, parseHeaderOptions } from './new-addon.js'
+import {
+  installedPikkuPackages,
+  isPastRange,
+  peerAdvice,
+  peerMismatches,
+  peerMismatchLine,
+} from './addon-peers.js'
 import { confirmGrants, grantLines } from './addon-grants.js'
 import {
   fetchOpenAPIRegistryEntry,
@@ -22,7 +22,7 @@ import {
 } from './openapi-registry.js'
 import { registryUrl } from '../../utils/remote-addon-sync.js'
 import { currentCliInvocation } from '../../utils/cli-invocation.js'
-import { removeAddon } from './addon-remove.js'
+import { removeAddon, wiredAddons, type WiredAddon } from './addon-remove.js'
 
 export type AddonSource =
   | { kind: 'spec'; spec: string }
@@ -79,7 +79,7 @@ const NPM_NAME =
  */
 export function runPackageManager(
   packageManager: string,
-  command: 'add' | 'remove',
+  command: 'add' | 'remove' | 'install',
   packageNames: string[],
   cwd: string
 ): boolean {
@@ -185,6 +185,55 @@ function installedPackageDir(
   }
 }
 
+const installedVersion = (
+  from: string,
+  packageName: string
+): string | undefined => {
+  const dir = installedPackageDir(from, packageName)
+  return dir
+    ? JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version
+    : undefined
+}
+
+/** The packages a package.json lists, whatever the field. */
+export const declaredPackages = (dir: string): Set<string> => {
+  const path = join(dir, 'package.json')
+  if (!existsSync(path)) return new Set()
+  const manifest = JSON.parse(readFileSync(path, 'utf8'))
+  return new Set(
+    Object.keys({
+      ...manifest.dependencies,
+      ...manifest.devDependencies,
+      ...manifest.optionalDependencies,
+      ...manifest.peerDependencies,
+    })
+  )
+}
+
+/** The name to wire a published add-on under, or why it cannot be. */
+export const nameToWire = (
+  packageName: string,
+  asked: string | undefined,
+  wired: Pick<WiredAddon, 'name' | 'packageName'>[]
+): { name: string } | { problem: string } => {
+  const same = wired.filter((addon) => addon.packageName === packageName)
+  if (!asked && same.length)
+    return {
+      problem: `${packageName} is already wired as ${same.map((addon) => addon.name).join(' and ')}. To wire it once more, give it a name of its own with --name.`,
+    }
+  if (asked && !/^[a-zA-Z][a-zA-Z0-9]*$/.test(asked))
+    return {
+      problem: `--name takes letters and digits, starting with a letter (got "${asked}")`,
+    }
+  const name = asked ?? addonCamelName(packageName)
+  const taken = wired.find((addon) => addon.name === name)
+  if (taken)
+    return {
+      problem: `The name ${name} is already used by ${taken.packageName}. Choose another with --name.`,
+    }
+  return { name }
+}
+
 const AUTH_MODES = ['user', 'shared', 'none']
 
 export const pikkuAddonsAdd = pikkuSessionlessFunc<
@@ -286,7 +335,7 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
     }
 
     const packageDir = owningPackageDir(srcDir, root) ?? root
-    const { packageManager } = findInstallRoot(packageDir)
+    const { dir: installDir, packageManager } = findInstallRoot(packageDir)
     if (packageManager === 'unknown') {
       logger.error(`Could not tell which package manager owns ${packageDir}`)
       process.exit(1)
@@ -295,43 +344,87 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
       ? join(srcDir, 'addons')
       : srcDir
 
-    const wiredName = (packageName: string): string | undefined => {
-      if (!existsSync(addonsDir)) return undefined
-      for (const file of readdirSync(addonsDir).sort()) {
-        if (!file.endsWith('.addon.ts')) continue
-        const text = readFileSync(join(addonsDir, file), 'utf8')
-        if (text.includes(`package: '${packageName}'`)) {
-          return text.match(/name:\s*'([^']+)'/)?.[1]
-        }
-      }
-      return undefined
+    const wiredName = (packageName: string): string | undefined =>
+      wiredAddons(srcDir).find((addon) => addon.packageName === packageName)
+        ?.name
+
+    const wanted = nameToWire(
+      source.packageName,
+      input.name,
+      wiredAddons(srcDir)
+    )
+    if ('problem' in wanted) {
+      logger.error(wanted.problem)
+      process.exit(1)
     }
 
     const lines: string[] = []
+    const declared = declaredPackages(packageDir)
+    /** Installed by this command, so undoing it takes them out again. */
     const addedPackages: string[] = []
+    const wiredPackages: string[] = []
     const wroteFiles: string[] = []
     const wired: { name: string; uses: Record<string, string> }[] = []
     const missing: string[] = []
+    /** Takes out what this command put in, and nothing the project had. */
+    const removeAdded = () => {
+      for (const file of wroteFiles) rmSync(file, { force: true })
+      if (
+        addedPackages.length &&
+        !runPackageManager(packageManager, 'remove', addedPackages, packageDir)
+      ) {
+        logger.error(
+          `Taking ${addedPackages.join(', ')} out again failed. Run ${packageManager} remove ${addedPackages.join(' ')}.`
+        )
+      }
+    }
     const install = (packageName: string, chain: string[]): string => {
-      const already = wiredName(packageName)
+      const asked = chain.length === 0
+      const already = asked ? undefined : wiredName(packageName)
       if (already) return already
       if (chain.includes(packageName)) {
         logger.error(`${[...chain, packageName].join(' -> ')} needs itself`)
         process.exit(1)
       }
       const version = chain.length === 0 ? source.version : undefined
-      const spec = version ? packageName + '@' + version : packageName
-      const exact = version
-        ? [packageManager === 'npm' ? '--save-exact' : '--exact']
-        : []
-      logger.info(`${packageManager} add ${spec} (${packageDir})`)
-      if (
-        !runPackageManager(packageManager, 'add', [spec, ...exact], packageDir)
-      ) {
-        logger.error(`${packageManager} add ${packageName} failed`)
-        process.exit(1)
+      if (declared.has(packageName)) {
+        if (
+          !installedPackageDir(packageDir, packageName) &&
+          !runPackageManager(packageManager, 'install', [], installDir)
+        ) {
+          logger.error(`${packageManager} install failed`)
+          process.exit(1)
+        }
+        const has = installedVersion(packageDir, packageName)
+        if (version && has !== version) {
+          logger.error(
+            `${packageName} is already in package.json, at ${has ?? 'a version that is not installed'}. Change its version there first, then add it again.`
+          )
+          process.exit(1)
+        }
+        logger.info(
+          `${packageName} is already in package.json, so it only needs wiring`
+        )
+      } else {
+        const spec = version ? packageName + '@' + version : packageName
+        const exact = version
+          ? [packageManager === 'npm' ? '--save-exact' : '--exact']
+          : []
+        logger.info(`${packageManager} add ${spec} (${packageDir})`)
+        if (
+          !runPackageManager(
+            packageManager,
+            'add',
+            [spec, ...exact],
+            packageDir
+          )
+        ) {
+          logger.error(`${packageManager} add ${packageName} failed`)
+          process.exit(1)
+        }
+        addedPackages.push(packageName)
       }
-      addedPackages.push(packageName)
+      wiredPackages.push(packageName)
       const installed = installedPackageDir(packageDir, packageName)
       const uses: Record<string, string> = {}
       for (const needed of installed ? addonNeeds(installed) : []) {
@@ -343,8 +436,15 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
         uses[needed] = install(needed, [...chain, packageName])
       }
       if (missing.length) return ''
-      const camelName = addonCamelName(packageName)
+      const camelName = asked ? wanted.name : addonCamelName(packageName)
       const wirePath = join(addonsDir, `${camelName}.addon.ts`)
+      if (existsSync(wirePath)) {
+        removeAdded()
+        logger.error(
+          `${relative(root, wirePath)} already exists, so nothing was added. Choose another name with --name.`
+        )
+        process.exit(1)
+      }
       mkdirSync(addonsDir, { recursive: true })
       writeFileSync(
         wirePath,
@@ -375,40 +475,33 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
       return camelName
     }
 
-    if (wiredName(source.packageName)) {
-      if (source.version) {
-        const installed = installedPackageDir(packageDir, source.packageName)
-        if (
-          !installed ||
-          JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
-            .version !== source.version
-        )
-          throw new Error(
-            'Review the existing project dependency before changing its version'
-          )
-      }
-      logger.warn(`${source.packageName} is already wired — left as it is`)
-      return
-    }
+    const before = installedPikkuPackages(packageDir)
     install(source.packageName, [])
-    const undo = () => {
-      for (const file of wroteFiles) rmSync(file, { force: true })
-      if (addedPackages.length) {
-        runPackageManager(packageManager, 'remove', addedPackages, packageDir)
-      }
-    }
     if (missing.length) {
-      undo()
+      removeAdded()
       logger.error(
         `${missing.join('; ')}. Nothing was installed. Re-run with --dependencies to install them too.`
       )
       process.exit(1)
     }
+    const mismatches = peerMismatches(packageDir, wiredPackages, before)
+    const blocking = mismatches.filter((mismatch) => !isPastRange(mismatch))
+    if (blocking.length) {
+      removeAdded()
+      logger.error(
+        `${blocking.map(peerMismatchLine).join('; ')}. The app might not start, so nothing was added. ${peerAdvice(blocking)}.`
+      )
+      process.exit(1)
+    }
+    for (const mismatch of mismatches)
+      logger.warn(
+        `${peerMismatchLine(mismatch)}. It was made for an older Pikku and may not work.`
+      )
     for (const line of lines) logger.info(line)
     const grants = grantLines(wired)
     for (const line of grants) logger.info(line)
     if (input.dryRun) {
-      undo()
+      removeAdded()
       logger.info(
         'Dry run: the package was installed to read what it needs, then removed again. Nothing is left in the project.'
       )
@@ -419,7 +512,7 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
       interactive: !!process.stdin.isTTY && !!process.stdout.isTTY,
     })
     if (decision !== 'proceed') {
-      undo()
+      removeAdded()
       logger.error(
         decision === 'declined'
           ? 'Nothing was installed.'
