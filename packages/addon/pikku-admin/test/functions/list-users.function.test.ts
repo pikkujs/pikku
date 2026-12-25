@@ -4,6 +4,8 @@ import { listUsers } from '../../src/functions/list-users.function.js'
 
 type Row = Record<string, any>
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
 type Clause = { field: string; operator?: string; value: any }
 
 /**
@@ -23,6 +25,16 @@ const matches = (row: Row, where: Clause[]) =>
       case 'ends_with':
         return typeof value === 'string' && value.endsWith(clause.value)
       case 'not_in':
+        // What Postgres does with a `uuid` column, and with an empty list.
+        if (clause.value.length === 0) {
+          throw new Error('syntax error at or near ")"')
+        }
+        if (
+          UUID.test(value) &&
+          !clause.value.every((id: string) => UUID.test(id))
+        ) {
+          throw new Error('invalid input syntax for type uuid')
+        }
         return !(clause.value as any[]).includes(value)
       case 'in':
         return (clause.value as any[]).includes(value)
@@ -105,7 +117,7 @@ describe('admin listUsers — who is in the directory', () => {
       person('alice', 3),
       person('bot', 2, { virtualUser: true }),
       person('operator', 1, { email: 'operator-1@host.internal' }),
-      person('pikku-platform', 0),
+      person('pikku-platform', 0, { email: 'platform@pikku.internal' }),
     ])
 
     const { users, total } = await call({ auth })
@@ -115,6 +127,21 @@ describe('admin listUsers — who is in the directory', () => {
       ['alice']
     )
     assert.equal(total, 1, 'total counts people, not rows')
+  })
+
+  test('compares ids only with ids from the table, so uuid ids work on Postgres', async () => {
+    const id = (n: number) => `0c502251-a13c-4c1b-bf5e-7becea50472${n}`
+    const people = [person(id(1), 2), person(id(2), 1)]
+    const platform = person(id(3), 0, { email: 'platform@pikku.internal' })
+
+    for (const rows of [people, [...people, platform]]) {
+      const { users, total } = await call({ auth: fakeAuth(rows) })
+      assert.deepEqual(
+        users.map((user: Row) => user.id),
+        [id(1), id(2)]
+      )
+      assert.equal(total, 2)
+    }
   })
 
   test('does not query a marker column the host never declared', async () => {

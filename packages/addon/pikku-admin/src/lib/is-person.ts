@@ -1,10 +1,4 @@
 /**
- * The platform's own principal, created by `credentialOAuth()` to own
- * singleton credentials. It is never signed into and it is not a person.
- */
-export const PLATFORM_USER_ID = 'pikku-platform'
-
-/**
  * The column a synthetic principal is stamped with on the way in: `virtualUser` by
  * the scenario virtual user plugin. A host that does not wire it has no such column,
  * which is why it is looked up in the schema before it is queried rather than
@@ -14,7 +8,9 @@ export const SYNTHETIC_MARKERS = ['virtualUser'] as const
 
 /**
  * Service accounts created by a host's own sign-in route use an address on the
- * reserved `.internal` top level, which no person can receive mail on.
+ * reserved `.internal` top level, which no person can receive mail on. So does the
+ * platform's own principal (`platform@pikku.internal`), which `credentialOAuth()`
+ * creates to own singleton credentials.
  */
 export const SYNTHETIC_EMAIL_SUFFIX = '.internal'
 
@@ -25,5 +21,4 @@ export const SYNTHETIC_EMAIL_SUFFIX = '.internal'
  */
 export const isPerson = (row: any) =>
   row.virtualUser !== true &&
-  row.id !== PLATFORM_USER_ID &&
   !String(row.email ?? '').endsWith(SYNTHETIC_EMAIL_SUFFIX)
