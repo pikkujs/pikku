@@ -4,8 +4,7 @@ import { existsSync } from 'node:fs'
 import { discoverTargets, type ValidateTarget } from './validate-targets.js'
 import { validationProfile } from './validation-profile.js'
 import { dirname, join, resolve } from 'node:path'
-import type { CheckData, PikkuCheck } from '@pikku/core/check'
-import { withinTime } from '../../checks/index.js'
+import type { CheckData } from '@pikku/core/check'
 import { runVerify } from '@pikku/code-edit/verify'
 import { isAddonPackage } from './checks/addon-package.check.js'
 import * as PIKKU_CHECKS from './checks/index.js'
@@ -22,7 +21,11 @@ import { runProjectLayoutChecks } from './project-layout-checks.js'
 import { runTypeIdentityChecks } from './type-identity-checks.js'
 import { runWorkspaceExportsChecks } from './workspace-exports-checks.js'
 import { applyRuleSeverity } from './rule-severity.js'
-import { CheckProjects, UnreadableConfigError } from './check-projects.js'
+import {
+  CheckProjects,
+  UnreadableConfigError,
+  type LoadedCheck,
+} from './check-projects.js'
 import type { ValidateFinding as Finding } from './virtual-user-checks.js'
 
 export { discoverTargets, type ValidateTarget }
@@ -312,7 +315,7 @@ const checkId = (exported: string): string =>
 type Declared = {
   name: string
   title: string
-  load: () => Promise<PikkuCheck>
+  load: () => Promise<LoadedCheck>
   /** The project that declares it. Unset for one that ships with the CLI. */
   owner?: string
   /** What the add-on that ships it is wired as. */
@@ -330,8 +333,8 @@ const fromCheck = (
     ...(addon ? { addon: { name: addon } } : {}),
   })
   /** Loaded once: a check file that hangs must not be waited for in every package. */
-  let loading: Promise<PikkuCheck> | undefined
-  const loaded = () => (loading ??= withinTime(load()))
+  let loading: Promise<LoadedCheck> | undefined
+  const loaded = () => (loading ??= load())
   /** Why it could not be asked whether it applies, by folder. It is planned all the same, to say so. */
   const failures = new Map<string, unknown>()
   const failed = (dir: string, error: unknown): boolean => {
@@ -345,7 +348,7 @@ const fromCheck = (
     id: prefix + checkId(name),
     subject: title,
     applies: async ({ dir }, options) => {
-      let check: PikkuCheck
+      let check: LoadedCheck
       try {
         check = await loaded()
       } catch (error) {

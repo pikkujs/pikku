@@ -200,6 +200,28 @@ describe("a project's own checks", () => {
     })
   }
 
+  test('load project services only in the isolated process', async () => {
+    await write(
+      'src/own.check.ts',
+      `export const own = {
+      title:'isolated',
+      applies({config}) {return !!config},
+      func({meta},_,{report}) {if(meta) report.info('read',{message:'yes',fix:''})}
+    }`
+    )
+    const projects = new CheckProjects()
+    projects.services = () => {
+      throw new Error('Parent loaded services')
+    }
+    const check = await projects.loadCheck(
+      root,
+      'own',
+      projects.declared(root).own!
+    )
+    assert.equal(await projects.applies(check, root), true)
+    assert.equal((await projects.run(check, root))[0]?.id, 'read')
+  })
+
   test('kill a blocked check and retain findings sent before it blocked', async () => {
     await write(
       'src/own.check.ts',

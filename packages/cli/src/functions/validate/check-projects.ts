@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { isolatedCheck } from './isolated-check.js'
+import { isolatedCheck, type IsolatedCheck } from './isolated-check.js'
 import type { CheckData, CheckServices, PikkuCheck } from '@pikku/core/check'
 import { LocalMetaService } from '@pikku/core/services/local-meta'
 import {
@@ -26,6 +26,8 @@ import {
 } from '../../utils/project-packages.js'
 import { ProjectFiles } from './project-files.js'
 import type { ValidateFinding } from './virtual-user-checks.js'
+
+export type LoadedCheck = PikkuCheck | IsolatedCheck
 
 const readConfig = (dir: string): Record<string, unknown> => {
   const file = join(dir, 'pikku.config.json')
@@ -241,31 +243,32 @@ export class CheckProjects {
     name: string,
     listed: ChecksMeta[string],
     timeoutMs = CHECK_TIMEOUT_MS
-  ): Promise<PikkuCheck> {
+  ): Promise<IsolatedCheck> {
     return isolatedCheck(this.moduleOf(dir, listed), name, timeoutMs)
   }
 
   async applies(
-    { applies, scope }: PikkuCheck,
+    check: LoadedCheck,
     dir: string,
     data: CheckData = {}
   ): Promise<boolean> {
-    if (!applies) return true
+    if (!check.applies) return true
+    if ('run' in check) return check.applies(dir, data)
+    const { applies, scope } = check
     const services = await this.services(dir, scope)
     return withinTime((async () => applies(services, data))())
   }
 
   /** Runs a check on a folder, and gives its findings as `pikku validate` reports them. */
   async run(
-    check: PikkuCheck,
+    check: LoadedCheck,
     dir: string,
     data: CheckData = {}
   ): Promise<ValidateFinding[]> {
-    const found = await runCheck(
-      check,
-      await this.services(dir, check.scope),
-      data
-    )
+    const found =
+      'run' in check
+        ? await check.run(dir, data)
+        : await runCheck(check, await this.services(dir, check.scope), data)
     return found.map(({ fix, path, ...finding }) => ({
       ...finding,
       path: path ? resolve(dir, path) : dir,

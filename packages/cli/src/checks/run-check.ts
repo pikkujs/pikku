@@ -2,6 +2,7 @@ import type {
   CheckData,
   CheckFinding,
   CheckProblem,
+  CheckReport,
   CheckServices,
   CheckSeverity,
   PikkuCheck,
@@ -46,9 +47,23 @@ export const runCheck = async (
   data: CheckData = {},
   { timeoutMs = CHECK_TIMEOUT_MS }: { timeoutMs?: number } = {}
 ): Promise<CheckFinding[]> => {
-  // Project and addon checks run in a killable child. A caller supplying
-  // an in-memory closure can also block the timer until the closure returns.
-  const started = performance.now()
+  return captureFindings(check.title, async (report) => {
+    // A caller supplying a closure can block the timer until it returns.
+    const started = performance.now()
+    await withinTime(
+      Promise.resolve(check.func(services, data, { report })),
+      timeoutMs
+    )
+    if (performance.now() - started > timeoutMs)
+      throw new Error(`it took more than ${timeoutMs / 1000}s`)
+  })
+}
+
+/** Includes findings reported before an exception or an enforced child deadline. */
+export const captureFindings = async (
+  title: string,
+  execute: (report: CheckReport) => Promise<void>
+): Promise<CheckFinding[]> => {
   const findings: CheckFinding[] = []
   const add =
     (severity: CheckSeverity) => (id: string, problem: CheckProblem) => {
@@ -56,15 +71,10 @@ export const runCheck = async (
     }
   const report = { error: add('error'), warn: add('warn'), info: add('info') }
   try {
-    await withinTime(
-      (async () => check.func(services, data, { report }))(),
-      timeoutMs
-    )
-    if (performance.now() - started > timeoutMs)
-      throw new Error(`it took more than ${timeoutMs / 1000}s`)
+    await execute(report)
     return [...findings]
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    return [...findings, failed(check.title, reason)]
+    return [...findings, failed(title, reason)]
   }
 }

@@ -112,7 +112,7 @@ export type CheckReport = {
   info: (id: string, problem: CheckProblem) => void
 }
 
-/** The project's own files, read once and shared by every check. Paths are relative to the project's folder. */
+/** The project's own files, cached within an invocation. Paths are relative to the project's folder. */
 export interface CheckFiles {
   /** The project's folder, absolute. */
   readonly root: string
@@ -131,7 +131,7 @@ export type CheckLogger = {
 
 /** What a check may read. None of the app's own services: nothing of the app is running. */
 export type CheckServices = {
-  /** Everything Pikku generated about the project, loaded once and frozen. */
+  /** Everything Pikku generated about the project, as a frozen snapshot. */
   meta: ProjectMeta
   /** The project's source, for what the meta does not say. */
   files: CheckFiles

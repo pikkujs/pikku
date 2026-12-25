@@ -38,9 +38,9 @@ If one file can answer the question, write a lint rule instead.
 | data     | `release`, set only when the run decides whether the project can ship (`--strict`, or a deploy). `addon`, set only for a check an add-on ships. |
 | wire     | `report.error`, `report.warn` and `report.info`. Only an error fails the run.                                                                   |
 
-`meta` is everything Pikku generated: `functions`, `http`, `workflows`, `agents`, `secrets` and so on. It is loaded once for all checks and frozen. `meta.usersOf(id)` lists what uses a function: its routes, channels, schedules, queues, workflow steps, agents and the functions that call it. What an installed add-on does inside its own package is not included, nor is a client calling an exposed function by name, so "nothing uses it" is only certain for a function that is not exposed.
+`meta` is everything Pikku generated: `functions`, `http`, `workflows`, `agents`, `secrets` and so on. Each invocation gets a frozen snapshot. `meta.usersOf(id)` lists what uses a function: its routes, channels, schedules, queues, workflow steps, agents and the functions that call it. What an installed add-on does inside its own package is not included, nor is a client calling an exposed function by name, so "nothing uses it" is only certain for a function that is not exposed.
 
-`files` reads the project's files, each of them once: `exists`, `read` and `find`.
+`files` provides `exists`, `read` and `find`. Reads and searches are cached within an invocation.
 
 ## Error, warning or nothing
 
@@ -57,6 +57,8 @@ An app turns a problem off, or changes its severity, by its id:
 ```
 
 ## Checking each package
+
+The CLI imports a project or add-on check, evaluates `applies` and runs `func` in separate processes. Each phase has a two-minute deadline. When a phase times out, the CLI stops that process, keeps any findings already received and reports a failure. Avoid relying on module state between phases. Checks run with your permissions and should only read data.
 
 A project check runs once and reads generated metadata from the main package if there is one. With `scope: 'package'` the check runs on the project root and each package, one at a time. Each run gets that folder's own `files`, `config` and `meta`. The root's metadata may be empty. The project's `validate.rules` hold in its packages too.
 

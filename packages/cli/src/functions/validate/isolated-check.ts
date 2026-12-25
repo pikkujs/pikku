@@ -6,6 +6,7 @@ import type {
   CheckReport,
   PikkuCheck,
 } from '@pikku/core/check'
+import { captureFindings } from '../../checks/run-check.js'
 import { isCompiled } from '../../utils/cli-invocation.js'
 
 type Request =
@@ -23,12 +24,17 @@ export type CheckResponse =
   | { kind: 'finding'; finding: CheckFinding }
   | { kind: 'failed'; message: string }
 
+export type IsolatedCheck = Pick<PikkuCheck, 'title' | 'scope'> & {
+  applies?: (dir: string, data: CheckData) => Promise<boolean>
+  run: (dir: string, data: CheckData) => Promise<CheckFinding[]>
+}
+
 /** The deadline must run outside the process that imports and executes project code. */
 export const isolatedCheck = async (
   path: string,
   name: string,
   timeoutMs: number
-): Promise<PikkuCheck> => {
+): Promise<IsolatedCheck> => {
   const invoke = (request: Request, report?: CheckReport) =>
     new Promise<Result>((resolve, reject) => {
       const args = isCompiled(import.meta.url)
@@ -85,11 +91,12 @@ export const isolatedCheck = async (
     title: title!,
     scope,
     applies: applies
-      ? async ({ files }, data) =>
-          (await invoke({ action: 'applies', dir: files.root, data })).applies!
+      ? async (dir, data) =>
+          (await invoke({ action: 'applies', dir, data })).applies!
       : undefined,
-    func: async ({ files }, data, { report }) => {
-      await invoke({ action: 'run', dir: files.root, data }, report)
-    },
+    run: (dir, data) =>
+      captureFindings(title!, async (report) => {
+        await invoke({ action: 'run', dir, data }, report)
+      }),
   }
 }

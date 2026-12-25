@@ -356,11 +356,11 @@ import { PikkuCLI } from '../.pikku/cli/pikku-cli.gen.js'
 if (process.send && process.argv[2] === '--pikku-check-child') {
   await import('../src/functions/validate/check-child.js')
 } else {
-await useSqliteLibrary()
-const updateCheck = checkForUpdate()
-await PikkuCLI(process.argv.slice(2))
-await updateCheck
-process.exit(process.exitCode ?? 0)
+  await useSqliteLibrary()
+  const updateCheck = checkForUpdate()
+  await PikkuCLI(process.argv.slice(2))
+  await updateCheck
+  process.exit(process.exitCode ?? 0)
 }
 ENTRY
 
