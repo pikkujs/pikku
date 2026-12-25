@@ -51,6 +51,13 @@ const CLIENT_FILE_KEYS = [
   'tanstackStartFile',
 ] as const
 
+export const DEFAULT_IGNORE_FILES = [
+  '**/*.test.ts',
+  '**/*.spec.ts',
+  '**/node_modules/**',
+  '**/dist/**',
+]
+
 export const getPikkuCLIConfig = async (
   logger: CLILogger,
   configFile: string | undefined = undefined,
@@ -686,12 +693,7 @@ const _getPikkuCLIConfig = async (
       runtimeDir,
       sourceDirs: mainPass ? [mainPackage!.entry] : projectSourceDirs(rootDir),
       registry: config.registry ?? DEFAULT_ADDON_REGISTRY,
-      ignoreFiles: config.ignoreFiles ?? [
-        '**/*.test.ts',
-        '**/*.spec.ts',
-        '**/node_modules/**',
-        '**/dist/**',
-      ],
+      ignoreFiles: config.ignoreFiles ?? DEFAULT_IGNORE_FILES,
       schema: {
         additionalProperties: false,
         supportsImportAttributes: true,

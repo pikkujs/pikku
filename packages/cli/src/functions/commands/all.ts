@@ -1,3 +1,5 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { WorkflowService } from '@pikku/core/workflow'
 import { pikkuVoidFunc } from '#pikku/function'
 import { withCodegenLock } from '../../utils/codegen-lock.js'
@@ -6,6 +8,7 @@ import {
   repairStaleLeaves,
   repairStubScenarioBarrel,
 } from '../../utils/stale-leaves.js'
+import { INCOMPLETE_FILE } from '../wirings/checks/read-checks.js'
 
 export const all = pikkuVoidFunc({
   remote: true,
@@ -15,6 +18,11 @@ export const all = pikkuVoidFunc({
     { rpc }
   ) => {
     await withCodegenLock(logger, config.outDir, async () => {
+      // Left behind by a run that fails or is stopped, for `pikku validate`.
+      const incomplete = join(config.outDir, INCOMPLETE_FILE)
+      await mkdir(config.outDir, { recursive: true })
+      await writeFile(incomplete, '')
+
       await repairStaleLeaves(logger, config)
       await repairStubScenarioBarrel(logger, config)
 
@@ -37,6 +45,8 @@ export const all = pikkuVoidFunc({
         rpc,
         { inline: true }
       )
+
+      if (!logger.hasCriticalErrors()) await rm(incomplete, { force: true })
 
       // Reached only on success (startWorkflow re-throws → non-zero exit above),
       // so the diff never emits on a failed codegen. Print it as a single marker

@@ -1,9 +1,15 @@
 import { rm } from 'node:fs/promises'
+import { join, relative } from 'node:path'
 import { ErrorCode } from '@pikku/inspector'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { writeFileInDir } from '../../../utils/file-writer.js'
-import { findProjectChecks, installedChecks } from './read-checks.js'
+import {
+  CHECK_ADDONS_FILE,
+  findProjectChecks,
+  installedChecks,
+  type CheckAddons,
+} from './read-checks.js'
 
 /**
  * Lists the project's checks, and those of the add-ons it wires, for
@@ -18,8 +24,15 @@ export const pikkuChecks = pikkuSessionlessFunc<void, void>({
     }
     if (problems.length > 0) return
     // An add-on lists only its own: the app that wires it runs them.
+    const addons: CheckAddons = []
     if (!config.addon) {
       const { rpc } = await getInspectorState()
+      for (const [name, declaration] of rpc.wireAddonDeclarations) {
+        if (declaration.remote) continue
+        const file =
+          declaration.file && relative(config.configDir, declaration.file)
+        addons.push([name, { package: declaration.package, file }])
+      }
       Object.assign(
         found,
         await installedChecks(
@@ -31,6 +44,12 @@ export const pikkuChecks = pikkuSessionlessFunc<void, void>({
             )
         )
       )
+    }
+    const addonsFile = join(config.outDir, CHECK_ADDONS_FILE)
+    if (addons.length === 0) {
+      await rm(addonsFile, { force: true })
+    } else {
+      await writeFileInDir(logger, addonsFile, JSON.stringify(addons, null, 2))
     }
     if (Object.keys(found).length === 0) {
       await rm(config.checksMetaJsonFile, { force: true })

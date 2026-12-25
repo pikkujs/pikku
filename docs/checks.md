@@ -24,6 +24,8 @@ export const requireStripeWebhookRoute = pikkuCheck({
 
 Export it from a `*.check.ts` file, as `export const name = pikkuCheck({ … })` with a plain string for the `title`. `pikku all` lists the checks it finds in `.pikku/check/pikku-checks-meta.gen.json`, so run it after adding one. Nothing the app loads names a check, so none is deployed.
 
+`pikku validate` fails when the last `pikku all` did not finish, or when a check is declared that the list does not have. Either way it would otherwise pass without running what you expect.
+
 Name the export as you would a lint rule (`requireStripeWebhookRoute`). The `title` is the English.
 
 If one file can answer the question, write a lint rule instead.

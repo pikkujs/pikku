@@ -67,6 +67,41 @@ describe("a project's own checks", () => {
     ])
   })
 
+  const stopped = async () =>
+    (await own()).findings
+      .filter((f) => f.id === 'check-failed')
+      .map((f) => f.message)
+
+  test('fail the run when `pikku all` did not finish', async () => {
+    await write('.pikku/pikku-all-incomplete', '')
+    assert.deepEqual(await stopped(), ['The last `pikku all` did not finish'])
+  })
+
+  test('fail the run when one has been declared since the list', async () => {
+    await write(
+      'src/new.check.ts',
+      `export const added = pikkuCheck({ title: 'New', func() {} })`
+    )
+    assert.deepEqual(await stopped(), [
+      'The list of checks is out of date: added',
+    ])
+  })
+
+  test('fail the run when an add-on has shipped one since the list', async () => {
+    await write('node_modules/@x/pay/package.json', '{"name":"@x/pay"}')
+    await write(
+      'node_modules/@x/pay/dist/.pikku/addon/check/pikku-checks-meta.gen.json',
+      JSON.stringify({ hook: { title: 'Heard', file: 'src/hook.check.ts' } })
+    )
+    await write(
+      '.pikku/check/pikku-checks-addons.gen.json',
+      JSON.stringify([['pay', { package: '@x/pay' }]])
+    )
+    assert.deepEqual(await stopped(), [
+      'The list of checks is out of date: pay:hook',
+    ])
+  })
+
   test('are told when the run is for a release', async () => {
     const { findings } = await own({ strict: true })
     assert.equal(findings[0]?.severity, 'error')

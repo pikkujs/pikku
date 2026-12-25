@@ -9,8 +9,20 @@ import {
   runCheck,
   withinTime,
 } from '../../checks/index.js'
-import { CHECKS_FILE, type ChecksMeta } from '../wirings/checks/read-checks.js'
-import { findMainEntry } from '../../utils/project-packages.js'
+import {
+  CHECKS_FILE,
+  CHECK_ADDONS_FILE,
+  INCOMPLETE_FILE,
+  findProjectChecks,
+  installedChecks,
+  type CheckAddons,
+  type ChecksMeta,
+} from '../wirings/checks/read-checks.js'
+import { DEFAULT_IGNORE_FILES } from '../../utils/pikku-cli-config.js'
+import {
+  findMainEntry,
+  projectSourceDirs,
+} from '../../utils/project-packages.js'
 import { ProjectFiles } from './project-files.js'
 import type { ValidateFinding } from './virtual-user-checks.js'
 
@@ -129,6 +141,56 @@ export class CheckProjects {
     const file = this.listFile(dir)
     if (!existsSync(file)) return {}
     return JSON.parse(readFileSync(file, 'utf8'))
+  }
+
+  /**
+   * Why the list cannot be trusted: `pikku all` did not finish, or checks are
+   * declared that it does not have.
+   */
+  async outOfDate(dir: string): Promise<string | undefined> {
+    if (existsSync(join(projectOutput(dir), INCOMPLETE_FILE))) {
+      return 'The last `pikku all` did not finish'
+    }
+    const config = readConfig(dir) as {
+      rootDir?: string
+      ignoreFiles?: string[]
+    }
+    const rootDir = resolve(dir, config.rootDir ?? '.')
+    const { found } = await findProjectChecks({
+      rootDir,
+      configDir: dir,
+      sourceDirs: projectSourceDirs(rootDir),
+      ignoreFiles: config.ignoreFiles ?? DEFAULT_IGNORE_FILES,
+    })
+    const addonsFile = join(projectOutput(dir), CHECK_ADDONS_FILE)
+    if (existsSync(addonsFile)) {
+      const addons: CheckAddons = JSON.parse(readFileSync(addonsFile, 'utf8'))
+      Object.assign(
+        found,
+        await installedChecks(
+          { rootDir, configDir: dir },
+          addons.map(([name, { package: pkg, file }]) => [
+            name,
+            { package: pkg, file: file && resolve(dir, file) },
+          ])
+        )
+      )
+    }
+    let listed: ChecksMeta
+    try {
+      listed = this.declared(dir)
+    } catch {
+      // Said by the entry that reads the list to run it.
+      return
+    }
+    const missing = Object.keys(found).filter(
+      (name) =>
+        listed[name]?.file !== found[name]!.file ||
+        listed[name]?.title !== found[name]!.title
+    )
+    if (missing.length > 0) {
+      return `The list of checks is out of date: ${missing.join(', ')}`
+    }
   }
 
   /** The module a listed check is in. An installed add-on's is the compiled one. */

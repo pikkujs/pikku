@@ -6,6 +6,18 @@ import { addonResolutionDirs } from '@pikku/inspector'
 import { installedPackageDir } from '../../commands/meta-addons.js'
 import { findSourceFiles } from '../../../utils/find-source-files.js'
 
+/**
+ * The add-ons the list was made from, beside it, so `pikku validate` can tell
+ * when one has since shipped a check the list does not have.
+ */
+export const CHECK_ADDONS_FILE = 'check/pikku-checks-addons.gen.json'
+
+/** `file` is where the add-on is wired, relative to the folder of the config. */
+export type CheckAddons = [string, { package: string; file?: string }][]
+
+/** Where `pikku all` says it has not finished, in the folder it generates into. */
+export const INCOMPLETE_FILE = 'pikku-all-incomplete'
+
 export type CheckDeclarationProblem = { file: string; message: string }
 
 /** Where a generated tree keeps its list of checks. */

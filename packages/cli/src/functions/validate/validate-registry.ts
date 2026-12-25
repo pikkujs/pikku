@@ -419,6 +419,35 @@ const declaredChecks = (
   }
 }
 
+/** Planned only when it has something to say. */
+const checksCurrent = (dir: string, projects: CheckProjects): ValidateCheck => {
+  let reason: string | undefined
+  return {
+    id: 'checks-current',
+    subject: "The project's checks are the ones listed",
+    applies: async (target) => {
+      if (target.dir !== dir) return false
+      try {
+        reason = await projects.outOfDate(dir)
+      } catch (error) {
+        // The `app-project` check stops the run over that, naming the file.
+        if (error instanceof UnreadableConfigError) return false
+        reason = `Whether the list of checks is current cannot be told: ${error instanceof Error ? error.message : String(error)}`
+      }
+      return reason !== undefined
+    },
+    run: async () => [
+      {
+        id: CHECK_FAILED,
+        severity: 'error',
+        message: reason!,
+        path: dir,
+        fixHint: 'Run `pikku all` and fix what it reports.',
+      },
+    ],
+  }
+}
+
 export type ValidationPlan = Array<{
   check: ValidateCheck
   target: ValidateTarget
@@ -451,7 +480,10 @@ export async function planValidation(
   const declared = new Map(
     targets
       .filter(({ dir }) => isProject(dir))
-      .map(({ dir }) => [dir, declaredChecks(dir, projects)])
+      .map(({ dir }) => [
+        dir,
+        [checksCurrent(dir, projects), ...declaredChecks(dir, projects)],
+      ])
   )
   for (const found of targets) {
     const target = { ...found, project: projectOf(found.dir, declared) }
