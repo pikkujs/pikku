@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  findProjectChecks,
   installedChecks,
   readChecks,
 } from '../../../../src/functions/wirings/checks/read-checks.js'
@@ -101,7 +102,7 @@ test("a wired add-on's checks are listed from where it is installed", async () =
   const missing: string[] = []
   assert.deepEqual(
     await installedChecks(
-      root,
+      { rootDir: root, configDir: root },
       [
         ['pay', { package: '@x/pay', file }],
         ['far', { package: '@x/pay', file, remote: true }],
@@ -113,10 +114,47 @@ test("a wired add-on's checks are listed from where it is installed", async () =
       'pay:hook': {
         title: 'Heard',
         file: 'src/hook.check.ts',
-        addon: { name: 'pay', package: '@x/pay', dir },
+        addon: { name: 'pay', package: '@x/pay', dir, built: 'dist/' },
       },
     }
   )
   assert.deepEqual(missing, ['gone'])
   await rm(root, { recursive: true })
+})
+
+test('paths are relative to the config folder, not to rootDir', async () => {
+  const configDir = await mkdtemp(join(tmpdir(), 'checks-root-dir-'))
+  const rootDir = join(configDir, 'backend')
+  const addon = join(rootDir, 'node_modules/@x/pay')
+  await mkdir(join(addon, 'out/pay/.pikku/addon/check'), { recursive: true })
+  await mkdir(join(rootDir, 'src'), { recursive: true })
+  await writeFile(
+    join(rootDir, 'src/a.check.ts'),
+    `export const a = pikkuCheck({ title: 'A', func() {} })`
+  )
+  // Built somewhere other than dist, which its export says.
+  await writeFile(
+    join(addon, 'package.json'),
+    JSON.stringify({
+      name: '@x/pay',
+      exports: { './.pikku/*': './out/pay/.pikku/addon/*' },
+    })
+  )
+  await writeFile(
+    join(addon, 'out/pay/.pikku/addon/check/pikku-checks-meta.gen.json'),
+    JSON.stringify({ hook: { title: 'Heard', file: 'src/hook.check.ts' } })
+  )
+  const config = { rootDir, configDir, sourceDirs: ['.'] }
+  assert.equal(
+    (await findProjectChecks(config)).found.a!.file,
+    'backend/src/a.check.ts'
+  )
+  const found = await installedChecks(config, [['pay', { package: '@x/pay' }]])
+  assert.deepEqual(found['pay:hook']!.addon, {
+    name: 'pay',
+    package: '@x/pay',
+    dir: 'backend/node_modules/@x/pay',
+    built: 'out/pay/',
+  })
+  await rm(configDir, { recursive: true })
 })

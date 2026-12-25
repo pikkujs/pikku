@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { Lang, parse, type SgNode } from '@ast-grep/napi'
@@ -16,10 +16,13 @@ export type ChecksMeta = Record<
   string,
   {
     title: string
-    /** Relative to the project's folder, or to the add-on's package. */
+    /** Relative to the folder of the pikku.config.json, the project's or the add-on's. */
     file: string
-    /** The add-on that ships it: what it is wired as, and where it is installed, relative to the project's folder. */
-    addon?: { name: string; package: string; dir: string }
+    /**
+     * The add-on that ships it: what it is wired as, where it is installed
+     * relative to the project's folder, and where in it the build is.
+     */
+    addon?: { name: string; package: string; dir: string; built: string }
   }
 >
 
@@ -111,6 +114,7 @@ export const readChecks = (
 /** Every check a project declares in its own source, by export name. */
 export const findProjectChecks = async (config: {
   rootDir: string
+  configDir: string
   sourceDirs: string[]
   ignoreFiles?: string[]
 }): Promise<{ found: ChecksMeta; problems: CheckDeclarationProblem[] }> => {
@@ -124,7 +128,7 @@ export const findProjectChecks = async (config: {
   for (const path of files) {
     const source = await readFile(path, 'utf8')
     if (!source.includes('pikkuCheck')) continue
-    const file = relative(config.rootDir, path).replaceAll('\\', '/')
+    const file = relative(config.configDir, path).replaceAll('\\', '/')
     const read = readChecks(file, source)
     problems.push(...read.problems)
     for (const [name, check] of Object.entries(read.found)) {
@@ -139,12 +143,26 @@ export const findProjectChecks = async (config: {
   return { found, problems }
 }
 
+/** Where the package's `./.pikku/*` export says its generated files are. */
+const exportedPikkuDir = (dir: string): string | undefined => {
+  const { exports } = JSON.parse(
+    readFileSync(join(dir, 'package.json'), 'utf8')
+  )
+  let target = exports?.['./.pikku/*']
+  while (target && typeof target === 'object') {
+    target = target.import ?? target.default ?? Object.values(target)[0]
+  }
+  return typeof target === 'string'
+    ? target.replace(/^\.\//, '').replace(/\/?\*.*$/, '')
+    : undefined
+}
+
 /**
  * The checks the wired add-ons ship, from the list each one publishes. A remote
  * add-on contributes none: its package is not installed.
  */
 export const installedChecks = async (
-  rootDir: string,
+  { rootDir, configDir }: { rootDir: string; configDir: string },
   declarations: Iterable<
     [string, { package: string; file?: string; remote?: unknown }]
   >,
@@ -160,7 +178,12 @@ export const installedChecks = async (
       notInstalled(name, declaration.package)
       continue
     }
-    for (const base of ['dist/.pikku/addon', '.pikku/addon']) {
+    const bases = [
+      exportedPikkuDir(dir),
+      'dist/.pikku/addon',
+      '.pikku/addon',
+    ].filter((base): base is string => base !== undefined)
+    for (const base of bases) {
       const list = join(dir, base, CHECKS_FILE)
       if (!existsSync(list)) continue
       const shipped: ChecksMeta = JSON.parse(await readFile(list, 'utf8'))
@@ -168,7 +191,8 @@ export const installedChecks = async (
         const addon = {
           name,
           package: declaration.package,
-          dir: relative(rootDir, dir).replaceAll('\\', '/'),
+          dir: relative(configDir, dir).replaceAll('\\', '/'),
+          built: base.slice(0, Math.max(base.indexOf('.pikku'), 0)) || 'dist/',
         }
         found[`${name}:${check}`] = { title, file, addon }
       }

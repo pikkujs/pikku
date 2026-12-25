@@ -23,7 +23,7 @@ export const pikkuChecks = pikkuSessionlessFunc<void, void>({
       Object.assign(
         found,
         await installedChecks(
-          config.rootDir,
+          config,
           rpc.wireAddonDeclarations,
           (name, packageName) =>
             logger.warn(

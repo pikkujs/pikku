@@ -140,7 +140,7 @@ export class CheckProjects {
         `${addon.package} is no longer in ${addon.dir}, so run \`pikku all\` again`
       )
     }
-    const compiled = join(installed, 'dist', file.replace(/\.ts$/, '.js'))
+    const compiled = join(installed, addon.built, file.replace(/\.ts$/, '.js'))
     return existsSync(compiled) ? compiled : join(installed, file)
   }
 

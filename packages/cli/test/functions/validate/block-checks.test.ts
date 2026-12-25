@@ -136,4 +136,26 @@ describe('block checks', () => {
     )
     assert.deepEqual(await run(root), [])
   })
+
+  test("the project's own package wins over one of the same name outside it", async () => {
+    const outer = await mkdtemp(join(tmpdir(), 'pikku-blocks-outer-'))
+    await write(outer, 'package.json', '{"name":"o","workspaces":["apps/*"]}')
+    // A dot-folder, like a worktree inside its repository.
+    const root = join(outer, '.worktrees/app')
+    await write(root, 'pikku.config.json', '{"blocks":["@x/ui"]}')
+    await write(root, 'package.json', '{"name":"@x/ui"}')
+    await write(
+      root,
+      'src/blocks/Card.tsx',
+      `export const Card = () => <h1>Your app</h1>\n`
+    )
+    await write(outer, 'apps/other/package.json', '{"name":"@x/ui"}')
+    await write(outer, 'apps/other/src/blocks/Card.tsx', clean)
+
+    const findings = await run(root)
+    assert.equal(
+      findings.some((f) => f.id === 'block-literal-string'),
+      true
+    )
+  })
 })

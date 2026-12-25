@@ -213,7 +213,12 @@ describe("a project's own checks", () => {
         'stripe:hookRoute': {
           title: 'Heard',
           file: 'src/hook.check.ts',
-          addon: { name: 'stripe', package: '@x/pay', dir: addon },
+          addon: {
+            name: 'stripe',
+            package: '@x/pay',
+            dir: addon,
+            built: 'dist/',
+          },
         },
       })
     )

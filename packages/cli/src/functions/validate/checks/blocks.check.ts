@@ -99,18 +99,37 @@ const checkPackage = async (
   }
 }
 
-/** The outermost workspace a project is in: its block packages can be beside it. */
-const workspaceOf = (dir: string): string => {
-  let outermost = dir
-  for (let at = dir; dirname(at) !== at; at = dirname(at)) {
+/**
+ * The project, then each workspace it is in, nearest first: its block packages
+ * can be beside it.
+ */
+const searchRoots = (dir: string): string[] => {
+  const roots = [dir]
+  for (let at = dirname(dir); dirname(at) !== at; at = dirname(at)) {
     try {
       const file = readFileSync(join(at, 'package.json'), 'utf8')
-      if (JSON.parse(file).workspaces) outermost = at
+      if (JSON.parse(file).workspaces) roots.push(at)
     } catch {
       // No package here, or one another check reports.
     }
   }
-  return outermost
+  return roots
+}
+
+/** Where each named package is. The nearest one wins: a name can be used twice. */
+const findPackages = async (
+  dir: string,
+  names: string[]
+): Promise<Map<string, string>> => {
+  const byName = new Map<string, string>()
+  for (const root of searchRoots(dir)) {
+    if (names.every((name) => byName.has(name))) break
+    for (const target of await discoverTargets(root)) {
+      const name = packageName(target.dir)
+      if (name && !byName.has(name)) byName.set(name, target.dir)
+    }
+  }
+  return byName
 }
 
 export const blocks = pikkuCheck({
@@ -118,12 +137,9 @@ export const blocks = pikkuCheck({
   scope: 'package',
   applies: ({ config }) => listed(config) !== undefined,
   func: async ({ files, config }, _data, { report }) => {
-    const byName = new Map<string, string>()
-    for (const { dir } of await discoverTargets(workspaceOf(files.root))) {
-      const name = packageName(dir)
-      if (name) byName.set(name, dir)
-    }
-    for (const name of listed(config) ?? []) {
+    const names = listed(config) ?? []
+    const byName = await findPackages(files.root, names)
+    for (const name of names) {
       const dir = byName.get(name)
       if (dir) {
         await checkPackage(name, dir, report)
