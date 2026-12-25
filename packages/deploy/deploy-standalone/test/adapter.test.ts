@@ -6,7 +6,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { StandaloneProviderAdapter } from '../src/adapter.js'
+import { StandaloneProviderAdapter, bunCompileArgs } from '../src/index.js'
 
 const baseContext = {
   unit: { name: 'app', role: 'function' },
@@ -155,6 +155,30 @@ describe('StandaloneProviderAdapter port', () => {
 
     assert.match(source, /process\.env\.PORT \|\| '4740'/)
   })
+})
+
+test('Bun builds use AOT on the host and named targets unless explicitly disabled', () => {
+  const previous = process.env.PIKKU_COMPILE_AOT
+  try {
+    delete process.env.PIKKU_COMPILE_AOT
+    const defaults = bunCompileArgs()
+    assert.ok(defaults.includes('--aot'))
+    assert.ok(defaults.includes('--compile-autoload-dotenv'))
+    assert.ok(defaults.includes('--compile-autoload-bunfig'))
+    assert.deepEqual(bunCompileArgs('bun-linux-arm64'), [
+      ...defaults,
+      '--target=bun-linux-arm64',
+    ])
+    process.env.PIKKU_COMPILE_AOT = '0'
+    assert.deepEqual(bunCompileArgs('bun-linux-arm64'), [
+      'build',
+      '--compile',
+      '--target=bun-linux-arm64',
+    ])
+  } finally {
+    if (previous === undefined) delete process.env.PIKKU_COMPILE_AOT
+    else process.env.PIKKU_COMPILE_AOT = previous
+  }
 })
 
 describe('StandaloneProviderAdapter deploy output', () => {

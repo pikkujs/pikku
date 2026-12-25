@@ -1,5 +1,11 @@
 # @pikku/n8n-import
 
+## 0.0.15
+
+### Patch Changes
+
+- 382dc58: Rename declarative workflows to `pikkuFlow` and expose node state and branching on `wire.flow`. Change `scaffold.graph` to `scaffold.flow`, then run `pikku update --update` and `pikku all`. The built-in functions now use `@pikku/addon-flow` and the `flow:` namespace. Drain runs that still reference `graph:*` before switching.
+
 ## 0.0.14
 
 ### Patch Changes

@@ -262,6 +262,7 @@ const FILE_FEATURE_MAPPING = {
   'todos.': ['http', 'mcp', 'cli', 'channel'],
   'workflow.': ['workflows'],
   'graph.': ['workflows'],
+  'flow.': ['workflows'],
   'cli.': ['cli'],
   'mesh-rpc.': ['mesh-rpc'],
 } as const

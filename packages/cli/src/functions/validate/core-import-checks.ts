@@ -36,6 +36,8 @@ const ALLOWED_SUBPATHS = [
 ]
 
 const isAllowed = (specifier: string) =>
+  // The inspector resolves primitive declarations by this exact module identity.
+  specifier === '@pikku/core/primitive' ||
   ALLOWED_SUBPATHS.some(
     (allowed) => specifier === allowed || specifier.startsWith(`${allowed}/`)
   )
@@ -232,6 +234,12 @@ export const runCoreImportChecks = async (
   for (const [index, { fileName: file }] of sources.entries()) {
     for (const { module: specifier, names } of bindings[index]!) {
       if (!isCoreImport(specifier) || isAllowed(specifier)) continue
+      if (
+        pikkuConfig?.addon &&
+        (specifier === '@pikku/core/incidents' ||
+          specifier === '@pikku/core/telemetry-store')
+      )
+        continue
       let leaf = LEAF_FOR_SUBPATH.get(specifier)
       const partial = partialLeaves.get(specifier)
       if (

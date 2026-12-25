@@ -244,6 +244,12 @@
     "RemoteAddonTimeoutError",
     "rpcService"
   ],
+  "./primitive": [
+    "defineComponent",
+    "definePrimitive",
+    "defineSystem",
+    "defineWorld"
+  ],
   "./addon": [
     "RemoteAddonAuthError",
     "definePlugin",
@@ -333,9 +339,7 @@
     "refreshAttention",
     "refreshDueAttention"
   ],
-  "./check": [
-    "pikkuCheck"
-  ],
+  "./check": ["pikkuCheck"],
   "./messaging": [
     "MessageRouter",
     "createEmailProvider",

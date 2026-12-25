@@ -146,7 +146,10 @@
       ],
       "graph": [
         "create table \"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
-        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
+        "create table \"pikku_graph_history\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, \"revision\" integer not null, \"valid_at\" bigint not null, \"recorded_at\" bigint not null, \"connected\" integer not null, \"due\" integer not null, constraint \"pikku_graph_history_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"revision\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
+        "create index \"idx_pikku_graph_history_outgoing\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
+        "create index \"idx_pikku_graph_history_incoming\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
       ]
     },
     "app": {
@@ -295,7 +298,10 @@
       ],
       "graph": [
         "create table \"app\".\"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
-        "create index \"idx_pikku_graph_edges_incoming\" on \"app\".\"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
+        "create table \"app\".\"pikku_graph_history\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, \"revision\" integer not null, \"valid_at\" bigint not null, \"recorded_at\" bigint not null, \"connected\" integer not null, \"due\" integer not null, constraint \"pikku_graph_history_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"revision\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"app\".\"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
+        "create index \"idx_pikku_graph_history_outgoing\" on \"app\".\"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
+        "create index \"idx_pikku_graph_history_incoming\" on \"app\".\"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
       ]
     },
     "users": {
@@ -444,7 +450,10 @@
       ],
       "graph": [
         "create table \"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
-        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
+        "create table \"pikku_graph_history\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, \"revision\" integer not null, \"valid_at\" bigint not null, \"recorded_at\" bigint not null, \"connected\" integer not null, \"due\" integer not null, constraint \"pikku_graph_history_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"revision\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
+        "create index \"idx_pikku_graph_history_outgoing\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
+        "create index \"idx_pikku_graph_history_incoming\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
       ]
     }
   },
@@ -595,7 +604,10 @@
       ],
       "graph": [
         "create table \"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
-        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
+        "create table \"pikku_graph_history\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, \"revision\" integer not null, \"valid_at\" bigint not null, \"recorded_at\" bigint not null, \"connected\" integer not null, \"due\" integer not null, constraint \"pikku_graph_history_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"revision\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
+        "create index \"idx_pikku_graph_history_outgoing\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
+        "create index \"idx_pikku_graph_history_incoming\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
       ]
     },
     "app": {
@@ -744,7 +756,10 @@
       ],
       "graph": [
         "create table \"app\".\"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
-        "create index \"idx_pikku_graph_edges_incoming\" on \"app\".\"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
+        "create table \"app\".\"pikku_graph_history\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, \"revision\" integer not null, \"valid_at\" bigint not null, \"recorded_at\" bigint not null, \"connected\" integer not null, \"due\" integer not null, constraint \"pikku_graph_history_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"revision\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"app\".\"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
+        "create index \"idx_pikku_graph_history_outgoing\" on \"app\".\"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
+        "create index \"idx_pikku_graph_history_incoming\" on \"app\".\"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
       ]
     },
     "users": {
@@ -893,7 +908,10 @@
       ],
       "graph": [
         "create table \"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
-        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
+        "create table \"pikku_graph_history\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, \"revision\" integer not null, \"valid_at\" bigint not null, \"recorded_at\" bigint not null, \"connected\" integer not null, \"due\" integer not null, constraint \"pikku_graph_history_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"revision\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
+        "create index \"idx_pikku_graph_history_outgoing\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
+        "create index \"idx_pikku_graph_history_incoming\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
       ]
     }
   }

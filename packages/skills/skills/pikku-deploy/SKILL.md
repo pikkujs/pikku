@@ -31,6 +31,10 @@ Use the project's Pikku CLI. Check the package scripts and follow a working sibl
 | Serve the generated application   | `pikku serve`                                            |
 | Build a self-contained executable | `pikku deploy apply --provider standalone --runtime bun` |
 
+Standalone builds and `pikku binary` use Bun AOT by default. Build with Bun 1.5+
+on the target platform. For cross-compilation or an app that requires JIT, set
+`PIKKU_COMPILE_AOT=0` explicitly at build time. An AOT error fails the build.
+
 Pikku loads the generated wiring, builds services, starts the scheduler and owns server shutdown.
 Keep application construction in `pikkuServices` and application hooks in `pikkuServerLifecycle`.
 A host can supply `pikkuPlatformServices` through `--platform-services` for dev and serve,

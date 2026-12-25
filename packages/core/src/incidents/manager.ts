@@ -6,7 +6,7 @@ import {
 import { commandChecks } from './confirmed.js'
 import { BadRequestError, ConflictError } from '../errors/index.js'
 import { decodeBase64UrlText, encodeBase64UrlText } from '../crypto-utils.js'
-import type { IncidentRecoveryEvidence } from './telemetry.js'
+import { failureLookback, type IncidentRecoveryEvidence } from './telemetry.js'
 import {
   defineIssue,
   findingKey,
@@ -64,6 +64,8 @@ export interface IncidentSettings {
   policies: IncidentPolicies
   thresholdRevisions?: readonly IncidentThresholdRevision[]
   defaultRecovery?: RecoveryCondition
+  /** Maximum age of a newly reported outcome that may trigger a decision. Defaults to one minute. */
+  failureLookbackMs?: number
   now?: () => number
   sinks?: IncidentSinks
   complete?: boolean
@@ -218,6 +220,7 @@ export class IncidentManager {
   private readonly key: string
   private readonly now: () => number
   private readonly settings: IncidentSettings
+  private readonly failureLookbackMs: number
   private readonly thresholds?: ReturnType<typeof compileThresholds>
   readonly issues: IssueService
   readonly incidents: IncidentService
@@ -246,6 +249,7 @@ export class IncidentManager {
         settings.type ?? 'runtime.degraded',
       ].map((v) => (v === null ? v : requireText(v)))
     )
+    this.failureLookbackMs = failureLookback(settings.failureLookbackMs)
     this.now = settings.now ?? Date.now
     this.settings = {
       ...settings,
@@ -783,7 +787,7 @@ export class IncidentManager {
           if (this.record(state, index, ordered[i++], now, cutoff))
             changed = true
         } while (i < ordered.length && ordered[i].at === at)
-        if (!changed || now - at > 60000) continue
+        if (!changed || now - at > this.failureLookbackMs) continue
         const ends = new Set(
           state.samples.filter((s) => s.at >= at).map((s) => s.at)
         )

@@ -99,17 +99,119 @@ node types for each relation and direction. The same endpoint constraints
 are checked at runtime. Connecting two IDs does not check whether the
 referenced records exist. Removing a record does not remove its edges.
 
+## History
+
+Declare a graph `temporal` to ask which relationships were in effect at a
+moment, and what was known at a moment.
+
+```ts
+export const membership = defineGraph({
+  name: 'membership',
+  temporal: true,
+  relations: { belongsTo: { from: 'person', to: 'team' } },
+})
+```
+
+Every time is in epoch milliseconds. Each change records when it takes effect,
+which you choose with `at`, and when it was recorded, which only the provider
+sets. On 5 March a team records that Sam joined on 1 January:
+
+```ts
+const { belongsTo } = membership.use(graph, projectId)
+const sam = membership.node('person', 'sam')
+const core = membership.node('team', 'core')
+
+await belongsTo.connect(sam, core, { at: january1 })
+
+await belongsTo.at(february1).has(sam, core) // true
+await belongsTo.at(february1, { knownAt: february1 }).has(sam, core) // false
+```
+
+- `connect(from, to, { at })` and `disconnect(from, to, { at })` add a record.
+  An edge is in effect from a connect up to, not including, the next
+  disconnect. `at` may be in the past or the future.
+- `at(validAt, { knownAt })` returns a view with `has`, `outgoing` and
+  `incoming`, with the same depth rules. Every hop of a walk is judged at the
+  same moment, so a path whose edges never existed together is not returned.
+- `has`, `outgoing` and `incoming` on the relation itself mean in effect now,
+  with everything known.
+
+With `at`, a write returns false only when the last record at that exact
+instant already says the same, so it is safe to retry. Without `at` it records
+nothing if the edge is already in that state now. Otherwise it takes effect at
+the provider's current time, or at the start of the state it changes if the
+clock reads earlier than that. Records are never changed. A backdated connect keeps a disconnect that
+was already recorded for a later instant. To correct a mistaken record, write
+the opposite change with the same `at`. Reads with an earlier `knownAt` still
+show the mistake, which is what was known then.
+
+A view without `knownAt` includes records added after you created it. Pass
+`knownAt` to keep several reads consistent. A record time is assigned just
+before its row is committed, so a `knownAt` within the last moments can still
+gain a record that was in flight.
+
+PostgreSQL uses the database's clock, so hosts with different clocks agree.
+SQLite uses the clock of the process, and two processes on one file can differ.
+"Now" allows for that: a record counts if its `at` has passed, or had already
+passed when it was written, which the record remembers. So a clock that steps
+back or runs behind does not lose a change made without `at`, or with an `at`
+that had already passed. A change dated in the future stays
+pending until the clock reaches it, and a disconnect made without `at` before
+then does not cancel it. To cancel it, disconnect at the same `at`. A view from
+`at(validAt)` compares `validAt` only.
+
+Around the moment a scheduled change is due, processes with different clocks on
+one SQLite file can briefly disagree about it, and a write made without `at` from
+the slower one can be ignored.
+
+Under `REPEATABLE READ` or `SERIALIZABLE`, a write in your own PostgreSQL
+transaction can fail with `40001` when another writer changes the same edge.
+Retry the transaction.
+
+### History is not permission
+
+That Sam was a member gives nobody access today. Authorize the caller with
+present-day permission, then read history.
+
+```ts
+const member = membership.node('person', session.userId)
+if (!(await belongsTo.has(member, core))) throw new ForbiddenError()
+return belongsTo.at(february1).incoming(core)
+```
+
+### Starting history
+
+A temporal graph keeps its records apart from the edges of a plain graph.
+Adding `temporal: true` starts with an empty history, and there is no import.
+To carry edges over, read them through a definition without `temporal` under
+the same name, and call `connect` without `at` for each. They are then in effect
+from the moment you adopted history, and unknown before it. Do not invent start
+dates.
+
+### Retention and erasure
+
+`disconnect` does not erase anything: every record stays, and the table only
+grows. There is no operation that removes history. Do not use IDs that are
+personal data in a temporal graph until your retention and erasure duties are
+solved.
+
 ## Storage
 
 When a function requests `graph`, a local project with an open SQLite or
 PostgreSQL database uses `KyselyGraphService`. Run `pikku db generate` and
-`pikku db migrate` before starting the project. Boot checks for
-`pikku_graph_edges` and fails with migration instructions if it is missing.
-The table holds one row per edge. A reverse index supports incoming lookups.
-Both engines use standard SQL and need no graph extension.
+`pikku db migrate` before starting the project. Boot checks for both
+`pikku_graph_edges` and `pikku_graph_history`, whether or not a graph is
+temporal, and fails with migration instructions if either is missing.
+The first holds one row per edge, with a reverse index for incoming lookups.
+Temporal graphs use the second, one row per change. A deep walk over history
+does much more work than a plain one.
+Both engines use standard SQL and need no graph extension. PostgreSQL walks can
+be very slow after a bulk load until autoanalyze has run. Run `ANALYZE` on both
+tables after loading.
 
 Processes that share a database and scope see the same relationships. Without
 an open database, `InMemoryGraphService` keeps edges until the process exits.
+It is for development and tests only, including its history.
 A provider supplied by the host takes precedence in either case.
 
 For a custom host, pass a Pikku Kysely connection with `CamelCasePlugin` to
@@ -129,6 +231,21 @@ scope, relation name and endpoint types. Treat each component and ID as
 opaque. Enforce unique directed edges atomically. Resolve a bounded traversal
 in one `related` call. Core passes the direction and depth to the provider.
 Changing a name or endpoint type selects a different namespace.
+
+A provider that keeps history also supplies `temporal`, a
+`TemporalGraphStore`. Without it, binding a temporal graph throws. Run the
+conformance suite from `@pikku/test` against it:
+
+```ts
+import { defineServiceTests } from '@pikku/test'
+
+defineServiceTests({
+  name: 'my graph',
+  services: {
+    temporalGraphService: async (now) => new MyGraphService({ now }),
+  },
+})
+```
 
 Run `pikku doc defineGraph` for an example in a shop. Use `pikkuFlow` to
 declare executable workflows. The `pikku graph` command inspects project metadata.

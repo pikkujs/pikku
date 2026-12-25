@@ -363,6 +363,28 @@ export interface PikkuGraphEdgesTable {
   targetId: string
 }
 
+/** One change to a temporal edge. Rows are only ever inserted. */
+export interface PikkuGraphHistoryTable {
+  graph: string
+  scope: string
+  relation: string
+  fromType: string
+  toType: string
+  /** Endpoint IDs are JSON-encoded strings. */
+  sourceId: string
+  targetId: string
+  /** Counts the changes to one edge. */
+  revision: number
+  /** Epoch milliseconds from which the change is in effect. */
+  validAt: number
+  /** Epoch milliseconds it was recorded, rising with `revision`. */
+  recordedAt: number
+  /** 1 when connected, 0 when not. */
+  connected: number
+  /** 1 when `validAt` had already come by the clock at the write, else 0. */
+  due: number
+}
+
 /** One cached JSON value and when it expires. */
 export interface PikkuCacheTable {
   key: string
@@ -652,6 +674,7 @@ export interface KyselyPikkuDB {
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
   pikkuGraphEdges: PikkuGraphEdgesTable
+  pikkuGraphHistory: PikkuGraphHistoryTable
   pikkuCache: PikkuCacheTable
   pikkuLoroUpdates: PikkuLoroUpdatesTable
   pikkuMessaging: PikkuMessagingTable

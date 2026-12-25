@@ -1,6 +1,6 @@
 {
   "name": "@pikku/core",
-  "version": "0.12.175",
+  "version": "0.12.176",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -55,6 +55,7 @@
     "./scheduler": "./dist/wirings/scheduler/index.js",
     "./trigger": "./dist/wirings/trigger/index.js",
     "./rpc": "./dist/wirings/rpc/index.js",
+    "./primitive": "./dist/primitive/index.js",
     "./addon": "./dist/wirings/addon/index.js",
     "./safe-fetch": "./dist/utils/safe-fetch.js",
     "./node-host-resolver": "./dist/utils/node-host-resolver.js",
@@ -88,6 +89,7 @@
     "./otlp": "./dist/otlp/index.js",
     "./otlp/runs": "./dist/otlp/runs/index.js",
     "./flag": "./dist/wirings/flag/index.js",
+    "./internal/primitive": "./dist/primitive/project.js",
     "./internal/i18n": "./dist/i18n/index.js",
     "./services/local-meta": "./dist/services/meta-service.js",
     "./services/in-memory-queue": "./dist/wirings/queue/in-memory-queue-service.js",
@@ -134,7 +136,7 @@
   },
   "devDependencies": {
     "@ag-ui/core": "0.0.59",
-    "@pikku/deploy": "^0.12.29",
+    "@pikku/deploy": "^0.12.30",
     "@types/node": "^26.6.12",
     "esbuild": "~0.28.2",
     "tsx": "^4.23.16"

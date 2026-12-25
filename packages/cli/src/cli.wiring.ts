@@ -1856,7 +1856,7 @@ wireCLI({
             },
             name: {
               description:
-                'For a spec: the addon name (defaults to the registry name, else the spec title)',
+                'The name to wire it under. A published addon defaults to its package name, and needs one to be wired a second time; a spec defaults to the registry name, else its title',
             },
             registry: {
               description:
@@ -2455,7 +2455,7 @@ wireCLI({
     binary: pikkuCLICommand({
       func: binary,
       description:
-        'Compile a TypeScript entrypoint to a self-contained native binary using bun build --compile',
+        'Compile a TypeScript entrypoint with Bun AOT (Bun 1.5+). Set PIKKU_COMPILE_AOT=0 for JIT.',
       options: {
         compileTarget: {
           description:

@@ -425,6 +425,20 @@ describe('Functions Test Suite', () => {
     )
   })
 
+  test('filterFilesByFeatures: drops workflow wirings from templates without workflows', () => {
+    const testDir = path.join(tempRoot, 'filterFlowTest')
+    const wiringsDir = path.join(testDir, 'src', 'wirings')
+    fs.mkdirSync(wiringsDir, { recursive: true })
+    const flow = path.join(wiringsDir, 'todo-review.flow.ts')
+
+    fs.writeFileSync(flow, '// flow')
+    filterFilesByFeatures(testDir, ['workflows'])
+    assert.ok(fs.existsSync(flow), 'kept for a workflows template')
+
+    filterFilesByFeatures(testDir, ['http'])
+    assert.ok(!fs.existsSync(flow), 'removed without workflows')
+  })
+
   test('filterFilesByFeatures: removes files not supported by template features', () => {
     const testDir = path.join(tempRoot, 'filterFeaturesTest')
     const functionsDir = path.join(testDir, 'src', 'functions')

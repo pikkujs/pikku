@@ -11,7 +11,7 @@ type State = Pick<InspectorState, 'namedServices'> & {
 const registries = ['graph', 'messaging'] as const
 const graphMethods = ['connect', 'disconnect', 'has', 'related']
 const registryMethods = {
-  graph: graphMethods,
+  graph: [...graphMethods, 'temporal'],
   messaging: ['send', 'catalog', 'idempotent'],
 }
 
@@ -132,7 +132,9 @@ export function serializeNamedServices(
       values.unshift(
         ...graphMethods.map(
           (method) => `      ${method}: graph.${method}.bind(graph),`
-        )
+        ),
+        // Its own receiver, and possibly a getter a spread would not copy.
+        '      temporal: graph.temporal,'
       )
     } else {
       values.unshift(

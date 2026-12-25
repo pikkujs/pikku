@@ -19,19 +19,13 @@ under `prebuilt/<platform>-<arch>/pikku-inspect-rs`, and compares it with Go on
 every project (`inspector-parity/scripts/parity.ts`). Why it exists and what is not proven:
 [knowledge/decisions](knowledge/decisions/index.md).
 
-## Releases during macOS runner shortages
+## Releases
 
-Publish can reuse a matching macOS artifact from an earlier successful Publish
-run on main. Otherwise it builds the binary on macOS. If GitHub confirms it
-could not assign a runner, a reviewer can approve omitting `darwin-arm64` for
-that run. The GitHub release then includes `MISSING-darwin-arm64.txt`.
-The CLI uses Go when the default Rust binary is missing. Explicit Rust
-selection still requires the binary.
-
-The repository environment `publish-without-macos-rust` must have required
-reviewers before this exception can be used. With no protected environment,
-Publish stops. Full Suite, both Linux Rust builds and all Go builds remain
-required. A compilation failure cannot be waived.
+Publish builds all three binaries on Linux and stops if any is missing.
+`darwin-arm64` is cross-compiled with `cargo-zigbuild`
+(`.github/actions/inspector-rs-build`), so a release never waits for a Mac. The
+nightly macOS workflow starts the cross-compiled binary and checks its
+signature.
 
 ## Status
 
