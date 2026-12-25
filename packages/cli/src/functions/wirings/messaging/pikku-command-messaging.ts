@@ -1,3 +1,4 @@
+import { namedServicePlan } from '../functions/named-services.js'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { serializeFileImports } from '../../../utils/file-imports-serializer.js'
 import { writeFileInDir } from '../../../utils/file-writer.js'
@@ -24,7 +25,19 @@ export const pikkuMessaging = pikkuSessionlessFunc<void, boolean | undefined>({
       return undefined
     }
 
-    const fullMeta = serializeMessagingMeta(messaging.meta)
+    const { definitions, required } = namedServicePlan(visitState)
+    const files = new Set(messaging.files)
+    const meta = { ...messaging.meta }
+    for (const entry of definitions) {
+      if (
+        entry.service !== 'messaging' ||
+        meta[entry.name]?.type !== 'outbound'
+      )
+        continue
+      if (required.messaging[entry.name]) files.add(entry.file)
+      else delete meta[entry.name]
+    }
+    const fullMeta = serializeMessagingMeta(meta)
     const supportsImportAttributes = schema?.supportsImportAttributes ?? false
 
     await writeWiringMeta({
@@ -44,7 +57,7 @@ export const pikkuMessaging = pikkuSessionlessFunc<void, boolean | undefined>({
       serializeFileImports(
         'wireMessaging',
         messagingWiringFile,
-        messaging.files,
+        files,
         packageMappings
       )
     )

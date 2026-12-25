@@ -32,4 +32,4 @@ import './functions/trigger/trigger.wiring.js'
 
 // Workflow wirings
 import './functions/workflow/workflow.functions.js'
-import './functions/workflow/workflow.graph.js'
+import './functions/workflow/workflow.flow.js'

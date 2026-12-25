@@ -30,7 +30,7 @@ impl Context<'_> {
         }
         let Some(func_init) = self.get_property_assignment_initializer(obj, "func", true) else {
             if !typ.truthy() && !name.is_empty() && self.get_property_assignment_initializer(obj, "adapter", true).is_some() {
-                self.state.messaging.files.add(file_name_of(node));
+                if !self.named_messaging(node, &name) { self.state.messaging.files.add(file_name_of(node)); }
                 let mut o = JsObject::new();
                 o.set_str("name", &name);
                 o.set_str("type", "outbound");
@@ -93,6 +93,9 @@ impl Context<'_> {
             self.state.http.files.add(file);
         }
 
+        if tsutil::find_property_assignment(obj, "provider").is_some() {
+            self.named_messaging(node, &name);
+        }
         self.state.messaging.files.add(file);
         let mut o = JsObject::new();
         o.set_str("pikkuFuncId", &pikku_func_id);

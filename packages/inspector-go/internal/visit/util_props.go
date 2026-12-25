@@ -229,3 +229,14 @@ func extractUsedWires(fn *ast.Node, idx int) WiresMeta {
 func (s *Context) refId(n *ast.Node) string {
 	return s.extractFunctionName(n).pikkuFuncId
 }
+
+func literalStringProperty(obj *ast.Node, key string) (string, bool) {
+	p := literalNamedProperty(obj, key)
+	if p == nil {
+		return "", false
+	}
+	if v := p.Initializer(); ast.IsStringLiteral(v) || ast.IsNoSubstitutionTemplateLiteral(v) {
+		return v.Text(), true
+	}
+	return "", false
+}

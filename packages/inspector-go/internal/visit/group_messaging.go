@@ -32,7 +32,9 @@ func (s *Context) addMessaging(node *ast.Node) {
 	}
 	funcInit := s.getPropertyAssignmentInitializer(obj, "func", true)
 	if funcInit == nil && !typ.Truthy() && name != "" && s.getPropertyAssignmentInitializer(obj, "adapter", true) != nil {
-		s.State.Messaging.Files.Add(ast.GetSourceFileOfNode(node).FileName())
+		if !s.namedMessaging(node, name) {
+			s.State.Messaging.Files.Add(ast.GetSourceFileOfNode(node).FileName())
+		}
 		var o jsObject
 		o.set("name", name)
 		o.set("type", "outbound")
@@ -88,6 +90,9 @@ func (s *Context) addMessaging(node *ast.Node) {
 		s.State.HTTP.Files.Add(file)
 	}
 
+	if tsutil.FindPropertyAssignment(obj, "provider") != nil {
+		s.namedMessaging(node, name)
+	}
 	s.State.Messaging.Files.Add(file)
 	var o jsObject
 	o.set("pikkuFuncId", pikkuFuncId)

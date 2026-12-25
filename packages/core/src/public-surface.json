@@ -375,6 +375,7 @@
     "mintCookie",
     "randomDigits"
   ],
+  "./graph": ["InMemoryGraphService", "defineGraph"],
   "./cache": [
     "CACHE_MIN_TTL_SECONDS",
     "InMemoryCacheService",

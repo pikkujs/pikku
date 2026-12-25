@@ -362,6 +362,7 @@ func (s *Context) addFunctions(node *ast.Node) {
 	wires := WiresMeta{Optimized: true, Wires: []string{}}
 	if handler != nil {
 		addServices(handler, false)
+		s.collectNamedServices(pikkuFuncId, handler, objectNode, &services)
 		wires = extractUsedWires(handler, 2)
 	}
 
@@ -371,6 +372,7 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 	if compensateInit != nil && tsutil.IsFunctionLike(compensateInit) {
 		addServices(compensateInit, true)
+		s.collectNamedServices(pikkuFuncId, compensateInit, objectNode, &services)
 		cw := extractUsedWires(compensateInit, 2)
 		seen := map[string]bool{}
 		merged := []string{}

@@ -188,7 +188,14 @@ export const wireMessaging = ((
   const wirings = pikkuState(null, 'messaging', 'wirings')
   if (providers.has(config.name) || wirings.has(config.name))
     throw new Error(`Duplicate messaging wiring '${config.name}'`)
-  if (provider) checkId(config.name)
+  if (provider) {
+    checkId(config.name)
+    if (
+      config.name in Object.prototype ||
+      ['then', 'send', 'catalog', 'idempotent'].includes(config.name)
+    )
+      throw new Error(`Reserved messaging provider name '${config.name}'`)
+  }
   if (config.type === undefined) {
     providers.set(config.name, config.adapter)
     return config.adapter

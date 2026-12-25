@@ -4,7 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawn } from 'node:child_process'
-import { applyPikkuSchemas, leaseSchema, workflowSchema } from '@pikku/kysely'
+import {
+  applyPikkuSchemas,
+  graphSchema,
+  leaseSchema,
+  workflowSchema,
+} from '@pikku/kysely'
 import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
 import { createSqliteKysely } from '../../../../src/functions/db/sqlite/sqlite-kysely.js'
 import {
@@ -356,6 +361,68 @@ describe('the generated createLocalServices', async () => {
     writeFileSync(file, emit({ localServicesFile: file, ...options }))
     return import(pathToFileURL(file).href)
   }
+
+  for (const database of [true, false]) {
+    test(`only provisions a requested graph and respects the host (database=${database})`, async () => {
+      assert.doesNotMatch(emit({ database }), /GraphService/)
+      const { createLocalServices } = await load(`graph-${database}`, {
+        database,
+        requiredServices: ['graph'],
+        localCLI: undefined,
+      })
+      const services = await createLocalServices({})
+      assert.equal(services.graph.constructor.name, 'InMemoryGraphService')
+      const host = { graph: services.graph }
+      assert.equal((await createLocalServices({}, host)).graph, host.graph)
+    })
+  }
+
+  test('uses the migrated graph across local boots and honours an explicit host', async (t) => {
+    const { createLocalServices } = await load('graph-sqlite', {
+      database: true,
+      engine: 'sqlite',
+      requiredServices: ['graph'],
+      localCLI: undefined,
+    })
+    const database = join(dir, 'graph.db')
+    const runtime = await loadSqliteRuntime()
+    const open = () => createSqliteKysely({ db: runtime.open(database) })
+    const db = open()
+    const boot = (
+      kysely: typeof db,
+      graph?: unknown,
+      requiredServices?: Set<string>
+    ) =>
+      createLocalServices(
+        {},
+        { kysely, graph },
+        { logger: { warn() {} }, requiredServices }
+      )
+    const host = (await createLocalServices({})).graph
+    assert.equal((await boot(db, host)).graph, host)
+    assert.equal((await boot(db, undefined, new Set())).graph, undefined)
+    await assert.rejects(boot(db), /pikku_graph_edges.*pikku db migrate/)
+    await applyPikkuSchemas(db, [graphSchema])
+    const key = {
+      graph: 'shop',
+      scope: 'one',
+      relation: 'uses',
+      from: 'service',
+      to: 'service',
+    }
+    const first = await boot(db)
+    await first.graph.connect(key, 'web', 'api')
+    await first.graph.connect(key, 'api', 'db')
+    await db.destroy()
+
+    const reopened = open()
+    t.after(() => reopened.destroy())
+    const second = await boot(reopened)
+    assert.deepEqual(
+      (await second.graph.related(key, 'incoming', 'db', 2)).sort(),
+      ['api', 'web']
+    )
+  })
 
   test('boots the in-memory set serve does when there is no database', async () => {
     const { createLocalServices } = await load('no-db', {})

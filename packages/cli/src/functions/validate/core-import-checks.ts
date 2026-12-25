@@ -31,6 +31,7 @@ import type {
 const ALLOWED_SUBPATHS = [
   '@pikku/core/services',
   '@pikku/core/collections',
+  '@pikku/core/graph',
   '@pikku/core/webhook',
 ]
 

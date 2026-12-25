@@ -447,6 +447,7 @@ impl Context<'_> {
         let mut wires = WiresMeta { optimized: true, wires: vec![] };
         if let Some(h) = handler {
             add_services(&mut services, h, false);
+            self.collect_named_services(&pikku_func_id, h, object_node, &mut services);
             wires = extract_used_wires(h, 2);
         }
 
@@ -457,6 +458,7 @@ impl Context<'_> {
         if let Some(ci) = compensate_init {
             if is_function_like(ci) {
                 add_services(&mut services, ci, true);
+                self.collect_named_services(&pikku_func_id, ci, object_node, &mut services);
                 let cw = extract_used_wires(ci, 2);
                 let mut seen = std::collections::HashSet::new();
                 let mut merged = Vec::new();

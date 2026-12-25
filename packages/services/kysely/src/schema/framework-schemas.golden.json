@@ -143,6 +143,10 @@
       ],
       "loro": [
         "create table \"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"author\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
+      ],
+      "graph": [
+        "create table \"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
       ]
     },
     "app": {
@@ -288,6 +292,10 @@
       ],
       "loro": [
         "create table \"app\".\"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"author\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
+      ],
+      "graph": [
+        "create table \"app\".\"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"app\".\"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
       ]
     },
     "users": {
@@ -433,6 +441,10 @@
       ],
       "loro": [
         "create table \"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"author\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default CURRENT_TIMESTAMP not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
+      ],
+      "graph": [
+        "create table \"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
       ]
     }
   },
@@ -580,6 +592,10 @@
       ],
       "loro": [
         "create table \"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"author\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default now() not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
+      ],
+      "graph": [
+        "create table \"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
       ]
     },
     "app": {
@@ -725,6 +741,10 @@
       ],
       "loro": [
         "create table \"app\".\"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"author\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default now() not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
+      ],
+      "graph": [
+        "create table \"app\".\"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"app\".\"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
       ]
     },
     "users": {
@@ -870,6 +890,10 @@
       ],
       "loro": [
         "create table \"pikku_loro_updates\" (\"collection\" text not null, \"document_id\" text not null, \"version\" integer not null, \"author\" text not null, \"payload\" text not null, \"metadata\" text, \"snapshot_key\" text, \"created_at\" timestamp default now() not null, constraint \"pikku_loro_updates_pk\" primary key (\"collection\", \"document_id\", \"version\"))"
+      ],
+      "graph": [
+        "create table \"pikku_graph_edges\" (\"graph\" text not null, \"scope\" text not null, \"relation\" text not null, \"from_type\" text not null, \"to_type\" text not null, \"source_id\" text not null, \"target_id\" text not null, constraint \"pikku_graph_edges_pk\" primary key (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\"))",
+        "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")"
       ]
     }
   }

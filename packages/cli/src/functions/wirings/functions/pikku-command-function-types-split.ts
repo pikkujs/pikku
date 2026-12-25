@@ -65,6 +65,7 @@ export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
       ? `import type { ${pikkuConfigType.type} } from '${getFileImportRelativePath(functionTypesFile, pikkuConfigType.typePath, packageMappings)}'`
       : '// Config type not found, will use fallback'
 
+    const named = visitState.namedServices?.some((entry) => 'file' in entry)
     const content = serializeFunctionTypes(
       `import type { ${userSessionType.type} } from '${getFileImportRelativePath(functionTypesFile, userSessionType.typePath, packageMappings)}'`,
       userSessionType.type,
@@ -73,7 +74,7 @@ export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
       `import type { ${wireServicesType.type} } from '${getFileImportRelativePath(functionTypesFile, wireServicesType.typePath, packageMappings)}'`,
       wireServicesType.type,
       `import type { TypedPikkuRPC, FlattenedRPCMap } from '${getFileImportRelativePath(functionTypesFile, rpcInternalMapDeclarationFile, packageMappings)}'`,
-      `import type { RequiredSingletonServices } from '${getFileImportRelativePath(functionTypesFile, servicesFile, packageMappings)}'`,
+      `import type { ${named ? 'NamedSingletonServices as ' : ''}RequiredSingletonServices } from '${getFileImportRelativePath(functionTypesFile, servicesFile, packageMappings)}'`,
       configTypeImport,
       getFileImportRelativePath(
         functionTypesFile,
@@ -125,6 +126,13 @@ export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
         {
           addon: !!config.addon,
           schemaService: findDefaultSchemaService(config.rootDir),
+          namedServicesPath: named
+            ? getFileImportRelativePath(
+                setupTypesFile,
+                servicesFile,
+                packageMappings
+              )
+            : undefined,
         }
       )
     )

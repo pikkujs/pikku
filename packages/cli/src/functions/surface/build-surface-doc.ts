@@ -278,6 +278,17 @@ const resolveGuideSnippets = (
  * belongs on the page.
  */
 const CORE_DOORS: Array<{ name: string; subpath: string; only: string[] }> = [
+  {
+    name: 'graph',
+    subpath: './graph',
+    only: [
+      'defineGraph',
+      'GraphNode',
+      'GraphRelation',
+      'GraphService',
+      'GraphRelationKey',
+    ],
+  },
   { name: 'wire', subpath: './types', only: ['PikkuWire'] },
   {
     name: 'telemetry',

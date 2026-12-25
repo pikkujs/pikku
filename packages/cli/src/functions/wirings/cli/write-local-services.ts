@@ -1,3 +1,4 @@
+import { namedServicePlan } from '../functions/named-services.js'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { flattenScopeDefinitions } from '@pikku/core/scope'
@@ -127,6 +128,7 @@ export const writeLocalServices = async (
     localServicesFile: file,
     packageMappings: config.packageMappings,
     requiredServices: visitState.serviceAggregation.requiredServices,
+    localEmail: namedServicePlan(visitState).localEmail,
     scopes: flattenScopeDefinitions(
       projectScopeDefinitions(visitState, config)
     ),
