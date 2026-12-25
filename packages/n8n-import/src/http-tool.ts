@@ -1,7 +1,7 @@
 /**
  * Maps an n8n `toolHttpRequest` / `httpRequestTool` agent-tool node onto a real,
  * self-contained Pikku tool function that performs the configured HTTP call —
- * the agent-tool sibling of the main-flow `httpRequest` → `graph:httpRequest`
+ * the agent-tool sibling of the main-flow `httpRequest` → `flow:httpRequest`
  * mapping. Only a *static* request is convertible: a runtime-dynamic URL
  * (`$fromAI`, `{{ … }}`, `{placeholder}`) needs an LLM-filled input schema (a v2
  * concern) and stays a throwing stub, exactly like `httpAuthRecipe` returning

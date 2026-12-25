@@ -18,6 +18,6 @@ export type WorkflowGraphConfig = {
   config: Record<string, WorkflowNodeConfig>
 }
 
-export const pikkuWorkflowGraph = (
+export const pikkuFlow = (
   config: WorkflowGraphConfig
 ): WorkflowGraphConfig => config

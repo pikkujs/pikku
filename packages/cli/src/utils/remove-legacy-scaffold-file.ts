@@ -12,7 +12,7 @@ import {
 const scaffoldFiles = (config: PikkuCLIConfig): (string | undefined)[] => {
   const authDir = config.authFile ? dirname(config.authFile) : undefined
   return [
-    config.graphWiringsFile,
+    config.flowWiringsFile,
     config.webhookWorkersFile,
     config.webhookSchemasFile,
     config.workflowRoutesFile,
@@ -75,6 +75,8 @@ export const removeRetiredScaffoldFiles = async (config: PikkuCLIConfig) => {
     config.scenariosSchemasFile,
     ...(config.resolvedScaffoldDir
       ? [
+          join(config.resolvedScaffoldDir, 'graph', 'graph.wirings.gen.ts'),
+          join(config.resolvedScaffoldDir, 'graph.wirings.gen.ts'),
           join(config.resolvedScaffoldDir, 'admin', 'user-admin.gen.ts'),
           join(
             config.resolvedScaffoldDir,

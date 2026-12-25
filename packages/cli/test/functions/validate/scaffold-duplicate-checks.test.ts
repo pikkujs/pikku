@@ -136,7 +136,7 @@ describe('scaffold duplicate checks', () => {
     await write(
       root,
       'src/wiring.ts',
-      `wireAddon({ name: 'graph', package: '@pikku/addon-graph' })\n`
+      `wireAddon({ name: 'flow', package: '@pikku/addon-flow' })\n`
     )
     assert.deepEqual(await runScaffoldDuplicateChecks(root), [])
   })

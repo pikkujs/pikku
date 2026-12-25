@@ -38,7 +38,7 @@ import type {
   WorkflowServiceConfig,
   WorkflowStepWire,
 } from '../wirings/workflow/workflow.types.js'
-import type { PikkuGraphWire } from '../wirings/workflow/graph/workflow-graph.types.js'
+import type { PikkuFlowWire } from '../wirings/workflow/graph/workflow-graph.types.js'
 import type { PikkuTrigger } from '../wirings/trigger/trigger.types.js'
 import type { PikkuMessaging } from '../wirings/messaging/messaging.types.js'
 import type { SchedulerService } from '../services/scheduler-service.js'
@@ -474,7 +474,7 @@ export type PikkuWire<
    */
   virtualUser: VirtualUserClientOf<TVirtualUserClients>
   workflowStep: WorkflowStepWire
-  graph: PikkuGraphWire
+  flow: PikkuFlowWire
   trigger: PikkuTrigger<TriggerOutput>
   messaging: PikkuMessaging
   session: HasInitialSession extends true

@@ -7,6 +7,14 @@ tags: workflow
 
 # A graph run walks its nodes through the workflow wire
 
+Authors declare a flow with `pikkuFlow` and use `wire.flow` inside a node.
+A flow can loop back to an earlier node, so calling this a DAG would promise
+acyclic execution. The inspector still emits `source: 'graph'` for this form.
+That discriminator selects the walker when a pinned version resumes. Changing
+the authoring API does not require rewriting stored graphs or run state.
+RPC names inside those graphs are a separate contract. Drain runs using the
+old addon namespace before switching the wiring.
+
 Supersedes [[workflow-graph-inline-and-queued-runs-share-one-planner]]. The
 planner is still the one place that decides what fires next, and everything that
 note rules out still holds; what changed is who executes the plan.
@@ -39,7 +47,7 @@ because: The planner already encodes joins, loop revisits, fanout and recovery.
 `rpcStep` takes an internal request that is not part of `WorkflowStepOptions`:
 an explicit step name (no ordinal), an explicit `fromStepName` (the planner's
 predecessor, since concurrent instances have no single "last step"), and the
-graph node it runs. A graph node's RPC gets `wire.graph` (branch, run state,
+graph node it runs. A graph node's RPC gets `wire.flow` (branch, run state,
 `recoveringFrom` read by instance key) and a full `wire.workflow`, inline and
 queued, and a branch it chose is persisted before the result. A graph node goes
 to a worker whenever its run is queued, whatever its function declares; a DSL

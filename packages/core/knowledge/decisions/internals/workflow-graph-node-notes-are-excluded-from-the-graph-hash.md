@@ -7,7 +7,7 @@ tags: workflow
 
 # Workflow graph node notes are non-semantic and excluded from the graph hash
 
-`GraphNodeConfig.notes` (`graph/workflow-graph.types.ts`, mirrored on the typed
+`FlowNodeConfig.notes` (`graph/workflow-graph.types.ts`, mirrored on the typed
 builder in `graph/graph-node.ts`) is free-text documentation attached to a node.
 It is deliberately excluded from the graph topology hash (`graphHash`), so
 editing a note never marks the workflow as changed. The graph-level `notes`

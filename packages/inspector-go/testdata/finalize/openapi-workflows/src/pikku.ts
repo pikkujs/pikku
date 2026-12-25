@@ -27,7 +27,7 @@ export const pikkuWorkflowFunc = <In, Out>(c: {
   description?: string
   queue?: { batchSize?: number }
 }) => c
-export const pikkuWorkflowGraph = (c: Record<string, unknown>) => c
+export const pikkuFlow = (c: Record<string, unknown>) => c
 export const wireHTTP = (c: Record<string, unknown>) => c
 export const wireScheduler = (c: Record<string, unknown>) => c
 export const wireQueueWorker = (c: Record<string, unknown>) => c

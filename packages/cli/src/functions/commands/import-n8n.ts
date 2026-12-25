@@ -115,7 +115,7 @@ async function importOne(
   }
 
   // The trigger node is not part of the graph: write what starts it (an HTTP route or a schedule).
-  const graphKey = Object.keys(files).find((f) => f.endsWith('.graph.ts'))
+  const graphKey = Object.keys(files).find((f) => f.endsWith('.flow.ts'))
   const dir = graphKey ? graphKey.slice(0, graphKey.lastIndexOf('/')) : ''
   const start = startFile(parsed.name, parsed.slug, triggerOf(raw as never))
   if (graphKey)
@@ -132,10 +132,10 @@ async function importOne(
   const published = registry
     ? await publishedPackages(
         registry,
-        [...needed].filter((p) => p !== '@pikku/addon-graph')
+        [...needed].filter((p) => p !== '@pikku/addon-flow')
       )
     : undefined
-  published?.add('@pikku/addon-graph')
+  published?.add('@pikku/addon-flow')
   const unpublished = new Set(
     published ? [...needed].filter((p) => !published.has(p)) : []
   )

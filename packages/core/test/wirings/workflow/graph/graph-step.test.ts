@@ -43,7 +43,7 @@ const node = { stepName: 'a', rpcName: 'a', options: { retries: 0 } }
 const graphNode = { graphName: 'stepGraph', nodeId: 'a', instanceKey: 'a' }
 
 describe('a graph node fired through the step engine', () => {
-  test('inline: gets the graph wire, a workflow wire, and persists its branch', async () => {
+  test('inline: gets the flow wire, a workflow wire, and persists its branch', async () => {
     seed()
     pikkuState(null, 'package', 'singletonServices', {
       logger: silentLogger,
@@ -53,8 +53,8 @@ describe('a graph node fired through the step engine', () => {
     const rpc = {
       rpcWithWire: async (_name: string, _data: any, wire: any) => {
         seen.push(wire)
-        wire.graph.branch('left')
-        await wire.graph.setState('mark', 1)
+        wire.flow.branch('left')
+        await wire.flow.setState('mark', 1)
         return { ok: true }
       },
     } as any
@@ -76,11 +76,13 @@ describe('a graph node fired through the step engine', () => {
     })
 
     assert.deepEqual(result, { ok: true })
-    assert.ok(seen[0].graph, 'wire.graph is set')
+    assert.ok(seen[0].flow, 'wire.flow is set')
+    assert.equal('graph' in seen[0], false)
     assert.ok(seen[0].workflow, 'wire.workflow is set')
-    assert.equal(seen[0].graph.nodeId, 'a')
-    assert.equal(seen[0].graph.runId, runId)
-    assert.equal(seen[0].graph.recoveringFrom, undefined)
+    assert.equal(seen[0].flow.flowName, 'stepGraph')
+    assert.equal(seen[0].flow.nodeId, 'a')
+    assert.equal(seen[0].flow.runId, runId)
+    assert.equal(seen[0].flow.recoveringFrom, undefined)
     assert.equal((await ws.getRunState(runId)).mark, 1)
     const { branchKeys } = await ws.getCompletedGraphState(runId)
     assert.equal(branchKeys['a'], 'left')
@@ -99,7 +101,7 @@ describe('a graph node fired through the step engine', () => {
     let recovering: unknown
     const rpc = {
       rpcWithWire: async (_n: string, _d: any, wire: any) => {
-        recovering = wire.graph.recoveringFrom
+        recovering = wire.flow.recoveringFrom
         return {}
       },
     } as any
@@ -120,12 +122,12 @@ describe('a graph node fired through the step engine', () => {
     assert.deepEqual(recovering, from)
   })
 
-  test('queued: the worker gives the node the graph wire and a workflow wire', async () => {
+  test('queued: the worker gives the node the flow wire and a workflow wire', async () => {
     seed()
     const seen: any[] = []
     const h = queuedHarness(async (_n, _d, wire) => {
       seen.push(wire)
-      wire.graph.branch('right')
+      wire.flow.branch('right')
       return {}
     })
     const runId = await h.ws.createRun(
@@ -155,7 +157,7 @@ describe('a graph node fired through the step engine', () => {
       h.rpc
     )
 
-    assert.ok(seen[0].graph && seen[0].workflow)
+    assert.ok(seen[0].flow && seen[0].workflow)
     assert.equal(
       (await h.ws.getCompletedGraphState(runId)).branchKeys['a'],
       'right'

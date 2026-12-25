@@ -1,7 +1,7 @@
 import type {
   ForEachConfig,
   ForEachMode,
-  GraphNodeConfig,
+  FlowNodeConfig,
   ItemFn,
   NextConfig,
   RefValue,
@@ -39,29 +39,29 @@ type InputWithRefs<T> = {
 
 /**
  * Builds a typed graph-node map for a set of RPCs: given a node-id → RPC-name
- * map and per-node settings, returns the {@link GraphNodeConfig} for every node,
+ * map and per-node settings, returns the {@link FlowNodeConfig} for every node,
  * with refs typed against each RPC's input and output.
  */
-export function createGraph<RPCMap extends Record<string, RPCHandler>>() {
+export function defineFlowNodes<RPCMap extends Record<string, RPCHandler>>() {
   return <const FuncMap extends Record<string, keyof RPCMap & string>>(
     funcMap: FuncMap,
     nodesOrBuilder?:
-      | GraphNodeConfigMap<FuncMap, RPCMap>
-      | ((nodes: FuncMap) => GraphNodeConfigMap<FuncMap, RPCMap>)
+      | FlowNodeConfigMap<FuncMap, RPCMap>
+      | ((nodes: FuncMap) => FlowNodeConfigMap<FuncMap, RPCMap>)
   ): Record<
     Extract<keyof FuncMap, string>,
-    GraphNodeConfig<Extract<keyof FuncMap, string>>
+    FlowNodeConfig<Extract<keyof FuncMap, string>>
   > => {
     type NodeIds = Extract<keyof FuncMap, string>
 
     if (!nodesOrBuilder) {
-      const result: Record<string, GraphNodeConfig<string>> = {}
+      const result: Record<string, FlowNodeConfig<string>> = {}
       for (const [nodeId, rpcName] of Object.entries(funcMap)) {
         result[nodeId] = {
           func: rpcName as string,
         }
       }
-      return result as Record<NodeIds, GraphNodeConfig<NodeIds>>
+      return result as Record<NodeIds, FlowNodeConfig<NodeIds>>
     }
 
     const nodes =
@@ -69,7 +69,7 @@ export function createGraph<RPCMap extends Record<string, RPCHandler>>() {
         ? nodesOrBuilder(funcMap)
         : nodesOrBuilder
 
-    const result: Record<string, GraphNodeConfig<string>> = {}
+    const result: Record<string, FlowNodeConfig<string>> = {}
 
     for (const [nodeId, def] of Object.entries(nodes) as [string, any][]) {
       result[nodeId] = {
@@ -85,11 +85,11 @@ export function createGraph<RPCMap extends Record<string, RPCHandler>>() {
       }
     }
 
-    return result as Record<NodeIds, GraphNodeConfig<NodeIds>>
+    return result as Record<NodeIds, FlowNodeConfig<NodeIds>>
   }
 }
 
-type GraphNodeConfigMap<
+type FlowNodeConfigMap<
   FuncMap extends Record<string, string>,
   RPCMap extends Record<string, RPCHandler>,
 > = {

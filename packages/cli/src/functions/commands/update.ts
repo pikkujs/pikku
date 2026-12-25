@@ -1,3 +1,4 @@
+import { flowPackageMove } from '../../codemods/declarative-flow.js'
 import { slackPackageMove } from '../../codemods/messaging.js'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -507,7 +508,10 @@ export const runUpdate = async ({
   }
 
   const targetPackage = (name: string) =>
-    codemods && name === slackPackageMove.from ? slackPackageMove.to : name
+    codemods
+      ? ([slackPackageMove, flowPackageMove].find((move) => move.from === name)
+          ?.to ?? name)
+      : name
   /** A renamed package whose new name the same field already declares: `--update` only removes it. */
   const isDropped = (
     manifest: ManifestRecord,

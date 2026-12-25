@@ -15,7 +15,7 @@ export const todoAgent = pikkuAgent({
     ref('todos:addTodo'),
     ref('todos:completeTodo'),
     ref('todos:deleteTodo'),
-    ref('graph:sleep'),
+    ref('flow:sleep'),
   ],
   agentMiddleware: [uppercaseMiddleware],
   maxSteps: 10,

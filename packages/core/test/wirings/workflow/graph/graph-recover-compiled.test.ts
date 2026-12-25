@@ -1,6 +1,6 @@
 /**
  * End to end for `recover` and `compensate: false`: the meta under test is
- * what the Go inspector compiles from real `pikkuWorkflowGraph` source
+ * what the Go inspector compiles from real `pikkuFlow` source
  * (inspector-parity/fixtures/workflow_recover/wf.ts, golden.json), not a hand
  * built graph, and the walker runs it.
  */
@@ -33,8 +33,8 @@ let recoveringFrom: Record<string, any>
 const rpc = {
   rpcWithWire: async (rpcName: string, _data: any, wire: any) => {
     log.push(rpcName)
-    if (wire.graph?.recoveringFrom) {
-      recoveringFrom[rpcName] = wire.graph.recoveringFrom
+    if (wire.flow?.recoveringFrom) {
+      recoveringFrom[rpcName] = wire.flow.recoveringFrom
     }
     if (failing.has(rpcName)) throw new Error(`${rpcName} failed`)
     return { ok: true }

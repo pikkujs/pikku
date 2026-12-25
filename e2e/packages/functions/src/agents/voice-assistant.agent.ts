@@ -110,7 +110,7 @@ export const voiceAssistantAgent = pikkuAgent({
     ref('todos:addTodo'),
     ref('todos:deleteTodo'),
     // Slow on purpose: long enough that a barge-in lands mid-tool.
-    ref('graph:sleep'),
+    ref('flow:sleep'),
   ],
   agentMiddleware: [
     // This was Nemotron, to stop Whisper answering a pause with stock filler —

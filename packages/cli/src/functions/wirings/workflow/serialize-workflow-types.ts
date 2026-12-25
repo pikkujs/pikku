@@ -10,10 +10,10 @@ export const serializeWorkflowTypes = (
   scopesImportPath: string
 ) => {
   return `import { WorkflowCancelledException } from '@pikku/core/workflow'
-import { pikkuWorkflowGraph as corePikkuWorkflowGraph } from '@pikku/core/workflow'
+import { pikkuFlow as corePikkuFlow } from '@pikku/core/workflow'
 import type {
-  PikkuWorkflowGraphConfig,
-  PikkuWorkflowGraphResult,
+  PikkuFlowConfig,
+  PikkuFlowResult,
   WorkflowQueueConfig,
 } from '@pikku/core/workflow'
 import type {
@@ -185,7 +185,7 @@ type ForEachConfig<FuncMap extends Record<string, string>> =
   | Extract<keyof FuncMap, string>
   | ((ref: RefFunction<FuncMap>) => TypedRef<unknown>)
 
-type GraphNodeConfigMap<FuncMap extends Record<string, string>> = {
+type FlowNodeConfigMap<FuncMap extends Record<string, string>> = {
   [K in Extract<keyof FuncMap, string>]?: {
     next?: NextConfig<Extract<keyof FuncMap, string>>
     /** Run this node once per element of an upstream array. Its result becomes the ordered array of per-item results. */
@@ -214,7 +214,7 @@ type NextConfig<NodeIds extends string> =
  *
  * @example snippet: workflowGraph
  */
-export function pikkuWorkflowGraph<
+export function pikkuFlow<
   const FuncMap extends Record<
     string,
     | (keyof FlattenedRPCMap & string)
@@ -222,9 +222,9 @@ export function pikkuWorkflowGraph<
     | (keyof FlattenedAgentMap & string)
   >
 >(
-  config: PikkuWorkflowGraphConfig<FuncMap, GraphNodeConfigMap<FuncMap>>
-): PikkuWorkflowGraphResult {
-  return corePikkuWorkflowGraph(config as any)
+  config: PikkuFlowConfig<FuncMap, FlowNodeConfigMap<FuncMap>>
+): PikkuFlowResult {
+  return corePikkuFlow(config as any)
 }
 
 `

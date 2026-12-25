@@ -20,7 +20,7 @@ wire calls the TypeScript body would have made: `workflow.do` for rpc nodes,
 the memoised step results, so nothing new is stored.
 
 ```decision
-chosen: An interpreter on the existing workflow wire. Later, pikkuWorkflowGraph
+chosen: An interpreter on the existing workflow wire. Later, pikkuFlow
   moves onto the same interpreter and graph-runner.ts is deleted.
 rules-out:
   - Teaching graph-runner.ts loops, variables and runner-level sleep: new

@@ -444,10 +444,10 @@ describe('graph runs through the public entry points', () => {
       rpcWithWire: async (rpcName: string, _data: any, wire: any) => {
         if (rpcName === 'cyclicBegin') return { attempts: 3 }
         if (rpcName === 'cyclicAttempt') {
-          const state = await wire.graph.getState()
+          const state = await wire.flow.getState()
           const count = ((state.count as number) ?? 0) + 1
-          await wire.graph.setState('count', count)
-          wire.graph.branch(count >= 3 ? 'done' : 'again')
+          await wire.flow.setState('count', count)
+          wire.flow.branch(count >= 3 ? 'done' : 'again')
           return { count }
         }
         if (rpcName === 'cyclicFinish') return { ok: true }

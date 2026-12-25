@@ -470,7 +470,7 @@ function stateWithWiredAddons(): InspectorState {
         [
           'graph',
           {
-            package: '@pikku/addon-graph',
+            package: '@pikku/addon-flow',
             secretGrants: ['STRIPE_KEY', 'GITHUB_TOKEN'],
             credentialGrants: ['slack'],
             secretOverrides: { MAILGUN_KEY: 'PROD_EMAIL_KEY' },
@@ -533,7 +533,7 @@ describe('analyzeDeployment - unscoped addon secrets', () => {
     assert.deepEqual(manifest.grantedSecretAddons, [
       {
         namespace: 'graph',
-        package: '@pikku/addon-graph',
+        package: '@pikku/addon-flow',
         granted: ['GITHUB_TOKEN', 'MAILGUN_KEY', 'STRIPE_KEY'],
       },
     ])
@@ -547,7 +547,7 @@ describe('analyzeDeployment - unscoped addon secrets', () => {
     assert.deepEqual(manifest.grantedCredentialAddons, [
       {
         namespace: 'graph',
-        package: '@pikku/addon-graph',
+        package: '@pikku/addon-flow',
         granted: ['slack'],
       },
     ])

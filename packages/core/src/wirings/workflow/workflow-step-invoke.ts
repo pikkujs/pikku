@@ -158,7 +158,7 @@ export const invokeStepRpc = async (
       : {}),
     ...(nodeWire
       ? {
-          graph: nodeWire.graph,
+          flow: nodeWire.flow,
           workflow: service.createWorkflowWire(
             graphNode!.graphName,
             runId,

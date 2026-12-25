@@ -47,7 +47,7 @@ pikkuAgent({
                                  // and is reported as PKU156
 
   // --- capabilities: all three take ref() handles, not imported values ---
-  tools?: unknown[],             // ref('todos:addTodo'), ref('graph:sleep'), …
+  tools?: unknown[],             // ref('todos:addTodo'), ref('flow:sleep'), …
   agents?: unknown[],            // sub-agents to delegate to
   workflows?: unknown[],         // workflows callable as a tool
   agentMode?: 'delegate' | 'supervise',
@@ -86,7 +86,7 @@ legibility: prose in the "wrong" one still reaches the model.
 
 **Tools are `ref('domain:funcName')` handles, not imported function values.** The
 inspector resolves the ref against the generated function map, which is what lets
-an agent reach a function in another package (or a `graph:*` builtin) without an
+an agent reach a function in another package (or a `flow:*` builtin) without an
 import cycle.
 
 `auth` defaults to `false` because agents are usually invoked from an
@@ -196,7 +196,7 @@ export const todoAgent = pikkuAgent({
     ref('todos:listTodos'),
     ref('todos:addTodo'),
     ref('todos:completeTodo'),
-    ref('graph:sleep'),
+    ref('flow:sleep'),
   ],
   memory: { storage: 'agentStorage', lastMessages: 20 },
   maxSteps: 10,

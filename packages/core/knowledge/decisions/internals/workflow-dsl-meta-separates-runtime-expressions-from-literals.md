@@ -28,8 +28,8 @@ fanout is not itself a cached step, and node ids are step names — borrowing a
 body step's name would give the loop and that step the same id, collapsing one
 onto the other.
 
-Free-text documentation (`GraphNodeConfig.notes`,
-`PikkuWorkflowGraphConfig.notes`) is excluded from the graph topology hash, so
+Free-text documentation (`FlowNodeConfig.notes`,
+`PikkuFlowConfig.notes`) is excluded from the graph topology hash, so
 editing a note never marks the workflow as changed and never triggers a version
 mismatch on in-flight runs.
 

@@ -15,17 +15,17 @@ export const toolKindsHelperAgent = pikkuAgent({
 
 /**
  * Exposes three of the tool kinds at once so a single request proves each kind
- * is resolved and offered to the model: a first-party RPC function, a `graph:*`
+ * is resolved and offered to the model: a first-party RPC function, a `flow:*`
  * builtin, and another agent as a sub-agent tool.
  */
 export const toolKindsAgent = pikkuAgent({
   expose: true,
   auth: false,
   name: 'tool-kinds-agent',
-  description: 'Offers an RPC tool, a graph builtin, and a sub-agent tool',
+  description: 'Offers an RPC tool, a flow builtin, and a sub-agent tool',
   goal: 'You have several kinds of tools at your disposal.',
   model: 'chat',
-  tools: [ref('todos:listTodos'), ref('graph:math')],
+  tools: [ref('todos:listTodos'), ref('flow:math')],
   agents: [toolKindsHelperAgent],
   maxSteps: 5,
   toolChoice: 'auto',

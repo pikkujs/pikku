@@ -17,7 +17,7 @@ rewrite the stub.
 
 ## Inputs
 
-1. **Manifest** — `<workflow>.integrations.json` next to the `.graph.ts`. Each entry:
+1. **Manifest** — `<workflow>.integrations.json` next to the `.flow.ts`. Each entry:
    ```jsonc
    {
      "rpcName": "agentGmailtool__sendAMessageInGmail",
@@ -100,7 +100,7 @@ Default is delete + retarget; wrappers add maintenance burden.
 
 **B) `isAgentTool: false`** — the stub is a graph node:
 
-1. Open `<workflow>.graph.ts`.
+1. Open `<workflow>.flow.ts`.
 2. In `nodes: { … }` find the entry whose value is the stub rpc name.
 3. Replace it with the addon function name (`'messageSend'`).
 4. If `config: { <id>: { input } }` produces an `{ items }` envelope, rewrite it to

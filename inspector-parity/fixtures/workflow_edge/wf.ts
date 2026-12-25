@@ -1,5 +1,5 @@
 declare const pikkuWorkflowFunc: any
-declare const pikkuWorkflowGraph: any
+declare const pikkuFlow: any
 declare const pikkuScenario: any
 declare class WorkflowCancelledException { constructor(reason: string) }
 export const EdgeDecision = { '~standard': { version: 1, vendor: 'edge', validate: (v: unknown) => ({ value: v }) } }
@@ -56,7 +56,7 @@ export const scn = pikkuScenario({
     await scenario.expectService('svc', 'emailService.send')
   },
 })
-export const g1 = pikkuWorkflowGraph({
+export const g1 = pikkuFlow({
   name: 'g-one', tags: ['a', 'b'], notes: ['n1'],
   nodes: { a: 'ra', b: 'rb', c: 'rc', 'd-e': 'rd' },
   config: {

@@ -12,7 +12,7 @@ import (
 
 const workflowPrelude = `declare const pikkuScenario: any; declare const pikkuWorkflowFunc: any
 declare const pikkuWorkflowComplexFunc: any
-declare const pikkuWorkflowGraph: any
+declare const pikkuFlow: any
 declare class WorkflowCancelledException { constructor(reason: string) }
 `
 
@@ -521,7 +521,7 @@ export const complex = pikkuWorkflowComplexFunc(async ({}: any, data: any, { wor
 
 func TestWorkflowGraph(t *testing.T) {
 	res := runWorkflowProject(t, `
-export const review = pikkuWorkflowGraph({
+export const review = pikkuFlow({
   description: 'Review',
   nodes: { fetch: 'fetchRows', notify: 'sendNote', audit: 'writeAudit' },
   config: {
@@ -554,7 +554,7 @@ export const review = pikkuWorkflowGraph({
 
 func TestWorkflowGraphComputedStringKeys(t *testing.T) {
 	res := runWorkflowProject(t, `
-export const onboard = pikkuWorkflowGraph({
+export const onboard = pikkuFlow({
   nodes: { entry: 'userCreate', ['send welcome']: 'emailSend' },
   config: {
     entry: { next: 'send welcome' },
@@ -576,7 +576,7 @@ export const onboard = pikkuWorkflowGraph({
 
 func TestWorkflowGraphRecoverAndCompensate(t *testing.T) {
 	res := runWorkflowProject(t, `
-export const recovering = pikkuWorkflowGraph({
+export const recovering = pikkuFlow({
   nodes: { a: 'ra', b: 'rb', fallback: 'rf', c: 'rc', d: 'rd', x: 'rx', y: 'ry', legacy: 'rl', dead: 'rdead' },
   config: {
     a: { next: 'b', recover: 'fallback' },
@@ -731,7 +731,7 @@ func TestWorkflowGraphRefusals(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := runWorkflowProject(t, "declare const others: any, dyn: string, fn: string, shared: any, opts: any, n: number, d: string, m: string, target: string, x: string, mapping: any, other: any, rest: any, items: any, handler: string\nexport const g = pikkuWorkflowGraph({ "+c.graph+" })\n")
+			res := runWorkflowProject(t, "declare const others: any, dyn: string, fn: string, shared: any, opts: any, n: number, d: string, m: string, target: string, x: string, mapping: any, other: any, rest: any, items: any, handler: string\nexport const g = pikkuFlow({ "+c.graph+" })\n")
 			if _, ok := res.State.Workflows.GraphMeta.Get("g"); ok {
 				t.Errorf("a refused graph must not be compiled")
 			}
@@ -756,7 +756,7 @@ func TestWorkflowGraphRefusals(t *testing.T) {
 
 func TestWorkflowGraphWithoutProblemsIsAccepted(t *testing.T) {
 	res := runWorkflowProject(t, `
-export const ok = pikkuWorkflowGraph({
+export const ok = pikkuFlow({
   nodes: { a: 'ra', b: 'rb', c: 'rc' },
   config: {
     a: { next: { yes: 'b', no: ['c'] }, recover: 'ignore', compensate: false, mode: 'sequential', retries: 2, retryDelay: '1s', notes: 'n',

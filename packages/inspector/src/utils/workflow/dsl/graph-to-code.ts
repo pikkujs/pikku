@@ -7,13 +7,13 @@ import {
 } from './graph-to-dsl.js'
 
 export interface GraphToCodeOptions extends GraphToDslOptions {
-  /** Module `pikkuWorkflowGraph` imports from, for the graph form. */
+  /** Module `pikkuFlow` imports from, for the graph form. */
   graphImportPath?: string
 }
 
 export interface GraphToCodeResult {
   code: string
-  /** `dsl` is a `pikkuWorkflowFunc` or `pikkuScenario`, `graph` a `pikkuWorkflowGraph`. */
+  /** `dsl` is a `pikkuWorkflowFunc` or `pikkuScenario`, `graph` a `pikkuFlow`. */
   form: 'dsl' | 'graph'
   /** Why the graph form was used instead of the DSL. */
   reason?: string

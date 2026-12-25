@@ -458,7 +458,7 @@ func (s *Context) resolveWorkflowReferences(obj *ast.Node, agentName string) []s
 	for _, el := range arr.Elements() {
 		if ast.IsStringLiteral(el) {
 			s.Log.Critical(diag.InvalidValue, fmt.Sprintf("AI agent '%s' workflows array contains a string literal '%s'. ", agentName, el.Text())+
-				"Use a workflow reference instead (e.g., ref('<workflowName>') or import the pikkuWorkflowGraph variable).")
+				"Use a workflow reference instead (e.g., ref('<workflowName>') or import the pikkuFlow variable).")
 			continue
 		}
 		if _, arg, ok := stringCallArg(el, "ref", "workflow"); ok {
@@ -471,7 +471,7 @@ func (s *Context) resolveWorkflowReferences(obj *ast.Node, agentName string) []s
 				continue
 			}
 			s.Log.Critical(diag.InvalidValue, fmt.Sprintf("AI agent '%s' workflows array contains identifier '%s' ", agentName, el.Text())+
-				"that could not be resolved to a pikkuWorkflowGraph.")
+				"that could not be resolved to a pikkuFlow.")
 		}
 	}
 	return resolved
@@ -530,7 +530,7 @@ func (s *Context) resolveIdentifierToRpcName(ident *ast.Node) string {
 }
 
 func (s *Context) resolveIdentifierToWorkflowName(ident *ast.Node) string {
-	decl := s.pikkuCallDeclaration(ident, "pikkuWorkflowGraph", "pikkuWorkflow")
+	decl := s.pikkuCallDeclaration(ident, "pikkuFlow", "pikkuWorkflow")
 	if decl == nil {
 		return ""
 	}

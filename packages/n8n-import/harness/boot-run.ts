@@ -91,11 +91,11 @@ function wireAddonBlocks(content: string): {
 function requiredAddonNamespaces(files: Record<string, string>): Set<string> {
   const out = new Set<string>()
   for (const [rel, content] of Object.entries(files)) {
-    if (!rel.endsWith('.graph.ts')) continue
+    if (!rel.endsWith('.flow.ts')) continue
     for (const m of content.matchAll(
       /["']([a-z][a-z0-9-]*):[A-Za-z0-9_]+["']/g
     )) {
-      if (m[1] !== 'graph') out.add(m[1]!)
+      if (m[1] !== 'flow') out.add(m[1]!)
     }
   }
   return out

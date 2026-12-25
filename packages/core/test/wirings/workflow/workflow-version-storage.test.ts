@@ -62,7 +62,7 @@ describe('workflow version storage', () => {
     )
   })
 
-  test('a queued graph node still receives its original graph wire after a deploy', async () => {
+  test('a queued graph node still receives its original flow wire after a deploy', async () => {
     const { service, meta } = setup()
     const runId = await createRun(service, 'hash-1')
     await service.insertStepState(runId, 'a', 'doA', {})
@@ -73,9 +73,9 @@ describe('workflow version storage', () => {
       rpcWithWire: async (
         _rpc: string,
         _data: unknown,
-        wire: { graph?: { nodeId: string } }
+        wire: { flow?: { nodeId: string } }
       ) => {
-        nodeId = wire.graph?.nodeId
+        nodeId = wire.flow?.nodeId
       },
     } as never)
     assert.equal(nodeId, 'a')

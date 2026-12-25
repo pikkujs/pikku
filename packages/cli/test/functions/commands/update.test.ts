@@ -126,25 +126,33 @@ describe('runUpdate', () => {
     registry: 'https://registry.npmjs.org',
   }
 
-  test('moves the Slack dependency and only writes the new name once', async () => {
-    const root = scratch()
-    const file = join(root, 'package.json')
-    writeJson(file, { dependencies: { '@pikku/gateway-slack': '^0.12.12' } })
-    const options = {
-      ...base,
-      rootDir: root,
-      fetchPackument: async (name: string) =>
-        name === '@pikku/addon-slack' ? packument({ latest: '0.1.12' }) : null,
-    }
-    const report = await runUpdate(options)
-    assert.equal(report.summary.outdated, 1)
-    assert.match(readFileSync(file, 'utf8'), /gateway-slack/)
-    await runUpdate({ ...options, apply: true })
-    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).dependencies, {
-      '@pikku/addon-slack': '^0.1.12',
+  for (const [from, to] of [
+    ['@pikku/gateway-slack', '@pikku/addon-slack'],
+    ['@pikku/addon-graph', '@pikku/addon-flow'],
+  ] as const) {
+    test(`moves ${from} to ${to} once`, async () => {
+      const root = scratch()
+      const file = join(root, 'package.json')
+      writeJson(file, { dependencies: { [from]: '^0.12.12' } })
+      const options = {
+        ...base,
+        rootDir: root,
+        fetchPackument: async (name: string) =>
+          name === to ? packument({ latest: '0.1.12' }) : null,
+      }
+      const report = await runUpdate(options)
+      assert.equal(report.summary.outdated, 1)
+      assert.ok(readFileSync(file, 'utf8').includes(from))
+      await runUpdate({ ...options, apply: true })
+      assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).dependencies, {
+        [to]: '^0.1.12',
+      })
+      assert.deepEqual(
+        (await runUpdate({ ...options, apply: true })).written,
+        []
+      )
     })
-    assert.deepEqual((await runUpdate({ ...options, apply: true })).written, [])
-  })
+  }
 
   test('drops the old Slack dependency when the addon is already declared', async () => {
     const root = scratch()

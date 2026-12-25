@@ -28,7 +28,7 @@ static TEMPLATE_REF_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$(
 /// The only keys a node's config may carry.
 const GRAPH_OPTION_KEYS: &str = "next, recover, compensate, input, forEach, mode, retries, retryDelay, notes";
 
-/// The keys the pikkuWorkflowGraph argument may carry (PikkuWorkflowGraphConfig).
+/// The keys the pikkuFlow argument may carry (PikkuFlowConfig).
 const GRAPH_TOP_LEVEL_KEYS: &str = "name, description, tags, notes, expose, auth, disabled, nodes, config";
 
 const GRAPH_ENTRY_UNREADABLE: &str = "an entry is a spread, shorthand or method and cannot be read; write it as `key: value`";
@@ -418,18 +418,18 @@ impl Context<'_> {
     pub fn add_workflow_graph(&mut self, node: P<Node>) {
         if !ast::is_call_expression(node)
             || !node.expression().is_some_and(ast::is_identifier)
-            || node.expression().unwrap().text() != "pikkuWorkflowGraph"
+            || node.expression().unwrap().text() != "pikkuFlow"
         {
             return;
         }
         let args = node.arguments();
         if args.is_empty() {
-            self.log.critical(codes::MISSING_FUNC, "pikkuWorkflowGraph requires an argument");
+            self.log.critical(codes::MISSING_FUNC, "pikkuFlow requires an argument");
             return;
         }
         let first_arg = args[0];
         if !ast::is_object_literal_expression(first_arg) {
-            self.log.critical(codes::MISSING_FUNC, "pikkuWorkflowGraph requires an object argument");
+            self.log.critical(codes::MISSING_FUNC, "pikkuFlow requires an object argument");
             return;
         }
 
@@ -441,7 +441,7 @@ impl Context<'_> {
         let mut g = GraphProblems::default();
         for p in first_arg.properties() {
             if !ast::is_property_assignment(*p) || !p.name().is_some_and(ast::is_identifier) {
-                g.add("a property of the pikkuWorkflowGraph argument is a spread, shorthand, method or non-identifier key and cannot be read; write it as `name: value`");
+                g.add("a property of the pikkuFlow argument is a spread, shorthand, method or non-identifier key and cannot be read; write it as `name: value`");
                 continue;
             }
             let init = p.initializer().unwrap();
@@ -507,7 +507,7 @@ impl Context<'_> {
             workflow_name = exported_name.clone();
         }
         if workflow_name.is_empty() {
-            self.log.critical(codes::MISSING_NAME, "pikkuWorkflowGraph requires a name property or exported variable name");
+            self.log.critical(codes::MISSING_NAME, "pikkuFlow requires a name property or exported variable name");
             return;
         }
 

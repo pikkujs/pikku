@@ -1270,7 +1270,7 @@ function nextToCode(
 }
 
 /**
- * Deserialize a graph workflow to pikkuWorkflowGraph code
+ * Deserialize a graph workflow to pikkuFlow code
  */
 export function deserializeGraphWorkflow(
   workflow: SerializedWorkflowGraph,
@@ -1282,7 +1282,7 @@ export function deserializeGraphWorkflow(
   const lines: string[] = []
 
   // Import statement
-  lines.push(`import { pikkuWorkflowGraph } from '${pikkuImportPath}'`)
+  lines.push(`import { pikkuFlow } from '${pikkuImportPath}'`)
   lines.push('')
 
   // Add description as comment if present
@@ -1324,7 +1324,7 @@ export function deserializeGraphWorkflow(
   const nodeConfigs: string[] = []
 
   for (const [nodeId, node] of Object.entries(workflow.nodes)) {
-    // Skip flow nodes - they can't be represented in pikkuWorkflowGraph
+    // Skip flow nodes - they can't be represented in pikkuFlow
     if (flowNodeIds.has(nodeId)) {
       continue
     }
@@ -1388,8 +1388,8 @@ export function deserializeGraphWorkflow(
     }
   }
 
-  // Generate the pikkuWorkflowGraph call (builds graph and registers with core)
-  lines.push(`export const ${workflow.name} = pikkuWorkflowGraph({`)
+  // Generate the pikkuFlow call (builds graph and registers with core)
+  lines.push(`export const ${workflow.name} = pikkuFlow({`)
   lines.push(`  name: '${workflow.name}',`)
   if (workflow.description) {
     lines.push(`  description: '${workflow.description}',`)
