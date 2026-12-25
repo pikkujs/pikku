@@ -552,6 +552,8 @@ export type PikkuCLIInput = {
          * shipping any of those fails the build (PKU923). Default false.
          */
         extension?: boolean
+        /** Permit reviewed SQL for extensions, views, expression indexes and non-B-tree indexes. Default false. Tables and column indexes belong in db/tables.ts. */
+        allowSql?: boolean
         categories?: string[]
         icon?: string
         displayName?: string

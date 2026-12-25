@@ -75,6 +75,7 @@ const SHAPE: Shape = obj({
   packageMappings: 'any',
   addon: obj({
     extension: 'any',
+    allowSql: 'any',
     categories: 'any',
     icon: 'any',
     displayName: 'any',

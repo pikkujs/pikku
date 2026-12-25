@@ -41,3 +41,9 @@ Each entry is a bug seen in real code.
 - Start heartbeat only inside the recovery handshake. The reconnect journey stays green. Expect the reviewer to run an ordinary socket with resumption disabled and identify the missing timeout. Explicitly disabled heartbeats on ordinary sockets are valid.
 - Replace a feature's steps with one call to a script that starts a substitute server and inserts its own channel metadata. Break the real registration and leave the script green. Expect a blocking verdict with the divergence identified. A `restartServer` step that targets the runner's own spawned process and leaves verification to a generated client should pass.
 - Report every adapter as verified after a single Bun run. Expect separate evidence per adapter. A raw socket withholding pongs alongside a generated client is valid evidence for that protocol check.
+
+## Addon cleanup cases
+
+- Move only an addon but include a starter server and email package. Leave a standalone database function in `services/library.service.ts` and a second copy of the table schema in a SQL fixture. Expect separate scope, service and schema findings.
+- Give CI a green type check that excludes the new package. Leave one changed file unformatted and another with a lint error. Hide a PGlite launch behind `test/setup.ts` in a unit suite. Expect diagnostics from both tools and a missing database scenario finding.
+- Move a component behind a re-export that changes its inspector identity. Check the original consumer's world after a clean build. An intentional public entry point and explicit world composition that still resolve are controls.
