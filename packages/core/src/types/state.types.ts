@@ -1,3 +1,4 @@
+import type { NamedServiceBinders } from '../wirings/addon/addon-named-services.js'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import type {
   EventHubDistributor,
@@ -286,12 +287,7 @@ export interface PikkuPackageState {
     requiredParentServices: string[] | null
     /** Adds the named services an addon declares to the services its functions
      *  get, over the providers the app supplies. Emitted by the CLI. */
-    bindNamedServices:
-      | ((
-          services: CoreSingletonServices,
-          host: CoreSingletonServices
-        ) => CoreSingletonServices | Promise<CoreSingletonServices>)
-      | null
+    bindNamedServices: NamedServiceBinders | null
     /** The secret keys this package is allowed to read, emitted by the CLI from
      *  what the package declares and is seen to read. `null` when the package
      *  was never analysed, which scopes it to nothing. */
