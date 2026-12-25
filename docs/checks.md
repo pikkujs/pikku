@@ -26,8 +26,6 @@ Export it from a `*.check.ts` file, as `export const name = pikkuCheck({ … })`
 
 An add-on's checks are not run yet, in the add-on or in the apps that install it.
 
-`runValidate` from `@pikku/cli/validate` runs a project's own checks only with `ownChecks: true`, because that imports the project's code into the calling process.
-
 If one file can answer the question, write a lint rule instead.
 
 ## What it is given

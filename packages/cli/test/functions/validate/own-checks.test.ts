@@ -19,7 +19,6 @@ const meta = (file = 'src/own.check.ts') =>
 const own = async (options = {}) => {
   const report = await runValidate(root, {
     skipTypecheck: true,
-    ownChecks: true,
     ...options,
   })
   return {
@@ -112,10 +111,6 @@ describe("a project's own checks", () => {
     assert.equal((await own()).ran.length, 1)
   })
 
-  test('are left alone unless asked for: running them runs the project', async () => {
-    assert.deepEqual(await own({ ownChecks: false }), { ran: [], findings: [] })
-  })
-
   test('cannot have a crash turned off', async () => {
     await write(
       'pikku.config.json',
@@ -141,7 +136,6 @@ describe("a project's own checks", () => {
     await write('.pikku/check/pikku-checks-meta.gen.json', '{')
     const report = await runValidate(root, {
       skipTypecheck: true,
-      ownChecks: true,
     })
     const failed = report.findings.filter((f) => f.id === 'check-failed')
     assert.equal(failed.length, 1)
@@ -179,7 +173,6 @@ describe("a project's own checks", () => {
     const { relative } = await import('node:path')
     const report = await runValidate(relative(process.cwd(), root) + '/', {
       skipTypecheck: true,
-      ownChecks: true,
     })
     const found = report.findings.find((f) => f.id === 'no-caller')
     assert.equal(found?.path, join(root, 'src/a.ts'))

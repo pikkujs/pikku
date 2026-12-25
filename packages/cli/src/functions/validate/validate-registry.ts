@@ -72,12 +72,6 @@ export type ValidateOptions = {
   migrationsBase?: string
   deployTarget?: string
   projectChecks?: ProjectChecksHook
-  /**
-   * Also run the checks the project declares itself. Doing so imports the
-   * project's code into this process, so a host that validates projects it does
-   * not trust leaves it off.
-   */
-  ownChecks?: boolean
   /** Runs the type-checks and correctness checks. Left out, they do not run. */
   verify?: {
     codegen?: boolean
@@ -416,10 +410,7 @@ export async function planValidation(
   ]
   const plan: ValidationPlan = []
   for (const target of await discoverTargets(resolve(root))) {
-    const own =
-      options.ownChecks && isProject(target.dir)
-        ? projectOwnChecks(target, projects)
-        : []
+    const own = isProject(target.dir) ? projectOwnChecks(target, projects) : []
     for (const check of [...shipped, ...own]) {
       if (await check.applies(target, options)) plan.push({ check, target })
     }
