@@ -514,6 +514,52 @@ describe('runPikkuFunc - Integration Tests', () => {
     assert.equal(built, 1)
   })
 
+  test('dispatch follows replacement metadata and live wire factories', async () => {
+    addTestFunction('planned', {
+      func: async (services: { label?: string }) => services.label,
+    })
+    const meta = pikkuState(null, 'function', 'meta')
+    const original = meta.planned!
+    meta.planned = { ...original, singletonServicesOnly: true }
+    let built = 0
+    const invoke = (label: string) =>
+      runPikkuFunc('rpc', 'planned', 'planned', {
+        singletonServices: mockSingletonServices,
+        createWireServices: async () => {
+          built++
+          return { label }
+        },
+        auth: false,
+        data: () => ({}),
+        wire: {},
+      })
+
+    assert.equal(await invoke('unused'), undefined)
+    assert.equal(built, 0)
+    meta.planned = original
+    assert.equal(await invoke('one'), 'one')
+    assert.equal(await invoke('two'), 'two')
+    original.singletonServicesOnly = true
+    assert.equal(await invoke('unused'), undefined)
+    assert.equal(built, 2)
+  })
+
+  test('a warm function still enforces a global permission added later', async () => {
+    let calls = 0
+    addTestFunction('planned', { func: async () => ++calls })
+    const invoke = () =>
+      runPikkuFunc('rpc', 'planned', 'planned', {
+        singletonServices: mockSingletonServices,
+        auth: false,
+        data: () => ({}),
+        wire: {},
+      })
+    assert.equal(await invoke(), 1)
+    addGlobalPermission([async () => false])
+    await assert.rejects(invoke(), { message: 'Permission denied' })
+    assert.equal(calls, 1)
+  })
+
   test('does not close a service the factory was handed', async () => {
     let handedClosed = 0
     let ownClosed = 0
@@ -1845,6 +1891,32 @@ describe('runPikkuFunc - scopes', () => {
         }),
       MissingScopeError
     )
+  })
+
+  test('input preparation follows the registered schema and each transport', async () => {
+    addTestFunction('planned', {
+      func: async (_services: CoreServices, data: unknown) => data,
+    })
+    pikkuState(null, 'function', 'meta').planned!.inputSchemaName = 'Input'
+    const schema = {
+      properties: { count: { type: 'integer', default: '2' } },
+    }
+    const invoke = (coerceDataFromSchema: boolean) =>
+      runPikkuFunc('rpc', 'planned', 'planned', {
+        singletonServices: mockSingletonServices,
+        auth: false,
+        data: () => ({}),
+        wire: {},
+        coerceDataFromSchema,
+      })
+    addSchema('Input', schema)
+    assert.deepEqual(await invoke(true), { count: 2 })
+    assert.deepEqual(await invoke(false), { count: '2' })
+    schema.properties.count.type = 'array'
+    addSchema('Input', schema)
+    assert.deepEqual(await invoke(true), { count: ['2'] })
+    addSchema('Input', { properties: { page: { default: 3 } } })
+    assert.deepEqual(await invoke(true), { page: 3 })
   })
 
   describe('schema defaults', () => {
