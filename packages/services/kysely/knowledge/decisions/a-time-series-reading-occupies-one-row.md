@@ -22,3 +22,10 @@ are `double precision`; `real` is four bytes on PostgreSQL.
 
 Batches are inserted in id order so two overlapping ones take row locks in the
 same order and cannot deadlock. Chunks share one transaction, or the caller's.
+
+Every column a read returns is renamed. `CoercionPlugin` converts any result
+column whose name an app table uses, so `id`, `at` or `result` would be
+rewritten by a schema that knows nothing about this one.
+
+`avg` is a sum divided afterwards, because PostgreSQL's `avg` overflows on
+values whose total it can hold.

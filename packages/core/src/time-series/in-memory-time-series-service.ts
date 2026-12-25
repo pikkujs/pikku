@@ -115,7 +115,9 @@ export class InMemoryTimeSeriesService implements TimeSeriesService {
           `Series '${key.series}' holds values that are not of kind '${kind}'`
         )
       }
-      const start = entry.at - (((entry.at % interval) + interval) % interval)
+      const remainder = entry.at % interval
+      const start =
+        entry.at - (remainder < 0 ? remainder + interval : remainder)
       const window = windows.get(start)
       if (window) window.push(entry)
       else windows.set(start, [entry])

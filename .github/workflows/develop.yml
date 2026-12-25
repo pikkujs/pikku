@@ -407,6 +407,9 @@ jobs:
       - run: cd packages/cli && bun test test/functions/db/postgres/scratch-server.test.ts
         env:
           PIKKU_TEST_POSTGRES_URL: postgres://postgres:password@localhost:5432/postgres
+      - run: cd packages/services/kysely && node --import tsx --test test/kysely-time-series-service.test.ts
+        env:
+          PIKKU_TEST_POSTGRES_URL: postgres://postgres:password@localhost:5432/postgres
     env:
       DATABASE_URL: postgres://postgres:password@localhost:5432/pikku_db_schema
       PIKKU_SCRATCH_DATABASE_URL: postgres://postgres:password@localhost:5432/postgres

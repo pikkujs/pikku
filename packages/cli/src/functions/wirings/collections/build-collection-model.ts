@@ -9,7 +9,7 @@ import {
   type CollectionInputKind,
   type CollectionTimestamps,
 } from '@pikku/core/collections'
-import type { TablesDeclaration } from '@pikku/core/db'
+import type { ColumnType, TablesDeclaration } from '@pikku/core/db'
 import {
   collectionTimestampKinds,
   collectionTimestampLabels,
@@ -111,7 +111,10 @@ const IMAGE_KEY_TAIL = 41
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
-const FAMILIES: Record<string, CollectionColumnFamily> = {
+const FAMILIES: Record<
+  Exclude<ColumnType, `string(${number})`>,
+  CollectionColumnFamily
+> = {
   id: 'text',
   key: 'text',
   text: 'text',
@@ -119,6 +122,7 @@ const FAMILIES: Record<string, CollectionColumnFamily> = {
   integer: 'integer',
   bigint: 'bigint',
   real: 'real',
+  double: 'real',
   boolean: 'boolean',
   timestamp: 'timestamp',
   timestamptz: 'timestamp',
@@ -174,7 +178,7 @@ const readColumn = (
     type: type as CollectionColumn['type'],
     family: type.startsWith('string(')
       ? 'text'
-      : (FAMILIES[type] ?? ('text' as const)),
+      : (FAMILIES[type as keyof typeof FAMILIES] ?? 'text'),
     kind: entry.kind,
     nullable: !entry.required && !primaryKey,
     hasDefault: entry.default !== undefined,

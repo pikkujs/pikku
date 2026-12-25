@@ -301,7 +301,7 @@ const constraintProblems = (
 
   if ((has(min) || has(max)) && !numeric) {
     problems.push(
-      `'${here}' is ${type}, so it cannot have a min or max. They are for integer, bigint and real columns.`
+      `'${here}' is ${type}, so it cannot have a min or max. They are for integer, bigint, real and double columns.`
     )
   }
   for (const [field, value] of [

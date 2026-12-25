@@ -12,6 +12,7 @@ import { PostgresJSDialect } from 'kysely-postgres-js'
 import postgres from 'postgres'
 import type { TimeSeriesKey } from '@pikku/core/time-series'
 import { defineServiceTests } from '@pikku/test'
+import { createCoercionPlugin } from '../src/coercion-plugin.js'
 import { KyselyTimeSeriesService } from '../src/kysely-time-series-service.js'
 import type { KyselyPikkuDB } from '../src/kysely-tables.js'
 import { SerializePlugin } from '../src/serialize-plugin.js'
@@ -140,6 +141,91 @@ for (const [name, database] of engines) {
     assert.equal(await service.latest(key), undefined)
   })
 }
+
+// Kinds an app's own tables could give these names, which the coercion plugin
+// applies to any result column spelled the same.
+const hostile = createCoercionPlugin({
+  map: {
+    appTable: {
+      at: 'bool',
+      id: 'json',
+      number_value: 'bool',
+      text_value: 'json',
+      name: 'json',
+      value: 'bool',
+      start: 'date',
+      total: 'bool',
+      matching: 'bool',
+      result: 'bool',
+    },
+  },
+})
+
+for (const [name, database] of engines) {
+  test(`${name} reads through an app's column kinds`, async () => {
+    const db = await database()
+    await ready(db)
+    const service = new KyselyTimeSeriesService(db.withPlugin(hostile))
+    const words = { ...key, series: 'mood' }
+    await service.record(key, [
+      { at: 5, id: 'true', value: 10 },
+      { at: 6, id: '1', value: 80 },
+    ])
+    await service.record(words, [{ at: 5, id: 'a', value: 'true' }])
+
+    const first = { at: 5, id: 'true', value: 10 }
+    const last = { at: 6, id: '1', value: 80 }
+    assert.deepEqual(await service.latest(key), last)
+    assert.deepEqual(await service.at(key, 5), first)
+    assert.deepEqual(await service.range(key, { from: 0, to: 10 }), [
+      first,
+      last,
+    ])
+    assert.deepEqual(await service.latest(words), {
+      at: 5,
+      id: 'a',
+      value: 'true',
+    })
+    for (const [aggregation, value] of [
+      ['count', 2],
+      ['sum', 90],
+      ['avg', 45],
+      ['min', 10],
+      ['max', 80],
+    ] as const) {
+      assert.deepEqual(
+        await service.aggregate(key, {
+          from: 0,
+          to: 10,
+          interval: 10,
+          aggregation,
+          kind: 'number',
+        }),
+        [{ start: 0, end: 10, value }],
+        aggregation
+      )
+    }
+  })
+}
+
+test('readings at one time are ordered by id in every read', async () => {
+  const sent: CompiledQuery[] = []
+  const db = new Kysely<KyselyPikkuDB>({
+    dialect: new SqliteDialect({ database: new Database(':memory:') }),
+    plugins: [new CamelCasePlugin(), new SerializePlugin()],
+    log: (event) => void sent.push(event.query),
+  })
+  const service = await ready(db)
+  for (const [read, order] of [
+    [() => service.latest(key), /order by "at" desc, "id" desc/],
+    [() => service.at(key, 1), /order by "at" desc, "id" desc/],
+    [() => service.range(key, { from: 0, to: 1 }), /order by "at", "id"/],
+  ] as const) {
+    sent.length = 0
+    await read()
+    assert.match(sent[0]!.sql, order)
+  }
+})
 
 test(
   'postgres (server) counts each reading once between racing batches',

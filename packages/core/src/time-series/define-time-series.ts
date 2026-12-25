@@ -200,10 +200,19 @@ const bindReader = (
           `Series '${key.series}' cannot be aggregated with '${aggregation}'`
         )
       }
+      const interval = milliseconds(query.interval)
+      // Adding a full interval to a negative remainder stays exact.
+      const remainder = from % interval
+      const first = from - (remainder < 0 ? remainder + interval : remainder)
+      if (first < Number.MIN_SAFE_INTEGER) {
+        throw new RangeError(
+          `The first window of series '${key.series}' starts before the safe integers`
+        )
+      }
       const windows = await service.aggregate(key, {
         from,
         to,
-        interval: milliseconds(query.interval),
+        interval,
         aggregation,
         kind,
       })

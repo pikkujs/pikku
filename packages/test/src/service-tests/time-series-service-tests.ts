@@ -316,6 +316,73 @@ export const defineTimeSeriesServiceTests = (
       )
     })
 
+    test('averages large values without overflowing on the way', async () => {
+      const { heartRate } = await bind()
+      await heartRate.recordMany([
+        { value: 1e160, at: 0 },
+        { value: 2e160, at: 1 },
+      ])
+      const [window] = await heartRate.aggregate({
+        from: 0,
+        to: 10,
+        interval: 10,
+        aggregation: 'avg',
+      })
+      assert.equal(window!.value, 1.5e160)
+    })
+
+    test('refuses a total no double holds', async () => {
+      const { heartRate } = await bind()
+      await heartRate.recordMany(
+        [0, 1].map((at) => ({ value: Number.MAX_VALUE, at }))
+      )
+      for (const aggregation of ['sum', 'avg'] as const) {
+        await assert.rejects(
+          heartRate.aggregate({
+            from: 0,
+            to: 10,
+            interval: 10,
+            aggregation,
+          }),
+          RangeError,
+          aggregation
+        )
+      }
+    })
+
+    test('aligns windows as wide as the safe integers allow', async () => {
+      const { heartRate } = await bind()
+      const width = Number.MAX_SAFE_INTEGER
+      await heartRate.recordMany([-1, 2].map((at) => ({ value: 1, at })))
+      assert.deepEqual(
+        await heartRate.aggregate({
+          from: -10,
+          to: 10,
+          interval: width,
+          aggregation: 'count',
+        }),
+        [
+          { start: -width, end: 0, value: 1 },
+          { start: 0, end: width, value: 1 },
+        ]
+      )
+    })
+
+    test('refuses a window starting before the safe integers', async () => {
+      const { heartRate } = await bind()
+      const from = Number.MIN_SAFE_INTEGER
+      await heartRate.record(1, { at: from })
+      await assert.rejects(
+        heartRate.aggregate({
+          from,
+          to: from + 10,
+          interval: Number.MAX_SAFE_INTEGER - 1,
+          aggregation: 'count',
+        }),
+        { name: 'RangeError', message: /starts before the safe integers/ }
+      )
+    })
+
     test('counts only the readings inside the range in an edge window', async () => {
       const { heartRate } = await bind()
       await heartRate.recordMany(

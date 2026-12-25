@@ -467,6 +467,7 @@ jobs:
               functions
               disabled-functions
               runtime-status
+              time-series
               cache
               feature-flags
               product-hooks
@@ -681,6 +682,9 @@ jobs:
       - run: cd verifiers/db-schema && bun run test:db
       - run: cd packages/services/kysely && PIKKU_TEST_POSTGRES_URL=postgres://postgres:password@localhost:5432/postgres node --import tsx --test test/kysely-temporal-graph-service.test.ts
       - run: cd packages/cli && bun test test/functions/db/postgres/scratch-server.test.ts
+        env:
+          PIKKU_TEST_POSTGRES_URL: postgres://postgres:password@localhost:5432/postgres
+      - run: cd packages/services/kysely && node --import tsx --test test/kysely-time-series-service.test.ts
         env:
           PIKKU_TEST_POSTGRES_URL: postgres://postgres:password@localhost:5432/postgres
     env:
