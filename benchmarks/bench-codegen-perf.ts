@@ -96,7 +96,12 @@ function setupProject() {
   writeFileSync(
     resolve(PROJECT_DIR, 'package.json'),
     JSON.stringify(
-      { name: 'pikku-codegen-perf', version: '0.0.1', type: 'module' },
+      {
+        name: 'pikku-codegen-perf',
+        version: '0.0.1',
+        type: 'module',
+        dependencies: { '@pikku/core': '*', zod: '^4' },
+      },
       null,
       2
     )

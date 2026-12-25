@@ -194,3 +194,23 @@ describe('generateCustomTypes — a type called Name, In, Out or Key in brackets
     assert.deepEqual(customTypeNames(tm), ['FOutput'])
   })
 })
+
+describe('generateCustomTypes — JSONValue', () => {
+  const coreImport = "import type { JSONValue } from '@pikku/core/utils'"
+
+  test('is imported when a contract names it and the project does not', () => {
+    const tm = makeTypesMap({
+      BankInput: { type: 'Record<string, JSONValue>', references: [] },
+    })
+    assert.ok(generateCustomTypes(tm, new Set()).startsWith(coreImport))
+  })
+
+  test('is left to the project when the project has its own', () => {
+    const tm = new TypesMap()
+    tm.addType('JSONValue', '/src/json.ts')
+    tm.addCustomType('BankInput', 'Record<string, JSONValue>', [])
+    const out = generateCustomTypes(tm, new Set())
+    assert.ok(!out.includes(coreImport))
+    assert.match(out, /import type \{ JSONValue \} from '\/src\/json\.ts'/)
+  })
+})

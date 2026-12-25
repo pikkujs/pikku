@@ -98,6 +98,13 @@ export const createWireServices: CreateWireServices<
 async function createProject(functionSource: string): Promise<string> {
   const dir = await mkdtemp(join(TMP_PARENT, '.tmp-classified-sink-'))
   await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      type: 'module',
+      dependencies: { '@pikku/core': '*', zod: '^4' },
+    })
+  )
+  await writeFile(
     join(dir, 'pikku.config.json'),
     JSON.stringify({
       tsconfig: './tsconfig.json',

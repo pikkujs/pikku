@@ -120,6 +120,9 @@ export function generateCustomTypes(
   requiredTypes: Set<string>,
   { resolveImportPath = (path) => path }: GenerateCustomTypesOptions = {}
 ) {
+  // A contract may name JSONValue without the project importing it, as the
+  // type inferred from `z.record(z.string(), Json)` does.
+  let needsJSONValue = false
   const typeDeclarations = emittableCustomTypes(typesMap).map(
     ([originalName, { type, references }]) => {
       const name = sanitizeTypeName(originalName)
@@ -152,13 +155,16 @@ export function generateCustomTypes(
           return
         }
 
+        let typeMeta: ReturnType<TypesMap['getTypeMeta']> | undefined
         try {
-          const typeMeta = typesMap.getTypeMeta(typeName)
-          if (typeMeta.path) {
-            requiredTypes.add(typeMeta.originalName)
-          }
+          typeMeta = typesMap.getTypeMeta(typeName)
         } catch {
           // Type not found in map (ambient/builtin type)
+        }
+        if (typeMeta?.path) {
+          requiredTypes.add(typeMeta.originalName)
+        } else if (typeName === 'JSONValue') {
+          needsJSONValue = true
         }
       })
 
@@ -183,12 +189,13 @@ export function generateCustomTypes(
     }
   }
 
-  const importLines = Array.from(importsByPath.entries())
-    .map(
-      ([path, types]) =>
-        `import type { ${Array.from(types).join(', ')} } from '${resolveImportPath(path)}'`
-    )
-    .join('\n')
+  const importLines = Array.from(importsByPath.entries()).map(
+    ([path, types]) =>
+      `import type { ${Array.from(types).join(', ')} } from '${resolveImportPath(path)}'`
+  )
+  if (needsJSONValue) {
+    importLines.push(`import type { JSONValue } from '@pikku/core/utils'`)
+  }
 
-  return `${importLines}\n\n${typeDeclarations.filter(Boolean).join('\n')}`
+  return `${importLines.join('\n')}\n\n${typeDeclarations.filter(Boolean).join('\n')}`
 }
