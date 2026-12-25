@@ -136,7 +136,25 @@ describe('wireMessaging', () => {
       () => wireMessaging({ name: 'alerts', adapter }),
       /Duplicate messaging/
     )
-    assert.throws(() => registry.add('alerts', adapter), /Duplicate/)
+    assert.equal('add' in registry, false)
+    assert.equal('alerts' in registry, false)
+    for (const name of [
+      'send',
+      'catalog',
+      'idempotent',
+      'then',
+      'constructor',
+    ]) {
+      assert.throws(
+        () => wireMessaging({ name, adapter }),
+        /reserved messaging provider/i
+      )
+    }
+    assert.equal(pikkuState(null, 'messaging', 'providers').size, 1)
+    const snapshot = registry.catalog()
+    resetPikkuState()
+    assert.equal(registry.catalog().providers.size, 0)
+    assert.equal(snapshot.providers.get('alerts'), direct)
     assert.equal(pikkuState(null, 'messaging', 'wirings').size, 0)
   })
 

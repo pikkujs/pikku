@@ -219,6 +219,7 @@ async function main(): Promise<void> {
     'outbound-only registration reaches the messaging registry',
     async () => {
       const messaging = createMessaging()
+      assert(!('add' in messaging), 'manual provider registration is exposed')
       const alerts = messaging.catalog().providers.get('alerts')
       if (!alerts) throw new Error('Missing outbound provider')
       const { alerts: direct } = await import('./outbound.js')

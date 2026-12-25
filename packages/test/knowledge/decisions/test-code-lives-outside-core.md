@@ -44,3 +44,7 @@ like core and the adapters that depend on it in their tests.
   directly and is no use to an adapter.
 - Hard cut: core re-exports nothing from here, since that would need core to
   import this package.
+- `setTestMessagingProviders` replaces only the provider map in `pikkuState`
+  for one test and restores the original map on cleanup. A second registration
+  path on the production sender would bypass the inspector and let routing
+  disagree with the providers included in the deployment.

@@ -12,7 +12,7 @@ const registries = ['graph', 'messaging'] as const
 const graphMethods = ['connect', 'disconnect', 'has', 'related']
 const registryMethods = {
   graph: graphMethods,
-  messaging: ['send', 'add', 'catalog', 'idempotent', 'syncProviders'],
+  messaging: ['send', 'catalog', 'idempotent'],
 }
 
 /** Only functions retained for this unit can pull in providers. */
