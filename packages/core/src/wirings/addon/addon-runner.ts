@@ -202,7 +202,8 @@ export function withoutRelayAccess(
 
 /**
  * What a factory built while a named service had no provider, per registration,
- * so the factory runs once and only the binding is done again.
+ * so a later call only does the binding again. Concurrent first calls can each
+ * run the factory.
  */
 const awaitingProvider = new WeakMap<
   object,

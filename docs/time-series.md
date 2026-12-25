@@ -140,8 +140,10 @@ An addon declares its own series and uses `timeSeries` like an app does. It
 sees only its own definitions. The app supplies the provider. With none, the
 addon's other functions still work, and the first use of a series or provider
 method throws `Named time series require a timeSeries service`.
-Definitions with the same name share storage, so
-name an addon's definition after the addon.
+An addon using `timeSeries` needs a service factory
+for the app to be generated with the provider. Otherwise the host must supply it.
+Definitions with the same name share storage, so name an addon's definition after
+the addon.
 
 ## Deployment selection
 

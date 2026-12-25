@@ -76,7 +76,9 @@ opt-out for `messaging.send` when routing between declared providers.
 An addon declares and reads its own graphs the same way. It sees only its own
 definitions, and the app supplies the provider. With none, the addon's other
 functions still work, and the first use of a graph or provider method throws
-`Named graphs require a graph service`.
+`Named graphs require a graph service`. An addon using `graph` needs a service
+factory for the app to be generated with the provider. Otherwise the host must
+supply it.
 
 ## Reading and writing
 

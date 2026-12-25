@@ -30,6 +30,8 @@ const missingProvider = (message: string) => {
     {},
     {
       get(target, property) {
+        // A temporal graph looks for its store when it is bound, not when used.
+        if (property === 'temporal') return missingProvider(message)
         if (
           typeof property === 'symbol' ||
           property === 'then' ||
