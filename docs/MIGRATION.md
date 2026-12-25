@@ -939,6 +939,13 @@ The session rule covers `pikkuFunc` only: a `pikkuListFunc` or `pikkuSubscribeFu
 
 They do not see a handler declared apart from its `pikku*Func` call, an error built first and thrown later, an error caught and thrown again, or anything in `pikkuVoidFunc`. A permission may throw its own `ForbiddenError` to keep a specific message. Where a check cannot run before the function, disable the rule on that line with a reason. Run `pikku enable lint`.
 
+### Function style in Bun lint
+
+Run `pikku enable lint` after updating `@pikku/cli`. New projects get these rules automatically. The `lint.enforceFunctionStyle` setting defaults to `"error"` and also accepts `"warn"` or `"off"`.
+
+- `pikku/export-const-arrow` expects `export const load = async () => { ... }` for exported functions. Keep generators, overloads and class methods. Check hoisting, `this` and `arguments` when converting a declaration.
+- `pikku/function-spacing` requires a blank line between adjacent functions, class methods and steps with inline callbacks such as consecutive `filter` and `map` assignments. Run `bun lint --fix` to insert missing blank lines.
+
 ### Screens are made of components
 
 The `@pikku/cli/lint` plugin checks that screens compose the app's component library. Run `pikku enable lint` to add the rules.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -212,5 +212,83 @@ test('a session that is not, or no longer, the one on the wire is left alone', a
   ]) {
     const code = `export const f = pikkuFunc(async (s: any, d: any, wire: any) => {\n  ${body}\n  if (!session) throw new NotFoundError()\n})\n`
     assert.deepEqual(await lint(code, 'no-session-guard'), [])
+  }
+})
+
+test('export-const-arrow follows named exports and catches mutable arrows and function expressions', async () => {
+  const messages = await lint(
+    [
+      'export async function load() {}',
+      'function helper() {}',
+      'export { helper as format }',
+      'export let run = () => {}',
+      'export const copy = function () {}',
+      'export default function show() {}',
+    ].join('\n'),
+    'export-const-arrow'
+  )
+  assert.equal(messages.length, 5)
+  assert.match(messages[0]!, /export const load = async/)
+})
+
+test('export-const-arrow keeps typed arrows, overloads, generators, re-exports and class methods', async () => {
+  assert.deepEqual(
+    await lint(
+      [
+        'export const load = async <T>(x: T) => x',
+        'export function size(x: string): number',
+        'export function size(x: unknown) { return 0 }',
+        'export function* values() { yield 1 }',
+        'export class Store { read() {} }',
+        'function local() {}',
+        "export { local } from './other'",
+      ].join('\n'),
+      'export-const-arrow'
+    ),
+    []
+  )
+})
+
+test('function-spacing separates adjacent functions, class methods and callback steps', async () => {
+  const messages = await lint(
+    [
+      'export const first = () => 1',
+      'export const second = () => 2',
+      'class Store {',
+      '  read() {}',
+      '  write() {}',
+      '}',
+      'const visible = data.flatMap(f => [f])',
+      'const pool = visible.filter(f => f.ok)',
+      'const scored = pool.map(f => f.score)',
+      'const answer = 42',
+      'const other = 17',
+    ].join('\n'),
+    'function-spacing'
+  )
+  assert.equal(messages.length, 4)
+})
+
+test('function-spacing fixes blank lines once, preserving comments and CRLF', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pikku-lint-spacing-'))
+  try {
+    await writeFile(
+      join(dir, 'bunfig.toml'),
+      `[lint]\nplugins = [${JSON.stringify(PLUGIN)}]\n[lint.rules]\n"pikku/function-spacing" = "error"\n`
+    )
+    const file = join(dir, 'steps.ts')
+    const before = 'export const first = () => 1\r\n'
+    const after = '// Keep this comment\r\nexport const second = () => 2\r\n'
+    await writeFile(file, before + after)
+    for (let i = 0; i < 2; i++) {
+      execFileSync(
+        process.execPath,
+        ['lint', '--no-script', '--fix', 'steps.ts'],
+        { cwd: dir }
+      )
+      assert.equal(await readFile(file, 'utf8'), before + '\r\n' + after)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 })
