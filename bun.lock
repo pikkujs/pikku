@@ -674,6 +674,7 @@
       "name": "@pikku/inspector",
       "version": "0.12.136",
       "dependencies": {
+        "@ast-grep/napi": "^0.51.4",
         "@openapi-contrib/json-schema-to-openapi-schema": "^4.3.4",
         "@pikku/harness": "^0.12.7",
         "tsx": "^4.23.16",

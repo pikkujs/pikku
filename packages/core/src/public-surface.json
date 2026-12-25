@@ -244,6 +244,11 @@
     "RemoteAddonTimeoutError",
     "rpcService"
   ],
+  "./primitive": [
+    "defineComponent",
+    "definePrimitive",
+    "defineSystem"
+  ],
   "./addon": [
     "RemoteAddonAuthError",
     "definePlugin",
