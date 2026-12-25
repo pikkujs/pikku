@@ -1,3 +1,4 @@
+import type { JSONValue } from '../utils.js'
 import type { Secret } from './data-classification.js'
 
 declare const secretValueBrand: unique symbol
@@ -99,15 +100,19 @@ export type Safe<T> =
   IsAny<T> extends true
     ? T
     : [Extract<T, SecretValue<any>>] extends [never]
-      ? T extends Promise<infer V>
-        ? Promise<Safe<V>>
-        : T extends Map<infer K, infer V>
-          ? Map<Safe<K>, Safe<V>>
-          : T extends Set<infer V>
-            ? Set<Safe<V>>
-            : T extends Passthrough
-              ? T
-              : T extends object
-                ? { [K in keyof T]: Safe<T[K]> }
-                : T
+      ? // Plain JSON holds no `SecretValue`, which is a class. Walking it is
+        // not only needless: a type that refers to itself never finishes.
+        [T] extends [JSONValue]
+        ? T
+        : T extends Promise<infer V>
+          ? Promise<Safe<V>>
+          : T extends Map<infer K, infer V>
+            ? Map<Safe<K>, Safe<V>>
+            : T extends Set<infer V>
+              ? Set<Safe<V>>
+              : T extends Passthrough
+                ? T
+                : T extends object
+                  ? { [K in keyof T]: Safe<T[K]> }
+                  : T
       : never
