@@ -158,4 +158,33 @@ describe('block checks', () => {
       true
     )
   })
+
+  const bad = `export const Card = () => <h1>Your app</h1>\n`
+  const ids = async (root: string) => (await run(root)).map((f) => f.id)
+
+  test('the shallowest of two packages of one name wins', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pikku-blocks-deep-'))
+    await write(root, 'pikku.config.json', '{"blocks":["@x/ui"]}')
+    await write(root, 'packages/ui/package.json', '{"name":"@x/ui"}')
+    await write(root, 'packages/ui/src/blocks/Card.tsx', bad)
+    const copy = 'examples/demo/packages/ui'
+    await write(root, `${copy}/package.json`, '{"name":"@x/ui"}')
+    await write(root, `${copy}/src/blocks/Card.tsx`, clean)
+    assert.ok((await ids(root)).includes('block-literal-string'))
+  })
+
+  test('an outer workspace counts only when the project is in it', async () => {
+    const outer = await mkdtemp(join(tmpdir(), 'pikku-blocks-member-'))
+    await write(outer, 'package.json', '{"workspaces":["apps/*","ui"]}')
+    await write(outer, 'ui/package.json', '{"name":"@x/ui"}')
+    await write(outer, 'ui/src/blocks/Card.tsx', clean)
+    for (const dir of ['apps/in', '.worktrees/out']) {
+      await write(outer, `${dir}/pikku.config.json`, '{"blocks":["@x/ui"]}')
+      await write(outer, `${dir}/package.json`, '{"name":"app"}')
+    }
+    assert.ok((await ids(join(outer, 'apps/in'))).includes('block-productized'))
+    assert.deepEqual(await ids(join(outer, '.worktrees/out')), [
+      'block-package-missing',
+    ])
+  })
 })

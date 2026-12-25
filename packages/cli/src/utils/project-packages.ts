@@ -270,15 +270,11 @@ const expandWorkspacePattern = (rootDir: string, pattern: string): string[] => {
 }
 
 /**
- * Every workspace member of `rootDir` that has its own pikku.config.json, read
- * from the `workspaces` of `rootDir/package.json`. Dependencies, build output,
- * the generated tree and dot-directories are never matched, and a directory the
- * workspace does not list is never a member, so nested fixtures stay out.
- * Members come back sorted by path.
+ * Every directory the `workspaces` of `rootDir/package.json` lists, sorted.
+ * Dependencies, build output, the generated tree and dot-directories are never
+ * matched.
  */
-export const findWorkspaceConfigs = (
-  rootDir: string
-): { entry: string; dir: string; config: Record<string, unknown> }[] => {
+export const findWorkspaceMembers = (rootDir: string): string[] => {
   const patterns = workspacePatterns(
     readJsonSync(join(rootDir, 'package.json'))
   )
@@ -294,9 +290,21 @@ export const findWorkspaceConfigs = (
       included.delete(resolve(dir))
     }
   }
-  return [...included]
-    .filter((dir) => dir !== own && existsSync(join(dir, CONFIG_FILE)))
-    .sort()
+  included.delete(own)
+  return [...included].sort()
+}
+
+/**
+ * Every workspace member of `rootDir` that has its own pikku.config.json. A
+ * directory the workspace does not list is never a member, so nested fixtures
+ * stay out.
+ */
+export const findWorkspaceConfigs = (
+  rootDir: string
+): { entry: string; dir: string; config: Record<string, unknown> }[] => {
+  const own = resolve(rootDir)
+  return findWorkspaceMembers(rootDir)
+    .filter((dir) => existsSync(join(dir, CONFIG_FILE)))
     .map((dir) => ({
       entry: relative(own, dir),
       dir,

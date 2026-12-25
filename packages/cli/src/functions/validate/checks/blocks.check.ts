@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { pikkuCheck, type CheckReport } from '@pikku/core/check'
 import { readJsxLiteralTextOf } from '../../../inspector-helpers.js'
+import { findWorkspaceMembers } from '../../../utils/project-packages.js'
 import { discoverTargets } from '../validate-targets.js'
 
 const isBlock = (name: string) =>
@@ -100,34 +101,34 @@ const checkPackage = async (
 }
 
 /**
- * The project, then each workspace it is in, nearest first: its block packages
- * can be beside it.
+ * Where a block package can be, nearest first: the project's workspace members,
+ * any other package inside it, then the members of a workspace it is itself a
+ * member of.
  */
-const searchRoots = (dir: string): string[] => {
-  const roots = [dir]
-  for (let at = dirname(dir); dirname(at) !== at; at = dirname(at)) {
-    try {
-      const file = readFileSync(join(at, 'package.json'), 'utf8')
-      if (JSON.parse(file).workspaces) roots.push(at)
-    } catch {
-      // No package here, or one another check reports.
-    }
+const packageDirs = async (project: string): Promise<string[]> => {
+  const root = resolve(project)
+  const depth = (label: string) => (label === '.' ? 0 : label.split(sep).length)
+  const inside = (await discoverTargets(root)).sort(
+    (a, b) => depth(a.label) - depth(b.label) || a.label.localeCompare(b.label)
+  )
+  const dirs = [
+    root,
+    ...findWorkspaceMembers(root),
+    ...inside.map((target) => target.dir),
+  ]
+  for (let at = dirname(root); dirname(at) !== at; at = dirname(at)) {
+    const members = findWorkspaceMembers(at)
+    if (members.includes(root)) dirs.push(...members)
   }
-  return roots
+  return dirs
 }
 
-/** Where each named package is. The nearest one wins: a name can be used twice. */
-const findPackages = async (
-  dir: string,
-  names: string[]
-): Promise<Map<string, string>> => {
+/** Where each package is. A name can be used twice, so the nearest one wins. */
+const findPackages = async (dir: string): Promise<Map<string, string>> => {
   const byName = new Map<string, string>()
-  for (const root of searchRoots(dir)) {
-    if (names.every((name) => byName.has(name))) break
-    for (const target of await discoverTargets(root)) {
-      const name = packageName(target.dir)
-      if (name && !byName.has(name)) byName.set(name, target.dir)
-    }
+  for (const candidate of await packageDirs(dir)) {
+    const name = packageName(candidate)
+    if (name && !byName.has(name)) byName.set(name, candidate)
   }
   return byName
 }
@@ -137,9 +138,8 @@ export const blocks = pikkuCheck({
   scope: 'package',
   applies: ({ config }) => listed(config) !== undefined,
   func: async ({ files, config }, _data, { report }) => {
-    const names = listed(config) ?? []
-    const byName = await findPackages(files.root, names)
-    for (const name of names) {
+    const byName = await findPackages(files.root)
+    for (const name of listed(config) ?? []) {
       const dir = byName.get(name)
       if (dir) {
         await checkPackage(name, dir, report)

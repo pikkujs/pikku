@@ -150,7 +150,11 @@ const exportedPikkuDir = (dir: string): string | undefined => {
   )
   let target = exports?.['./.pikku/*']
   while (target && typeof target === 'object') {
-    target = target.import ?? target.default ?? Object.values(target)[0]
+    target =
+      target.import ??
+      target.node ??
+      target.default ??
+      Object.entries(target).find(([key]) => key !== 'types')?.[1]
   }
   return typeof target === 'string'
     ? target.replace(/^\.\//, '').replace(/\/?\*.*$/, '')
@@ -178,21 +182,25 @@ export const installedChecks = async (
       notInstalled(name, declaration.package)
       continue
     }
-    const bases = [
-      exportedPikkuDir(dir),
-      'dist/.pikku/addon',
-      '.pikku/addon',
-    ].filter((base): base is string => base !== undefined)
+    const exported = exportedPikkuDir(dir)
+    const bases = [exported, 'dist/.pikku/addon', '.pikku/addon'].filter(
+      (base): base is string => base !== undefined
+    )
     for (const base of bases) {
       const list = join(dir, base, CHECKS_FILE)
       if (!existsSync(list)) continue
       const shipped: ChecksMeta = JSON.parse(await readFile(list, 'utf8'))
+      // The module comes from the same build as the list. An export that points
+      // at the unbuilt tree means source, whatever an old `dist` holds.
+      const at = base.indexOf('.pikku')
+      const built =
+        at > 0 ? base.slice(0, at) : base === exported ? '' : 'dist/'
       for (const [check, { title, file }] of Object.entries(shipped)) {
         const addon = {
           name,
           package: declaration.package,
           dir: relative(configDir, dir).replaceAll('\\', '/'),
-          built: base.slice(0, Math.max(base.indexOf('.pikku'), 0)) || 'dist/',
+          built,
         }
         found[`${name}:${check}`] = { title, file, addon }
       }
