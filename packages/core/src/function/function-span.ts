@@ -80,7 +80,8 @@ export const openFunctionSpan = (
   wire: PikkuWire,
   wireType: PikkuWiringTypes,
   getAttributes: () => Record<string, SpanAttributeValue>,
-  name?: string
+  name?: string,
+  httpRoot = false
 ): FunctionSpan | undefined => {
   const trace = wire.trace
   if (
@@ -89,11 +90,7 @@ export const openFunctionSpan = (
     tracer.active === false ||
     isTracerDisabled(tracer)
   ) {
-    if (
-      wireType === 'http' &&
-      attributes['pikku.trace.root'] === true &&
-      tracer
-    ) {
+    if (httpRoot && tracer) {
       try {
         tracer.onSkippedHttpRoot?.()
       } catch (error) {

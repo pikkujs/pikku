@@ -908,7 +908,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
           : {}),
       }
     },
-    spanFunctionId
+    spanFunctionId,
+    wireType === 'http' &&
+      resolvedSingletonServices.tracer?.onSkippedHttpRoot !== undefined &&
+      (rootTrace || !callerTrace.parentSpanId)
   )
   let failure: { error: unknown } | undefined
   const finish = () => {
