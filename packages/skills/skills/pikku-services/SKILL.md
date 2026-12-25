@@ -63,6 +63,16 @@ gets one from a platform services module. Building it in `pikkuServices`, a
 `pikku.cache.hit` after validation to count hits and misses. Keys and values
 stay private. See `docs/cache.md`.
 
+## Graph relationships
+
+Use `defineGraph` from `@pikku/core/graph` to declare directed relationships
+between typed IDs. In a function, destructure `{ graph }` and bind a definition
+with `catalog.use(graph, shopId)`. Resolve the scope from the caller's authorized
+context. A scope separates edges and does not check permissions. The host owns
+the provider. Local generation supplies process-local memory when a function
+requests the service and the host supplies none. A restart loses those edges,
+even with a database configured. See `pikku doc defineGraph` and `docs/graph.md`.
+
 ## Atomic functions
 
 For a conditional update shared across replicas, export a `pikkuAtomicFunc`

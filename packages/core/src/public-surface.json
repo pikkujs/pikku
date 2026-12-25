@@ -375,6 +375,7 @@
     "mintCookie",
     "randomDigits"
   ],
+  "./graph": ["InMemoryGraphService", "defineGraph"],
   "./cache": [
     "CACHE_MIN_TTL_SECONDS",
     "InMemoryCacheService",
@@ -515,6 +516,7 @@
     "DEFAULT_WEBHOOK_RETRIES",
     "InMemoryAgentRunStateService",
     "InMemoryCacheService",
+    "InMemoryGraphService",
     "InMemoryLeaseService",
     "InMemoryRateLimitService",
     "InMemorySessionStore",

@@ -232,7 +232,8 @@ export const openLocalDatabase = async (
 
 /** The services a project without a database gets: all in memory. */
 const inMemoryBody = (
-  localCLI: boolean
+  localCLI: boolean,
+  graphBinding: string
 ): string => `export const createLocalServices = async (
   config: LocalServicesConfig,
   extras: LocalServicesExtras = {},
@@ -266,7 +267,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     cache: new InMemoryCacheService({ maxEntries: config.cache?.maxEntries }),
     analyticsSinks: analyticsSinks ?? createAnalyticsSinks(),
     ...(kysely ? { kysely } : {}),
-    ...hostServices,
+    ...hostServices,${graphBinding}
   }
 }
 `
@@ -278,6 +279,7 @@ const cliOnlyServices = `    metaService: new LocalMetaService(dirname(fileURLTo
 /** The services a project with a database gets, backed by it when one is open. */
 const databaseBody = (
   localCLI: boolean,
+  graphBinding: string,
   engine: DatabaseEngine | undefined
 ): string => `/**
  * Brings a database-backed service up, or drops it with the reason.
@@ -475,7 +477,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     ...(attentionResults ? { attentionResults } : {}),
     analyticsSinks,
     ...(kysely ? { kysely } : {}),
-    ...hostServices,
+    ...hostServices,${graphBinding}
   }
 }
 `
@@ -521,6 +523,11 @@ export const serializeLocalServices = ({
     (drivers.nodeSqlite || drivers.bunSqlite || drivers.pg)
 
   const imports: string[] = []
+  const graphBinding = required.has('graph')
+    ? '\n    graph: hostServices.graph ?? new InMemoryGraphService(),'
+    : ''
+  if (graphBinding)
+    imports.push(`import { InMemoryGraphService } from '@pikku/core/graph'`)
   if (localCLI) {
     imports.push(
       opens
@@ -657,5 +664,5 @@ type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string }
 type LocalServicesConfig = DatabaseTarget & { cache?: { maxEntries?: number } }
 
 ${opens && localCLI ? databaseOpener(localCLI, coerces) : ''}
-${database ? databaseBody(!!localCLI, engine) : inMemoryBody(!!localCLI)}`
+${database ? databaseBody(!!localCLI, graphBinding, engine) : inMemoryBody(!!localCLI, graphBinding)}`
 }

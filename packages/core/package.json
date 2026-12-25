@@ -65,6 +65,7 @@
     "./messaging": "./dist/wirings/messaging/index.js",
     "./incidents": "./dist/incidents/index.js",
     "./analytics": "./dist/analytics/index.js",
+    "./graph": "./dist/graph/index.js",
     "./cache": "./dist/cache/index.js",
     "./cli": "./dist/wirings/cli/index.js",
     "./cli/command-parser": "./dist/wirings/cli/command-parser.js",

@@ -357,6 +357,21 @@ describe('the generated createLocalServices', async () => {
     return import(pathToFileURL(file).href)
   }
 
+  for (const database of [true, false]) {
+    test(`only provisions a requested graph and respects the host (database=${database})`, async () => {
+      assert.doesNotMatch(emit({ database }), /InMemoryGraphService/)
+      const { createLocalServices } = await load(`graph-${database}`, {
+        database,
+        requiredServices: ['graph'],
+        localCLI: undefined,
+      })
+      const services = await createLocalServices({})
+      assert.equal(services.graph.constructor.name, 'InMemoryGraphService')
+      const host = { graph: services.graph }
+      assert.equal((await createLocalServices({}, host)).graph, host.graph)
+    })
+  }
+
   test('boots the in-memory set serve does when there is no database', async () => {
     const { createLocalServices } = await load('no-db', {})
     const services = await createLocalServices({}, { kysely: null })
