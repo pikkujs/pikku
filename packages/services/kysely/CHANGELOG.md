@@ -1,3 +1,42 @@
+## 0.13.55
+
+### Patch Changes
+
+- 1ecc75b: Enable native heartbeat on local WebSockets by default. Set heartbeat to false to opt out. Set resume to true for authenticated logins with a stable sessionId and sessionStore. Apply the migration for the existing channels table before upgrading SQL channel stores. The SDK reconnects after transport loss, retains channel state and restores subscriptions that pass authorization again.
+- 3d3decf: Hosts can supply an `AIGatewayService` for persistent model assignments. `KyselyAIGatewayService` seeds missing aliases, keeps operator edits across restarts and rejects stale revisions. `pikku db generate` includes the assignment and usage tables independently when an app reaches `aiGatewayService` or `aiGatewayUsageService`.
+- 38efe5f: Allow supervisors to assign a fresh HTTP outcome producer per boot. Recorded HTTP roots carry a completion sequence so incident recovery checks can detect dropped exports.
+
+  Allow a Kysely incident store to share its caller’s transaction so a deployment binding and the incident commit together.
+
+- 1106fa4: Persist scoped graph relationships with `KyselyGraphService` on SQLite and PostgreSQL. Local projects requesting `graph` use the open database unless the host supplies a provider. Run `pikku db generate` and `pikku db migrate` to install the edge table.
+- bd69e42: Add optional Loro document sync and a Kysely update log with ContentService snapshots.
+- 7d89452: Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached through `@pikku/addon-mysql`, like any other outside database; Pikku's own tables and the `pikku db` commands need Postgres or SQLite. `@pikku/kysely-mysql` is now an empty package. Removed: `@pikku/migrator-sql/mysql`, `mysqlUrl`, `db/mysql`, `db.engine: 'mysql'`, the `mysql` key in per-engine SQL and the MySQL exports of `@pikku/kysely`. A `DATABASE_URL` with a scheme Pikku does not know is now an error instead of being opened as a SQLite file. See "MySQL is an addon, not a database Pikku runs on" in docs/MIGRATION.md.
+- b144576: Declare a graph `temporal: true` to keep the history of its edges: write with `{ at }`, and read what was in effect at a moment, as known at a moment, with `at(validAt, { knownAt })`. Providers add it as `GraphService.temporal`; `InMemoryGraphService` and `KyselyGraphService` do. Run `pikku db generate` and `pikku db migrate` to install `pikku_graph_history`. History is stored apart from plain edges and is never erased. Graph walks on SQLite databases without `ANALYZE` no longer read every edge at each step.
+- Updated dependencies [7e59d26]
+- Updated dependencies [f94d02a]
+- Updated dependencies [1ecc75b]
+- Updated dependencies [382dc58]
+- Updated dependencies [7762181]
+- Updated dependencies [3d3decf]
+- Updated dependencies [38efe5f]
+- Updated dependencies [43af444]
+- Updated dependencies [bd69e42]
+- Updated dependencies [7762181]
+- Updated dependencies [7d89452]
+- Updated dependencies [1106fa4]
+- Updated dependencies [81b4e3a]
+- Updated dependencies [b7795e4]
+- Updated dependencies [bc2d77d]
+- Updated dependencies [38efe5f]
+- Updated dependencies [db3652b]
+- Updated dependencies [fe5ce90]
+- Updated dependencies [1ec5dbd]
+- Updated dependencies [1106fa4]
+- Updated dependencies [a001d76]
+- Updated dependencies [b144576]
+  - @pikku/core@0.12.176
+  - @pikku/loro@0.1.1
+
 ## 0.13.54
 
 ### Patch Changes
