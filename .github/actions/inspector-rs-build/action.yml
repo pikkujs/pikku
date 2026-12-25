@@ -1,12 +1,14 @@
 name: Build pikku-inspect-rs
 description: >-
-  Build the Rust inspector for this runner's platform, smoke-test it, and upload
-  it as pikku-inspect-rs-<target>, which the setup action's download-inspector-rs
-  unpacks. Must run after actions/checkout.
+  Build the Rust inspector and upload it as pikku-inspect-rs-<target>, which the
+  setup action's download-inspector-rs unpacks. Linux targets build on their own
+  architecture and are smoke-tested here. darwin-arm64 is cross-compiled on
+  Linux, which cannot run it: macos.yml starts it on a Mac every night. Must run
+  after actions/checkout.
 
 inputs:
   target:
-    description: The prebuilt/ target this runner builds, such as linux-x64.
+    description: The prebuilt/ target to build, such as linux-x64.
     required: true
   cache:
     description: Use the shared Cargo cache for CI builds only.
@@ -26,16 +28,29 @@ runs:
         cache: ${{ inputs.cache }}
         cache-key: ${{ inputs.target }}
     - name: Build pikku-inspect-rs
+      if: ${{ inputs.target != 'darwin-arm64' }}
       shell: bash
       run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
+    - name: Cross-compile pikku-inspect-rs for macOS
+      if: ${{ inputs.target == 'darwin-arm64' }}
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/zigbuild"
+        "$RUNNER_TEMP/zigbuild/bin/pip" install --quiet --require-hashes --only-binary :all: \
+          -r .github/actions/inspector-rs-build/requirements.txt
+        rustup target add aarch64-apple-darwin
+        PATH="$RUNNER_TEMP/zigbuild/bin:$PATH" cargo zigbuild --release --locked \
+          --target aarch64-apple-darwin --manifest-path packages/inspector-rust/Cargo.toml
     - name: Place the binary where the TypeScript wrapper looks
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
+        TRIPLE: ${{ inputs.target == 'darwin-arm64' && 'aarch64-apple-darwin/' || '' }}
       run: |
         mkdir -p "packages/inspector-rust/prebuilt/$TARGET"
-        cp packages/inspector-rust/target/release/pikku-inspect-rs "packages/inspector-rust/prebuilt/$TARGET/"
+        cp "packages/inspector-rust/target/${TRIPLE}release/pikku-inspect-rs" "packages/inspector-rust/prebuilt/$TARGET/"
     - name: Smoke-test the binary
+      if: ${{ inputs.target != 'darwin-arm64' }}
       shell: bash
       env:
         TARGET: ${{ inputs.target }}

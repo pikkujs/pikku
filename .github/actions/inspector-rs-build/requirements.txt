@@ -1,0 +1,9 @@
+# Cross-compiles pikku-inspect-rs for macOS on Linux: zig is the C compiler and
+# linker, cargo-zigbuild drives it. They build a released binary, so they are
+# pinned by hash (Linux x64 and arm64 wheels); bump version and hashes together.
+cargo-zigbuild==0.25.1 \
+    --hash=sha256:629980ec64a07528b21e0493efe88780fe7faec40a473e25fcbfcff65261b76d \
+    --hash=sha256:1d6647f41e8557538f15504031eb1029ca61b7e6d892dcadb01bb03a15a3abd2
+ziglang==0.15.1 \
+    --hash=sha256:4e45994a0e608d9b16ecad255698f5557a2e24de0bd7ba9efb156ab3f3683d9a \
+    --hash=sha256:6c32697f9e165b7b6c5950ab0a1cd2e2bc3e72f4ff2d59bc5121b2b71955a77a
