@@ -34,7 +34,8 @@ export type ProjectMeta = Readonly<ProjectMetaRecords> & {
   /**
    * Everything in the project that uses a function: its routes, channels,
    * schedules, queues, workflow steps, agents and the functions that call it.
-   * What an installed add-on does inside its own package is not included.
+   * What an installed add-on does inside its own package is not included, nor
+   * is a client calling an exposed function by name.
    */
   usersOf(functionId: string): readonly FunctionUser[]
 }

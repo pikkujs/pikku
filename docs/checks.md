@@ -34,7 +34,7 @@ If one file can answer the question, write a lint rule instead.
 | data     | `release`, set only when the run decides whether the project can ship (`--strict`, or a deploy)                        |
 | wire     | `report.error`, `report.warn` and `report.info`. Only an error fails the run.                                          |
 
-`meta` is everything Pikku generated: `functions`, `http`, `workflows`, `agents`, `secrets` and so on. It is loaded once for all checks and frozen. `meta.usersOf(id)` lists what uses a function: its routes, channels, schedules, queues, workflow steps, agents and the functions that call it. What an installed add-on does inside its own package is not included.
+`meta` is everything Pikku generated: `functions`, `http`, `workflows`, `agents`, `secrets` and so on. It is loaded once for all checks and frozen. `meta.usersOf(id)` lists what uses a function: its routes, channels, schedules, queues, workflow steps, agents and the functions that call it. What an installed add-on does inside its own package is not included, nor is a client calling an exposed function by name, so "nothing uses it" is only certain for a function that is not exposed.
 
 `files` reads the project's files, each of them once: `exists`, `read` and `find`.
 

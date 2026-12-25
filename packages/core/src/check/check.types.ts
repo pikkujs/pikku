@@ -6,7 +6,9 @@ export type CheckSeverity = 'error' | 'warn' | 'info'
 export type CheckFinding = {
   /** Names the problem, so an app can turn it off under `validate.rules`. */
   id: string
+  /** Only `error` fails the run. */
   severity: CheckSeverity
+  /** What is wrong, naming the thing it is about. */
   message: string
   /** What to do about it. */
   fix: string
@@ -18,8 +20,11 @@ export type CheckProblem = Omit<CheckFinding, 'id' | 'severity'>
 
 /** What a check reports with. Only an error fails `pikku validate`. */
 export type CheckReport = {
+  /** The project cannot work, or ship, like this. */
   error: (id: string, problem: CheckProblem) => void
+  /** Probably a mistake, but there are good reasons to do it. */
   warn: (id: string, problem: CheckProblem) => void
+  /** Worth knowing. */
   info: (id: string, problem: CheckProblem) => void
 }
 
@@ -44,19 +49,27 @@ export type CheckLogger = {
 export type CheckServices = {
   /** Everything Pikku generated about the project, loaded once and frozen. */
   meta: ProjectMeta
+  /** The project's source, for what the meta does not say. */
   files: CheckFiles
   /** The project's `pikku.config.json`, frozen. */
   config: Readonly<Record<string, unknown>>
+  /** For following a check while writing it. Findings go to `report`. */
   logger: CheckLogger
 }
 
+/** What a run tells its checks. */
 export type CheckData = {
-  /** Set only when the run decides whether the project can ship. */
+  /** Set only when the run decides whether the project can ship. `to` is the deploy target, when there is one. */
   release?: { to?: string }
 }
 
-export type CheckWire = { report: CheckReport }
+/** How a check answers. */
+export type CheckWire = {
+  /** Says what is wrong. A check that reports nothing passes. */
+  report: CheckReport
+}
 
+/** One thing that has to make sense about a whole project, declared with `pikkuCheck`. */
 export type PikkuCheck = {
   /** What holds when the check passes, as a sentence. */
   title: string
@@ -65,6 +78,7 @@ export type PikkuCheck = {
     services: CheckServices,
     data: CheckData
   ) => boolean | Promise<boolean>
+  /** Reads the project and reports. It never changes anything. */
   func: (
     services: CheckServices,
     data: CheckData,

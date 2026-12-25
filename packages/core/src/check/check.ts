@@ -13,6 +13,8 @@ import type {
  *
  * Export it from a `*.check.ts` file; `pikku all` finds it. It is given what
  * was generated about the project, not the app's services, and only reports.
+ *
+ * @example snippet: check
  */
 export const pikkuCheck = (check: PikkuCheck): PikkuCheck => check
 
