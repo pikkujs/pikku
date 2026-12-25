@@ -9,7 +9,7 @@
   "scripts": {
     "tsc": "tsc --noEmit",
     "pikku": "pikku",
-    "test": "pikku && tsc && npx tsx src/start.ts"
+    "test": "pikku && tsc && npx tsx src/start.ts && bun test ./test/bundle.test.ts"
   },
   "dependencies": {
     "@pikku/core": "workspace:*"

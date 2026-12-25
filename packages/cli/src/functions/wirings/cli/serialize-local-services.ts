@@ -60,6 +60,7 @@ export interface SerializeLocalServicesOptions {
   packageMappings: Record<string, string>
   /** The services the project's functions reach for, as the inspector found them. */
   requiredServices: Iterable<string>
+  localEmail?: boolean
   scopes: FlatScope[]
   systemRoles: SystemRole[]
   /** The events the project declares with `defineAnalyticsEvents`: the map the local database sink is registered with. */
@@ -234,6 +235,7 @@ export const openLocalDatabase = async (
 /** The services a project without a database gets: all in memory. */
 const inMemoryBody = (
   localCLI: boolean,
+  messaging: string,
   usesGraph: boolean
 ): string => `export const createLocalServices = async (
   config: LocalServicesConfig,
@@ -254,8 +256,7 @@ const inMemoryBody = (
   const triggerSourceStore = new InMemoryTriggerSourceStore()
 
   return {
-    messaging: { email: new LocalEmailService() },
-${localCLI ? cliOnlyServices : ''}    queueService,
+${messaging}${localCLI ? cliOnlyServices : ''}    queueService,
     webhookService: new QueueWebhookService(queueService),
     incomingWebhookService: new IncomingWebhookService(queueService),
     workflowService,
@@ -280,6 +281,7 @@ const cliOnlyServices = `    metaService: new LocalMetaService(dirname(fileURLTo
 /** The services a project with a database gets, backed by it when one is open. */
 const databaseBody = (
   localCLI: boolean,
+  messaging: string,
   usesGraph: boolean,
   engine: DatabaseEngine | undefined
 ): string => `/**
@@ -474,8 +476,7 @@ ${
 }
 
   return {
-    messaging: { email: new LocalEmailService() },
-${localCLI ? cliOnlyServices : ''}    queueService,
+${messaging}${localCLI ? cliOnlyServices : ''}    queueService,
     webhookService,
     incomingWebhookService,
     ...(scopeService ? { scopeService } : {}),
@@ -517,6 +518,7 @@ export const serializeLocalServices = ({
   localServicesFile,
   packageMappings,
   requiredServices,
+  localEmail = true,
   scopes,
   systemRoles,
   analyticsEvents,
@@ -539,6 +541,9 @@ export const serializeLocalServices = ({
     (drivers.nodeSqlite || drivers.bunSqlite || drivers.pg)
 
   const imports: string[] = []
+  const messaging = localEmail
+    ? '    messaging: { email: new LocalEmailService() },\n'
+    : ''
   const usesGraph = required.has('graph')
   if (usesGraph)
     imports.push(`import { InMemoryGraphService } from '@pikku/core/graph'`)
@@ -562,7 +567,7 @@ export const serializeLocalServices = ({
   IncomingWebhookService,
   InMemoryAgentRunStateService,
   InMemoryTriggerSourceStore,
-  ${database && engine ? 'InMemoryLeaseService,\n  ' : ''}LocalEmailService,
+  ${database && engine ? 'InMemoryLeaseService,\n  ' : ''}${localEmail ? 'LocalEmailService,' : ''}
   QueueWebhookService,
 } from '@pikku/core/services'`,
     ...(database && engine
@@ -678,5 +683,5 @@ type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string }
 type LocalServicesConfig = DatabaseTarget & { cache?: { maxEntries?: number } }
 
 ${opens && localCLI ? databaseOpener(localCLI, coerces) : ''}
-${database ? databaseBody(!!localCLI, usesGraph, engine) : inMemoryBody(!!localCLI, usesGraph)}`
+${database ? databaseBody(!!localCLI, messaging, usesGraph, engine) : inMemoryBody(!!localCLI, messaging, usesGraph)}`
 }

@@ -5,9 +5,10 @@ A graph holds directed edges between application-owned objects. Each node is a
 in the systems that own them.
 
 ```ts
-import { defineGraph, type GraphService } from '@pikku/core/graph'
+// social.graph.ts
+import { defineGraph } from '@pikku/core/graph'
 
-const people = defineGraph({
+export const people = defineGraph({
   name: 'social',
   description: 'Following and team membership',
   relations: {
@@ -15,21 +16,62 @@ const people = defineGraph({
     belongsTo: { from: 'person', to: 'team' },
   },
 })
-
-async function follow(graph: GraphService, workspaceId: string) {
-  const social = people.use(graph, workspaceId)
-  const alex = people.node('person', 'alex')
-  const sam = people.node('person', 'sam')
-  await social.follows.connect(alex, sam)
-  return social.follows.incoming(sam)
-}
 ```
 
-In a Pikku function, destructure `{ graph }` from services. Bind the definition
-to a scope the caller can access. For shared relationships, use an authorized
-workspace or project ID. For private relationships, use the authenticated
-user ID. Check access to both endpoints before editing an edge. A scope
-separates data and does no authorization of its own.
+Run `pikku`. The declaration's name gives functions a typed `graph.social`.
+The host provides graph storage once. Each request still chooses an authorized
+scope. For example, a personal address book can keep each user's edges private.
+
+```ts
+// address-book.functions.ts
+import { pikkuFunc } from '#pikku/function'
+import { UnauthorizedError } from '#pikku/error'
+
+export const listFollowing = pikkuFunc<void, { ids: string[] }>({
+  readonly: true,
+  func: async ({ graph }, _, { session }) => {
+    if (!session.userId) throw new UnauthorizedError('Missing graph owner')
+    const social = graph.social
+    const { follows } = social.scope(session.userId)
+    const me = social.node('person', session.userId)
+    return { ids: (await follows.outgoing(me)).map(node => node.id) }
+  },
+})
+```
+
+For shared relationships, use an authorized workspace or project ID. Check
+access to both endpoints before editing an edge. A scope separates data and
+does no authorization of its own. Outside a generated function you can use
+`people.use(provider, workspaceId)` directly.
+
+## Selecting providers for deployment
+
+Pikku tracks reads such as `graph.social`, `messaging['alerts']` and
+`const { alerts } = messaging`. Export each `defineGraph` or outbound
+`wireMessaging` registration from its own module so it can be omitted
+independently. Other imports of that module still run its top-level code.
+Inbound routes and listeners and side-effect-only registrations stay wired.
+
+Generated `requiredNamedServices` lists individual names alongside
+`requiredSingletonServices`. Only functions retained in this deployment
+contribute runtime provider imports. Types remain available while authoring.
+
+Dynamic selection such as `messaging[channel]` or passing the registry to
+a helper fails inspection with `PKU958`. Prefer passing a specific provider
+to the helper. When runtime selection is intentional, opt in on that function.
+
+```ts
+export const notify = pikkuFunc<{ channel: 'alerts' | 'sms' }, void>({
+  dynamicServices: ['messaging'],
+  func: async ({ messaging }, { channel }) => {
+    await messaging[channel].send({ to: 'ops', text: 'Ready' })
+  },
+})
+```
+
+This keeps all declared messaging providers for deployments containing
+`notify`. Graph selection is still checked independently. Use the same
+opt-out for `messaging.send` when routing between declared providers.
 
 ## Reading and writing
 

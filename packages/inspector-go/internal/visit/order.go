@@ -18,6 +18,7 @@ const (
 	OrderCheckHiddenFactory         = 75
 	OrderAddAnalytics               = 80
 	OrderAddOutgoingWebhook         = 90
+	OrderAddNamedServices           = 95
 	OrderAddRPCInvocations          = 100
 	OrderAddWireAddon               = 110
 	OrderAddPikkuStudio             = 120

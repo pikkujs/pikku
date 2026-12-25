@@ -52,6 +52,7 @@ pub mod group_functions;
 pub mod group_functions_list;
 pub mod declared_unknowns;
 pub mod group_messaging;
+pub mod named_services;
 pub mod group_mcp;
 pub mod group_functions_node;
 pub mod group_auth;
@@ -269,6 +270,7 @@ pub fn register_groups(r: &mut Registry) {
     group_approval_description::register(r);
     group_rpc_invocations::register(r);
     group_outgoing_webhook::register(r);
+    named_services::register(r);
     group_functions::register(r);
     group_schedule::register(r);
     group_http::register(r);

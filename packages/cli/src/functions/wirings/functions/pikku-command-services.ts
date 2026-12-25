@@ -4,6 +4,7 @@ import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
 import { checkRequiredTypes } from '../../../utils/check-required-types.js'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
+import { serializeNamedServices } from './named-services.js'
 import { writeLocalServices } from '../cli/write-local-services.js'
 import { singletonServicesTypeRef } from '../../../utils/singleton-services-type-ref.js'
 
@@ -193,7 +194,12 @@ export const pikkuServices = pikkuSessionlessFunc<void, void>({
         Object.keys(visitState.agents?.agentsMeta ?? {}).length > 0
       )
     )
-    await writeFileInDir(logger, config.servicesFile, servicesCode)
+    const named = serializeNamedServices(
+      visitState,
+      config.servicesFile,
+      config.packageMappings
+    )
+    await writeFileInDir(logger, config.servicesFile, servicesCode + named)
     await writeLocalServices(logger, config, visitState)
   },
   middleware: [

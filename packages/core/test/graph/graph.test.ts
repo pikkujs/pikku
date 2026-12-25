@@ -139,3 +139,13 @@ test('the provider receives one scoped traversal with opaque IDs and the request
     ],
   ])
 })
+
+test('binding a graph once keeps the scope local to each caller', async () => {
+  const service = new InMemoryGraphService()
+  const bound = social.bind(service)
+  const target = bound.node('person', 'sam')
+  await bound.scope('a').follows.connect(alex, target)
+  assert.equal(await bound.scope('b').follows.has(alex, target), false)
+  assert.equal(await social.use(service, 'a').follows.has(alex, target), true)
+  assert.throws(() => bound.scope(''), /scope/)
+})

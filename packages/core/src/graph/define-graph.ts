@@ -117,7 +117,7 @@ export const defineGraph = <const R extends GraphRelations>(
     }
   )
 
-  return {
+  const graph = {
     name,
     description: definition.description,
     relations: Object.freeze(Object.fromEntries(entries)) as R,
@@ -148,6 +148,17 @@ export const defineGraph = <const R extends GraphRelations>(
           ),
         ])
       ) as Graph<R>
+    },
+  }
+
+  return {
+    ...graph,
+    /** Bind the provider once. The caller supplies an authorized scope on each use. */
+    bind(service: GraphService) {
+      return {
+        node: graph.node,
+        scope: (scope: string) => graph.use(service, scope),
+      }
     },
   }
 }

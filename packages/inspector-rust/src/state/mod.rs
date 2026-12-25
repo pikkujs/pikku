@@ -46,6 +46,8 @@ pub struct State {
     pub analytics: Vec<AnalyticsDeclaration>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub outgoing_webhooks: Vec<OutgoingWebhook>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub named_services: Vec<NamedService>,
     pub addon_serverless_incompatible: Map<Strings>,
     pub config_factories: PathToNameAndType,
     pub server_lifecycle_factories: PathToNameAndType,
@@ -401,6 +403,19 @@ pub struct GlobalPermissionRegistration {
     /// not known here.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub targets_package: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NamedService {
+    pub service: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub file: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub variable: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub func_id: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

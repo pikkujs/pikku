@@ -872,6 +872,12 @@ export interface InspectorState {
     description?: string
     payload?: Record<string, string>
   }>
+  /** Exported provider declarations and per-function reads, before unit filtering. */
+  namedServices?: Array<
+    { service: 'graph' | 'messaging'; name: string } & (
+      { file: string; variable: string } | { funcId: string }
+    )
+  >
   addonServerlessIncompatible: Map<string, string[]> // namespace → service names that are serverless-incompatible (scoped per addon)
   configFactories: PathToNameAndType
   serverLifecycleFactories: PathToNameAndType

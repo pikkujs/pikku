@@ -20,7 +20,12 @@ export const serializeSetupTypes = (
   {
     addon = false,
     schemaService,
-  }: { addon?: boolean; schemaService?: DefaultSchemaService } = {}
+    namedServicesPath,
+  }: {
+    addon?: boolean
+    schemaService?: DefaultSchemaService
+    namedServicesPath?: string
+  } = {}
 ) => {
   return `/**
  * Config and service factory definitions, declared once per application
@@ -33,7 +38,7 @@ ${schemaService ? `import { ${schemaService.name} as __DefaultSchemaService } fr
 import type { SingletonServices } from '${functionTypesImportPath}'
 ${configTypeImport}
 ${requiredServicesTypeImport}
-/**
+${namedServicesPath ? `import { wireNamedServices } from '${namedServicesPath}'\n` : ''}/**
  * This project's own config — whatever \`createConfig\` returns. Every singleton
  * service is built from it.
  */
@@ -110,7 +115,7 @@ export const pikkuServices = (
         return authInstance
       }
     }
-    const resolved = services as RequiredSingletonServices
+    const resolved = ${namedServicesPath ? 'await wireNamedServices(services as RequiredSingletonServices)' : 'services as RequiredSingletonServices'}
     __pikkuState(null, 'package', 'singletonServices', resolved as any)
     return resolved
   }
