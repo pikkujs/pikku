@@ -2,8 +2,12 @@ import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { runCollectionRoleChecks } from '../../../src/functions/validate/collection-role-checks.js'
+import { collectionSystemRole } from '../../../src/functions/validate/checks/collection-system-role.check.js'
+import { CheckProjects } from '../../../src/functions/validate/check-projects.js'
 import { collectionTempDir } from '../../../test-fixtures/collections/temp-dir.js'
+
+const runCheckIn = (dir: string) =>
+  new CheckProjects().run(collectionSystemRole, dir)
 
 const roots: string[] = []
 after(async () => {
@@ -37,7 +41,7 @@ describe('collections system role check', () => {
       },
     })
 
-    const findings = await runCollectionRoleChecks(root)
+    const findings = await runCheckIn(root)
     assert.deepEqual(
       findings.map((f) => [f.severity, f.message.match(/'(\w+)'/)![1]]),
       [
@@ -48,6 +52,6 @@ describe('collections system role check', () => {
   })
 
   test('says nothing for a project with no roles', async () => {
-    assert.deepEqual(await runCollectionRoleChecks(await project()), [])
+    assert.deepEqual(await runCheckIn(await project()), [])
   })
 })

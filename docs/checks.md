@@ -3,10 +3,10 @@
 A check says something about a project has to make sense, and `pikku validate` runs it. `pikku all` makes sure the project compiles; a check is the layer above.
 
 ```typescript
-// src/payments/webhook.check.ts
+// src/payments/stripe-webhook-route.check.ts
 import { pikkuCheck } from '#pikku/check'
 
-export const webhookWired = pikkuCheck({
+export const stripeWebhookRoute = pikkuCheck({
   title: 'Subscriptions hear about cancellations',
   func: async ({ meta }, { release }, { report }) => {
     const [seller] = meta.usersOf('stripe:createSubscription')
@@ -24,17 +24,17 @@ export const webhookWired = pikkuCheck({
 
 Export it from a `*.check.ts` file, as `export const name = pikkuCheck({ … })` with a plain string for the `title`. `pikku all` lists the checks it finds in `.pikku/check/pikku-checks-meta.gen.json`, so run it after adding one. Nothing the app loads names a check, so none is deployed.
 
-An add-on's checks are not run yet, in the add-on or in the apps that install it.
+Name the export as code, after what it is about (`stripeWebhookRoute`). The `title` is the English.
 
 If one file can answer the question, write a lint rule instead.
 
 ## What it is given
 
-| Argument | Holds                                                                                                                  |
-| -------- | ---------------------------------------------------------------------------------------------------------------------- |
-| services | `meta`, `files`, `config` (the project's `pikku.config.json`) and `logger`. None of the app's own: nothing is running. |
-| data     | `release`, set only when the run decides whether the project can ship (`--strict`, or a deploy)                        |
-| wire     | `report.error`, `report.warn` and `report.info`. Only an error fails the run.                                          |
+| Argument | Holds                                                                                                                                           |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| services | `meta`, `files`, `config` (the project's `pikku.config.json`) and `logger`. None of the app's own: nothing is running.                          |
+| data     | `release`, set only when the run decides whether the project can ship (`--strict`, or a deploy). `addon`, set only for a check an add-on ships. |
+| wire     | `report.error`, `report.warn` and `report.info`. Only an error fails the run.                                                                   |
 
 `meta` is everything Pikku generated: `functions`, `http`, `workflows`, `agents`, `secrets` and so on. It is loaded once for all checks and frozen. `meta.usersOf(id)` lists what uses a function: its routes, channels, schedules, queues, workflow steps, agents and the functions that call it. What an installed add-on does inside its own package is not included, nor is a client calling an exposed function by name, so "nothing uses it" is only certain for a function that is not exposed.
 
@@ -54,15 +54,44 @@ An app turns a problem off, or changes its severity, by its id:
 { "validate": { "rules": { "webhook-missing": "off" } } }
 ```
 
+## Checking each package
+
+A check looks at the project as a whole. With `scope: 'package'` it runs on each package in the project instead, one at a time, and `files`, `config` and `meta` are that package's own.
+
+## Shipping checks in an add-on
+
+An add-on declares checks the same way, and an app that wires it runs them; the add-on itself does not. `pikku all` in the app adds them to its list, so run it after installing or updating an add-on. A remote add-on's are left out, because its package is not installed.
+
+The app chooses the add-on's name, so a check reads it from `addon`:
+
+```typescript
+import { pikkuCheck } from '#pikku/addon/check'
+
+export const webhookRoute = pikkuCheck({
+  title: 'Subscriptions hear about cancellations',
+  func: ({ meta }, { addon }, { report }) => {
+    if (!meta.usersOf(`${addon!.name}:createSubscription`).length) return
+    if (meta.usersOf(`${addon!.name}:webhook`).length) return
+    report.warn('webhook-missing', {
+      message:
+        'Subscriptions are sold, but nothing hears when one is cancelled',
+      fix: `Wire ${addon!.name}:webhook to a POST route`,
+    })
+  },
+})
+```
+
+Its problems carry the name too, as `stripe:webhook-missing`, in the report and in `validate.rules`.
+
 ## Testing one
 
 Hand it a made-up `meta`, with only what it reads:
 
 ```typescript
-import { projectMeta, runCheck } from '#pikku/check'
-import { paymentsAreHeard } from './payments.check.js'
+import { projectMeta, runCheck } from '@pikku/cli/check'
+import { paymentSucceededTrigger } from './payment-succeeded-trigger.check.js'
 
-const found = await runCheck(paymentsAreHeard, {
+const found = await runCheck(paymentSucceededTrigger, {
   meta: projectMeta({
     functions: { buy: { invokes: ['stripe:paymentIntentCreate'] } },
   }),

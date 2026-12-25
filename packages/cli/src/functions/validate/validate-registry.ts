@@ -3,15 +3,12 @@ import { isGitWorkTree, runGitLfsChecks } from './git-lfs-checks.js'
 import { existsSync } from 'node:fs'
 import { discoverTargets, type ValidateTarget } from './validate-targets.js'
 import { validationProfile } from './validation-profile.js'
-import { join, resolve } from 'node:path'
-import {
-  runCheck,
-  withinTime,
-  type CheckData,
-  type PikkuCheck,
-} from '@pikku/core/check'
+import { dirname, join, resolve } from 'node:path'
+import type { CheckData, PikkuCheck } from '@pikku/core/check'
+import { withinTime } from '../../checks/index.js'
 import { runVerify } from '@pikku/code-edit/verify'
-import { isAddonPackage } from './addon-package-checks.js'
+import { isAddonPackage } from './checks/addon-package.check.js'
+import * as PIKKU_CHECKS from './checks/index.js'
 import { runCoreImportChecks } from './core-import-checks.js'
 import { runTimerChecks } from './timer-checks.js'
 import { isShadcnApp, runComponentChecks } from './component-checks.js'
@@ -25,7 +22,6 @@ import { runProjectLayoutChecks } from './project-layout-checks.js'
 import { runTypeIdentityChecks } from './type-identity-checks.js'
 import { runWorkspaceExportsChecks } from './workspace-exports-checks.js'
 import { applyRuleSeverity } from './rule-severity.js'
-import { BUILT_IN_CHECKS } from './built-in-checks.js'
 import { CheckProjects } from './check-projects.js'
 import type { ValidateFinding as Finding } from './virtual-user-checks.js'
 
@@ -293,42 +289,68 @@ const checkData = (options: ValidateOptions): CheckData =>
     ? { release: options.deployTarget ? { to: options.deployTarget } : {} }
     : {}
 
+/** The finding of a check that broke. */
+const CHECK_FAILED = 'check-failed'
+
 const couldNotStart = (
   title: string,
   dir: string,
   error: unknown
 ): Finding => ({
-  id: 'check-failed',
+  id: CHECK_FAILED,
   severity: 'error',
   message: `The check "${title}" could not start: ${error instanceof Error ? error.message : String(error)}`,
   path: dir,
   fixHint: 'Fix what stops it. Until it runs, what it looks for is not known.',
 })
 
+/** `paymentTrigger` as the id its check is reported under: `payment-trigger`. */
+const checkId = (exported: string): string =>
+  exported.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+
+/** A `pikkuCheck` to run, whoever ships it. */
+type Declared = {
+  name: string
+  title: string
+  load: () => Promise<PikkuCheck>
+  /** The project that declares it. Unset for one that ships with the CLI. */
+  owner?: string
+  /** What the add-on that ships it is wired as. */
+  addon?: string
+}
+
 /** Runs a `pikkuCheck` as one entry of the plan. */
 const fromCheck = (
-  id: string,
-  title: string,
-  load: () => Promise<PikkuCheck>,
-  projects: CheckProjects,
-  scope: ValidateCheck['applies']
+  { name, title, load, owner, addon }: Declared,
+  projects: CheckProjects
 ): ValidateCheck => {
+  const prefix = addon ? `${addon}:` : ''
+  const data = (options: ValidateOptions): CheckData => ({
+    ...checkData(options),
+    ...(addon ? { addon: { name: addon } } : {}),
+  })
   /** Why it could not be asked whether it applies, by folder. It is planned all the same, to say so. */
   const failures = new Map<string, unknown>()
   return {
-    id,
+    id: prefix + checkId(name),
     subject: title,
-    applies: async (target, options) => {
-      if (!(await scope(target, options))) return false
+    applies: async ({ dir }, options) => {
+      let check: PikkuCheck
       try {
-        const { applies } = await withinTime(load())
-        if (!applies) return true
-        const services = await projects.services(target.dir)
-        return await withinTime(
-          (async () => applies(services, checkData(options)))()
-        )
+        check = await withinTime(load())
       } catch (error) {
-        failures.set(target.dir, error)
+        // Said once, for the project that declares it.
+        if (owner !== dir) return false
+        failures.set(dir, error)
+        return true
+      }
+      const looksHere =
+        check.scope === 'package' || (owner ? owner === dir : isProject(dir))
+      if (!looksHere) return false
+      try {
+        return await projects.applies(check, dir, data(options))
+      } catch (error) {
+        failures.set(dir, error)
         return true
       }
     },
@@ -336,51 +358,45 @@ const fromCheck = (
       if (failures.has(dir)) {
         return [couldNotStart(title, dir, failures.get(dir))]
       }
-      const found = (
-        await runCheck(
-          await load(),
-          await projects.services(dir),
-          checkData(options)
-        )
-      ).map(({ fix, path, ...finding }) => ({
-        ...finding,
-        path: path ? resolve(dir, path) : dir,
-        fixHint: fix,
-      }))
+      const found = await projects.run(await load(), dir, data(options))
       // A check that broke is not a rule the project can turn off.
-      const broken = found.filter((f) => f.id === 'check-failed')
-      const reported = found.filter((f) => f.id !== 'check-failed')
-      return [...applyRuleSeverity(reported, projects.rules(dir)), ...broken]
+      const broken = found.filter((f) => f.id === CHECK_FAILED)
+      const reported = found
+        .filter((f) => f.id !== CHECK_FAILED)
+        .map((f) => ({ ...f, id: prefix + f.id }))
+      return [
+        ...applyRuleSeverity(reported, projects.rules(owner ?? dir)),
+        ...broken,
+      ]
     },
   }
 }
 
-/** The checks a project declares itself, from the list `pikku all` wrote. */
-const projectOwnChecks = (
-  { dir }: ValidateTarget,
+/** The checks a project declares or gets from its add-ons, from the list `pikku all` wrote. */
+const declaredChecks = (
+  dir: string,
   projects: CheckProjects
 ): ValidateCheck[] => {
   try {
-    return Object.entries(projects.ownChecks(dir)).map(
-      ([name, { title, file }]) =>
-        fromCheck(
-          name,
-          title,
-          () => projects.loadCheck(dir, name, file),
-          projects,
-          async () => true
-        )
-    )
+    return Object.entries(projects.declared(dir)).map(([key, listed]) => {
+      const addon = listed.addon?.name
+      const name = addon ? key.slice(addon.length + 1) : key
+      const load = () => projects.loadCheck(dir, name, listed)
+      return fromCheck(
+        { name, title: listed.title, load, owner: dir, addon },
+        projects
+      )
+    })
   } catch (error) {
     const file = projects.listFile(dir)
     return [
       {
-        id: 'own-checks',
-        subject: "The project's own checks",
-        applies: async () => true,
+        id: 'declared-checks',
+        subject: "The list of the project's checks can be read",
+        applies: async (target) => target.dir === dir,
         run: async () => [
           {
-            id: 'check-failed',
+            id: CHECK_FAILED,
             severity: 'error',
             message: `The list of the project's checks cannot be read: ${error instanceof Error ? error.message : String(error)}`,
             path: file,
@@ -397,6 +413,17 @@ export type ValidationPlan = Array<{
   target: ValidateTarget
 }>
 
+/** The nearest project a folder belongs to: itself, or one it is inside. */
+const projectOf = (
+  dir: string,
+  projects: ReadonlyMap<string, unknown>
+): string | undefined => {
+  for (let at = dir; ; at = dirname(at)) {
+    if (projects.has(at)) return at
+    if (dirname(at) === at) return undefined
+  }
+}
+
 export async function planValidation(
   root: string,
   options: ValidateOptions = {},
@@ -404,13 +431,19 @@ export async function planValidation(
 ): Promise<ValidationPlan> {
   const shipped = [
     ...OLDER_CHECKS,
-    ...Object.entries(BUILT_IN_CHECKS).map(([id, { check, scope }]) =>
-      fromCheck(id, check.title, async () => check, projects, scope)
+    ...Object.entries(PIKKU_CHECKS).map(([name, check]) =>
+      fromCheck({ name, title: check.title, load: async () => check }, projects)
     ),
   ]
   const plan: ValidationPlan = []
-  for (const target of await discoverTargets(resolve(root))) {
-    const own = isProject(target.dir) ? projectOwnChecks(target, projects) : []
+  const targets = await discoverTargets(resolve(root))
+  const declared = new Map(
+    targets
+      .filter(({ dir }) => isProject(dir))
+      .map(({ dir }) => [dir, declaredChecks(dir, projects)])
+  )
+  for (const target of targets) {
+    const own = declared.get(projectOf(target.dir, declared) ?? '') ?? []
     for (const check of [...shipped, ...own]) {
       if (await check.applies(target, options)) plan.push({ check, target })
     }

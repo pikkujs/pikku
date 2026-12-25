@@ -1,5 +1,5 @@
 import type { ScheduledTasksMeta } from '@pikku/core/scheduler'
-import { workflowSteps } from '@pikku/core/check'
+import { workflowSteps } from '../../../checks/index.js'
 import { hasScopes } from '@pikku/core/scope'
 import type { InspectorState } from '@pikku/inspector'
 import { buildFunctionGraph, userSources } from '../../commands/graph.js'

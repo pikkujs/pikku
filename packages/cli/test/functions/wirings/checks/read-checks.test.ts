@@ -1,6 +1,12 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readChecks } from '../../../../src/functions/wirings/checks/read-checks.js'
+import {
+  installedChecks,
+  readChecks,
+} from '../../../../src/functions/wirings/checks/read-checks.js'
 
 const FILE = 'src/city.check.ts'
 
@@ -77,4 +83,30 @@ describe('checks read from source', () => {
       assert.equal(problems.length, 1)
     })
   }
+})
+
+test("a wired add-on's checks are listed, and a remote one's are not", async () => {
+  const root = await mkdtemp(join(tmpdir(), 'installed-checks-'))
+  const addon = join(root, 'node_modules/@x/pay')
+  await mkdir(join(addon, 'dist/.pikku/addon/check'), { recursive: true })
+  await writeFile(join(addon, 'package.json'), '{"name":"@x/pay"}')
+  await writeFile(
+    join(addon, 'dist/.pikku/addon/check/pikku-checks-meta.gen.json'),
+    JSON.stringify({ hook: { title: 'Heard', file: 'src/hook.check.ts' } })
+  )
+  assert.deepEqual(
+    await installedChecks(root, [
+      ['pay', { package: '@x/pay' }],
+      ['far', { package: '@x/pay', remote: true }],
+      ['gone', { package: '@x/gone' }],
+    ]),
+    {
+      'pay:hook': {
+        title: 'Heard',
+        file: 'src/hook.check.ts',
+        addon: { name: 'pay', package: '@x/pay' },
+      },
+    }
+  )
+  await rm(root, { recursive: true })
 })

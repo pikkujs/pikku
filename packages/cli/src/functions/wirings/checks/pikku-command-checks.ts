@@ -1,21 +1,31 @@
 import { rm } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { ErrorCode } from '@pikku/inspector'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { writeFileInDir } from '../../../utils/file-writer.js'
-import { findProjectChecks } from './read-checks.js'
+import { findProjectChecks, installedChecks } from './read-checks.js'
 
 /**
- * Lists the project's checks for `pikku validate`. Data only: nothing the app
+ * Lists the project's checks, and those of the add-ons it wires, for
+ * `pikku validate`. Data only: nothing the app
  * loads names a check, so none is ever part of what is deployed.
  */
 export const pikkuChecks = pikkuSessionlessFunc<void, void>({
-  func: async ({ logger, config }) => {
+  func: async ({ logger, config, getInspectorState }) => {
     const { found, problems } = await findProjectChecks(config)
     for (const { message, file } of problems) {
       logger.critical(ErrorCode.INVALID_VALUE, `${message} (${file})`)
     }
     if (problems.length > 0) return
+    // An add-on lists only its own: the app that wires it runs them.
+    if (!config.addon) {
+      const { rpc } = await getInspectorState()
+      Object.assign(
+        found,
+        await installedChecks(dirname(config.outDir), rpc.wireAddonDeclarations)
+      )
+    }
     if (Object.keys(found).length === 0) {
       await rm(config.checksMetaJsonFile, { force: true })
       return
@@ -40,7 +50,7 @@ export const pikkuCheckTypes = pikkuSessionlessFunc<void, void>({
     await writeFileInDir(
       logger,
       config.checkTypesFile,
-      `export { pikkuCheck, projectMeta, runCheck } from '@pikku/core/check'
+      `export { pikkuCheck } from '@pikku/core/check'
 export type {
   CheckData,
   CheckFiles,

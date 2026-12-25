@@ -334,14 +334,7 @@
     "refreshDueAttention"
   ],
   "./check": [
-    "CHECK_TIMEOUT_MS",
-    "functionUsers",
-    "loadProjectMeta",
-    "pikkuCheck",
-    "projectMeta",
-    "runCheck",
-    "withinTime",
-    "workflowSteps"
+    "pikkuCheck"
   ],
   "./messaging": [
     "MessageRouter",

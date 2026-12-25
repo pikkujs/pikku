@@ -121,6 +121,7 @@
   },
   "exports": {
     ".": "./dist/bin/pikku.js",
+    "./check": "./dist/src/checks/index.js",
     "./validate": "./dist/src/functions/validate/validate-registry.js",
     "./server/spawn-dev-server": "./dist/src/server/spawn-dev-server.js",
     "./server/server-ready": "./dist/src/server/server-ready.js",

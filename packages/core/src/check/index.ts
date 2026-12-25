@@ -1,6 +1,4 @@
-export { CHECK_TIMEOUT_MS, pikkuCheck, runCheck, withinTime } from './check.js'
-export { functionUsers, workflowSteps } from './function-users.js'
-export { loadProjectMeta, projectMeta } from './project-meta.js'
+export { pikkuCheck } from './check.js'
 export type {
   CheckData,
   CheckFiles,
@@ -11,8 +9,8 @@ export type {
   CheckServices,
   CheckSeverity,
   CheckWire,
-  ChecksMeta,
+  FunctionUser,
   PikkuCheck,
+  ProjectMeta,
+  ProjectMetaRecords,
 } from './check.types.js'
-export type { FunctionUser, FunctionUserSources } from './function-users.js'
-export type { ProjectMeta, ProjectMetaRecords } from './project-meta.js'

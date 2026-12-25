@@ -1,11 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  pikkuCheck,
-  projectMeta,
-  runCheck,
-  type CheckServices,
-} from '../../src/check/index.js'
+import { pikkuCheck, type CheckServices } from '@pikku/core/check'
+import { projectMeta, runCheck } from '../../src/checks/index.js'
 
 const services = (
   records: Parameters<typeof projectMeta>[0] = {}

@@ -1,4 +1,71 @@
-import type { ProjectMeta } from './project-meta.js'
+import type { MetaService } from '../services/meta-service.js'
+
+/**
+ * One use of a function, as `meta.usersOf` lists it.
+ */
+export type FunctionUser = {
+  kind:
+    | 'http'
+    | 'channel'
+    | 'messaging'
+    | 'scheduler'
+    | 'queue'
+    | 'trigger'
+    | 'triggerSource'
+    | 'mcpTool'
+    | 'mcpResource'
+    | 'mcpPrompt'
+    | 'cli'
+    | 'workflow'
+    | 'workflowStep'
+    | 'agentTool'
+    | 'function'
+  /** What names the wiring: `GET /todos`, a channel or queue name, a workflow id. */
+  name: string
+  /** Wiring-specific facts (method, route, auth, cron, step name ...). */
+  detail: Record<string, unknown>
+  /** The wiring's own middleware chain, as the meta recorded it. */
+  middleware: string[]
+}
+
+type Read<K extends keyof MetaService> = MetaService[K] extends (
+  ...args: never[]
+) => Promise<infer T>
+  ? T
+  : never
+
+/** What `pikku all` generated about a project, by kind. */
+export type ProjectMetaRecords = {
+  functions: Read<'getFunctionsMeta'>
+  /** By method, then route. */
+  http: Read<'getHttpMeta'>
+  channels: Read<'getChannelsMeta'>
+  messaging: Read<'getMessagingMeta'>
+  schedulers: Read<'getSchedulerMeta'>
+  queues: Read<'getQueueMeta'>
+  triggers: Read<'getTriggerMeta'>
+  triggerSources: Read<'getTriggerSourceMeta'>
+  mcp: Read<'getMcpMeta'>
+  cli: Read<'getCliMeta'>
+  workflows: Read<'getWorkflowMeta'>
+  agents: Read<'getAgentsMeta'>
+  secrets: Read<'getSecretsMeta'>
+  credentials: Read<'getCredentialsMeta'>
+  variables: Read<'getVariablesMeta'>
+  scopes: Read<'getScopesMeta'>
+  roles: Read<'getSystemRolesMeta'>
+}
+
+/** The generated meta as a check sees it: loaded once, shared and frozen. */
+export type ProjectMeta = Readonly<ProjectMetaRecords> & {
+  /**
+   * Everything in the project that uses a function: its routes, channels,
+   * schedules, queues, workflow steps, agents and the functions that call it.
+   * What an installed add-on does inside its own package is not included, nor
+   * is a client calling an exposed function by name.
+   */
+  usersOf(functionId: string): readonly FunctionUser[]
+}
 
 export type CheckSeverity = 'error' | 'warn' | 'info'
 
@@ -61,6 +128,8 @@ export type CheckServices = {
 export type CheckData = {
   /** Set only when the run decides whether the project can ship. `to` is the deploy target, when there is one. */
   release?: { to?: string }
+  /** Set only for a check an add-on ships. `name` is what the project wired it as, so its functions are `${addon.name}:…`. */
+  addon?: { name: string }
 }
 
 /** How a check answers. */
@@ -73,6 +142,11 @@ export type CheckWire = {
 export type PikkuCheck = {
   /** What holds when the check passes, as a sentence. */
   title: string
+  /**
+   * What it looks at: the project (the default), or each package in it, one at
+   * a time. A package's `meta` and `config` are its own, and empty if it has none.
+   */
+  scope?: 'project' | 'package'
   /** Whether the check means anything here. Left out, it always runs. */
   applies?: (
     services: CheckServices,
@@ -85,13 +159,3 @@ export type PikkuCheck = {
     wire: CheckWire
   ) => void | Promise<void>
 }
-
-/** The checks a project declares, keyed by export name, as `pikku all` writes them. */
-export type ChecksMeta = Record<
-  string,
-  {
-    title: string
-    /** Relative to the project's folder. */
-    file: string
-  }
->

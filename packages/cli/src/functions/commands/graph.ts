@@ -2,12 +2,12 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { assetGraph } from '@pikku/harness'
 import type { InspectorState } from '@pikku/inspector'
 import type { FunctionMeta } from '@pikku/core/services'
+import type { FunctionUser } from '@pikku/core/check'
 import {
   functionUsers,
   workflowSteps,
-  type FunctionUser,
   type FunctionUserSources,
-} from '@pikku/core/check'
+} from '../../checks/index.js'
 
 /**
  * `pikku graph <functionId>`: everything the generated meta says about one

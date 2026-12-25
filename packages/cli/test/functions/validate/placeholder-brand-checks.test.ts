@@ -3,8 +3,12 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, test } from 'node:test'
-import { runPlaceholderBrandChecks } from '../../../src/functions/validate/placeholder-brand-checks.js'
+import { placeholderBrand } from '../../../src/functions/validate/checks/placeholder-brand.check.js'
+import { CheckProjects } from '../../../src/functions/validate/check-projects.js'
 import { planValidation } from '../../../src/functions/validate/validate-registry.js'
+
+const runCheckIn = (dir: string) =>
+  new CheckProjects().run(placeholderBrand, dir)
 
 const roots: string[] = []
 
@@ -58,23 +62,23 @@ const branded = {
   emailName: 'Spoke & Sprocket',
 }
 
-const wheres = (repo: string) =>
-  runPlaceholderBrandChecks(repo).map((f) => f.path.slice(repo.length + 1))
+const wheres = async (repo: string) =>
+  (await runCheckIn(repo)).map((f) => f.path.slice(repo.length + 1))
 
 describe('validate and placeholder brand', () => {
-  test('the template as it ships is placeholder everywhere', () => {
+  test('the template as it ships is placeholder everywhere', async () => {
     const { repo } = project({
       appName: 'Pikku Studio Starter',
       title: 'Pikku App',
       emailName: 'Pikku Starter',
     })
-    assert.deepStrictEqual(wheres(repo), [
+    assert.deepStrictEqual(await wheres(repo), [
       'apps/app/messages/en.json',
       'apps/app/src/routes/__root.tsx',
       'packages/emails/src/brand.ts',
     ])
     assert.deepStrictEqual(
-      runPlaceholderBrandChecks(repo).map((f) => [f.id, f.severity]),
+      (await runCheckIn(repo)).map((f) => [f.id, f.severity]),
       [
         ['placeholder-brand-name', 'warn'],
         ['placeholder-brand-title', 'warn'],
@@ -83,38 +87,40 @@ describe('validate and placeholder brand', () => {
     )
   })
 
-  test('a renamed app reports nothing', () => {
+  test('a renamed app reports nothing', async () => {
     const { repo } = project(branded)
-    assert.deepStrictEqual(runPlaceholderBrandChecks(repo), [])
+    assert.deepStrictEqual(await runCheckIn(repo), [])
   })
 
-  test('renaming the wordmark but not the tab still reports the tab', () => {
+  test('renaming the wordmark but not the tab still reports the tab', async () => {
     const { repo } = project({ ...branded, title: 'Pikku App' })
-    assert.deepStrictEqual(wheres(repo), ['apps/app/src/routes/__root.tsx'])
+    assert.deepStrictEqual(await wheres(repo), [
+      'apps/app/src/routes/__root.tsx',
+    ])
   })
 
-  test('a second app is checked on its own', () => {
+  test('a second app is checked on its own', async () => {
     const { repo } = project(branded)
     addApp(repo, 'portal', 'Pikku Starter')
-    assert.deepStrictEqual(wheres(repo), ['apps/portal/messages/en.json'])
+    assert.deepStrictEqual(await wheres(repo), ['apps/portal/messages/en.json'])
   })
 
-  test('a project with no emails or routes reports only what it has', () => {
+  test('a project with no emails or routes reports only what it has', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'brand-'))
     roots.push(repo)
     addApp(repo, 'app', 'Pikku Studio Starter')
-    assert.strictEqual(runPlaceholderBrandChecks(repo).length, 1)
+    assert.strictEqual((await runCheckIn(repo)).length, 1)
   })
 
-  test('an app named after its own slug is not a brand either', () => {
+  test('an app named after its own slug is not a brand either', async () => {
     const { repo } = project(branded)
     addApp(repo, 'portal', 'Portal')
-    const found = runPlaceholderBrandChecks(repo)
+    const found = await runCheckIn(repo)
     assert.strictEqual(found.length, 1)
     assert.ok(found[0]!.message.includes('"Portal"'))
   })
 
-  test('the tab name is read from app-meta.ts once the app has one', () => {
+  test('the tab name is read from app-meta.ts once the app has one', async () => {
     const { repo, dir } = project({
       appName: 'Ledgerly',
       title: 'Ledgerly',
@@ -124,7 +130,7 @@ describe('validate and placeholder brand', () => {
       join(dir, 'src', 'app-meta.ts'),
       `export const appMeta = [{ title: 'Pikku App' }]`
     )
-    assert.deepStrictEqual(wheres(repo), ['apps/app/src/app-meta.ts'])
+    assert.deepStrictEqual(await wheres(repo), ['apps/app/src/app-meta.ts'])
   })
 
   test('the check is planned for a project with a frontend', async () => {

@@ -1,10 +1,26 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { relative } from 'node:path'
+import { join, relative } from 'node:path'
 import { Lang, parse, type SgNode } from '@ast-grep/napi'
-import type { ChecksMeta } from '@pikku/core/check'
+import { installedPackageDir } from '../../commands/meta-addons.js'
 import { findSourceFiles } from '../../../utils/find-source-files.js'
 
 export type CheckDeclarationProblem = { file: string; message: string }
+
+/** Where a generated tree keeps its list of checks. */
+export const CHECKS_FILE = 'check/pikku-checks-meta.gen.json'
+
+/** The checks a project runs, as `pikku all` lists them for `pikku validate`. */
+export type ChecksMeta = Record<
+  string,
+  {
+    title: string
+    /** Relative to the project's folder, or to the add-on's package. */
+    file: string
+    /** The add-on that ships it, and the name it is wired as. */
+    addon?: { name: string; package: string }
+  }
+>
 
 /** The value of a string literal, or undefined when it is anything that has to run to be known. */
 const literal = (node: SgNode | null | undefined): string | undefined => {
@@ -120,4 +136,31 @@ export const findProjectChecks = async (config: {
     }
   }
   return { found, problems }
+}
+
+/**
+ * The checks the wired add-ons ship, from the list each one publishes. A remote
+ * add-on contributes none: its package is not installed.
+ */
+export const installedChecks = async (
+  from: string,
+  declarations: Iterable<[string, { package: string; remote?: unknown }]>
+): Promise<ChecksMeta> => {
+  const found: ChecksMeta = {}
+  for (const [name, declaration] of declarations) {
+    if (declaration.remote) continue
+    const dir = installedPackageDir(from, declaration.package)
+    if (!dir) continue
+    for (const base of ['dist/.pikku/addon', '.pikku/addon']) {
+      const list = join(dir, base, CHECKS_FILE)
+      if (!existsSync(list)) continue
+      const shipped: ChecksMeta = JSON.parse(await readFile(list, 'utf8'))
+      for (const [check, { title, file }] of Object.entries(shipped)) {
+        const addon = { name, package: declaration.package }
+        found[`${name}:${check}`] = { title, file, addon }
+      }
+      break
+    }
+  }
+  return found
 }

@@ -1,16 +1,19 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { CheckData, CheckServices, PikkuCheck } from '@pikku/core/check'
+import { LocalMetaService } from '@pikku/core/services/local-meta'
 import {
   loadProjectMeta,
   projectMeta,
-  type ChecksMeta,
-  type CheckServices,
-  type PikkuCheck,
-} from '@pikku/core/check'
-import { LocalMetaService } from '@pikku/core/services/local-meta'
+  runCheck,
+  withinTime,
+} from '../../checks/index.js'
+import { installedPackageDir } from '../commands/meta-addons.js'
+import { CHECKS_FILE, type ChecksMeta } from '../wirings/checks/read-checks.js'
 import { findMainEntry } from '../../utils/project-packages.js'
 import { ProjectFiles } from './project-files.js'
+import type { ValidateFinding } from './virtual-user-checks.js'
 
 const readConfig = (dir: string): Record<string, unknown> => {
   const file = join(dir, 'pikku.config.json')
@@ -98,27 +101,64 @@ export class CheckProjects {
 
   /** Where `pikku all` lists the checks the project declares. */
   listFile(dir: string): string {
-    return join(generatedDir(dir), 'check', 'pikku-checks-meta.gen.json')
+    return join(generatedDir(dir), CHECKS_FILE)
   }
 
-  ownChecks(dir: string): ChecksMeta {
+  /** The checks the project declares, and those of the add-ons it wires. */
+  declared(dir: string): ChecksMeta {
     const file = this.listFile(dir)
     if (!existsSync(file)) return {}
     return JSON.parse(readFileSync(file, 'utf8'))
   }
 
+  /** The module a listed check is in. An installed add-on's is the compiled one. */
+  private moduleOf(dir: string, { file, addon }: ChecksMeta[string]): string {
+    if (!addon) return join(dir, file)
+    const installed = installedPackageDir(
+      dirname(generatedDir(dir)),
+      addon.package
+    )
+    if (!installed) throw new Error(`${addon.package} is not installed`)
+    const compiled = join(installed, 'dist', file.replace(/\.ts$/, '.js'))
+    return existsSync(compiled) ? compiled : join(installed, file)
+  }
+
   async loadCheck(
     dir: string,
     name: string,
-    file: string
+    listed: ChecksMeta[string]
   ): Promise<PikkuCheck> {
-    const path = join(dir, file)
+    const path = this.moduleOf(dir, listed)
     // The time it changed, so a process that stays up runs the current one.
     const { mtimeMs } = statSync(path)
     const module = await import(`${pathToFileURL(path).href}?mtime=${mtimeMs}`)
     if (typeof module[name]?.func !== 'function') {
-      throw new Error(`${file} no longer exports it`)
+      throw new Error(`${listed.file} no longer exports it`)
     }
     return module[name]
+  }
+
+  async applies(
+    { applies }: PikkuCheck,
+    dir: string,
+    data: CheckData = {}
+  ): Promise<boolean> {
+    if (!applies) return true
+    const services = await this.services(dir)
+    return withinTime((async () => applies(services, data))())
+  }
+
+  /** Runs a check on a folder, and gives its findings as `pikku validate` reports them. */
+  async run(
+    check: PikkuCheck,
+    dir: string,
+    data: CheckData = {}
+  ): Promise<ValidateFinding[]> {
+    const found = await runCheck(check, await this.services(dir), data)
+    return found.map(({ fix, path, ...finding }) => ({
+      ...finding,
+      path: path ? resolve(dir, path) : dir,
+      fixHint: fix,
+    }))
   }
 }

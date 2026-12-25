@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-// @snippet start checkTest
-import { projectMeta, runCheck } from '#pikku/check'
-import { paymentsAreHeard } from './payments.check.js'
+import { projectMeta, runCheck } from '@pikku/cli/check'
+import { paymentSucceededTrigger } from './payment-succeeded-trigger.check.js'
 
-const found = await runCheck(paymentsAreHeard, {
+const found = await runCheck(paymentSucceededTrigger, {
   meta: projectMeta({
     functions: { buy: { invokes: ['stripe:paymentIntentCreate'] } },
   }),
@@ -17,11 +16,10 @@ const found = await runCheck(paymentsAreHeard, {
   config: {},
   logger: console,
 })
-// @snippet end checkTest
 
 test('a shop that charges cards must hear about payments', () => {
   assert.deepEqual(
     found.map((finding) => finding.id),
-    ['payment-unheard']
+    ['payment-trigger-missing']
   )
 })

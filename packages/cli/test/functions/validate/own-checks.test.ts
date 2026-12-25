@@ -177,4 +177,60 @@ describe("a project's own checks", () => {
     const found = report.findings.find((f) => f.id === 'no-caller')
     assert.equal(found?.path, join(root, 'src/a.ts'))
   })
+
+  test('look at each package when they say so', async () => {
+    await write('packages/a/package.json', '{"name":"a"}')
+    await write(
+      'src/own.check.ts',
+      `export const own = {
+        title: 'x',
+        scope: 'package',
+        func({ files }, _data, { report }) {
+          report.warn('no-caller', { message: files.root, fix: '' })
+        },
+      }`
+    )
+    assert.deepEqual(
+      (await own()).findings.map((f) => f.path),
+      [root, join(root, 'packages/a')]
+    )
+  })
+
+  test('come from an add-on too, under the name it is wired as', async () => {
+    const addon = 'node_modules/@x/pay'
+    await write(`${addon}/package.json`, '{"name":"@x/pay","type":"module"}')
+    await write(
+      `${addon}/dist/src/hook.check.js`,
+      `export const hookRoute = {
+        title: 'Heard',
+        func: (_services, { addon }, { report }) =>
+          report.error('hook-missing', { message: addon.name, fix: '' }),
+      }`
+    )
+    await write(
+      '.pikku/check/pikku-checks-meta.gen.json',
+      JSON.stringify({
+        'stripe:hookRoute': {
+          title: 'Heard',
+          file: 'src/hook.check.ts',
+          addon: { name: 'stripe', package: '@x/pay' },
+        },
+      })
+    )
+    const run = () => runValidate(root, { skipTypecheck: true })
+    const report = await run()
+    assert.ok(report.ran.some((r) => r.checkId === 'stripe:hook-route'))
+    assert.deepEqual(
+      report.findings
+        .filter((f) => f.id === 'stripe:hook-missing')
+        .map((f) => f.message),
+      ['stripe']
+    )
+
+    await write(
+      'pikku.config.json',
+      JSON.stringify({ validate: { rules: { 'stripe:hook-missing': 'off' } } })
+    )
+    assert.ok(!(await run()).findings.some((f) => f.id.startsWith('stripe:')))
+  })
 })

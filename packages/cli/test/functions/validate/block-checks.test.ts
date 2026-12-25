@@ -3,10 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import {
-  declaredBlockPackages,
-  runBlockChecks,
-} from '../../../src/functions/validate/block-checks.js'
+import { CheckProjects } from '../../../src/functions/validate/check-projects.js'
+import { blocks as blocksCheck } from '../../../src/functions/validate/checks/blocks.check.js'
 
 const write = async (root: string, rel: string, content: string) => {
   const file = join(root, rel)
@@ -21,7 +19,7 @@ const project = async (blocks: string[] = ['@x/ui']) => {
   return root
 }
 
-const run = (root: string) => runBlockChecks(root, [{ dir: root }])
+const run = (root: string) => new CheckProjects().run(blocksCheck, root)
 
 const clean = `export const Card = ({ title }: { title: string }) => <h1 title={title}>{title}</h1>\n`
 
@@ -33,7 +31,7 @@ describe('block checks', () => {
       'src/blocks/Card.tsx',
       `export const Card = () => <h1>Your app</h1>\n`
     )
-    assert.deepEqual(declaredBlockPackages(root), [])
+    assert.equal(await new CheckProjects().applies(blocksCheck, root), true)
     assert.deepEqual(await run(root), [])
   })
 

@@ -1,31 +1,4 @@
-/**
- * Who uses a function, joined from the generated meta. `pikku graph` prints it
- * and a check asks it through `meta.usersOf`, so both see the same project.
- */
-export type FunctionUser = {
-  kind:
-    | 'http'
-    | 'channel'
-    | 'messaging'
-    | 'scheduler'
-    | 'queue'
-    | 'trigger'
-    | 'triggerSource'
-    | 'mcpTool'
-    | 'mcpResource'
-    | 'mcpPrompt'
-    | 'cli'
-    | 'workflow'
-    | 'workflowStep'
-    | 'agentTool'
-    | 'function'
-  /** What names the wiring: `GET /todos`, a channel or queue name, a workflow id. */
-  name: string
-  /** Wiring-specific facts (method, route, auth, cron, step name ...). */
-  detail: Record<string, unknown>
-  /** The wiring's own middleware chain, as the meta recorded it. */
-  middleware: string[]
-}
+import type { FunctionUser } from '@pikku/core/check'
 
 /**
  * The meta the join reads. Each field is the record the generated file or the
