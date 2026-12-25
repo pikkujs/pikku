@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/typesmap"
@@ -97,5 +98,14 @@ func TestNamedTypeImports(t *testing.T) {
 	want := "import type { AttentionInput, AttentionOutput } from '/p/attention.ts'\n"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestGenerateCustomTypesImportsJSONValue(t *testing.T) {
+	tm := typesmap.New()
+	tm.AddCustomType("BankInput", "Record<string, JSONValue>", nil)
+	got, _ := GenerateCustomTypes(tm)
+	if !strings.Contains(got, "import type { JSONValue } from '@pikku/core/utils'") {
+		t.Fatalf("JSONValue is not imported:\n%s", got)
 	}
 }

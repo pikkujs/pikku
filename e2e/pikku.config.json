@@ -31,7 +31,6 @@
     }
   },
   "scaffold": {
-    "pikkuDir": "packages/functions/src/pikku",
     "addonDir": "packages",
     "rpc": true,
     "scenarios": true,

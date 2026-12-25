@@ -7,5 +7,11 @@
     "#pikku/scenario": "./.pikku/scenarios/pikku-scenario-types.gen.ts",
     "#pikku/*.js": "./.pikku/*.ts",
     "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "dependencies": {
+    "@pikku/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@pikku/test": "workspace:*"
   }
 }

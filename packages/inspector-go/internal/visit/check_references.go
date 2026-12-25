@@ -2,6 +2,8 @@ package visit
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -40,7 +42,7 @@ func (s *Context) CheckReferences(files []*ast.SourceFile, resolves func(*ast.So
 		}
 		tsutil.Walk(sf.AsNode(), func(n *ast.Node) {
 			if n.Kind == ast.KindImportDeclaration {
-				s.checkImport(n.AsImportDeclaration(), report, func(specifier *ast.Node) bool {
+				s.checkImport(sf, n.AsImportDeclaration(), report, func(specifier *ast.Node) bool {
 					return resolves(sf, specifier)
 				})
 			}
@@ -60,7 +62,30 @@ func isGenerated(file string) bool {
 	return strings.Contains(file, "/.pikku/") || strings.Contains(file, ".gen.")
 }
 
-func (s *Context) checkImport(node *ast.ImportDeclaration, report func(*ast.Node, string), resolves func(*ast.Node) bool) {
+func isGeneratedImport(from string) bool {
+	return strings.Contains(from, ".pikku/") || strings.Contains(from, ".gen")
+}
+
+// targetExists tells whether a relative import names a file on disk.
+func targetExists(importer, from string) bool {
+	if !strings.HasPrefix(from, ".") {
+		return false
+	}
+	base := filepath.Join(filepath.Dir(importer), from)
+	stem := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(base, ".js"), ".mjs"), ".cjs")
+	candidates := []string{base}
+	for _, ext := range []string{".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".jsx"} {
+		candidates = append(candidates, stem+ext, filepath.Join(base, "index"+ext))
+	}
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Context) checkImport(sf *ast.SourceFile, node *ast.ImportDeclaration, report func(*ast.Node, string), resolves func(*ast.Node) bool) {
 	// `import './styles.css'` binds nothing, so nothing can become `any`.
 	if node.ImportClause == nil {
 		return
@@ -74,7 +99,9 @@ func (s *Context) checkImport(node *ast.ImportDeclaration, report func(*ast.Node
 	if s.Checker.GetSymbolAtLocation(specifier) == nil {
 		// A file that is there but that this tsconfig cannot read, such as
 		// `.tsx` without `jsx`, is for the type-check to say.
-		if !resolves(specifier) {
+		// Nor is a file codegen has yet to write, or one that another tsconfig
+		// reads, such as a bundled frontend's import without an extension.
+		if !resolves(specifier) && !isGeneratedImport(from) && !targetExists(sf.FileName(), from) {
 			report(specifier, fmt.Sprintf("Cannot resolve the import '%s'", from))
 		}
 		return

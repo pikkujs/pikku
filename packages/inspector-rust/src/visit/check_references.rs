@@ -22,6 +22,28 @@ fn is_generated(file: &str) -> bool {
     file.contains("/.pikku/") || file.contains(".gen.")
 }
 
+fn is_generated_import(from: &str) -> bool {
+    from.contains(".pikku/") || from.contains(".gen")
+}
+
+/// Whether a relative import names a file on disk.
+fn target_exists(importer: &str, from: &str) -> bool {
+    if !from.starts_with('.') {
+        return false;
+    }
+    let Some(dir) = std::path::Path::new(importer).parent() else { return false };
+    let base = dir.join(from);
+    let base_str = base.to_string_lossy().into_owned();
+    let stem = [".js", ".mjs", ".cjs"]
+        .iter()
+        .find_map(|ext| base_str.strip_suffix(ext))
+        .unwrap_or(&base_str);
+    base.is_file()
+        || [".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".jsx"].iter().any(|ext| {
+            std::path::Path::new(&format!("{stem}{ext}")).is_file() || base.join(format!("index{ext}")).is_file()
+        })
+}
+
 impl Context<'_> {
     /// Reports every import of the project's own code that resolves to nothing.
     /// Everything it was meant to bring reads as `any`, so codegen would
@@ -68,7 +90,10 @@ impl Context<'_> {
         if self.checker.get_symbol_at_location_exported(specifier).is_none() {
             // A file that is there but that this tsconfig cannot read, such as
             // `.tsx` without `jsx`, is for the type-check to say.
-            if !resolves(sf, specifier) {
+            // Nor is a file codegen has yet to write, or one that another
+            // tsconfig reads, such as a bundled frontend's import without an
+            // extension.
+            if !resolves(sf, specifier) && !is_generated_import(from) && !target_exists(sf.file_name(), from) {
                 self.report_reference(sf, specifier, format!("Cannot resolve the import '{from}'"));
             }
             return;
