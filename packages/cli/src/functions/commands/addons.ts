@@ -402,7 +402,9 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
           )
           process.exit(1)
         }
-        logger.info(`${packageName} is already in package.json, so it only needs wiring`)
+        logger.info(
+          `${packageName} is already in package.json, so it only needs wiring`
+        )
       } else {
         const spec = version ? packageName + '@' + version : packageName
         const exact = version
