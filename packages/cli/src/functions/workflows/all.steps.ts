@@ -1,3 +1,4 @@
+import { INCOMPLETE_FILE } from '../wirings/checks/read-checks.js'
 import { writeIncidentScaffold } from '../wirings/incidents/scaffold.js'
 import { writeMessagingScaffold } from '../wirings/messaging/scaffold.js'
 import { existsSync, readdirSync } from 'fs'
@@ -136,7 +137,8 @@ const hasGeneratedOutput = (outDir: string): boolean =>
       entry !== REMOTE_SDK_DIR &&
       entry !== EMAILS_DIR &&
       entry !== WATCH_STATUS_FILE &&
-      entry !== BACKENDS_DIR
+      entry !== BACKENDS_DIR &&
+      entry !== INCOMPLETE_FILE
   )
 
 /**
