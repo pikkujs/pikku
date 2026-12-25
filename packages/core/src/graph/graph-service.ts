@@ -22,10 +22,16 @@ export type GraphMoment = {
  * by `knownAt`. Records sharing a `validAt` are ordered by their record time.
  * Records are never changed or removed.
  *
+ * With no `validAt` the moment is now, on the provider's clock: a record counts
+ * if `validAt` is at or before the clock, or at or before its own record time.
+ * A clock that steps back or lags another writer's therefore hides nothing
+ * already in effect.
+ *
  * The provider owns the clock: callers cannot choose a record time, and record
  * times rise strictly for each edge. A write with `at` appends unless the last
- * record at that instant already says the same. A write without `at` takes the
- * current time and appends only if it changes the state now. Each returns true
+ * record at that instant already says the same. A write without `at` appends
+ * only if it changes the state now, and takes effect at the clock's time or at
+ * the `validAt` of the record it changes, whichever is later. Each returns true
  * only when it appended a record, also when identical writes race.
  */
 export interface TemporalGraphStore {

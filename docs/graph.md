@@ -137,9 +137,10 @@ await belongsTo.at(february1, { knownAt: february1 }).has(sam, core) // false
   with everything known.
 
 With `at`, a write returns false only when the last record at that exact
-instant already says the same, so it is safe to retry. Without `at` it takes the
-provider's current time and records nothing if the edge is already in that
-state. Records are never changed. A backdated connect keeps a disconnect that
+instant already says the same, so it is safe to retry. Without `at` it records
+nothing if the edge is already in that state now. Otherwise it takes effect at
+the provider's current time, or at the start of the state it changes if the
+clock reads earlier than that. Records are never changed. A backdated connect keeps a disconnect that
 was already recorded for a later instant. To correct a mistaken record, write
 the opposite change with the same `at`. Reads with an earlier `knownAt` still
 show the mistake, which is what was known then.
@@ -150,9 +151,17 @@ before its row is committed, so a `knownAt` within the last moments can still
 gain a record that was in flight.
 
 PostgreSQL uses the database's clock, so hosts with different clocks agree.
-SQLite and the in-memory service use the process clock. A clock that steps back
-never reorders record times, but can leave a change made without `at` out of
-effect until the clock catches up.
+SQLite uses the clock of the process, and two processes on one file can differ.
+"Now" allows for that: a record counts if its `at` has passed, or had already
+passed when it was recorded. So a clock that steps back or runs behind does not
+lose a change or bring an ended edge back. A change dated in the future stays
+pending until the clock reaches it, and a disconnect made without `at` before
+then does not cancel it. To cancel it, disconnect at the same `at`. A view from
+`at(validAt)` compares `validAt` only.
+
+Under `REPEATABLE READ` or `SERIALIZABLE`, a write in your own PostgreSQL
+transaction can fail with `40001` when another writer changes the same edge.
+Retry the transaction.
 
 ### History is not permission
 
@@ -185,15 +194,19 @@ solved.
 
 When a function requests `graph`, a local project with an open SQLite or
 PostgreSQL database uses `KyselyGraphService`. Run `pikku db generate` and
-`pikku db migrate` before starting the project. Boot checks for
-`pikku_graph_edges` and fails with migration instructions if it is missing.
-The table holds one row per edge. A reverse index supports incoming lookups.
-Temporal graphs use `pikku_graph_history`, one row per change. A deep walk over
-history does more work per edge than a plain one.
-Both engines use standard SQL and need no graph extension.
+`pikku db migrate` before starting the project. Boot checks for both
+`pikku_graph_edges` and `pikku_graph_history`, whether or not a graph is
+temporal, and fails with migration instructions if either is missing.
+The first holds one row per edge, with a reverse index for incoming lookups.
+Temporal graphs use the second, one row per change. A deep walk over history
+does much more work than a plain one.
+Both engines use standard SQL and need no graph extension. PostgreSQL walks can
+be very slow after a bulk load until autoanalyze has run. Run `ANALYZE` on both
+tables after loading.
 
 Processes that share a database and scope see the same relationships. Without
 an open database, `InMemoryGraphService` keeps edges until the process exits.
+It is for development and tests only, including its history.
 A provider supplied by the host takes precedence in either case.
 
 For a custom host, pass a Pikku Kysely connection with `CamelCasePlugin` to

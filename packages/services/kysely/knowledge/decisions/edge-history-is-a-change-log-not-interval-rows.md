@@ -26,16 +26,18 @@ guarantees. The log needs only a primary key.
 ## One writer per revision
 
 Each row takes the edge's next `revision`, part of the primary key. A writer
-reads the newest revision, then the time and the current state, then inserts
-the next number and does nothing on conflict. A writer that decided on stale
-history always collides, and reads again. So identical writes that race append
-one row, without a transaction or an advisory lock. `recordedAt` rises with
-`revision` because it is computed from the newest row.
+reads the newest revision, the time and the current state in one statement, then
+inserts the next number and does nothing on conflict. A writer that decided on
+stale history always collides, and reads again. So identical writes that race
+append one row, without a transaction or an advisory lock. `recordedAt` rises
+with `revision` because it is computed from the newest row.
 
-The two reads are separate statements on purpose. A time taken before the
-revision is read can be earlier than the default `validAt` of a record already
-counted, for instance after waiting for a connection. The writer then judges
-the edge as of before that record and appends it a second time.
+A writer that collides waits a random time, up to a ceiling that doubles to
+200 ms. Without the wait, two hundred writers of one edge collided round after
+round and some ran out of attempts.
+
+Under `REPEATABLE READ` or `SERIALIZABLE` the collision is a `40001` error,
+which the caller's transaction has to retry.
 
 On PostgreSQL the time is `statement_timestamp()`: the database's clock, so
 hosts that disagree do not matter, and one value for every row and hop of a
@@ -43,20 +45,36 @@ statement, where `clock_timestamp()` would differ by row and defeat the index.
 
 ## Cost
 
-A depth walk is one recursive statement. Each candidate row is checked for a
-newer one with an index probe, and both directions have a covering order
-`(..., valid_at, recorded_at, connected)`. EXPLAIN on SQLite and PostgreSQL 18
-shows every access by index.
+A depth walk is one recursive statement, with a probe for a newer row behind
+each candidate. Both directions have a covering order
+`(..., valid_at, recorded_at, connected)`. The default "now" condition is an
+`OR`, which is a filter: the index is still sought by the whole edge or node.
 
-That probe is the price of the log. Measured on one machine with 2000 nodes,
-20000 edges and five records per edge, outgoing from one node, median of five:
+An index used is not enough. Without `ANALYZE`, the normal state of a SQLite
+database, the planner reordered the recursive step and read the whole relation
+through the namespace prefix for every step: 16 s at depth 2. The step is now a
+`CROSS JOIN`, which SQLite does not reorder, for plain and temporal walks, and a
+test reads the plan of an unanalyzed database. The subquery that bounds the hops
+still reads the namespace prefix, stopping after `depth` edges.
 
-| Depth | Nodes reached | SQLite plain / temporal | PostgreSQL plain / temporal |
-| ----- | ------------- | ----------------------- | --------------------------- |
-| 1     | 10            | 0.6 / 1.2 ms            | 1.0 / 2.3 ms                |
-| 3     | 587           | 4.1 / 11.4 ms           | 6.0 / 36 ms                 |
-| 8     | 1999          | 73 / 742 ms             | 149 / 3097 ms               |
+Measured on one machine with 2000 nodes, 20000 edges and five records per edge,
+default walk, outgoing from one node, median of three, plain / temporal:
 
-A walk across most of a large relation is therefore ten to twenty times slower
-than a plain one. Interval rows were not built, so there is no measured figure
-for them. A lookup also reads all the history of each edge it touches.
+| Depth | Nodes reached | SQLite, no ANALYZE | SQLite, analyzed | PostgreSQL 18, analyzed |
+| ----- | ------------- | ------------------ | ---------------- | ----------------------- |
+| 1     | 15            | 0.5 / 1.1 ms       | 0.6 / 1.4 ms     | 2.5 / 3.8 ms            |
+| 3     | 1037          | 15 / 17 ms         | 6 / 18 ms        | 9 / 60 ms               |
+| 8     | 1999          | 76 / 1239 ms       | 70 / 778 ms      | 146 / 3241 ms           |
+
+PostgreSQL after a bulk load, before autoanalyze, took 232 ms for one temporal
+step and did not finish a three-step walk within minutes.
+
+## No materialised snapshot for deep walks
+
+Computing the edges in effect once per query, and walking that, was tried in
+review and not adopted. On a walk across most of the relation it went from 3.1 s
+to about 0.12 s on PostgreSQL. On a narrow walk, which is the usual one, it went
+from 6 ms to 77 ms, because it reads the whole relation whatever the walk needs.
+
+Interval rows were not built, so there is no measured figure for them. A lookup
+also reads all the history of each edge it touches.
