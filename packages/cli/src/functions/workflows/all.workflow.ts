@@ -83,6 +83,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
         workflow.do('Bootstrap MCP types', 'pikkuMCPTypes', null),
         workflow.do('Bootstrap AI agent types', 'pikkuAgentTypes', null),
         workflow.do('Bootstrap attention types', 'pikkuAttentionTypes', null),
+        workflow.do('Bootstrap check types', 'pikkuCheckTypes', null),
       ])
       if (!plan.addon) {
         await Promise.all([
@@ -255,6 +256,8 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       workflow.do('Trigger types', 'pikkuTriggerTypes', {}),
       workflow.do('AI agent types', 'pikkuAgentTypes', null),
       workflow.do('Attention types', 'pikkuAttentionTypes', null),
+      workflow.do('Check types', 'pikkuCheckTypes', null),
+      workflow.do('Checks', 'pikkuChecks', null),
       workflow.do('HTTP types', 'pikkuHTTPTypes', null),
       workflow.do('Channel types', 'pikkuChannelTypes', null),
       workflow.do('MCP types', 'pikkuMCPTypes', null),

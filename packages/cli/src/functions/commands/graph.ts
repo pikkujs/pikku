@@ -2,6 +2,12 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { assetGraph } from '@pikku/harness'
 import type { InspectorState } from '@pikku/inspector'
 import type { FunctionMeta } from '@pikku/core/services'
+import {
+  functionUsers,
+  workflowSteps,
+  type FunctionUser,
+  type FunctionUserSources,
+} from '@pikku/core/check'
 
 /**
  * `pikku graph <functionId>`: everything the generated meta says about one
@@ -44,30 +50,7 @@ export type GraphGate = {
   definitions: GraphDefinition[]
 }
 
-export type GraphCaller = {
-  kind:
-    | 'http'
-    | 'channel'
-    | 'messaging'
-    | 'scheduler'
-    | 'queue'
-    | 'trigger'
-    | 'triggerSource'
-    | 'mcpTool'
-    | 'mcpResource'
-    | 'mcpPrompt'
-    | 'cli'
-    | 'workflow'
-    | 'workflowStep'
-    | 'agentTool'
-    | 'function'
-  /** What names the wiring: `GET /todos`, a channel or queue name, a workflow id. */
-  name: string
-  /** Wiring-specific facts (method, route, auth, cron, step name ...). */
-  detail: Record<string, unknown>
-  /** The wiring's own middleware chain, as the meta recorded it. */
-  middleware: string[]
-}
+export type GraphCaller = FunctionUser
 
 export type FunctionGraph = {
   function: {
@@ -134,7 +117,6 @@ type MiddlewareRef = {
   tag?: string
   name?: string
 }
-type WireLike = { pikkuFuncId?: string; middleware?: MiddlewareRef[] }
 
 const refString = (ref: MiddlewareRef): string =>
   ref.type === 'http'
@@ -142,9 +124,6 @@ const refString = (ref: MiddlewareRef): string =>
     : ref.type === 'tag'
       ? `tag:${ref.tag}`
       : `wire:${ref.name}`
-
-const refs = (list: MiddlewareRef[] | undefined): string[] =>
-  (list ?? []).map(refString)
 
 type Definition = {
   description?: string
@@ -224,59 +203,24 @@ const resolveMiddleware = (
 const describe = (meta: Record<string, FunctionMeta> | undefined, id: string) =>
   meta?.[id]?.description ?? null
 
-/** Walks workflow DSL steps, which nest inside branches, fanouts and parallel groups. */
-const dslRpcSteps = (
-  steps: unknown,
-  out: Array<{ step: string; id: string }> = []
-): Array<{ step: string; id: string }> => {
-  if (!Array.isArray(steps)) return out
-  for (const s of steps as any[]) {
-    if (!s || typeof s !== 'object') continue
-    if (s.type === 'rpc' && typeof s.rpcName === 'string') {
-      out.push({ step: s.stepName ?? s.rpcName, id: s.rpcName })
-    } else if (s.type === 'scenarioStep' && typeof s.stepFunc === 'string') {
-      out.push({ step: s.stepName ?? s.stepFunc, id: s.stepFunc })
-    }
-    for (const key of ['children', 'body', 'elseSteps'])
-      dslRpcSteps(s[key], out)
-    for (const b of s.branches ?? []) dslRpcSteps(b?.steps, out)
-    for (const c of s.cases ?? []) dslRpcSteps(c?.steps, out)
-  }
-  return out
-}
-
-/** The wire methods of a scenario whose second argument is a function it drives. */
-const DRIVING_WIRE_METHODS = new Set([
-  'do',
-  'given',
-  'when',
-  'then',
-  'expectEventually',
-])
-
-/** Function nodes of every workflow, from the graph form, falling back to the DSL steps. */
-export const workflowSteps = (
-  state: GraphState,
-  workflowName: string
-): Array<{ step: string; id: string }> => {
-  const graph = getFrom<{ nodes?: Record<string, any> }>(
-    state.workflows?.graphMeta,
-    workflowName
-  )
-  if (graph?.nodes) {
-    return Object.entries(graph.nodes).flatMap(([nodeId, n]) => {
-      // A scenario's calls of the functions it drives are `wireCall` nodes:
-      // `[stepName, functionId, …]`.
-      const id =
-        n?.flow === 'wireCall' && DRIVING_WIRE_METHODS.has(n.method)
-          ? n.args?.[1]
-          : n?.rpcName
-      return typeof id === 'string' ? [{ step: n.stepName ?? nodeId, id }] : []
-    })
-  }
-  const wf = getFrom<{ steps?: unknown }>(state.workflows?.meta, workflowName)
-  return dslRpcSteps(wf?.steps)
-}
+/** The slices of the state the shared join reads, under the names it gives them. */
+export const userSources = (state: GraphState): FunctionUserSources => ({
+  functions: state.functions?.meta,
+  http: state.http?.meta,
+  channels: state.channels?.meta,
+  messaging: state.messaging?.meta,
+  schedulers: state.scheduledTasks?.meta,
+  queues: state.queueWorkers?.meta,
+  triggers: state.triggers?.meta,
+  triggerSources: state.triggers?.sourceMeta,
+  mcpTools: state.mcpEndpoints?.toolsMeta,
+  mcpResources: state.mcpEndpoints?.resourcesMeta,
+  mcpPrompts: state.mcpEndpoints?.promptsMeta,
+  cliPrograms: state.cli?.meta?.programs,
+  workflows: state.workflows?.meta,
+  workflowGraphs: state.workflows?.graphMeta,
+  agents: state.agents?.agentsMeta,
+})
 
 export const buildFunctionGraph = (
   state: GraphState,
@@ -292,191 +236,10 @@ export const buildFunctionGraph = (
     )
   }
 
-  const callers: GraphCaller[] = []
-  const add = (caller: GraphCaller) => callers.push(caller)
-  const mine = (w: WireLike | null | undefined) => w?.pikkuFuncId === functionId
-
-  for (const [method, routes] of entriesOf<Record<string, any>>(
-    state.http?.meta
-  )) {
-    for (const [route, w] of entriesOf<any>(routes)) {
-      if (!mine(w)) continue
-      add({
-        kind: 'http',
-        name: `${method.toUpperCase()} ${route}`,
-        detail: {
-          method,
-          route,
-          auth: w.auth ?? null,
-          requiresSession: w.requiresSession ?? null,
-          sse: w.sse ?? false,
-        },
-        middleware: refs(w.middleware),
-      })
-    }
-  }
-
-  for (const [name, c] of entriesOf<any>(state.channels?.meta)) {
-    const handlers: Array<[string, WireLike | null | undefined]> = [
-      ['connect', c.connect],
-      ['disconnect', c.disconnect],
-      ['message', c.message],
-    ]
-    for (const [action, routes] of entriesOf<Record<string, WireLike>>(
-      c.messageWirings
-    )) {
-      for (const [key, w] of entriesOf<WireLike>(routes)) {
-        handlers.push([`${action}.${key}`, w])
-      }
-    }
-    for (const [handler, w] of handlers) {
-      if (!mine(w)) continue
-      add({
-        kind: 'channel',
-        name,
-        detail: { handler, route: c.route, auth: c.auth ?? null },
-        middleware: refs([...(c.middleware ?? []), ...(w?.middleware ?? [])]),
-      })
-    }
-  }
-
-  for (const [name, g] of entriesOf<any>(state.messaging?.meta)) {
-    if (!mine(g)) continue
-    add({
-      kind: 'messaging',
-      name,
-      detail: { type: g.type, route: g.route ?? null, auth: g.auth ?? null },
-      middleware: refs(g.middleware),
-    })
-  }
-
-  for (const [name, t] of entriesOf<any>(state.scheduledTasks?.meta)) {
-    if (!mine(t)) continue
-    add({
-      kind: 'scheduler',
-      name,
-      detail: {
-        schedule: t.schedule ?? null,
-        ...(t.serviceAccount ? { serviceAccount: t.serviceAccount } : {}),
-      },
-      middleware: refs(t.middleware),
-    })
-  }
-
-  for (const [name, q] of entriesOf<any>(state.queueWorkers?.meta)) {
-    if (!mine(q)) continue
-    add({ kind: 'queue', name, detail: {}, middleware: refs(q.middleware) })
-  }
-
-  for (const [name, t] of entriesOf<any>(state.triggers?.meta)) {
-    if (!mine(t)) continue
-    add({ kind: 'trigger', name, detail: {}, middleware: refs(t.middleware) })
-  }
-  for (const [name, t] of entriesOf<any>(state.triggers?.sourceMeta)) {
-    if (!mine(t)) continue
-    add({ kind: 'triggerSource', name, detail: {}, middleware: [] })
-  }
-
-  const mcp: Array<[GraphCaller['kind'], unknown]> = [
-    ['mcpTool', state.mcpEndpoints?.toolsMeta],
-    ['mcpResource', state.mcpEndpoints?.resourcesMeta],
-    ['mcpPrompt', state.mcpEndpoints?.promptsMeta],
-  ]
-  for (const [kind, group] of mcp) {
-    for (const [name, e] of entriesOf<any>(group)) {
-      if (!mine(e)) continue
-      add({
-        kind,
-        name,
-        detail: { surface: e.surface ?? null },
-        middleware: refs(e.middleware),
-      })
-    }
-  }
-
-  const walkCli = (
-    program: string,
-    path: string[],
-    commands: Record<string, any> | undefined
-  ) => {
-    for (const [cmd, c] of entriesOf<any>(commands)) {
-      const here = [...path, cmd]
-      if (mine(c)) {
-        add({
-          kind: 'cli',
-          name: `${program} ${here.join(' ')}`,
-          detail: { program, command: here },
-          middleware: refs(c.middleware),
-        })
-      }
-      walkCli(program, here, c.subcommands)
-    }
-  }
-  for (const [program, p] of entriesOf<any>(state.cli?.meta?.programs)) {
-    walkCli(program, [], p?.commands)
-  }
-
-  let workflowName: string | null = null
-  for (const [name, wf] of entriesOf<any>(state.workflows?.meta)) {
-    if (mine(wf)) {
-      workflowName = name
-      add({
-        kind: 'workflow',
-        name,
-        detail: {},
-        middleware: refs(wf.middleware),
-      })
-    }
-    for (const s of workflowSteps(state, name)) {
-      if (s.id === functionId) {
-        add({
-          kind: 'workflowStep',
-          name,
-          detail: { workflow: name, step: s.step },
-          middleware: [],
-        })
-      }
-    }
-  }
-
-  for (const [name, a] of entriesOf<any>(state.agents?.agentsMeta)) {
-    if ((a?.tools ?? []).includes(functionId)) {
-      add({ kind: 'agentTool', name, detail: {}, middleware: [] })
-    }
-  }
-
-  for (const [id, other] of Object.entries(fnMeta)) {
-    if (id === functionId) continue
-    const invokes = other.invokes ?? []
-    if (invokes.includes(functionId)) {
-      add({
-        kind: 'function',
-        name: id,
-        detail: { via: 'invokes' },
-        middleware: [],
-      })
-    }
-    if (workflowName && (other.startsWorkflows ?? []).includes(workflowName)) {
-      add({
-        kind: 'function',
-        name: id,
-        detail: { via: 'startsWorkflows', workflow: workflowName },
-        middleware: [],
-      })
-    }
-  }
-  if (workflowName) {
-    for (const [name, a] of entriesOf<any>(state.agents?.agentsMeta)) {
-      if ((a?.workflows ?? []).includes(workflowName)) {
-        add({
-          kind: 'agentTool',
-          name,
-          detail: { via: 'workflows', workflow: workflowName },
-          middleware: [],
-        })
-      }
-    }
-  }
+  const sources = userSources(state)
+  const callers = functionUsers(sources, functionId)
+  const workflowName =
+    callers.find((caller) => caller.kind === 'workflow')?.name ?? null
 
   const invokes = (m.invokes ?? []).map((id) => ({
     id,
@@ -488,7 +251,7 @@ export const buildFunctionGraph = (
     description: workflowsMeta?.[name]?.description ?? null,
   }))
   const steps = workflowName
-    ? workflowSteps(state, workflowName).map((s) => ({
+    ? workflowSteps(sources, workflowName).map((s) => ({
         step: s.step,
         id: s.id,
         description: describe(fnMeta, s.id),

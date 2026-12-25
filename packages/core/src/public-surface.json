@@ -333,6 +333,15 @@
     "refreshAttention",
     "refreshDueAttention"
   ],
+  "./check": [
+    "CHECK_TIMEOUT_MS",
+    "functionUsers",
+    "loadProjectMeta",
+    "pikkuCheck",
+    "projectMeta",
+    "runCheck",
+    "workflowSteps"
+  ],
   "./messaging": [
     "MessageRouter",
     "createEmailProvider",

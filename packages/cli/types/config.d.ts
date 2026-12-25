@@ -248,6 +248,10 @@ export interface PikkuCLICoreOutputFiles {
   attentionFuncMetaJsonFile: string
   attentionTypesFile: string
 
+  // Checks
+  checkTypesFile: string
+  checksMetaJsonFile: string
+
   // Harness
   harnessMetaJsonFile: string
   harnessGateNamesFile: string

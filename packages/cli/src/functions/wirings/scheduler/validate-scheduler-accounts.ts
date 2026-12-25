@@ -1,7 +1,8 @@
 import type { ScheduledTasksMeta } from '@pikku/core/scheduler'
+import { workflowSteps } from '@pikku/core/check'
 import { hasScopes } from '@pikku/core/scope'
 import type { InspectorState } from '@pikku/inspector'
-import { buildFunctionGraph, workflowSteps } from '../../commands/graph.js'
+import { buildFunctionGraph, userSources } from '../../commands/graph.js'
 
 /** Resolve bindings once at generation. Runtime permissions may be narrower. */
 export function bindSchedulerAccounts(
@@ -58,7 +59,7 @@ export function bindSchedulerAccounts(
       for (const child of node.callees.startsWorkflows) {
         const workflow = state.workflows.meta[child.name]
         if (workflow?.pikkuFuncId) visit(workflow.pikkuFuncId, next)
-        for (const step of workflowSteps(state, child.name))
+        for (const step of workflowSteps(userSources(state), child.name))
           visit(step.id, [...next, child.name])
       }
     }

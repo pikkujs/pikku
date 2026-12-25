@@ -1562,6 +1562,15 @@ const _getPikkuCLIConfig = async (
       )
     }
 
+    // Checks
+    const checkDir = join(result.outDir, 'check')
+    if (!result.checkTypesFile) {
+      result.checkTypesFile = join(checkDir, 'pikku-check-types.gen.ts')
+    }
+    if (!result.checksMetaJsonFile) {
+      result.checksMetaJsonFile = join(checkDir, 'pikku-checks-meta.gen.json')
+    }
+
     // Harness — its own directory: nothing in it is part of the app.
     const harnessDir = join(result.outDir, 'harness')
     if (!result.harnessMetaJsonFile) {

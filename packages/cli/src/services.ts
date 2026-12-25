@@ -22,6 +22,7 @@ import {
 } from '@pikku/core/services'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { CLILogger } from './services/cli-logger.service.js'
+import { ValidateRuns } from './services/validate-runs.service.js'
 import { CLIWorkflowMirror } from './services/ci-workflow-mirror.js'
 import {
   getPikkuCLIConfig,
@@ -674,6 +675,7 @@ export const createSingletonServices: CreateSingletonServices<
         ? new NodeBundler()
         : new BunBundler(),
     devServerRunner: new BunServerRunner(),
+    validateRuns: new ValidateRuns(),
   }
 }
 
