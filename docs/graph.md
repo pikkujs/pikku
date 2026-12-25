@@ -153,8 +153,9 @@ gain a record that was in flight.
 PostgreSQL uses the database's clock, so hosts with different clocks agree.
 SQLite uses the clock of the process, and two processes on one file can differ.
 "Now" allows for that: a record counts if its `at` has passed, or had already
-passed when it was recorded. So a clock that steps back or runs behind does not
-lose a change or bring an ended edge back. A change dated in the future stays
+passed when it was written, which the record remembers. So a clock that steps
+back or runs behind does not lose a change made without `at`, or with an `at`
+that had already passed. A change dated in the future stays
 pending until the clock reaches it, and a disconnect made without `at` before
 then does not cancel it. To cancel it, disconnect at the same `at`. A view from
 `at(validAt)` compares `validAt` only.

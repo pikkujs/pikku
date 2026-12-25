@@ -23,9 +23,9 @@ export type GraphMoment = {
  * Records are never changed or removed.
  *
  * With no `validAt` the moment is now, on the provider's clock: a record counts
- * if `validAt` is at or before the clock, or at or before its own record time.
- * A clock that steps back or lags another writer's therefore hides nothing
- * already in effect.
+ * if `validAt` is at or before the clock, or had already come by the clock that
+ * wrote it, which the provider stores with the record. A clock that steps back
+ * or lags another writer's therefore hides nothing written as current or past.
  *
  * The provider owns the clock: callers cannot choose a record time, and record
  * times rise strictly for each edge. A write with `at` appends unless the last

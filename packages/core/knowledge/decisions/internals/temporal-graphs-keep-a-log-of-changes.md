@@ -45,19 +45,25 @@ process on one SQLite file a few milliseconds behind, then lost writes: a
 connect at 100 followed by a disconnect at 95 found the edge not yet connected,
 stored nothing, and left it connected for good from 100.
 
-So for default writes and default reads a record counts if `validAt <= clock`
-or `validAt <= recordedAt`: a change that had taken effect when it was recorded
-stays in effect whatever a later clock says. A default write is stored at the
-clock's time or the `validAt` of the record it changes, whichever is later, so
-it is never outranked by what it replaces. Such a record always has
-`validAt <= recordedAt`, so it is readable at once.
+So each record stores `due`: 1 when the write had no `at`, or an `at` that had
+already come by the provider's clock, and 0 for a change still to come. Default
+reads and writes count a record if `validAt <= clock` or `due = 1`: a change
+that was current when written stays in effect whatever a later clock says. A
+default write is stored at the clock's time or the `validAt` of the record it
+changes, whichever is later, so it is never outranked by what it replaces.
 
-A change dated in the future is pending, and a default disconnect before then
-does not cancel it. Reads with an explicit `validAt` use `validAt` alone.
+`due` was first inferred from `validAt <= recordedAt`. Record times only rise,
+so one write from a clock a year ahead made every later change scheduled within
+that year take effect at once, granting access early.
 
-One consequence: record times are pushed past a clock that is behind, so a
-change scheduled by such a clock, for a time earlier than the edge's last record
-time, is in effect at once.
+A change dated in the future stays pending until the clock reaches it, and a
+default disconnect before then does not cancel it. Reads with an explicit
+`validAt` ignore `due`.
+
+`due` covers only what had come at the write. A scheduled change takes effect by
+the clock alone, so a clock behind its instant does not see it yet. A default
+write from a clock that is ahead is dated by that clock and stays on top of
+changes dated before it, until another default write replaces it.
 
 ## The in-memory provider
 

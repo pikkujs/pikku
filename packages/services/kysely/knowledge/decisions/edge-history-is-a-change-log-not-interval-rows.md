@@ -47,7 +47,7 @@ statement, where `clock_timestamp()` would differ by row and defeat the index.
 
 A depth walk is one recursive statement, with a probe for a newer row behind
 each candidate. Both directions have a covering order
-`(..., valid_at, recorded_at, connected)`. The default "now" condition is an
+`(..., valid_at, recorded_at, connected, due)`. The default "now" condition is an
 `OR`, which is a filter: the index is still sought by the whole edge or node.
 
 An index used is not enough. Without `ANALYZE`, the normal state of a SQLite
@@ -60,11 +60,11 @@ still reads the namespace prefix, stopping after `depth` edges.
 Measured on one machine with 2000 nodes, 20000 edges and five records per edge,
 default walk, outgoing from one node, median of three, plain / temporal:
 
-| Depth | Nodes reached | SQLite, no ANALYZE | SQLite, analyzed | PostgreSQL 18, analyzed |
-| ----- | ------------- | ------------------ | ---------------- | ----------------------- |
-| 1     | 15            | 0.5 / 1.1 ms       | 0.6 / 1.4 ms     | 2.5 / 3.8 ms            |
-| 3     | 1037          | 15 / 17 ms         | 6 / 18 ms        | 9 / 60 ms               |
-| 8     | 1999          | 76 / 1239 ms       | 70 / 778 ms      | 146 / 3241 ms           |
+| Depth | Nodes reached | SQLite, no ANALYZE | SQLite, analyzed | PostgreSQL 18, vacuum analyzed |
+| ----- | ------------- | ------------------ | ---------------- | ------------------------------ |
+| 1     | 15            | 0.5 / 1.3 ms       | 0.5 / 1.3 ms     | 1.0 / 2.3 ms                   |
+| 3     | 1037          | 6 / 19 ms          | 5 / 15 ms        | 7 / 57 ms                      |
+| 8     | 1999          | 74 / 700 ms        | 85 / 686 ms      | 103 / 2865 ms                  |
 
 PostgreSQL after a bulk load, before autoanalyze, took 232 ms for one temporal
 step, and a three-step walk was still running after more than 30 s, when it was
