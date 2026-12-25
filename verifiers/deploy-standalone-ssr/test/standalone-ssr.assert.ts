@@ -81,22 +81,37 @@ const onBinary = (name: string, fn: () => void | Promise<void>) =>
     }
   })
 
-/**
- * Every place the binary spells a path into the repository, by the key it sits
- * under. Both keys are build metadata that nothing opens.
- */
-const repoPathKeys = (binary: Buffer) => {
-  const keys = new Set<string>()
+/** Every path into the repository a file spells, with the key it sits under. */
+const repoPaths = (content: Buffer) => {
+  const found: { path: string; key?: string }[] = []
   for (
-    let at = binary.indexOf(repoRoot);
+    let at = content.indexOf(repoRoot);
     at !== -1;
-    at = binary.indexOf(repoRoot, at + 1)
+    at = content.indexOf(repoRoot, at + 1)
   ) {
-    const before = binary.subarray(Math.max(0, at - 40), at).toString('latin1')
-    keys.add(before.match(/(\w+):\s*["'`]$/)?.[1] ?? JSON.stringify(before))
+    const before = content.subarray(Math.max(0, at - 40), at).toString('latin1')
+    const after = content.subarray(at, at + 1024).toString('latin1')
+    found.push({
+      path: after.match(/^[^"'`\n\0]*?\.[jt]sx?/)?.[0] ?? after.slice(0, 200),
+      key: before.match(/(\w+):\s*["'`]$/)?.[1],
+    })
   }
-  return [...keys].sort()
+  return found
 }
+
+/**
+ * The paths the build's own JavaScript spells as build metadata, which nothing
+ * opens. Read while the binary runs, so from where the build output is hidden.
+ */
+const metadataRepoPaths = () =>
+  new Set(
+    ['dist', '.deploy']
+      .flatMap((name) => walk(join(HIDING_PLACE, name)))
+      .filter((file) => file.endsWith('.js'))
+      .flatMap((file) => repoPaths(readFileSync(file)))
+      .filter(({ key }) => key === 'filePath' || key === 'sourceFile')
+      .map(({ path }) => path)
+  )
 
 const reactBuild = (name: string): typeof React => {
   const require = createRequire(join(projectDir, 'package.json'))
@@ -272,10 +287,15 @@ describe('the binary on its own', { timeout: 60_000 }, () => {
   })
 
   onBinary('spells repository paths only as build metadata', () => {
-    assert.deepEqual(repoPathKeys(readFileSync(join(runDir, appName))), [
-      'filePath',
-      'sourceFile',
-    ])
+    // Bun's AOT table repeats the bundle's string literals back to back with no
+    // key, so a path is judged by what the build says it is, not its neighbours.
+    const metadata = metadataRepoPaths()
+    assert.ok(metadata.size > 0, 'the build spells no metadata paths')
+    const spelled = repoPaths(readFileSync(join(runDir, appName)))
+    assert.deepEqual(
+      spelled.map(({ path }) => path).filter((path) => !metadata.has(path)),
+      []
+    )
   })
 
   onBinary('renders the document with its loader data', async () => {
