@@ -81,7 +81,7 @@
     "test:e2e:ai-live": "bun run --filter @pikku/e2e test:ai-live",
     "test": "bun run --filter '*' --filter '!@pikku/templates-*' --filter '!@pikku/example-*' --filter '!@pikku/verifiers-*' --filter '!@pikku/e2e' --sequential test",
     "test:coverage": "bun run --filter '*' --sequential test:coverage",
-    "lint": "oxlint --type-aware benchmarks docs e2e templates packages scripts verifiers recipes/[!s]*",
+    "lint": "bun lint --no-script --no-error-on-unmatched-pattern benchmarks docs e2e templates packages scripts verifiers recipes/[!s]*",
     "prettier": "npx --yes prettier . --write --log-level warn",
     "worktrees": "node scripts/merged-worktrees.mjs",
     "changeset": "npx changeset",
@@ -127,8 +127,6 @@
     "knip": "^6.56.2",
     "lint-staged": "^17.7.0",
     "npm-check-updates": "^23.1.1",
-    "oxlint": "^1.98.0",
-    "oxlint-tsgolint": "^7.0.2009",
     "pinst": "^3.0.0",
     "prettier": "3.10.3",
     "tsx": "^4.23.16",
@@ -150,7 +148,7 @@
   },
   "lint-staged": {
     "*.ts": [
-      "oxlint",
+      "bun lint --no-script",
       "prettier --write"
     ]
   },
