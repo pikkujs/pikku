@@ -43,6 +43,8 @@
     ]
   },
   "scripts": {
+    "otel:generate": "bun scripts/otel/generate.mjs",
+    "otel:check": "bun test scripts/otel/registry.test.mjs && bun scripts/otel/generate.mjs --check",
     "postinstall": "husky",
     "prepack": "pinst --disable",
     "postpack": "pinst --enable",

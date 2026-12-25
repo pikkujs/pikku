@@ -373,6 +373,27 @@ describe('runPikkuFunc - spans', () => {
     assert.ok(!('pikku.user.virtual' in tracer.spans[1]!.attributes))
   })
 
+  test('a throwing virtual user getter only omits that flag', async () => {
+    const tracer = new RecordingTracer()
+    addTestFunction('visiting', { func: async () => 'ok' })
+    const session = {
+      userId: 'visitor',
+      orgId: 'org_1',
+      impersonated: { by: 'admin' },
+      get virtualUser(): boolean {
+        throw new Error('virtual user unavailable')
+      },
+    }
+    assert.equal(
+      await run('visiting', tracer, { trace: createTrace(), session }),
+      'ok'
+    )
+    const { attributes } = tracer.spans[0]!
+    assert.ok(!('pikku.user.virtual' in attributes))
+    assert.equal(attributes['pikku.org.id'], 'org_1')
+    assert.equal(attributes['pikku.impersonator.id'], 'admin')
+  })
+
   test('an impersonated session marks the span when it opens, and a normal one does not', async () => {
     const started: Array<Record<string, unknown>> = []
     class StartCapturingTracer extends RecordingTracer {
@@ -507,6 +528,17 @@ describe('runPikkuFunc - spans', () => {
     assert.equal(nested!.kind, 'internal')
     assert.equal(nested!.attributes['http.route'], undefined)
     assert.equal(nested!.attributes['http.response.status_code'], undefined)
+  })
+
+  test('HTTP spans bound unknown method names to the OTel sentinel', async () => {
+    const tracer = new RecordingTracer()
+    addTestFunction('route', { func: async () => 1 })
+    const http = {
+      request: { method: () => 'UNRECOGNIZED' },
+      response: { statusCode: 200 },
+    }
+    await run('route', tracer, { trace: createTrace(), http }, 'http')
+    assert.equal(tracer.spans[0]!.attributes['http.request.method'], '_OTHER')
   })
 
   test('never sets anything outside the allow-list', async () => {
