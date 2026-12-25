@@ -104,6 +104,7 @@ try {
     'consumer',
     `
     import {defineExtractor as extract,defineRecall} from 'knowledge'
+    import {defineWorld,defineSystem} from '@pikku/core/primitive'
     const conversation = {name:'conversation'}
     const provenance = {name:'decision'}
     const trace = async () => 'source'
@@ -113,6 +114,8 @@ try {
       input: conversation, produces: [provenance], func: extractDecisions,
       description: 'Decisions in a chat'
     })
+    export const direct = defineSystem({requires:[conversation],produces:[provenance],func:extractDecisions})
+    export const knowledge = defineWorld({systems:[direct,sources,decisions]})
   `
   )
   mkdirSync(join(app, 'node_modules'))
@@ -123,6 +126,15 @@ try {
   writeFileSync(entry, "throw new Error('Inspector executed addon code')")
   run(app, 'all')
   const meta = JSON.parse(readFileSync(join(app, '.pikku', manifest), 'utf8'))
+  assert.deepEqual(meta.worlds.knowledge.systems, [
+    'direct',
+    'sources',
+    'decisions',
+  ])
+  assert.deepEqual(
+    meta.declarations.direct.system,
+    meta.declarations.decisions.system
+  )
   const { kind, config, system } = meta.declarations.decisions
   assert.equal(kind, 'extractor')
   assert.equal(config.description, 'Decisions in a chat')
@@ -141,9 +153,11 @@ try {
     export: 'provenance',
   })
   writeFileSync(entry, js)
-  const { decisions, sources } = await import(
+  const { decisions, sources, knowledge } = await import(
     pathToFileURL(join(app, 'dist/src/index.js')).href
   )
+  assert.equal(knowledge.systems[1], sources)
+  assert.ok(Object.isFrozen(knowledge.systems))
   assert.equal(decisions.requires[0].name, 'conversation')
   assert.equal(decisions.func(), 'decision')
   assert.equal(sources.requires[0], decisions.produces[0])
