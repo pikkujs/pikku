@@ -57,3 +57,5 @@ export function definePrimitive<
     return definition.extends(system as System & typeof system)
   }
 }
+
+export { defineWorldSystems, wireWorld, validateWorld } from './composition.js'

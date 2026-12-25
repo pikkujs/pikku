@@ -66,3 +66,54 @@ test('world membership is a fixed snapshot and never starts the handler', () => 
     /Duplicate system/
   )
 })
+
+import {
+  defineWorldSystems,
+  wireWorld,
+  validateWorld,
+} from '../../src/primitive/index.js'
+
+test('composition checks inputs and group activation without dispatching handlers', () => {
+  const text = defineComponent({ name: 'text', schema: String })
+  const tone = defineComponent({ name: 'tone', schema: String })
+  const func = () => {
+    throw new Error('must never run')
+  }
+  const score = defineSystem({ requires: [text], produces: [tone], func })
+  const report = defineSystem({ requires: [tone], produces: [], func })
+  const writing = defineWorldSystems({ score })
+  const world = wireWorld({
+    inputs: [text],
+    systems: { report, nested: { writing } },
+  })
+  assert.equal(world.systems.nested.writing.score, score)
+  assert.deepEqual(world.levels, [['nested.writing.score'], ['report']])
+  assert.throws(
+    () => validateWorld(world.graph, ['nested']),
+    /report.*tone.*nested.writing.score/
+  )
+  assert.throws(() => validateWorld(world.graph, ['nest']), /Unknown world/)
+  assert.deepEqual(validateWorld(world.graph, ['nested', 'report']), [])
+  assert.throws(
+    () => wireWorld({ inputs: [text], systems: { score, again: score } }),
+    /Duplicate system/
+  )
+  assert.throws(
+    () => wireWorld({ inputs: [{ name: 'text' }], systems: { score } }),
+    /Missing input/
+  )
+  const loop = defineSystem({ requires: [tone], produces: [text], func })
+  assert.throws(
+    () => wireWorld({ inputs: [], systems: { score, loop } }),
+    /cycle/
+  )
+  const backup = defineSystem({ requires: [text], produces: [tone], func })
+  const redundant = wireWorld({
+    inputs: [text],
+    systems: { score, backup, report },
+  })
+  assert.deepEqual(validateWorld(redundant.graph, ['score']), [
+    ['backup'],
+    ['report'],
+  ])
+})
