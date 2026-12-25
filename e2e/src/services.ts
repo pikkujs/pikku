@@ -21,6 +21,8 @@ import type { ChannelStore } from '@pikku/core/channel'
 import type { KyselyPikkuDB } from '@pikku/kysely'
 import {
   KyselyFeatureFlagStore,
+  KyselyGraphService,
+  graphSchema,
   KyselyScopeService,
   agentSchema,
   channelSchema,
@@ -97,6 +99,7 @@ export const createSingletonServices = pikkuServices(
     )
 
     const backend = String((await variables.get('DB_BACKEND')) ?? 'sqlite')
+    let graph: KyselyGraphService
     let channelStore: ChannelStore | undefined
     let agentStorage: any
     let agentRunService: any
@@ -142,8 +145,10 @@ export const createSingletonServices = pikkuServices(
           agentSchema,
           leaseSchema,
           channelSchema,
+          graphSchema,
         ])
       }
+      graph = new KyselyGraphService(db)
       const channels = new SQLiteKyselyChannelStore(db)
       await channels.init()
       channelStore = channels
@@ -169,6 +174,7 @@ export const createSingletonServices = pikkuServices(
         (await variables.get('DATABASE_URL'))!
       )
       await pikkuKysely.init()
+      graph = new KyselyGraphService(pikkuKysely.kysely)
       agentStorage = new PgKyselyAgentStorageService(pikkuKysely.kysely)
       await agentStorage.init()
       agentRunService = new PgKyselyAgentRunService(pikkuKysely.kysely)
@@ -193,6 +199,8 @@ export const createSingletonServices = pikkuServices(
     } else {
       throw new Error(`Unknown DB_BACKEND: ${backend}`)
     }
+
+    await graph.init()
 
     // Dedicated plugin-free Kysely for Better Auth. Better Auth owns its own
     // user/session/account/verification tables and expects unmangled column
@@ -360,6 +368,7 @@ export const createSingletonServices = pikkuServices(
       scopeDb,
       scopeService,
       channelStore,
+      graph,
       cache,
       sessionStore: new InMemorySessionStore(),
       featureFlags,

@@ -59,10 +59,27 @@ referenced records exist. Removing a record does not remove its edges.
 
 ## Storage
 
-Local code generation includes `InMemoryGraphService` when a function requests
-`graph`. Separate processes have independent data, and a restart discards
-the edges, even when the project uses a database. A host-supplied service
-takes precedence. Use a platform service for a shared or durable backend.
+When a function requests `graph`, a local project with an open SQLite or
+PostgreSQL database uses `KyselyGraphService`. Run `pikku db generate` and
+`pikku db migrate` before starting the project. Boot checks for
+`pikku_graph_edges` and fails with migration instructions if it is missing.
+The table holds one row per edge. A reverse index supports incoming lookups.
+Both engines use standard SQL and need no graph extension.
+
+Processes that share a database and scope see the same relationships. Without
+an open database, `InMemoryGraphService` keeps edges until the process exits.
+A provider supplied by the host takes precedence in either case.
+
+For a custom host, pass a Pikku Kysely connection with `CamelCasePlugin` to
+the service. Supply the initialized instance as `graph` in the host's services.
+
+```ts
+import { KyselyGraphService } from '@pikku/kysely'
+
+const graph = new KyselyGraphService(kysely)
+await graph.init()
+const social = people.use(graph, workspaceId)
+```
 
 Implement `GraphService` from `@pikku/core/graph` and supply it under
 `graph` in `pikkuPlatformServices`. Isolate every combination of graph name,

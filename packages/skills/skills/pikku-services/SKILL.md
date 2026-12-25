@@ -68,10 +68,11 @@ stay private. See `docs/cache.md`.
 Use `defineGraph` from `@pikku/core/graph` to declare directed relationships
 between typed IDs. In a function, destructure `{ graph }` and bind a definition
 with `catalog.use(graph, shopId)`. Resolve the scope from the caller's authorized
-context. A scope separates edges and does not check permissions. The host owns
-the provider. Local generation supplies process-local memory when a function
-requests the service and the host supplies none. A restart loses those edges,
-even with a database configured. See `pikku doc defineGraph` and `docs/graph.md`.
+context. A scope separates edges and does not check permissions. The host can
+supply a provider. Otherwise a local project with an open SQLite or PostgreSQL
+database uses `KyselyGraphService`. Run `pikku db generate` and `pikku db migrate`
+to install `pikku_graph_edges` before boot. With no open database, edges live
+in memory until the process exits. See `pikku doc defineGraph` and `docs/graph.md`.
 
 ## Atomic functions
 

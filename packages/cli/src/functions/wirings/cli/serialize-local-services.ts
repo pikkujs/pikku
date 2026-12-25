@@ -104,6 +104,7 @@ export const localServicesPackages = ({
  * over a service nothing uses.
  */
 const GATED_SERVICES = [
+  'graph',
   'scopeService',
   'webhookService',
   'incomingWebhookService',
@@ -233,7 +234,7 @@ export const openLocalDatabase = async (
 /** The services a project without a database gets: all in memory. */
 const inMemoryBody = (
   localCLI: boolean,
-  graphBinding: string
+  usesGraph: boolean
 ): string => `export const createLocalServices = async (
   config: LocalServicesConfig,
   extras: LocalServicesExtras = {},
@@ -267,7 +268,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     cache: new InMemoryCacheService({ maxEntries: config.cache?.maxEntries }),
     analyticsSinks: analyticsSinks ?? createAnalyticsSinks(),
     ...(kysely ? { kysely } : {}),
-    ...hostServices,${graphBinding}
+    ...hostServices,${usesGraph ? '\n    graph: hostServices.graph ?? new InMemoryGraphService(),' : ''}
   }
 }
 `
@@ -279,7 +280,7 @@ const cliOnlyServices = `    metaService: new LocalMetaService(dirname(fileURLTo
 /** The services a project with a database gets, backed by it when one is open. */
 const databaseBody = (
   localCLI: boolean,
-  graphBinding: string,
+  usesGraph: boolean,
   engine: DatabaseEngine | undefined
 ): string => `/**
  * Brings a database-backed service up, or drops it with the reason.
@@ -323,7 +324,22 @@ export const createLocalServices = async (
       ? ${localCLI ? 'await openLocalDatabase(config)' : 'undefined'}
       : (hostKysely ?? undefined)
 
-  const agentStorage =
+${
+  usesGraph
+    ? `  let graph = hostServices.graph
+  if (graph == null && isRequired('graph')) {
+    if (kysely) {
+      const provider = new KyselyGraphService(kysely)
+      await provider.init()
+      graph = provider
+    } else {
+      graph = new InMemoryGraphService()
+    }
+  }
+
+`
+    : ''
+}  const agentStorage =
     kysely && isRequired('agentStorage')
       ? new KyselyAgentStorageService(kysely)
       : undefined
@@ -477,7 +493,7 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     ...(attentionResults ? { attentionResults } : {}),
     analyticsSinks,
     ...(kysely ? { kysely } : {}),
-    ...hostServices,${graphBinding}
+    ...hostServices,${usesGraph ? '\n    graph,' : ''}
   }
 }
 `
@@ -523,10 +539,8 @@ export const serializeLocalServices = ({
     (drivers.nodeSqlite || drivers.bunSqlite || drivers.pg)
 
   const imports: string[] = []
-  const graphBinding = required.has('graph')
-    ? '\n    graph: hostServices.graph ?? new InMemoryGraphService(),'
-    : ''
-  if (graphBinding)
+  const usesGraph = required.has('graph')
+  if (usesGraph)
     imports.push(`import { InMemoryGraphService } from '@pikku/core/graph'`)
   if (localCLI) {
     imports.push(
@@ -579,7 +593,7 @@ export const serializeLocalServices = ({
   KyselyAnalyticsService,
   KyselyAttentionResultStore,
   KyselyCacheService,
-  KyselyFeatureFlagStore,
+  ${usesGraph ? 'KyselyGraphService,\n  ' : ''}KyselyFeatureFlagStore,
   KyselyIncomingWebhookService,
   ${engine && ENGINE_WORKFLOW[engine].leasePkg === '@pikku/kysely' ? `${ENGINE_WORKFLOW[engine].leaseService},\n  ` : ''}KyselyScopeService,
   KyselyTriggerSourceStore,
@@ -664,5 +678,5 @@ type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string }
 type LocalServicesConfig = DatabaseTarget & { cache?: { maxEntries?: number } }
 
 ${opens && localCLI ? databaseOpener(localCLI, coerces) : ''}
-${database ? databaseBody(!!localCLI, graphBinding, engine) : inMemoryBody(!!localCLI, graphBinding)}`
+${database ? databaseBody(!!localCLI, usesGraph, engine) : inMemoryBody(!!localCLI, usesGraph)}`
 }

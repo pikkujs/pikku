@@ -18,8 +18,9 @@ export const runtimeServices = pikkuSessionlessFunc<{}, string[]>({
     agentStorage,
     scopeService,
     aiGatewayService,
+    graph,
   }) =>
-    [workflowService, agentStorage, scopeService, aiGatewayService]
+    [workflowService, agentStorage, scopeService, aiGatewayService, graph]
       .filter(Boolean)
       .map(() => 'wired'),
 })
