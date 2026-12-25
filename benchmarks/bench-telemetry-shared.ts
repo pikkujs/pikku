@@ -1,22 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { monitorEventLoopDelay, PerformanceObserver } from 'node:perf_hooks'
-import {
-  OtlpHttpExporter,
-  OtlpLogger,
-  OtlpTracer,
-  type OtlpSinkBase,
-  asContextStorage,
-  createRuntimeTelemetry,
-  startProcessMetrics,
-} from '@pikku/core/otlp'
+import { asContextStorage, createRuntimeTelemetry } from '@pikku/otel'
 import type { Tracer } from '@pikku/core/types'
 import { noopLogger } from './bench-shared.js'
 
 /**
- * L0 no telemetry (the harness baseline). L1 spans into an exporter that discards. L2 L1 plus one OtlpLogger record per request,
- * also discarded. L3 the real thing: `createRuntimeTelemetry` from env (protobuf encoding, HTTP POST to a loopback sink, process
- * metrics). LE is the real tracer and logger from `createRuntimeTelemetry` with an empty sink registry (no endpoint). The exporter has
- * no gzip and the runtime has no sampler, so there is no L4 (see telemetry-cost.md).
+ * L0 omits telemetry. L1 counts spans in an SDK processor. L2 also counts one log per request.
+ * L3 runs the SDK exporters against loopback with process metrics. LE exercises the runtime
+ * with no processors, readers or destination, which selects the no-op tracer.
  */
 export const LEVELS = ['L0', 'L1', 'L2', 'L3', 'LE'] as const
 export type Level = (typeof LEVELS)[number]
@@ -28,40 +19,17 @@ export type StressOptions = {
   logFields?: { fields: number; valueLength: number; depth: number }
   /** A log message of this many characters (carrying a token-looking tail for the scrubber to chew on). */
   logMessageLength?: number
-  /** Build the exporter by hand so its timeouts can be set (createRuntimeTelemetry takes none). */
   exporter?: {
     requestTimeoutMs?: number
-    retryDelayMs?: number
-    flushIntervalMs?: number
-    maxBatch?: number
-    backoffAfterFailures?: number
-    backoffMs?: number
   }
 }
 
 export type Telemetry = {
   services: { logger: any; tracer?: Tracer }
-  /** The real exporter at L3, undefined below. */
-  exporter?: OtlpHttpExporter
-  tracer?: OtlpTracer
   /** Spans and logs handed to a discarding exporter (L1/L2). */
   discarded: { spans: number; logs: number }
-  stopMetrics(): void
   close(): Promise<void>
 }
-
-const discardingExporter = (discarded: Telemetry['discarded']) =>
-  ({
-    exportSpans: (spans: unknown[]) => {
-      discarded.spans += spans.length
-    },
-    exportLogs: (records: unknown[]) => {
-      discarded.logs += records.length
-    },
-    exportMetrics: () => {},
-    flush: async () => {},
-    close: async () => {},
-  }) satisfies OtlpSinkBase
 
 const padded = (length: number, seed: string) =>
   seed.repeat(Math.ceil(length / seed.length)).slice(0, length)
@@ -129,7 +97,6 @@ export const buildTelemetry = (
   const none: Telemetry = {
     services: { logger: noopLogger },
     discarded,
-    stopMetrics() {},
     async close() {},
   }
   if (level === 'L0') {
@@ -137,94 +104,53 @@ export const buildTelemetry = (
     return none
   }
   const storage = asContextStorage(new AsyncLocalStorage())
-  let exporter: OtlpSinkBase
-  let tracer: OtlpTracer
-  let logger: any
-  let stopMetrics = () => {}
-  let close = async () => {}
-  if (level === 'L3') {
-    if (!sinkUrl) throw new Error('L3 needs a sink URL')
-    if (stress.exporter) {
-      exporter = new OtlpHttpExporter({
-        endpoint: sinkUrl,
-        resource: { serviceName: 'telemetry-bench' },
-        ...stress.exporter,
-      })
-      tracer = new OtlpTracer(exporter, { contextStorage: storage })
-      logger = new OtlpLogger(noopLogger, exporter, {
-        fields: stress.logFields !== undefined,
-        currentContext: () => storage.get(),
-        ...contextAttributes(tracer),
-      })
-      const metrics = startProcessMetrics(exporter)
-      stopMetrics = () => metrics.stop()
-      close = async () => {
-        metrics.stop()
-        await exporter.close()
-      }
-    } else {
-      const runtime = createRuntimeTelemetry(
-        {
-          PIKKU_OTLP_ENDPOINT: sinkUrl,
-          ...(stress.logFields ? { PIKKU_OTLP_LOG_FIELDS: '1' } : {}),
-        },
-        {
-          logger: noopLogger,
-          serviceName: 'telemetry-bench',
-          contextStorage: storage,
-        }
-      )
-      tracer = runtime.tracer as OtlpTracer
-      exporter = runtime.otlpSinks.list()[0]!
-      logger = runtime.logger
-      stopMetrics = () => runtime.stopMetrics()
-      close = () => runtime.close()
+  if (level === 'L3' && !sinkUrl) throw new Error('L3 needs a sink URL')
+  const expiry = stress.exporter?.requestTimeoutMs
+  const runtime = createRuntimeTelemetry(
+    {
+      OTEL_EXPORTER_OTLP_ENDPOINT: level === 'L3' ? sinkUrl : undefined,
+      OTEL_EXPORTER_OTLP_TIMEOUT: expiry?.toString(),
+      PIKKU_OTLP_LOG_FIELDS: stress.logFields ? '1' : undefined,
+    },
+    {
+      serviceName: 'telemetry-bench',
+      logger: noopLogger,
+      contextStorage: storage,
+      spanProcessors:
+        level === 'L1' || level === 'L2'
+          ? [
+              {
+                onStart() {},
+                onEnd() {
+                  discarded.spans++
+                },
+                async forceFlush() {},
+                async shutdown() {},
+              },
+            ]
+          : [],
+      logProcessors:
+        level === 'L2'
+          ? [
+              {
+                onEmit() {
+                  discarded.logs++
+                },
+                async forceFlush() {},
+                async shutdown() {},
+              },
+            ]
+          : [],
     }
-  } else if (level === 'LE') {
-    const runtime = createRuntimeTelemetry(
-      {},
-      {
-        logger: noopLogger,
-        serviceName: 'telemetry-bench',
-        contextStorage: storage,
-      }
-    )
-    tracer = runtime.tracer as OtlpTracer
-    exporter = discardingExporter(discarded)
-    logger = runtime.logger
-    stopMetrics = () => runtime.stopMetrics()
-    close = () => runtime.close()
-  } else {
-    exporter = discardingExporter(discarded)
-    tracer = new OtlpTracer(exporter, { contextStorage: storage })
-    logger =
-      level === 'L2'
-        ? new OtlpLogger(noopLogger, exporter, {
-            currentContext: () => storage.get(),
-            ...contextAttributes(tracer),
-          })
-        : noopLogger
-  }
-  const effective: Tracer = stress.spanAttributes
-    ? withExtraAttributes(tracer, stress.spanAttributes)
-    : tracer
+  )
+  const tracer = stress.spanAttributes
+    ? withExtraAttributes(runtime.tracer, stress.spanAttributes)
+    : runtime.tracer
   return {
-    services: { logger: shapedLogger(logger, stress), tracer: effective },
-    exporter: level === 'L3' ? (exporter as OtlpHttpExporter) : undefined,
-    tracer,
+    services: { tracer, logger: shapedLogger(runtime.logger, stress) },
     discarded,
-    stopMetrics,
-    close,
+    close: runtime.close,
   }
-}
-
-/** Wires the logger to the span's attributes when this core has `attributesOf` (#2412), exactly as createRuntimeTelemetry does. */
-const contextAttributes = (tracer: OtlpTracer) => {
-  const read = (tracer as unknown as { attributesOf?: (c: unknown) => unknown })
-    .attributesOf
-  return read
-    ? { contextAttributes: (context: unknown) => read.call(tracer, context) }
-    : {}
 }
 
 export type RuntimeProbe = {

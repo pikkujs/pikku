@@ -995,8 +995,8 @@ export type PikkuCLIInput = {
      * off gains no scope and no routes. Off by default, because it exposes what
      * the process is doing. `pikku dev` and `pikku serve` start the feed for a
      * project that turns it on, and skip it when telemetry is off
-     * (`PIKKU_TELEMETRY` set to `0`, `false` or `off`). The scaffold imports
-     * `@pikku/cli/otlp-runs`, so a deployed bundle should leave it off.
+     * (`PIKKU_TELEMETRY` set to `0`, `false` or `off`). The scaffold uses the injected
+     * `otlpLive` service. Standalone builds can provide it too.
      */
     otlpRuns?: PikkuScaffoldFeature
     incidents?: PikkuScaffoldFeature<{

@@ -85,7 +85,6 @@ const main = async () => {
 
   await telemetry.close()
   const exportedAfter = await sinkStats()
-  const exporter = telemetry.exporter?.stats
   let sum = 0
   for (const v of used) sum += v
   const delta = (key: 'bytes' | 'posts' | 'items', signal: string) =>
@@ -125,10 +124,7 @@ const main = async () => {
     ),
     spansReceivedInWindow: delta('items', 'traces'),
     logsReceivedInWindow: delta('items', 'logs'),
-    dropped: exporter?.dropped,
-    attributesDropped: exporter?.attributesDropped,
     discarded: telemetry.discarded,
-    tracerStats: telemetry.tracer?.stats,
   }
   const line = JSON.stringify(out)
   if (arg('out')) writeFileSync(arg('out')!, line)

@@ -89,6 +89,17 @@ export const openFunctionSpan = (
     tracer.active === false ||
     isTracerDisabled(tracer)
   ) {
+    if (
+      wireType === 'http' &&
+      attributes['pikku.trace.root'] === true &&
+      tracer
+    ) {
+      try {
+        tracer.onSkippedHttpRoot?.()
+      } catch (error) {
+        disableTracer(tracer, logger, error)
+      }
+    }
     return undefined
   }
   try {

@@ -871,7 +871,11 @@ describe('StandaloneProviderAdapter runtime telemetry', () => {
     assert.ok(telemetry > 0)
     assert.ok(telemetry < source.indexOf('createBunSqliteKysely({'))
     assert.ok(telemetry < source.indexOf('createSingletonServices('))
-    assert.match(source, /from '@pikku\/core\/otlp'/)
+    assert.match(
+      source,
+      /createRuntimeTelemetry } from '@pikku\/deploy-standalone\/runtime'/
+    )
+    assert.doesNotMatch(source, /from '@pikku\/otel'/)
     assert.match(source, /AsyncLocalStorage as __pikkuAsyncLocalStorage/)
   })
 
@@ -883,9 +887,26 @@ describe('StandaloneProviderAdapter runtime telemetry', () => {
     )
   })
 
-  test('the runtime registries are created before the services and win over what the app returns', () => {
+  test('only an app requiring live runs gets a publisher, connected before telemetry starts', () => {
+    assert.doesNotMatch(generate(baseContext), /publishRuns:/)
+    const source = generate({
+      ...(baseContext as object),
+      requiredServices: new Set(['otlpLive']),
+    })
+    assert.match(
+      source,
+      /publishRuns: \(topic, batch\) => eventHub.publish\(topic, batch\)/
+    )
+    assert.ok(
+      source.indexOf('const { eventHub }') <
+        source.indexOf('createRuntimeTelemetry(')
+    )
+    assert.match(source, /otlpLive: __pikkuTelemetry.otlpLive/)
+  })
+
+  test('metrics and analytics are available at startup and during invocation', () => {
     const source = generate(baseContext)
-    assert.match(source, /otlpSinks: __pikkuTelemetry\.otlpSinks,/)
+    assert.match(source, /metrics: __pikkuTelemetry\.metrics,/)
     assert.match(source, /analyticsSinks: __pikkuAnalyticsSinks,/)
     assert.ok(
       source.indexOf('createAnalyticsSinks()') <
@@ -893,7 +914,7 @@ describe('StandaloneProviderAdapter runtime telemetry', () => {
     )
     assert.match(
       source,
-      /Object\.assign\(singletonServices, \{ otlpSinks: __pikkuTelemetry\.otlpSinks, analyticsSinks: __pikkuAnalyticsSinks, \.\.\.eventHubServices \}\)/
+      /Object\.assign\(singletonServices, \{ metrics: __pikkuTelemetry\.metrics, analyticsSinks: __pikkuAnalyticsSinks, \.\.\.eventHubServices \}\)/
     )
   })
 

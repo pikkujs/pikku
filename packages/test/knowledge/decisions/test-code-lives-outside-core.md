@@ -35,7 +35,7 @@ like core and the adapters that depend on it in their tests.
   identity signer (`QUEUE_IDENTITY_SECRET_NAME`, `signQueueIdentity`, built on
   the public `@pikku/core/crypto-utils`). An independent copy is the better
   oracle, since a suite that used core's own limit would agree with it by
-  construction; `test/oracles.test.ts` drives core's real `OtlpTracer` and
+  construction; `test/oracles.test.ts` drives the SDK-backed Pikku tracer and
   `SignedQueueService` with the same inputs and fails when a copy drifts. Core
   has no `internal/test-kit` subpath, and the boundary script fails if one
   returns.

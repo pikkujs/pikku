@@ -12,7 +12,7 @@ wire, or filtered by organisation: those facts were on the span, and a log read
 back by the same screens had none. `PIKKU_OTLP_LOG_FIELDS` is no answer: it
 exports whatever an object holds, which is why it is off by default.
 
-`OtlpTracer` remembers each span's attributes by its `TraceContext` (a
+`PikkuTracer` remembers each span's attributes by its `TraceContext` (a
 `WeakMap`, so it lives as long as the context does). `OtlpLogger` is given
 `contextAttributes(context)` and, when a record is written inside a span of its
 own trace, copies `CONTEXT_ATTRIBUTES` from it: `pikku.function.id`,

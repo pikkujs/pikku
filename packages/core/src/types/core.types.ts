@@ -1,3 +1,4 @@
+import type { MetricsService } from '../services/metrics-service.js'
 import type { ClusterRelay } from '../services/cluster-relay.js'
 import type { MessageSender } from '../wirings/messaging/message.js'
 import type { MessagingHost } from '../wirings/messaging/host.js'
@@ -84,7 +85,7 @@ import type {
   AnalyticsIdentityResolver,
 } from '../analytics/analytics.types.js'
 import type { AnalyticsSinkRegistry } from '../analytics/fan-out-analytics.js'
-import type { OtlpSinkRegistry } from '../otlp/otlp-sink.js'
+import type { OtlpLive } from '../otlp/runs/live.js'
 
 /**
  * Every transport a function can be wired to; read off `wire.wireType` to see
@@ -331,8 +332,10 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   audit?: AuditService
   /** Where product-analytics events go; with no sink registered (or unset) they go to the logger. */
   analyticsSinks?: AnalyticsSinkRegistry
-  /** Where spans, logs and metrics go. Created by the runtime before `createSingletonServices`; register sinks with `otlpSinks.add`. */
-  otlpSinks?: OtlpSinkRegistry
+  /** Live runs for a host that opts in at startup. */
+  otlpLive?: OtlpLive
+  /** Application instruments provided by the host. */
+  metrics?: MetricsService
   /**
    * Resolves the browser-originated half of an event's identity — vendor ids
    * and consent — from the wire. Unset means a sink sees only what the session

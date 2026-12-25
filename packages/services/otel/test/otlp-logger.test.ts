@@ -1,25 +1,18 @@
+import {
+  LoggerProvider,
+  SimpleLogRecordProcessor,
+  InMemoryLogRecordExporter,
+} from '@opentelemetry/sdk-logs'
+import { ProtobufLogsSerializer } from '@opentelemetry/otlp-transformer'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LogLevel, type Logger } from '../../src/services/logger.js'
-import { decodeLogs } from '../support/otlp-decoder.js'
-import { OtlpHttpExporter } from '../../src/otlp/otlp-http-exporter.js'
-import {
-  OtlpLogger,
-  scrubText,
-  SCRUB_INPUT_LIMIT,
-} from '../../src/otlp/otlp-logger.js'
-import { createOtlpSinks, fanOutOtlp } from '../../src/otlp/otlp-sink.js'
-
+import { LogLevel, type Logger } from '@pikku/core/services'
+import { decodeLogs } from '../../../core/test/support/otlp-decoder.js'
+import { OtlpLogger, scrubText } from '../src/otlp-logger.js'
 const setup = (options: ConstructorParameters<typeof OtlpLogger>[2] = {}) => {
-  const bodies: Uint8Array[] = []
-  const exporter = new OtlpHttpExporter({
-    endpoint: 'http://127.0.0.1:4000/v1/otlp',
-    resource: { serviceName: 's' },
-    flushIntervalMs: 60_000,
-    fetch: (async (_url: string, init: RequestInit) => {
-      bodies.push(init.body as Uint8Array)
-      return new Response(null, { status: 200 })
-    }) as never,
+  const exporter = new InMemoryLogRecordExporter()
+  const provider = new LoggerProvider({
+    processors: [new SimpleLogRecordProcessor({ exporter })],
   })
   const written: string[] = []
   const inner: Logger = {
@@ -34,10 +27,12 @@ const setup = (options: ConstructorParameters<typeof OtlpLogger>[2] = {}) => {
         void written.push(`scoped(${traceId}):${String(m)}`),
     }),
   }
-  const logger = new OtlpLogger(inner, exporter, options)
+  const logger = new OtlpLogger(inner, provider.getLogger('test'), options)
   const sent = async () => {
-    await exporter.flush()
-    return bodies.flatMap((body) => decodeLogs(body).items)
+    await provider.forceFlush()
+    return decodeLogs(
+      ProtobufLogsSerializer.serializeRequest(exporter.getFinishedLogRecords())!
+    ).items
   }
   return { logger, written, sent }
 }
@@ -264,6 +259,12 @@ describe('OtlpLogger', () => {
     )
   })
 
+  test('structured fields cannot supply the trace of an unscoped log', async () => {
+    const { logger, sent } = setup({ fields: true })
+    logger.info({ 'pikku.trace.id': 'untrusted' })
+    assert.equal((await sent())[0]!.attributes['pikku.trace.id'], undefined)
+  })
+
   test('scope(traceId) scopes the inner logger and stamps the trace id', async () => {
     const { logger, written, sent } = setup()
     const scoped = logger.scope!('4bf92f3577b34da6a3ce929d0e0e4736')
@@ -272,12 +273,14 @@ describe('OtlpLogger', () => {
       'scoped(4bf92f3577b34da6a3ce929d0e0e4736):in request',
     ])
     const [record] = await sent()
-    assert.equal(record!.traceId, '4bf92f3577b34da6a3ce929d0e0e4736')
+    assert.deepEqual(record!.attributes['pikku.trace.id'], {
+      string: '4bf92f3577b34da6a3ce929d0e0e4736',
+    })
   })
 
   test('a failing exporter never reaches the caller', () => {
     const exporter = {
-      exportLogs() {
+      emit() {
         throw new Error('sink down')
       },
     } as never
@@ -474,7 +477,7 @@ describe('OtlpLogger', () => {
       return fastest
     }
     for (const [name, text] of Object.entries(shapes)) {
-      assert.ok(scrubText(text).length <= SCRUB_INPUT_LIMIT * 4, name)
+      assert.ok(scrubText(text).length <= 8192 * 4, name)
       const single = best(() => scrubText(text))
       const double = best(() => scrubText(text + text))
       assert.ok(
@@ -486,63 +489,5 @@ describe('OtlpLogger', () => {
     logger.info({ message: shapes.hex, blob: shapes.base64 })
     const [record] = await sent()
     assert.ok(record!.attributes.blob !== undefined)
-  })
-})
-
-describe('OtlpLogger with the sink registry', () => {
-  const registrySetup = () => {
-    const registry = createOtlpSinks()
-    const received: string[] = []
-    const sink = {
-      exportSpans: () => {},
-      exportLogs: (records: { body: string }[]) =>
-        void received.push(...records.map((r) => r.body)),
-      exportMetrics: () => {},
-      flush: async () => {},
-      close: async () => {},
-    }
-    const written: string[] = []
-    const inner: Logger = {
-      info: (m: unknown) => void written.push(String(m)),
-      warn: () => {},
-      error: () => {},
-      debug: () => {},
-      setLevel: () => {},
-    }
-    const logger = new OtlpLogger(inner, fanOutOtlp(registry))
-    return { registry, sink, received, written, logger }
-  }
-
-  test('does no record work while the registry is empty', () => {
-    const { logger, written, received } = registrySetup()
-    let touched = 0
-    logger.info({
-      get message() {
-        touched++
-        return 'built'
-      },
-    } as never)
-    assert.equal(touched, 0)
-    assert.equal(received.length, 0)
-    assert.equal(written.length, 1)
-  })
-
-  test('logs flow once a sink registers', () => {
-    const { registry, sink, logger, received } = registrySetup()
-    let touched = 0
-    const record = () =>
-      ({
-        get message() {
-          touched++
-          return 'built'
-        },
-      }) as never
-    logger.info(record())
-    assert.equal(touched, 0, 'no record work while the registry is empty')
-    assert.deepEqual(received, [])
-    registry.add(sink as never, { logs: 'all' } as never)
-    logger.info(record())
-    assert.ok(touched > 0, 'record work resumes once a sink registers')
-    assert.deepEqual(received, ['built'])
   })
 })
