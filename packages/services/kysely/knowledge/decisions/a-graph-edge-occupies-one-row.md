@@ -27,6 +27,9 @@ to the smaller of the requested depth and the scoped edge count. Counting
 stops at the requested depth. Only the initial query can return the origin,
 through an explicit self-edge.
 
+The recursive arm is a `CROSS JOIN` from the walk to the edges, to hold SQLite
+to that order. Without `ANALYZE` it otherwise reads every edge for each step.
+
 Build both arms of the union with the query creator supplied by
 `withRecursive`. Using the outer connection for the union applies
 `withSchema` before Kysely knows the recursive name is local to the query.

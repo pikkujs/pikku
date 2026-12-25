@@ -53,7 +53,10 @@ export const walkGraph = async (
         .union(
           qb
             .selectFrom('walk')
-            .innerJoin(edges.as('edge'), 'edge.origin', 'walk.endpoint')
+            // SQLite keeps a cross join's order. Left to choose, without
+            // ANALYZE it scans every edge for each step.
+            .crossJoin(edges.as('edge'))
+            .whereRef('edge.origin', '=', 'walk.endpoint')
             .select([
               'edge.destination as endpoint',
               sql<number>`hop + 1`.as('hop'),
