@@ -2,6 +2,8 @@
 
 Read `pikku-scenario` and the project's test scripts. Pick one promised outcome at a time and follow it all the way through.
 
+Inspect test setup before classifying a test as a unit test. If it boots PostgreSQL or PGlite, applies schemas and exercises a persisted journey, require named Pikku features and scenarios. Trace the setup, mutations and observable assertions through typed steps. Run a focused selection and confirm discovery in the full suite. Pure transformations can stay in unit tests. Distinguish an addon's local storage scenario from evidence about a deployed host.
+
 1. **Find the run.** Which CI or package command selects the named `pikkuFeature` and its registered `pikkuScenario` flows? Check tags, exclusions, generated registration, skips and the number actually executed. Look for an empty or stale graph behind a green exit.
 2. **Read the steps.** Follow `scenario.given`, `scenario.when` and `scenario.then` into their typed `pikkuScenarioStep` bindings. Can the report identify which action failed? Watch for one step that shells out to a second runner, does the whole journey and returns a success flag. Provision fixtures in the harness. Keep effects visible in the graph and assert the resulting state through a real caller.
 3. **Trace the host.** Follow the normal launch path, real declarations, generated metadata and client, auth, services, storage and adapter. Flag copied route tables, hand-seeded framework metadata, fixed identities that bypass the gate being tested, and direct handler calls offered as end-to-end evidence. Raw frames can test a protocol violation. Use the normal client to check that the legitimate user still sees the right data.
