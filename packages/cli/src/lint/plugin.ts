@@ -2,6 +2,7 @@
  * The lint rules Pikku ships to apps, loaded through
  * `plugins = ["@pikku/cli/lint"]` under `[lint]` in the app's bunfig.toml.
  */
+import { exportConstArrow, functionSpacing } from './function-style.js'
 import { noIdleOwnPart, noOwnLook, noRawControl } from './component-rules.js'
 
 type Node = { type: string; range: [number, number]; [key: string]: any }
@@ -285,6 +286,8 @@ export default {
     'no-plain-error': noPlainError,
     'no-forbidden-in-function': noForbiddenInFunction,
     'no-session-guard': noSessionGuard,
+    'export-const-arrow': exportConstArrow,
+    'function-spacing': functionSpacing,
     'no-raw-control': noRawControl,
     'no-own-look': noOwnLook,
     'no-idle-own-part': noIdleOwnPart,

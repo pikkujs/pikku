@@ -122,6 +122,7 @@ const NO_POLICIES = {
   enforceTypedErrors: 'off',
   enforcePermissionGate: 'off',
   enforceNoSessionGuard: 'off',
+  enforceFunctionStyle: 'off',
   enforceBlocks: 'off',
   enforceBlockLook: 'off',
 } as const
@@ -226,6 +227,8 @@ describe('mergeLintConfig', () => {
           'pikku/no-plain-error': 'off',
           'pikku/no-forbidden-in-function': 'off',
           'pikku/no-session-guard': 'off',
+          'pikku/export-const-arrow': 'off',
+          'pikku/function-spacing': 'off',
           'pikku/no-raw-control': 'off',
           'pikku/no-idle-own-part': 'off',
           'pikku/no-own-look': 'off',

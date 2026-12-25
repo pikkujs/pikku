@@ -1147,6 +1147,8 @@ export type PikkuCLIInput = {
      * 'off' to opt out.
      */
     enforceNoSessionGuard?: 'off' | 'warn' | 'error'
+    /** Use const arrows for exported functions and blank lines between adjacent functions and callback steps. Defaults to 'error'. */
+    enforceFunctionStyle?: 'off' | 'warn' | 'error'
     /**
      * Whether `pikku validate` requires the app's lint config to reject a control
      * made by hand (`<button>`, `<input>`, `<select>`, `<table>` and the like)

@@ -547,6 +547,7 @@ describe('lint setup checks', () => {
           enforceTypedErrors: 'off',
           enforcePermissionGate: 'off',
           enforceNoSessionGuard: 'off',
+          enforceFunctionStyle: 'off',
           enforceBlocks: 'off',
           enforceBlockLook: 'off',
         },
@@ -568,6 +569,7 @@ describe('lint setup checks', () => {
           ['lint-enforce-typed-errors', 'error'],
           ['lint-enforce-permission-gate', 'error'],
           ['lint-enforce-no-session-guard', 'error'],
+          ['lint-enforce-function-style', 'error'],
           ['lint-enforce-blocks', 'error'],
           ['lint-enforce-block-look', 'warn'],
         ]
@@ -833,6 +835,7 @@ describe('lint setup checks', () => {
         enforceTypedErrors: 'off',
         enforcePermissionGate: 'off',
         enforceNoSessionGuard: 'off',
+        enforceFunctionStyle: 'off',
         enforceBlocks: 'off',
         enforceBlockLook: 'off',
       })
@@ -851,6 +854,7 @@ describe('lint setup checks', () => {
           enforceTypedErrors: 'off',
           enforcePermissionGate: 'off',
           enforceNoSessionGuard: 'off',
+          enforceFunctionStyle: 'off',
           enforceBlocks: 'off',
           enforceBlockLook: 'off',
         })
@@ -1567,7 +1571,7 @@ describe('the run against bun lint', () => {
       'src/webhook.ts',
       [
         'declare function verify(sig: string): Promise<boolean>',
-        'export async function handle(sig: string) {',
+        'export const handle = async (sig: string) => {',
         "  if (!verify(sig)) return 'rejected'",
         '  verify(sig)',
         "  return 'ok'",
@@ -1686,13 +1690,13 @@ describe('the run against bun lint', () => {
       )
       const loop = [
         'declare function f(n: number): Promise<number>',
-        'export async function g(xs: number[]) {',
+        'export const g = async (xs: number[]) => {',
         '  for (const x of xs) await f(x)',
         '}',
         '',
       ].join('\n')
       const floating =
-        'declare function f(): Promise<number>\nexport function t() { f() }\n'
+        'declare function f(): Promise<number>\nexport const t = () => { f() }\n'
       await write(root, 'src/webhook.ts', 'export {}\n')
       await write(root, 'src/loop.ts', loop)
       await write(root, 'src/loop.workflow.ts', loop)
