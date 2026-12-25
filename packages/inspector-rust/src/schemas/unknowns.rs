@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value};
 
 use super::vendor::VendorFindings;
-use crate::diag::codes::{GENERATED_SCHEMA_HAS_UNKNOWN, SCHEMA_DATE_NOT_SUPPORTED, SCHEMA_OBJECT_NOT_STRICT};
+use crate::diag::codes::{CONTRACT_TYPE_IS_LOOSE, GENERATED_SCHEMA_HAS_UNKNOWN, SCHEMA_DATE_NOT_SUPPORTED, SCHEMA_OBJECT_NOT_STRICT};
 use crate::diag::{Level, Logger};
 use crate::state::State;
 use crate::state::raw::Raw;
@@ -124,11 +124,21 @@ impl Walker<'_> {
         for key in ["anyOf", "oneOf", "allOf"] {
             if let Some(Value::Array(members)) = n.get(key) {
                 for m in members {
+                    // One option of several that admits nothing changes nothing:
+                    // `undefined` in a union such as `JSONValue`.
+                    if key != "allOf" && members.len() > 1 && is_never(m) {
+                        continue;
+                    }
                     self.visit(m, path, refs);
                 }
             }
         }
     }
+}
+
+/// The schema nothing satisfies: `{"not": {}}`.
+fn is_never(node: &Value) -> bool {
+    matches!(node.get("not"), Some(Value::Object(not)) if not.is_empty())
 }
 
 /// Go `url.PathUnescape`: None when a `%` is not followed by two hex digits.
@@ -179,6 +189,14 @@ pub fn check_generated(
                 }
                 for hole in find_schema_holes(schema) {
                     if hole.kind == "unknown" && declared.get(&schema_name).is_some_and(|p| p.contains(&hole.path)) {
+                        log.diagnostic(
+                            Level::Error,
+                            CONTRACT_TYPE_IS_LOOSE,
+                            format!(
+                                "'{}' {label} schema '{schema_name}' is `any` or `unknown` at '{}'. Describe the shape, or use `JSONValue` from '@pikku/core/utils' if it really is arbitrary.",
+                                fm.pikku_func_id, hole.path
+                            ),
+                        );
                         continue;
                     }
                     let what = if hole.kind == "never" { "admits nothing (never)" } else { "admits anything (unknown)" };

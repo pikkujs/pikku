@@ -2,6 +2,7 @@
 '@pikku/cli': patch
 '@pikku/inspector': patch
 '@pikku/inspector-go': patch
+'@pikku/inspector-rs': patch
 '@pikku/core': patch
 ---
 

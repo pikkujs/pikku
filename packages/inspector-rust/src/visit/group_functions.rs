@@ -568,9 +568,9 @@ impl Context<'_> {
             let ret = self.unwrap_promise(ret);
             output_names = self.get_names_and_types("Output", &pikku_func_id, Some(ret)).0;
         }
-        self.record_declared_unknowns(&input_names, &input_types);
+        self.record_declared_unknowns(&format!("The input of '{pikku_func_id}'"), &input_names, &input_types, input_schema_ref.is_some());
         if let Some(output_type) = self.declared_output_type(is_list_func, list_config.as_ref(), &generics, handler) {
-            self.record_declared_unknowns(&output_names, &[output_type]);
+            self.record_declared_unknowns(&format!("The output of '{pikku_func_id}'"), &output_names, &[output_type], output_schema_ref.is_some());
         }
 
         let mcp_output_type = match wrapper.as_str() {

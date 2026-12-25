@@ -35,6 +35,7 @@ pub mod group_harness;
 pub mod check_classification;
 pub mod check_disabled;
 pub mod check_platform_services;
+pub mod check_references;
 pub mod check_mock;
 pub mod check_indirect;
 pub mod group_addon_bans;
@@ -183,6 +184,8 @@ pub struct Context<'a> {
     /// Read by the generated-schema check once schemas exist; it is not part of
     /// the serialized state.
     pub declared_unknowns: HashMap<String, std::collections::HashSet<String>>,
+    /// What `critical_once` has said.
+    pub reported: std::collections::HashSet<String>,
     /// Go `appServicesFactories`: the project's pikkuServices factories, for PKU726.
     pub app_services_factories: Vec<check_platform_services::AppServicesFactory>,
 }
@@ -208,6 +211,7 @@ impl<'a> Context<'a> {
             core_types: Vec::new(),
             cli_config_type_warned: false,
             declared_unknowns: HashMap::new(),
+            reported: Default::default(),
             app_services_factories: Vec::new(),
         }
     }

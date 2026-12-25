@@ -45,8 +45,8 @@ fn interface_extends_converts_to_a_schema() {
 
     // An interface extending a type that resolves to nothing used to panic in Go
     // (an index out of range, with a stack no other engine can reproduce). Go now
-    // treats the base as `any` (commit 1f8f4546f), so the schema is generated and
-    // there is no diagnostic.
+    // treats the base as `any` (commit 1f8f4546f), so the schema is generated; the
+    // missing export itself is what gets reported.
     let names: Vec<&str> = state["schemas"].as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(names, ["ReadOutInput", "ReadOutOutput", "ReadOrphanInput", "ReadOrphanOutput"]);
     let orphan: Value = serde_json::from_str(
@@ -54,5 +54,6 @@ fn interface_extends_converts_to_a_schema() {
     )
     .unwrap();
     assert_eq!(state["schemas"]["ReadOrphanInput"].to_string(), orphan.to_string());
-    assert!(res.diagnostics.is_empty(), "{:?}", res.diagnostics);
+    let codes: Vec<_> = res.diagnostics.iter().map(|d| d.code.as_deref()).collect();
+    assert_eq!(codes, [Some("PKU465")], "{:?}", res.diagnostics);
 }
