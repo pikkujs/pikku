@@ -97,7 +97,8 @@ await timeSeries.init()
 Supply it as `timeSeries` in `pikkuPlatformServices`.
 
 **Memory.** `new InMemoryTimeSeriesService()` from `@pikku/core/time-series`
-forgets everything when the process exits.
+is for development and tests only. It loses all its data when the process
+exits, so do not use it in production.
 
 **Your own.** Implement `TimeSeriesService` and run the shared suite against it.
 
@@ -111,8 +112,25 @@ defineServiceTests({
 ```
 
 PostgreSQL limits the size of an index entry, about 2700 bytes, so keep scopes
-and ids short. A `sum` or `avg` of fractions can differ between providers in
-the last digit.
+and ids short.
+
+## Totals of fractions
+
+A sum of floating point numbers depends on the order it adds them in, and
+`sum` and `avg` can differ between providers by much more than the last digit.
+Adding `1e16`, `1` and `-1e16` can give 0, 1 or 2. Store amounts that must add
+up exactly as whole numbers, such as cents.
+
+A `sum` or `avg` whose total is too large for a double throws `RangeError`. On
+PostgreSQL the database itself refuses it, so inside a transaction of your own
+that transaction is aborted and must be rolled back.
+
+## Transactions
+
+A provider built on your transaction writes inside it. Two transactions that
+write several series in opposite orders can deadlock, so write series in one
+order. Under `repeatable read` or `serializable`, a write that races another
+on the same id can fail, and the caller has to retry the transaction.
 
 ## Addons
 

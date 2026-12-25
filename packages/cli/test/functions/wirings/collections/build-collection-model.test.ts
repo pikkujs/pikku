@@ -23,6 +23,21 @@ const build = (change?: (declaration: Declaration, tables: any) => void) => {
 }
 
 describe('buildCollectionsModel', () => {
+  test('reads a double column as a number, like a real one', () => {
+    for (const type of ['real', 'double']) {
+      const [offering] = build((declaration, tables) => {
+        tables.offering.columns.rating = { type, security: 'public' }
+        declaration.offering.edit.rating = true
+      }).collections
+      assert.equal(offering!.columns.rating!.family, 'real', type)
+      assert.equal(
+        offering!.fields.find((f) => f.name === 'rating')!.input,
+        'number',
+        type
+      )
+    }
+  })
+
   test('the declaration every refusal below starts from is accepted', () => {
     const [offering, therapist] = build().collections
     assert.equal(offering!.primaryKey, 'id')

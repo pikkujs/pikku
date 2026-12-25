@@ -45,24 +45,34 @@ const row = (
   textValue: typeof value === 'string' ? JSON.stringify(value) : null,
 })
 
+// A CoercionPlugin converts any result column whose name it knows from the
+// app's tables, so nothing is read under a name an app would give a column.
+const readingColumns = [
+  'at as pikkuTimeSeriesAt',
+  'id as pikkuTimeSeriesId',
+  'numberValue as pikkuTimeSeriesNumber',
+  'textValue as pikkuTimeSeriesText',
+] as const
+
 const observation = (stored: {
-  at: number | string | bigint
-  id: string
-  numberValue: number | null
-  textValue: string | null
+  pikkuTimeSeriesAt: number | string | bigint
+  pikkuTimeSeriesId: string
+  pikkuTimeSeriesNumber: number | null
+  pikkuTimeSeriesText: string | null
 }): TimeSeriesObservation => ({
-  at: Number(stored.at),
-  id: decodeId(stored.id),
-  value: (stored.numberValue !== null
-    ? Number(stored.numberValue)
-    : JSON.parse(stored.textValue!)) as TimeSeriesValue,
+  at: Number(stored.pikkuTimeSeriesAt),
+  id: decodeId(stored.pikkuTimeSeriesId),
+  value: (stored.pikkuTimeSeriesNumber !== null
+    ? Number(stored.pikkuTimeSeriesNumber)
+    : JSON.parse(stored.pikkuTimeSeriesText!)) as TimeSeriesValue,
 })
 
 const value = sql.ref('value')
 const aggregates = {
   count: sql<number>`count(${value})`,
   sum: sql<number>`sum(${value})`,
-  avg: sql<number>`avg(${value})`,
+  // Divided afterwards: PostgreSQL's avg overflows on values it can total.
+  avg: sql<number>`sum(${value})`,
   min: sql<number>`min(${value})`,
   max: sql<number>`max(${value})`,
 }
@@ -113,7 +123,7 @@ export class KyselyTimeSeriesService implements TimeSeriesService {
 
   private async last(key: TimeSeriesKey, upTo?: number) {
     let query = this.readings(key)
-      .select(['at', 'id', 'numberValue', 'textValue'])
+      .select(readingColumns)
       .orderBy('at', 'desc')
       .orderBy('id', 'desc')
       .limit(1)
@@ -132,7 +142,7 @@ export class KyselyTimeSeriesService implements TimeSeriesService {
 
   async range(key: TimeSeriesKey, { from, to, limit }: TimeSeriesRangeQuery) {
     let query = this.readings(key)
-      .select(['at', 'id', 'numberValue', 'textValue'])
+      .select(readingColumns)
       .where('at', '>=', from)
       .where('at', '<', to)
       .orderBy('at')
@@ -161,23 +171,41 @@ export class KyselyTimeSeriesService implements TimeSeriesService {
     const rows = await this.db
       .selectFrom(windows.as('reading'))
       .select((eb) => [
-        'start',
-        eb.fn.countAll().as('total'),
-        eb.fn.count('value').as('matching'),
-        aggregates[aggregation].as('result'),
+        'start as pikkuTimeSeriesStart',
+        eb.fn.countAll().as('pikkuTimeSeriesTotal'),
+        eb.fn.count('value').as('pikkuTimeSeriesMatching'),
+        aggregates[aggregation].as('pikkuTimeSeriesResult'),
       ])
       .groupBy('start')
       .orderBy('start')
       .execute()
+      .catch((error: { code?: string }) => {
+        // numeric_value_out_of_range: PostgreSQL refuses an infinite sum.
+        if (error.code !== '22003') throw error
+        throw new RangeError(
+          `The ${aggregation} of series '${key.series}' is out of range`,
+          { cause: error }
+        )
+      })
 
     return rows.map((window) => {
-      if (Number(window.total) !== Number(window.matching)) {
+      const matching = Number(window.pikkuTimeSeriesMatching)
+      if (Number(window.pikkuTimeSeriesTotal) !== matching) {
         throw new TypeError(
           `Series '${key.series}' holds values that are not of kind '${kind}'`
         )
       }
-      const start = Number(window.start)
-      return { start, end: start + interval, value: Number(window.result) }
+      const start = Number(window.pikkuTimeSeriesStart)
+      // SQLite answers NULL when its running sum overflows to NaN.
+      const result =
+        window.pikkuTimeSeriesResult === null
+          ? NaN
+          : Number(window.pikkuTimeSeriesResult)
+      return {
+        start,
+        end: start + interval,
+        value: aggregation === 'avg' ? result / matching : result,
+      }
     })
   }
 
