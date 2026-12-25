@@ -26,7 +26,8 @@ because: Most addons are connections, so silence means connection, and the
   the rule. `pikkuAllAddonDeclarations` runs it, because that step runs for every
   addon and has read `db/tables.ts`.
 - Functions, secrets, variables, `define*` contracts, triggers and webhook
-  sources need no flag. Nor do the `messaging` and `triggerSources` setups of
+  sources need no flag. Nor do the addon's own scenarios, which the inspector
+  lists among its workflows with `scenario: true`. Nor do the `messaging` and `triggerSources` setups of
   `definePlugin`: they say how to connect a service.
 - The flag may be set on an addon with functions only. The build cannot tell that
   a function works inside the app and calls nobody, so its author says so.

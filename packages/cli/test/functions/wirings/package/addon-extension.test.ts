@@ -108,6 +108,11 @@ describe('a connection', () => {
     )
   })
 
+  test('may ship its own scenarios', () => {
+    const scenarios = { workflows: { meta: { checksIt: { scenario: true } } } }
+    assert.equal(undeclaredExtension({}, state(scenarios), []), undefined)
+  })
+
   test('may say how Studio sets up its messaging and webhooks', () => {
     const setups = studio({ messaging: [{}], triggerSources: [{}] })
     assert.equal(undeclaredExtension({}, state(setups), []), undefined)

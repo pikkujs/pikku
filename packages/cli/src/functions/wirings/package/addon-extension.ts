@@ -26,7 +26,13 @@ export const extensionParts = (
       ...Object.keys(state.agents.agentsMeta),
       ...Object.keys(harness?.gateAgentsMeta ?? {}),
     ]),
-    ...named('workflows', Object.keys(state.workflows.meta)),
+    // A scenario is a workflow in the inspected state, and only tests the addon.
+    ...named(
+      'workflows',
+      Object.entries(state.workflows.meta)
+        .filter(([, workflow]) => !workflow.scenario)
+        .map(([name]) => name)
+    ),
     ...named('harnesses', Object.keys(harness?.harnessesMeta ?? {})),
     ...(studio?.screens.length ||
     studio?.arrangedScreens?.length ||
