@@ -2,7 +2,6 @@ import { pikkuFunc } from '#pikku/addon/function'
 import { verifyScopes } from '@pikku/core/scope'
 import {
   isPerson,
-  PLATFORM_USER_ID,
   SYNTHETIC_EMAIL_SUFFIX,
   SYNTHETIC_MARKERS,
 } from '../lib/is-person.js'
@@ -36,10 +35,10 @@ const SYNTHETIC_CEILING = 1000
  * on any schema.
  */
 const syntheticIds = async (ctx: any): Promise<string[]> => {
-  // The platform principal exists as soon as a singleton credential is linked
-  // and never goes away afterwards, so it is cheaper to always exclude it than
-  // to ask whether it is there.
-  const ids = new Set<string>([PLATFORM_USER_ID])
+  // Only ids read from the table go in, never a literal one: a host whose ids are
+  // `uuid` or `serial` columns refuses to compare them with anything else. The
+  // platform principal is found by its `.internal` address below, whatever its id.
+  const ids = new Set<string>()
   const declared = ctx.tables?.user?.fields ?? {}
 
   for (const marker of SYNTHETIC_MARKERS) {
@@ -102,9 +101,11 @@ export const listUsers = pikkuFunc({
     const featuresOut = { ...features, scopes: Boolean(scopeService) }
     const policy = await readSignInPolicy(variables)
     const now = Date.now()
-    const where: any[] = [
-      { field: 'id', operator: 'not_in', value: await syntheticIds(ctx) },
-    ]
+    const excluded = await syntheticIds(ctx)
+    // `NOT IN ()` is a syntax error on Postgres.
+    const where: any[] = excluded.length
+      ? [{ field: 'id', operator: 'not_in', value: excluded }]
+      : []
     const additionalFields = returnedAdditionalFields(ctx)
     const pageLimit = limit ?? 200
     const pageOffset = offset ?? 0
