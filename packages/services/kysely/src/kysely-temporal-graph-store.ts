@@ -24,8 +24,8 @@ const backoff = (attempt: number) =>
 
 /**
  * Whether a record counts at `validAt`. Without one the moment is now, where a
- * record also counts if its time had come when it was recorded: a clock that
- * has since stepped back, or runs behind another writer's, must not hide it.
+ * record also counts if it was `due` when written: a clock that has since
+ * stepped back, or runs behind another writer's, must not hide it.
  */
 const inEffect = (
   table: '' | 'record.' | 'newer.',
@@ -34,7 +34,7 @@ const inEffect = (
 ) => {
   const column = sql.ref(`${table}validAt`)
   return validAt === undefined
-    ? sql<SqlBool>`(${column} <= ${now} or ${column} <= ${sql.ref(`${table}recordedAt`)})`
+    ? sql<SqlBool>`(${column} <= ${now} or ${sql.ref(`${table}due`)} = 1)`
     : sql<SqlBool>`${column} <= ${validAt}`
 }
 
@@ -215,6 +215,7 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
               ? clock
               : Math.max(clock, Number(state.recordedAt) + 1),
           connected: connected ? 1 : 0,
+          due: at === undefined || at <= clock ? 1 : 0,
         })
         .onConflict((conflict) => conflict.doNothing())
         .executeTakeFirst()

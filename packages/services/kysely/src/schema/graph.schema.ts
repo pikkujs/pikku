@@ -12,7 +12,7 @@ const endpoints = {
   targetId: { type: 'key', required: true, security: 'private' },
 } as const
 
-const historyLookup = ['validAt', 'recordedAt', 'connected']
+const historyLookup = ['validAt', 'recordedAt', 'connected', 'due']
 
 export const graphSchema: PikkuSchema = {
   name: 'graph',
@@ -35,6 +35,7 @@ export const graphSchema: PikkuSchema = {
         validAt: { type: 'bigint', required: true },
         recordedAt: { type: 'bigint', required: true },
         connected: { type: 'integer', required: true },
+        due: { type: 'integer', required: true },
       },
       primaryKey: [...namespace, 'sourceId', 'targetId', 'revision'],
       indexes: [

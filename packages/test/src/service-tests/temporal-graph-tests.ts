@@ -144,6 +144,83 @@ export const defineTemporalGraphServiceTests = (
       assert.deepEqual(ids(await follows.outgoing(alex)), ['sam'])
     })
 
+    for (const { title, ahead, change, before, after } of [
+      {
+        title: 'disconnect',
+        ahead: [['connect', 500]],
+        change: 'disconnect',
+        before: true,
+        after: false,
+      },
+      {
+        title: 'connect',
+        ahead: [
+          ['connect', 100],
+          ['disconnect', 200],
+        ],
+        change: 'connect',
+        before: false,
+        after: true,
+      },
+    ] as const) {
+      test(`a ${title} scheduled after a clock was far ahead still waits for its date`, async () => {
+        const { clock, follows } = await setup()
+        clock.now = 1_000_000
+        for (const [write, at] of ahead) await follows[write](alex, sam, { at })
+        clock.now = 1_000
+        assert.equal(await follows[change](alex, sam, { at: 2_000 }), true)
+        for (const [now, connected] of [
+          [1_000, before],
+          [1_999, before],
+          [2_000, after],
+        ] as const) {
+          clock.now = now
+          assert.equal(await follows.has(alex, sam), connected, `${now}`)
+          assert.deepEqual(
+            ids(await follows.outgoing(alex)),
+            connected ? ['sam'] : [],
+            `${now}`
+          )
+          assert.deepEqual(
+            ids(await follows.incoming(sam)),
+            connected ? ['alex'] : [],
+            `${now}`
+          )
+        }
+      })
+    }
+
+    test('a change dated now or earlier stays in effect on a clock behind', async () => {
+      const { clock, follows } = await setup()
+      assert.equal(await follows.connect(alex, sam, { at: 1_000 }), true)
+      assert.equal(await follows.connect(sam, lee, { at: 990 }), true)
+      clock.now = 950
+      assert.equal(await follows.has(alex, sam), true)
+      assert.equal(await follows.has(sam, lee), true)
+      assert.deepEqual(ids(await follows.outgoing(alex, { depth: 2 })), [
+        'lee',
+        'sam',
+      ])
+    })
+
+    test('a disconnect still to come leaves the edge in every walk', async () => {
+      const { follows } = await setup()
+      await follows.connect(alex, sam)
+      await follows.connect(sam, lee)
+      assert.equal(await follows.disconnect(alex, sam, { at: 5_000 }), true)
+      assert.equal(await follows.disconnect(sam, lee, { at: 5_000 }), true)
+      assert.deepEqual(ids(await follows.outgoing(alex)), ['sam'])
+      assert.deepEqual(ids(await follows.outgoing(alex, { depth: 2 })), [
+        'lee',
+        'sam',
+      ])
+      assert.deepEqual(ids(await follows.incoming(lee)), ['sam'])
+      assert.deepEqual(ids(await follows.incoming(lee, { depth: 2 })), [
+        'alex',
+        'sam',
+      ])
+    })
+
     test('a change dated in the future is not in effect yet', async () => {
       const { clock, belongsTo } = await setup()
       await belongsTo.connect(alex, team, { at: 5_000 })

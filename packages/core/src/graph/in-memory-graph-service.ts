@@ -50,12 +50,14 @@ type Change = {
   readonly validAt: number
   readonly recordedAt: number
   readonly connected: boolean
+  /** Whether `validAt` had already come when the change was recorded. */
+  readonly due: boolean
 }
 type History = Map<string, Map<string, Change[]>>
 
 /**
  * The change in effect at `validAt`. Without one the moment is now, where a
- * change also counts if its time had come when it was recorded.
+ * change also counts if it was due when recorded.
  */
 const inEffect = (
   changes: readonly Change[],
@@ -64,10 +66,10 @@ const inEffect = (
 ) => {
   let latest: Change | undefined
   for (const change of changes) {
-    const due =
+    const counts =
       change.validAt <= (validAt ?? now) ||
-      (validAt === undefined && change.validAt <= change.recordedAt)
-    if (!due || change.recordedAt > knownAt) continue
+      (validAt === undefined && change.due)
+    if (!counts || change.recordedAt > knownAt) continue
     if (!latest || change.validAt >= latest.validAt) latest = change
   }
   return latest
@@ -163,6 +165,7 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
     outgoing.push({
       // Never before the change it replaces, which a clock behind could be.
       validAt: at ?? Math.max(now, current?.validAt ?? now),
+      due: at === undefined || at <= now,
       recordedAt: last ? Math.max(now, last.recordedAt + 1) : now,
       connected,
     })

@@ -381,6 +381,8 @@ export interface PikkuGraphHistoryTable {
   recordedAt: number
   /** 1 when connected, 0 when not. */
   connected: number
+  /** 1 when `validAt` had already come by the clock at the write, else 0. */
+  due: number
 }
 
 /** One cached JSON value and when it expires. */
