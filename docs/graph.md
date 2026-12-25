@@ -152,6 +152,8 @@ gain a record that was in flight.
 
 PostgreSQL uses the database's clock, so hosts with different clocks agree.
 SQLite uses the clock of the process, and two processes on one file can differ.
+Around the moment a scheduled change is due, such processes can briefly disagree
+about it, and a write made without `at` from the slower one can be ignored.
 "Now" allows for that: a record counts if its `at` has passed, or had already
 passed when it was written, which the record remembers. So a clock that steps
 back or runs behind does not lose a change made without `at`, or with an `at`
