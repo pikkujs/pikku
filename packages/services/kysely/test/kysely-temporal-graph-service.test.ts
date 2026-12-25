@@ -10,6 +10,8 @@ import type { KyselyPikkuDB } from '../src/kysely-tables.js'
 import { applyPikkuSchemas, graphSchema } from '../src/schema/index.js'
 import { SerializePlugin } from '../src/serialize-plugin.js'
 import { pgliteDb, sqliteDb } from './service-databases.js'
+import Database from 'better-sqlite3'
+import { SqliteDialect, type CompiledQuery } from 'kysely'
 
 const opened: Kysely<KyselyPikkuDB>[] = []
 after(async () => {
@@ -136,6 +138,75 @@ for (const [name, database] of Object.entries(backends)) {
     await follows.connect(person('a'), person('b'))
     await follows.connect(person('b'), person('c'))
     assert.equal((await follows.outgoing(person('a'), { depth: 4 })).length, 2)
+  })
+}
+
+/** A SQLite database that was never analyzed, and the queries sent to it. */
+const unanalyzed = async () => {
+  const raw = new Database(':memory:')
+  const queries: CompiledQuery[] = []
+  const db = new Kysely<KyselyPikkuDB>({
+    dialect: new SqliteDialect({ database: raw }),
+    plugins: [new CamelCasePlugin(), new SerializePlugin()],
+    log: (event) => {
+      if (event.level === 'query') queries.push(event.query)
+    },
+  })
+  opened.push(db)
+  await prepare(db)
+  const plan = (query: CompiledQuery) =>
+    raw
+      .prepare(`explain query plan ${query.sql}`)
+      .all(...(query.parameters as never[]))
+      .map((row) => (row as { detail: string }).detail)
+  return { db, queries, plan }
+}
+
+for (const temporal of [false, true]) {
+  for (const direction of ['outgoing', 'incoming'] as const) {
+    test(`an unanalyzed sqlite walk seeks each ${direction} step by its node (temporal: ${temporal})`, async () => {
+      const { db, queries, plan } = await unanalyzed()
+      const service = new KyselyGraphService(db)
+      await (temporal
+        ? service.temporal.related(key, direction, 'a', 3, {})
+        : service.related(key, direction, 'a', 3))
+      const steps = plan(queries.at(-1)!)
+      const recursion = steps.slice(steps.indexOf('RECURSIVE STEP') + 1)
+      const node = direction === 'outgoing' ? 'source_id=?' : 'target_id=?'
+      // The walk is read first, then the edges are sought for each of its
+      // rows. The subquery bounding the hops is planned in between.
+      const walked = recursion.indexOf('SCAN walk')
+      const bounded = recursion.indexOf('SCAN sample')
+      const edge = recursion.findIndex(
+        (step, i) =>
+          i > bounded && /^SEARCH (record|pikku_graph_edges) /.test(step)
+      )
+      assert.ok(walked >= 0 && walked < bounded, steps.join('\n'))
+      assert.ok(edge > bounded, steps.join('\n'))
+      assert.ok(recursion[edge]!.includes(node), steps.join('\n'))
+    })
+  }
+}
+
+test('has breaks a tie on the valid time by the record time', async () => {
+  const { db, queries } = await unanalyzed()
+  await new KyselyGraphService(db).temporal.has(key, 'a', 'b', {})
+  assert.match(
+    queries.at(-1)!.sql,
+    /order by "valid_at" desc, "recorded_at" desc/
+  )
+})
+
+if (postgresUrl) {
+  test('postgres accepts two hundred changes to one edge at once', async () => {
+    const db = await backends.postgres!()
+    const service = new KyselyGraphService(db)
+    const results = await Promise.all(
+      Array.from({ length: 200 }, (_, at) =>
+        service.temporal.connect(key, 'api', 'db', at)
+      )
+    )
+    assert.equal(results.filter(Boolean).length, 200)
   })
 }
 

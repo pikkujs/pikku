@@ -38,10 +38,31 @@ it, and it rises strictly for each edge even within one millisecond or when the
 clock steps back. A read without `knownAt` applies no filter on it, so a write
 pushed ahead of the clock is still readable at once.
 
-The default `validAt` is the clock's own reading and is not forced to rise. If
-a clock steps back, a change made without `at` can stay out of effect until the
-clock catches up, and a change made before the step can outrank one made after
-it. Raising the default would hide a write from the read that follows it.
+## Now is not only the clock
+
+"Now" first meant `validAt <= clock`. A clock that stepped back, or a second
+process on one SQLite file a few milliseconds behind, then lost writes: a
+connect at 100 followed by a disconnect at 95 found the edge not yet connected,
+stored nothing, and left it connected for good from 100.
+
+So for default writes and default reads a record counts if `validAt <= clock`
+or `validAt <= recordedAt`: a change that had taken effect when it was recorded
+stays in effect whatever a later clock says. A default write is stored at the
+clock's time or the `validAt` of the record it changes, whichever is later, so
+it is never outranked by what it replaces. Such a record always has
+`validAt <= recordedAt`, so it is readable at once.
+
+A change dated in the future is pending, and a default disconnect before then
+does not cancel it. Reads with an explicit `validAt` use `validAt` alone.
+
+One consequence: record times are pushed past a clock that is behind, so a
+change scheduled by such a clock, for a time earlier than the edge's last record
+time, is in effect at once.
+
+## The in-memory provider
+
+It is for development and tests only. It is kept correct against the shared
+suite and nothing more: no tuning, no limits.
 
 ## History authorizes nothing
 

@@ -3,7 +3,7 @@ import type {
   GraphRelationKey,
   TemporalGraphStore,
 } from '@pikku/core/graph'
-import { sql, type Kysely, type RawBuilder } from 'kysely'
+import { sql, type Kysely, type RawBuilder, type SqlBool } from 'kysely'
 import { graphEdge, graphNamespace, walkGraph } from './kysely-graph-walk.js'
 import { appNowMs } from './kysely-lease-clock.js'
 import type { KyselyPikkuDB } from './kysely-tables.js'
@@ -15,6 +15,28 @@ const postgresNowMs = () =>
 
 // Each retry means another writer of the same edge got a record in.
 const WRITE_ATTEMPTS = 100
+const MAX_BACKOFF_MS = 200
+
+const backoff = (attempt: number) =>
+  new Promise((resolve) =>
+    setTimeout(resolve, Math.random() * Math.min(MAX_BACKOFF_MS, 2 ** attempt))
+  )
+
+/**
+ * Whether a record counts at `validAt`. Without one the moment is now, where a
+ * record also counts if its time had come when it was recorded: a clock that
+ * has since stepped back, or runs behind another writer's, must not hide it.
+ */
+const inEffect = (
+  table: '' | 'record.' | 'newer.',
+  validAt: number | undefined,
+  now: RawBuilder<number>
+) => {
+  const column = sql.ref(`${table}validAt`)
+  return validAt === undefined
+    ? sql<SqlBool>`(${column} <= ${now} or ${column} <= ${sql.ref(`${table}recordedAt`)})`
+    : sql<SqlBool>`${column} <= ${validAt}`
+}
 
 /** Edge history in an append-only table. See {@link TemporalGraphStore}. */
 export class KyselyTemporalGraphStore implements TemporalGraphStore {
@@ -53,7 +75,7 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
       .selectFrom('pikkuGraphHistory')
       .select('connected')
       .where((eb) => eb.and(graphEdge(key, from, to)))
-      .where('validAt', '<=', validAt ?? this.clock())
+      .where(inEffect('', validAt, this.clock()))
       .$if(knownAt !== undefined, (query) =>
         query.where('recordedAt', '<=', knownAt!)
       )
@@ -85,7 +107,7 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
     direction: 'outgoing' | 'incoming',
     { validAt, knownAt }: GraphMoment
   ) {
-    const at = validAt ?? this.clock()
+    const now = this.clock()
     const { graph, scope, relation, fromType, toType } = graphNamespace(key)
     return this.db
       .selectFrom('pikkuGraphHistory as record')
@@ -94,7 +116,7 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
       .where('record.relation', '=', relation)
       .where('record.fromType', '=', fromType)
       .where('record.toType', '=', toType)
-      .where('record.validAt', '<=', at)
+      .where(inEffect('record.', validAt, now))
       .where('record.connected', '=', 1)
       .$if(knownAt !== undefined, (query) =>
         query.where('record.recordedAt', '<=', knownAt!)
@@ -112,7 +134,7 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
               .where('newer.toType', '=', toType)
               .whereRef('newer.sourceId', '=', 'record.sourceId')
               .whereRef('newer.targetId', '=', 'record.targetId')
-              .where('newer.validAt', '<=', at)
+              .where(inEffect('newer.', validAt, now))
               .where((eb) =>
                 eb(
                   eb.refTuple('newer.validAt', 'newer.recordedAt'),
@@ -149,25 +171,26 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
     const history = this.db
       .selectFrom('pikkuGraphHistory')
       .where((eb) => eb.and(edge))
+    const newest = history.orderBy('revision', 'desc').limit(1)
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
-      const last = await history
-        .select(['revision', 'recordedAt'])
-        .orderBy('revision', 'desc')
-        .limit(1)
-        .executeTakeFirst()
-      // The time is read after the revision, so it is not earlier than the
-      // default time of any record counted there.
       const now = this.clock()
       const stated = (
         at === undefined
-          ? history.where('validAt', '<=', now).orderBy('validAt', 'desc')
+          ? history
+              .where(inEffect('', undefined, now))
+              .orderBy('validAt', 'desc')
           : history.where('validAt', '=', at)
       )
-        .select('connected')
         .orderBy('recordedAt', 'desc')
         .limit(1)
       const state = await this.db
-        .selectNoFrom([now.as('now'), stated.as('connected')])
+        .selectNoFrom([
+          now.as('now'),
+          newest.select('revision').as('revision'),
+          newest.select('recordedAt').as('recordedAt'),
+          stated.select('connected').as('connected'),
+          stated.select('validAt').as('validAt'),
+        ])
         .executeTakeFirstOrThrow()
 
       // With no record the edge is disconnected now, and unstated at `at`.
@@ -184,16 +207,19 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
         .insertInto('pikkuGraphHistory')
         .values({
           ...edge,
-          revision: Number(last?.revision ?? 0) + 1,
-          validAt: at ?? clock,
-          recordedAt: last
-            ? Math.max(clock, Number(last.recordedAt) + 1)
-            : clock,
+          revision: Number(state.revision ?? 0) + 1,
+          // Never before the record it changes, which a clock behind could be.
+          validAt: at ?? Math.max(clock, Number(state.validAt ?? clock)),
+          recordedAt:
+            state.recordedAt === null
+              ? clock
+              : Math.max(clock, Number(state.recordedAt) + 1),
           connected: connected ? 1 : 0,
         })
         .onConflict((conflict) => conflict.doNothing())
         .executeTakeFirst()
       if (result.numInsertedOrUpdatedRows === 1n) return true
+      await backoff(attempt)
     }
     throw new Error(
       `Graph history of '${key.relation}' changed on every one of ${WRITE_ATTEMPTS} attempts to write it`

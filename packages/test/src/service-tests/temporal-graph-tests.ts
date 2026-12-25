@@ -72,6 +72,78 @@ export const defineTemporalGraphServiceTests = (
       assert.equal(await belongsTo.has(alex, team), true)
     })
 
+    for (const { title, writes, at, change, connected } of [
+      {
+        title: 'a disconnect on a clock behind its connect',
+        writes: [['connect', 100]],
+        at: 95,
+        change: 'disconnect',
+        connected: false,
+      },
+      {
+        title: 'a connect on a clock behind its disconnect',
+        writes: [
+          ['connect', 50],
+          ['disconnect', 100],
+        ],
+        at: 95,
+        change: 'connect',
+        connected: true,
+      },
+      {
+        title: 'a disconnect on a clock behind a rejoin and an earlier leave',
+        writes: [
+          ['connect', 50],
+          ['disconnect', 90],
+          ['connect', 100],
+        ],
+        at: 80,
+        change: 'disconnect',
+        connected: false,
+      },
+    ] as const) {
+      test(`${title} is not lost`, async () => {
+        const { clock, follows } = await setup()
+        for (const [write, time] of writes) {
+          clock.now = time
+          assert.equal(await follows[write](alex, sam), true)
+        }
+        clock.now = at
+        assert.equal(await follows[change](alex, sam), true)
+        assert.equal(await follows[change](alex, sam), false)
+        for (const now of [95, 100, 1_000_000]) {
+          clock.now = now
+          assert.equal(await follows.has(alex, sam), connected, `${now}`)
+          assert.deepEqual(
+            ids(await follows.outgoing(alex, { depth: 2 })),
+            connected ? ['sam'] : [],
+            `${now}`
+          )
+          assert.deepEqual(
+            ids(await follows.incoming(sam)),
+            connected ? ['alex'] : [],
+            `${now}`
+          )
+        }
+      })
+    }
+
+    test('a default disconnect does not cancel a connect still to come', async () => {
+      const { clock, follows } = await setup()
+      assert.equal(await follows.connect(alex, sam, { at: 5_000 }), true)
+      assert.equal(await follows.disconnect(alex, sam), false)
+      assert.equal(await follows.connect(alex, sam), true)
+      clock.now = 2_000
+      assert.equal(await follows.disconnect(alex, sam), true)
+      assert.equal(await follows.has(alex, sam), false)
+      clock.now = 4_999
+      assert.equal(await follows.has(alex, sam), false)
+      assert.deepEqual(await follows.outgoing(alex), [])
+      clock.now = 5_000
+      assert.equal(await follows.has(alex, sam), true)
+      assert.deepEqual(ids(await follows.outgoing(alex)), ['sam'])
+    })
+
     test('a change dated in the future is not in effect yet', async () => {
       const { clock, belongsTo } = await setup()
       await belongsTo.connect(alex, team, { at: 5_000 })
@@ -384,6 +456,46 @@ export const defineTemporalGraphServiceTests = (
       clock.now = 2_000
       assert.equal(await follows.has(alex, sam), true)
     })
+
+    for (const [field, graph, scope, relation, from, to] of [
+      ['graph', 'other', 'alpha', 'follows', 'person', 'person'],
+      ['scope', 'social', 'beta', 'follows', 'person', 'person'],
+      ['relation', 'social', 'alpha', 'manages', 'person', 'person'],
+      ['from type', 'social', 'alpha', 'follows', 'bot', 'person'],
+      ['to type', 'social', 'alpha', 'follows', 'person', 'bot'],
+    ] as const) {
+      test(`a walk ignores the records of another ${field}`, async () => {
+        const { service, follows } = await setup()
+        await follows.connect(alex, sam, { at: 100 })
+        await follows.connect(sam, lee, { at: 100 })
+        const other = defineGraph({
+          name: graph,
+          temporal: true,
+          relations: { [relation]: { from, to } },
+        }).use(service, scope)[relation]!
+        const a = (id: string) => ({ type: from, id })
+        const b = (id: string) => ({ type: to, id })
+        await other.disconnect(a('alex'), b('sam'), { at: 200 })
+        await other.disconnect(a('sam'), b('lee'), { at: 200 })
+        await other.connect(a('alex'), b('kai'), { at: 100 })
+        await other.connect(a('sam'), b('kai'), { at: 100 })
+
+        for (const view of [follows, follows.at(300)]) {
+          assert.equal(await view.has(alex, sam), true)
+          assert.equal(await view.has(alex, kai), false)
+          assert.deepEqual(ids(await view.outgoing(alex)), ['sam'])
+          assert.deepEqual(ids(await view.outgoing(alex, { depth: 3 })), [
+            'lee',
+            'sam',
+          ])
+          assert.deepEqual(ids(await view.incoming(lee, { depth: 3 })), [
+            'alex',
+            'sam',
+          ])
+          assert.deepEqual(await view.incoming(kai, { depth: 3 }), [])
+        }
+      })
+    }
 
     test('history is stored apart from the edges of a plain graph', async () => {
       const { service, follows } = await setup()

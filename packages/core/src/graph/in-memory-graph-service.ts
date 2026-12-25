@@ -53,17 +53,24 @@ type Change = {
 }
 type History = Map<string, Map<string, Change[]>>
 
+/**
+ * The change in effect at `validAt`. Without one the moment is now, where a
+ * change also counts if its time had come when it was recorded.
+ */
 const inEffect = (
   changes: readonly Change[],
-  validAt: number,
-  knownAt = Number.MAX_SAFE_INTEGER
+  now: number,
+  { validAt, knownAt = Number.MAX_SAFE_INTEGER }: GraphMoment = {}
 ) => {
   let latest: Change | undefined
   for (const change of changes) {
-    if (change.validAt > validAt || change.recordedAt > knownAt) continue
+    const due =
+      change.validAt <= (validAt ?? now) ||
+      (validAt === undefined && change.validAt <= change.recordedAt)
+    if (!due || change.recordedAt > knownAt) continue
     if (!latest || change.validAt >= latest.validAt) latest = change
   }
-  return latest?.connected ?? false
+  return latest
 }
 
 const changesOf = (index: History, source: string, target: string) => {
@@ -99,13 +106,15 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
     key: GraphRelationKey,
     from: string,
     to: string,
-    { validAt = this.now(), knownAt }: GraphMoment
+    moment: GraphMoment
   ) {
     const changes = this.relations
       .get(namespace(key))
       ?.outgoing.get(from)
       ?.get(to)
-    return !!changes && inEffect(changes, validAt, knownAt)
+    return (
+      !!changes && (inEffect(changes, this.now(), moment)?.connected ?? false)
+    )
   }
 
   async related(
@@ -113,14 +122,15 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
     direction: 'outgoing' | 'incoming',
     id: string,
     depth: number,
-    { validAt = this.now(), knownAt }: GraphMoment
+    moment: GraphMoment
   ) {
+    const now = this.now()
     const index = this.relations.get(namespace(key))?.[direction]
     if (!index) return []
     return walk(
       (node) =>
         [...(index.get(node) ?? [])]
-          .filter(([, changes]) => inEffect(changes, validAt, knownAt))
+          .filter(([, changes]) => inEffect(changes, now, moment)?.connected)
           .map(([neighbor]) => neighbor),
       id,
       depth
@@ -138,9 +148,10 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
     const id = namespace(key)
     let edges = this.relations.get(id)
     const changes = edges?.outgoing.get(from)?.get(to) ?? []
+    const current = at === undefined ? inEffect(changes, now) : undefined
     const stated =
       at === undefined
-        ? inEffect(changes, now)
+        ? (current?.connected ?? false)
         : changes.findLast((change) => change.validAt === at)?.connected
     if (stated === connected) return false
     if (!edges) {
@@ -150,7 +161,8 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
     const outgoing = changesOf(edges.outgoing, from, to)
     const last = outgoing[outgoing.length - 1]
     outgoing.push({
-      validAt: at ?? now,
+      // Never before the change it replaces, which a clock behind could be.
+      validAt: at ?? Math.max(now, current?.validAt ?? now),
       recordedAt: last ? Math.max(now, last.recordedAt + 1) : now,
       connected,
     })
