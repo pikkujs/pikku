@@ -10,6 +10,7 @@ import {
   instantiate,
   manifest,
   primitive,
+  system,
   type PrimitiveMetadata,
 } from './manifest.js'
 
@@ -18,6 +19,7 @@ import {
   read,
   imports,
   sourceBindings,
+  worldMembers,
   type Ref,
 } from './bindings.js'
 
@@ -47,6 +49,7 @@ export function inspectPrimitives(
   const cache = new Map<string, Definitions | undefined>()
   const primitives: Definitions = Object.create(null)
   const declarations: PrimitiveMetadata['declarations'] = Object.create(null)
+  const worlds: NonNullable<PrimitiveMetadata['worlds']> = Object.create(null)
   for (const file of new Set(files)) {
     if (file.endsWith('.d.ts') || !existsSync(file)) continue
     const source = readFileSync(file, 'utf8')
@@ -84,6 +87,7 @@ export function inspectPrimitives(
       ).root()
       const names = imports(root)
       const ref = sourceBindings(root, names, dir, file)
+      const localSystems = new Set<string>()
       for (const statement of children(root)) {
         if (statement.kind() !== 'export_statement') continue
         const declaration = statement.field('declaration')
@@ -95,6 +99,10 @@ export function inspectPrimitives(
           if (!origin) continue
           const isFactory =
             origin.module === CORE && origin.export === 'definePrimitive'
+          const isSystem =
+            origin.module === CORE && origin.export === 'defineSystem'
+          const isWorld =
+            origin.module === CORE && origin.export === 'defineWorld'
           const addon = lookup(origin.module)
           const definition =
             addon && Object.hasOwn(addon.defs, origin.export)
@@ -102,6 +110,8 @@ export function inspectPrimitives(
               : undefined
           if (
             !isFactory &&
+            !isSystem &&
+            !isWorld &&
             (!definition || definition.subpath !== addon?.subpath)
           )
             continue
@@ -110,7 +120,10 @@ export function inspectPrimitives(
             !id ||
             variable.field('name')?.kind() !== 'identifier' ||
             id === '__proto__' ||
-            Object.hasOwn(isFactory ? primitives : declarations, id)
+            Object.hasOwn(
+              isFactory ? primitives : isWorld ? worlds : declarations,
+              id
+            )
           )
             throw new Error(`Invalid or duplicate primitive export ${id}`)
           const args = children(call.field('arguments')!)
@@ -128,6 +141,10 @@ export function inspectPrimitives(
               `${id}.schema must reference a named schema. Declare it first with const Config = z.object(...) and use schema: Config`
             )
           }
+          if (isWorld) {
+            worlds[id] = { systems: worldMembers(args[0], id, localSystems) }
+            continue
+          }
           const config = read(args[0], ref) as Record<string, unknown>
           if (isFactory) {
             const target = config.extends as Ref | undefined
@@ -137,9 +154,17 @@ export function inspectPrimitives(
               ...config,
               extends: target.export,
             })
+          } else if (isSystem) {
+            declarations[id] = {
+              kind: 'system',
+              origin,
+              config,
+              system: system.parse(config),
+            }
           } else if (definition) {
             declarations[id] = instantiate(origin, definition, config)
           }
+          if (!isFactory) localSystems.add(id)
         }
       }
     } catch (error) {
@@ -149,6 +174,16 @@ export function inspectPrimitives(
       )
     }
   }
-  if (Object.keys(primitives).length || Object.keys(declarations).length)
-    return { version: 1, primitives, declarations }
+  const hasWorlds = Object.keys(worlds).length > 0
+  if (
+    Object.keys(primitives).length ||
+    Object.keys(declarations).length ||
+    hasWorlds
+  )
+    return {
+      version: 1,
+      primitives,
+      declarations,
+      ...(hasWorlds && { worlds }),
+    }
 }

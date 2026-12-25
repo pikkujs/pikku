@@ -128,3 +128,26 @@ test('rejects duplicate bindings, expressions, missing fields and incompatible m
     f.close()
   }
 })
+
+test('fixed worlds only reference systems declared before them in this module', () => {
+  const f = fixture()
+  try {
+    const header = `
+      import {defineWorld as world,defineSystem} from '@pikku/core/primitive'
+      export const watch=defineSystem({requires:[],produces:[],workflow:run})
+    `
+    const inspect = (list: string) =>
+      f.inspect(header + 'export const stages=world({systems:' + list + '})')
+    assert.deepEqual(inspect('[watch]')?.worlds?.stages.systems, ['watch'])
+    assert.throws(() => inspect('[watch,watch]'), /Duplicate system watch/)
+    assert.throws(
+      () => inspect('[missing]'),
+      /previously exported system.*missing/
+    )
+    assert.throws(() => inspect('[launch()]'), /previously exported system/)
+    assert.throws(() => inspect('dynamic'), /literal systems array/)
+    assert.throws(() => inspect('[...others]'), /previously exported system/)
+  } finally {
+    f.close()
+  }
+})

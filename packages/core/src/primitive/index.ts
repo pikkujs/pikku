@@ -19,6 +19,16 @@ type System = {
 export const defineSystem = <const T extends System>(definition: T): T =>
   definition
 
+/** Group the systems a host can use. Membership alone never dispatches work. */
+export function defineWorld<const S extends readonly System[]>(definition: {
+  systems: S
+}) {
+  const { systems } = definition
+  if (new Set(systems).size !== systems.length)
+    throw new Error('Duplicate system in world')
+  return Object.freeze({ systems: Object.freeze([...systems]) as Readonly<S> })
+}
+
 /**
  * Publish a typed domain declaration backed by a system. Mapping is data so
  * inspection never has to import the addon or execute its validation schema.

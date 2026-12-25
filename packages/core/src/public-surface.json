@@ -247,7 +247,8 @@
   "./primitive": [
     "defineComponent",
     "definePrimitive",
-    "defineSystem"
+    "defineSystem",
+    "defineWorld"
   ],
   "./addon": [
     "RemoteAddonAuthError",

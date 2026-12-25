@@ -125,3 +125,30 @@ export function imports(root: SgNode) {
   }
   return names
 }
+
+export function worldMembers(
+  definition: SgNode,
+  id: string,
+  localSystems: ReadonlySet<string>
+) {
+  const props = children(definition)
+  const list = props[0]?.field('value')
+  if (
+    props.length !== 1 ||
+    props[0].field('key')?.text() !== 'systems' ||
+    list?.kind() !== 'array'
+  )
+    throw new Error(`World ${id} requires a literal systems array`)
+  const members = new Set<string>()
+  for (const node of children(list)) {
+    const name = node.text()
+    if (node.kind() !== 'identifier' || !localSystems.has(name))
+      throw new Error(
+        `World ${id} requires a previously exported system in this module: ${name}`
+      )
+    if (members.has(name))
+      throw new Error(`Duplicate system ${name} in world ${id}`)
+    members.add(name)
+  }
+  return [...members]
+}

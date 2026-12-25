@@ -14,3 +14,5 @@ The consumer resolves a named import through its installed package, public subpa
 An addon and an app may both declare `src/index.ts` with a binding called `provenance`. File references include a package owner and distinguish locals from directly exported symbols. An import of another package records its module specifier and named export.
 
 The schema is a named reference. TypeScript checks the config shape, and the factory calls the schema's synchronous parse method at runtime for validation. Projection copies the original bindings so a schema cannot silently substitute a different handler. Inspection never calls the schema, imports addon code or authorizes execution.
+
+A fixed world lists direct systems and domain declarations in a literal array. Each member must already be exported in that module so the inspector can resolve it without executing application code. The order is for discovery. Dispatch, approval and durable execution remain the host's responsibility.

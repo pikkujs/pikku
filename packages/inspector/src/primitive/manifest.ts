@@ -21,7 +21,7 @@ const bindings = z.strictObject({
   func: reference.optional(),
   workflow: reference.optional(),
 })
-const system = bindings.refine(
+export const system = bindings.refine(
   (s) => !!s.func !== !!s.workflow,
   'Expected exactly one func or workflow'
 )
@@ -76,6 +76,7 @@ export type Declaration = {
 }
 export type PrimitiveMetadata = z.infer<typeof manifest> & {
   declarations: Record<string, Declaration>
+  worlds?: Record<string, { systems: string[] }>
 }
 
 export function instantiate(
