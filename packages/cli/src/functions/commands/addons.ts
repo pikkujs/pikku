@@ -14,6 +14,7 @@ import { parseOpenAPISpec } from '@pikku/openapi-parser'
 import { findInstallRoot } from './update.js'
 import { owningPackageDir, wireAddonFile } from './install-addon.js'
 import { newAddon, parseHeaderOptions } from './new-addon.js'
+import { peerMismatches, peerMismatchLine } from './addon-peers.js'
 import { confirmGrants, grantLines } from './addon-grants.js'
 import {
   fetchOpenAPIRegistryEntry,
@@ -401,6 +402,14 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
       undo()
       logger.error(
         `${missing.join('; ')}. Nothing was installed. Re-run with --dependencies to install them too.`
+      )
+      process.exit(1)
+    }
+    const mismatches = peerMismatches(packageDir, addedPackages)
+    if (mismatches.length) {
+      undo()
+      logger.error(
+        `${mismatches.map(peerMismatchLine).join('; ')}. The app would not start, so nothing was installed. Run \`pikku update --update\` to bring this project's Pikku packages up to date, then add it again.`
       )
       process.exit(1)
     }
