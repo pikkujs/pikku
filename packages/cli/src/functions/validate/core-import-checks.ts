@@ -36,6 +36,8 @@ const ALLOWED_SUBPATHS = [
 ]
 
 const isAllowed = (specifier: string) =>
+  // The inspector resolves primitive declarations by this exact module identity.
+  specifier === '@pikku/core/primitive' ||
   ALLOWED_SUBPATHS.some(
     (allowed) => specifier === allowed || specifier.startsWith(`${allowed}/`)
   )

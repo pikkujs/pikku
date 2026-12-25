@@ -165,6 +165,21 @@ describe('core import checks', () => {
     assert.deepEqual(await runCoreImportChecks(root), [])
   })
 
+  test('accepts the primitive entry point in apps and addons, keeping internal bindings private', async () => {
+    for (const config of ['{}', '{"addon":true}']) {
+      const root = await project(config)
+      await write(
+        root,
+        'src/primitive.ts',
+        `import { definePrimitive, defineSystem, defineComponent } from '@pikku/core/primitive'\n` +
+          `import { projectSystem } from '@pikku/core/internal/primitive'\n`
+      )
+      const findings = await runCoreImportChecks(root)
+      assert.equal(findings.length, 1)
+      assert.match(findings[0]!.message, /@pikku\/core\/internal\/primitive/)
+    }
+  })
+
   test('accepts the collection declaration, which the CLI loads before any leaf', async () => {
     const root = await project()
     await write(
