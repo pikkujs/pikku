@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { Lang, parse, type SgNode } from '@ast-grep/napi'
+import { addonResolutionDirs } from '@pikku/inspector'
 import { installedPackageDir } from '../../commands/meta-addons.js'
 import { findSourceFiles } from '../../../utils/find-source-files.js'
 
@@ -17,8 +18,8 @@ export type ChecksMeta = Record<
     title: string
     /** Relative to the project's folder, or to the add-on's package. */
     file: string
-    /** The add-on that ships it, and the name it is wired as. */
-    addon?: { name: string; package: string }
+    /** The add-on that ships it: what it is wired as, and where it is installed, relative to the project's folder. */
+    addon?: { name: string; package: string; dir: string }
   }
 >
 
@@ -143,20 +144,32 @@ export const findProjectChecks = async (config: {
  * add-on contributes none: its package is not installed.
  */
 export const installedChecks = async (
-  from: string,
-  declarations: Iterable<[string, { package: string; remote?: unknown }]>
+  rootDir: string,
+  declarations: Iterable<
+    [string, { package: string; file?: string; remote?: unknown }]
+  >,
+  notInstalled: (name: string, packageName: string) => void = () => {}
 ): Promise<ChecksMeta> => {
   const found: ChecksMeta = {}
   for (const [name, declaration] of declarations) {
     if (declaration.remote) continue
-    const dir = installedPackageDir(from, declaration.package)
-    if (!dir) continue
+    const dir = addonResolutionDirs(rootDir, declaration.file)
+      .map((from) => installedPackageDir(from, declaration.package))
+      .find((found) => found !== undefined)
+    if (!dir) {
+      notInstalled(name, declaration.package)
+      continue
+    }
     for (const base of ['dist/.pikku/addon', '.pikku/addon']) {
       const list = join(dir, base, CHECKS_FILE)
       if (!existsSync(list)) continue
       const shipped: ChecksMeta = JSON.parse(await readFile(list, 'utf8'))
       for (const [check, { title, file }] of Object.entries(shipped)) {
-        const addon = { name, package: declaration.package }
+        const addon = {
+          name,
+          package: declaration.package,
+          dir: relative(rootDir, dir).replaceAll('\\', '/'),
+        }
         found[`${name}:${check}`] = { title, file, addon }
       }
       break

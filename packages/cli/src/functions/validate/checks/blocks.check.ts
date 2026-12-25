@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { pikkuCheck, type CheckReport } from '@pikku/core/check'
 import { readJsxLiteralTextOf } from '../../../inspector-helpers.js'
 import { discoverTargets } from '../validate-targets.js'
@@ -99,13 +99,27 @@ const checkPackage = async (
   }
 }
 
+/** The outermost workspace a project is in: its block packages can be beside it. */
+const workspaceOf = (dir: string): string => {
+  let outermost = dir
+  for (let at = dir; dirname(at) !== at; at = dirname(at)) {
+    try {
+      const file = readFileSync(join(at, 'package.json'), 'utf8')
+      if (JSON.parse(file).workspaces) outermost = at
+    } catch {
+      // No package here, or one another check reports.
+    }
+  }
+  return outermost
+}
+
 export const blocks = pikkuCheck({
   title: 'The declared block packages are complete',
   scope: 'package',
   applies: ({ config }) => listed(config) !== undefined,
   func: async ({ files, config }, _data, { report }) => {
     const byName = new Map<string, string>()
-    for (const { dir } of await discoverTargets(files.root)) {
+    for (const { dir } of await discoverTargets(workspaceOf(files.root))) {
       const name = packageName(dir)
       if (name) byName.set(name, dir)
     }

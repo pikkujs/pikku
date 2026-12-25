@@ -86,7 +86,7 @@ export const i18n = pikkuCheck({
               c.catalog,
               s.locale,
               `holds ${s.keys.length} key(s) not in ${project.baseLocale}: ${list(s.keys)}`,
-              `Delete them from ${s.locale}.json (\`pikku i18n sync\` projects them)`
+              `Delete them from ${s.locale}.json (\`pikku i18n sync\` reports them)`
             )
       }
     }

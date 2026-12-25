@@ -7,6 +7,8 @@ export type ValidateTarget = {
   dir: string
   /** How the target is named in output — repo-relative, or "." for the root. */
   label: string
+  /** The nearest project it belongs to, once that is known. */
+  project?: string
 }
 
 const SKIP_DIRS = new Set([

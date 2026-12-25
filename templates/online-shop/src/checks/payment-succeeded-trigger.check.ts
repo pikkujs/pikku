@@ -1,7 +1,7 @@
 import { pikkuCheck } from '#pikku/check'
 
 // @snippet start check
-export const paymentSucceededTrigger = pikkuCheck({
+export const requirePaymentSucceededTrigger = pikkuCheck({
   title: 'The shop hears when a payment goes through',
   func: async ({ meta }, _data, { report }) => {
     const [charging] = meta.usersOf('stripe:paymentIntentCreate')

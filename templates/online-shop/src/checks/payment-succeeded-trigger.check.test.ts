@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { projectMeta, runCheck } from '@pikku/cli/check'
-import { paymentSucceededTrigger } from './payment-succeeded-trigger.check.js'
+import { requirePaymentSucceededTrigger } from './payment-succeeded-trigger.check.js'
 
-const found = await runCheck(paymentSucceededTrigger, {
+const found = await runCheck(requirePaymentSucceededTrigger, {
   meta: projectMeta({
     functions: { buy: { invokes: ['stripe:paymentIntentCreate'] } },
   }),

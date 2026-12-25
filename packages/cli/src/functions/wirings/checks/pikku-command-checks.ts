@@ -1,5 +1,4 @@
 import { rm } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import { ErrorCode } from '@pikku/inspector'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
@@ -23,7 +22,14 @@ export const pikkuChecks = pikkuSessionlessFunc<void, void>({
       const { rpc } = await getInspectorState()
       Object.assign(
         found,
-        await installedChecks(dirname(config.outDir), rpc.wireAddonDeclarations)
+        await installedChecks(
+          config.rootDir,
+          rpc.wireAddonDeclarations,
+          (name, packageName) =>
+            logger.warn(
+              `Checks that the add-on '${name}' ships will not run: ${packageName} is not installed.`
+            )
+        )
       )
     }
     if (Object.keys(found).length === 0) {

@@ -85,28 +85,38 @@ describe('checks read from source', () => {
   }
 })
 
-test("a wired add-on's checks are listed, and a remote one's are not", async () => {
+test("a wired add-on's checks are listed from where it is installed", async () => {
   const root = await mkdtemp(join(tmpdir(), 'installed-checks-'))
-  const addon = join(root, 'node_modules/@x/pay')
+  // In the package that wires it, which an isolated install leaves it in.
+  const dir = 'packages/fn/node_modules/@x/pay'
+  const addon = join(root, dir)
   await mkdir(join(addon, 'dist/.pikku/addon/check'), { recursive: true })
+  await writeFile(join(root, 'packages/fn/package.json'), '{"name":"fn"}')
   await writeFile(join(addon, 'package.json'), '{"name":"@x/pay"}')
   await writeFile(
     join(addon, 'dist/.pikku/addon/check/pikku-checks-meta.gen.json'),
     JSON.stringify({ hook: { title: 'Heard', file: 'src/hook.check.ts' } })
   )
+  const file = join(root, 'packages/fn/src/pay.wiring.ts')
+  const missing: string[] = []
   assert.deepEqual(
-    await installedChecks(root, [
-      ['pay', { package: '@x/pay' }],
-      ['far', { package: '@x/pay', remote: true }],
-      ['gone', { package: '@x/gone' }],
-    ]),
+    await installedChecks(
+      root,
+      [
+        ['pay', { package: '@x/pay', file }],
+        ['far', { package: '@x/pay', file, remote: true }],
+        ['gone', { package: '@x/gone', file }],
+      ],
+      (name) => missing.push(name)
+    ),
     {
       'pay:hook': {
         title: 'Heard',
         file: 'src/hook.check.ts',
-        addon: { name: 'pay', package: '@x/pay' },
+        addon: { name: 'pay', package: '@x/pay', dir },
       },
     }
   )
+  assert.deepEqual(missing, ['gone'])
   await rm(root, { recursive: true })
 })

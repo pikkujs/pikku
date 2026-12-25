@@ -6,7 +6,7 @@ A check says something about a project has to make sense, and `pikku validate` r
 // src/payments/stripe-webhook-route.check.ts
 import { pikkuCheck } from '#pikku/check'
 
-export const stripeWebhookRoute = pikkuCheck({
+export const requireStripeWebhookRoute = pikkuCheck({
   title: 'Subscriptions hear about cancellations',
   func: async ({ meta }, { release }, { report }) => {
     const [seller] = meta.usersOf('stripe:createSubscription')
@@ -24,7 +24,7 @@ export const stripeWebhookRoute = pikkuCheck({
 
 Export it from a `*.check.ts` file, as `export const name = pikkuCheck({ … })` with a plain string for the `title`. `pikku all` lists the checks it finds in `.pikku/check/pikku-checks-meta.gen.json`, so run it after adding one. Nothing the app loads names a check, so none is deployed.
 
-Name the export as code, after what it is about (`stripeWebhookRoute`). The `title` is the English.
+Name the export as you would a lint rule (`requireStripeWebhookRoute`). The `title` is the English.
 
 If one file can answer the question, write a lint rule instead.
 
@@ -56,7 +56,7 @@ An app turns a problem off, or changes its severity, by its id:
 
 ## Checking each package
 
-A check looks at the project as a whole. With `scope: 'package'` it runs on each package in the project instead, one at a time, and `files`, `config` and `meta` are that package's own.
+A check looks at the project as a whole. With `scope: 'package'` it runs on each package in the project instead, one at a time, and `files`, `config` and `meta` are that package's own. The root of a project with a main package has no `meta` of its own, so it is looked at once, in the main package. The project's `validate.rules` hold in its packages too.
 
 ## Shipping checks in an add-on
 
@@ -67,7 +67,7 @@ The app chooses the add-on's name, so a check reads it from `addon`:
 ```typescript
 import { pikkuCheck } from '#pikku/addon/check'
 
-export const webhookRoute = pikkuCheck({
+export const requireWebhookRoute = pikkuCheck({
   title: 'Subscriptions hear about cancellations',
   func: ({ meta }, { addon }, { report }) => {
     if (!meta.usersOf(`${addon!.name}:createSubscription`).length) return
@@ -89,9 +89,9 @@ Hand it a made-up `meta`, with only what it reads:
 
 ```typescript
 import { projectMeta, runCheck } from '@pikku/cli/check'
-import { paymentSucceededTrigger } from './payment-succeeded-trigger.check.js'
+import { requirePaymentSucceededTrigger } from './payment-succeeded-trigger.check.js'
 
-const found = await runCheck(paymentSucceededTrigger, {
+const found = await runCheck(requirePaymentSucceededTrigger, {
   meta: projectMeta({
     functions: { buy: { invokes: ['stripe:paymentIntentCreate'] } },
   }),

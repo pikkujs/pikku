@@ -22,7 +22,7 @@ import { runProjectLayoutChecks } from './project-layout-checks.js'
 import { runTypeIdentityChecks } from './type-identity-checks.js'
 import { runWorkspaceExportsChecks } from './workspace-exports-checks.js'
 import { applyRuleSeverity } from './rule-severity.js'
-import { CheckProjects } from './check-projects.js'
+import { CheckProjects, UnreadableConfigError } from './check-projects.js'
 import type { ValidateFinding as Finding } from './virtual-user-checks.js'
 
 export { discoverTargets, type ValidateTarget }
@@ -329,20 +329,28 @@ const fromCheck = (
     ...checkData(options),
     ...(addon ? { addon: { name: addon } } : {}),
   })
+  /** Loaded once: a check file that hangs must not be waited for in every package. */
+  let loading: Promise<PikkuCheck> | undefined
+  const loaded = () => (loading ??= withinTime(load()))
   /** Why it could not be asked whether it applies, by folder. It is planned all the same, to say so. */
   const failures = new Map<string, unknown>()
+  const failed = (dir: string, error: unknown): boolean => {
+    const same = [...failures.values()].some(
+      (known) => String(known) === String(error)
+    )
+    if (!same) failures.set(dir, error)
+    return !same
+  }
   return {
     id: prefix + checkId(name),
     subject: title,
     applies: async ({ dir }, options) => {
       let check: PikkuCheck
       try {
-        check = await withinTime(load())
+        check = await loaded()
       } catch (error) {
         // Said once, for the project that declares it.
-        if (owner !== dir) return false
-        failures.set(dir, error)
-        return true
+        return owner === dir && failed(dir, error)
       }
       const looksHere =
         check.scope === 'package' || (owner ? owner === dir : isProject(dir))
@@ -350,24 +358,27 @@ const fromCheck = (
       try {
         return await projects.applies(check, dir, data(options))
       } catch (error) {
-        failures.set(dir, error)
-        return true
+        // The `app-project` check stops the run over that, naming the file.
+        if (!owner && error instanceof UnreadableConfigError) return false
+        return failed(dir, error)
       }
     },
-    run: async ({ dir }, options) => {
+    run: async ({ dir, project }, options) => {
       if (failures.has(dir)) {
         return [couldNotStart(title, dir, failures.get(dir))]
       }
-      const found = await projects.run(await load(), dir, data(options))
+      const found = await projects.run(await loaded(), dir, data(options))
       // A check that broke is not a rule the project can turn off.
       const broken = found.filter((f) => f.id === CHECK_FAILED)
       const reported = found
         .filter((f) => f.id !== CHECK_FAILED)
         .map((f) => ({ ...f, id: prefix + f.id }))
-      return [
-        ...applyRuleSeverity(reported, projects.rules(owner ?? dir)),
-        ...broken,
-      ]
+      // The project's rules hold in its packages, unless a package has its own.
+      const rules = {
+        ...(project ? projects.rules(project) : {}),
+        ...projects.rules(dir),
+      }
+      return [...applyRuleSeverity(reported, rules), ...broken]
     },
   }
 }
@@ -442,8 +453,9 @@ export async function planValidation(
       .filter(({ dir }) => isProject(dir))
       .map(({ dir }) => [dir, declaredChecks(dir, projects)])
   )
-  for (const target of targets) {
-    const own = declared.get(projectOf(target.dir, declared) ?? '') ?? []
+  for (const found of targets) {
+    const target = { ...found, project: projectOf(found.dir, declared) }
+    const own = declared.get(target.project ?? '') ?? []
     for (const check of [...shipped, ...own]) {
       if (await check.applies(target, options)) plan.push({ check, target })
     }

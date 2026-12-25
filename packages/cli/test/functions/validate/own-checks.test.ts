@@ -213,7 +213,7 @@ describe("a project's own checks", () => {
         'stripe:hookRoute': {
           title: 'Heard',
           file: 'src/hook.check.ts',
-          addon: { name: 'stripe', package: '@x/pay' },
+          addon: { name: 'stripe', package: '@x/pay', dir: addon },
         },
       })
     )
@@ -232,5 +232,44 @@ describe("a project's own checks", () => {
       JSON.stringify({ validate: { rules: { 'stripe:hook-missing': 'off' } } })
     )
     assert.ok(!(await run()).findings.some((f) => f.id.startsWith('stripe:')))
+  })
+
+  test('say once that they cannot be asked whether they apply', async () => {
+    await write('packages/a/package.json', '{"name":"a"}')
+    await write('packages/b/package.json', '{"name":"b"}')
+    await write(
+      'src/own.check.ts',
+      `export const own = {
+        title: 'x',
+        scope: 'package',
+        applies() { throw new Error('broke') },
+        func() {},
+      }`
+    )
+    const { findings } = await runValidate(root, { skipTypecheck: true })
+    assert.equal(findings.filter((f) => f.id === 'check-failed').length, 1)
+  })
+
+  test("see a package's own meta, an add-on's included", async () => {
+    await write('packages/a/package.json', '{"name":"a"}')
+    await write('packages/a/pikku.config.json', '{"addon":{}}')
+    await write(
+      'packages/a/.pikku/addon/function/pikku-functions-meta.gen.json',
+      '{"ping":{"pikkuFuncId":"ping"}}'
+    )
+    await write(
+      'src/own.check.ts',
+      `export const own = {
+        title: 'x',
+        scope: 'package',
+        func({ meta }, _data, { report }) {
+          if (meta.functions.ping) report.warn('no-caller', { message: '', fix: '' })
+        },
+      }`
+    )
+    assert.deepEqual(
+      (await own()).findings.map((f) => f.path),
+      [join(root, 'packages/a')]
+    )
   })
 })

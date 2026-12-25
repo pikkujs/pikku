@@ -1,12 +1,55 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { findFrontends } from '@pikku/code-edit/brand'
 import { pikkuCheck } from '@pikku/core/check'
 
-/** Generated or built, beyond what `files.find` leaves out itself. */
-const GENERATED = /(^|\/)paraglide\//
+/**
+ * Everything a frontend ships is styling, so its `src` is walked here:
+ * `files.find` leaves out a nested project, which a frontend can be.
+ */
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  '.pikku',
+  '.output',
+  '.tanstack',
+  'paraglide',
+])
 
-const isTest = (file: string) => /\.(test|spec)\.[jt]sx$/.test(file)
+const posix = (path: string) => path.split(sep).join('/')
+
+const cssFilesIn = (dir: string): string[] => {
+  let entries
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  return entries.flatMap((entry) => {
+    if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) return []
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) return cssFilesIn(path)
+    return entry.name.endsWith('.css') ? [path] : []
+  })
+}
+
+const sourceFilesIn = (dir: string): string[] => {
+  let entries
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  return entries.flatMap((entry) => {
+    if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) return []
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) return sourceFilesIn(path)
+    return /\.[jt]sx$/.test(entry.name) && !/\.(test|spec)\./.test(entry.name)
+      ? [path]
+      : []
+  })
+}
 
 /** How many `style={{ ... }}` props a source file has. */
 export const inlineStyles = (source: string): number =>
@@ -91,18 +134,16 @@ export const appCustomCss = pikkuCheck({
     const stylesheets: Baseline['stylesheets'] = {}
     const inline: Record<string, number> = {}
     for (const { dir } of findFrontends(files.root)) {
-      const src = relative(files.root, join(dir, 'src')).split(sep).join('/')
-      for (const file of await files.find(`${src}/**/*.css`)) {
-        if (GENERATED.test(file)) continue
-        const css = (await files.read(file)) ?? ''
-        stylesheets[file] = importsTailwind(css)
+      const src = join(dir, 'src')
+      for (const file of cssFilesIn(src)) {
+        const css = readFileSync(file, 'utf8')
+        stylesheets[posix(relative(files.root, file))] = importsTailwind(css)
           ? customClassesOf(css)
           : [WHOLE]
       }
-      for (const file of await files.find(`${src}/**/*.{jsx,tsx}`)) {
-        if (GENERATED.test(file) || isTest(file)) continue
-        const n = inlineStyles((await files.read(file)) ?? '')
-        if (n) inline[file] = n
+      for (const file of sourceFilesIn(src)) {
+        const n = inlineStyles(readFileSync(file, 'utf8'))
+        if (n) inline[posix(relative(files.root, file))] = n
       }
     }
     const path = join(files.root, BASELINE_FILE)

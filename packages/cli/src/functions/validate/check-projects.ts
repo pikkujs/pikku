@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { CheckData, CheckServices, PikkuCheck } from '@pikku/core/check'
 import { LocalMetaService } from '@pikku/core/services/local-meta'
@@ -9,7 +9,6 @@ import {
   runCheck,
   withinTime,
 } from '../../checks/index.js'
-import { installedPackageDir } from '../commands/meta-addons.js'
 import { CHECKS_FILE, type ChecksMeta } from '../wirings/checks/read-checks.js'
 import { findMainEntry } from '../../utils/project-packages.js'
 import { ProjectFiles } from './project-files.js'
@@ -18,15 +17,30 @@ import type { ValidateFinding } from './virtual-user-checks.js'
 const readConfig = (dir: string): Record<string, unknown> => {
   const file = join(dir, 'pikku.config.json')
   if (!existsSync(file)) return {}
-  // Frozen all the way down: every check of the project is given the same one.
-  return JSON.parse(readFileSync(file, 'utf8'), (_key, value) =>
-    value && typeof value === 'object' ? Object.freeze(value) : value
-  )
+  try {
+    // Frozen all the way down: every check of the project is given the same one.
+    return JSON.parse(readFileSync(file, 'utf8'), (_key, value) =>
+      value && typeof value === 'object' ? Object.freeze(value) : value
+    )
+  } catch (error) {
+    throw new UnreadableConfigError(
+      `pikku.config.json cannot be read: ${error instanceof Error ? error.message : String(error)}`
+    )
+  }
 }
 
 /** Where `pikku all` writes for a project: in its main package when it has one. */
-const generatedDir = (dir: string): string =>
+const projectOutput = (dir: string): string =>
   join(dir, findMainEntry(dir) ?? '.', '.pikku')
+
+/** Where it writes for one package, which for an add-on is a folder further down. */
+const packageOutput = (dir: string): string => {
+  const addon = join(dir, '.pikku', 'addon')
+  return existsSync(join(addon, 'function')) ? addon : join(dir, '.pikku')
+}
+
+/** A `pikku.config.json` that is not JSON. */
+export class UnreadableConfigError extends Error {}
 
 const attempt = async <T>(work: () => T | Promise<T>): Promise<() => T> => {
   try {
@@ -43,11 +57,18 @@ const attempt = async <T>(work: () => T | Promise<T>): Promise<() => T> => {
 export class CheckProjects {
   private loaded = new Map<string, Promise<CheckServices>>()
 
-  services(dir: string): Promise<CheckServices> {
-    let services = this.loaded.get(dir)
+  /** A check on each package is given the package's own meta, any other the project's. */
+  services(
+    dir: string,
+    scope: PikkuCheck['scope'] = 'project'
+  ): Promise<CheckServices> {
+    const generated =
+      scope === 'package' ? packageOutput(dir) : projectOutput(dir)
+    const key = `${dir}\n${generated}`
+    let services = this.loaded.get(key)
     if (!services) {
-      services = this.load(dir)
-      this.loaded.set(dir, services)
+      services = this.load(dir, generated)
+      this.loaded.set(key, services)
     }
     return services
   }
@@ -69,8 +90,7 @@ export class CheckProjects {
    * What cannot be read fails the check that asks for it, and no other: most
    * never look at the generated meta.
    */
-  private async load(dir: string): Promise<CheckServices> {
-    const generated = generatedDir(dir)
+  private async load(dir: string, generated: string): Promise<CheckServices> {
     const config = await attempt(() => readConfig(dir))
     const meta = await attempt(async () => {
       if (!existsSync(generated)) return projectMeta()
@@ -101,7 +121,7 @@ export class CheckProjects {
 
   /** Where `pikku all` lists the checks the project declares. */
   listFile(dir: string): string {
-    return join(generatedDir(dir), CHECKS_FILE)
+    return join(projectOutput(dir), CHECKS_FILE)
   }
 
   /** The checks the project declares, and those of the add-ons it wires. */
@@ -114,11 +134,12 @@ export class CheckProjects {
   /** The module a listed check is in. An installed add-on's is the compiled one. */
   private moduleOf(dir: string, { file, addon }: ChecksMeta[string]): string {
     if (!addon) return join(dir, file)
-    const installed = installedPackageDir(
-      dirname(generatedDir(dir)),
-      addon.package
-    )
-    if (!installed) throw new Error(`${addon.package} is not installed`)
+    const installed = join(dir, addon.dir)
+    if (!existsSync(installed)) {
+      throw new Error(
+        `${addon.package} is no longer in ${addon.dir}, so run \`pikku all\` again`
+      )
+    }
     const compiled = join(installed, 'dist', file.replace(/\.ts$/, '.js'))
     return existsSync(compiled) ? compiled : join(installed, file)
   }
@@ -139,12 +160,12 @@ export class CheckProjects {
   }
 
   async applies(
-    { applies }: PikkuCheck,
+    { applies, scope }: PikkuCheck,
     dir: string,
     data: CheckData = {}
   ): Promise<boolean> {
     if (!applies) return true
-    const services = await this.services(dir)
+    const services = await this.services(dir, scope)
     return withinTime((async () => applies(services, data))())
   }
 
@@ -154,7 +175,11 @@ export class CheckProjects {
     dir: string,
     data: CheckData = {}
   ): Promise<ValidateFinding[]> {
-    const found = await runCheck(check, await this.services(dir), data)
+    const found = await runCheck(
+      check,
+      await this.services(dir, check.scope),
+      data
+    )
     return found.map(({ fix, path, ...finding }) => ({
       ...finding,
       path: path ? resolve(dir, path) : dir,
