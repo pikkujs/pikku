@@ -17,7 +17,7 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 export const handleChatMessage = pikkuSessionlessFunc({
   expose: false,
   description: 'Handle an inbound webchat message over WebSocket.',
-  func: async ({ logger }, { text }: { text: string; raw: unknown }) => {
+  func: async ({ logger }, { text }: { text: string }) => {
     logger.info({ event: 'webchat_message', length: text.length })
     // A real shop would answer here — hand the text to the assistant agent, or
     // queue it for a human. Deliberately not the payment handler.

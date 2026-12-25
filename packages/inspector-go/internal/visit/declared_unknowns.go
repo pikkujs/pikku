@@ -1,8 +1,13 @@
 package visit
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+
+	"github.com/pikkujs/pikku/packages/inspector-go/internal/diag"
 )
 
 const maxDeclaredUnknownDepth = 12
@@ -15,7 +20,14 @@ func (s *Context) DeclaredUnknowns() map[string]map[string]bool {
 }
 
 func (s *Context) declaredUnknownPathsOfType(t *checker.Type) map[string]bool {
+	found, _ := s.looseTypePaths(t)
+	return found
+}
+
+// looseTypePaths also gives the paths at which a type name did not resolve.
+func (s *Context) looseTypePaths(t *checker.Type) (map[string]bool, []string) {
 	found := map[string]bool{}
+	unresolved := []string{}
 	visiting := map[*checker.Type]bool{}
 	var visit func(cur *checker.Type, path string, depth int)
 	visit = func(cur *checker.Type, path string, depth int) {
@@ -27,6 +39,9 @@ func (s *Context) declaredUnknownPathsOfType(t *checker.Type) map[string]bool {
 				path = "$"
 			}
 			found[path] = true
+			if isUnresolved(cur) {
+				unresolved = append(unresolved, path)
+			}
 			return
 		}
 		if depth > maxDeclaredUnknownDepth {
@@ -57,7 +72,7 @@ func (s *Context) declaredUnknownPathsOfType(t *checker.Type) map[string]bool {
 		}
 	}
 	visit(t, "", 0)
-	return found
+	return found, unresolved
 }
 
 // declareUnknown marks one path of a schema the inspector writes itself as
@@ -74,11 +89,19 @@ func (s *Context) declareUnknown(name, path string) {
 
 // recordDeclaredUnknowns records, against the schema names a function's input
 // or output will be generated under, the places its source says unknown/any.
-func (s *Context) recordDeclaredUnknowns(names []string, types []*checker.Type) {
+// fromSchema says a schema object gives the shape, so the TypeScript type is
+// never what gets generated.
+func (s *Context) recordDeclaredUnknowns(of string, names []string, types []*checker.Type, fromSchema bool) {
 	paths := map[string]bool{}
 	for _, t := range types {
-		for p := range s.declaredUnknownPathsOfType(t) {
+		found, unresolved := s.looseTypePaths(t)
+		for p := range found {
 			paths[p] = true
+		}
+		if len(unresolved) > 0 && !fromSchema {
+			s.criticalOnce(diag.SourceReferenceUnresolved, fmt.Sprintf(
+				"%s uses a type that does not resolve, at '%s', so it would be generated as `any`. Check the type's name and its import.",
+				of, strings.Join(unresolved, "', '")))
 		}
 	}
 	if s.declaredUnknowns == nil {

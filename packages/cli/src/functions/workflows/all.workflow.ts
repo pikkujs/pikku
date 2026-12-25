@@ -706,6 +706,19 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     // resolve in an addon rather than resolve to a module missing the export.
     await workflow.do('Final leaf subpath entries', 'pikkuLeafIndexes', null)
 
+    const unresolvedTypes = await workflow.do(
+      'Probe unresolved types',
+      'pikkuAllProbeUnresolvedTypes',
+      null
+    )
+    if (unresolvedTypes) {
+      await workflow.do('Re-inspect with all types', 'pikkuAllInspect', {
+        refresh: true,
+      })
+      await workflow.do('Functions with all types', 'pikkuFunctions', null)
+      await workflow.do('Schemas with all types', 'pikkuSchemas', null)
+    }
+
     await workflow.do('Surface usage', 'pikkuAllSurfaceUsage', null)
     await workflow.do(
       'Disabled and unused functions',

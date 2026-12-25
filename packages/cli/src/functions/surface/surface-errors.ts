@@ -19,6 +19,16 @@ const ERROR_EDITORIAL: Partial<
       'A `pikkuWorkflowFunc` body is read statically into a step graph, and this one has a shape the reader cannot follow. The diagnostic quotes the rule it broke. "Could not determine input parameter name" means the second parameter is destructured.',
     fix: 'Take the input as a plain name (`data`), not `{ orderId }`, and read `data.orderId` in the body. Declare `const`/`let` at the top level of the body and assign inside the block. Bind a step result to one name and read its properties, rather than destructuring it. Replace try/catch around steps with `compensate` on the function, and `while`/`for` with `for..of`. Give `workflow.approval` a literal or template string as its reason. Await every workflow call. Move work the graph cannot hold into a pikku function and call it as a step.',
   },
+  [ErrorCode.SOURCE_REFERENCE_UNRESOLVED]: {
+    meaning:
+      'An import or a type in your source does not resolve, so whatever was generated from it would be `any`. This is not a full type check: only names that cannot be found are reported.',
+    fix: 'Check the spelling of the name and the path of its import, and that the package it comes from is installed.',
+  },
+  [ErrorCode.CONTRACT_TYPE_IS_LOOSE]: {
+    meaning:
+      'The input or output of a function is written as `any` or `unknown`, so nothing can validate it or generate a client for it.',
+    fix: "Describe the shape. If the data really is arbitrary, use `JSONValue` from '@pikku/core/utils', or `z.json()` in a schema.",
+  },
   [ErrorCode.SINGLE_STEP_WORKFLOW]: {
     meaning:
       'The workflow runs at most one RPC step and never sleeps, suspends, waits at an approval or fans out, so it buys nothing a workflow is for.',

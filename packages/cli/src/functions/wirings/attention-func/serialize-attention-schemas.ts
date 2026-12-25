@@ -34,7 +34,7 @@ export const AttentionOutput = z
     score: z
       .object({
         score: z.number(),
-        verdict: z.unknown().optional(),
+        verdict: z.json().optional(),
         reason: z.string().optional(),
         impact: z.number().optional(),
         since: z.string().optional(),

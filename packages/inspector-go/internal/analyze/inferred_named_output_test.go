@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/pikkujs/pikku/packages/inspector-go/internal/diag"
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/protocol"
 )
 
@@ -26,7 +27,9 @@ func TestInferredNamedOutputSchemasMatchGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range res.Diagnostics {
-		if d.Level == "error" || d.Level == "critical" {
+		// The fixture writes `unknown` on purpose, which is reported and does
+		// not change what is generated.
+		if d.Level == "critical" || d.Level == "error" && d.Code != diag.ContractTypeIsLoose {
 			t.Errorf("unexpected diagnostic: %s", d.Message)
 		}
 	}

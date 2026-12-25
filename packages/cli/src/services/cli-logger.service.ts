@@ -285,6 +285,11 @@ export class CLILogger implements Logger {
     this.inValidationPass = false
   }
 
+  /** Whether what still describes the source graph includes this code. */
+  hasTrackedDiagnostic(code: ErrorCode) {
+    return this.trackedDiagnostics().some((entry) => entry.code === code)
+  }
+
   /**
    * Everything recorded outside a validation pass, plus the newest pass — which
    * is the only one that still describes the source graph as it now stands.

@@ -4,7 +4,7 @@ import { wireHTTP } from '#pikku/http'
 import { randomUUID } from 'node:crypto'
 import { BadRequestError, ConflictError } from '#pikku/error'
 
-type ShippingAddress = {
+export type ShippingAddress = {
   line1: string
   city: string
   postcode: string

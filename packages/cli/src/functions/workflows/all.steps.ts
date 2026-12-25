@@ -440,6 +440,17 @@ export const pikkuAllProbeUnresolvedSchemas = pikkuSessionlessFunc<
   }),
 })
 
+// A type the run itself writes is missing from every inspection taken before it
+// was written, which on a clean checkout can be the newest one.
+export const pikkuAllProbeUnresolvedTypes = pikkuSessionlessFunc<void, boolean>(
+  {
+    func: async ({ logger }) =>
+      (logger as any).hasTrackedDiagnostic?.(
+        ErrorCode.SOURCE_REFERENCE_UNRESOLVED
+      ) ?? false,
+  }
+)
+
 // The inspector checks that a wired addon's declared dependencies are mapped
 // to the right packages; whether the versions fit needs semver, which stays out
 // of the inspector.
