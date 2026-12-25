@@ -1010,11 +1010,11 @@ const _getPikkuCLIConfig = async (
         'rpc-mesh.schemas.gen.ts'
       )
     }
-    if (result.scaffold?.graph && !result.graphWiringsFile) {
-      result.graphWiringsFile = join(
+    if (result.scaffold?.flow && !result.flowWiringsFile) {
+      result.flowWiringsFile = join(
         resolvedScaffoldDir,
-        'graph',
-        'graph.wirings.gen.ts'
+        'flow',
+        'flow.wirings.gen.ts'
       )
     }
     if (result.scaffold?.webhook && !result.webhookWorkersFile) {

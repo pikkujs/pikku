@@ -1,4 +1,4 @@
-declare const pikkuWorkflowGraph: any
+declare const pikkuFlow: any
 declare const others: any
 declare const dyn: string
 declare const fn: string
@@ -7,7 +7,7 @@ declare const target: string
 declare const other: any
 // A graph the compiler cannot convert fails the build (PKU646); it is never
 // compiled with the part it could not read left out. One refusal per rule.
-export const graphOk = pikkuWorkflowGraph({
+export const graphOk = pikkuFlow({
   auth: false,
   nodes: { a: 'ra', b: 'rb', c: 'rc' },
   config: {
@@ -25,18 +25,18 @@ export const graphOk = pikkuWorkflowGraph({
     b: { retryDelay: 100, forEach: 'a' },
   },
 })
-export const badNodes = pikkuWorkflowGraph({
+export const badNodes = pikkuFlow({
   auth: false,
   nodes: { ...others, [dyn]: 'rb', c: fn, d: 'rd' },
   config: { d: { next: 'ghost' } },
 })
-export const badTopLevel = pikkuWorkflowGraph({ auth: false, nodes: shared, config: shared })
-export const badConfig = pikkuWorkflowGraph({
+export const badTopLevel = pikkuFlow({ auth: false, nodes: shared, config: shared })
+export const badConfig = pikkuFlow({
   auth: false,
   nodes: { a: 'ra', b: 'rb' },
   config: { ghost: { next: 'a' }, a: shared, b: { ['next']: 'a' } },
 })
-export const badOptions = pikkuWorkflowGraph({
+export const badOptions = pikkuFlow({
   auth: false,
   nodes: { a: 'ra', b: 'rb' },
   config: {
@@ -44,7 +44,7 @@ export const badOptions = pikkuWorkflowGraph({
     b: { next: target, recover: other },
   },
 })
-export const badValues = pikkuWorkflowGraph({
+export const badValues = pikkuFlow({
   auth: false,
   nodes: { a: 'ra', b: 'rb' },
   config: {
@@ -52,7 +52,7 @@ export const badValues = pikkuWorkflowGraph({
     b: { input: shared, forEach: target },
   },
 })
-export const badTargets = pikkuWorkflowGraph({
+export const badTargets = pikkuFlow({
   auth: false,
   nodes: { a: 'ra', b: 'rb' },
   config: {
@@ -60,12 +60,12 @@ export const badTargets = pikkuWorkflowGraph({
     b: { next: { ok: 'ghost', no: ['a', 'spectre'] }, recover: 'ignore' },
   },
 })
-export const badTemplate = pikkuWorkflowGraph({
+export const badTemplate = pikkuFlow({
   auth: false,
   nodes: { a: 'ra' },
   config: { a: { input: (ref: any, template: any) => ({ t: template('$0-$2', [ref('a', 'x')]) }) } },
 })
-export const badKeys = pikkuWorkflowGraph({
+export const badKeys = pikkuFlow({
   auth: false,
   name: fn,
   title: 'x',

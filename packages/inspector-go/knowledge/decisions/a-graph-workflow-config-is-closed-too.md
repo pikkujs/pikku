@@ -1,7 +1,7 @@
 ---
 type: decision
 title: A graph workflow's nodes and config are closed too; anything the extractor cannot read is PKU646
-description: pikkuWorkflowGraph is read against a fixed set of keys, options and value shapes; whatever the extractor cannot represent fails the build with PKU646 instead of being skipped
+description: pikkuFlow is read against a fixed set of keys, options and value shapes; whatever the extractor cannot represent fails the build with PKU646 instead of being skipped
 tags: [inspector, inspector-go, inspector-rs, workflow, graph]
 ---
 
@@ -13,7 +13,7 @@ Decided 2026-12-12, as the graph counterpart of
 the build fails. It never silently drops it.
 
 ```decision
-chosen: Both inspectors collect every problem in a pikkuWorkflowGraph and refuse
+chosen: Both inspectors collect every problem in a pikkuFlow and refuse
   the graph with PKU646 INVALID_GRAPH_WORKFLOW, one line per problem naming the
   node, the key and the fix. A refused graph is not registered.
 rules-out:
@@ -31,7 +31,7 @@ because: The graph is what runs. A node that lost its `retries` or its edge
 
 - **Top level:** `name` (a string literal), `description`, `tags`, `notes`,
   `expose`, `auth`, `disabled`, `nodes`, `config` (the keys of
-  `PikkuWorkflowGraphConfig`). Anything else is unknown.
+  `PikkuFlowConfig`). Anything else is unknown.
 - **Node options:** `next`, `recover`, `compensate` (only `false`), `input`,
   `forEach`, `mode`, `retries`, `retryDelay`, `notes`.
 - **Targets:** `next` and `recover` name nodes of the same graph; `recover`

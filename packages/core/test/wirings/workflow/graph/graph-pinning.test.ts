@@ -1,5 +1,5 @@
 /**
- * Pins how a `pikkuWorkflowGraph` run behaves, through the public entry points
+ * Pins how a `pikkuFlow` run behaves, through the public entry points
  * only, so a different engine behind them is held to the same thing.
  */
 
@@ -58,7 +58,7 @@ const loopingRpc = (finishInputs: any[]) => {
   return async (rpcName: string, data: any, wire: any) => {
     if (rpcName === 'attempt') {
       count += 1
-      wire.graph.branch(count >= 3 ? 'done' : 'again')
+      wire.flow.branch(count >= 3 ? 'done' : 'again')
       return { count }
     }
     if (rpcName === 'finish') finishInputs.push(data)
@@ -173,7 +173,7 @@ describe('startNode on a queued run', () => {
 })
 
 describe('a graph node rpc', () => {
-  test('gets a workflow wire next to the graph wire, inline', async () => {
+  test('gets a workflow wire next to the flow wire, inline', async () => {
     inlineServices()
     seed('pinWires', { a: node('a') }, ['a'])
     const ws = new InMemoryWorkflowService()
@@ -191,7 +191,7 @@ describe('a graph node rpc', () => {
       }
     )
 
-    assert.ok(seenWire.graph, 'wire.graph is set')
+    assert.ok(seenWire.flow, 'wire.flow is set')
     assert.ok(seenWire.workflow, 'wire.workflow is set')
   })
 })
@@ -201,10 +201,10 @@ describe('recover inside a loop', () => {
     const h = queuedHarness(async (rpcName, _data, wire) => {
       if (rpcName === 'work') throw new Error('work failed')
       if (rpcName === 'fallback') {
-        const state = await wire.graph.getState()
+        const state = await wire.flow.getState()
         const count = ((state.fallbacks as number) ?? 0) + 1
-        await wire.graph.setState('fallbacks', count)
-        wire.graph.branch(count >= 3 ? 'done' : 'again')
+        await wire.flow.setState('fallbacks', count)
+        wire.flow.branch(count >= 3 ? 'done' : 'again')
       }
       return {}
     })
@@ -250,7 +250,7 @@ describe('a node that can never run', () => {
     )
 
   const rpc = async (rpcName: string, _data: any, wire: any) => {
-    if (rpcName === 'decide') wire.graph.branch('yes')
+    if (rpcName === 'decide') wire.flow.branch('yes')
     return { x: 1 }
   }
 

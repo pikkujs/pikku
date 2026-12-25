@@ -88,8 +88,8 @@ export class QueuedWorkflowHarness {
         return handler.compensate!(data, wire.workflow.compensatingFor)
       }
       this.log.push(`do:${base}`)
-      if (wire.graph?.recoveringFrom) {
-        this.recovering.push({ rpc: base, from: wire.graph.recoveringFrom })
+      if (wire.flow?.recoveringFrom) {
+        this.recovering.push({ rpc: base, from: wire.flow.recoveringFrom })
       }
       return handler.forward(data, wire)
     },

@@ -419,8 +419,8 @@ describe('WIRES_ADMIN_ADDON', () => {
   test('does not match a different addon', () => {
     assert.ok(
       !wires(`wireAddon({
-  name: 'graph',
-  package: '@pikku/addon-graph',
+  name: 'flow',
+  package: '@pikku/addon-flow',
 })`)
     )
   })
@@ -432,8 +432,8 @@ describe('WIRES_ADMIN_ADDON', () => {
       !wires(`// Administering the application is \`@pikku/addon-admin\` under the
 // \`admin\` tree, and the two are granted separately.
 wireAddon({
-  name: 'graph',
-  package: '@pikku/addon-graph',
+  name: 'flow',
+  package: '@pikku/addon-flow',
 })`)
     )
   })
@@ -477,7 +477,7 @@ describe('runSharedProjectChecks: admin addon wiring', () => {
     await withBetterAuthSession()
     await writeSource(
       'addons.ts',
-      "wireAddon({ name: 'graph', package: '@pikku/addon-graph' })"
+      "wireAddon({ name: 'flow', package: '@pikku/addon-flow' })"
     )
 
     const findings = await adminFindings()

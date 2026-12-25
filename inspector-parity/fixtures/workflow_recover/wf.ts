@@ -1,8 +1,8 @@
-declare const pikkuWorkflowGraph: any
+declare const pikkuFlow: any
 // Graphs with real `recover` and `compensate: false` source. The core walker
 // test (packages/core/test/wirings/workflow/graph/graph-recover-compiled.test.ts)
 // runs the meta Go compiles from this file.
-export const graphRecover = pikkuWorkflowGraph({
+export const graphRecover = pikkuFlow({
   auth: false,
   nodes: {
     charge: 'chargeCard',
@@ -17,7 +17,7 @@ export const graphRecover = pikkuWorkflowGraph({
     ['send receipt']: { compensate: false },
   },
 })
-export const graphRecoverIgnore = pikkuWorkflowGraph({
+export const graphRecoverIgnore = pikkuFlow({
   auth: false,
   nodes: { audit: 'writeAudit', notify: 'sendNotice', done: 'markDone' },
   config: {

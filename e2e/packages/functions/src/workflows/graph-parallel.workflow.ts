@@ -1,6 +1,6 @@
-import { pikkuWorkflowGraph } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuFlow } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const graphParallelWorkflow = pikkuWorkflowGraph({
+export const graphParallelWorkflow = pikkuFlow({
   auth: false,
   expose: true,
   description: 'Parallel graph: double then email and sms in parallel',

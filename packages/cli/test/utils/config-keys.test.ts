@@ -26,3 +26,12 @@ describe('assertKnownConfigKeys: a workflows block', () => {
     )
   })
 })
+
+test('accepts scaffold.flow and explains how to migrate scaffold.graph', () => {
+  assertKnownConfigKeys({ scaffold: { flow: true } }, 'pikku.config.json')
+  assert.throws(
+    () =>
+      assertKnownConfigKeys({ scaffold: { graph: true } }, 'pikku.config.json'),
+    /scaffold\.graph .*moved to scaffold\.flow/
+  )
+})

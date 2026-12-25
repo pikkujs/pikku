@@ -137,10 +137,10 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     // every step (PKU943), so it cannot be a loop variable.
     for (const generator of scaffolds.missingScaffolds) {
       switch (generator) {
-        case 'pikkuGraphWirings':
+        case 'pikkuFlowWirings':
           await workflow.do(
-            'Scaffold pikkuGraphWirings',
-            'pikkuGraphWirings',
+            'Scaffold pikkuFlowWirings',
+            'pikkuFlowWirings',
             null
           )
           break
@@ -328,7 +328,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
 
     // Scaffold and definition generators are all independent
     await Promise.all([
-      workflow.do('Graph wirings', 'pikkuGraphWirings', null),
+      workflow.do('Flow wirings', 'pikkuFlowWirings', null),
       workflow.do('Public RPC', 'pikkuPublicRPC', null),
       workflow.do('CORS scaffold', 'pikkuCors', null),
       workflow.do('Attention scaffold', 'pikkuAttentionScaffold', null),

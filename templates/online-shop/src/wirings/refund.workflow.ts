@@ -1,6 +1,6 @@
 import {
   pikkuWorkflowFunc,
-  pikkuWorkflowGraph,
+  pikkuFlow,
 } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 // @snippet start workflowRefundDsl
@@ -43,7 +43,7 @@ export const refundOrderWorkflow = pikkuWorkflowFunc<
  * node names an RPC and says what feeds it, so the shape is data the console
  * can draw.
  */
-export const nightlyHousekeeping = pikkuWorkflowGraph({
+export const nightlyHousekeeping = pikkuFlow({
   // A schedule starts this with no user, so it says so.
   auth: false,
   description: 'Sweep abandoned baskets, then report the day',

@@ -28,7 +28,7 @@ func graphNodes(g graphMeta) []state.Raw {
 func validateWorkflowGraphAddons(log *diag.Logger, st *state.State) {
 	wired := false
 	st.RPC.WireAddonDeclarations.Each(func(_ string, r state.Raw) {
-		if d := decode[addonDecl](r); d.Package != nil && *d.Package == "@pikku/addon-graph" {
+		if d := decode[addonDecl](r); d.Package != nil && *d.Package == "@pikku/addon-flow" {
 			wired = true
 		}
 	})
@@ -38,16 +38,16 @@ func validateWorkflowGraphAddons(log *diag.Logger, st *state.State) {
 	st.Workflows.GraphMeta.Each(func(name string, r state.Raw) {
 		for _, n := range graphNodes(decode[graphMeta](r)) {
 			rpcName, ok := nodeRPCName(n)
-			if !ok || !strings.HasPrefix(rpcName, "graph:") {
+			if !ok || !strings.HasPrefix(rpcName, "flow:") {
 				continue
 			}
 			if st.Functions.Meta.At(rpcName) != nil {
 				continue
 			}
 			log.Critical(diag.WorkflowGraphAddonNotWired,
-				"Workflow graph '"+name+"' references '"+rpcName+"' but @pikku/addon-graph is not wired. "+
-					"Enable \"scaffold\": { \"graph\": true } in pikku.config.json (and install @pikku/addon-graph), "+
-					"or wire it manually with wireAddon({ name: 'graph', package: '@pikku/addon-graph' }).")
+				"Workflow graph '"+name+"' references '"+rpcName+"' but @pikku/addon-flow is not wired. "+
+					"Enable \"scaffold\": { \"flow\": true } in pikku.config.json (and install @pikku/addon-flow), "+
+					"or wire it manually with wireAddon({ name: 'flow', package: '@pikku/addon-flow' }).")
 		}
 	})
 }

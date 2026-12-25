@@ -176,7 +176,7 @@ describe('ContextAwareRPCService.rpc', () => {
       {} as never,
       {}
     )
-    for (const wire of [{ workflowStep: {} }, { graph: {} }]) {
+    for (const wire of [{ workflowStep: {} }, { flow: {} }]) {
       await assert.rejects(
         service.rpcWithWire('echo@v1', {}, wire as never),
         RPCNotFoundError

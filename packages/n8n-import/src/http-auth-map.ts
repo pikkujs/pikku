@@ -1,6 +1,6 @@
 /**
  * Maps an authenticated n8n HTTP Request node onto an `HttpAuthDescriptor` — the
- * recipe the native `graph:httpRequest` function uses to inject auth from a
+ * recipe the native `flow:httpRequest` function uses to inject auth from a
  * Pikku secret at request time.
  *
  * n8n keeps the actual auth material (secret value, and for generic header/query
@@ -130,7 +130,7 @@ function firstCredRef(node: AuthNode): N8nCredentialRef | undefined {
  * The auth recipe for an authenticated HTTP Request node, or `undefined` when it
  * has no static recipe (OAuth2, custom auth, unknown predefined type) — the
  * caller then leaves the node a throwing integration stub. No-auth nodes are
- * handled separately (they become a plain `graph:httpRequest`).
+ * handled separately (they become a plain `flow:httpRequest`).
  */
 export function httpAuthRecipe(node: AuthNode): HttpAuthDescriptor | undefined {
   const p = node.parameters ?? {}

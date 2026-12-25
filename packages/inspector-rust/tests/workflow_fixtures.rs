@@ -6,7 +6,7 @@ use pikku_inspect::protocol::{Options, Request, Response};
 
 const PRELUDE: &str = "declare const pikkuScenario: any; declare const pikkuWorkflowFunc: any
 declare const pikkuWorkflowComplexFunc: any
-declare const pikkuWorkflowGraph: any
+declare const pikkuFlow: any
 declare class WorkflowCancelledException { constructor(reason: string) }
 ";
 
@@ -248,7 +248,7 @@ fn workflow_graph() {
     let res = run_project(
         "graph",
         "
-export const review = pikkuWorkflowGraph({
+export const review = pikkuFlow({
   description: 'Review',
   nodes: { fetch: 'fetchRows', notify: 'sendNote', audit: 'writeAudit' },
   config: {
@@ -279,7 +279,7 @@ fn workflow_graph_computed_string_keys() {
     let res = run_project(
         "graph-computed",
         "
-export const onboard = pikkuWorkflowGraph({
+export const onboard = pikkuFlow({
   nodes: { entry: 'userCreate', ['send welcome']: 'emailSend' },
   config: {
     entry: { next: 'send welcome' },
@@ -303,7 +303,7 @@ fn workflow_graph_recover_and_compensate() {
     let res = run_project(
         "graph-recover",
         "
-export const recovering = pikkuWorkflowGraph({
+export const recovering = pikkuFlow({
   nodes: { a: 'ra', b: 'rb', fallback: 'rf', c: 'rc', d: 'rd', x: 'rx', y: 'ry', legacy: 'rl', dead: 'rdead' },
   config: {
     a: { next: 'b', recover: 'fallback' },
@@ -369,7 +369,7 @@ fn workflow_graph_refusals() {
     ];
     for (i, (name, graph, want)) in cases.iter().enumerate() {
         let src = format!(
-            "declare const others: any, dyn: string, fn: string, shared: any, opts: any, n: number, d: string, m: string, target: string, x: string, mapping: any, other: any, rest: any, items: any, handler: string\nexport const g = pikkuWorkflowGraph({{ {graph} }})\n"
+            "declare const others: any, dyn: string, fn: string, shared: any, opts: any, n: number, d: string, m: string, target: string, x: string, mapping: any, other: any, rest: any, items: any, handler: string\nexport const g = pikkuFlow({{ {graph} }})\n"
         );
         let res = run_project(&format!("graph-refusal-{i}"), &src);
         let st = res.state.as_ref().unwrap();
@@ -393,7 +393,7 @@ fn workflow_graph_without_problems_is_accepted() {
     let res = run_project(
         "graph-ok",
         "
-export const ok = pikkuWorkflowGraph({
+export const ok = pikkuFlow({
   nodes: { a: 'ra', b: 'rb', c: 'rc' },
   config: {
     a: { next: { yes: 'b', no: ['c'] }, recover: 'ignore', compensate: false, mode: 'sequential', retries: 2, retryDelay: '1s', notes: 'n',

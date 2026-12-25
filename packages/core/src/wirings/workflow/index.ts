@@ -91,9 +91,9 @@ export { addWorkflowApprovalSchema } from './workflow-approval-schemas.js'
 
 export { template, type TemplateString } from './graph/template.js'
 export {
-  pikkuWorkflowGraph,
-  type PikkuWorkflowGraphConfig,
-  type PikkuWorkflowGraphResult,
+  pikkuFlow,
+  type PikkuFlowConfig,
+  type PikkuFlowResult,
 } from './graph/wire-workflow-graph.js'
 export type {
   WorkflowStepInput as WorkflowStepQueueInput,
@@ -178,9 +178,10 @@ export type {
   ScenarioStepPhase,
   ScenarioSurface,
 } from './scenario-meta.types.js'
-export { createGraph } from './graph/graph-node.js'
+export { defineFlowNodes } from './graph/graph-node.js'
 export type {
-  GraphNodeConfig,
+  PikkuFlowWire,
+  FlowNodeConfig,
   ForEachConfig,
   ForEachMode,
   ItemFn,

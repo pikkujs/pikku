@@ -16,12 +16,12 @@ test('linear set/code/integration workflow → pure graph', () => {
 
   const { files, manifest } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['leadEnrichment/leadEnrichment.graph.ts']
+  const graph = files['leadEnrichment/leadEnrichment.flow.ts']
   assert.ok(graph, 'graph file emitted')
-  assert.match(graph, /pikkuWorkflowGraph\(/)
-  // Set node → @pikku/addon-graph's native editFields, its two assignments
+  assert.match(graph, /pikkuFlow\(/)
+  // Set node → @pikku/addon-flow's native editFields, its two assignments
   // lowered to `set` operations
-  assert.match(graph, /setFields: "graph:editFields"/)
+  assert.match(graph, /setFields: "flow:editFields"/)
   // Pipedrive has no addon and isn't in the integration-map → stays a stub.
   assert.match(graph, /createDeal: "pipedrive__createDeal"/)
   assert.match(graph, /score: "codeStubScore"/)
@@ -46,7 +46,7 @@ test('linear set/code/integration workflow → pure graph', () => {
   // template import pulled in
   assert.match(graph, /import \{ template \} from '@pikku\/core\/workflow'/)
 
-  // no passthrough stub — Set nodes use @pikku/addon-graph's editFields
+  // no passthrough stub — Set nodes use @pikku/addon-flow's editFields
   assert.ok(!files['leadEnrichment/functions/n8nPassthrough.function.ts'])
 
   // integration stub
@@ -80,9 +80,9 @@ test('modern Edit Fields (Set v3.4) unwraps assignments.assignments into per-fie
   const parsed = parseN8n(loadFixture('set-edit-fields.json'))
   const { files } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['editFieldsDemo/editFieldsDemo.graph.ts']
+  const graph = files['editFieldsDemo/editFieldsDemo.flow.ts']
   assert.ok(graph, 'graph file emitted')
-  assert.match(graph, /editFields: "graph:editFields"/)
+  assert.match(graph, /editFields: "flow:editFields"/)
 
   // each assignment becomes its own set operation, classified individually
   assert.match(
@@ -104,15 +104,15 @@ test('modern Edit Fields (Set v3.4) unwraps assignments.assignments into per-fie
   assert.doesNotMatch(graph, /field: "mode"/)
 })
 
-test('no-auth httpRequest → graph:httpRequest with mapped input; authed httpRequest stays a stub', () => {
+test('no-auth httpRequest → flow:httpRequest with mapped input; authed httpRequest stays a stub', () => {
   const parsed = parseN8n(loadFixture('http-request.json'))
   const { files, manifest } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['httpDemo/httpDemo.graph.ts']
+  const graph = files['httpDemo/httpDemo.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // the no-auth node maps to the addon's native httpRequest — a shared RPC
-  assert.match(graph, /fetchData: "graph:httpRequest"/)
+  assert.match(graph, /fetchData: "flow:httpRequest"/)
   // method + literal url mapped through; the enum literal must not widen
   assert.match(graph, /method: "POST" as const/)
   assert.match(graph, /url: "https:\/\/api\.example\.com\/items"/)
@@ -133,9 +133,9 @@ test('no-auth httpRequest → graph:httpRequest with mapped input; authed httpRe
   assert.match(graph, /text: ref\("fetchData", "id"\)/)
 
   // no stub for the no-auth http node — it uses the addon function
-  assert.ok(!files['httpDemo/functions/graph:httpRequest.function.ts'])
+  assert.ok(!files['httpDemo/functions/flow:httpRequest.function.ts'])
   assert.equal(
-    manifest.find((m) => m.rpcName === 'graph:httpRequest'),
+    manifest.find((m) => m.rpcName === 'flow:httpRequest'),
     undefined
   )
 
@@ -146,21 +146,21 @@ test('no-auth httpRequest → graph:httpRequest with mapped input; authed httpRe
   assert.ok(manifest.find((m) => m.rpcName === 'httpRequest__authFetch'))
 })
 
-test('authed httpRequest with a recipe → graph:httpRequest + auth descriptor, no wireAddon', () => {
+test('authed httpRequest with a recipe → flow:httpRequest + auth descriptor, no wireAddon', () => {
   const parsed = parseN8n(loadFixture('http-authed.json'))
   const { files, manifest } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['authedHttp/authedHttp.graph.ts']
+  const graph = files['authedHttp/authedHttp.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
-  // predefined openAiApi → a real graph:httpRequest node with a bearer descriptor
-  assert.match(graph, /callOpenAi: "graph:httpRequest"/)
+  // predefined openAiApi → a real flow:httpRequest node with a bearer descriptor
+  assert.match(graph, /callOpenAi: "flow:httpRequest"/)
   assert.match(graph, /auth: \{/)
   assert.match(graph, /mode: "bearer"/)
   assert.match(graph, /credential: "my-open-ai"/)
 
   // generic httpHeaderAuth (header name absent from export) → bearer + a TODO
-  assert.match(graph, /callCustom: "graph:httpRequest"/)
+  assert.match(graph, /callCustom: "flow:httpRequest"/)
   assert.match(graph, /\/\/ TODO\(n8n-import\):/)
   assert.match(graph, /credential: "other-header"/)
 
@@ -170,7 +170,7 @@ test('authed httpRequest with a recipe → graph:httpRequest + auth descriptor, 
   if (addons)
     assert.doesNotMatch(addons, /addon-open-ai|addon-http-header-auth/)
   assert.equal(
-    manifest.find((m) => m.rpcName === 'graph:httpRequest'),
+    manifest.find((m) => m.rpcName === 'flow:httpRequest'),
     undefined
   )
 })
@@ -178,7 +178,7 @@ test('authed httpRequest with a recipe → graph:httpRequest + auth descriptor, 
 test('duplicate header / query param names collapse last-wins (no duplicate object keys)', () => {
   const parsed = parseN8n(loadFixture('http-duplicate-params.json'))
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['httpDupParams/httpDupParams.graph.ts']
+  const graph = files['httpDupParams/httpDupParams.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // n8n keypair collections allow duplicate names; a JS object literal cannot.
@@ -202,7 +202,7 @@ test('noop nodes are dropped and their edges rewired through (A → noop → B �
   const parsed = parseN8n(loadFixture('noop-passthrough.json'))
   const { files } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['passthroughDemo/passthroughDemo.graph.ts']
+  const graph = files['passthroughDemo/passthroughDemo.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // the two NoOp nodes leave no trace — no node entry, no throwing stub
@@ -212,7 +212,7 @@ test('noop nodes are dropped and their edges rewired through (A → noop → B �
 
   // the real nodes remain, wired straight through the (removed) noops.
   // Pipedrive has no addon and isn't in the integration-map, so it stays a stub.
-  assert.match(graph, /format: "graph:editFields"/)
+  assert.match(graph, /format: "flow:editFields"/)
   assert.match(graph, /createDeal: "pipedrive__createDeal"/)
   assert.match(graph, /format: \{[\s\S]*next: "createDeal"/)
 
@@ -279,7 +279,7 @@ test('pure Code nodes translate to real functions; require() stays a stub', () =
 test('translated Code nodes wire their input: predecessor stream + cross-node refs', () => {
   const parsed = parseN8n(loadFixture('code-translate.json'))
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['codeTranslate/codeTranslate.graph.ts']
+  const graph = files['codeTranslate/codeTranslate.flow.ts']
   assert.ok(graph)
 
   // Doubler reads $input.all(); its predecessor is the trigger (webhook)
@@ -324,7 +324,7 @@ test('graph-with-agent: graph references the agent by its registered name (#910)
   assert.equal(parsed.shape, 'graph-with-agent')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files[`${parsed.slug}/${parsed.slug}.graph.ts`]
+  const graph = files[`${parsed.slug}/${parsed.slug}.flow.ts`]
   const agent = files[`${parsed.slug}/${parsed.slug}.agent.ts`]
   assert.ok(graph && agent, 'graph + agent files emitted')
 
@@ -405,7 +405,7 @@ test('agent + tool workflow → agent-only, no graph', () => {
   const { files, manifest } = generateWorkflowFromN8n(parsed)
 
   // no graph for an agent-only workflow
-  assert.ok(!files['supportAssistant/supportAssistant.graph.ts'])
+  assert.ok(!files['supportAssistant/supportAssistant.flow.ts'])
 
   const agent = files['supportAssistant/supportAssistant.agent.ts']
   assert.ok(agent, 'agent file emitted')
@@ -439,13 +439,13 @@ test('self-referencing toolWorkflow → lifted sub-graph + agent workflows:[ref]
   const subName = `${slug}_fetchPage`
 
   // the tool body is lifted into its own sub-workflow graph
-  const subGraph = files[`${slug}/${subName}.graph.ts`]
+  const subGraph = files[`${slug}/${subName}.flow.ts`]
   assert.ok(subGraph, 'sub-workflow graph emitted')
-  assert.match(subGraph, /pikkuWorkflowGraph\(/)
+  assert.match(subGraph, /pikkuFlow\(/)
   assert.match(subGraph, new RegExp(`name: "${subName}"`))
   // the body nodes live in the sub-graph, wired off the executeWorkflowTrigger input
-  assert.match(subGraph, /buildConfig: "graph:editFields"/)
-  assert.match(subGraph, /fetch: "graph:httpRequest"/)
+  assert.match(subGraph, /buildConfig: "flow:editFields"/)
+  assert.match(subGraph, /fetch: "flow:httpRequest"/)
   assert.match(subGraph, /ref\("trigger", "url"\)/)
 
   // the agent references the sub-workflow via workflows:[], not a broken tools ref
@@ -457,7 +457,7 @@ test('self-referencing toolWorkflow → lifted sub-graph + agent workflows:[ref]
   assert.doesNotMatch(agent, /ref\("Page Fetcher Assistant"\)/)
 
   // agent-only after extraction: no main graph, and no throwing tool stub
-  assert.ok(!files[`${slug}/${slug}.graph.ts`], 'no main graph (agent-only)')
+  assert.ok(!files[`${slug}/${slug}.flow.ts`], 'no main graph (agent-only)')
   assert.ok(
     !Object.keys(files).some((k) => /toolworkflow|fetchpagetool/i.test(k)),
     'no toolWorkflow stub function'
@@ -467,9 +467,9 @@ test('self-referencing toolWorkflow → lifted sub-graph + agent workflows:[ref]
   assert.ok(
     !Object.entries(files).some(
       ([k, v]) =>
-        k !== `${slug}/${subName}.graph.ts` &&
-        k.endsWith('.graph.ts') &&
-        v.includes('graph:httpRequest')
+        k !== `${slug}/${subName}.flow.ts` &&
+        k.endsWith('.flow.ts') &&
+        v.includes('flow:httpRequest')
     )
   )
 })
@@ -508,9 +508,7 @@ test('a reference to a named trigger node lowers to ref("trigger", …), not the
   })
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = Object.values(files).find((f) =>
-    f.includes('pikkuWorkflowGraph')
-  )
+  const graph = Object.values(files).find((f) => f.includes('pikkuFlow'))
   assert.ok(graph)
   // the trigger is not a graph node → its data is the implicit `trigger` input
   assert.match(graph, /ref\("trigger", "message\.chat\.id"\)/)
@@ -582,9 +580,7 @@ test('a reference to a dropped noop node follows the same rewiring as its edges 
   })
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = Object.values(files).find((f) =>
-    f.includes('pikkuWorkflowGraph')
-  )!
+  const graph = Object.values(files).find((f) => f.includes('pikkuFlow'))!
   assert.ok(graph)
   // a mid-flow noop is a passthrough — a ref to it resolves to its graph-node
   // data source (Fetch), exactly as the dropped edge rewires SetB's predecessor.
@@ -614,9 +610,7 @@ test('workflow name is sanitized to a JS-string-safe value (apostrophes stripped
   assert.match(parsed.name, /dAuto-Post 💥 aux réseaux/)
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = Object.values(files).find((f) =>
-    f.includes('pikkuWorkflowGraph')
-  )
+  const graph = Object.values(files).find((f) => f.includes('pikkuFlow'))
   assert.ok(graph)
   // the emitted name is a valid single- and double-quoted string (no stray quote)
   assert.doesNotMatch(graph, /name: "[^"]*'[^"]*"/)
@@ -677,14 +671,14 @@ test('fixedCollection transforms (sort/renameKeys/aggregate/summarize) wire to g
   assert.equal(parsed.shape, 'pure-graph')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['collectionTransforms/collectionTransforms.graph.ts']
+  const graph = files['collectionTransforms/collectionTransforms.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
-  // all four wire to their existing @pikku/addon-graph functions — no stubs
-  assert.match(graph, /sortIt: "graph:sort"/)
-  assert.match(graph, /rename: "graph:renameKeys"/)
-  assert.match(graph, /roll: "graph:aggregate"/)
-  assert.match(graph, /stats: "graph:summarize"/)
+  // all four wire to their existing @pikku/addon-flow functions — no stubs
+  assert.match(graph, /sortIt: "flow:sort"/)
+  assert.match(graph, /rename: "flow:renameKeys"/)
+  assert.match(graph, /roll: "flow:aggregate"/)
+  assert.match(graph, /stats: "flow:summarize"/)
 
   // sort: multi-row fixedCollection → array of objects, order enum remapped
   // (n8n ascending/descending → addon asc/desc), items from the predecessor
@@ -769,9 +763,7 @@ test('a ref into a dateTime node’s named output field (formattedDate) resolves
   })
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = Object.values(files).find((f) =>
-    f.includes('pikkuWorkflowGraph')
-  )!
+  const graph = Object.values(files).find((f) => f.includes('pikkuFlow'))!
   assert.ok(graph)
   // default output-field name `formattedDate` → the addon key `result`
   assert.match(graph, /ref\("formatDate", "result"\)/)
@@ -787,12 +779,12 @@ test('dateTime v1 + v2 and crypto v1 normalize onto the single graph fn; sign st
   assert.equal(parsed.shape, 'pure-graph')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['datetimeCryptoVersions/datetimeCryptoVersions.graph.ts']
+  const graph = files['datetimeCryptoVersions/datetimeCryptoVersions.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
-  // both dateTime versions collapse onto graph:dateTime — no versioned addon fn
-  assert.match(graph, /addDays: "graph:dateTime"/)
-  assert.match(graph, /formatV1: "graph:dateTime"/)
+  // both dateTime versions collapse onto flow:dateTime — no versioned addon fn
+  assert.match(graph, /addDays: "flow:dateTime"/)
+  assert.match(graph, /formatV1: "flow:dateTime"/)
   // v2 addToDate → add, value sourced from `magnitude`, amount/unit mapped
   assert.match(graph, /operation: "add" as const/)
   assert.match(graph, /value: ref\("trigger", "ts"\)/)
@@ -803,12 +795,12 @@ test('dateTime v1 + v2 and crypto v1 normalize onto the single graph fn; sign st
   assert.match(graph, /format: "YYYY-MM-DD"/)
 
   // v2 extractDate → extract, `part` carried through onto the single graph fn
-  assert.match(graph, /extractYear: "graph:dateTime"/)
+  assert.match(graph, /extractYear: "flow:dateTime"/)
   assert.match(graph, /operation: "extract" as const/)
   assert.match(graph, /part: "year" as const/)
 
-  // crypto v1 hash → graph:crypto with algorithm lowercased (SHA256 → sha256)
-  assert.match(graph, /hash: "graph:crypto"/)
+  // crypto v1 hash → flow:crypto with algorithm lowercased (SHA256 → sha256)
+  assert.match(graph, /hash: "flow:crypto"/)
   assert.match(graph, /operation: "hash" as const/)
   assert.match(graph, /algorithm: "sha256" as const/)
   assert.match(graph, /encoding: "hex" as const/)
@@ -820,12 +812,12 @@ test('dateTime v1 + v2 and crypto v1 normalize onto the single graph fn; sign st
   )
 })
 
-test('html/xml/markdown nodes map to the external text addons (not graph builtins)', () => {
+test('html/xml/markdown nodes map to the external text addons (not flow builtins)', () => {
   const parsed = parseN8n(loadFixture('text-file-addons.json'))
   assert.equal(parsed.shape, 'pure-graph')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['textFileAddons/textFileAddons.graph.ts']
+  const graph = files['textFileAddons/textFileAddons.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // html extractHtmlContent → @pikku/addon-html-extract, HTML sourced from the
@@ -855,17 +847,17 @@ test('html/xml/markdown nodes map to the external text addons (not graph builtin
   assert.match(graph, /mdToHtml: "markdown:markdownToHtml"/)
 })
 
-test('filesystem nodes → graph:readFile / graph:writeFile (content service)', () => {
+test('filesystem nodes → flow:readFile / flow:writeFile (content service)', () => {
   const parsed = parseN8n(loadFixture('file-content-service.json'))
   assert.equal(parsed.shape, 'pure-graph')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['fileContentService/fileContentService.graph.ts']
+  const graph = files['fileContentService/fileContentService.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // readWriteFile read/write branch onto the two builtins by operation
-  assert.match(graph, /read: "graph:readFile"/)
-  assert.match(graph, /write: "graph:writeFile"/)
+  assert.match(graph, /read: "flow:readFile"/)
+  assert.match(graph, /write: "flow:writeFile"/)
   // path → asset key; n8n reads raw binary → base64 carried through
   assert.match(graph, /key: "reports\/input\.csv"/)
   assert.match(graph, /key: "reports\/output\.csv"/)
@@ -874,9 +866,9 @@ test('filesystem nodes → graph:readFile / graph:writeFile (content service)', 
   assert.match(graph, /data: ref\("read", "data"\)/)
 
   // legacy binary read/write nodes map to the same builtins
-  assert.match(graph, /readBin: "graph:readFile"/)
+  assert.match(graph, /readBin: "flow:readFile"/)
   assert.match(graph, /key: "assets\/logo\.png"/)
-  assert.match(graph, /writeBin: "graph:writeFile"/)
+  assert.match(graph, /writeBin: "flow:writeFile"/)
   assert.match(graph, /key: "assets\/copy\.png"/)
 })
 
@@ -885,7 +877,7 @@ test('extractFromFile / convertToFile multiplex to the right parse addon by file
   assert.equal(parsed.shape, 'pure-graph')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['fileMultiplexers/fileMultiplexers.graph.ts']
+  const graph = files['fileMultiplexers/fileMultiplexers.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // pdf → read-pdf (inline base64 from the item's binaryPropertyName)
@@ -936,9 +928,9 @@ test('cron/interval are triggers; terminal respondToWebhook is dropped', () => {
   assert.equal(respond?.role, 'noop')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['cronRespondTerminal/cronRespondTerminal.graph.ts']
+  const graph = files['cronRespondTerminal/cronRespondTerminal.flow.ts']
   assert.ok(graph, 'graph file emitted')
-  assert.match(graph, /shape: "graph:editFields"/)
+  assert.match(graph, /shape: "flow:editFields"/)
   assert.doesNotMatch(graph, /schedule:/)
   assert.doesNotMatch(graph, /respond:/)
 })
@@ -950,20 +942,20 @@ test('mid-flow respondToWebhook fails the import loudly', () => {
   )
 })
 
-test('Merge combine → graph:merge; append → graph:concat, both fed by all predecessors', () => {
+test('Merge combine → flow:merge; append → flow:concat, both fed by all predecessors', () => {
   const parsed = parseN8n(loadFixture('merge-modes.json'))
   assert.equal(parsed.shape, 'pure-graph')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['mergeModes/mergeModes.graph.ts']
+  const graph = files['mergeModes/mergeModes.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
-  // combine mode → graph:merge (object merge), items sourced from BOTH branches
-  assert.match(graph, /combine: "graph:merge"/)
+  // combine mode → flow:merge (object merge), items sourced from BOTH branches
+  assert.match(graph, /combine: "flow:merge"/)
   assert.match(graph, /items: \[ref\("a"\), ref\("b"\)\]/)
 
-  // append mode concatenates the input streams → graph:concat over all inputs
-  assert.match(graph, /appended: "graph:concat"/)
+  // append mode concatenates the input streams → flow:concat over all inputs
+  assert.match(graph, /appended: "flow:concat"/)
   assert.match(graph, /inputs: \[ref\("combine"\)\]/)
   assert.ok(
     !files['mergeModes/functions/merge__appended.function.ts'],
@@ -971,12 +963,12 @@ test('Merge combine → graph:merge; append → graph:concat, both fed by all pr
   )
 })
 
-test('Merge with no mode defaults to append → graph:concat (append is the zero-config default)', () => {
+test('Merge with no mode defaults to append → flow:concat (append is the zero-config default)', () => {
   const parsed = parseN8n(loadFixture('merge-default.json'))
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files[Object.keys(files).find((k) => k.endsWith('.graph.ts'))!]
+  const graph = files[Object.keys(files).find((k) => k.endsWith('.flow.ts'))!]
   assert.ok(graph, 'graph file emitted')
-  assert.match(graph, /joined: "graph:concat"/)
+  assert.match(graph, /joined: "flow:concat"/)
   assert.match(graph, /inputs: \[ref\("a"\), ref\("b"\)\]/)
   assert.equal(
     Object.keys(files).filter((f) => /\/functions\//.test(f)).length,
@@ -990,17 +982,17 @@ test('itemLists ops delegate to the standalone graph array transforms', () => {
   assert.equal(parsed.shape, 'pure-graph')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['itemListsModes/itemListsModes.graph.ts']
+  const graph = files['itemListsModes/itemListsModes.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // each Item Lists operation reuses the standalone node's spec + field mapping
-  assert.match(graph, /splitOut: "graph:splitOut"/)
+  assert.match(graph, /splitOut: "flow:splitOut"/)
   assert.match(graph, /field: "tags"/)
-  assert.match(graph, /dedupe: "graph:removeDuplicates"/)
-  assert.match(graph, /sort: "graph:sort"/)
+  assert.match(graph, /dedupe: "flow:removeDuplicates"/)
+  assert.match(graph, /sort: "flow:sort"/)
   assert.match(graph, /field: "name"/)
   assert.match(graph, /order: "desc"/)
-  assert.match(graph, /limit: "graph:limit"/)
+  assert.match(graph, /limit: "flow:limit"/)
   assert.match(graph, /limit: 5/)
 
   // concatenateItems has no standalone equivalent → honest stub
@@ -1008,24 +1000,24 @@ test('itemLists ops delegate to the standalone graph array transforms', () => {
   assert.ok(files['itemListsModes/functions/itemLists__concat.function.ts'])
 })
 
-test('aggregate: multiple rows → graph:aggregate fields[]; aggregateAllItemData → whole-item mode', () => {
+test('aggregate: multiple rows → flow:aggregate fields[]; aggregateAllItemData → whole-item mode', () => {
   const parsed = parseN8n(loadFixture('aggregate-multifield.json'))
   assert.equal(parsed.shape, 'pure-graph')
 
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['aggregateMultiField/aggregateMultiField.graph.ts']
+  const graph = files['aggregateMultiField/aggregateMultiField.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // two rows → the fields array; the row without outputFieldName omits it
   // (the addon defaults the output name to the source field path)
-  assert.match(graph, /roll: "graph:aggregate"/)
+  assert.match(graph, /roll: "flow:aggregate"/)
   assert.match(
     graph,
     /fields: \[\{ field: "text" \}, \{ field: "repost\.text", outputField: "repost" \}\]/
   )
 
-  // aggregateAllItemData (collect whole items) → graph:aggregate whole-item mode
-  assert.match(graph, /allData: "graph:aggregate"/)
+  // aggregateAllItemData (collect whole items) → flow:aggregate whole-item mode
+  assert.match(graph, /allData: "flow:aggregate"/)
   assert.match(graph, /includeAllItems: true/)
   assert.match(graph, /outputField: "data"/)
   assert.ok(
@@ -1042,7 +1034,7 @@ test('executeWorkflow: self-recursion + static-in-set resolve to workflow.do tar
   })
   assert.equal(diagnostics.length, 0)
 
-  const graph = files[Object.keys(files).find((k) => k.endsWith('.graph.ts'))!]
+  const graph = files[Object.keys(files).find((k) => k.endsWith('.flow.ts'))!]
   assert.ok(graph, 'graph file emitted')
   const nodesBlock = graph.match(/nodes:\s*\{([\s\S]*?)\n {2}\},/)![1]!
 
@@ -1094,23 +1086,23 @@ test('executeWorkflow: a runtime-dynamic target skips the workflow with a diagno
   )
 })
 
-test('collection source → single per-item consumer lowers to a graph:fanout node', () => {
+test('collection source → single per-item consumer lowers to a flow:fanout node', () => {
   const parsed = parseN8n(loadFixture('sheets-read-fanout.json'))
   const { files } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['sheetReadFanout/sheetReadFanout.graph.ts']
+  const graph = files['sheetReadFanout/sheetReadFanout.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // the read node is repointed to the ergonomic array-returning fn
   assert.match(graph, /read: "google-sheets:readRows"/)
-  // a synthetic fanout node registers graph:fanout; the consumer is absorbed
-  assert.match(graph, /postMap: "graph:fanout"/)
-  assert.doesNotMatch(graph, /\bpost: "graph:httpRequest"/)
+  // a synthetic fanout node registers flow:fanout; the consumer is absorbed
+  assert.match(graph, /postMap: "flow:fanout"/)
+  assert.doesNotMatch(graph, /\bpost: "flow:httpRequest"/)
   // the source now flows into the map node, not directly into the consumer
   assert.match(graph, /read: \{[\s\S]*next: "postMap"/)
   // the map node fans out over the source array and invokes the consumer rpc
   assert.match(graph, /items: ref\("read"\)/)
-  assert.match(graph, /child: "graph:httpRequest"/)
+  assert.match(graph, /child: "flow:httpRequest"/)
   assert.match(graph, /stepPrefix: "postMap"/)
   // the consumer's per-item refs are rebound from the source to $item
   assert.match(graph, /"video": ref\("\$item", "url"\)/)
@@ -1176,7 +1168,7 @@ test('multi-chain pipeline → graph wiring N distinct tools-less agents (one .a
   const { files } = generateWorkflowFromN8n(parsed)
 
   // one graph + one agent file per chain, namespaced by node id
-  const graph = files['twoStepChain/twoStepChain.graph.ts']
+  const graph = files['twoStepChain/twoStepChain.flow.ts']
   assert.ok(graph, 'graph emitted')
   const draft = files['twoStepChain/twoStepChain_draft.agent.ts']
   const polish = files['twoStepChain/twoStepChain_polish.agent.ts']
@@ -1208,12 +1200,12 @@ test('chain + real Agent → two agents; tools attributed to the Agent, none to 
   assert.equal(parsed.shape, 'graph-with-agent')
   const { files } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['triageAndReply/triageAndReply.graph.ts']
+  const graph = files['triageAndReply/triageAndReply.flow.ts']
   const summarize = files['triageAndReply/triageAndReply_summarize.agent.ts']
   const replyAgent = files['triageAndReply/triageAndReply_replyAgent.agent.ts']
   assert.ok(graph && summarize && replyAgent, 'graph + both agent files')
 
-  // graph wires the chain into the real agent
+  // flow wires the chain into the real agent
   assert.match(graph, /summarize: "triageAndReply_summarizeAgent"/)
   assert.match(graph, /replyAgent: "triageAndReply_replyAgentAgent"/)
   assert.match(graph, /summarize: \{[^}]*next: "replyAgent"/s)
@@ -1303,7 +1295,7 @@ test('toolWorkflow: a cross-workflow ref with no resolver skips the workflow (ex
 test('cross-node ref: $(name).first().json.<path> lowers to ref(), not a dropped TODO', () => {
   const parsed = parseN8n(loadFixture('cross-node-ref.json'))
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['crossNodeRef/crossNodeRef.graph.ts']
+  const graph = files['crossNodeRef/crossNodeRef.flow.ts']
   assert.ok(graph, 'graph file emitted')
   // Build's `endpoint` reads Config.first().json.apiBase — a non-adjacent node —
   // and must resolve to a declarative cross-node ref, not vanish to a comment.
@@ -1323,14 +1315,14 @@ test('cross-node ref: $(name).first().json.<path> lowers to ref(), not a dropped
 test('computed Set node (transform field) → generated function, not editFields', () => {
   const parsed = parseN8n(loadFixture('computed-set.json'))
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['computedSet/computedSet.graph.ts']
+  const graph = files['computedSet/computedSet.flow.ts']
   assert.ok(graph, 'graph emitted')
 
   // Build has a `$json.a * 1.2` transform → it is functionized, not editFields.
-  assert.doesNotMatch(graph, /build: "graph:editFields"/)
+  assert.doesNotMatch(graph, /build: "flow:editFields"/)
   assert.match(graph, /build: "codeStubBuild"/)
   // Use is pure-ref/static → it stays a declarative editFields node.
-  assert.match(graph, /use: "graph:editFields"/)
+  assert.match(graph, /use: "flow:editFields"/)
   // the downstream ref into Build still resolves by node id + field
   assert.match(graph, /ref\("build", "total"\)/)
 
@@ -1349,7 +1341,7 @@ test('computed Set node (transform field) → generated function, not editFields
 test('executeCommand → execution:execute addon call, wireAddon @pikku/addon-execution', () => {
   const parsed = parseN8n(loadFixture('execute-command.json'))
   const { files } = generateWorkflowFromN8n(parsed)
-  const graph = files['executeCommand/executeCommand.graph.ts']
+  const graph = files['executeCommand/executeCommand.flow.ts']
   assert.ok(graph, 'graph emitted')
   // the executeCommand node maps to the addon rpc directly — no stub
   assert.match(graph, /run: "execution:execute"/)
@@ -1393,7 +1385,7 @@ test('chainRetrievalQa becomes a deterministic retrieve-then-answer pipeline', (
   const { files } = generateWorkflowFromN8n(parsed)
 
   // the store is a main-flow retrieval step feeding the promoted agent
-  const graph = files['retrievalQaChain/retrievalQaChain.graph.ts']
+  const graph = files['retrievalQaChain/retrievalQaChain.flow.ts']
   assert.ok(graph, 'graph file emitted')
   assert.match(graph, /qdrantVectorStore: "qdrant:query"/)
   assert.match(graph, /collection: "handbook"/)
@@ -1423,14 +1415,14 @@ test('vectorStore insert becomes a split → ingest pipeline', () => {
   const parsed = parseN8n(loadFixture('rag-ingestion-qdrant.json'))
   const { files } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['ingestHandbook/ingestHandbook.graph.ts']
+  const graph = files['ingestHandbook/ingestHandbook.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // the store node becomes the fat `<ns>:ingest` (embeds chunks + upserts)
   assert.match(graph, /qdrantVectorStore: "qdrant:ingest"/)
 
-  // a graph:splitText node is synthesized ahead of the ingest
-  assert.match(graph, /"graph:splitText"/)
+  // a flow:splitText node is synthesized ahead of the ingest
+  assert.match(graph, /"flow:splitText"/)
 
   // the splitter reads the main predecessor's payload, strategy + chunk sizes
   // come from the n8n text-splitter sub-node
@@ -1440,7 +1432,7 @@ test('vectorStore insert becomes a split → ingest pipeline', () => {
   assert.match(graph, /chunkOverlap: 80/)
 
   // main flow: trigger → splitText → ingest
-  const splitId = graph.match(/(\w+): "graph:splitText"/)?.[1]
+  const splitId = graph.match(/(\w+): "flow:splitText"/)?.[1]
   assert.ok(splitId, 'split node id')
   assert.match(
     graph,
@@ -1465,7 +1457,7 @@ test('expressions nested inside array/object params are lowered element-wise, no
   const parsed = parseN8n(loadFixture('nested-expression-containers.json'))
   const { files } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['nestedExpr/nestedExpr.graph.ts']
+  const graph = files['nestedExpr/nestedExpr.flow.ts']
   assert.ok(graph, 'graph file emitted')
 
   // an expression inside an array element is lowered to a ref, and its

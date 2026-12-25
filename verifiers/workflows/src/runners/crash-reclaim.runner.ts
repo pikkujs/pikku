@@ -18,7 +18,7 @@
  *      and the run completes with that attempt's result.
  *   2. A step that loses its worker on every attempt fails with
  *      `WorkflowStepLeaseExpiredError` once they are spent, and the run fails.
- *   3. (1) for a `pikkuWorkflowGraph` node.
+ *   3. (1) for a `pikkuFlow` node.
  *   4. The sweep leaves a run alone while its step's lease is live, nothing
  *      re-dispatches the step once the lease lapses until the sweep runs, and
  *      the sweep then picks the run up.

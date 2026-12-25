@@ -612,7 +612,7 @@ describe('graph forEach with recover', () => {
           return { ok: true }
         }
         if (rpcName === 'handleFailure') {
-          recovered.push(wire.graph.recoveringFrom.stepName)
+          recovered.push(wire.flow.recoveringFrom.stepName)
         }
         return {}
       },

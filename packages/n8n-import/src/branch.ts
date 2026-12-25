@@ -1,6 +1,6 @@
 /**
  * Normalize n8n conditional nodes (IF / Filter / Switch) into a canonical
- * branch spec that maps onto @pikku/addon-graph's `branch` function. Structural
+ * branch spec that maps onto @pikku/addon-flow's `branch` function. Structural
  * only — operand values stay raw (n8n literals or `={{ … }}` expressions) and are
  * lowered to `ref`/`template`/literal by the codegen.
  *
@@ -33,7 +33,7 @@ interface BranchNode {
   parameters: Record<string, unknown>
 }
 
-/** n8n v1 operator names → the v2 names @pikku/addon-graph's `branch` uses. */
+/** n8n v1 operator names → the v2 names @pikku/addon-flow's `branch` uses. */
 const V1_OPERATION: Record<string, string> = {
   equal: 'equals',
   notEqual: 'notEquals',

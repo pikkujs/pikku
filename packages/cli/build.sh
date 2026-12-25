@@ -145,6 +145,17 @@ rm -rf "$_bootstrap_dir"
 test -f package.json || { echo "Refusing to run outside package root"; exit 1; }
 rm -rf -- .pikku/{contributor,gateway} .pikku/backends/cli/{contributor,gateway}
 
+# The published bootstrap still imports the former flow factory from core.
+# Only patch its temporary output. The local generator below replaces it.
+node -e '
+  const fs = require("node:fs")
+  for (const file of process.argv.slice(1)) {
+    if (!fs.existsSync(file)) continue
+    const source = fs.readFileSync(file, "utf8")
+    fs.writeFileSync(file, source.replaceAll("pikkuWorkflowGraph", "pikkuFlow").replaceAll("PikkuWorkflowGraph", "PikkuFlow"))
+  }
+' .pikku/{,backends/*/}workflow/pikku-workflow-types.gen.ts
+
 # Build TypeScript (may fail if published CLI generates stale types)
 echo "Building TypeScript to dist..."
 npx tsc -b || true

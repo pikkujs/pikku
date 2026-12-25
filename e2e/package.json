@@ -32,7 +32,7 @@
     "@pikku/addon-emails": "workspace:*",
     "@pikku/addon-fake-crm": "workspace:*",
     "@pikku/addon-gmail": "0.1.9",
-    "@pikku/addon-graph": "workspace:*",
+    "@pikku/addon-flow": "workspace:*",
     "@pikku/addon-hmac-signer": "workspace:*",
     "@pikku/addon-mandrill": "0.2.1",
     "@pikku/addon-oauth-api": "workspace:*",

@@ -1,8 +1,5 @@
-/** What `pikkuWorkflowGraph` takes. */
-export interface PikkuWorkflowGraphConfig<
-  FuncMap extends Record<string, string>,
-  T,
-> {
+/** What `pikkuFlow` takes. */
+export interface PikkuFlowConfig<FuncMap extends Record<string, string>, T> {
   /** Keeps the graph in the codebase but out of the build. */
   disabled?: true
   /** Unique across the project. It is how the graph is started and how its runs are grouped. */
@@ -23,9 +20,9 @@ export interface PikkuWorkflowGraphConfig<
   notes?: string[]
 }
 
-/** The marker `pikkuWorkflowGraph` returns; the graph itself is read from source by `pikku all`. */
-export interface PikkuWorkflowGraphResult {
-  __type: 'pikkuWorkflowGraph'
+/** The marker `pikkuFlow` returns; the graph itself is read from source by `pikku all`. */
+export interface PikkuFlowResult {
+  __type: 'pikkuFlow'
   name?: string
   description?: string
   tags?: string[]
@@ -42,11 +39,11 @@ export interface PikkuWorkflowGraphResult {
  *
  * @example snippet: workflowGraph
  */
-export function pikkuWorkflowGraph<
-  const FuncMap extends Record<string, string>,
->(config: PikkuWorkflowGraphConfig<FuncMap, any>): PikkuWorkflowGraphResult {
+export function pikkuFlow<const FuncMap extends Record<string, string>>(
+  config: PikkuFlowConfig<FuncMap, any>
+): PikkuFlowResult {
   return {
-    __type: 'pikkuWorkflowGraph',
+    __type: 'pikkuFlow',
     name: config.name,
     description: config.description,
     tags: config.tags,

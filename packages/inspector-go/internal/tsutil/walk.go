@@ -119,7 +119,7 @@ func passesRpc(arg *ast.Node) bool {
 var wireKeys = map[string]bool{
 	"rpc": true, "setSession": true, "getSession": true, "clearSession": true,
 	"setInitialSession": true, "http": true, "channel": true, "queue": true, "scheduledTask": true,
-	"workflow": true, "graph": true, "mcp": true, "cli": true, "trigger": true,
+	"workflow": true, "flow": true, "mcp": true, "cli": true, "trigger": true,
 	"messaging": true, "getCredential": true, "getCredentials": true, "setCredential": true,
 }
 

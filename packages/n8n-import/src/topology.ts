@@ -115,7 +115,7 @@ export function buildTopology(parsed: ParsedWorkflow): Topology {
     if (!sourceId || !graphNodeIds.has(sourceId)) continue
     const topo = byNodeId[sourceId]!
 
-    // A branch node routes via `graph.branch(key)`, so its `next` must always be
+    // A branch node routes via `flow.branch(key)`, so its `next` must always be
     // a Record keyed by output-slot index — even a single-output Filter, whose
     // key must match so a false result can dead-end instead of always flowing on.
     const isBranch = roleByNodeId[sourceId] === 'branch'

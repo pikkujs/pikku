@@ -22,7 +22,7 @@ const SCAFFOLD = obj({
   middlewareDir: 'any',
   permissionDir: 'any',
   pikkuDir: 'any',
-  graph: 'any',
+  flow: 'any',
   rpc: 'any',
   analytics: 'any',
   cors: 'any',
@@ -271,6 +271,7 @@ const MOVED_TOP_LEVEL: Record<
 }
 
 const NESTED_MOVED: Record<string, string> = {
+  'scaffold.graph': 'has moved to scaffold.flow',
   'allow.complexWorkflows':
     'is gone: pikkuWorkflowComplexFunc was removed, so there is nothing to allow. Delete it, and rewrite any workflow still using that function (see docs/MIGRATION.md, pikkuWorkflowComplexFunc removed)',
   'scenarios.environments':

@@ -8,7 +8,7 @@ tags: workflow
 # A workflow runs only from its compiled graph; there is no complex workflow
 
 Decided 2026-12-12 by the owner. A workflow is a `pikkuWorkflowFunc` compiled
-to a graph, a `pikkuWorkflowGraph`, or a `pikkuScenario` compiled to a graph.
+to a graph, a `pikkuFlow`, or a `pikkuScenario` compiled to a graph.
 The runtime runs the graph and nothing else.
 
 ```decision

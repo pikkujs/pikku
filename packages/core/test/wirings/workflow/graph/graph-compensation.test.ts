@@ -41,8 +41,8 @@ const rpc = {
       return handler.compensate!(data, wire.workflow.compensatingFor)
     }
     log.push(`do:${base}`)
-    if (wire.graph?.recoveringFrom) {
-      recovering.push({ rpc: base, from: wire.graph.recoveringFrom })
+    if (wire.flow?.recoveringFrom) {
+      recovering.push({ rpc: base, from: wire.flow.recoveringFrom })
     }
     return handler.forward(data, wire)
   },
@@ -256,7 +256,7 @@ describe('graph saga compensation', () => {
 })
 
 describe('graph recover', () => {
-  test('a failing node runs its recover node, with the error on graph.recoveringFrom', async () => {
+  test('a failing node runs its recover node, with the error on flow.recoveringFrom', async () => {
     register('a', boom('payment down'))
     register('fallback', ok({ used: true }))
     defineGraph('recoverNode', 'a', {

@@ -31,6 +31,23 @@ Version numbers in brackets are the release of the named package that shipped th
 
 ## 0.13.0 changes
 
+### Declarative workflows use `pikkuFlow`
+
+1. In `pikku.config.json`, change `scaffold.graph` to `scaffold.flow` if enabled.
+2. Run `pikku update` to review the migration and `pikku update --update` to apply it.
+   The migration updates named workflow imports, direct wire access, literal
+   node and tool references, and the `@pikku/addon-graph` dependency.
+3. Review any custom imports, aliases and dynamically built RPC names. Replace
+   `pikkuWorkflowGraph` with `pikkuFlow`, `wire.graph.graphName` with
+   `wire.flow.flowName`, and the default `graph:` addon prefix with `flow:`.
+   A destructured `{ flow: graph }` keeps its local name. Use
+   `@pikku/addon-flow` for built-in nodes.
+4. Regenerate with `pikku all`. Existing source filenames may stay as they are.
+   New n8n imports write `*.flow.ts`.
+
+The compiled graph format and run state are unchanged. Drain active runs
+that call `graph:*` before removing that namespace. Stored RPC names are literal.
+
 > **TODO (release workstream):** fill in this section when 0.13.0 is cut. Known items so far:
 >
 > - `@pikku/core/services` no longer re-exports the in-memory workflow, queue, trigger and gateway services (pending `refactor/core-services-surface`).
@@ -106,7 +123,7 @@ An approval submitted at or after expiry receives HTTP 409, even if the schedule
 A "complex" workflow was a `pikkuWorkflowComplexFunc` whose TypeScript body ran as arbitrary code, with `workflow.do('name', async () => …)` closures as steps. Its steps were not all in the workflow graph, so it could not be replayed against a changed definition, migrated, or shown in the console. It is gone. A workflow is now one of:
 
 - `pikkuWorkflowFunc`, a body of the step DSL that compiles to a graph;
-- `pikkuWorkflowGraph`, a graph written as data;
+- `pikkuFlow`, a graph written as data;
 - `pikkuScenario`, which compiles to a graph too.
 
 The runtime runs only the compiled graph. A workflow whose generated meta has no graph fails when it starts, naming the workflow and telling you to rerun `pikku`. A call to `pikkuWorkflowComplexFunc` fails `pikku all` with `PKU643` (the code that used to say complex workflows were not allowed), and the generated types no longer export it. `allow.complexWorkflows` is gone from `pikku.config.json`: the loader refuses it, naming this entry, so delete the key.
@@ -471,7 +488,7 @@ The routes stay one per action. They take an optional session and leave the deci
 
 What to do:
 
-- **Schedules, triggers and queue jobs:** a workflow or agent started with no user now fails with `Authentication required`. Add `auth: false`. A workflow written as `pikkuWorkflowFunc(async ...)` must use the `{ auth: false, func }` form, and `pikkuWorkflowGraph` takes `auth` too.
+- **Schedules, triggers and queue jobs:** a workflow or agent started with no user now fails with `Authentication required`. Add `auth: false`. A workflow written as `pikkuWorkflowFunc(async ...)` must use the `{ auth: false, func }` form, and `pikkuFlow` takes `auth` too.
 - **Clients of the generated routes:** add `expose: true` to each workflow or agent they call. Send a session unless it is `auth: false`.
 - **A run with an owner** is only for that owner, even on an `auth: false` workflow.
 - **Permissions on status:** a workflow's permissions are not run on status, stream or approve. A run is read by its owner, and answered by the gate's `approvers`.
@@ -520,7 +537,7 @@ Related changes:
 - **A route built for one agent cannot resume another agent's run.** `rpc.exposedAgent.resume` and `.approve` take the route's `expectedAgentName`; after the run's owner is checked, a run of a different agent answers 403 `This run does not belong to this agent`. `rpc.agent.resume`, `.approve`, `resumeAgent` and `resumeAgentSync` take no agent name: they check only the run's owner and the run's own agent's auth. The `agentApprove(name)` helper now calls `rpc.exposedAgent.approve`, so its agent must be `expose: true`.
 - **A published addon** keeps its old meta until it is rebuilt, so its workflows stay open until then.
 
-To find affected code, search for `pikkuWorkflowFunc`, `pikkuWorkflowGraph`, `pikkuAgent(`, `rpc.startWorkflow`, `workflow.approval(` and `assertWorkflowRunOwner`, and run `pikku validate`.
+To find affected code, search for `pikkuWorkflowFunc`, `pikkuFlow`, `pikkuAgent(`, `rpc.startWorkflow`, `workflow.approval(` and `assertWorkflowRunOwner`, and run `pikku validate`.
 
 ### `pikku dev` and `pikku serve` read vault secrets over HTTP from a connection file
 
@@ -838,7 +855,7 @@ The same check rejects what replay would repeat: `Date.now()`, `new Date()` with
 
 Scenarios are held to the same rules. To find affected workflows, run `pikku all` and read `PKU641`. There is no opt-out.
 
-### A `pikkuWorkflowGraph` the compiler cannot read fails the build
+### A `pikkuFlow` the compiler cannot read fails the build
 
 A graph used to be compiled with whatever the extractor could read, and the rest was dropped without a word: a node with a computed function name, a `config` entry for a node that is not in `nodes`, an option it did not know, a `next` that pointed nowhere. `pikku validate` and `pikku all` now stop with `[PKU646]`, one line per problem naming the node and the key. These now fail:
 
@@ -1470,7 +1487,7 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
 
   The lease services are `InMemoryLeaseService` (`@pikku/core/services`), `PgKyselyLeaseService`, `KyselyLeaseService` (SQLite, single host only) and `RedisLeaseService`. They need the `pikku_lease` table and the `workflow_step.lease_expires_at` column, which `pikku db generate` writes.
 
-- **The `onError` step option and graph `onError` node field are removed** (core 0.12.135 `ce3e5f5`). A graph node uses `recover` (`nodeId`, `nodeId[]` or `'ignore'`) and reads the failure from `wire.graph.recoveringFrom`. A DSL workflow undoes completed steps with saga compensation: a function declares `compensate`, `workflow.milestone(name)` bounds how far the unwind goes, and `{ compensate: false }` opts a call out. `getRunSteps` is now abstract on `PikkuWorkflowService`.
+- **The `onError` step option and graph `onError` node field are removed** (core 0.12.135 `ce3e5f5`). A graph node uses `recover` (`nodeId`, `nodeId[]` or `'ignore'`) and reads the failure from `wire.flow.recoveringFrom`. A DSL workflow undoes completed steps with saga compensation: a function declares `compensate`, `workflow.milestone(name)` bounds how far the unwind goes, and `{ compensate: false }` opts a call out. `getRunSteps` is now abstract on `PikkuWorkflowService`.
 
   ```ts
   // before (graph)
@@ -1775,10 +1792,10 @@ Declare `VIRTUAL_USER_VERIFY_KEY` as an optional variable. Delete the `SCENARIO_
   - The dev "Sign in as …" switcher is removed (cli 0.12.187 `8606fd7`): `useDevVirtualUsers`, `signInAsVirtualUser`, and the earlier `useDevActors` and `<DevActorSwitcher>`. To sign in with one click, post a virtual user id to `/auth/sign-in/switch-virtual-user`.
 - **Removed packages:** `@pikku/mantine` (use Tailwind and shadcn), `@pikku/react-layout-panel` (now a shadcn registry item), `@pikku/cucumber` (use `pikkuFeature`, `pikkuScenario` and `pikkuScenarioStep`), `@pikku/shadcdn` (use `npx shadcn add`), and `@pikku/console` (see [the Console](#the-pikku-console-is-no-longer-served-by-the-cli)).
 - **`@pikku/code-edit`**: the brand placeholder helpers, Unsplash search and site crawling are removed (`862a4f5`).
-- **`@pikku/addon-graph`**: `graph:map` → `graph:fanout` (`cb079cc`).
+- **`@pikku/addon-flow`**: `flow:map` → `flow:fanout` (`cb079cc`).
 - **`@pikku/addon-console`**: `getAddonMeta` is paginated (`{ cursor?, limit?, … }` → `{ packages, total, nextCursor }`), and the `oauth-*` functions are removed.
 
-**Find:** `rg -n "@pikku/(mantine|react-layout-panel|cucumber|shadcdn|console)\b|@pikku/react/i18n|useI18n|useDev(Actors|VirtualUsers)|DevActorSwitcher|graph:map"`
+**Find:** `rg -n "@pikku/(mantine|react-layout-panel|cucumber|shadcdn|console)\b|@pikku/react/i18n|useI18n|useDev(Actors|VirtualUsers)|DevActorSwitcher|flow:map"`
 
 ---
 

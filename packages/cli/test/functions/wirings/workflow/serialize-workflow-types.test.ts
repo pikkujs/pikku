@@ -22,7 +22,7 @@ describe('serializeWorkflowTypes', () => {
     )
   })
 
-  test('pikkuWorkflowGraph node funcs admit RPC, workflow and agent names', () => {
+  test('pikkuFlow node funcs admit RPC, workflow and agent names', () => {
     const result = emit()
     assert.match(result, /keyof FlattenedRPCMap & string/)
     assert.match(result, /keyof FlattenedWorkflowMap & string/)

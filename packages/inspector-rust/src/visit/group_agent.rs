@@ -453,7 +453,7 @@ impl Context<'_> {
                 self.log.critical(
                     codes::INVALID_VALUE,
                     format!(
-                        "AI agent '{agent_name}' workflows array contains a string literal '{}'. Use a workflow reference instead (e.g., ref('<workflowName>') or import the pikkuWorkflowGraph variable).",
+                        "AI agent '{agent_name}' workflows array contains a string literal '{}'. Use a workflow reference instead (e.g., ref('<workflowName>') or import the pikkuFlow variable).",
                         el.text()
                     ),
                 );
@@ -471,7 +471,7 @@ impl Context<'_> {
                 }
                 self.log.critical(
                     codes::INVALID_VALUE,
-                    format!("AI agent '{agent_name}' workflows array contains identifier '{}' that could not be resolved to a pikkuWorkflowGraph.", el.text()),
+                    format!("AI agent '{agent_name}' workflows array contains identifier '{}' that could not be resolved to a pikkuFlow.", el.text()),
                 );
             }
         }
@@ -507,7 +507,7 @@ impl Context<'_> {
     }
 
     fn resolve_identifier_to_workflow_name(&mut self, ident: P<Node>) -> String {
-        let Some(decl) = self.pikku_call_declaration(ident, &["pikkuWorkflowGraph", "pikkuWorkflow"]) else { return String::new() };
+        let Some(decl) = self.pikku_call_declaration(ident, &["pikkuFlow", "pikkuWorkflow"]) else { return String::new() };
         if let Some(v) = string_property_of_first_arg(decl, "name") {
             return v;
         }

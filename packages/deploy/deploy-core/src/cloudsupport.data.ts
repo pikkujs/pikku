@@ -26,7 +26,7 @@ export const CLOUDSUPPORT: CloudSupportData = {
           'Reads and writes the local disk (node:fs, node:path, node:os): the meta, state-diff and code-edit services.',
       },
     ],
-    '@pikku/addon-graph': [
+    '@pikku/addon-flow': [
       {
         versions: '*',
         cloud: {

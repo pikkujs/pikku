@@ -84,7 +84,7 @@ export interface WorkflowRef {
 
 /**
  * How an authenticated n8n HTTP Request node injects its auth into the native
- * `graph:httpRequest` call. Carries only NAMES and static constants — never the
+ * `flow:httpRequest` call. Carries only NAMES and static constants — never the
  * secret value — so it is safe to serialize into the node's declarative input
  * (which is persisted to durable step state). The function resolves the actual
  * secret at request time via the SecretService.
@@ -126,7 +126,7 @@ export interface ParsedNode {
   rpcName: string
   /** Set on executeWorkflow / toolWorkflow nodes — their sub-workflow target. */
   workflowRef?: WorkflowRef
-  /** Set on an authenticated HTTP Request node mapped to `graph:httpRequest`. */
+  /** Set on an authenticated HTTP Request node mapped to `flow:httpRequest`. */
   httpAuth?: HttpAuthDescriptor
   /**
    * Set on a Set / Edit Fields node whose assignments carry a non-declarative
@@ -144,7 +144,7 @@ export interface ParsedNode {
   ragQuery?: string
   /**
    * Set on an `ingestion` node (a vector store in `insert` mode): the node id of
-   * the synthesized `graph:splitText` node whose `chunks` output feeds this
+   * the synthesized `flow:splitText` node whose `chunks` output feeds this
    * node's `texts` input (`<ns>:ingest` embeds the chunks + upserts in one call).
    */
   ingestChunksFrom?: string
@@ -168,7 +168,7 @@ export interface ImportDiagnostic {
 
 /**
  * Resolve an n8n workflow id to the registered Pikku workflow name (the `name`
- * passed to `pikkuWorkflowGraph`) — built from the whole import set. Returns
+ * passed to `pikkuFlow`) — built from the whole import set. Returns
  * undefined when the target isn't part of the import.
  */
 export type WorkflowRefResolver = (n8nId: string) => string | undefined

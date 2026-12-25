@@ -1490,19 +1490,19 @@ export function validateScenarioFeatures(
 }
 
 /**
- * A `pikkuWorkflowGraph` node that references the `graph:` namespace (e.g.
- * `graph:editFields`) needs @pikku/addon-graph wired — otherwise the RPC never
+ * A `pikkuFlow` node that references the `flow:` namespace (e.g.
+ * `flow:editFields`) needs @pikku/addon-flow wired — otherwise the RPC never
  * registers and codegen fails deep in type-checking with an opaque error. Fail
- * early with an actionable message pointing at `scaffold: { graph: true }`.
+ * early with an actionable message pointing at `scaffold: { flow: true }`.
  */
 export function validateWorkflowGraphAddons(
   logger: InspectorLogger,
   state: InspectorState
 ): void {
-  const addonGraphWired = Array.from(
+  const flowAddonWired = Array.from(
     state.rpc.wireAddonDeclarations.values()
-  ).some((decl) => decl.package === '@pikku/addon-graph')
-  if (addonGraphWired) {
+  ).some((decl) => decl.package === '@pikku/addon-flow')
+  if (flowAddonWired) {
     return
   }
 
@@ -1511,7 +1511,7 @@ export function validateWorkflowGraphAddons(
       if (!('rpcName' in node) || typeof node.rpcName !== 'string') {
         continue
       }
-      if (!node.rpcName.startsWith('graph:')) {
+      if (!node.rpcName.startsWith('flow:')) {
         continue
       }
       if (state.functions.meta[node.rpcName]) {
@@ -1519,9 +1519,9 @@ export function validateWorkflowGraphAddons(
       }
       logger.critical(
         ErrorCode.WORKFLOW_GRAPH_ADDON_NOT_WIRED,
-        `Workflow graph '${name}' references '${node.rpcName}' but @pikku/addon-graph is not wired. ` +
-          `Enable "scaffold": { "graph": true } in pikku.config.json (and install @pikku/addon-graph), ` +
-          `or wire it manually with wireAddon({ name: 'graph', package: '@pikku/addon-graph' }).`
+        `Workflow graph '${name}' references '${node.rpcName}' but @pikku/addon-flow is not wired. ` +
+          `Enable "scaffold": { "flow": true } in pikku.config.json (and install @pikku/addon-flow), ` +
+          `or wire it manually with wireAddon({ name: 'flow', package: '@pikku/addon-flow' }).`
       )
     }
   }

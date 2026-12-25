@@ -47,10 +47,10 @@ export const categorize = pikkuSessionlessFunc<
   { score: number },
   { category: string; passed: boolean }
 >({
-  func: async (_services, { score }, { graph }) => {
+  func: async (_services, { score }, { flow }) => {
     const passed = score >= 70
-    if (graph) {
-      graph.branch(passed ? 'pass' : 'fail')
+    if (flow) {
+      flow.branch(passed ? 'pass' : 'fail')
     }
     return { category: passed ? 'pass' : 'fail', passed }
   },
