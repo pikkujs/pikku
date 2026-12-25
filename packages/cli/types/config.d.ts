@@ -541,6 +541,13 @@ export type PikkuCLIInput = {
   addon?:
     | boolean
     | {
+        /**
+         * The addon adds something of its own to the app: tables, agents,
+         * workflows, harnesses or Studio screens. Without it an addon is a
+         * connection, which only passes calls to an outside service, and
+         * shipping any of those fails the build (PKU923). Default false.
+         */
+        extension?: boolean
         categories?: string[]
         icon?: string
         displayName?: string

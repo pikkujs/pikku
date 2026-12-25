@@ -317,6 +317,18 @@ A column or a table that left `db/tables.ts` used to be refused. It is now writt
 
 To keep a column's rows through a rename, declare the column under the new name with `renamedFrom: 'old_name'`; `generate` writes `RENAME COLUMN` and needs no approval. Delete `renamedFrom` once the migration is applied. A table rename is not supported: it is a drop and a create. Changing an existing column's type or making it `NOT NULL` is still refused.
 
+### An addon that is more than a connection says so (`PKU923`)
+
+An addon is now a connection unless its `pikku.config.json` says otherwise. A connection passes calls to an outside service. An addon that ships tables, agents, workflows, harnesses or Studio screens is an extension, and `pikku all` fails with `PKU923`, naming what it found, until its config says so:
+
+```json
+{ "addon": { "extension": true } }
+```
+
+- **What to do:** in each addon package that fails, add `"extension": true` to the `addon` block, or replace `"addon": true` with the block above. Functions, secrets, variables, contracts, triggers and webhooks need nothing.
+- **Order:** upgrade `@pikku/cli` first. An older CLI refuses the key as unknown.
+- **Apps** that only wire addons change nothing.
+
 ### An addon declares its tables in `db/tables.ts`; the SQL per dialect is gone
 
 An addon that ships tables now declares them with `defineTables` from `#pikku/addon/db` in its own `db/tables.ts`. `pikku all` and `pikku db export` publish the declaration as plain JSON in `.pikku/db/pikku-db-meta.gen.json`, with no database, and the app's `pikku db generate` adds it to its own declaration. The artifact that carried SQL per dialect (`{ sqlite, postgres, mysql }`), and the per-addon migration it produced, are gone.
