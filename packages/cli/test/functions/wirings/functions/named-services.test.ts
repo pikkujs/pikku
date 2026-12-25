@@ -68,7 +68,7 @@ test('routing without a static provider requires an explicit opt-out', () => {
 })
 
 test('duplicate definitions and provider method collisions fail generation', () => {
-  for (const name of ['infra', 'connect', '__proto__', '*']) {
+  for (const name of ['infra', 'connect', 'temporal', '__proto__', '*']) {
     const unit = state()
     unit.namedServices!.push({
       service: 'graph',
@@ -89,4 +89,10 @@ test('a retained registration cannot initialize a pruned sibling', () => {
     variable: 'other',
   })
   assert.throws(() => namedServicePlan(unit), /other.*own module/)
+})
+
+test('the named graph registry keeps the provider history store', () => {
+  const code = serializeNamedServices(state('notify'), '/gen/services.ts', {})
+  assert.match(code, /temporal: graph\.temporal,/)
+  assert.doesNotMatch(code, /graph\.temporal\.bind/)
 })

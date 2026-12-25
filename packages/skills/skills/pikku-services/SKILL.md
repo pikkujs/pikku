@@ -74,6 +74,14 @@ database uses `KyselyGraphService`. Run `pikku db generate` and `pikku db migrat
 to install `pikku_graph_edges` before boot. With no open database, edges live
 in memory until the process exits. See `pikku doc defineGraph` and `docs/graph.md`.
 
+Add `temporal: true` to keep history. Write with
+`connect(from, to, { at })` / `disconnect(..., { at })` and read with
+`at(validAt, { knownAt }).has/outgoing/incoming`, all in epoch milliseconds. The
+plain reads mean in effect now. A provider without `graph.temporal` refuses to
+bind it, and `pikku db generate` adds `pikku_graph_history`. History starts
+empty, is never erased, and never grants access: check present-day permission
+first. See the History section of `docs/graph.md`.
+
 ## Named service selection
 
 Use literal provider reads such as `graph.catalog` and `messaging.alerts`.
