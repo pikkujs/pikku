@@ -1,9 +1,11 @@
+import { writeFileInDir, removeFileInDir } from '../../utils/file-writer.js'
 import { writeIncidentScaffold } from '../wirings/incidents/scaffold.js'
 import { writeMessagingScaffold } from '../wirings/messaging/scaffold.js'
 import { existsSync, readdirSync } from 'fs'
 import { join, relative, resolve } from 'path'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
+  PRIMITIVE_FILE,
   ErrorCode,
   findUnusedFunctions,
   unresolvedSchemaReferences,
@@ -486,6 +488,21 @@ export const pikkuAllBackendSdk = pikkuSessionlessFunc<void, void>({
       config,
       config.backend!
     )
+  },
+})
+
+export const pikkuAllPrimitives = pikkuSessionlessFunc<void, void>({
+  func: async ({ logger, config, getInspectorState }) => {
+    const { primitives } = await getInspectorState()
+    const file = join(config.outDir, PRIMITIVE_FILE)
+    if (primitives || config.addon) {
+      const metadata = primitives ?? {
+        version: 1,
+        primitives: {},
+        declarations: {},
+      }
+      await writeFileInDir(logger, file, JSON.stringify(metadata, null, 2))
+    } else if (existsSync(file)) await removeFileInDir(logger, file)
   },
 })
 

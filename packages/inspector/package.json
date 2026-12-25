@@ -54,6 +54,7 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "dependencies": {
+    "@ast-grep/napi": "^0.51.4",
     "@openapi-contrib/json-schema-to-openapi-schema": "^4.3.4",
     "@pikku/harness": "^0.12.6",
     "tsx": "^4.23.16",

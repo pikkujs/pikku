@@ -1,3 +1,5 @@
+export { PRIMITIVE_FILE } from './primitive/path.js'
+export type { PrimitiveMetadata } from './primitive/manifest.js'
 export { getInitialInspectorState } from './initial-state.js'
 export { TypesMap } from './types-map.js'
 export type {

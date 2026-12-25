@@ -703,6 +703,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     // resolve in an addon rather than resolve to a module missing the export.
     await workflow.do('Final leaf subpath entries', 'pikkuLeafIndexes', null)
 
+    await workflow.do('Primitive declarations', 'pikkuAllPrimitives', null)
     await workflow.do('Surface usage', 'pikkuAllSurfaceUsage', null)
     await workflow.do(
       'Disabled and unused functions',
