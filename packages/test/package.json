@@ -59,7 +59,8 @@
     "@pikku/core": "^0.12.174"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12"
+    "@types/node": "^26.6.12",
+    "@pikku/otel": "^0.0.1"
   },
   "engines": {
     "node": ">=26"

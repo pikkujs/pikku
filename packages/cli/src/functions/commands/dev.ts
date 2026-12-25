@@ -1,7 +1,7 @@
 import { exitWhenParentDies } from '../../utils/parent-watch.js'
 import { callUserCreateConfig } from '../../utils/call-user-create-config.js'
 import { rm } from 'node:fs/promises'
-import { basename, join, resolve } from 'path'
+import { join, resolve } from 'path'
 import {
   codegenStateFile,
   collectCodegenPass,
@@ -82,7 +82,6 @@ import {
   mockScaffoldEnabled,
   resolveScaffoldFeature,
 } from '../../utils/resolve-scaffold-feature.js'
-import { registerOtlpRuns } from '../wirings/otlp/register-otlp-runs.js'
 import { serverReadyLine } from '../../server/server-ready.js'
 import {
   clearDevAddress,
@@ -278,29 +277,6 @@ export const dev = pikkuSessionlessFunc<
       // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
       process.env.PIKKU_TEST_RUN = 'true'
     }
-    // The process that serves builds the runtime telemetry from PIKKU_OTLP_*,
-    // exactly as `pikku serve` does: PIKKU_TELEMETRY=0 is inert, an endpoint only adds the HTTP sink, a
-    // non-loopback endpoint throws here, at boot. The parent of a multi-backend
-    // dev serves nothing and leaves it to its backends, which inherit the env.
-    const telemetry = createDevTelemetry({
-      mode: plan.mode === 'inline' ? 'inline' : 'parent',
-      // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
-      env: process.env,
-      rootDir: config.rootDir,
-      backend: plan.mode === 'inline' ? plan.backend : undefined,
-      version: resolveProjectVersion(config.rootDir),
-    })
-    const analyticsSinks = createAnalyticsSinks()
-    // The factory receives the publisher and may return a cluster relay.
-    const { services: eventHubServices, connectClusterRelay } =
-      installEventHubDistributor()
-    const tracing = telemetry.enabled
-      ? {
-          tracer: telemetry.tracer,
-          currentTrace: telemetry.currentTrace,
-          recordSqlText: telemetry.recordSqlText,
-        }
-      : undefined
     const coverageService =
       coverage && plan.mode === 'inline'
         ? await startCoverageService(logger, config.rootDir)
@@ -539,20 +515,32 @@ export const dev = pikkuSessionlessFunc<
         config.environments ?? {}
       )
     if (mockOn) registerMockEndpoint(mockProject)
-    // The live runs feed is for a project that turned scaffold.otlpRuns on, and
-    // needs the telemetry of a process that serves: the supervising parent of
-    // several backends runs with telemetry off.
-    if (
-      resolveScaffoldFeature('otlpRuns', config.scaffold?.otlpRuns).enabled &&
-      telemetry.enabled
-    ) {
-      registerOtlpRuns({
-        otlpSinks: telemetry.otlpSinks,
-        eventHub: eventHubServices.eventHub,
-        serviceName: basename(config.rootDir),
-        logger,
-      })
-    }
+    const requiredServices = inspectorState.serviceAggregation.requiredServices
+    const analyticsSinks = createAnalyticsSinks()
+    // The factory receives the publisher and may return a cluster relay.
+    const { services: eventHubServices, connectClusterRelay } =
+      installEventHubDistributor()
+    const liveRuns =
+      requiredServices.has('otlpLive') ||
+      resolveScaffoldFeature('otlpRuns', config.scaffold?.otlpRuns).enabled
+    const telemetry = createDevTelemetry({
+      mode: plan.mode === 'inline' ? 'inline' : 'parent',
+      // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+      env: process.env,
+      rootDir: config.rootDir,
+      backend: plan.mode === 'inline' ? plan.backend : undefined,
+      version: resolveProjectVersion(config.rootDir),
+      publishRuns: liveRuns
+        ? (topic, batch) => eventHubServices.eventHub.publish(topic, batch)
+        : undefined,
+    })
+    const tracing = telemetry.enabled
+      ? {
+          tracer: telemetry.tracer,
+          currentTrace: telemetry.currentTrace,
+          recordSqlText: telemetry.recordSqlText,
+        }
+      : undefined
 
     const configModule = await loadUserModule(pikkuConfigFactory.file)
     const servicesModule = await loadUserModule(singletonServicesFactory.file)
@@ -577,8 +565,6 @@ export const dev = pikkuSessionlessFunc<
     const kysely = resolvedLocalDb
       ? await createKysely(resolvedLocalDb, tracing)
       : undefined
-
-    const requiredServices = inspectorState.serviceAggregation.requiredServices
 
     // Deployed agent units get their runner from the bundler; the dev server
     // has no equivalent, so construct one from env or agents 503 with
@@ -634,7 +620,8 @@ export const dev = pikkuSessionlessFunc<
       userConfig,
       {
         kysely: kysely ?? null,
-        otlpSinks: telemetry.otlpSinks,
+        metrics: telemetry.metrics,
+        ...(telemetry.otlpLive && { otlpLive: telemetry.otlpLive }),
         analyticsSinks,
         logger: telemetry.enabled ? telemetry.logger : new ConsoleLogger(),
         variables,
@@ -733,13 +720,12 @@ export const dev = pikkuSessionlessFunc<
       const { InMemoryChannelStore } = await import('@pikku/core/channel')
       channelStore = new InMemoryChannelStore()
     }
-    // The runtime's own registries win: the tracer and the analytics fan-out
-    // read these instances, so an app that returned others would lose its sinks,
-    // and the event hub's publisher must reach the runtime's distributor.
     const resolvedServices = {
       ...singletonServices,
+      tracer: singletonServices.tracer ?? telemetry.tracer,
       ...(channelStore ? { channelStore } : {}),
-      otlpSinks: telemetry.otlpSinks,
+      metrics: telemetry.metrics,
+      ...(telemetry.otlpLive && { otlpLive: telemetry.otlpLive }),
       analyticsSinks,
       ...eventHubServices,
       getInspectorState,

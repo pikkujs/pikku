@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename } from 'path'
-import { asContextStorage, createRuntimeTelemetry } from '@pikku/core/otlp'
-import type { RuntimeTelemetry } from '@pikku/core/otlp'
+import { asContextStorage, createRuntimeTelemetry } from '@pikku/otel'
+import type { OtlpLivePublish } from '@pikku/core/otlp/runs'
+import type { RuntimeTelemetry } from '@pikku/otel'
 import { ConsoleLogger } from '@pikku/core/services'
 
 export interface DevTelemetryOptions {
@@ -12,7 +13,7 @@ export interface DevTelemetryOptions {
   /** The backend this process serves, when it serves one of several. */
   backend?: string
   version?: string
-  fetch?: typeof fetch
+  publishRuns?: OtlpLivePublish
 }
 
 /**
@@ -27,17 +28,18 @@ export const createDevTelemetry = (
   const env: NodeJS.ProcessEnv =
     options.mode === 'inline' ? { ...options.env } : { PIKKU_TELEMETRY: '0' }
   const name =
+    env.OTEL_SERVICE_NAME?.trim() ||
     env.PIKKU_OTLP_SERVICE_NAME?.trim() ||
     env.PIKKU_PROJECT?.trim() ||
     basename(options.rootDir)
   if (options.backend) {
-    env.PIKKU_OTLP_SERVICE_NAME = `${name}.${options.backend}`
+    env.OTEL_SERVICE_NAME = `${name}.${options.backend}`
   }
   return createRuntimeTelemetry(env, {
     logger: new ConsoleLogger(),
     serviceName: name,
     ...(options.version ? { version: options.version } : {}),
     contextStorage: asContextStorage(new AsyncLocalStorage()),
-    ...(options.fetch ? { fetch: options.fetch } : {}),
+    publishRuns: options.publishRuns,
   })
 }

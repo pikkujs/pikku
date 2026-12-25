@@ -1,14 +1,20 @@
+import { openFunctionSpan } from '../../../core/src/function/function-span.js'
+import type { PikkuWire } from '@pikku/core/types'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Logger } from '../../src/services/logger.js'
-import { NOOP_TRACER } from '../../src/tracer.js'
-import { decodeLogs, decodeTraces } from '../support/otlp-decoder.js'
-import { createTrace, type TraceContext } from '../../src/trace.js'
-import { isLoopbackHost, parseOtlpEndpoint } from '../../src/otlp/loopback.js'
+import type { Logger } from '@pikku/core/services'
+import { NOOP_TRACER } from '@pikku/core/trace'
+import {
+  decodeLogs,
+  decodeMetrics,
+  decodeTraces,
+} from '../../../core/test/support/otlp-decoder.js'
+import { createTrace, type TraceContext } from '@pikku/core/trace'
+import { isLoopbackHost, parseOtlpEndpoint } from '@pikku/core/otlp'
 import {
   createRuntimeTelemetry,
   parseOtlpHeaders,
-} from '../../src/otlp/runtime-telemetry.js'
+} from '../src/runtime-telemetry.js'
 
 const logger = (warnings: string[] = []): Logger => ({
   info() {},
@@ -18,22 +24,45 @@ const logger = (warnings: string[] = []): Logger => ({
   setLevel() {},
 })
 
-const capture = () => {
-  const requests: {
-    url: string
-    headers: Record<string, string>
-    body: Uint8Array
-  }[] = []
-  const fetchImpl = (async (url: string, init: RequestInit) => {
+import { before, after, beforeEach } from 'node:test'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+
+const requests: {
+  url: string
+  body: Uint8Array
+  headers: Record<string, unknown>
+}[] = []
+let endpoint: string
+const server = createServer((req, res) => {
+  const chunks: Buffer[] = []
+  req.on('data', (chunk: Buffer) => chunks.push(chunk))
+  req.on('end', () => {
     requests.push({
-      url,
-      headers: init.headers as Record<string, string>,
-      body: init.body as Uint8Array,
+      url: req.url!,
+      headers: req.headers,
+      body: Buffer.concat(chunks),
     })
-    return new Response(null, { status: 200 })
-  }) as never
-  return { requests, fetchImpl }
-}
+    if (req.url === '/redirect') {
+      res.writeHead(307, { location: endpoint + '/unexpected' })
+    }
+    res.end()
+  })
+})
+before(async () => {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  endpoint =
+    'http://127.0.0.1:' +
+    (server.address() as { port: number }).port +
+    '/v1/otlp'
+})
+beforeEach(() => {
+  requests.length = 0
+})
+after(() => {
+  server.close()
+})
 
 describe('loopback guard', () => {
   test('accepts only addresses that stay on this machine', () => {
@@ -136,56 +165,10 @@ describe('createRuntimeTelemetry', () => {
     ...extra,
   })
 
-  test('no endpoint: the tracer is real, no HTTP sink is registered, and a sink added later receives spans', async () => {
-    const telemetry = createRuntimeTelemetry(
-      {},
-      { logger: logger(), serviceName: 'x' }
-    )
-    assert.equal(telemetry.enabled, true)
-    assert.notEqual(telemetry.tracer, NOOP_TRACER)
-    assert.equal(telemetry.otlpSinks.list().length, 0)
-    const names: string[] = []
-    telemetry.otlpSinks.add({
-      exportSpans: (spans) => void names.push(...spans.map((s) => s.name)),
-      exportLogs() {},
-      exportMetrics() {},
-      flush: async () => {},
-      close: async () => {},
-    })
-    telemetry.tracer.startSpan('late', createTrace()).end()
-    assert.deepEqual(names, ['late'])
-    await telemetry.close()
-  })
-
-  test('an endpoint registers exactly one sink: the HTTP exporter', () => {
-    const telemetry = createRuntimeTelemetry(
-      { PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:4000/v1/otlp' },
-      options()
-    )
-    assert.equal(telemetry.otlpSinks.list().length, 1)
-  })
-
-  test('PIKKU_TELEMETRY=0 still hands out a registry that accepts sinks', () => {
-    const telemetry = createRuntimeTelemetry(
-      { PIKKU_TELEMETRY: '0' },
-      options()
-    )
-    assert.equal(telemetry.enabled, false)
-    assert.doesNotThrow(() =>
-      telemetry.otlpSinks.add({
-        exportSpans() {},
-        exportLogs() {},
-        exportMetrics() {},
-        flush: async () => {},
-        close: async () => {},
-      })
-    )
-  })
-
   test('PIKKU_TELEMETRY=0 turns everything off even with an endpoint', () => {
     const telemetry = createRuntimeTelemetry(
       {
-        PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:4000/v1/otlp',
+        PIKKU_OTLP_ENDPOINT: endpoint,
         PIKKU_TELEMETRY: '0',
       },
       options()
@@ -198,7 +181,7 @@ describe('createRuntimeTelemetry', () => {
     for (const value of ['0', 'false', 'FALSE', ' off ', 'Off']) {
       const telemetry = createRuntimeTelemetry(
         {
-          PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:4000/v1/otlp',
+          PIKKU_OTLP_ENDPOINT: endpoint,
           PIKKU_TELEMETRY: value,
         },
         options()
@@ -208,30 +191,114 @@ describe('createRuntimeTelemetry', () => {
   })
 
   test('a non-loopback endpoint throws at boot unless PIKKU_OTLP_ALLOW_REMOTE=1', async () => {
-    const env = { PIKKU_OTLP_ENDPOINT: 'https://otel.example.com/api/org' }
+    const env = {
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'https://otel.example.com/api/org',
+    }
     assert.throws(
       () => createRuntimeTelemetry(env, options()),
       /not a loopback/
     )
-    const { fetchImpl } = capture()
     const telemetry = createRuntimeTelemetry(
       { ...env, PIKKU_OTLP_ALLOW_REMOTE: '1' },
-      options({ fetch: fetchImpl })
+      options()
     )
     assert.equal(telemetry.enabled, true)
     await telemetry.close()
   })
 
-  test('PIKKU_OTLP_{TRACES,LOGS,METRICS}_HEADERS apply to their own signal only', async () => {
-    const { requests, fetchImpl } = capture()
+  test('SDK exporters never forward credentials or data to a redirect target', async () => {
+    const url = new URL('/redirect', endpoint).href
+    const runtime = createRuntimeTelemetry(
+      {
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: url,
+        OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: url,
+        OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: url,
+        OTEL_EXPORTER_OTLP_HEADERS: 'x-test=local',
+      },
+      options()
+    )
+    runtime.tracer.startSpan('redirect', createTrace()).end()
+    runtime.logger.warn('redirect')
+    await runtime.close()
+    assert.equal(requests.length, 3)
+    assert.ok(
+      requests.every(
+        (r) => r.url === '/redirect' && r.headers['x-test'] === 'local'
+      )
+    )
+  })
+
+  test('live runs receive both span phases without an OTLP destination', async () => {
+    const events: string[] = []
+    const telemetry = createRuntimeTelemetry(
+      {},
+      {
+        ...options(),
+        publishRuns: (_, batch) => {
+          for (const event of batch.events) events.push(event.type)
+        },
+      }
+    )
+    const trace = createTrace()
+    const span = telemetry.tracer.startSpan('live', trace)
+    assert.equal(
+      telemetry.otlpLive?.snapshot().open[0]?.rootSpanId,
+      trace.spanId
+    )
+    span.end({ code: 'ok' })
+    await telemetry.flush()
+    assert.equal(
+      telemetry.otlpLive?.snapshot().recent[0]?.rootSpanId,
+      trace.spanId
+    )
+    assert.ok(events.includes('run.started'))
+    assert.ok(events.includes('run.finished'))
+    await telemetry.close()
+    assert.equal(telemetry.otlpLive?.closed, true)
+    assert.equal(requests.length, 0)
+  })
+
+  test('SDK processors report queue drops through the configured metric reader', async () => {
     const telemetry = createRuntimeTelemetry(
       {
-        PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:4000/v1/otlp',
+        OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+        OTEL_BSP_MAX_QUEUE_SIZE: '1',
+        OTEL_BSP_MAX_EXPORT_BATCH_SIZE: '1',
+        OTEL_BLRP_MAX_QUEUE_SIZE: '1',
+        OTEL_BLRP_MAX_EXPORT_BATCH_SIZE: '1',
+      },
+      options()
+    )
+    for (let i = 0; i < 10; i++) {
+      telemetry.tracer.startSpan('s', createTrace()).end()
+      telemetry.logger.warn('log')
+    }
+    await telemetry.close()
+    const metrics = requests
+      .filter((r) => r.url.endsWith('/metrics'))
+      .flatMap((r) => decodeMetrics(r.body).items)
+    for (const name of [
+      'otel.sdk.processor.log.processed',
+      'otel.sdk.processor.span.processed',
+    ]) {
+      const dropped = metrics
+        .find((m) => m.name === name)
+        ?.points.find(
+          (p) => p.attributes['error.type']?.string === 'queue_full'
+        )
+      assert.ok(dropped && Number(dropped.value) > 0, name)
+    }
+  })
+
+  test('PIKKU_OTLP_{TRACES,LOGS,METRICS}_HEADERS apply to their own signal only', async () => {
+    const telemetry = createRuntimeTelemetry(
+      {
+        PIKKU_OTLP_ENDPOINT: endpoint,
         PIKKU_OTLP_HEADERS: 'x-db=pikku',
         PIKKU_OTLP_TRACES_HEADERS: 'x-greptime-pipeline-name=greptime_trace_v1',
         PIKKU_OTLP_LOGS_HEADERS: 'x-only=logs',
       },
-      options({ fetch: fetchImpl })
+      options()
     )
     telemetry.tracer.startSpan('s', createTrace()).end()
     telemetry.logger.warn('hello')
@@ -253,7 +320,7 @@ describe('createRuntimeTelemetry', () => {
       () =>
         createRuntimeTelemetry(
           {
-            PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:4000/v1/otlp',
+            PIKKU_OTLP_ENDPOINT: endpoint,
             PIKKU_OTLP_LOGS_HEADERS: 'broken',
           },
           options()
@@ -287,23 +354,21 @@ describe('createRuntimeTelemetry', () => {
   })
 
   test('sends spans and logs with the resource, headers and service name from env', async () => {
-    const { requests, fetchImpl } = capture()
     const telemetry = createRuntimeTelemetry(
       {
-        PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:4000/v1/otlp',
+        PIKKU_OTLP_ENDPOINT: endpoint,
         PIKKU_OTLP_HEADERS:
           'x-greptime-db-name=pikku,x-greptime-pipeline-name=greptime_trace_v1',
         PIKKU_PROJECT: 'invoices',
         PIKKU_STAGE: 'develop',
         PIKKU_OTLP_LOG_LEVEL: 'warn',
       },
-      options({ fetch: fetchImpl })
+      options()
     )
     assert.equal(telemetry.enabled, true)
     telemetry.tracer.startSpan('fn', createTrace()).end({ code: 'ok' })
     telemetry.logger.info('below the floor')
     telemetry.logger.warn('over the floor')
-    telemetry.stopMetrics()
     await telemetry.flush()
     await telemetry.close()
 
@@ -331,12 +396,10 @@ describe('createRuntimeTelemetry', () => {
   })
 
   test("a log written inside a function span carries that span's function and wire; one outside carries none", async () => {
-    const { requests, fetchImpl } = capture()
     let current: TraceContext | undefined
     const telemetry = createRuntimeTelemetry(
-      { PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:4000/v1/otlp' },
+      { PIKKU_OTLP_ENDPOINT: endpoint },
       options({
-        fetch: fetchImpl,
         contextStorage: {
           run: (context: TraceContext, fn: () => unknown) => {
             const before = current
@@ -365,7 +428,6 @@ describe('createRuntimeTelemetry', () => {
     ).runInSpan(span, () => telemetry.logger.info('inside'))
     span.setAttribute('pikku.org.id', 'late')
     telemetry.logger.info('outside')
-    telemetry.stopMetrics()
     await telemetry.flush()
     await telemetry.close()
     const logs = decodeLogs(
@@ -386,12 +448,10 @@ describe('createRuntimeTelemetry', () => {
   })
 
   test('a span and a log inside it carry pikku.impersonated as a bool and who by', async () => {
-    const { requests, fetchImpl } = capture()
     let current: TraceContext | undefined
     const telemetry = createRuntimeTelemetry(
-      { PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:4000/v1/otlp' },
+      { PIKKU_OTLP_ENDPOINT: endpoint },
       options({
-        fetch: fetchImpl,
         contextStorage: {
           run: (context: TraceContext, fn: () => unknown) => {
             const before = current
@@ -419,7 +479,6 @@ describe('createRuntimeTelemetry', () => {
       }
     ).runInSpan(span, () => telemetry.logger.info('inside'))
     span.end()
-    telemetry.stopMetrics()
     await telemetry.flush()
     await telemetry.close()
     const logs = decodeLogs(
@@ -436,57 +495,92 @@ describe('createRuntimeTelemetry', () => {
     }
   })
 
-  test('service name falls back to the explicit override, then project, then the package', () => {
+  test('sequences only terminal HTTP roots in completion order for a managed boot', async () => {
+    const telemetry = createRuntimeTelemetry(
+      {
+        PIKKU_OTLP_ENDPOINT: endpoint,
+        PIKKU_OTLP_OUTCOME_PRODUCER: 'boot-1',
+      },
+      options()
+    )
+    const http = (status: number, root = true) =>
+      telemetry.tracer.startSpan('checkout', createTrace(), {
+        attributes: {
+          'pikku.wire.type': 'http',
+          'pikku.trace.root': root,
+          'http.response.status_code': status,
+        },
+      })
+    const first = http(500)
+    http(404).end()
+    http(200, false).end()
+    first.end()
+    first.end()
+    http(200).end()
+    openFunctionSpan(
+      telemetry.tracer,
+      logger(),
+      { trace: { ...createTrace(), sampled: false } } as PikkuWire,
+      'http',
+      { 'pikku.trace.root': true }
+    )
+    http(200).end()
+    await telemetry.close()
+    const rows = decodeTraces(
+      requests.find((r) => r.url.endsWith('/traces'))!.body
+    ).items
+    assert.deepEqual(
+      rows.map(({ attributes: a }) => a['pikku.outcome.sequence']),
+      [{ int: 1n }, undefined, { int: 2n }, { int: 3n }, undefined]
+    )
+    assert.deepEqual(rows[0]!.attributes['pikku.outcome.producer'], {
+      string: 'boot-1',
+    })
+  })
+
+  test('service name falls back to the explicit override, then project, then the package', async () => {
     const name = async (env: Record<string, string>) => {
-      const { requests, fetchImpl } = capture()
+      requests.length = 0
       const telemetry = createRuntimeTelemetry(
-        { PIKKU_OTLP_ENDPOINT: 'http://localhost:1/x', ...env },
-        options({ fetch: fetchImpl })
+        { PIKKU_OTLP_ENDPOINT: endpoint, ...env },
+        options()
       )
-      telemetry.stopMetrics()
       telemetry.tracer.startSpan('f', createTrace()).end({ code: 'ok' })
       await telemetry.close()
       return decodeTraces(requests.find((r) => r.url.endsWith('/traces'))!.body)
         .resource['service.name']
     }
-    return Promise.all([
-      name({ PIKKU_OTLP_SERVICE_NAME: 'explicit', PIKKU_PROJECT: 'p' }).then(
-        (v) => assert.deepEqual(v, { string: 'explicit' })
-      ),
-      name({ PIKKU_PROJECT: 'p' }).then((v) =>
-        assert.deepEqual(v, { string: 'p' })
-      ),
-      name({}).then((v) => assert.deepEqual(v, { string: 'pkg-name' })),
-    ])
+    assert.deepEqual(
+      await name({ OTEL_SERVICE_NAME: 'explicit', PIKKU_PROJECT: 'p' }),
+      { string: 'explicit' }
+    )
+    assert.deepEqual(await name({ PIKKU_PROJECT: 'p' }), { string: 'p' })
+    assert.deepEqual(await name({}), { string: 'pkg-name' })
   })
 
   test('an unknown log level warns and falls back to info', async () => {
     const warnings: string[] = []
     const telemetry = createRuntimeTelemetry(
       {
-        PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:1/x',
+        PIKKU_OTLP_ENDPOINT: endpoint,
         PIKKU_OTLP_LOG_LEVEL: 'loud',
       },
-      { logger: logger(warnings), serviceName: 'x', fetch: capture().fetchImpl }
+      { logger: logger(warnings), serviceName: 'x' }
     )
+    await telemetry.close()
     assert.match(warnings[0]!, /not a log level/)
-    telemetry.stopMetrics()
     await telemetry.close()
   })
 
-  test('PIKKU_OTLP_SQL_TEXT=1 is surfaced for the Kysely plugin', () => {
-    const base = { PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:1/x' }
-    const off = createRuntimeTelemetry(
-      base,
-      options({ fetch: capture().fetchImpl })
-    )
+  test('PIKKU_OTLP_SQL_TEXT=1 is surfaced for the Kysely plugin', async () => {
+    const base = { PIKKU_OTLP_ENDPOINT: endpoint }
+    const off = createRuntimeTelemetry(base, options())
     const on = createRuntimeTelemetry(
       { ...base, PIKKU_OTLP_SQL_TEXT: '1' },
-      options({ fetch: capture().fetchImpl })
+      options()
     )
     assert.equal(off.recordSqlText, false)
     assert.equal(on.recordSqlText, true)
-    off.stopMetrics()
-    on.stopMetrics()
+    await Promise.all([off.close(), on.close()])
   })
 })

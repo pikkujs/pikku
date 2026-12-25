@@ -1,35 +1,46 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decodeTraces } from '../support/otlp-decoder.js'
-import { createTrace } from '../../src/trace.js'
-import type { TraceContext } from '../../src/trace.js'
-import { SPAN_LIMITS } from '../../src/tracer.js'
-import { OtlpHttpExporter } from '../../src/otlp/otlp-http-exporter.js'
-import { OtlpTracer, type ContextStorage } from '../../src/otlp/otlp-tracer.js'
+import { decodeTraces } from '../../../core/test/support/otlp-decoder.js'
+import { createTrace, type TraceContext } from '@pikku/core/trace'
+import { SPAN_LIMITS, type ContextStorage } from '@pikku/core/otlp'
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace'
+import { ProtobufTraceSerializer } from '@opentelemetry/otlp-transformer'
+import { createTraceProvider } from '../src/otlp-tracer.js'
 
 const setup = (contextStorage?: ContextStorage) => {
-  const bodies: Uint8Array[] = []
-  const exporter = new OtlpHttpExporter({
-    endpoint: 'http://127.0.0.1:4000/v1/otlp',
-    resource: { serviceName: 's' },
-    flushIntervalMs: 60_000,
-    fetch: (async (_url: string, init: RequestInit) => {
-      bodies.push(init.body as Uint8Array)
-      return new Response(null, { status: 200 })
-    }) as never,
-  })
-  const tracer = new OtlpTracer(
-    exporter,
-    contextStorage ? { contextStorage } : {}
+  const exporter = new InMemorySpanExporter()
+  const { provider, tracer } = createTraceProvider(
+    { spanProcessors: [new SimpleSpanProcessor({ exporter })] },
+    contextStorage
   )
   const sent = async () => {
-    await tracer.flush()
-    return bodies.flatMap((body) => decodeTraces(body).items)
+    await provider.forceFlush()
+    return decodeTraces(
+      ProtobufTraceSerializer.serializeRequest(exporter.getFinishedSpans())!
+    ).items
   }
   return { tracer, sent }
 }
 
-describe('OtlpTracer', () => {
+describe('PikkuTracer', () => {
+  test('the OTLP wire type for a function version is integer and unversioned spans omit it', async () => {
+    const { tracer, sent } = setup()
+    tracer
+      .startSpan('foo@v2', createTrace(), {
+        attributes: { 'pikku.function.version': 2 },
+      })
+      .end()
+    tracer.startSpan('foo', createTrace()).end()
+    const [versioned, plain] = await sent()
+    assert.deepEqual(versioned.attributes['pikku.function.version'], {
+      int: 2n,
+    })
+    assert.equal(plain.attributes['pikku.function.version'], undefined)
+  })
+
   test('exports one span with the ids it was given, never minting its own', async () => {
     const { tracer, sent } = setup()
     const context = { ...createTrace(), parentSpanId: 'b7ad6b7169203331' }
@@ -58,7 +69,6 @@ describe('OtlpTracer', () => {
       .startSpan('fn', { ...createTrace(), sampled: false })
       .end({ code: 'ok' })
     assert.deepEqual(await sent(), [])
-    assert.equal(tracer.stats.started, 0)
   })
 
   test('an error is redacted to class and message, never a stack', async () => {
@@ -103,7 +113,6 @@ describe('OtlpTracer', () => {
     assert.equal(value.string.length, SPAN_LIMITS.stringLength)
     assert.equal(value.string.endsWith('…'), true)
     assert.equal(out!.events.length, SPAN_LIMITS.events)
-    assert.equal(tracer.stats.dropped, 80 - 64 + 1 + 8)
   })
 
   test('runInSpan makes the span current through an injected storage', () => {

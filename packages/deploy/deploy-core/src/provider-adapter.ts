@@ -14,6 +14,8 @@ import type { RuntimeProfile } from './runtime-profile.js'
 import type { RuntimeTier } from './runtime-tier.js'
 
 export interface EntryGenerationContext {
+  /** Full inspector service set when the deployment bundles the entire application. */
+  requiredServices?: ReadonlySet<string>
   /** The unit being generated */
   unit: DeploymentUnit
   /** Absolute path to the unit's output directory */

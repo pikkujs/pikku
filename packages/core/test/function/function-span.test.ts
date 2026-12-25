@@ -16,7 +16,6 @@ import { resetPikkuState, pikkuState } from '../../src/pikku-state.js'
 import type { CoreServices } from '../../src/types/core.types.js'
 import { MissingSessionError } from '../../src/errors/errors.js'
 import { RecordingTracer } from '../support/recording-tracer.js'
-import { decodeTraces } from '../support/otlp-decoder.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   childTraceWire,
@@ -24,10 +23,7 @@ import {
   formatTraceparent,
   type TraceContext,
 } from '../../src/trace.js'
-import {
-  asContextStorage,
-  createRuntimeTelemetry,
-} from '../../src/otlp/runtime-telemetry.js'
+import { asContextStorage } from '../../src/otlp/index.js'
 import { runTraceWire } from '../../src/wirings/workflow/workflow-run-trace.js'
 import type { Tracer } from '../../src/tracer.js'
 import type { PikkuWiringTypes } from '../../src/types/core.types.js'
@@ -98,20 +94,6 @@ describe('runPikkuFunc - spans', () => {
   })
 
   test('a versioned function carries its version as an int; an unversioned one carries none', async () => {
-    const requests: Uint8Array[] = []
-    const telemetry = createRuntimeTelemetry(
-      { PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:1/v1/otlp' },
-      {
-        logger: mockSingletonServices.logger,
-        serviceName: 'svc',
-        contextStorage: asContextStorage(new AsyncLocalStorage()),
-        fetch: (async (_url: string, init: RequestInit) => {
-          requests.push(init.body as Uint8Array)
-          return new Response(null, { status: 200 })
-        }) as never,
-      }
-    )
-    telemetry.stopMetrics()
     const recording = new RecordingTracer()
     addTestFunction('foo@v2', { func: async () => 1 })
     addTestFunction('foo', { func: async () => 1 })
@@ -122,23 +104,6 @@ describe('runPikkuFunc - spans', () => {
       2
     )
     assert.ok(!('pikku.function.version' in recording.spans[1]!.attributes))
-
-    await run('foo@v2', telemetry.tracer)
-    await run('foo', telemetry.tracer)
-    await telemetry.close()
-    const spans = requests.flatMap((body) => {
-      try {
-        return decodeTraces(body).items
-      } catch {
-        return []
-      }
-    })
-    const versioned = spans.find((span) => span.name === 'foo@v2')!
-    const plain = spans.find((span) => span.name === 'foo')!
-    assert.deepStrictEqual(versioned.attributes['pikku.function.version'], {
-      int: 2n,
-    })
-    assert.ok(!('pikku.function.version' in plain.attributes))
   })
 
   test('a wire with no trace makes a root span', async () => {

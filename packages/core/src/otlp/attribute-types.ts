@@ -1,5 +1,4 @@
 import type { SpanAttributeValue } from '../tracer.js'
-import type { OtlpAttributes } from './otlp-types.js'
 import {
   ALLOW_LIST_KINDS,
   EVENT_ATTRIBUTE_KEYS,
@@ -61,8 +60,10 @@ export class AttributeTypes {
   /** Values dropped because they could not take their key's type. */
   dropped = 0
 
-  coerce(attributes: Record<string, SpanAttributeValue>): OtlpAttributes {
-    const out: OtlpAttributes = {}
+  coerce(
+    attributes: Record<string, SpanAttributeValue>
+  ): Record<string, SpanAttributeValue> {
+    const out: Record<string, SpanAttributeValue> = {}
     for (const [key, value] of Object.entries(attributes)) {
       const kind = kindOf(value)
       if (!kind) {
@@ -118,11 +119,11 @@ export class AttributeTypes {
     expected: AttributeKind,
     actual: AttributeKind,
     value: SpanAttributeValue
-  ): OtlpAttributes[string] | undefined {
+  ): SpanAttributeValue | undefined {
     if (expected === 'string') return String(value)
     if (expected === 'bool') return actual === 'bool' ? value : undefined
     if (typeof value !== 'number') return undefined
-    if (expected === 'double') return { double: value }
+    if (expected === 'double') return value
     // expected int
     const rounded = Math.round(value)
     return Number.isSafeInteger(rounded) ? rounded : undefined

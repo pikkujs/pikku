@@ -1,5 +1,5 @@
 import type { IncidentStore, IncidentState } from '@pikku/core/incidents'
-import type { Kysely, Transaction } from 'kysely'
+import type { Kysely } from 'kysely'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { INSERTED, insertOrIgnore, upsert } from './kysely-upsert.js'
 import { incidentsSchema, requirePikkuSchema } from './schema/index.js'
@@ -177,15 +177,18 @@ export class KyselyIncidentStore implements IncidentStore {
   async compareAndSet(key: string, revision: number, state: IncidentState) {
     await this.init()
     const token = await groupId(key)
-    return this.db.transaction().execute(async (trx) => {
+    const write = async (trx: Kysely<KyselyPikkuDB>) => {
       // Taking the revision first locks the group until the entries are in.
       if (!(await this.advance(trx, token, revision))) return false
       await this.writeChanges(trx, token, state, revision)
       return true
-    })
+    }
+    return this.db.isTransaction
+      ? write(this.db)
+      : this.db.transaction().execute(write)
   }
   private async advance(
-    trx: Transaction<KyselyPikkuDB>,
+    trx: Kysely<KyselyPikkuDB>,
     token: string,
     revision: number
   ) {
@@ -207,7 +210,7 @@ export class KyselyIncidentStore implements IncidentStore {
     return Number(result.numUpdatedRows) === 1
   }
   private async writeChanges(
-    trx: Transaction<KyselyPikkuDB>,
+    trx: Kysely<KyselyPikkuDB>,
     token: string,
     state: IncidentState,
     revision: number

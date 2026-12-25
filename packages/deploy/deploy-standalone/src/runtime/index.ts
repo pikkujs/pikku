@@ -32,3 +32,5 @@ export type {
 
 export { materializeEmbeddedFiles } from './sqlite-extensions.js'
 export type { EmbeddedFile } from './sqlite-extensions.js'
+
+export { asContextStorage, createRuntimeTelemetry } from '@pikku/otel'

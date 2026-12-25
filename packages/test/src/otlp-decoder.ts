@@ -32,6 +32,19 @@ const parseFields = (bytes: Uint8Array): Field[] => {
       }
       at += 8
       fields.push({ field, wire, value })
+    } else if (wire === 5) {
+      if (at + 4 > bytes.length) throw new Error('truncated fixed32')
+      fields.push({
+        field,
+        wire,
+        value: BigInt(
+          new DataView(bytes.buffer, bytes.byteOffset + at, 4).getUint32(
+            0,
+            true
+          )
+        ),
+      })
+      at += 4
     } else if (wire === 2) {
       const length = Number(varint())
       if (at + length > bytes.length) throw new Error('truncated field')

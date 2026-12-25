@@ -10,57 +10,53 @@ const ENDPOINT = {
   PIKKU_STAGE: '_workspace',
 }
 
-const capture = () => {
-  const requests: { url: string; body: Uint8Array }[] = []
-  const fetchImpl = (async (url: string, init: RequestInit) => {
-    requests.push({ url, body: init.body as Uint8Array })
-    return new Response(null, { status: 200 })
-  }) as unknown as typeof fetch
-  return { requests, fetchImpl }
-}
-
 const serviceName = async (
   options: Parameters<typeof createDevTelemetry>[0]
 ) => {
-  const { requests, fetchImpl } = capture()
-  const telemetry = createDevTelemetry({ ...options, fetch: fetchImpl })
-  telemetry.tracer.startSpan('fn', createTrace()).end({ code: 'ok' })
-  telemetry.stopMetrics()
-  await telemetry.flush()
-  await telemetry.close()
-  const traces = requests.find((r) => r.url.endsWith('/v1/traces'))
-  return traces ? decodeTraces(traces.body).resource : undefined
+  const { createServer } = await import('node:http')
+  const { once } = await import('node:events')
+  let resource: ReturnType<typeof decodeTraces>['resource'] | undefined
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => {
+      if (req.url?.endsWith('/traces'))
+        resource = decodeTraces(Buffer.concat(chunks)).resource
+      res.end()
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const telemetry = createDevTelemetry({
+      ...options,
+      env: {
+        ...options.env,
+        OTEL_EXPORTER_OTLP_ENDPOINT:
+          'http://127.0.0.1:' + (server.address() as { port: number }).port,
+      },
+    })
+    telemetry.tracer.startSpan('fn', createTrace()).end()
+    await telemetry.flush()
+    await telemetry.close()
+    return resource
+  } finally {
+    server.close()
+  }
 }
 
-test('without an endpoint the dev server still traces, into a registry with no HTTP sink', () => {
-  const telemetry = createDevTelemetry({
-    mode: 'inline',
-    env: {},
-    rootDir: '/p/shop',
+test('live runs are optional and need no collector', async () => {
+  const options = { mode: 'inline' as const, env: {}, rootDir: '/p/shop' }
+  const plain = createDevTelemetry(options)
+  assert.equal(plain.otlpLive, undefined)
+  const telemetry = createDevTelemetry({ ...options, publishRuns: () => {} })
+  const span = telemetry.tracer.startSpan('job', createTrace(), {
+    attributes: { 'pikku.function.id': 'job' },
   })
-  assert.equal(telemetry.enabled, true)
-  assert.equal(telemetry.otlpSinks.list().length, 0)
-  telemetry.stopMetrics()
-})
-
-test('the service name carries the backend even with no endpoint, so in-process sinks can tell backends apart', () => {
-  const telemetry = createDevTelemetry({
-    mode: 'inline',
-    env: {},
-    rootDir: '/p/shop',
-    backend: 'api',
-  })
-  const seen: string[] = []
-  telemetry.otlpSinks.add({
-    setResource: (resource) => void seen.push(resource.serviceName),
-    exportSpans() {},
-    exportLogs() {},
-    exportMetrics() {},
-    flush: async () => {},
-    close: async () => {},
-  })
-  assert.deepEqual(seen, ['shop.api'])
-  telemetry.stopMetrics()
+  assert.equal(telemetry.otlpLive!.snapshot().open.length, 1)
+  span.end()
+  await telemetry.close()
+  assert.equal(telemetry.otlpLive!.closed, true)
 })
 
 test('the process that serves sends spans with the project and stage of the environment', async () => {

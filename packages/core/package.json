@@ -120,7 +120,8 @@
     "@types/json-schema": "^7.0.15",
     "cookie": "^2.0.2",
     "path-to-regexp": "^9.0.1",
-    "picoquery": "^3.0.2"
+    "picoquery": "^3.0.2",
+    "@opentelemetry/api": "^1.10.0"
   },
   "peerDependencies": {
     "esbuild": ">=0.28.2 <1"

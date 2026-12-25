@@ -3,7 +3,8 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "@pikku/core": "workspace:*"
+    "@pikku/core": "workspace:*",
+    "@pikku/otel": "workspace:*"
   },
   "devDependencies": {
     "@pikku/test": "workspace:*",

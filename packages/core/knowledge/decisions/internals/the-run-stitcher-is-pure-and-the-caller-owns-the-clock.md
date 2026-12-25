@@ -7,8 +7,7 @@ tags: core, observability
 
 # The run stitcher is pure and the caller owns the clock
 
-`createRunStitcher` (`packages/core/src/otlp/runs/`) turns the frames of an OTLP
-sink (`OpenSpan`, `FinishedSpan`) into runs. It imports only core's own OTLP
+`createRunStitcher` (`packages/core/src/otlp/runs/`) turns the frames from the SDK processor (`SpanFrameStart`, `SpanFrameEnd`) into runs. It imports only core's own OTLP
 types.
 
 - **One clock domain.** `nowMs` is compared with span times (the health window
@@ -19,7 +18,7 @@ types.
 - **No clock.** `start`, `end`, `sweep` and `snapshot` each take `nowMs`; the
   package has no `Date.now`, timer or `Math.random`, and a test greps the source
   for them. The same frames and the same `nowMs` give byte-identical events. A
-  history replay and the live sink therefore use one code path.
+  history replay and the live feed therefore use one code path.
 - **`seq` and `at`.** `seq` rises by one per emitted event. A snapshot carries
   the `seq` it reflects, so a client applies the buffered events with a greater
   one and a dropped event is repaired by fetching the snapshot again. `at` is the
@@ -64,7 +63,7 @@ types.
   and bounded once (`boundAttrs`: `pikku.*` keys first, 64 entries, 256-char
   values, JSON-safe) and events and views
   share that copy, so views never hold more than events carried.
-- **Start frames are the sink's job.** The stitcher does not guess: with ends
+- **The processor supplies start frames.** The stitcher does not guess: with ends
   only a trace arrives as one burst at its root's end. Feed `onSpanStart` to get
   per-hop start events live.
 - **Output is JSON-safe**: ms numbers, no bigint, no undefined keys.
@@ -92,9 +91,6 @@ types.
   run whose root ends ok still ends `run.finished` with `outcome: ok` plus
   `failure` (the publishing hop, the publish's error). A boundary root is
   covered by the run's own outcome.
-- **Verifier.** The test that drives a real `OtlpTracer` through `fanOutOtlp`
-  into the stitcher stands in for the verifier the design asked for. A suite
-  under `verifiers/` that feeds a generated project's spans is not built: it
-  needs a generated app running, and nothing in the stitcher depends on one.
+- **Verifier.** The runtime tests exercise SDK start and end frames without an HTTP destination. The live feed tests verify snapshot and event ordering.
 - **Outcome `denied`** is a guess from the error class or an HTTP 401/403, as in
   the city's former assembler.

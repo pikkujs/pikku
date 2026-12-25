@@ -140,11 +140,11 @@ describe('AttributeTypes', () => {
     assert.equal(types.dropped, 2)
   })
 
-  test('a whole number into a double column stays a double', () => {
+  test('a double column also accepts whole numbers', () => {
     const types = new AttributeTypes()
     types.coerce({ 'db.ratio': 0.5 })
     assert.deepEqual(types.coerce({ 'db.ratio': 2 }), {
-      'db.ratio': { double: 2 },
+      'db.ratio': 2,
     })
   })
 

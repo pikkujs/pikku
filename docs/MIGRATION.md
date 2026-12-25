@@ -279,20 +279,11 @@ The console's `agentCredentialCheck` (scope `pikku:console:credentials:read`) wa
 
 **Find the code:** search for `eventHub.subscribe`, `eventHub.unsubscribe`, `LocalEventHubService`, `subscribeToTopic` and `eventhub-topics`.
 
-### OTLP and analytics sinks are registries; `analyticsService` and `accepts` are gone
+### OpenTelemetry SDK and analytics
 
-Core now creates two singleton services, `otlpSinks` and `analyticsSinks`, before your `createSingletonServices` runs in `pikku dev`, `pikku serve` and a standalone build. Register sinks in plain code with `add(sink, map)`. See [telemetry-sinks.md](./telemetry-sinks.md).
+Import `createRuntimeTelemetry` from `@pikku/otel`. Replace `otlpSinks.add` with SDK processors and metric readers configured at startup. Live run consumers request the `otlpLive` service. See [runtime telemetry](./telemetry-sinks.md) for export settings and Worker delivery.
 
-**Removed from `@pikku/core`:**
-
-- The `analyticsService` singleton service. Register a sink with `analyticsSinks.add(sink, { event_name: true })` instead.
-- `AnalyticsSink` (`{ service, accepts }`) and its `accepts` predicate. A sink now carries a map of the events it receives; an event not in the map never reaches it (fail closed).
-- The old `fanOutAnalytics(sinks)` signature. It is now `fanOutAnalytics(registry, fallback)`.
-- `OtlpTracer`, `OtlpLogger` and `startProcessMetrics` no longer take an `OtlpHttpExporter`; they take an `OtlpSinkBase`.
-
-**Behaviour change:** with no `PIKKU_OTLP_ENDPOINT` the tracer is now real, not inert. The endpoint only decides whether the HTTP exporter is registered. `PIKKU_TELEMETRY=0` still turns it all off. Callers that passed `{}` as the environment to `createRuntimeTelemetry` and want it off must pass `{ PIKKU_TELEMETRY: '0' }`.
-
-**Find the code:** search for `analyticsService`, `AnalyticsSink` and `accepts`.
+For analytics, replace `analyticsService` and `AnalyticsSink.accepts` with `analyticsSinks.add(sink, { event_name: true })`. The map selects the events each sink receives. `fanOutAnalytics` takes the registry and fallback.
 
 ### Declared analytics events ship in the bundle; the meta JSON holds names only
 
@@ -2028,12 +2019,12 @@ HTTP function spans now carry uppercase `http.request.method` values such as `GE
 
 Spans, logs and process metrics now leave a standalone binary and `pikku serve` over OTLP/HTTP, and only when asked:
 
-- `PIKKU_OTLP_ENDPOINT` turns it on. Unset, or `PIKKU_TELEMETRY=0`, means no exporter and no connection.
+- Set `OTEL_EXPORTER_OTLP_ENDPOINT` or `PIKKU_OTLP_ENDPOINT` to export all signals. `PIKKU_TELEMETRY=0` disables telemetry.
 - `PIKKU_OTLP_HEADERS` applies to every signal; `PIKKU_OTLP_TRACES_HEADERS`, `PIKKU_OTLP_LOGS_HEADERS` and `PIKKU_OTLP_METRICS_HEADERS` add to one signal. For GreptimeDB put `x-greptime-pipeline-name=greptime_trace_v1` on the traces variable only.
 - A non-loopback endpoint needs `PIKKU_OTLP_ALLOW_REMOTE=1` and `https`. Credentials in the URL, or a malformed headers value, stop the process at boot.
 - The generated Kysely database now records a `db.*` child span under the function span when telemetry is on.
 
-The full environment, in one table (also in `packages/core/knowledge/decisions/internals/otlp-exporter-is-protobuf-only-and-never-throws.md`):
+The table covers Pikku-specific variables. See [runtime telemetry](./telemetry-sinks.md) for standard OpenTelemetry endpoint and queue settings.
 
 | Variable                                                                             | Default                                        | Meaning                                                                                                                         |
 | ------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -2044,6 +2035,7 @@ The full environment, in one table (also in `packages/core/knowledge/decisions/i
 | `PIKKU_OTLP_TRACES_HEADERS`, `PIKKU_OTLP_LOGS_HEADERS`, `PIKKU_OTLP_METRICS_HEADERS` | none                                           | Added to one signal only.                                                                                                       |
 | `PIKKU_OTLP_LOG_LEVEL`                                                               | `info`                                         | Lowest level forwarded as an OTLP log. An unknown name logs a warning and uses `info`.                                          |
 | `PIKKU_OTLP_LOG_FIELDS`                                                              | unset                                          | `1` also exports an object's fields as log attributes (sensitive names redacted). Off by default: only the message text leaves. |
+| `PIKKU_OTLP_OUTCOME_PRODUCER` | unset | Supervisor-assigned ID unique to this boot. HTTP roots carry the ID and a completion sequence for incident monitoring. Skipping a root disables sequencing until restart. |
 | `PIKKU_OTLP_SQL_TEXT`                                                                | unset                                          | `1` records the (parameterless) SQL text on `db.*` spans. Off by default.                                                       |
 | `PIKKU_OTLP_SERVICE_NAME`                                                            | `PIKKU_PROJECT`, else the unit or project name | `service.name`.                                                                                                                 |
 | `PIKKU_STAGE`, `PIKKU_PROJECT`                                                       | none                                           | Resource attributes when set.                                                                                                   |

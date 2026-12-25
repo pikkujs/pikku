@@ -85,7 +85,8 @@
     "sqlite-vec": "0.1.9",
     "tinyglobby": "^0.2.17",
     "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@pikku/otel": "^0.0.1"
   },
   "peerDependencies": {
     "@pikku/playwright": "^0.12.92",
@@ -123,7 +124,6 @@
     "./validate": "./dist/src/functions/validate/validate-registry.js",
     "./server/spawn-dev-server": "./dist/src/server/spawn-dev-server.js",
     "./server/server-ready": "./dist/src/server/server-ready.js",
-    "./otlp-runs": "./dist/src/functions/wirings/otlp/register-otlp-runs.js",
     "./utils/virtual-user-signer": "./dist/src/utils/virtual-user-signer.js",
     "./surface.json": "./surface.json",
     "./addon-support/pages": {
