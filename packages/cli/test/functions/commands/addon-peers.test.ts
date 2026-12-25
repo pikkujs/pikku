@@ -1,12 +1,28 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
-  peerMismatches,
+  installedPikkuPackages,
+  isPastRange,
+  peerAdvice,
+  peerMismatches as mismatchesAfter,
   peerMismatchLine,
 } from '../../../src/functions/commands/addon-peers.js'
+
+import { snapshotManifests } from '../../../src/functions/commands/addon-undo.js'
+
+/** The project had core and nothing else of Pikku before. */
+const peerMismatches = (app: string, names: string[]) =>
+  mismatchesAfter(app, names, new Set(['@pikku/core']))
 
 const tempApp = () => mkdtempSync(join(tmpdir(), 'pikku-addon-peers-'))
 
@@ -121,5 +137,53 @@ describe('peerMismatches', () => {
     })
     pkg(app, '@pikku/other', '1.0.0', { dependencies: { [ADDON]: '*' } })
     assert.deepEqual(peerMismatches(app, [ADDON]), [])
+  })
+
+  test('checks a peer that was installed along, not one the project had', () => {
+    const app = tempApp()
+    pkg(app, '@pikku/core', '0.12.173')
+    pkg(app, ADDON, '0.2.0', { peerDependencies: { '@pikku/kysely': '*' } })
+    pkg(app, '@pikku/kysely', '0.13.54', redis)
+    assert.deepEqual(
+      peerMismatches(app, [ADDON]).map((m) => m.package),
+      ['@pikku/kysely']
+    )
+    assert.deepEqual(
+      mismatchesAfter(app, [ADDON], installedPikkuPackages(app)),
+      []
+    )
+  })
+
+  test('tells a project past the range from one behind it', () => {
+    const mismatch = (found: string | null) => ({
+      package: ADDON,
+      version: '0.2.0',
+      peer: '@pikku/kysely',
+      required: '^0.12.1',
+      found,
+    })
+    assert.equal(isPastRange(mismatch('0.13.54')), true)
+    assert.equal(isPastRange(mismatch('0.12.0')), false)
+    assert.equal(isPastRange(mismatch(null)), false)
+    assert.equal(
+      peerAdvice([mismatch(null)]),
+      'To add it, first install @pikku/kysely'
+    )
+    assert.match(peerAdvice([mismatch('0.12.0')]), /pikku update --update/)
+  })
+})
+
+describe('snapshotManifests', () => {
+  test('puts files back as they were and removes new ones', () => {
+    const app = tempApp()
+    const manifest = join(app, 'package.json')
+    const had = '{ "dependencies": { "@pikku/addon-valkey": "0.1.0" } }'
+    writeFileSync(manifest, had)
+    const restore = snapshotManifests([app, app])
+    writeFileSync(manifest, '{}')
+    writeFileSync(join(app, 'bun.lock'), 'new')
+    restore()
+    assert.equal(readFileSync(manifest, 'utf8'), had)
+    assert.equal(existsSync(join(app, 'bun.lock')), false)
   })
 })

@@ -14,7 +14,14 @@ import { parseOpenAPISpec } from '@pikku/openapi-parser'
 import { findInstallRoot } from './update.js'
 import { owningPackageDir, wireAddonFile } from './install-addon.js'
 import { newAddon, parseHeaderOptions } from './new-addon.js'
-import { peerMismatches, peerMismatchLine } from './addon-peers.js'
+import {
+  installedPikkuPackages,
+  isPastRange,
+  peerAdvice,
+  peerMismatches,
+  peerMismatchLine,
+} from './addon-peers.js'
+import { declaredPackages, snapshotManifests } from './addon-undo.js'
 import { confirmGrants, grantLines } from './addon-grants.js'
 import {
   fetchOpenAPIRegistryEntry,
@@ -80,7 +87,7 @@ const NPM_NAME =
  */
 export function runPackageManager(
   packageManager: string,
-  command: 'add' | 'remove',
+  command: 'add' | 'remove' | 'install',
   packageNames: string[],
   cwd: string
 ): boolean {
@@ -287,7 +294,7 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
     }
 
     const packageDir = owningPackageDir(srcDir, root) ?? root
-    const { packageManager } = findInstallRoot(packageDir)
+    const { dir: installDir, packageManager } = findInstallRoot(packageDir)
     if (packageManager === 'unknown') {
       logger.error(`Could not tell which package manager owns ${packageDir}`)
       process.exit(1)
@@ -391,11 +398,26 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
       logger.warn(`${source.packageName} is already wired — left as it is`)
       return
     }
+    const before = installedPikkuPackages(packageDir)
+    const declared = declaredPackages(packageDir)
+    const restoreManifests = snapshotManifests([packageDir, installDir])
     install(source.packageName, [])
     const undo = () => {
       for (const file of wroteFiles) rmSync(file, { force: true })
-      if (addedPackages.length) {
-        runPackageManager(packageManager, 'remove', addedPackages, packageDir)
+      // `remove` also clears node_modules, which `install` may not; a package the
+      // project had declared stays, at the version its lockfile says.
+      const ours = addedPackages.filter((name) => !declared.has(name))
+      const removed =
+        !ours.length ||
+        runPackageManager(packageManager, 'remove', ours, packageDir)
+      restoreManifests()
+      const restored =
+        ours.length === addedPackages.length ||
+        runPackageManager(packageManager, 'install', [], installDir)
+      if (!removed || !restored) {
+        logger.error(
+          `package.json and the lockfile are back as they were, but node_modules may still hold ${addedPackages.join(', ')}. Run ${packageManager} install.`
+        )
       }
     }
     if (missing.length) {
@@ -405,14 +427,19 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
       )
       process.exit(1)
     }
-    const mismatches = peerMismatches(packageDir, addedPackages)
-    if (mismatches.length) {
+    const mismatches = peerMismatches(packageDir, addedPackages, before)
+    const blocking = mismatches.filter((mismatch) => !isPastRange(mismatch))
+    if (blocking.length) {
       undo()
       logger.error(
-        `${mismatches.map(peerMismatchLine).join('; ')}. The app would not start, so nothing was installed. Run \`pikku update --update\` to bring this project's Pikku packages up to date, then add it again.`
+        `${blocking.map(peerMismatchLine).join('; ')}. The app might not start, so nothing was added. ${peerAdvice(blocking)}.`
       )
       process.exit(1)
     }
+    for (const mismatch of mismatches)
+      logger.warn(
+        `${peerMismatchLine(mismatch)}. It was made for an older Pikku and may not work.`
+      )
     for (const line of lines) logger.info(line)
     const grants = grantLines(wired)
     for (const line of grants) logger.info(line)

@@ -1,5 +1,5 @@
-import { readFileSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import semver from 'semver'
 import { findInstalledPackageDir } from '@pikku/inspector'
 
@@ -27,17 +27,31 @@ const packageDirFrom = (from: string, name: string): string | null => {
   return dir ? realpathSync(dir) : null
 }
 
+/** The `@pikku/*` packages the app can load now, by name. */
+export const installedPikkuPackages = (appDir: string): Set<string> => {
+  const names = new Set<string>()
+  for (let dir = appDir; ; dir = dirname(dir)) {
+    const scope = join(dir, 'node_modules', '@pikku')
+    if (existsSync(scope))
+      for (const name of readdirSync(scope)) names.add(`@pikku/${name}`)
+    if (dirname(dir) === dir) return names
+  }
+}
+
 /**
  * The `@pikku/*` packages that `packageNames` bring in, directly or through
  * another one, whose `@pikku/*` peers the installed versions do not satisfy.
  * The package manager only warns about these, and the app then fails at start
- * on an export its older `@pikku/core` does not have.
+ * on an export its older `@pikku/core` does not have. A peer the package manager
+ * installed along with them counts as brought in; one in `before` was the
+ * project's own.
  *
  * knowledge: addons-add-refuses-a-package-the-installed-pikku-does-not-fit
  */
 export const peerMismatches = (
   appDir: string,
-  packageNames: string[]
+  packageNames: string[],
+  before: Set<string>
 ): PeerMismatch[] => {
   const mismatches: PeerMismatch[] = []
   const seen = new Set<string>()
@@ -52,6 +66,7 @@ export const peerMismatches = (
       if (!isPikkuPackage(peer) || !semver.validRange(required)) continue
       const peerDir = packageDirFrom(dir, peer) ?? packageDirFrom(appDir, peer)
       const found: string | null = peerDir ? manifestOf(peerDir).version : null
+      if (peerDir && !before.has(peer)) visit(dir, peer)
       if (!found && manifest.peerDependenciesMeta?.[peer]?.optional) continue
       if (
         found &&
@@ -77,5 +92,26 @@ export const peerMismatches = (
   return mismatches
 }
 
+/**
+ * The project has a version past the range. The package was made for an older
+ * Pikku, which often still works and which no update of the project can fix.
+ */
+export const isPastRange = ({ found, required }: PeerMismatch): boolean =>
+  !!found && semver.gtr(found, required, { includePrerelease: true })
+
 export const peerMismatchLine = (mismatch: PeerMismatch): string =>
   `${mismatch.package}@${mismatch.version} needs ${mismatch.peer} ${mismatch.required}, and this project has ${mismatch.found ?? 'none'}`
+
+/** What to do about mismatches that stop an add, without a full stop. */
+export const peerAdvice = (mismatches: PeerMismatch[]): string => {
+  const missing = [
+    ...new Set(mismatches.filter((m) => !m.found).map((m) => m.peer)),
+  ]
+  const steps = [
+    ...(missing.length ? [`install ${missing.join(' and ')}`] : []),
+    ...(mismatches.some((m) => m.found)
+      ? ["run `pikku update --update` to update this project's Pikku packages"]
+      : []),
+  ]
+  return `To add it, first ${steps.join(', and ')}`
+}
