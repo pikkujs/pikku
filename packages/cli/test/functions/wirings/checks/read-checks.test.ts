@@ -46,4 +46,35 @@ describe('checks read from source', () => {
     )
     assert.match(problems[0]!.message, /\*\.check\.ts/)
   })
+
+  test('is not confused by globs and strings that look like code', () => {
+    const { found, problems } = readChecks(
+      FILE,
+      `export const a = pikkuCheck({ title: 'A // b', func: ({ files }) => files.find('x/*/package.json') })
+       export const b = pikkuCheck({ title: 'It\\u2019s "fine"', func: ({ files }) => files.find('y/*/z') })
+       export const c: PikkuCheck = pikkuCheck({ func() {}, title: 'C' })`
+    )
+    assert.deepEqual(problems, [])
+    assert.deepEqual(
+      Object.values(found).map((check) => check.title),
+      ['A // b', 'It’s "fine"', 'C']
+    )
+    assert.deepEqual(
+      readChecks('src/help.ts', 'const s = "export const a = pikkuCheck({"'),
+      { found: {}, problems: [] }
+    )
+  })
+
+  for (const source of [
+    `const a = pikkuCheck({ title: 'A', func() {} }); export { a }`,
+    `export default pikkuCheck({ title: 'A', func() {} })`,
+    `export const a = pikkuCheck(definition)`,
+    `export const a = pikkuCheck({ title: 'A ' + b, func() {} })`,
+  ]) {
+    test(`says so when it cannot list ${source.slice(0, 40)}…`, () => {
+      const { found, problems } = readChecks(FILE, source)
+      assert.deepEqual(found, {})
+      assert.equal(problems.length, 1)
+    })
+  }
 })

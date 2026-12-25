@@ -17,7 +17,11 @@ const meta = (file = 'src/own.check.ts') =>
 
 /** What the project's own check, and running it, put in the report. */
 const own = async (options = {}) => {
-  const report = await runValidate(root, { skipTypecheck: true, ...options })
+  const report = await runValidate(root, {
+    skipTypecheck: true,
+    ownChecks: true,
+    ...options,
+  })
   return {
     ran: report.ran.filter((r) => r.checkId === 'own'),
     findings: report.findings.filter((f) =>
@@ -91,5 +95,93 @@ describe("a project's own checks", () => {
     assert.equal(findings.length, 1)
     assert.equal(findings[0]!.severity, 'error')
     assert.match(findings[0]!.message, /"Checkout is called" could not start/)
+  })
+
+  test('are found in the main package, where `pikku all` writes', async () => {
+    await rm(join(root, '.pikku'), { recursive: true })
+    await write('package.json', '{"name":"app","workspaces":["packages/*"]}')
+    await write(
+      'packages/functions/package.json',
+      '{"name":"functions","version":"1.0.0"}'
+    )
+    await write('packages/functions/pikku.config.json', '{"main":true}')
+    await write(
+      'packages/functions/.pikku/check/pikku-checks-meta.gen.json',
+      meta()
+    )
+    assert.equal((await own()).ran.length, 1)
+  })
+
+  test('are left alone unless asked for: running them runs the project', async () => {
+    assert.deepEqual(await own({ ownChecks: false }), { ran: [], findings: [] })
+  })
+
+  test('cannot have a crash turned off', async () => {
+    await write(
+      'pikku.config.json',
+      JSON.stringify({ validate: { rules: { 'check-failed': 'off' } } })
+    )
+    await write(
+      'src/own.check.ts',
+      `export const own = { title: 'x', func() { throw new Error('broke') } }`
+    )
+    assert.match((await own()).findings[0]!.message, /did not finish: broke/)
+  })
+
+  test('are read again when they changed', async () => {
+    await own()
+    await write(
+      'src/own.check.ts',
+      `export const own = { title: 'x', func() {} }`
+    )
+    assert.deepEqual((await own()).findings, [])
+  })
+
+  test('say which list cannot be read, and the rest still runs', async () => {
+    await write('.pikku/check/pikku-checks-meta.gen.json', '{')
+    const report = await runValidate(root, {
+      skipTypecheck: true,
+      ownChecks: true,
+    })
+    const failed = report.findings.filter((f) => f.id === 'check-failed')
+    assert.equal(failed.length, 1)
+    assert.match(failed[0]!.path, /pikku-checks-meta\.gen\.json$/)
+    assert.ok(report.ran.length > 1)
+  })
+
+  test('are the only ones that fail when the meta cannot be read', async () => {
+    await write('.pikku/function/pikku-functions-meta.gen.json', '{')
+    const { findings } = await own()
+    assert.equal(findings.length, 1)
+    assert.match(findings[0]!.message, /run it again/)
+  })
+
+  test('are listed after codegen when it runs first', async () => {
+    await rm(join(root, '.pikku'), { recursive: true })
+    const target = join(root, '.pikku/check')
+    await write(
+      'pikku.mjs',
+      `import { mkdirSync, writeFileSync } from 'node:fs'
+       mkdirSync(${JSON.stringify(target)}, { recursive: true })
+       writeFileSync(${JSON.stringify(join(target, 'pikku-checks-meta.gen.json'))}, ${JSON.stringify(meta())})`
+    )
+    const { ran } = await own({
+      verify: {
+        codegen: true,
+        pikkuCli: join(root, 'pikku.mjs'),
+        rootDir: root,
+      },
+    })
+    assert.equal(ran.length, 1)
+  })
+
+  test('report the same paths from a relative root', async () => {
+    const { relative } = await import('node:path')
+    const report = await runValidate(relative(process.cwd(), root) + '/', {
+      skipTypecheck: true,
+      ownChecks: true,
+    })
+    const found = report.findings.find((f) => f.id === 'no-caller')
+    assert.equal(found?.path, join(root, 'src/a.ts'))
   })
 })

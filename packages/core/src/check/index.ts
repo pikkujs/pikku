@@ -1,4 +1,4 @@
-export { CHECK_TIMEOUT_MS, pikkuCheck, runCheck } from './check.js'
+export { CHECK_TIMEOUT_MS, pikkuCheck, runCheck, withinTime } from './check.js'
 export { functionUsers, workflowSteps } from './function-users.js'
 export { loadProjectMeta, projectMeta } from './project-meta.js'
 export type {

@@ -239,7 +239,7 @@ export const buildFunctionGraph = (
   const sources = userSources(state)
   const callers = functionUsers(sources, functionId)
   const workflowName =
-    callers.find((caller) => caller.kind === 'workflow')?.name ?? null
+    callers.findLast((caller) => caller.kind === 'workflow')?.name ?? null
 
   const invokes = (m.invokes ?? []).map((id) => ({
     id,

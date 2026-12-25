@@ -1,43 +1,92 @@
 import { readFile } from 'node:fs/promises'
 import { relative } from 'node:path'
+import { Lang, parse, type SgNode } from '@ast-grep/napi'
 import type { ChecksMeta } from '@pikku/core/check'
 import { findSourceFiles } from '../../../utils/find-source-files.js'
 
 export type CheckDeclarationProblem = { file: string; message: string }
 
-const DECLARATION =
-  /export\s+const\s+([A-Za-z_$][\w$]*)\s*=\s*pikkuCheck\s*\(\s*\{/g
-const TITLE =
-  /^(?:\s|,|\w+\s*:\s*(?:'[^'\n]*'|"[^"\n]*"|true|false|\d+)\s*,)*title\s*:\s*(?:'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)")/
+/** The value of a string literal, or undefined when it is anything that has to run to be known. */
+const literal = (node: SgNode | null | undefined): string | undefined => {
+  const text = node?.text() ?? ''
+  if (node?.kind() !== 'string' && !/^`[^`$\\]*`$/.test(text)) return undefined
+  const inner = text.slice(1, -1).replace(/\\(['`])/g, '$1')
+  try {
+    return JSON.parse(
+      `"${inner.replace(/(\\.)|"/gs, (_all, kept) => kept ?? '\\"')}"`
+    )
+  } catch {
+    return undefined
+  }
+}
 
-const withoutComments = (source: string): string =>
-  source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
+/** The name a call is exported under, when it is written `export const name = …`. */
+const exportedName = (call: SgNode): string | undefined => {
+  const declarator = call.parent()
+  const declaration = declarator?.parent()
+  return declarator?.kind() === 'variable_declarator' &&
+    declaration?.parent()?.kind() === 'export_statement'
+    ? declarator.field('name')?.text()
+    : undefined
+}
 
-/** The checks one file exports. A title is read from source, so it must be a plain string, ahead of the functions. */
+const titleOf = (call: SgNode): string | undefined => {
+  const config = call
+    .field('arguments')
+    ?.children()
+    .find((child) => child.isNamed() && child.kind() !== 'comment')
+  if (config?.kind() !== 'object') return undefined
+  const title = config
+    .children()
+    .find(
+      (child) =>
+        child.kind() === 'pair' &&
+        /^(['"]?)title\1$/.test(child.field('key')?.text() ?? '')
+    )
+  return literal(title?.field('value'))
+}
+
+/**
+ * The checks one file exports. They are read from source, so the list is known
+ * without running the project. One that cannot be read is a problem, never
+ * left out quietly: a check that is not listed does not run.
+ */
 export const readChecks = (
   file: string,
   source: string
 ): { found: ChecksMeta; problems: CheckDeclarationProblem[] } => {
   const found: ChecksMeta = {}
   const problems: CheckDeclarationProblem[] = []
-  const code = withoutComments(source)
-  for (const match of code.matchAll(DECLARATION)) {
-    const name = match[1]!
-    const title = TITLE.exec(code.slice(match.index! + match[0].length))
-    if (!title) {
-      problems.push({
-        file,
-        message: `Check '${name}' needs a title that is a plain string, written first: it is read from source.`,
-      })
-    } else if (!file.endsWith('.check.ts')) {
+  const calls = parse(Lang.TypeScript, source)
+    .root()
+    .findAll({ rule: { kind: 'call_expression' } })
+    .filter((call) => call.field('function')?.text() === 'pikkuCheck')
+  for (const call of calls) {
+    const name = exportedName(call)
+    if (!file.endsWith('.check.ts')) {
+      if (!name) continue
       problems.push({
         file,
         message: `Check '${name}' must live in a *.check.ts file.`,
       })
-    } else {
-      const text = (title[1] ?? title[2])!.replace(/\\(.)/g, '$1')
-      found[name] = { title: text, file }
+      continue
     }
+    if (!name) {
+      problems.push({
+        file,
+        message: `The check on line ${call.range().start.line + 1} must be written as \`export const name = pikkuCheck({ … })\`: it is read from source.`,
+      })
+      continue
+    }
+    const title = titleOf(call)
+    if (title === undefined) {
+      problems.push({
+        file,
+        message: `Check '${name}' needs a title that is a plain string, written in the call: it is read from source.`,
+      })
+      continue
+    }
+    found[name] = { title, file }
   }
   return { found, problems }
 }

@@ -77,11 +77,24 @@ const empty = (): ProjectMetaRecords => ({
   roles: {},
 })
 
-/** The meta from records in hand. A test of a check passes only the kinds it needs. */
+type DeepPartial<T> = T extends readonly unknown[]
+  ? T
+  : T extends object
+    ? { [K in keyof T]?: DeepPartial<T[K]> }
+    : T
+
+/**
+ * The meta from records in hand. A test of a check passes only what the check
+ * reads: `projectMeta({ functions: { buy: { invokes: ['charge'] } } })`.
+ *
+ * @example snippet: checkTest
+ */
 export const projectMeta = (
-  records: Partial<ProjectMetaRecords> = {}
+  records: DeepPartial<ProjectMetaRecords> = {}
 ): ProjectMeta => {
-  const meta = deepFreeze(structuredClone({ ...empty(), ...records }))
+  const meta = deepFreeze(
+    structuredClone({ ...empty(), ...records }) as ProjectMetaRecords
+  )
   const known = new Map<string, readonly FunctionUser[]>()
   return Object.freeze({
     ...meta,

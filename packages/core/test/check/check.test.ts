@@ -21,8 +21,8 @@ const services = (
   logger: { info() {}, warn() {}, debug() {} },
 })
 
-const fn = (invokes: string[] = []) => ({ invokes }) as never
-const route = (pikkuFuncId: string) => ({ pikkuFuncId }) as never
+const fn = (invokes: string[] = []) => ({ invokes })
+const route = (pikkuFuncId: string) => ({ pikkuFuncId })
 
 /** The example the docs give: a warning only where it matters. */
 const webhookWired = pikkuCheck({
@@ -56,12 +56,11 @@ describe('a check over the meta', () => {
   })
 
   test('says nothing once the part is there', async () => {
-    const http = projectMeta().http
     const found = await runCheck(
       webhookWired,
       services({
         functions: { checkout: fn(['stripe:createSubscription']) },
-        http: { ...http, post: { '/hooks': route('stripe:webhook') } },
+        http: { post: { '/hooks': route('stripe:webhook') } },
       })
     )
     assert.deepEqual(found, [])

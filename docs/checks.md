@@ -22,7 +22,11 @@ export const webhookWired = pikkuCheck({
 })
 ```
 
-Export it from a `*.check.ts` file, with `title` first and a plain string. `pikku all` lists the checks it finds in `.pikku/check/pikku-checks-meta.gen.json`, so run it after adding one. Nothing the app loads names a check, so none is deployed.
+Export it from a `*.check.ts` file, as `export const name = pikkuCheck({ … })` with a plain string for the `title`. `pikku all` lists the checks it finds in `.pikku/check/pikku-checks-meta.gen.json`, so run it after adding one. Nothing the app loads names a check, so none is deployed.
+
+An add-on's checks are not run yet, in the add-on or in the apps that install it.
+
+`runValidate` from `@pikku/cli/validate` runs a project's own checks only with `ownChecks: true`, because that imports the project's code into the calling process.
 
 If one file can answer the question, write a lint rule instead.
 
@@ -54,14 +58,22 @@ An app turns a problem off, or changes its severity, by its id:
 
 ## Testing one
 
-```typescript
-import { projectMeta, runCheck } from '@pikku/core/check'
+Hand it a made-up `meta`, with only what it reads:
 
-const found = await runCheck(webhookWired, {
+```typescript
+import { projectMeta, runCheck } from '#pikku/check'
+import { paymentsAreHeard } from './payments.check.js'
+
+const found = await runCheck(paymentsAreHeard, {
   meta: projectMeta({
-    functions: { checkout: { invokes: ['stripe:createSubscription'] } },
+    functions: { buy: { invokes: ['stripe:paymentIntentCreate'] } },
   }),
-  files,
+  files: {
+    root: '',
+    exists: () => false,
+    read: async () => undefined,
+    find: async () => [],
+  },
   config: {},
   logger: console,
 })

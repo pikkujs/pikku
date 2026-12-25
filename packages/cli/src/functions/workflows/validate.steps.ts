@@ -31,6 +31,7 @@ export const pikkuValidatePlan = pikkuSessionlessFunc({
   ) =>
     validateRuns.start(await findProjectRoot(startDir), {
       ...options,
+      ownChecks: true,
       projectChecks: guardProjectChecks((request) =>
         (rpc.invoke as any)('cloudCli:CloudProjectChecks', request)
       ),

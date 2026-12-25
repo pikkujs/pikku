@@ -4,7 +4,12 @@ import { existsSync } from 'node:fs'
 import { discoverTargets, type ValidateTarget } from './validate-targets.js'
 import { validationProfile } from './validation-profile.js'
 import { join, resolve } from 'node:path'
-import { runCheck, type CheckData, type PikkuCheck } from '@pikku/core/check'
+import {
+  runCheck,
+  withinTime,
+  type CheckData,
+  type PikkuCheck,
+} from '@pikku/core/check'
 import { runVerify } from '@pikku/code-edit/verify'
 import { isAddonPackage } from './addon-package-checks.js'
 import { runCoreImportChecks } from './core-import-checks.js'
@@ -21,7 +26,7 @@ import { runTypeIdentityChecks } from './type-identity-checks.js'
 import { runWorkspaceExportsChecks } from './workspace-exports-checks.js'
 import { applyRuleSeverity } from './rule-severity.js'
 import { BUILT_IN_CHECKS } from './built-in-checks.js'
-import { CheckProjects, validateRules } from './check-projects.js'
+import { CheckProjects } from './check-projects.js'
 import type { ValidateFinding as Finding } from './virtual-user-checks.js'
 
 export { discoverTargets, type ValidateTarget }
@@ -67,6 +72,12 @@ export type ValidateOptions = {
   migrationsBase?: string
   deployTarget?: string
   projectChecks?: ProjectChecksHook
+  /**
+   * Also run the checks the project declares itself. Doing so imports the
+   * project's code into this process, so a host that validates projects it does
+   * not trust leaves it off.
+   */
+  ownChecks?: boolean
   /** Runs the type-checks and correctness checks. Left out, they do not run. */
   verify?: {
     codegen?: boolean
@@ -117,6 +128,16 @@ const runVerifyCheck = async (
     })
   }
   return findings
+}
+
+const VERIFY: ValidateCheck = {
+  id: 'verify',
+  subject: 'type-check and correctness check',
+  applies: async ({ dir }, options) =>
+    !!options.verify &&
+    (!options.verify.rootDir || options.verify.rootDir === dir) &&
+    existsSync(join(dir, 'pikku.config.json')),
+  run: async ({ dir }, options) => runVerifyCheck(dir, options),
 }
 
 /** The checks not yet written with `pikkuCheck`. */
@@ -170,15 +191,7 @@ const OLDER_CHECKS: ValidateCheck[] = [
       ]
     },
   },
-  {
-    id: 'verify',
-    subject: 'type-check and correctness check',
-    applies: async ({ dir }, options) =>
-      !!options.verify &&
-      (!options.verify.rootDir || options.verify.rootDir === dir) &&
-      existsSync(join(dir, 'pikku.config.json')),
-    run: async ({ dir }, options) => runVerifyCheck(dir, options),
-  },
+  VERIFY,
   {
     id: 'scaffold-duplicates',
     subject: 'scaffolded output elsewhere in the project',
@@ -286,75 +299,104 @@ const checkData = (options: ValidateOptions): CheckData =>
     ? { release: options.deployTarget ? { to: options.deployTarget } : {} }
     : {}
 
+const couldNotStart = (
+  title: string,
+  dir: string,
+  error: unknown
+): Finding => ({
+  id: 'check-failed',
+  severity: 'error',
+  message: `The check "${title}" could not start: ${error instanceof Error ? error.message : String(error)}`,
+  path: dir,
+  fixHint: 'Fix what stops it. Until it runs, what it looks for is not known.',
+})
+
 /** Runs a `pikkuCheck` as one entry of the plan. */
 const fromCheck = (
   id: string,
-  { title }: { title: string },
+  title: string,
   load: () => Promise<PikkuCheck>,
   projects: CheckProjects,
   scope: ValidateCheck['applies']
-): ValidateCheck => ({
-  id,
-  subject: title,
-  applies: async (target, options) => {
-    if (!(await scope(target, options))) return false
-    try {
-      const { applies } = await load()
-      if (!applies) return true
-      return await applies(
-        await projects.services(target.dir),
-        checkData(options)
-      )
-    } catch {
-      // Planned all the same: running it reports what went wrong.
-      return true
-    }
-  },
-  run: async ({ dir }, options) => {
-    try {
-      const services = await projects.services(dir)
-      const findings = await runCheck(
-        await load(),
-        services,
-        checkData(options)
-      )
-      return applyRuleSeverity(
-        findings.map(({ fix, path, ...finding }) => ({
-          ...finding,
-          path: path ? resolve(dir, path) : dir,
-          fixHint: fix,
-        })),
-        validateRules(services.config)
-      )
-    } catch (error) {
-      return [
-        {
-          id: 'check-failed',
-          severity: 'error',
-          message: `The check "${title}" could not start: ${error instanceof Error ? error.message : String(error)}`,
-          path: dir,
-          fixHint:
-            'Run `pikku all`, then fix what still stops it. Until it runs, what it looks for is not known.',
-        },
-      ]
-    }
-  },
-})
+): ValidateCheck => {
+  /** Why it could not be asked whether it applies, by folder. It is planned all the same, to say so. */
+  const failures = new Map<string, unknown>()
+  return {
+    id,
+    subject: title,
+    applies: async (target, options) => {
+      if (!(await scope(target, options))) return false
+      try {
+        const { applies } = await withinTime(load())
+        if (!applies) return true
+        const services = await projects.services(target.dir)
+        return await withinTime(
+          (async () => applies(services, checkData(options)))()
+        )
+      } catch (error) {
+        failures.set(target.dir, error)
+        return true
+      }
+    },
+    run: async ({ dir }, options) => {
+      if (failures.has(dir)) {
+        return [couldNotStart(title, dir, failures.get(dir))]
+      }
+      const found = (
+        await runCheck(
+          await load(),
+          await projects.services(dir),
+          checkData(options)
+        )
+      ).map(({ fix, path, ...finding }) => ({
+        ...finding,
+        path: path ? resolve(dir, path) : dir,
+        fixHint: fix,
+      }))
+      // A check that broke is not a rule the project can turn off.
+      const broken = found.filter((f) => f.id === 'check-failed')
+      const reported = found.filter((f) => f.id !== 'check-failed')
+      return [...applyRuleSeverity(reported, projects.rules(dir)), ...broken]
+    },
+  }
+}
 
 /** The checks a project declares itself, from the list `pikku all` wrote. */
-const projectOwnChecks = async (
+const projectOwnChecks = (
   { dir }: ValidateTarget,
   projects: CheckProjects
-): Promise<ValidateCheck[]> =>
-  Object.entries(await projects.ownChecks(dir)).map(([name, meta]) =>
-    fromCheck(
-      name,
-      meta,
-      () => projects.loadCheck(dir, name, meta.file),
-      projects,
-      async () => true
+): ValidateCheck[] => {
+  try {
+    return Object.entries(projects.ownChecks(dir)).map(
+      ([name, { title, file }]) =>
+        fromCheck(
+          name,
+          title,
+          () => projects.loadCheck(dir, name, file),
+          projects,
+          async () => true
+        )
     )
-  )
+  } catch (error) {
+    const file = projects.listFile(dir)
+    return [
+      {
+        id: 'own-checks',
+        subject: "The project's own checks",
+        applies: async () => true,
+        run: async () => [
+          {
+            id: 'check-failed',
+            severity: 'error',
+            message: `The list of the project's checks cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+            path: file,
+            fixHint: 'Run `pikku all` to write it again.',
+          },
+        ],
+      },
+    ]
+  }
+}
 
 export type ValidationPlan = Array<{
   check: ValidateCheck
@@ -369,14 +411,15 @@ export async function planValidation(
   const shipped = [
     ...OLDER_CHECKS,
     ...Object.entries(BUILT_IN_CHECKS).map(([id, { check, scope }]) =>
-      fromCheck(id, check, async () => check, projects, scope)
+      fromCheck(id, check.title, async () => check, projects, scope)
     ),
   ]
   const plan: ValidationPlan = []
-  for (const target of await discoverTargets(root)) {
-    const own = isProject(target.dir)
-      ? await projectOwnChecks(target, projects)
-      : []
+  for (const target of await discoverTargets(resolve(root))) {
+    const own =
+      options.ownChecks && isProject(target.dir)
+        ? projectOwnChecks(target, projects)
+        : []
     for (const check of [...shipped, ...own]) {
       if (await check.applies(target, options)) plan.push({ check, target })
     }
@@ -404,7 +447,7 @@ export class ValidateRun {
   private constructor(
     private root: string,
     private options: ValidateOptions,
-    readonly plan: ValidationPlan
+    public plan: ValidationPlan
   ) {}
 
   static async start(
@@ -412,7 +455,23 @@ export class ValidateRun {
     options: ValidateOptions = {}
   ): Promise<ValidateRun> {
     await ensureInspectorEngine()
-    return new ValidateRun(root, options, await planValidation(root, options))
+    if (!options.verify?.codegen) {
+      return new ValidateRun(root, options, await planValidation(root, options))
+    }
+    // Codegen decides which checks there are and what they read, so it comes
+    // before the plan and not as one of its steps.
+    const first: ValidationPlan = []
+    for (const target of await discoverTargets(resolve(root))) {
+      if (await VERIFY.applies(target, options)) {
+        first.push({ check: VERIFY, target })
+      }
+    }
+    const run = new ValidateRun(root, options, first)
+    for (const index of first.keys()) await run.run(index)
+    run.plan = (await planValidation(root, options)).filter(
+      ({ check }) => check !== VERIFY
+    )
+    return run
   }
 
   async run(index: number): Promise<void> {
