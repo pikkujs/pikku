@@ -165,6 +165,27 @@ describe('core import checks', () => {
     assert.deepEqual(await runCoreImportChecks(root), [])
   })
 
+  test('only addons may bind incident and telemetry service contracts directly', async () => {
+    for (const addon of [false, true]) {
+      const root = await project(addon ? '{"addon":{"extension":true}}' : '{}')
+      await write(
+        root,
+        'src/stage.ts',
+        `import { readIncidentFailures } from '@pikku/core/incidents'
+import type { TelemetryStore } from '@pikku/core/telemetry-store'
+import { readRoots } from '@pikku/core/incidents/telemetry'
+`
+      )
+      const findings = await runCoreImportChecks(root)
+      assert.equal(findings.length, addon ? 1 : 3)
+      assert.ok(
+        findings.some((f) =>
+          f.message.includes('@pikku/core/incidents/telemetry')
+        )
+      )
+    }
+  })
+
   test('accepts the primitive entry point in apps and addons, keeping internal bindings private', async () => {
     for (const config of ['{}', '{"addon":true}']) {
       const root = await project(config)
