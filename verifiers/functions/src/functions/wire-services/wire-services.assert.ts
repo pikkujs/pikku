@@ -40,6 +40,28 @@ describe('wire services verifier', () => {
     assert.equal(wireServicesBuilt(), before)
   })
 
+  test('a channel-less invocation never resolves inherited channel middleware', async () => {
+    const result = await runPikkuFunc(
+      'rpc',
+      'withoutChannel',
+      'readsSingletonsOnly',
+      {
+        singletonServices: getSingletonServices(),
+        data: () => undefined,
+        wire: {},
+        inheritedChannelMiddleware: [
+          {
+            type: 'tag',
+            get tag(): string {
+              throw new Error('Resolved channel metadata without a channel')
+            },
+          },
+        ],
+      }
+    )
+    assert.equal(result, 'singleton')
+  })
+
   test('singleton dispatch leaves the wire factory unresolved', async () => {
     const factories = pikkuState(null, 'package', 'factories')
     let lookups = 0

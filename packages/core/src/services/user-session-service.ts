@@ -115,7 +115,7 @@ export function createFunctionSessionWireProps<
   }
 }
 
-export function createSessionAccessors<UserSession extends CoreUserSession>(
+function bindSessionAccessors<UserSession extends CoreUserSession>(
   session: SessionService<UserSession>
 ) {
   return {
@@ -125,4 +125,20 @@ export function createSessionAccessors<UserSession extends CoreUserSession>(
     getSession: () => session.get(),
     hasSessionChanged: () => session.sessionChanged,
   }
+}
+
+type SessionAccessors<S extends CoreUserSession> = ReturnType<
+  typeof bindSessionAccessors<S>
+>
+const accessors = new WeakMap<object, SessionAccessors<any>>()
+
+function createSessionAccessors<S extends CoreUserSession>(
+  session: SessionService<S>
+): SessionAccessors<S> {
+  let bound = accessors.get(session)
+  if (!bound) {
+    bound = bindSessionAccessors(session)
+    accessors.set(session, bound)
+  }
+  return bound
 }

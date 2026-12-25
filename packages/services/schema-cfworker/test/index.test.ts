@@ -11,6 +11,40 @@ describe('@pikku/schema-cfworker', () => {
     assert.equal(typeof CFWorkerSchemaService, 'function')
   })
 
+  test('validates frozen inputs without applying defaults to them', () => {
+    const service = new CFWorkerSchemaService(mockLogger)
+    assert.equal(service.validatesWithoutMutation, true)
+    service.compileSchema('Frozen', {
+      type: 'object',
+      properties: {
+        nested: {
+          type: 'object',
+          properties: { count: { type: 'integer', default: 2 } },
+        },
+      },
+    })
+    const input = Object.freeze({ nested: Object.freeze({}) })
+    service.validateSchema('Frozen', input)
+    assert.deepEqual(input.nested, {})
+    assert.throws(() =>
+      service.validateSchema('Frozen', {
+        nested: Object.freeze({ count: 'x' }),
+      })
+    )
+  })
+
+  test('does not opt overridden validators into shared inputs', () => {
+    class CustomValidator extends CFWorkerSchemaService {
+      override validateSchema(_name: string, input: { count?: number }) {
+        input.count ??= 2
+      }
+    }
+    assert.equal(
+      new CustomValidator(mockLogger).validatesWithoutMutation,
+      false
+    )
+  })
+
   test('a refusal names each value that was refused', () => {
     const service = new CFWorkerSchemaService(mockLogger)
     service.compileSchema('Fields', {
