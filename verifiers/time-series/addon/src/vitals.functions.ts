@@ -19,3 +19,17 @@ export const recordPulse = pikkuSessionlessFunc<
     }
   },
 })
+
+export const assignClinician = pikkuSessionlessFunc<
+  { patient: string; clinician: string },
+  { patients: string[] }
+>({
+  expose: true,
+  func: async ({ graph }, { patient, clinician }) => {
+    const care = graph.care
+    const { sees } = care.scope(patient)
+    const who = care.node('clinician', clinician)
+    await sees.connect(who, care.node('patient', patient))
+    return { patients: (await sees.outgoing(who)).map((node) => node.id) }
+  },
+})

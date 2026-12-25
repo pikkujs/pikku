@@ -134,8 +134,9 @@ on the same id can fail, and the caller has to retry the transaction.
 
 ## Addons
 
-An addon declares its own series and uses `timeSeries` like an app does. The
-app supplies the provider. Definitions with the same name share storage, so
+An addon declares its own series and uses `timeSeries` like an app does. It
+sees only its own definitions. The app supplies the provider, and an addon
+with none fails to start. Definitions with the same name share storage, so
 name an addon's definition after the addon.
 
 ## Deployment selection

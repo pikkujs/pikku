@@ -164,3 +164,15 @@ test('an addon emits binders for its own definitions only', () => {
     ''
   )
 })
+
+test('an addon emits a binder for each registry it declares', () => {
+  const unit = timeSeriesState('measure')
+  unit.namedServices!.push(
+    { service: 'graph', name: 'care', file: '/src/care.ts', variable: 'care' },
+    { service: 'graph', name: 'care', funcId: 'measure' }
+  )
+  const code = serializeAddonNamedServices(unit, '/gen/package.ts', {})
+  assert.match(code, /graph: async \(graph\) => \(\{/)
+  assert.match(code, /\["care"\]\.bind\(graph\)/)
+  assert.match(code, /timeSeries: async \(timeSeries\) => \(\{/)
+})

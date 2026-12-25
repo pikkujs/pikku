@@ -23,7 +23,11 @@ const appRegistry = (provider: Provider) => ({
   health: 'the app’s own definition',
 })
 
-const addon = (name: string, service: 'timeSeries', factory = false) => {
+const addon = (
+  name: string,
+  service: 'graph' | 'timeSeries',
+  factory = false
+) => {
   pikkuState(name, 'package', 'bindNamedServices', {
     [service]: async (provider: Provider) => ({ [name]: { provider } }),
   })
@@ -84,6 +88,26 @@ for (const factory of [false, true]) {
     })
   })
 }
+
+describe('named graphs in an addon', () => {
+  beforeEach(() => resetPikkuState())
+
+  test('are bound like time series, keeping optional members', async () => {
+    const provider = new Provider()
+    addon('care', 'graph')
+    const { graph } = await reach('care', { graph: appRegistry(provider) })
+    assert.equal(graph.care.provider, provider)
+    assert.equal(graph.health, undefined)
+    assert.equal(graph.temporal.read(), 'stored')
+  })
+
+  test('refuse to start without a provider', async () => {
+    addon('care', 'graph')
+    await assert.rejects(reach('care', {}), {
+      message: 'Named graphs require a graph service',
+    })
+  })
+})
 
 describe('an addon calling an addon', () => {
   beforeEach(() => resetPikkuState())
