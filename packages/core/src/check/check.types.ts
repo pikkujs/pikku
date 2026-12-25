@@ -4,6 +4,7 @@ import type { MetaService } from '../services/meta-service.js'
  * One use of a function, as `meta.usersOf` lists it.
  */
 export type FunctionUser = {
+  /** Which wiring or caller references the function. */
   kind:
     | 'http'
     | 'channel'
@@ -36,17 +37,27 @@ type Read<K extends keyof MetaService> = MetaService[K] extends (
 
 /** What `pikku all` generated about a project, by kind. */
 export type ProjectMetaRecords = {
+  /** Function definitions indexed by function ID. */
   functions: Read<'getFunctionsMeta'>
   /** By method, then route. */
   http: Read<'getHttpMeta'>
+  /** Channel connections and the functions handling their messages. */
   channels: Read<'getChannelsMeta'>
+  /** Messaging integrations and their inbound handlers. */
   messaging: Read<'getMessagingMeta'>
+  /** Scheduled tasks and the functions they invoke. */
   schedulers: Read<'getSchedulerMeta'>
+  /** Queue workers and their processing functions. */
   queues: Read<'getQueueMeta'>
+  /** Trigger handlers registered by the project. */
   triggers: Read<'getTriggerMeta'>
+  /** Sources that emit events for trigger handlers. */
   triggerSources: Read<'getTriggerSourceMeta'>
+  /** Tools, resources and prompts exposed through MCP. */
   mcp: Read<'getMcpMeta'>
+  /** Command definitions and their handlers. */
   cli: Read<'getCliMeta'>
+  /** Workflow definitions with generated graph nodes or in-memory steps. */
   workflows: Record<
     string,
     Omit<Read<'getWorkflowMeta'>[string], 'steps'> & {
@@ -65,11 +76,17 @@ export type ProjectMetaRecords = {
       steps?: Read<'getWorkflowMeta'>[string]['steps']
     }
   >
+  /** Agent definitions and the tools available to each agent. */
   agents: Read<'getAgentsMeta'>
+  /** Declared secrets, without their runtime values. */
   secrets: Read<'getSecretsMeta'>
+  /** Credential definitions for the project's integrations. */
   credentials: Read<'getCredentialsMeta'>
+  /** Variable definitions used to configure the project. */
   variables: Read<'getVariablesMeta'>
+  /** Access scopes declared by the project. */
   scopes: Read<'getScopesMeta'>
+  /** System roles and the permissions they grant. */
   roles: Read<'getSystemRolesMeta'>
 }
 
@@ -84,6 +101,7 @@ export type ProjectMeta = Readonly<ProjectMetaRecords> & {
   usersOf(functionId: string): readonly FunctionUser[]
 }
 
+/** The level of a finding. Only an error causes validation to fail. */
 export type CheckSeverity = 'error' | 'warn' | 'info'
 
 /** Something a check has to say about the project. */
@@ -100,6 +118,7 @@ export type CheckFinding = {
   path?: string
 }
 
+/** Describe the problem and its remedy. The report method supplies the severity and takes the rule ID separately. */
 export type CheckProblem = Omit<CheckFinding, 'id' | 'severity'>
 
 /** What a check reports with. Only an error fails `pikku validate`. */
@@ -116,6 +135,7 @@ export type CheckReport = {
 export interface CheckFiles {
   /** The project's folder, absolute. */
   readonly root: string
+  /** Whether the project contains the given path. */
   exists(path: string): boolean
   /** The text of a file, or undefined when there is none. */
   read(path: string): Promise<string | undefined>
@@ -123,9 +143,13 @@ export interface CheckFiles {
   find(pattern: string): Promise<string[]>
 }
 
+/** Write diagnostics while a check runs. Use CheckReport to record findings. */
 export type CheckLogger = {
+  /** Log progress without adding a finding. */
   info(message: string): void
+  /** Log a warning without reporting a validation rule violation. */
   warn(message: string): void
+  /** Log diagnostic details for debugging a check. */
   debug(message: string): void
 }
 
