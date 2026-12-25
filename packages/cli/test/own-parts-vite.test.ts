@@ -28,7 +28,6 @@ test('finds each reason, its file and the code it is for', () =>
       {
         file: 'src/chart/Bar.tsx',
         line: 2,
-        endLine: 3,
         why: 'the bar is a length in time',
         code: 'export const Bar = () => <i className="h-2" />',
       },
@@ -42,7 +41,7 @@ test('writes the list at the start and again when a file changes', () =>
     await plugin.buildStart()
     const list = () => readFile(join(root, '.pikku/own-parts.md'), 'utf8')
     assert.match(await list(), /1 part in 1 file not made/)
-    assert.match(await list(), /`src\/chart\/Bar\.tsx:4`/)
+    assert.match(await list(), /`src\/chart\/Bar\.tsx:2`/)
 
     const page = join(root, 'src/Page.tsx')
     await writeFile(
@@ -63,4 +62,13 @@ test('validate explains the whole workspace from anywhere inside it', () =>
       ownParts?.map((p) => `${p.file}: ${p.why}`),
       ['src/chart/Bar.tsx: the bar is a length in time']
     )
+  }))
+
+test('a folder that is not there does not stop a build', () =>
+  withApp(async (root) => {
+    const plugin = ownParts({ dirs: ['nowhere'] })
+    plugin.configResolved({ root })
+    await plugin.buildStart()
+    const list = await readFile(join(root, '.pikku/own-parts.md'), 'utf8')
+    assert.match(list, /0 parts in 0 files/)
   }))

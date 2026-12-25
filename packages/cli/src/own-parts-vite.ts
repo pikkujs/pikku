@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { findOwnParts, ownPartsReport } from './oxlint/find-own-parts.js'
 
@@ -15,14 +15,12 @@ export const ownParts = ({
   out = '.pikku/own-parts.md',
 }: OwnPartsOptions = {}) => {
   let root = process.cwd()
-  let written: string | undefined
   const write = async () => {
     const report = ownPartsReport(await findOwnParts(root, dirs))
-    if (report === written) return
     const path = resolve(root, out)
+    if ((await readFile(path, 'utf8').catch(() => '')) === report) return
     await mkdir(dirname(path), { recursive: true })
     await writeFile(path, report)
-    written = report
   }
   return {
     name: 'pikku:own-parts',

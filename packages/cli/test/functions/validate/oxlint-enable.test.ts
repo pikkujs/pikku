@@ -331,6 +331,15 @@ describe('mergeOxlintConfig', () => {
     assert.equal(again.kind === 'merged' && again.changed, false)
   })
 
+  test('a warning rule switched off as allow is raised like one set to off', () => {
+    const merged = mergeOxlintConfig(
+      JSON.stringify({ rules: { 'pikku/no-own-look': 'allow' } })
+    )
+    assert.equal(merged.kind, 'merged')
+    if (merged.kind !== 'merged') return
+    assert.equal(JSON.parse(merged.text).rules['pikku/no-own-look'], 'warn')
+  })
+
   test('a rule added later joins the component library exemption already there', () => {
     const before = newOxlintConfig() as {
       rules: Record<string, unknown>

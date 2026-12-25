@@ -285,7 +285,7 @@ export const mergeOxlintConfig = (
     const level = Array.isArray(wanted) ? wanted[0] : wanted
     const levelOk =
       current !== undefined &&
-      (isError(current) || (level === 'warn' && !!current && current !== 'off'))
+      (isError(current) || (level === 'warn' && !!current && !isOff(current)))
     if (!levelOk) {
       rules[rule] =
         Array.isArray(current) && current.length > 1

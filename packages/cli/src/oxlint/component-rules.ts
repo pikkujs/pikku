@@ -25,13 +25,14 @@ const CONTROLS = new Set([
 /** The page itself, which no component can stand in for. */
 const PAGE = new Set(['html', 'body'])
 
-const DEFAULT_BLOCKS = ['@/components/ui']
+/** `components/ui`, however it is imported. */
+const UI_FOLDER = /(?:^|\/)components\/ui(?:\/|$)/
 
 const SAY_WHY = 'or say why above it: `own-part: <reason>`'
 
 /** Utilities that change how a component looks, not where it sits. */
 const LOOK =
-  /^(?:bg|font|border|rounded|shadow|ring|outline|fill|stroke|tracking|leading|opacity|from|via|to|decoration)(?:-|$)|^(?:italic|underline|uppercase|lowercase|capitalize|line-through)$|^text-(?!(?:start|end|left|right|center|justify|pretty|balance|wrap|nowrap|ellipsis|clip)$)/
+  /^(?:bg|font|border(?!-spacing)|rounded|shadow|ring|outline|fill|stroke|tracking|leading|opacity|from|via|to|decoration)(?:-|$)|^(?:italic|underline|uppercase|lowercase|capitalize|line-through)$|^text-(?!(?:start|end|left|right|center|justify|pretty|balance|wrap|nowrap|ellipsis|clip)$)/
 
 /** `md:hover:!bg-ink` gives `bg-ink`; a colon inside `[...]` or `(...)` is not a variant's. */
 const utilityOf = (token: string): string => {
@@ -45,16 +46,31 @@ const utilityOf = (token: string): string => {
   return token.slice(start).replace(/^[!-]+/, '')
 }
 
-/** The text of every string in `node`. */
-const stringsIn = (node: unknown): string[] => {
-  if (Array.isArray(node)) return node.flatMap(stringsIn)
+/** The strings in a `className` that can be classes, not the ones a condition compares or a lookup names. */
+const classesIn = (node: unknown): string[] => {
+  if (Array.isArray(node)) return node.flatMap(classesIn)
   if (!node || typeof (node as Node).type !== 'string') return []
   const n = node as Node
-  if (n.type === 'Literal') return typeof n.value === 'string' ? [n.value] : []
-  if (n.type === 'TemplateElement') return [n.value.cooked ?? '']
-  return Object.entries(n).flatMap(([key, child]) =>
-    key === 'parent' ? [] : stringsIn(child)
-  )
+  switch (n.type) {
+    case 'Literal':
+      return typeof n.value === 'string' ? [n.value] : []
+    case 'TemplateElement':
+      return [n.value.cooked ?? '']
+    case 'BinaryExpression':
+      return n.operator === '+' ? classesIn([n.left, n.right]) : []
+    case 'MemberExpression':
+      return classesIn(n.object)
+    case 'ConditionalExpression':
+      return classesIn([n.consequent, n.alternate])
+    case 'Property':
+      return n.key.type === 'Identifier' && !n.computed
+        ? [n.key.name, ...classesIn(n.value)]
+        : classesIn([n.key, n.value])
+    default:
+      return Object.entries(n).flatMap(([key, child]) =>
+        key === 'parent' ? [] : classesIn(child)
+      )
+  }
 }
 
 const attribute = (tag: Node, name: string): Node | undefined =>
@@ -63,8 +79,16 @@ const attribute = (tag: Node, name: string): Node | undefined =>
   )
 
 /** The first name in `Card` or `Menu.Item`, the one that is imported. */
-const importedName = (name: Node): string | undefined =>
+const importedName = (name: Node): string =>
   name.type === 'JSXMemberExpression' ? importedName(name.object) : name.name
+
+/** `button` for `<button>` and for `<motion.button>`; undefined for a component. */
+const elementName = (name: Node): string | undefined => {
+  const last = name.type === 'JSXMemberExpression' ? name.property : name
+  return last.type === 'JSXIdentifier' && /^[a-z]/.test(last.name)
+    ? last.name
+    : undefined
+}
 
 const elementProblem = (tag: Node, name: string): Problem | undefined => {
   if (CONTROLS.has(name)) {
@@ -111,7 +135,7 @@ const isText = (value: Node | undefined): boolean => {
 }
 
 const blockProblem = (tag: Node, shown: string): Problem | undefined => {
-  const look = stringsIn(attribute(tag, 'className')?.value)
+  const look = classesIn(attribute(tag, 'className')?.value)
     .flatMap((text) => text.split(/\s+/))
     .find((token) => LOOK.test(utilityOf(token)))
   const style = attribute(tag, 'style')
@@ -134,10 +158,27 @@ const isInside = (inner: Node, outer: Node): boolean => {
 }
 
 /**
+ * Whether the code starting at `start` is this element, or a statement or JSX
+ * expression that comes down to it, as `{open && (` and `const Bar = () => (`
+ * do. A formatter moves the element to a later line there. A function with a
+ * body, or another element around it, is something else.
+ */
+const startsWith = (start: number, tag: Node): boolean => {
+  for (let at = tag.parent; at; at = at.parent) {
+    if (at.range[0] === start) return true
+    if (at.range[0] < start || at.type === 'BlockStatement') return false
+    if (at !== tag.parent && /^JSX(?:Element|Fragment)$/.test(at.type)) {
+      return false
+    }
+  }
+  return false
+}
+
+/**
  * What a file makes by hand without saying why, and the `own-part:` comments
- * that excuse nothing. A reason belongs to the first hand-made element on the
- * line after it, and covers the look of what is inside that element too. A
- * control inside it needs its own.
+ * that excuse nothing. A reason belongs to the first hand-made element in the
+ * code right after it, and covers the look of what is inside that element too.
+ * A control inside it needs its own.
  */
 const judge = (
   problems: Problem[],
@@ -146,9 +187,7 @@ const judge = (
   const covered: Node[] = []
   const said = new Set<Problem>()
   const idle = parts.filter((part) => {
-    const problem = problems.find(
-      ({ node }) => node.loc.start.line === part.endLine + 1
-    )
+    const problem = problems.find(({ node }) => startsWith(part.next, node))
     if (!problem) return true
     if (part.why) {
       said.add(problem)
@@ -171,38 +210,41 @@ const componentRule = (
   meta: {
     type: 'problem' as const,
     docs: { description },
-    schema: [
-      {
-        type: 'object',
-        properties: { blocks: { type: 'array', items: { type: 'string' } } },
-        additionalProperties: false,
-      },
-    ],
   },
   create(context: any) {
-    const blocks: string[] = context.options?.[0]?.blocks ?? DEFAULT_BLOCKS
+    const blocks: string[] = context.settings?.pikku?.blocks ?? []
     const fromLibrary = new Set<string>()
     const problems: Problem[] = []
     return {
       ImportDeclaration(node: Node) {
         const from: string = node.source.value
-        if (!blocks.some((b) => from === b || from.startsWith(`${b}/`))) return
+        if (
+          !UI_FOLDER.test(from) &&
+          !blocks.some((b) => from === b || from.startsWith(`${b}/`))
+        ) {
+          return
+        }
         for (const { local } of node.specifiers) fromLibrary.add(local.name)
       },
       JSXOpeningElement(node: Node) {
-        const name = importedName(node.name)
-        if (!name) return
-        const isElement =
-          node.name.type === 'JSXIdentifier' && /^[a-z]/.test(name)
-        const problem = isElement
-          ? elementProblem(node, name)
-          : fromLibrary.has(name)
+        const element = elementName(node.name)
+        const problem = element
+          ? elementProblem(node, element)
+          : fromLibrary.has(importedName(node.name))
             ? blockProblem(node, context.sourceCode.getText(node.name))
             : undefined
         if (problem) problems.push(problem)
       },
       'Program:exit'() {
-        report(context, judge(problems, ownPartsIn(context.sourceCode.text)))
+        const source = context.sourceCode
+        const comments = new Set(
+          source.getAllComments().map((c: Node) => c.range[0])
+        )
+        // text between tags can look like a comment and is shown to the user
+        const parts = ownPartsIn(source.text).filter((p) =>
+          comments.has(p.start)
+        )
+        report(context, judge(problems, parts))
       },
     }
   },
@@ -234,7 +276,7 @@ export const noIdleOwnPart = componentRule(
       context.report({
         loc: { line, column: 0 },
         message:
-          'Nothing hand-made starts on the line after this `own-part:`. Remove it, or move it there.',
+          'Nothing hand-made comes right after this `own-part:`. Remove it, or move it above the element.',
       })
     }
   }

@@ -18,11 +18,12 @@ const lint = async (code: string, blocks?: string[]): Promise<string[]> => {
       join(dir, '.oxlintrc.json'),
       JSON.stringify({
         jsPlugins: [PLUGIN],
+        ...(blocks ? { settings: { pikku: { blocks } } } : {}),
         categories: { correctness: 'off' },
         rules: {
           'pikku/no-raw-control': 'error',
           'pikku/no-idle-own-part': 'error',
-          'pikku/no-own-look': blocks ? ['error', { blocks }] : 'error',
+          'pikku/no-own-look': 'error',
         },
       })
     )
@@ -127,6 +128,67 @@ const cases: Array<[string, string, string[], string[]?]> = [
     'import { Card } from \'@acme/ui\'\nconst a = <Card className="bg-red-500" />',
     ['no-own-look:2'],
     ['@acme/ui'],
+  ],
+  [
+    'a reason works for another library too',
+    'import { Card } from \'@acme/ui\'\n// own-part: the brand needs it\nconst a = <Card className="bg-red-500" />',
+    [],
+    ['@acme/ui'],
+  ],
+  [
+    'a reason inside a string is not a comment',
+    "const s = '// own-part: a string'\nconst a = <button />",
+    ['no-raw-control:2'],
+  ],
+  [
+    'a reason between tags is page text, not a comment',
+    'const a = (\n  <div>\n    // own-part: shown to the user\n    <button />\n  </div>\n)',
+    ['no-raw-control:4'],
+  ],
+  [
+    'an empty reason does not borrow the next comment',
+    '// own-part:\n// a remark\nconst a = <button />',
+    ['no-raw-control:3'],
+  ],
+  [
+    'a comment for a tool may stand between',
+    '// own-part: a map\n// eslint-disable-next-line react/button-has-type\nconst a = <button />',
+    [],
+  ],
+  [
+    'a comment after code excuses nothing',
+    'const b = <div /> // own-part: about b\nconst a = <button />',
+    ['no-raw-control:2'],
+  ],
+  [
+    'a reason survives the formatter moving the element down',
+    '// own-part: a bar\nexport const Bar = ({ width }) => (\n  <i className="h-2" />\n)\nexport const B = () => (\n  <div>\n    {/* own-part: a row */}\n    {items.map((i) => (\n      <button key={i} />\n    ))}\n  </div>\n)',
+    [],
+  ],
+  [
+    'a reason above a whole component is too far from its element',
+    '// own-part: all of it\nexport const Page = () => {\n  return <button />\n}',
+    ['no-idle-own-part:1', 'no-raw-control:3'],
+  ],
+  [
+    'a reason above a plain element does not reach inside it',
+    '// own-part: a form\nconst a = <div><button /></div>',
+    ['no-idle-own-part:1', 'no-raw-control:2'],
+  ],
+  [
+    'words that are not classes',
+    "import { Card } from '../components/ui/card'\nconst a = <Card className={variant === 'outline' ? 'mt-2' : styles['to-top']} />\nconst b = <Card className=\"border-spacing-2\" />",
+    [],
+  ],
+  [
+    'a class switched on by a condition',
+    "import { Card } from '../components/ui/card'\nconst a = <Card className={cn({ italic: on })} />",
+    ['no-own-look:2'],
+  ],
+  [
+    'an animated element is still an element',
+    'const a = <motion.button />\nconst b = <motion.div style={{ x }} />',
+    ['no-own-look:2', 'no-raw-control:1'],
   ],
 ]
 

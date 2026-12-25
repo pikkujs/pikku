@@ -1,18 +1,34 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
-import { ownPartsIn, type OwnPart } from './own-parts.js'
+import { ownPartsIn } from './own-parts.js'
 
-export type FoundOwnPart = OwnPart & {
+export type FoundOwnPart = {
   /** Relative to the root, with `/`. */
   file: string
-  /** The line of code the reason is for. */
+  /** Where the comment is, counting from 1. */
+  line: number
+  why: string
+  /** The first line of the code the reason is for. */
   code: string
 }
 
 const SKIP = new Set(['node_modules', 'dist', 'build'])
 
+/** Where the rules are off: the library itself, stories and tests. */
+const EXEMPT = /(?:^|\/)components\/ui\/|\.(?:stories|test|spec)\.[jt]sx$/
+
+/** A list must not stop a build, so a folder or file that is gone counts as empty. */
+const orNothing = async <T>(reading: Promise<T>, nothing: T): Promise<T> => {
+  try {
+    return await reading
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return nothing
+    throw error
+  }
+}
+
 const sourcesIn = async (dir: string): Promise<string[]> => {
-  const entries = await readdir(dir, { withFileTypes: true })
+  const entries = await orNothing(readdir(dir, { withFileTypes: true }), [])
   const found = await Promise.all(
     entries.map(async (entry) => {
       const path = join(dir, entry.name)
@@ -37,12 +53,14 @@ export const findOwnParts = async (
   ).flat()
   const found = await Promise.all(
     [...new Set(files)].sort().map(async (path) => {
-      const source = await readFile(path, 'utf8')
-      const lines = source.split('\n')
-      return ownPartsIn(source).map((part) => ({
-        ...part,
-        file: relative(root, path).split(sep).join('/'),
-        code: lines[part.endLine]?.trim() ?? '',
+      const file = relative(root, path).split(sep).join('/')
+      if (EXEMPT.test(file)) return []
+      const source = await orNothing(readFile(path, 'utf8'), '')
+      return ownPartsIn(source).map(({ line, why, next }) => ({
+        file,
+        line,
+        why,
+        code: source.slice(next).split('\n', 1)[0]!.trim(),
       }))
     })
   )
@@ -58,8 +76,8 @@ export const ownPartsReport = (parts: FoundOwnPart[]): string => {
     ([file, own]) =>
       `## ${file}\n\n${own
         .map(
-          ({ endLine, code, why }) =>
-            `- **${why || 'No reason given'}**\n  \`${file}:${endLine + 1}\` \`\` ${code} \`\``
+          ({ line, code, why }) =>
+            `- **${why || 'No reason given'}**\n  \`${file}:${line}\` \`\` ${code} \`\``
         )
         .join('\n')}\n`
   )

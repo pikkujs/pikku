@@ -82,7 +82,6 @@ export const ValidateOutput = z.object({
       z.object({
         file: z.string(),
         line: z.number(),
-        endLine: z.number(),
         why: z.string(),
         code: z.string(),
       })

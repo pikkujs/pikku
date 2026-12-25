@@ -935,9 +935,17 @@ A part the library cannot make says why on the line above it. The reason covers 
 <div className="h-2 bg-ink" />
 ```
 
-The rules are off in `**/components/ui/**`, in stories and in tests. A library component is one imported from `@/components/ui`; name another library with `"pikku/no-own-look": ["warn", { "blocks": ["@acme/ui"] }]`, and switch the rules off in its own source with an `overrides` entry. A component may still be placed with layout classes such as `mt-4` or `w-full`.
+The comment stands on a line of its own above the element, or above the statement or JSX expression that comes down to it, such as `{open && (`.
 
-To adopt the rules in an app that already has hand-made parts, run `bun lint --suppress-all` once. It records today's count for each file in `oxlint-suppressions.json`; a count that grows fails, and `--prune-suppressions` lowers it as parts are replaced.
+The rules are off in `**/components/ui/**`, in stories and in tests. A library component is one imported from a `components/ui` folder. Name another library in the config's settings, and switch the rules off in its own source with an `overrides` entry:
+
+```json
+{ "settings": { "pikku": { "blocks": ["@acme/ui"] } } }
+```
+
+A component may still be placed with layout classes such as `mt-4` or `w-full`. Not caught: a class held in a variable, props spread onto a library component, and an element made with `createElement`.
+
+To adopt the rules in an app that already has hand-made parts, run `bun lint --suppress-all` once. It records today's errors for each file in `oxlint-suppressions.json`, and a count that grows fails. A count that falls fails too, until `bun lint --prune-suppressions` lowers it, so run that after replacing a part. Warnings are not recorded: set `pikku/no-own-look` to `"error"` first to have them counted.
 
 `pikku validate --explain` prints every reason, by file, for a review to question. It runs no checks. While developing, the `ownParts()` Vite plugin keeps the same list in `.pikku/own-parts.md`:
 
