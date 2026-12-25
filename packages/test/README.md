@@ -39,6 +39,9 @@ A project that declares a scenario, a feature or a step needs this package
 installed: `pikku all` then generates a `#pikku/scenarios` barrel that imports
 `@pikku/test/scenario`. A project that declares none gets a barrel that does not.
 
+`temporalGraphService` is the suite for the `temporal` store of a
+`GraphService`. It is given the clock to read, or none to use its own.
+
 The suites register their cases with `node:test`, so run the file with
 `node --test` or `bun test`.
 

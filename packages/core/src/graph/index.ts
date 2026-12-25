@@ -3,8 +3,17 @@ export {
   type Graph,
   type GraphDefinition,
   type GraphNode,
+  type GraphReadOptions,
   type GraphRelation,
   type GraphRelations,
+  type GraphView,
+  type GraphWriteOptions,
+  type TemporalGraphRelation,
 } from './define-graph.js'
-export type { GraphService, GraphRelationKey } from './graph-service.js'
+export type {
+  GraphService,
+  GraphRelationKey,
+  GraphMoment,
+  TemporalGraphStore,
+} from './graph-service.js'
 export { InMemoryGraphService } from './in-memory-graph-service.js'
