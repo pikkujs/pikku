@@ -151,11 +151,11 @@ describe('wireMessaging', () => {
       )
     }
     assert.equal(pikkuState(null, 'messaging', 'providers').size, 1)
+    assert.equal(pikkuState(null, 'messaging', 'wirings').size, 0)
     const snapshot = registry.catalog()
     resetPikkuState()
     assert.equal(registry.catalog().providers.size, 0)
     assert.equal(snapshot.providers.get('alerts'), direct)
-    assert.equal(pikkuState(null, 'messaging', 'wirings').size, 0)
   })
 
   test('explicit and returned replies carry conversation context alongside managed delivery', async () => {
