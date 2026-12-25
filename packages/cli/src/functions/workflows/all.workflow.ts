@@ -33,7 +33,14 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       await workflow.do('Emails', 'pikkuAllEmails', null)
     }
 
-    await workflow.do('collection', 'pikkuCollection', null)
+    await workflow.do(
+      'Compile project sources',
+      'pikkuCompilers',
+      {
+        phase: 'beforeInspection',
+      },
+      { retries: 0 }
+    )
 
     const allImports: string[] = []
 
@@ -731,6 +738,14 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     await workflow.do('Bootstrap', 'pikkuBootstrap', {
       allImports: allImports,
     })
+    await workflow.do(
+      'Compile from metadata',
+      'pikkuCompilers',
+      {
+        phase: 'afterInspection',
+      },
+      { retries: 0 }
+    )
     await workflow.do('Summary', 'pikkuSummary', null)
 
     if (plan.typecheck) {

@@ -197,6 +197,8 @@ path needs `tsc6`: it stays installed only for the `typescript` alias.
 
 ## Code generation
 
+For project-specific generation, export a named `pikkuCompiler` from `*.compiler.ts`. Emit inspectable functions before inspection and metadata consumers afterwards. Keep compiler modules independent of generated imports. See [project compilers](docs/compilers.md).
+
 When a codemod can safely migrate a breaking API change, add it to
 `packages/cli/src/codemods/index.ts` and remove the old API. Avoid compatibility
 aliases for these changes. `pikku all` flags pending migrations and

@@ -1,9 +1,11 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
-import { join } from 'node:path'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
 import { getLeafImportPath } from '../../../utils/leaf-import-path.js'
-import { removeFileInDir, writeFileInDir } from '../../../utils/file-writer.js'
-import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
+import { pikkuCompiler } from '@pikku/core/compiler'
+import type {
+  Config,
+  SingletonServices,
+} from '../../../../types/application-types.js'
 import {
   wiredAddons,
   type AddonDeclaration,
@@ -21,66 +23,54 @@ import { verifyCollectionChecks } from './verify-collection-checks.js'
  * reads nothing an inspection produces: a collection that was removed must not
  * leave functions behind that require its scopes.
  */
-export const pikkuCollection = pikkuSessionlessFunc<void, boolean>({
-  func: async ({ logger, config, getInspectorState }) => {
-    // An addon publishes its collections for a host to generate.
-    if (config.addon) return false
-
-    const files = collectionFiles(config)
-    // A setup-only inspection reads the `wireAddon` calls and checks nothing
-    // against scopes, which may still name a collection that has just gone.
-    const model = await loadCollectionsModel(config, async () =>
-      wiredAddons(await getInspectorState(false, true))
-    )
-    if (!model) {
-      for (const file of Object.values(files)) {
-        await removeFileInDir(logger, file)
-      }
-      return false
-    }
-
-    const leaf = (from: string, name: string) =>
-      getLeafImportPath(from, name, config)
-    const sibling = (file: string) =>
-      getFileImportRelativePath(files.functions, file, config.packageMappings)
-    const schemas = serializeCollectionSchemas(model)
-
-    await writeFileInDir(
-      logger,
-      files.scopes,
-      serializeCollectionScopes(model, leaf(files.scopes, 'scopes'))
-    )
-    await writeFileInDir(logger, files.schemas, schemas)
-    await writeFileInDir(
-      logger,
-      files.runtime,
-      serializeCollectionRuntime({ errorLeaf: leaf(files.runtime, 'error') })
-    )
-    await writeFileInDir(
-      logger,
-      files.functions,
-      serializeCollectionFunctions(
-        model,
-        {
-          functionLeaf: leaf(files.functions, 'function'),
-          authLeaf: leaf(files.functions, 'auth'),
-          errorLeaf: leaf(files.functions, 'error'),
-          schemas: sibling(files.schemas),
-          runtime: sibling(files.runtime),
-          checkModule: (module) => sibling(join(config.rootDir, module)),
-        },
-        [...schemas.matchAll(/^export const (\w+)/gm)].map((m) => m[1]!)
+export const collectionCompiler = (
+  config: Config,
+  getInspectorState: SingletonServices['getInspectorState']
+) =>
+  pikkuCompiler({
+    title: 'Generate collections',
+    phase: 'beforeInspection',
+    func: async (_, __, { emit, importPath }) => {
+      const files = collectionFiles(config)
+      // A setup-only inspection reads the `wireAddon` calls and checks nothing
+      // against scopes, which may still name a collection that has just gone.
+      const model = await loadCollectionsModel(config, async () =>
+        wiredAddons(await getInspectorState(false, true))
       )
-    )
-    return true
-  },
-  middleware: [
-    logCommandInfoAndTime({
-      commandStart: 'Generating collections',
-      commandEnd: 'Generated collections',
-    }),
-  ],
-})
+      if (!model) return
+
+      const leaf = (from: string, name: string) =>
+        getLeafImportPath(from, name, config)
+      const sibling = (file: string) =>
+        getFileImportRelativePath(files.functions, file, config.packageMappings)
+      const schemas = serializeCollectionSchemas(model)
+
+      emit(
+        'scopes',
+        serializeCollectionScopes(model, leaf(files.scopes, 'scopes'))
+      )
+      emit('schemas', schemas)
+      emit(
+        'runtime',
+        serializeCollectionRuntime({ errorLeaf: leaf(files.runtime, 'error') })
+      )
+      emit(
+        'functions',
+        serializeCollectionFunctions(
+          model,
+          {
+            functionLeaf: leaf(files.functions, 'function'),
+            authLeaf: leaf(files.functions, 'auth'),
+            errorLeaf: leaf(files.functions, 'error'),
+            schemas: sibling(files.schemas),
+            runtime: sibling(files.runtime),
+            checkModule: importPath,
+          },
+          [...schemas.matchAll(/^export const (\w+)/gm)].map((m) => m[1]!)
+        )
+      )
+    },
+  })
 
 /** Load the app's own checks, which needs the generated `#pikku` leaves. */
 export const pikkuCollectionChecks = pikkuSessionlessFunc<void, void>({
