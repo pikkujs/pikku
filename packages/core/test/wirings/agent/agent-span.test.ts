@@ -614,7 +614,12 @@ describe('a resumed agent run is a span', () => {
     addTool('lookup')
     const tracer = install({
       ...resumeServices(suspended('resumable-stream')),
-      agentRunner: { stream: async () => step() },
+      agentRunner: {
+        stream: async (params: AgentRunnerParams) => {
+          assert.equal(params.agentId, 'resumable-stream')
+          return step()
+        },
+      },
     })
 
     await resumeAgent(

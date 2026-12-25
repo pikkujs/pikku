@@ -1659,6 +1659,7 @@ async function continueAfterToolResult(
     outputSchema: meta?.outputSchema
       ? pikkuState(packageName, 'misc', 'schemas').get(meta.outputSchema)
       : undefined,
+    agentId: run.agentName,
   }
 
   runnerParams.abortSignal = interruptHandle.signal
