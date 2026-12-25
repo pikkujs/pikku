@@ -67,7 +67,8 @@ default walk, outgoing from one node, median of three, plain / temporal:
 | 8     | 1999          | 76 / 1239 ms       | 70 / 778 ms      | 146 / 3241 ms           |
 
 PostgreSQL after a bulk load, before autoanalyze, took 232 ms for one temporal
-step and did not finish a three-step walk within minutes.
+step, and a three-step walk was still running after more than 30 s, when it was
+stopped.
 
 ## No materialised snapshot for deep walks
 
