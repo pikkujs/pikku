@@ -1,5 +1,15 @@
 # @pikku/addon-admin
 
+## 0.12.28
+
+### Patch Changes
+
+- 867e695: List Users works on Postgres when user ids are `uuid` or `serial` columns. It compared every id with the text `pikku-platform`, which those columns refuse. The platform principal is now left out by its reserved `.internal` address, whatever its id.
+- Updated dependencies [9f8db8c]
+- Updated dependencies [5441207]
+- Updated dependencies [97ca624]
+  - @pikku/core@0.12.177
+
 ## 0.12.27
 
 ### Patch Changes

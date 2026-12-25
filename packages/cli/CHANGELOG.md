@@ -1,3 +1,21 @@
+## 0.12.235
+
+### Patch Changes
+
+- 22e2667: `pikku addons add` refuses an add-on when it, or a `@pikku/*` package it brings in, needs a newer Pikku package than the project has. It used to report success and leave an app that failed at its next start with a missing export. The add-on is taken out again, and the message names both versions and what to do first. An add-on made for an older Pikku gets a warning. An add-on that `package.json` already lists is now only wired: its version stays, and backing out no longer removes it.
+
+  `pikku addons add <package> --name <name>` wires a published add-on under a name you choose, also a second time next to the first. Adding one that is already wired without `--name` now fails and says so, where it used to do nothing and exit 0.
+
+- e14c095: Allow addons to import the public incident and telemetry store contracts. App and private subpath checks remain unchanged.
+- 97ca624: Declare typed addon primitives with `definePrimitive` from `@pikku/core/primitive`. The shared inspector reads static system bindings from installed addon metadata. `pikku all` records domain declarations and their mapped systems without starting agents or workflows.
+- Updated dependencies [22e2667]
+- Updated dependencies [9f8db8c]
+- Updated dependencies [5441207]
+- Updated dependencies [97ca624]
+  - @pikku/skills@0.12.95
+  - @pikku/core@0.12.177
+  - @pikku/inspector@0.12.137
+
 ## 0.12.234
 
 ### Patch Changes
