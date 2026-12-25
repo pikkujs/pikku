@@ -479,7 +479,8 @@ export const pikkuAllAddonDeclarations = pikkuSessionlessFunc<void, void>({
     // ships a schema, which is a broken publish rather than a quiet no.
     const { tables } = await writeAddonDeclaration(
       config.rootDir,
-      config.outDir
+      config.outDir,
+      config
     )
     await writeAddonCollection(config.rootDir, config.outDir)
     const undeclared = undeclaredExtension(
