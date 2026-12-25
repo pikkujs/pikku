@@ -1370,6 +1370,11 @@ wireCLI({
       description:
         'Run every check that applies to this project — app structure, deploy readiness, type-checks, correctness checks, and the published file set of any addon it contains. Exits non-zero on any error',
       options: {
+        explain: {
+          description:
+            'Run no checks: list what is made by hand instead of with the component library, and the reason given for each',
+          default: false,
+        },
         codegen: {
           description: 'Run codegen first and report what it finds',
           default: false,

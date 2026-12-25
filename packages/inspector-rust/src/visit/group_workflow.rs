@@ -17,7 +17,7 @@ fn removed_complex_workflow_message(callee: &str) -> String {
     format!(
         "'{callee}' has been removed: a workflow runs only from its compiled graph, so its body can no longer run as arbitrary code. \
          Write it with pikkuWorkflowFunc and the step DSL, moving each inline workflow.do closure into a pikku function that the step calls by name, \
-         or declare it with pikkuWorkflowGraph. See docs/MIGRATION.md (pikkuWorkflowComplexFunc removed)."
+         or declare it with pikkuFlow. See docs/MIGRATION.md (pikkuWorkflowComplexFunc removed)."
     )
 }
 

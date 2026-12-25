@@ -373,7 +373,7 @@ function workflowFile(n: number, count: number): string {
   const nodes = [0, 1, 2, 3, 4].map((offset) => wrap(n + offset, count))
   const stepInput = `{ id: '1', name: 'bench', age: 25, email: 'a@b.com', isActive: true, role: 'user', address: { street: '1 Main St', city: 'Bench City', country: 'US' }, tags: ['bench'], metadata: { createdAt: '2024-01-01', updatedAt: '2024-01-01' } }`
 
-  return `import { pikkuWorkflowFunc, pikkuWorkflowGraph } from '../../.pikku/workflow/pikku-workflow-types.gen.js'
+  return `import { pikkuWorkflowFunc, pikkuFlow } from '../../.pikku/workflow/pikku-workflow-types.gen.js'
 import { z } from 'zod'
 
 export const ${name}Input = z.object({
@@ -445,7 +445,7 @@ const benchInput = () => ({
   tags: ['bench'], metadata: { createdAt: '2024-01-01', updatedAt: '2024-01-01' },
 })
 
-export const ${graphName} = pikkuWorkflowGraph({
+export const ${graphName} = pikkuFlow({
   description: 'Benchmark graph ${n} — 5-node linear chain',
   nodes: {
     init:      'testFunc${nodes[0]}',

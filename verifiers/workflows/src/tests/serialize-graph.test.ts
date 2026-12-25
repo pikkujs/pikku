@@ -3,7 +3,7 @@
  *
  * This script:
  * 1. Reads the meta JSON files from .pikku/workflow/meta/
- * 2. Uses deserializeGraphWorkflow to convert them to pikkuWorkflowGraph code
+ * 2. Uses deserializeGraphWorkflow to convert them to pikkuFlow code
  * 3. Writes them to src/workflows/graphs/ directory
  *
  * Usage:

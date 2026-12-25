@@ -112,8 +112,8 @@
         "@pikku/addon-email-send": "0.1.9",
         "@pikku/addon-emails": "workspace:*",
         "@pikku/addon-fake-crm": "workspace:*",
+        "@pikku/addon-flow": "workspace:*",
         "@pikku/addon-gmail": "0.1.9",
-        "@pikku/addon-graph": "workspace:*",
         "@pikku/addon-hmac-signer": "workspace:*",
         "@pikku/addon-mandrill": "0.2.1",
         "@pikku/addon-oauth-api": "workspace:*",
@@ -352,8 +352,8 @@
         "zod": "^4",
       },
     },
-    "packages/addon/pikku-graph": {
-      "name": "@pikku/addon-graph",
+    "packages/addon/pikku-flow": {
+      "name": "@pikku/addon-flow",
       "version": "0.12.19",
       "dependencies": {
         "dayjs": "^1.11.23",
@@ -1892,7 +1892,7 @@
     "recipes/functions": {
       "name": "@pikku/templates-functions",
       "dependencies": {
-        "@pikku/addon-graph": "workspace:*",
+        "@pikku/addon-flow": "workspace:*",
         "@pikku/better-auth": "^0.12.72",
         "@pikku/code-edit": "workspace:*",
         "@pikku/core": "^0.12.175",
@@ -4539,6 +4539,8 @@
 
     "@pikku/addon-filemaker": ["@pikku/addon-filemaker@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-FcIdlr5mC5EXnXoGwk6H1U4/dX7mruKZeH8LGFSyDZymzqp6A45EoaDXju3wtt2dHtalcJoTY9umJwPhY9OVQA=="],
 
+    "@pikku/addon-flow": ["@pikku/addon-flow@workspace:packages/addon/pikku-flow"],
+
     "@pikku/addon-flyio": ["@pikku/addon-flyio@0.1.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-u2USIUndylgJca152UeIn/Nkt0LrrjsCdzE5sIyBopy2ovXX3dfKTSmcHOAdZFmgXR9ZeCV0WhTfFyKIfASrUw=="],
 
     "@pikku/addon-formstack": ["@pikku/addon-formstack@0.2.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-wfxgCq0v7V0BOtdUoyVoBP/g17A0vzmQEl/+zPT45q239UQo9mo4pFjV7jYx6TFV5yTjHeI7YlKBiNzHJgLP8w=="],
@@ -4588,8 +4590,6 @@
     "@pikku/addon-gotify": ["@pikku/addon-gotify@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-uHUMtyyl/znSACPYWOj2TuxVYir/28j2ZHbmcsEfLGdq7+3xYHd9PY0GXnEiGlkX1u4U2XOylBiXzfxASmwBeA=="],
 
     "@pikku/addon-grafana": ["@pikku/addon-grafana@0.1.7", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-7sq7MO+uquS9U2qGdDUsZ7NiHNpCOJ9/3Zgjekm5uRdNvCFeWT4ES6wg5gHjyeGdnASyGMsjlS5QgmLrHDvMwQ=="],
-
-    "@pikku/addon-graph": ["@pikku/addon-graph@workspace:packages/addon/pikku-graph"],
 
     "@pikku/addon-grist": ["@pikku/addon-grist@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-8gWtKkuQBuAWR3R1vFghCUYsyZfB30z2+vmSBo+PLP0Z1eC4PZQbWDOgQJJiVqslnSYT4R1dW5tlZq7GPaTIyg=="],
 

@@ -98,13 +98,13 @@ const httpWorkflow = (
   },
 })
 
-test('a no-auth httpRequest maps to graph:httpRequest with no auth descriptor', () => {
+test('a no-auth httpRequest maps to flow:httpRequest with no auth descriptor', () => {
   const parsed = parseN8n(
     httpWorkflow({ url: 'https://x.test', authentication: 'none' })
   )
   const node = parsed.nodes.find((n) => n.name === 'Call API')!
   assert.equal(node.role, 'http')
-  assert.equal(node.rpcName, 'graph:httpRequest')
+  assert.equal(node.rpcName, 'flow:httpRequest')
   assert.equal(node.httpAuth, undefined)
 })
 
@@ -121,7 +121,7 @@ test('an authenticated httpRequest with a recipe maps to http + sets httpAuth', 
   )
   const node = parsed.nodes.find((n) => n.name === 'Call API')!
   assert.equal(node.role, 'http')
-  assert.equal(node.rpcName, 'graph:httpRequest')
+  assert.equal(node.rpcName, 'flow:httpRequest')
   assert.equal(node.httpAuth?.mode, 'bearer')
   assert.equal(node.httpAuth?.credential, 'my-open-ai')
 })
@@ -419,8 +419,8 @@ test('vectorStore insert is store-agnostic (pinecone → pinecone:ingest)', () =
   assert.equal(store.role, 'ingestion')
   assert.equal(store.rpcName, 'pinecone:ingest')
   const split = parsed.nodes.find((n) => n.role === 'splitText')!
-  assert.ok(split, 'a graph:splitText node is synthesized')
-  assert.equal(split.rpcName, 'graph:splitText')
+  assert.ok(split, 'a flow:splitText node is synthesized')
+  assert.equal(split.rpcName, 'flow:splitText')
   // the token splitter drives the strategy
   assert.equal(split.parameters.strategy, 'token')
   assert.equal(split.parameters.chunkSize, 512)

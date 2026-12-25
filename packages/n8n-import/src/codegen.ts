@@ -73,7 +73,7 @@ export interface GenerateOptions {
    * Prefix applied to every generated *stub* rpc name (integration / agent-tool /
    * code / vector / unmapped-control). Stub functions are locally defined, so
    * importing several workflows into one project would otherwise collide on a
-   * shared name (a `DUPLICATE_FUNCTION_NAME` critical). Addon rpcs (`graph:*`,
+   * shared name (a `DUPLICATE_FUNCTION_NAME` critical). Addon rpcs (`flow:*`,
    * `service:*`), sub-workflow names, and agent names are shared and never
    * prefixed. No prefix ⇒ names are unchanged (single-file import).
    */
@@ -214,7 +214,7 @@ function emitValue(value: unknown, ctx: ExprContext): string | null {
 
 /**
  * Build the `input: (ref) => ({...})` body for an n8n Set / Edit Fields node,
- * lowering each assignment to a `set` operation for `@pikku/addon-graph`'s
+ * lowering each assignment to a `set` operation for `@pikku/addon-flow`'s
  * `editFields` function.
  */
 function emitSetInput(node: ParsedNode, ctx: ExprContext): string | null {
@@ -274,7 +274,7 @@ function emitParamObject(params: unknown, ctx: ExprContext): string | null {
 
 /**
  * Build the `input: (ref) => ({...})` body for an n8n HTTP Request node,
- * mapping its parameters onto @pikku/addon-graph's `httpRequest` contract
+ * mapping its parameters onto @pikku/addon-flow's `httpRequest` contract
  * (`{ method, url, headers, query, body }`).
  */
 function emitHttpInput(node: ParsedNode, ctx: ExprContext): string | null {
@@ -341,7 +341,7 @@ function emitHttpInput(node: ParsedNode, ctx: ExprContext): string | null {
 
 /**
  * Build the `input: (ref) => ({...})` body for an n8n IF / Filter / Switch node,
- * mapping its conditions onto @pikku/addon-graph's `branch` contract
+ * mapping its conditions onto @pikku/addon-flow's `branch` contract
  * (`{ cases: [{ key, combinator, conditions }], fallback }`). Each operand is
  * lowered like any other value — a ref, a template, or a literal.
  */
@@ -612,7 +612,7 @@ function emitRetrievalInput(node: ParsedNode, ctx: ExprContext): string {
 }
 
 /**
- * Emit the input for a synthesized `graph:splitText` node (the head of a vector
+ * Emit the input for a synthesized `flow:splitText` node (the head of a vector
  * ingestion pipeline). It splits the main predecessor's payload into chunks;
  * `strategy` and chunk sizes come from the absorbed n8n text-splitter sub-node.
  */
@@ -632,7 +632,7 @@ function emitSplitTextInput(node: ParsedNode, ctx: ExprContext): string {
  * Emit the input for an `ingestion` node — the vector store's fat `<ns>:ingest`,
  * which embeds each chunk (via the aiEmbedding service) and upserts in one call.
  * `collection` is static (from the store's own params); `texts` is the `chunks`
- * output of the synthesized `graph:splitText` node feeding it.
+ * output of the synthesized `flow:splitText` node feeding it.
  */
 function emitIngestInput(node: ParsedNode, _ctx: ExprContext): string {
   const lines = [`      collection: ${q(collectionName(node.parameters))},`]
@@ -644,7 +644,7 @@ function emitIngestInput(node: ParsedNode, _ctx: ExprContext): string {
 function emitNext(next: NextValue): string {
   if (typeof next === 'string') return q(next)
   if (Array.isArray(next)) return `[${next.map(q).join(', ')}]`
-  // Key-based branch next (`graph.branch(key)` routing). The graph's `NextConfig`
+  // Key-based branch next (`flow.branch(key)` routing). The graph's `NextConfig`
   // can't narrow the record's string-array targets to node-id literals, so — as
   // the hand-authored graphs do — cast it. See e2e graph-branching.workflow.ts.
   const entries = Object.entries(next)
@@ -655,7 +655,7 @@ function emitNext(next: NextValue): string {
 
 /**
  * Strip the `(ref) => (...)` wrapper off an emitted input so its object literal
- * can be embedded as a `graph:fanout` childInput value.
+ * can be embedded as a `flow:fanout` childInput value.
  */
 function inputObjectBody(input: string): string {
   return input.replace(/^\(ref\) => \(/, '').replace(/\)$/, '')
@@ -712,7 +712,7 @@ function emitGraphFile(
       return `    ${n.nodeId}: ${q(value)},`
     })
   for (const fan of fanout.maps) {
-    nodesLines.push(`    ${fan.mapNodeId}: "graph:fanout",`)
+    nodesLines.push(`    ${fan.mapNodeId}: "flow:fanout",`)
   }
 
   const triggerNodeIds = new Set(
@@ -798,7 +798,7 @@ function emitGraphFile(
   }
 
   const imports = [
-    `import { pikkuWorkflowGraph } from '#pikku/workflow/pikku-workflow-types.gen.js'`,
+    `import { pikkuFlow } from '#pikku/workflow/pikku-workflow-types.gen.js'`,
   ]
   if (anyTemplate)
     imports.push(`import { template } from '@pikku/core/workflow'`)
@@ -811,7 +811,7 @@ function emitGraphFile(
   return [
     imports.join('\n'),
     ``,
-    `export const ${constName} = pikkuWorkflowGraph({`,
+    `export const ${constName} = pikkuFlow({`,
     `  name: ${q(parsed.name)},`,
     notesLine + `  nodes: {\n${nodesLines.join('\n')}\n  },`,
     configBlocks.length > 0
@@ -858,7 +858,7 @@ function emitIntegrationStub(node: ParsedNode): string {
 
 /**
  * Emit a real Pikku function for a static `toolHttpRequest` agent tool — the
- * agent-tool sibling of the main-flow `graph:httpRequest` mapping. The URL,
+ * agent-tool sibling of the main-flow `flow:httpRequest` mapping. The URL,
  * method, headers and query are baked in as literals; auth is handed to the
  * `httpRequester` service as a credential *reference*, so no credential value
  * is ever emitted and the function never holds one. The agent references it
@@ -1428,7 +1428,7 @@ function splitAddonRpc(
   const i = rpc.indexOf(':')
   if (i < 0) return undefined
   const namespace = rpc.slice(0, i)
-  if (namespace === 'graph') return undefined
+  if (namespace === 'flow') return undefined
   return { namespace, fn: rpc.slice(i + 1) }
 }
 
@@ -1567,7 +1567,7 @@ export function generateWorkflowFromN8n(
     targets.set(toolNodeId, subName)
   }
   for (const sub of subPlan.subWorkflows) {
-    files[`${dir}/${sub.slug}.graph.ts`] = emitGraphFile(
+    files[`${dir}/${sub.slug}.flow.ts`] = emitGraphFile(
       subWorkflowParsed(parsed, sub),
       targets
     )
@@ -1592,7 +1592,7 @@ export function generateWorkflowFromN8n(
 
   const emitGraph = mainParsed.shape !== 'agent-only'
   if (emitGraph) {
-    files[`${dir}/${parsed.slug}.graph.ts`] = emitGraphFile(
+    files[`${dir}/${parsed.slug}.flow.ts`] = emitGraphFile(
       mainParsed,
       targets,
       agentNames
@@ -1617,7 +1617,7 @@ export function generateWorkflowFromN8n(
     // workflow name — no stub function.
     if (node.workflowRef) continue
     // Set / Edit Fields, no-auth HTTP, IF/Filter/Switch, and other native nodes
-    // map to @pikku/addon-graph functions (`editFields` / `httpRequest` /
+    // map to @pikku/addon-flow functions (`editFields` / `httpRequest` /
     // `branch` / …) — no stub.
     if (
       node.role === 'set' ||

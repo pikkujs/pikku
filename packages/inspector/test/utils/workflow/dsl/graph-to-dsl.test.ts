@@ -951,7 +951,7 @@ describe('graphToWorkflowCode', () => {
     )
     assert.equal(result.form, 'graph')
     assert.match(result.reason ?? '', /next is not a single node id/)
-    assert.match(result.code, /pikkuWorkflowGraph/)
+    assert.match(result.code, /pikkuFlow/)
   })
 
   test('a node the DSL cannot hold is an error, not a fallback', () => {

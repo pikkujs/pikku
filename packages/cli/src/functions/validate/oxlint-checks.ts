@@ -158,6 +158,8 @@ export type PolicyKey =
   | 'enforceTypedErrors'
   | 'enforcePermissionGate'
   | 'enforceNoSessionGuard'
+  | 'enforceBlocks'
+  | 'enforceBlockLook'
 export type PolicyLevel = 'off' | 'warn' | 'error'
 export type PolicyLevels = Record<PolicyKey, PolicyLevel>
 
@@ -345,6 +347,19 @@ export const OXLINT_POLICY_RULES: Record<
       'pikku/no-session-guard': 'error',
     },
   },
+  enforceBlocks: {
+    use: 'the component library, or an `own-part:` comment that says why not',
+    rules: {
+      'pikku/no-raw-control': 'error',
+      'pikku/no-idle-own-part': 'error',
+    },
+  },
+  enforceBlockLook: {
+    use: 'components from the library, or an `own-part:` comment that says why not',
+    rules: {
+      'pikku/no-own-look': 'error',
+    },
+  },
 }
 
 export const OXLINT_TEST_FILES = [
@@ -366,6 +381,16 @@ export const OXLINT_BOOTSTRAP_FILES = [
 export const OXLINT_EXEMPT_FILES = [
   ...OXLINT_BOOTSTRAP_FILES,
   ...OXLINT_TEST_FILES,
+]
+
+/** Where components are made, so raw elements belong there. */
+export const OXLINT_LIBRARY_FILES = ['**/components/ui/**', '**/*.stories.tsx']
+
+/** The rules that are off in OXLINT_LIBRARY_FILES. */
+export const OXLINT_LIBRARY_RULES = [
+  'pikku/no-raw-control',
+  'pikku/no-idle-own-part',
+  'pikku/no-own-look',
 ]
 
 /** Plugins the strict preset's rules come from; `plugins`, when set, replaces oxlint's defaults. */
@@ -453,8 +478,12 @@ export const isStrict = (lint: unknown): boolean =>
   (lint as Record<string, unknown> | undefined)?.strict === true
 
 export const policyLevels = (lint: unknown): PolicyLevels => {
-  const levelOfKey = (key: PolicyKey): PolicyLevel => {
+  const levelOfKey = (
+    key: PolicyKey,
+    fallback: PolicyLevel = 'error'
+  ): PolicyLevel => {
     const v = (lint as Record<string, unknown> | undefined)?.[key]
+    if (v === undefined) return fallback
     return v === 'off' || v === 'warn' ? v : 'error'
   }
   return {
@@ -466,6 +495,9 @@ export const policyLevels = (lint: unknown): PolicyLevels => {
     enforceTypedErrors: levelOfKey('enforceTypedErrors'),
     enforcePermissionGate: levelOfKey('enforcePermissionGate'),
     enforceNoSessionGuard: levelOfKey('enforceNoSessionGuard'),
+    enforceBlocks: levelOfKey('enforceBlocks'),
+    // the design panel edits the classes on an element, so apps still have them
+    enforceBlockLook: levelOfKey('enforceBlockLook', 'warn'),
   }
 }
 

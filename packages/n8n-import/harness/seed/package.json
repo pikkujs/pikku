@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@pikku/core": "*",
-    "@pikku/addon-graph": "*"
+    "@pikku/addon-flow": "*"
   },
   "devDependencies": {
     "@standard-schema/spec": "^1.1.0"

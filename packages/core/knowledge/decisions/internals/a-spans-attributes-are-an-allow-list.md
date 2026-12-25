@@ -23,7 +23,16 @@ namespace of a remote call). An outbound HTTP client span (an addon's scoped
 `pikku.network.blocked`. `url.full`, `url.path`, `url.query` and request headers
 are deliberately not listed: a path or query string carries ids and tokens, so
 the exporter drops them even when an implementation sets them. Every value is an
-id or a number the framework already holds. `otlp/attribute-types.ts` fixes each key's column type.
+id or a number the framework already holds. The fixed column types in `otlp/attribute-kinds.generated.ts` come from the
+OpenTelemetry registry, its separate GenAI registry and Pikku's model. Keeping
+the export selection in `semconv/exports.json` separate from the definitions
+means that updating a registry can never authorize a new attribute. The
+existing open `db.` plugin prefix is a separate exception.
+
+Use `bun run otel:generate` to regenerate after reviewing a registry or export
+change. The checked-in result lets the runtime and normal builds run without
+Weaver or registry downloads. See [the registry guide](../../../semconv/README.md)
+for the pinning and migration procedure.
 
 The exporter enforces the list too: `AttributeTypes.coerce` drops any key that is
 neither listed nor under a plugin prefix (`db.`, the Kysely plugin's open-ended

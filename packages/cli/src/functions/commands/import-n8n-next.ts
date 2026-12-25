@@ -135,11 +135,11 @@ wireHTTP({ method: ${JSON.stringify(method)}, route: ${JSON.stringify(route)}, a
   }
 }
 
-/** Namespaces of the addon functions the graph calls (`gmail:messageSend` -> gmail), `graph` included. */
+/** Namespaces of the addon functions the graph calls (`gmail:messageSend` -> gmail), `flow` included. */
 export const namespacesUsed = (files: Record<string, string>): Set<string> => {
   const out = new Set<string>()
   for (const [path, text] of Object.entries(files)) {
-    if (!path.endsWith('.graph.ts')) continue
+    if (!path.endsWith('.flow.ts')) continue
     for (const m of text.matchAll(/["']([a-z][a-z0-9-]*):[A-Za-z0-9_]+["']/g))
       out.add(m[1])
   }

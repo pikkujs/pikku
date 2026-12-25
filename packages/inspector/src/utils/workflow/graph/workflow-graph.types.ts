@@ -3,7 +3,7 @@ import type { WorkflowQueueConfig } from '@pikku/core/workflow'
 /**
  * Serialized types for workflow graphs
  * These are extracted by the inspector and stored as JSON
- * Can be created from code (pikkuWorkflowGraph) or UI
+ * Can be created from code (pikkuFlow) or UI
  */
 
 /**
@@ -78,7 +78,7 @@ export type SerializedNext =
       /** Default target if no conditions match */
       default?: string | string[]
     }
-  // Key-based branching: the running node picks a key via `graph.branch(key)`,
+  // Key-based branching: the running node picks a key via `flow.branch(key)`,
   // routing to `next[key]`. Keys are branch/output identifiers, not predicates.
   | Record<string, string | string[]>
 
@@ -203,7 +203,7 @@ export const isFlowNode = (node: SerializedGraphNode): node is FlowNode =>
 /**
  * Workflow source type
  * - 'dsl': Pure DSL workflow (pikkuWorkflowFunc) - can be round-tripped to code
- * - 'graph': Graph-based workflow (pikkuWorkflowGraph)
+ * - 'graph': Graph-based workflow (pikkuFlow)
  * - 'scenario': Scenario (pikkuScenario) - a workflow whose steps run as virtual users
  */
 export type WorkflowSourceType = 'dsl' | 'graph' | 'scenario'
@@ -216,7 +216,7 @@ export interface SerializedWorkflowGraph {
   name: string
   /** Pikku function name (for runtime registration) */
   pikkuFuncId: string
-  /** Source type: 'dsl' for pikkuWorkflowFunc, 'graph' for pikkuWorkflowGraph */
+  /** Source type: 'dsl' for pikkuWorkflowFunc, 'graph' for pikkuFlow */
   source: WorkflowSourceType
   /** True for a scenario, so meta readers can tell it from a real workflow */
   scenario?: boolean

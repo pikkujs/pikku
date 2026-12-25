@@ -8,7 +8,7 @@ tags: [inspector, workflow, dsl, graph, round-trip]
 # A compiled DSL workflow is written back as source, and the source must compile to the same graph
 
 Decided 2026-12-12. `deserializeGraphWorkflow` writes a graph as
-`pikkuWorkflowGraph` code, which is a different program from the DSL body the
+`pikkuFlow` code, which is a different program from the DSL body the
 graph came from. `graphToDslWorkflow` (`packages/inspector/src/utils/workflow/dsl/graph-to-dsl.ts`)
 writes it back as the body.
 
@@ -101,7 +101,7 @@ once these are dropped, each of which is source text or a hash of it:
   graph keeps the names in `virtualUsers` and not which step named which, so it
   throws. A scenario keeps the name in the node's options and round-trips.
 - `inline` steps (complex workflows) and hand-built or n8n graphs: the first
-  is an error, the second falls back to `pikkuWorkflowGraph`.
+  is an error, the second falls back to `pikkuFlow`.
 
 ## Refusals for graphs that are not compiler output
 

@@ -1,7 +1,7 @@
 import { wireScheduler } from '#pikku/scheduler'
 import { pikkuFunc, pikkuVoidFunc } from '#pikku/function'
 import { pikkuMiddleware } from '#pikku/middleware'
-import { pikkuWorkflowGraph } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuFlow } from '#pikku/workflow/pikku-workflow-types.gen.js'
 import { cleanupAbandonedBaskets } from '../functions/reports/cleanup-abandoned-baskets.function.js'
 
 // @snippet start cronMiddleware
@@ -13,7 +13,7 @@ const timingMiddleware = pikkuMiddleware(async ({ logger }, _data, next) => {
   logger.info({ event: 'scheduler_timing', ms: Date.now() - start })
 })
 
-export const dailySalesWorkflow = pikkuWorkflowGraph({
+export const dailySalesWorkflow = pikkuFlow({
   description: 'Report paid sales for the previous UTC day',
   tags: ['reports'],
   auth: true,

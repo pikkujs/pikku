@@ -1,4 +1,4 @@
-import { pikkuWorkflowFunc, pikkuWorkflowGraph } from './pikku.js'
+import { pikkuWorkflowFunc, pikkuFlow } from './pikku.js'
 
 export const restockWorkflow = pikkuWorkflowFunc<
   { itemId: string; ids: string[]; urgent: boolean; mode: 'a' | 'b' },
@@ -44,7 +44,7 @@ export const restockWorkflow = pikkuWorkflowFunc<
   },
 })
 
-export const reviewGraph = pikkuWorkflowGraph({
+export const reviewGraph = pikkuFlow({
   description: 'Review items',
   tags: ['review'],
   nodes: {

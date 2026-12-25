@@ -50,8 +50,8 @@ func (g *graphProblems) add(msg string) {
 	g.lines = append(g.lines, "- "+prefix+": "+msg)
 }
 
-// graphTopLevelKeys are the keys the pikkuWorkflowGraph argument may carry
-// (PikkuWorkflowGraphConfig).
+// graphTopLevelKeys are the keys the pikkuFlow argument may carry
+// (PikkuFlowConfig).
 const graphTopLevelKeys = "name, description, tags, notes, expose, auth, disabled, nodes, config"
 
 const (
@@ -393,17 +393,17 @@ func computeEntryNodeIds(nodes *jsObj) []string {
 }
 
 func (s *Context) addWorkflowGraph(node *ast.Node) {
-	if !ast.IsCallExpression(node) || !ast.IsIdentifier(node.Expression()) || node.Expression().Text() != "pikkuWorkflowGraph" {
+	if !ast.IsCallExpression(node) || !ast.IsIdentifier(node.Expression()) || node.Expression().Text() != "pikkuFlow" {
 		return
 	}
 	args := node.Arguments()
 	if len(args) == 0 {
-		s.Log.Critical(diag.MissingFunc, "pikkuWorkflowGraph requires an argument")
+		s.Log.Critical(diag.MissingFunc, "pikkuFlow requires an argument")
 		return
 	}
 	firstArg := args[0]
 	if !ast.IsObjectLiteralExpression(firstArg) {
-		s.Log.Critical(diag.MissingFunc, "pikkuWorkflowGraph requires an object argument")
+		s.Log.Critical(diag.MissingFunc, "pikkuFlow requires an object argument")
 		return
 	}
 
@@ -415,7 +415,7 @@ func (s *Context) addWorkflowGraph(node *ast.Node) {
 	g.at("", "")
 	for _, p := range firstArg.Properties() {
 		if !ast.IsPropertyAssignment(p) || !ast.IsIdentifier(p.Name()) {
-			g.add("a property of the pikkuWorkflowGraph argument is a spread, shorthand, method or non-identifier key and cannot be read; write it as `name: value`")
+			g.add("a property of the pikkuFlow argument is a spread, shorthand, method or non-identifier key and cannot be read; write it as `name: value`")
 			continue
 		}
 		init := p.Initializer()
@@ -474,7 +474,7 @@ func (s *Context) addWorkflowGraph(node *ast.Node) {
 		workflowName = exportedName
 	}
 	if workflowName == "" {
-		s.Log.Critical(diag.MissingName, "pikkuWorkflowGraph requires a name property or exported variable name")
+		s.Log.Critical(diag.MissingName, "pikkuFlow requires a name property or exported variable name")
 		return
 	}
 

@@ -10,7 +10,7 @@ tags: admin, build, types, dist
 `pikku all` writes declarations such as `.pikku/addon/pikku-custom-types.gen.d.ts`
 and json meta that `tsc` compiles around but never emits. `pikku dist`, run after
 `tsc`, carries all of them into `dist`. `@pikku/addon-admin`,
-`@pikku/addon-altcha` and `@pikku/addon-graph` build this way, as a scaffolded
+`@pikku/addon-altcha` and `@pikku/addon-flow` build this way, as a scaffolded
 addon does.
 
 They used to copy chosen files with `cp`, which missed the custom types: the

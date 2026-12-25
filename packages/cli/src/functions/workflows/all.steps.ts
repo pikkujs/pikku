@@ -59,16 +59,16 @@ type ScaffoldGenerator =
   | 'pikkuVirtualUserFunctions'
   | 'pikkuPublicAgent'
   | 'pikkuEventsScaffold'
-  | 'pikkuGraphWirings'
+  | 'pikkuFlowWirings'
 
 const scaffoldFiles = (
   config: any
 ): { file: string; generator: ScaffoldGenerator }[] => {
   const files: { file: string; generator: ScaffoldGenerator }[] = []
-  if (config.scaffold?.graph && config.graphWiringsFile)
+  if (config.scaffold?.flow && config.flowWiringsFile)
     files.push({
-      file: config.graphWiringsFile,
-      generator: 'pikkuGraphWirings',
+      file: config.flowWiringsFile,
+      generator: 'pikkuFlowWirings',
     })
   if (config.scaffold?.rpc && config.publicRpcFile)
     files.push({ file: config.publicRpcFile, generator: 'pikkuPublicRPC' })

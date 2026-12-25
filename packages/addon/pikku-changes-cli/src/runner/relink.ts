@@ -62,7 +62,7 @@ const link = (from: string, to: string) => {
 /**
  * Points a checkout's installed @pikku packages at the local build: every
  * copy of a package the CLI needs (@pikku/cli, core, schema-cfworker,
- * addon-graph, `relinkExtra`, and what they depend on) becomes a symlink into
+ * addon-flow, `relinkExtra`, and what they depend on) becomes a symlink into
  * the pikku checkout; the project's copies of each `dedupe` dependency point
  * at the one the local @pikku/kysely uses, so TypeScript sees one Kysely; and
  * `.bin/pikku` is the local CLI. Without it a worktree's `pikku` is the
@@ -91,7 +91,7 @@ export const relinkPikku = (cwd: string, cli: LocalCli): void => {
     '@pikku/cli',
     '@pikku/core',
     '@pikku/schema-cfworker',
-    '@pikku/addon-graph',
+    '@pikku/addon-flow',
     ...(cli.relinkExtra ?? []),
   ])
     visit(name)

@@ -778,7 +778,7 @@ export class ContextAwareRPCService {
       }
     }
 
-    if (!this.packageName && (wire.workflowStep || wire.graph)) {
+    if (!this.packageName && (wire.workflowStep || wire.flow)) {
       refuseUnknownVersion(rpcName)
     }
     let resolved: { pikkuFuncId: string; packageName: string | null }
@@ -839,7 +839,7 @@ export class ContextAwareRPCService {
     if (workflowName.includes(':')) {
       workflowName = this.mapUsedAddon(workflowName)
     }
-    const parentRunId = this.wire.workflowStep?.runId ?? this.wire.graph?.runId
+    const parentRunId = this.wire.workflowStep?.runId ?? this.wire.flow?.runId
     const schedule = this.wire.scheduledTask?.name
     const session =
       schedule || parentRunId || this.wire.workflow

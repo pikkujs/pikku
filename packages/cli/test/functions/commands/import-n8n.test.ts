@@ -68,7 +68,7 @@ const graphFiles = async (dir: string): Promise<string[]> => {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
     if (entry.isDirectory()) out.push(...(await graphFiles(full)))
-    else if (entry.name.endsWith('.graph.ts')) out.push(full)
+    else if (entry.name.endsWith('.flow.ts')) out.push(full)
   }
   return out
 }

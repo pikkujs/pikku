@@ -281,7 +281,7 @@ export const pikkuMetaWorkflowsList = pikkuSessionlessFunc<{}, void>({
       name: wf.name ?? id,
       description: wf.description ?? null,
     }))
-    // Graph workflows (pikkuWorkflowGraph, e.g. from `pikku import n8n`) live in
+    // Graph workflows (pikkuFlow, e.g. from `pikku import n8n`) live in
     // graphMeta, not meta; list the ones that are not also a function workflow.
     for (const [id, g] of Object.entries(
       (state.workflows as any)?.graphMeta ?? {}

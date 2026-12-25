@@ -1,4 +1,5 @@
-import { Lang, parse, type SgNode } from '@ast-grep/napi'
+import { Lang, parse } from '@ast-grep/napi'
+import { isPikkuWire } from './wire-parameter.js'
 import { moveExports } from './move-exports.js'
 import { moveModules } from './move-modules.js'
 import type { Codemod } from './types.js'
@@ -74,27 +75,6 @@ const renamed = moveExports(
     }))
   )
 )
-
-// Restrict wire properties to the parameter of a Pikku callback. Projects may
-// also have an unrelated object named wire with a gateway of its own.
-const isPikkuWire = (node: SgNode, callbacks: Set<string>) => {
-  const fn = node.ancestors().find((parent) => parent.field('parameters'))
-  const parameters = fn
-    ?.field('parameters')
-    ?.children()
-    .filter((param) => param.isNamed())
-  if (!fn || !parameters) return false
-  const caller = fn
-    .ancestors()
-    .find((parent) => parent.kind() === 'call_expression')
-  const name = caller?.field('function')?.text()
-  if (!name || !callbacks.has(name)) return false
-  const position = name.endsWith('Middleware') ? 1 : 2
-  return (
-    parameters[position]?.field('pattern')?.text() ===
-    node.field('object')?.text()
-  )
-}
 
 export const messagingRenamed: Codemod = {
   id,

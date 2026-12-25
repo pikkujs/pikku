@@ -37,7 +37,7 @@ export const SCAFFOLD_OUTPUTS: ReadonlyArray<{
   ['rpc', 'publicRpcSchemasFile', 'rpc', 'rpc-public.schemas.gen.ts', false],
   ['meshRpc', 'meshRpcWorkersFile', 'rpc', 'rpc-mesh.gen.ts', true],
   ['meshRpc', 'meshRpcSchemasFile', 'rpc', 'rpc-mesh.schemas.gen.ts', false],
-  ['graph', 'graphWiringsFile', 'graph', 'graph.wirings.gen.ts', true],
+  ['flow', 'flowWiringsFile', 'flow', 'flow.wirings.gen.ts', true],
   ['webhook', 'webhookWorkersFile', 'webhook', 'webhook.gen.ts', true],
   ['webhook', 'webhookSchemasFile', 'webhook', 'webhook.schemas.gen.ts', false],
   ['remoteJobs', 'remoteJobsFile', 'remote-jobs', 'remote-jobs.gen.ts', true],
@@ -125,7 +125,7 @@ export const SCAFFOLD_OUTPUTS: ReadonlyArray<{
  */
 const SCAFFOLD_ADDONS: Record<string, { name: string; package: string }> = {
   admin: { name: 'admin', package: '@pikku/addon-admin' },
-  graph: { name: 'graph', package: '@pikku/addon-graph' },
+  flow: { name: 'flow', package: '@pikku/addon-flow' },
 }
 
 type ScaffoldCheckConfig = {

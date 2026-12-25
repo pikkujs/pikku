@@ -31,6 +31,23 @@ Version numbers in brackets are the release of the named package that shipped th
 
 ## 0.13.0 changes
 
+### Declarative workflows use `pikkuFlow`
+
+1. In `pikku.config.json`, change `scaffold.graph` to `scaffold.flow` if enabled.
+2. Run `pikku update` to review the migration and `pikku update --update` to apply it.
+   The migration updates named workflow imports, direct wire access, literal
+   node and tool references, and the `@pikku/addon-graph` dependency.
+3. Review any custom imports, aliases and dynamically built RPC names. Replace
+   `pikkuWorkflowGraph` with `pikkuFlow`, `wire.graph.graphName` with
+   `wire.flow.flowName`, and the default `graph:` addon prefix with `flow:`.
+   A destructured `{ flow: graph }` keeps its local name. Use
+   `@pikku/addon-flow` for built-in nodes.
+4. Regenerate with `pikku all`. Existing source filenames may stay as they are.
+   New n8n imports write `*.flow.ts`.
+
+The compiled graph format and run state are unchanged. Drain active runs
+that call `graph:*` before removing that namespace. Stored RPC names are literal.
+
 > **TODO (release workstream):** fill in this section when 0.13.0 is cut. Known items so far:
 >
 > - `@pikku/core/services` no longer re-exports the in-memory workflow, queue, trigger and gateway services (pending `refactor/core-services-surface`).
@@ -106,7 +123,7 @@ An approval submitted at or after expiry receives HTTP 409, even if the schedule
 A "complex" workflow was a `pikkuWorkflowComplexFunc` whose TypeScript body ran as arbitrary code, with `workflow.do('name', async () => …)` closures as steps. Its steps were not all in the workflow graph, so it could not be replayed against a changed definition, migrated, or shown in the console. It is gone. A workflow is now one of:
 
 - `pikkuWorkflowFunc`, a body of the step DSL that compiles to a graph;
-- `pikkuWorkflowGraph`, a graph written as data;
+- `pikkuFlow`, a graph written as data;
 - `pikkuScenario`, which compiles to a graph too.
 
 The runtime runs only the compiled graph. A workflow whose generated meta has no graph fails when it starts, naming the workflow and telling you to rerun `pikku`. A call to `pikkuWorkflowComplexFunc` fails `pikku all` with `PKU643` (the code that used to say complex workflows were not allowed), and the generated types no longer export it. `allow.complexWorkflows` is gone from `pikku.config.json`: the loader refuses it, naming this entry, so delete the key.
@@ -471,7 +488,7 @@ The routes stay one per action. They take an optional session and leave the deci
 
 What to do:
 
-- **Schedules, triggers and queue jobs:** a workflow or agent started with no user now fails with `Authentication required`. Add `auth: false`. A workflow written as `pikkuWorkflowFunc(async ...)` must use the `{ auth: false, func }` form, and `pikkuWorkflowGraph` takes `auth` too.
+- **Schedules, triggers and queue jobs:** a workflow or agent started with no user now fails with `Authentication required`. Add `auth: false`. A workflow written as `pikkuWorkflowFunc(async ...)` must use the `{ auth: false, func }` form, and `pikkuFlow` takes `auth` too.
 - **Clients of the generated routes:** add `expose: true` to each workflow or agent they call. Send a session unless it is `auth: false`.
 - **A run with an owner** is only for that owner, even on an `auth: false` workflow.
 - **Permissions on status:** a workflow's permissions are not run on status, stream or approve. A run is read by its owner, and answered by the gate's `approvers`.
@@ -520,7 +537,7 @@ Related changes:
 - **A route built for one agent cannot resume another agent's run.** `rpc.exposedAgent.resume` and `.approve` take the route's `expectedAgentName`; after the run's owner is checked, a run of a different agent answers 403 `This run does not belong to this agent`. `rpc.agent.resume`, `.approve`, `resumeAgent` and `resumeAgentSync` take no agent name: they check only the run's owner and the run's own agent's auth. The `agentApprove(name)` helper now calls `rpc.exposedAgent.approve`, so its agent must be `expose: true`.
 - **A published addon** keeps its old meta until it is rebuilt, so its workflows stay open until then.
 
-To find affected code, search for `pikkuWorkflowFunc`, `pikkuWorkflowGraph`, `pikkuAgent(`, `rpc.startWorkflow`, `workflow.approval(` and `assertWorkflowRunOwner`, and run `pikku validate`.
+To find affected code, search for `pikkuWorkflowFunc`, `pikkuFlow`, `pikkuAgent(`, `rpc.startWorkflow`, `workflow.approval(` and `assertWorkflowRunOwner`, and run `pikku validate`.
 
 ### `pikku dev` and `pikku serve` read vault secrets over HTTP from a connection file
 
@@ -838,7 +855,7 @@ The same check rejects what replay would repeat: `Date.now()`, `new Date()` with
 
 Scenarios are held to the same rules. To find affected workflows, run `pikku all` and read `PKU641`. There is no opt-out.
 
-### A `pikkuWorkflowGraph` the compiler cannot read fails the build
+### A `pikkuFlow` the compiler cannot read fails the build
 
 A graph used to be compiled with whatever the extractor could read, and the rest was dropped without a word: a node with a computed function name, a `config` entry for a node that is not in `nodes`, an option it did not know, a `next` that pointed nowhere. `pikku validate` and `pikku all` now stop with `[PKU646]`, one line per problem naming the node and the key. These now fail:
 
@@ -918,6 +935,42 @@ The `@pikku/cli/oxlint` plugin has three more rules, each under its own key, all
 The session rule covers `pikkuFunc` only: a `pikkuListFunc` or `pikkuSubscribeFunc` can be public, and then a guard there is a real check. Keep it.
 
 They do not see a handler declared apart from its `pikku*Func` call, an error built first and thrown later, an error caught and thrown again, or anything in `pikkuVoidFunc`. A permission may throw its own `ForbiddenError` to keep a specific message. Where a check cannot run before the function, disable the rule on that line with a reason. Run `pikku enable oxlint`.
+
+### Screens are made of components
+
+The `@pikku/cli/oxlint` plugin checks that screens compose the app's component library. Run `pikku enable oxlint` to add the rules.
+
+| Key                     | Default   | Reports                                                                                                                                                                                                                                   |
+| ----------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint.enforceBlocks`    | `'error'` | a control made by hand: `<button>`, `<input>`, `<select>`, `<textarea>`, `<table>`, `<dialog>`, `<details>`, `<progress>`, `<meter>` (`pikku/no-raw-control`), and an `own-part:` comment that excuses nothing (`pikku/no-idle-own-part`) |
+| `lint.enforceBlockLook` | `'warn'`  | an element with its own `className` or `style`, or with spread props that can hide one, and a library component whose look is changed through them (`pikku/no-own-look`)                                                                  |
+
+A part the library cannot make says why on the line above it. The reason covers the look of everything inside that element; a control inside it needs its own. A comment with no reason is refused.
+
+```tsx
+// own-part: the bar is the step's length in time, which no component draws
+<div className="h-2 bg-ink" />
+```
+
+The comment stands on a line of its own above the element, or above the statement or JSX expression that comes down to it, such as `{open && (`.
+
+The rules are off in `**/components/ui/**`, in stories and in tests. A library component is one imported from a `components/ui` folder. Name another library in the config's settings, and switch the rules off in its own source with an `overrides` entry:
+
+```json
+{ "settings": { "pikku": { "blocks": ["@acme/ui"] } } }
+```
+
+A component may still be placed with layout classes such as `mt-4` or `w-full`. Not caught: a class held in a variable, props spread onto a library component, and an element made with `createElement`.
+
+To adopt the rules in an app that already has hand-made parts, run `bun lint --suppress-all` once. It records today's errors for each file in `oxlint-suppressions.json`, and a count that grows fails. A count that falls fails too, until `bun lint --prune-suppressions` lowers it, so run that after replacing a part. Warnings are not recorded: set `pikku/no-own-look` to `"error"` first to have them counted.
+
+`pikku validate --explain` prints every reason, by file, for a review to question. It runs no checks. While developing, the `ownParts()` Vite plugin keeps the same list in `.pikku/own-parts.md`:
+
+```ts
+import { ownParts } from '@pikku/cli/vite'
+
+export default defineConfig({ plugins: [ownParts({ dirs: ['src'] })] })
+```
 
 ### `@ts-ignore`, `any` and a blanket lint disable fail validate
 
@@ -1434,7 +1487,7 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
 
   The lease services are `InMemoryLeaseService` (`@pikku/core/services`), `PgKyselyLeaseService`, `KyselyLeaseService` (SQLite, single host only) and `RedisLeaseService`. They need the `pikku_lease` table and the `workflow_step.lease_expires_at` column, which `pikku db generate` writes.
 
-- **The `onError` step option and graph `onError` node field are removed** (core 0.12.135 `ce3e5f5`). A graph node uses `recover` (`nodeId`, `nodeId[]` or `'ignore'`) and reads the failure from `wire.graph.recoveringFrom`. A DSL workflow undoes completed steps with saga compensation: a function declares `compensate`, `workflow.milestone(name)` bounds how far the unwind goes, and `{ compensate: false }` opts a call out. `getRunSteps` is now abstract on `PikkuWorkflowService`.
+- **The `onError` step option and graph `onError` node field are removed** (core 0.12.135 `ce3e5f5`). A graph node uses `recover` (`nodeId`, `nodeId[]` or `'ignore'`) and reads the failure from `wire.flow.recoveringFrom`. A DSL workflow undoes completed steps with saga compensation: a function declares `compensate`, `workflow.milestone(name)` bounds how far the unwind goes, and `{ compensate: false }` opts a call out. `getRunSteps` is now abstract on `PikkuWorkflowService`.
 
   ```ts
   // before (graph)
@@ -1739,10 +1792,10 @@ Declare `VIRTUAL_USER_VERIFY_KEY` as an optional variable. Delete the `SCENARIO_
   - The dev "Sign in as …" switcher is removed (cli 0.12.187 `8606fd7`): `useDevVirtualUsers`, `signInAsVirtualUser`, and the earlier `useDevActors` and `<DevActorSwitcher>`. To sign in with one click, post a virtual user id to `/auth/sign-in/switch-virtual-user`.
 - **Removed packages:** `@pikku/mantine` (use Tailwind and shadcn), `@pikku/react-layout-panel` (now a shadcn registry item), `@pikku/cucumber` (use `pikkuFeature`, `pikkuScenario` and `pikkuScenarioStep`), `@pikku/shadcdn` (use `npx shadcn add`), and `@pikku/console` (see [the Console](#the-pikku-console-is-no-longer-served-by-the-cli)).
 - **`@pikku/code-edit`**: the brand placeholder helpers, Unsplash search and site crawling are removed (`862a4f5`).
-- **`@pikku/addon-graph`**: `graph:map` → `graph:fanout` (`cb079cc`).
+- **`@pikku/addon-flow`**: `flow:map` → `flow:fanout` (`cb079cc`).
 - **`@pikku/addon-console`**: `getAddonMeta` is paginated (`{ cursor?, limit?, … }` → `{ packages, total, nextCursor }`), and the `oauth-*` functions are removed.
 
-**Find:** `rg -n "@pikku/(mantine|react-layout-panel|cucumber|shadcdn|console)\b|@pikku/react/i18n|useI18n|useDev(Actors|VirtualUsers)|DevActorSwitcher|graph:map"`
+**Find:** `rg -n "@pikku/(mantine|react-layout-panel|cucumber|shadcdn|console)\b|@pikku/react/i18n|useI18n|useDev(Actors|VirtualUsers)|DevActorSwitcher|flow:map"`
 
 ---
 
@@ -1952,6 +2005,10 @@ A schema that still has builder statements moves them to `extraStatements` with 
 Any explicit `security` ends the warning, `private` included, except `public` on a name that looks like pii. Tables that Better Auth, the runtime or an addon create are skipped. Booleans, dates and numbers are skipped, as are names ending `_at`, `_count`, `_id`, `_type`, `_ref` or `_verified`.
 
 **Find:** run `pikku db migrate` and read the PKU486 and PKU487 lines.
+
+### HTTP method values in telemetry follow OpenTelemetry
+
+HTTP function spans now carry uppercase `http.request.method` values such as `GET` and `POST`. Filters covering data on both sides of the upgrade should handle both cases. Unrecognized methods are recorded as `_OTHER`. The Pikku route and request APIs still use lowercase methods.
 
 ### Run telemetry moves to OTLP; `.pikku/runs` is gone
 

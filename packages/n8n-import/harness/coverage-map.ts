@@ -1,7 +1,7 @@
 /**
  * Definitive coverage classification for the corpus's integration nodes.
  * For every non-native node type, classify against the three existing
- * coverage sources — @pikku/addon-graph natives, hand-crafted @pikku addons,
+ * coverage sources — @pikku/addon-flow natives, hand-crafted @pikku addons,
  * and the OpenAPI/registry addons — and rank what's truly MISSING by frequency.
  *
  *   node --import tsx harness/coverage-map.ts [--dir <corpus> ...]
@@ -63,7 +63,7 @@ function walk(dir: string): string[] {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-// data-transform natives already implemented by @pikku/addon-graph
+// data-transform natives already implemented by @pikku/addon-flow
 const graphNative = [
   'sort',
   'limit',

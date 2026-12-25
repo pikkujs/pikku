@@ -1,3 +1,4 @@
+import { declarativeFlow } from './declarative-flow.js'
 import { messagingRenamed } from './messaging.js'
 import type { Codemod } from './types.js'
 import { scenarioRuntimeMovedToTest } from './scenario-runtime-moved-to-test.js'
@@ -18,4 +19,5 @@ export const codemods: Codemod[] = [
   virtualUserClientNames,
   analyticsSinkRenamed,
   messagingRenamed,
+  declarativeFlow,
 ]

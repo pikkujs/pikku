@@ -23,7 +23,7 @@ fn s(v: &V) -> String {
 }
 
 pub fn validate_workflow_graph_addons(log: &mut Logger, st: &State) {
-    let wired = st.rpc.wire_addon_declarations.iter().any(|(_, r)| jv(r).get("package").is_str("@pikku/addon-graph"));
+    let wired = st.rpc.wire_addon_declarations.iter().any(|(_, r)| jv(r).get("package").is_str("@pikku/addon-flow"));
     if wired {
         return;
     }
@@ -31,7 +31,7 @@ pub fn validate_workflow_graph_addons(log: &mut Logger, st: &State) {
         for n in graph_nodes(&jv(r)) {
             let rpc = n.get("rpcName");
             let Some(rpc_name) = rpc.as_str() else { continue };
-            if !rpc_name.starts_with("graph:") {
+            if !rpc_name.starts_with("flow:") {
                 continue;
             }
             if st.functions.meta.get(rpc_name).is_some() {
@@ -40,7 +40,7 @@ pub fn validate_workflow_graph_addons(log: &mut Logger, st: &State) {
             log.critical(
                 codes::WORKFLOW_GRAPH_ADDON_NOT_WIRED,
                 format!(
-                    "Workflow graph '{name}' references '{rpc_name}' but @pikku/addon-graph is not wired. Enable \"scaffold\": {{ \"graph\": true }} in pikku.config.json (and install @pikku/addon-graph), or wire it manually with wireAddon({{ name: 'graph', package: '@pikku/addon-graph' }})."
+                    "Workflow graph '{name}' references '{rpc_name}' but @pikku/addon-flow is not wired. Enable \"scaffold\": {{ \"flow\": true }} in pikku.config.json (and install @pikku/addon-flow), or wire it manually with wireAddon({{ name: 'flow', package: '@pikku/addon-flow' }})."
                 ),
             );
         }

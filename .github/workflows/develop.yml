@@ -315,6 +315,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      - name: Check OpenTelemetry registry and export policy
+        run: bun run otel:check
       - name: Check formatting
         run: bun run prettier
       - name: Lint

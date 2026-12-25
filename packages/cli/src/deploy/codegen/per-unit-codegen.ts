@@ -324,7 +324,7 @@ export function collectFilterNames(
       // Function units with workflow-state capability (workflow-starter,
       // workflow-runner, workflow-status-checker) call rpc.startWorkflow
       // and look workflows up by name in the registry. The registry is
-      // populated when the user's `pikkuWorkflowGraph(...)` calls execute
+      // populated when the user's `pikkuFlow(...)` calls execute
       // at module load — so the per-unit bootstrap needs the workflow
       // wirings file. We only pull in the workflow NAME (graph structure
       // only — nodes reference step functions by string ID), not the step

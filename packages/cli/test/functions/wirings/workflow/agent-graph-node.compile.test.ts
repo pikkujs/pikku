@@ -56,7 +56,7 @@ type ForEachConfig<FuncMap extends Record<string, string>> =
   | Extract<keyof FuncMap, string>
   | ((ref: RefFunction<FuncMap>) => TypedRef<unknown>)
 type NextConfig<NodeIds extends string> = NodeIds | NodeIds[] | { if: string; then: NodeIds; else?: NodeIds }
-type GraphNodeConfigMap<FuncMap extends Record<string, string>> = {
+type FlowNodeConfigMap<FuncMap extends Record<string, string>> = {
   [K in Extract<keyof FuncMap, string>]?: {
     next?: NextConfig<Extract<keyof FuncMap, string>>
     forEach?: ForEachConfig<FuncMap>
@@ -68,18 +68,18 @@ type GraphNodeConfigMap<FuncMap extends Record<string, string>> = {
     onError?: Extract<keyof FuncMap, string> | Extract<keyof FuncMap, string>[]
   }
 }
-interface PikkuWorkflowGraphConfig<FuncMap extends Record<string, string>, T> {
+interface PikkuFlowConfig<FuncMap extends Record<string, string>, T> {
   disabled?: true; name?: string; description?: string; tags?: string[]; nodes: FuncMap; config?: T
 }
-interface PikkuWorkflowGraphResult { __type: 'pikkuWorkflowGraph' }
-declare function pikkuWorkflowGraph<
+interface PikkuFlowResult { __type: 'pikkuFlow' }
+declare function pikkuFlow<
   const FuncMap extends Record<
     string,
     | (keyof FlattenedRPCMap & string)
     | (keyof FlattenedWorkflowMap & string)
     | (keyof FlattenedAgentMap & string)
   >
->(config: PikkuWorkflowGraphConfig<FuncMap, GraphNodeConfigMap<FuncMap>>): PikkuWorkflowGraphResult
+>(config: PikkuFlowConfig<FuncMap, FlowNodeConfigMap<FuncMap>>): PikkuFlowResult
 `
 
 const typeErrors = (consumer: string): string[] => {
@@ -104,10 +104,10 @@ const typeErrors = (consumer: string): string[] => {
   }
 }
 
-describe('pikkuWorkflowGraph agent-name nodes', () => {
+describe('pikkuFlow agent-name nodes', () => {
   test('an agent-name node compiles and a downstream node refs its output', () => {
     const errors = typeErrors(`
-export const g = pikkuWorkflowGraph({
+export const g = pikkuFlow({
   nodes: { entry: 'userCreate', classify: 'summarize', notify: 'emailSend' },
   config: {
     entry: { next: 'classify' },
@@ -127,14 +127,14 @@ export const g = pikkuWorkflowGraph({
 
   test('a sub-workflow name is also accepted as a node func', () => {
     const errors = typeErrors(
-      `export const g = pikkuWorkflowGraph({ nodes: { a: 'onboardWorkflow' } })`
+      `export const g = pikkuFlow({ nodes: { a: 'onboardWorkflow' } })`
     )
     assert.deepEqual(errors, [])
   })
 
   test('an unknown node func name (not an rpc, workflow, or agent) is rejected', () => {
     const errors = typeErrors(
-      `export const g = pikkuWorkflowGraph({ nodes: { x: 'notARealThing' } })`
+      `export const g = pikkuFlow({ nodes: { x: 'notARealThing' } })`
     )
     assert.ok(
       errors.some((e) => e.includes('notARealThing')),
@@ -144,7 +144,7 @@ export const g = pikkuWorkflowGraph({
 
   test('ref() against a non-existent agent output key is rejected', () => {
     const errors = typeErrors(`
-export const g = pikkuWorkflowGraph({
+export const g = pikkuFlow({
   nodes: { classify: 'summarize', notify: 'emailSend' },
   config: {
     notify: { input: (ref) => ({ to: ref('classify', 'nope'), subject: 's', body: 'b' }) },

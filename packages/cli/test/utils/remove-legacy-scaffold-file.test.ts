@@ -141,6 +141,18 @@ describe('refreshScaffoldsImportingRemovedEntryPoints', () => {
 })
 
 describe('removeRetiredScaffoldFiles', () => {
+  test('removes both generated graph wirings and keeps the flow wiring', async () => {
+    const scaffold = await scaffoldDir()
+    const old = await seed(scaffold, 'graph', 'graph.wirings.gen.ts')
+    const current = await seed(scaffold, 'flow', 'flow.wirings.gen.ts')
+    await removeRetiredScaffoldFiles({
+      resolvedScaffoldDir: scaffold,
+    } as PikkuCLIConfig)
+    assert.ok(!existsSync(old))
+    assert.ok(!existsSync(join(scaffold, 'graph.wirings.gen.ts')))
+    assert.ok(existsSync(current))
+  })
+
   const adminScaffold = async () => {
     const scaffold = await scaffoldDir()
     await mkdir(join(scaffold, 'admin'), { recursive: true })

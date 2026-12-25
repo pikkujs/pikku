@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { before, describe, test } from 'node:test'
+import { readFileSync } from 'node:fs'
 
 import '../.pikku/pikku-bootstrap.gen.js'
 import { pikkuState } from '@pikku/core/state'
@@ -145,6 +146,20 @@ describe('sinks registered in createSingletonServices', () => {
       started.some((span) => span.spanId === functionSpan.spanId),
       'onSpanStart saw the span before it ended'
     )
+    const policy = JSON.parse(
+      readFileSync(
+        new URL('../../../packages/core/semconv/exports.json', import.meta.url),
+        'utf8'
+      )
+    )
+    assert.equal(functionSpan.attributes['http.request.method'], 'POST')
+    assert.equal(functionSpan.attributes['http.response.status_code'], 200)
+    for (const key of Object.keys(functionSpan.attributes)) {
+      assert.ok(
+        policy.spans.includes(key),
+        `Unexpected checkout span attribute: ${key}`
+      )
+    }
   })
 
   test('an analytics sink receives only the events its map names', async () => {

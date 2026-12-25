@@ -1125,12 +1125,12 @@
     {
       "level": "critical",
       "code": "PKU124",
-      "message": "AI agent 'shop-assistant' workflows array contains a string literal 'bad'. Use a workflow reference instead (e.g., ref('<workflowName>') or import the pikkuWorkflowGraph variable)."
+      "message": "AI agent 'shop-assistant' workflows array contains a string literal 'bad'. Use a workflow reference instead (e.g., ref('<workflowName>') or import the pikkuFlow variable)."
     },
     {
       "level": "critical",
       "code": "PKU124",
-      "message": "AI agent 'shop-assistant' workflows array contains identifier 'notAFunc' that could not be resolved to a pikkuWorkflowGraph."
+      "message": "AI agent 'shop-assistant' workflows array contains identifier 'notAFunc' that could not be resolved to a pikkuFlow."
     },
     {
       "level": "critical",

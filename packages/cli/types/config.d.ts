@@ -103,9 +103,9 @@ export interface PikkuCLICoreOutputFiles {
   meshRpcWorkersFile?: string
   meshRpcSchemasFile?: string
 
-  // wireAddon for @pikku/addon-graph (derived from scaffold.pikkuDir when scaffold.graph is enabled).
-  // Optional: left undefined when scaffold.graph is not enabled, so consumers must guard.
-  graphWiringsFile?: string
+  // wireAddon for @pikku/addon-flow (derived from scaffold.pikkuDir when scaffold.flow is enabled).
+  // Optional: left undefined when scaffold.flow is not enabled, so consumers must guard.
+  flowWiringsFile?: string
 
   // Outgoing webhook delivery worker (derived from scaffold.pikkuDir when scaffold.webhook is enabled).
   // Optional: left undefined when scaffold.webhook is not enabled, so consumers must guard.
@@ -948,8 +948,8 @@ export type PikkuCLIInput = {
     middlewareDir?: string
     permissionDir?: string
     pikkuDir?: string
-    /** Wire the pikku addon-graph package so pikkuWorkflowGraph can reference its native transforms like graph:editFields. */
-    graph?: boolean
+    /** Wire the Pikku addon-flow package so pikkuFlow can reference its native transforms like flow:editFields. */
+    flow?: boolean
     rpc?: PikkuScaffoldFeature
     /**
      * A typed `POST /analytics` ingest, validated against the events the app
@@ -1136,6 +1136,23 @@ export type PikkuCLIInput = {
      * 'off' to opt out.
      */
     enforceNoSessionGuard?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's oxlint to reject a control
+     * made by hand (`<button>`, `<input>`, `<select>`, `<table>` and the like)
+     * instead of taken from the component library (`pikku/no-raw-control`),
+     * unless an `own-part: <reason>` comment above it says why, and to reject
+     * such a comment that excuses nothing (`pikku/no-idle-own-part`), at this
+     * level. Defaults to 'error'; set 'off' to opt out.
+     */
+    enforceBlocks?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's oxlint to reject an element
+     * with a `className` or `style` of its own, and a library component whose
+     * look is changed through one (`pikku/no-own-look`), unless an
+     * `own-part: <reason>` comment above it says why, at this level. Defaults
+     * to 'warn'; set 'off' to opt out.
+     */
+    enforceBlockLook?: 'off' | 'warn' | 'error'
     /**
      * Opt in to the strict oxlint preset. While true, `pikku validate`
      * requires the app's oxlint to enforce it: at `error`
