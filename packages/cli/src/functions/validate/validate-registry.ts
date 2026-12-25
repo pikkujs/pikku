@@ -14,12 +14,10 @@ import { isShadcnApp, runComponentChecks } from './component-checks.js'
 import { mockedFunctions, runMockedFunctionChecks } from './mocks-checks.js'
 import { runOxlintRun, runOxlintSetupChecks } from './oxlint-checks.js'
 import { runPikkuBarrelChecks } from './pikku-barrel-checks.js'
-import { runScaffoldDuplicateChecks } from './scaffold-duplicate-checks.js'
 import { runSharedProjectChecks } from './shared-checks.js'
+import { runWorkspaceChecks } from './structure-checks.js'
 import { runProjectChecks } from './project-checks.js'
 import { runProjectLayoutChecks } from './project-layout-checks.js'
-import { runTypeIdentityChecks } from './type-identity-checks.js'
-import { runWorkspaceExportsChecks } from './workspace-exports-checks.js'
 import { applyRuleSeverity } from './rule-severity.js'
 import {
   CheckProjects,
@@ -154,11 +152,9 @@ const OLDER_CHECKS: ValidateCheck[] = [
   {
     id: 'project-layout',
     subject: 'project layout',
-    // Every app project: one pikku.config.json at the top level, db/ beside it,
-    // and #pikku/* resolving to <config dir>/.pikku.
-    applies: async ({ dir }) => isProject(dir),
-    run: async ({ dir }, options) =>
-      runProjectLayoutChecks(dir, { strict: options.strict }),
+    // `pikku all` warns about the layout; a strict run fails on it.
+    applies: async ({ dir }, options) => !!options.strict && isProject(dir),
+    run: async ({ dir }) => runProjectLayoutChecks(dir, { strict: true }),
   },
   {
     id: 'project-checks',
@@ -185,13 +181,6 @@ const OLDER_CHECKS: ValidateCheck[] = [
     },
   },
   VERIFY,
-  {
-    id: 'scaffold-duplicates',
-    subject: 'scaffolded output elsewhere in the project',
-    // An addon has no scaffold to duplicate.
-    applies: async ({ dir }) => isProject(dir),
-    run: async ({ dir }) => runScaffoldDuplicateChecks(dir),
-  },
   {
     id: 'oxlint-setup',
     subject: 'oxlint setup',
@@ -266,24 +255,13 @@ const OLDER_CHECKS: ValidateCheck[] = [
     run: async ({ dir }, { strict }) => runGitLfsChecks(dir, { strict }),
   },
   {
-    id: 'type-identity',
-    subject: 'shared dependency versions',
-    // Root of an installed tree only. A linked or skewed dependency is a
-    // property of the install as a whole, so running this per workspace package reports the
-    // same pair N times — and with nothing installed there is nothing to
-    // compare.
+    id: 'workspace',
+    subject: 'shared dependency versions and subpath imports',
+    // `pikku all` runs these for a project at the workspace root. A root it
+    // never runs at is checked here.
     applies: async ({ dir, label }) =>
-      label === '.' && existsSync(join(dir, 'node_modules')),
-    run: async ({ dir }) => runTypeIdentityChecks(dir),
-  },
-  {
-    id: 'workspace-exports',
-    subject: 'workspace subpath imports',
-    // Root only: the check pairs an import in one package with the exports map
-    // of another, so it needs the whole tree in view. Per-package it would see
-    // the consumer without the producer and report nothing.
-    applies: async ({ label }) => label === '.',
-    run: async ({ dir }) => runWorkspaceExportsChecks(dir),
+      label === '.' && !existsSync(join(dir, 'pikku.config.json')),
+    run: async ({ dir }) => runWorkspaceChecks(dir),
   },
 ]
 

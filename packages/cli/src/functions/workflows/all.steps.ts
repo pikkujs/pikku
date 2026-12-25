@@ -2,7 +2,7 @@ import { INCOMPLETE_FILE } from '../wirings/checks/read-checks.js'
 import { writeIncidentScaffold } from '../wirings/incidents/scaffold.js'
 import { writeMessagingScaffold } from '../wirings/messaging/scaffold.js'
 import { existsSync, readdirSync } from 'fs'
-import { join, relative, resolve } from 'path'
+import { dirname, join, relative, resolve } from 'path'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
   ErrorCode,
@@ -13,6 +13,8 @@ import { assertNoPendingCodemods } from '../../codemods/assert-no-pending-codemo
 import { assertSingleCoreVersion } from '../../utils/assert-single-core-version.js'
 import { checkAddonDependencyVersions } from '../../utils/addon-dependencies.js'
 import { warnOnSplitTypeIdentity } from '../validate/type-identity-checks.js'
+import { runStructureChecks } from '../validate/structure-checks.js'
+import { findProjectRoot } from '../validate/validate.js'
 import {
   pruneLegacyScaffoldFiles,
   refreshScaffoldsImportingRemovedEntryPoints,
@@ -508,6 +510,34 @@ export const pikkuAllSurfaceUsage = pikkuSessionlessFunc<void, void>({
   func: async ({ logger, config, getInspectorState }) => {
     const { surfaceUsage } = await getInspectorState()
     await writeSurfaceUsage(logger, config, surfaceUsage ?? {})
+  },
+})
+
+export const pikkuAllStructureChecks = pikkuSessionlessFunc<void, void>({
+  func: async ({ logger, config }) => {
+    const projectDir = config.configFile
+      ? dirname(config.configFile)
+      : config.rootDir
+    const findings = await runStructureChecks(
+      projectDir,
+      await findProjectRoot(projectDir)
+    )
+    for (const finding of findings) {
+      const message =
+        `${finding.id}: ${finding.message} (${relative(projectDir, finding.path) || '.'})` +
+        (finding.fixHint
+          ? `\n  ${finding.fixHint.replaceAll('\n', '\n  ')}`
+          : '')
+      if (finding.severity === 'info') {
+        logger.debug(message)
+      } else {
+        logger.diagnostic({
+          severity: finding.severity === 'warn' ? 'warn' : 'critical',
+          code: ErrorCode.PROJECT_STRUCTURE_PROBLEM,
+          message,
+        })
+      }
+    }
   },
 })
 

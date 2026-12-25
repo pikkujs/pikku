@@ -29,6 +29,11 @@ const ERROR_EDITORIAL: Partial<
       'The input or output of a function is written as `any` or `unknown`, so nothing can validate it or generate a client for it.',
     fix: "Describe the shape. If the data really is arbitrary, use `JSONValue` from '@pikku/core/utils', or `z.json()` in a schema.",
   },
+  [ErrorCode.PROJECT_STRUCTURE_PROBLEM]: {
+    meaning:
+      'The project is missing something codegen or the app relies on, or two parts of it disagree: a config or package that is not there, a layout or scaffold in the wrong place, two copies of one Pikku package, or an import of a subpath a package does not export. The diagnostic starts with the id of the problem.',
+    fix: 'Do what the diagnostic says. `validate.rules` in pikku.config.json sets the severity of the scaffold ids.',
+  },
   [ErrorCode.SINGLE_STEP_WORKFLOW]: {
     meaning:
       'The workflow runs at most one RPC step and never sleeps, suspends, waits at an approval or fans out, so it buys nothing a workflow is for.',

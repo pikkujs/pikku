@@ -63,7 +63,6 @@ describe('validation planning', () => {
         'core-import:.',
         'pikku-barrel:.',
         'worker-timers:.',
-        'workspace-exports:.',
       ])
     } finally {
       await rm(tmp, { recursive: true, force: true })
@@ -83,10 +82,7 @@ describe('validation planning', () => {
         'oxlint-setup:.',
         'pikku-barrel:.',
         'project-checks:.',
-        'project-layout:.',
-        'scaffold-duplicates:.',
         'worker-timers:.',
-        'workspace-exports:.',
       ])
     } finally {
       await rm(tmp, { recursive: true, force: true })
@@ -139,12 +135,9 @@ describe('validation planning', () => {
         'pikku-barrel:p/one',
         'pikku-barrel:p/two',
         'project-checks:.',
-        'project-layout:.',
-        'scaffold-duplicates:.',
         'worker-timers:.',
         'worker-timers:p/one',
         'worker-timers:p/two',
-        'workspace-exports:.',
       ])
     } finally {
       await rm(tmp, { recursive: true, force: true })
@@ -164,8 +157,19 @@ describe('validation planning', () => {
         'core-import:.',
         'pikku-barrel:.',
         'worker-timers:.',
-        'workspace-exports:.',
       ])
+    } finally {
+      await rm(tmp, { recursive: true, force: true })
+    }
+  })
+
+  test('a strict run holds the layout, which `pikku all` only warns about', async () => {
+    const tmp = await makeTmp()
+    try {
+      await write(tmp, 'package.json', '{"name":"app"}')
+      await write(tmp, 'pikku.config.json', '{}')
+      const plan = await planValidation(tmp, { strict: true })
+      assert.ok(planned(plan).includes('project-layout:.'))
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -176,7 +180,7 @@ describe('validation planning', () => {
     try {
       await write(tmp, 'package.json', '{"name":"plain"}')
       assert.deepStrictEqual(planned(await planValidation(tmp)), [
-        'workspace-exports:.',
+        'workspace:.',
       ])
     } finally {
       await rm(tmp, { recursive: true, force: true })

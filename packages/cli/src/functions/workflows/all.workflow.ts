@@ -719,6 +719,8 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       await workflow.do('Schemas with all types', 'pikkuSchemas', null)
     }
 
+    await workflow.do('Project structure', 'pikkuAllStructureChecks', null)
+
     await workflow.do('Surface usage', 'pikkuAllSurfaceUsage', null)
     await workflow.do(
       'Disabled and unused functions',

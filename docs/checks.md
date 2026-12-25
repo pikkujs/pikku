@@ -30,6 +30,16 @@ Name the export as you would a lint rule (`requireStripeWebhookRoute`). The `tit
 
 If one file can answer the question, write a lint rule instead.
 
+## What `pikku all` checks
+
+What stops generated code from being usable fails `pikku all` as `PKU467`, with the id of the problem in the message:
+
+- a missing root `package.json`, `@pikku/core` or zod 4;
+- a scaffold written outside the scaffold directory, or an addon declared twice;
+- two copies of a Pikku package in one install, or an import of a subpath a workspace package does not export. These run for the project at the workspace root; a root with no `pikku.config.json` is checked by `pikku validate`.
+
+It also warns about the project layout. `pikku validate --strict` fails on that.
+
 ## What it is given
 
 | Argument | Holds                                                                                                                                           |

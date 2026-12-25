@@ -117,6 +117,7 @@ const (
 	SchemaTransformNotSupported       Code = "PKU491"
 	GeneratedSchemaHasUnknown         Code = "PKU492"
 	ContractTypeIsLoose               Code = "PKU466"
+	ProjectStructureProblem           Code = "PKU467"
 	SchemaDateNotSupported            Code = "PKU493"
 	SchemaObjectNotStrict             Code = "PKU494"
 	ServicesNotDestructured           Code = "PKU410"
