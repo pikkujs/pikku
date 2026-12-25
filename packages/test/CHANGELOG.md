@@ -1,5 +1,24 @@
 # @pikku/test
 
+## 0.12.8
+
+### Patch Changes
+
+- 27b14b2: Add `defineTimeSeries` and the injected `timeSeries` service: scoped readings of numbers and text with retry ids, range and aggregate queries, in-memory and Kysely (SQLite, PostgreSQL) providers, and support inside addons. `ColumnType` gains `double`.
+
+  Named graphs now work inside addons too, and a `double` collection column reads as a number.
+
+- Updated dependencies [ce1fd36]
+- Updated dependencies [9f8db8c]
+- Updated dependencies [5441207]
+- Updated dependencies [97ca624]
+- Updated dependencies [4c6dc68]
+- Updated dependencies [ef874cc]
+- Updated dependencies [27b14b2]
+- Updated dependencies [f299afb]
+- Updated dependencies [36550ed]
+  - @pikku/core@0.12.177
+
 ## 0.12.7
 
 ### Patch Changes

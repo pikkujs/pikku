@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@pikku/aws-services": "^0.12.21",
-    "@pikku/core": "^0.12.176",
+    "@pikku/core": "^0.12.177",
     "@pikku/jose": "^0.12.13",
     "@pikku/lambda": "^0.12.21",
     "@pikku/schema-cfworker": "^0.12.12",
