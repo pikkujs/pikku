@@ -25,10 +25,10 @@ runtime to pick, and what each one does differently once you have.
 
 Use the project's Pikku CLI. Check the package scripts and follow a working sibling app.
 
-| Goal | Command |
-| --- | --- |
-| Local development | `pikku dev` |
-| Serve the generated application | `pikku serve` |
+| Goal                              | Command                                                  |
+| --------------------------------- | -------------------------------------------------------- |
+| Local development                 | `pikku dev`                                              |
+| Serve the generated application   | `pikku serve`                                            |
 | Build a self-contained executable | `pikku deploy apply --provider standalone --runtime bun` |
 
 Standalone builds and `pikku binary` use Bun AOT by default. Build with Bun 1.5+
@@ -47,14 +47,14 @@ Start from the matching [Pikku recipe](https://github.com/pikkujs/pikku/tree/mai
 at the project's version. A request for HTTP, Bun, WebSockets or a standalone executable
 alone uses the managed path above.
 
-| Requested integration | Recipe under `recipes/` |
-| --- | --- |
-| Dedicated Express or Fastify server | `express` or `fastify` |
-| Mount in an existing Express or Fastify app | `express-middleware` or `fastify-plugin` |
-| Direct Bun, uWebSockets.js or ws integration | `bun`, `uws` or `ws` |
-| Next.js | `nextjs` |
-| AWS Lambda | `aws-lambda` or `aws-lambda-websocket` |
-| Cloudflare | `cloudflare-workers` or `cloudflare-websocket` |
+| Requested integration                        | Recipe under `recipes/`                        |
+| -------------------------------------------- | ---------------------------------------------- |
+| Dedicated Express or Fastify server          | `express` or `fastify`                         |
+| Mount in an existing Express or Fastify app  | `express-middleware` or `fastify-plugin`       |
+| Direct Bun, uWebSockets.js or ws integration | `bun`, `uws` or `ws`                           |
+| Next.js                                      | `nextjs`                                       |
+| AWS Lambda                                   | `aws-lambda` or `aws-lambda-websocket`         |
+| Cloudflare                                   | `cloudflare-workers` or `cloudflare-websocket` |
 
 ## Provider behaviour
 

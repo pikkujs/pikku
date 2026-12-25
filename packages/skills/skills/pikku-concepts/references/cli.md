@@ -49,7 +49,7 @@ flags; the "Read" column is the skill that teaches the thing, where one does.
 | Command                       | What it does                                                                                                                                   | Read           |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | `deploy`                      | Deploy to cloud infrastructure                                                                                                                 | `pikku-deploy` |
-| `binary`                      | Compile an entrypoint to a native binary (`bun build --compile --aot`)                                                                           | —              |
+| `binary`                      | Compile an entrypoint to a native binary (`bun build --compile --aot`)                                                                         | —              |
 | `dist`                        | Copy what `tsc` cannot emit — `.gen.json` meta, hand-authored `.d.ts` — into the build output. Run it after `tsc`, as a package's build script | —              |
 | `login` / `logout` / `whoami` | The CLI's session against a pikku server                                                                                                       | —              |
 | `skills`                      | Install these skills into an agent (Claude Code, opencode, pi)                                                                                 | —              |
