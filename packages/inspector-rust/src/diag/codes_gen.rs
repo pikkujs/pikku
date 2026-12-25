@@ -126,6 +126,7 @@ pub const PII_IN_OUTPUT: &str = "PKU910";
 pub const ADDON_WIRING_NOT_ALLOWED: &str = "PKU920";
 pub const ADDON_CONTRACT_HANDLERS_NOT_ALLOWED: &str = "PKU921";
 pub const ADDON_REMOTE_CONTRACT_NOT_ZOD: &str = "PKU922";
+pub const ADDON_EXTENSION_NOT_DECLARED: &str = "PKU923";
 pub const RPC_INVOCATION_TYPE_CAST: &str = "PKU940";
 pub const RPC_NAME_NOT_LITERAL: &str = "PKU941";
 pub const WIRE_PASSED_TO_HELPER: &str = "PKU942";

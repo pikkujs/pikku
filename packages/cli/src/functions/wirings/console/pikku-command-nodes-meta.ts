@@ -5,6 +5,7 @@ import { readFile } from 'fs/promises'
 import { join, isAbsolute } from 'path'
 import { writeMetaSidecar } from '../../../utils/write-wiring-meta.js'
 import { validateAndBuildSecretDefinitionsMeta } from '@pikku/core/secret'
+import { isExtension } from '../package/addon-extension.js'
 
 const loadIcon = async (
   iconPath: string | undefined,
@@ -45,7 +46,9 @@ export const pikkuNodesMeta = pikkuSessionlessFunc<void, boolean | undefined>({
 
     const hasNodes = Object.keys(nodes.meta).length > 0
     const hasSecrets = secrets.definitions.length > 0
-    const hasPackageMeta = !!addonMeta?.icon || !!addonMeta?.displayName
+    const extension = isExtension(addon) || undefined
+    const hasPackageMeta =
+      !!addonMeta?.icon || !!addonMeta?.displayName || !!extension
     const hasParentServices =
       (state.addonRequiredParentServices?.length ?? 0) > 0
 
@@ -90,6 +93,7 @@ export const pikkuNodesMeta = pikkuSessionlessFunc<void, boolean | undefined>({
         description: addonMeta?.description,
         icon: packageIcon,
         categories: addonMeta?.categories,
+        extension,
       },
     }
 

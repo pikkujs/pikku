@@ -31,7 +31,7 @@ A copy-ready skeleton is in `assets/addon-template/` (files end in `.tmpl`; drop
 ```text
 <addon>/
   package.json          exports: "." , "./.pikku/*", "./screens/*"; peerDeps @pikku/core, react, zod, @pikku/react
-  pikku.config.json     "addon" block is metadata (displayName, description) only
+  pikku.config.json     "addon" block: "extension": true (an addon with screens needs it, PKU923), displayName, description
   tsconfig.json         jsx react-jsx; #pikku/* paths
   messages/en.json      every message key a title uses (required), plus the screens' own
   types/application-types.d.ts
