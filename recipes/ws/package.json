@@ -13,8 +13,8 @@
     "test": "bash ../functions/run-tests.sh --websocket"
   },
   "dependencies": {
-    "@pikku/core": "^0.12.175",
-    "@pikku/ws": "^0.12.13",
+    "@pikku/core": "^0.12.176",
+    "@pikku/ws": "^0.12.14",
     "tslib": "^2.9.1",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",

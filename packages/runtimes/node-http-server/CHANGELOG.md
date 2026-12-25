@@ -1,5 +1,40 @@
 # @pikku/node-http-server
 
+## 0.12.24
+
+### Patch Changes
+
+- 7762181: AI gateway storage runs on a Valkey cluster. It accepts several node URLs, keeps one gateway's keys in one slot, installs its functions on every primary and reinstalls them on a server that lost them. Commands to Valkey time out after five seconds.
+
+  A stopping server finishes its open requests before it stops the services they use. `PikkuBunServer` accepts `shutdownGracePeriodMs` (default 8s) and closes what is still open after it, WebSockets and event streams included. `PikkuNodeHTTPServer` now also closes WebSockets, and its default is 8s instead of 10s. Services used to stop first, so give the process longer than the grace period before it is killed.
+
+  `authBearer` answers 503 instead of 401 when `verify` throws `ServiceUnavailableError`.
+
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- Updated dependencies [7e59d26]
+- Updated dependencies [f94d02a]
+- Updated dependencies [1ecc75b]
+- Updated dependencies [382dc58]
+- Updated dependencies [7762181]
+- Updated dependencies [3d3decf]
+- Updated dependencies [38efe5f]
+- Updated dependencies [43af444]
+- Updated dependencies [7762181]
+- Updated dependencies [7d89452]
+- Updated dependencies [1106fa4]
+- Updated dependencies [81b4e3a]
+- Updated dependencies [b7795e4]
+- Updated dependencies [bc2d77d]
+- Updated dependencies [38efe5f]
+- Updated dependencies [db3652b]
+- Updated dependencies [fe5ce90]
+- Updated dependencies [1ec5dbd]
+- Updated dependencies [1106fa4]
+- Updated dependencies [a001d76]
+- Updated dependencies [b144576]
+  - @pikku/core@0.12.176
+  - @pikku/modelcontextprotocol@0.12.22
+
 ## 0.12.23
 
 ### Patch Changes

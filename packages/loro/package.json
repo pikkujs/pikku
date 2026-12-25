@@ -1,6 +1,6 @@
 {
   "name": "@pikku/loro",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Loro document synchronization for Pikku services and clients",
   "type": "module",
   "license": "MIT",
