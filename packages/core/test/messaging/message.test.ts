@@ -1,11 +1,14 @@
 import { createIncidentMessageSink } from '../../src/incidents/message-sink.js'
 import { test } from 'node:test'
+import { resetPikkuState } from '../../src/pikku-state.js'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
 import { createSecretValue } from '../../src/classification/secret-value.js'
 import { TemplateEmailService } from '../../src/services/template-email-service.js'
 import {
   createMessaging,
+  createTextProvider,
+  wireMessaging,
   createEmailProvider,
   defineMessage,
   renderText,
@@ -41,17 +44,25 @@ const provider = createEmailProvider(
 )
 const messaging = createMessaging({
   messages: { incident },
-  enqueue: async (_, id) => ({ deliveryId: id }),
-}).add('email', provider)
+  enqueue: async ({ providers }, id) => {
+    assert.equal(providers.get('email'), provider)
+    return { deliveryId: id }
+  },
+})
 
-test('native templates retain type safety, managed messages validate and isolate addressing', async () => {
+test('native templates retain type safety, managed messages validate and isolate addressing', async (t) => {
+  t.after(() => resetPikkuState())
+  const email = wireMessaging({ name: 'email', adapter: provider })
+  assert.equal(messaging.catalog().providers.get('email'), email)
   if (false) {
-    await messaging.email.send({
+    // @ts-expect-error registration belongs to wireMessaging
+    messaging.add('email', provider)
+    await email.send({
       to: 'x',
       // @ts-expect-error missing template
       template: { name: 'bad', data: { count: 1 } },
     })
-    await messaging.email.send({
+    await email.send({
       to: 'x',
       // @ts-expect-error wrong template field type
       template: { name: 'incident', data: { count: 'a' } },
@@ -67,12 +78,12 @@ test('native templates retain type safety, managed messages validate and isolate
     await messaging.send(incident, unsafe)
     // @ts-expect-error unknown provider
     await messaging.sms.send({})
-    messaging.email.register(incident, () => ({
+    email.register(incident, () => ({
       // @ts-expect-error invalid renderer template
       template: { name: 'bad', data: { count: 1 } },
     }))
   }
-  const result = await messaging.email.send({
+  const result = await email.send({
     to: 'a@b.test',
     template: { name: 'incident', data: { count: 1 } },
   })
@@ -90,7 +101,7 @@ test('native templates retain type safety, managed messages validate and isolate
     } as never),
     /Unsafe/
   )
-  const body = messaging.email.content(incident, input)
+  const body = email.content(incident, input)
   assert.deepEqual(body, {
     subject: 'Attention',
     text: '2\n\nUnavailable\n\nDetails — https://example.org',
@@ -111,7 +122,7 @@ test('native templates retain type safety, managed messages validate and isolate
     subject: 'Attention',
     text: body.text,
   })
-  messaging.email.register(incident, ({ count }) => ({
+  email.register(incident, ({ count }) => ({
     template: { name: 'incident', data: { count } },
   }))
   await provider.deliver(
@@ -126,15 +137,11 @@ test('native templates retain type safety, managed messages validate and isolate
       actions: [{ label: 'x', url: 'javascript:foo' }],
     })
   )
-  assert.throws(() => messaging.add('send', provider))
-  assert.throws(() => messaging.add('email', provider))
   await assert.rejects(
     createMessaging({ messages: { incident } }).send(incident, input),
     /not configured/
   )
 })
-
-import { createTextProvider } from '../../src/wirings/messaging/index.js'
 
 test('text connectors preserve typed addressing and resolve the scoped transport at delivery', async () => {
   const calls: unknown[] = []

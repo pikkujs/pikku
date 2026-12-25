@@ -20,8 +20,15 @@ export const mail = wireMessaging({
 })
 ```
 
-In a handler, use `await mail.send({ to, subject, text })` for direct delivery.
+In a Pikku function, use `await messaging.email.send({ to, subject, text })`
+for direct delivery. The inspector uses that literal key to include the provider.
+Replace any `createMessaging().add(...)` calls with exported `wireMessaging`
+declarations. Only `wireMessaging` registers providers.
+
 Use `messaging.send(message, data, options)` to apply configured routes.
+For runtime routing between declared providers, set
+`dynamicServices: ['messaging']` on the calling function. A routed send reads
+the current providers. Each `catalog()` returns a snapshot.
 
 For conversations, specify the transport, adapter and handler. The optional
 `provider` lets one registration also send new messages through the router.

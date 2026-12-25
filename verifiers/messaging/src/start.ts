@@ -1,5 +1,12 @@
 import { readFileSync } from 'node:fs'
-import { createConfig, createSingletonServices } from './services.js'
+import {
+  createConfig,
+  createSingletonServices,
+  createWireServices,
+} from './services.js'
+import { createLocalServices } from '#pikku/pikku-local-services.gen.js'
+import { requiredNamedServices } from '#pikku/pikku-services.gen.js'
+import { runPikkuFunc } from '@pikku/core/function'
 import '../.pikku/pikku-bootstrap.gen.js'
 
 import {
@@ -141,6 +148,10 @@ async function main(): Promise<void> {
           'utf8'
         )
       )
+      assert(
+        !('unused' in meta),
+        'unused provider appears in the messaging metadata'
+      )
       assertEqual(meta.alerts.messaging, true, 'outbound messaging marker')
       assertEqual(
         meta['test-webhook'].pikkuFuncId,
@@ -151,12 +162,64 @@ async function main(): Promise<void> {
   )
 
   const config = await createConfig()
-  const singletonServices = await createSingletonServices(config)
+  const singletonServices = await createSingletonServices(
+    config,
+    await createLocalServices({})
+  )
+
+  await runTest(
+    'only the selected graph and provider reach the function',
+    async () => {
+      assertEqual(
+        requiredNamedServices.graph.infrastructure,
+        true,
+        'used graph'
+      )
+      assertEqual(requiredNamedServices.graph.social, false, 'unused graph')
+      assertEqual(requiredNamedServices.messaging.alerts, true, 'used provider')
+      assertEqual(
+        requiredNamedServices.messaging.unused,
+        false,
+        'unused provider'
+      )
+      assert(
+        !('email' in singletonServices.messaging),
+        'unused email service was initialized'
+      )
+      assert(!('social' in singletonServices.graph), 'unused graph was bound')
+      assert(
+        !createMessaging().catalog().providers.has('unused'),
+        'unused provider was registered'
+      )
+      const infra = singletonServices.graph.infrastructure
+      const api = infra.node('service', 'api')
+      const db = infra.node('service', 'db')
+      await infra.scope('project').dependsOn.connect(api, db)
+      assertEqual(
+        await infra.scope('other').dependsOn.has(api, db),
+        false,
+        'scopes share no edges'
+      )
+      const receipt = await runPikkuFunc<{ id: string }, string>(
+        'rpc',
+        'notifyDependents',
+        'notifyDependents',
+        {
+          singletonServices,
+          createWireServices,
+          data: () => ({ id: 'db' }),
+          wire: {},
+        }
+      )
+      assertEqual(receipt, 'ops:1', 'named services injected into RPC')
+    }
+  )
 
   await runTest(
     'outbound-only registration reaches the messaging registry',
     async () => {
       const messaging = createMessaging()
+      assert(!('add' in messaging), 'manual provider registration is exposed')
       const alerts = messaging.catalog().providers.get('alerts')
       if (!alerts) throw new Error('Missing outbound provider')
       const { alerts: direct } = await import('./outbound.js')

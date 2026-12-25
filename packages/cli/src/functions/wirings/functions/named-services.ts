@@ -1,0 +1,159 @@
+import type { InspectorState } from '@pikku/inspector'
+import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
+
+type State = Pick<InspectorState, 'namedServices'> & {
+  messaging?: InspectorState['messaging']
+  serviceAggregation: Pick<
+    InspectorState['serviceAggregation'],
+    'usedFunctions'
+  >
+}
+const registries = ['graph', 'messaging'] as const
+const graphMethods = ['connect', 'disconnect', 'has', 'related']
+const registryMethods = {
+  graph: graphMethods,
+  messaging: ['send', 'catalog', 'idempotent'],
+}
+
+/** Only functions retained for this unit can pull in providers. */
+export function namedServicePlan(state: State) {
+  const entries = state.namedServices ?? []
+  const definitions = entries.filter((entry) => 'file' in entry)
+  const hasMessaging = definitions.some((d) => d.service === 'messaging')
+  const reads = { graph: new Set<string>(), messaging: new Set<string>() }
+  const required: Record<
+    (typeof registries)[number],
+    Record<string, boolean>
+  > = {
+    graph: Object.create(null),
+    messaging: Object.create(null),
+  }
+
+  for (const entry of entries) {
+    if (
+      'funcId' in entry &&
+      state.serviceAggregation.usedFunctions.has(entry.funcId)
+    ) {
+      if (
+        entry.service === 'messaging' &&
+        ['send', 'catalog'].includes(entry.name) &&
+        hasMessaging
+      ) {
+        throw new Error(
+          `Function '${entry.funcId}' uses messaging.${entry.name} with runtime provider selection. Declare dynamicServices: ['messaging'] on this function to include every provider.`
+        )
+      }
+      reads[entry.service].add(entry.name)
+    }
+  }
+  for (const { service, name } of definitions) {
+    if (Object.hasOwn(required[service], name)) {
+      throw new Error(`Duplicate named service '${service}.${name}'`)
+    }
+    if (
+      ['*', 'then', '__proto__', 'constructor', 'prototype'].includes(name) ||
+      registryMethods[service].includes(name)
+    ) {
+      throw new Error(`Reserved named service '${service}.${name}'`)
+    }
+    required[service][name] =
+      reads[service].has(name) || reads[service].has('*')
+  }
+  for (const service of registries) {
+    for (const name of reads[service])
+      if (name !== '*') required[service][name] = true
+  }
+  // A side-effecting registration cannot be removed independently of its module.
+  const selectedFiles = new Set(
+    definitions.filter((d) => required[d.service][d.name]).map((d) => d.file)
+  )
+  for (const { service, name, file } of definitions) {
+    if (service !== 'messaging' || required.messaging[name]) continue
+    const registration = state.messaging?.meta[name]
+    if (registration && registration.type !== 'outbound') continue
+    if (selectedFiles.has(file) || state.messaging?.files.has(file)) {
+      throw new Error(
+        `Move unused messaging provider '${name}' into its own module. '${file}' also contains a required registration.`
+      )
+    }
+  }
+  const localEmail =
+    !hasMessaging ||
+    (!definitions.some(
+      (d) => d.service === 'messaging' && d.name === 'email'
+    ) &&
+      (reads.messaging.has('*') || reads.messaging.has('email')))
+  return { definitions, required, localEmail }
+}
+
+export function serializeNamedServices(
+  state: State,
+  output: string,
+  mappings: Record<string, string>
+) {
+  if (!state.namedServices?.length) return ''
+  const { definitions, required } = namedServicePlan(state)
+  const flags = `\nexport const requiredNamedServices = ${JSON.stringify(required, null, 2)} as const\n`
+  if (!definitions.length) return flags
+
+  const types: string[] = []
+  const assignments: string[] = []
+  const checks: string[] = []
+  for (const service of registries) {
+    const declarations = definitions.filter(
+      (entry) => entry.service === service
+    )
+    if (!declarations.length) continue
+    const members: string[] = []
+    const values: string[] = []
+    for (const { file, variable, name } of declarations) {
+      const path = JSON.stringify(
+        getFileImportRelativePath(output, file, mappings)
+      )
+      const key = JSON.stringify(name)
+      const ref = `import(${path})[${JSON.stringify(variable)}]`
+      const type =
+        service === 'graph'
+          ? `ReturnType<typeof ${ref}['bind']>`
+          : `typeof ${ref}`
+      members.push(`    readonly ${key}: ${type}`)
+      if (!required[service][name]) continue
+      const value = `(await import(${path}))[${JSON.stringify(variable)}]`
+      values.push(
+        `      [${key}]: ${value}${service === 'graph' ? '.bind(graph)' : ''},`
+      )
+    }
+    types.push(`  ${service}: {\n${members.join('\n')}\n  }`)
+    if (!values.length) continue
+    if (service === 'graph') {
+      checks.push(`  const graph = services.graph
+  if (!graph) throw new Error('Named graphs require a graph service')`)
+      // Class-backed providers can have private state. Keep the original receiver.
+      values.unshift(
+        ...graphMethods.map(
+          (method) => `      ${method}: graph.${method}.bind(graph),`
+        )
+      )
+    } else {
+      values.unshift(
+        '      ...(services.messaging?.send && { send: services.messaging.send.bind(services.messaging) }),'
+      )
+    }
+    assignments.push(`    ${service}: {
+      ...services.${service},
+${values.join('\n')}
+    },`)
+  }
+  return `${flags}
+export type NamedSingletonServices = RequiredSingletonServices & {
+${types.join('\n')}
+}
+
+export async function wireNamedServices(services: RequiredSingletonServices) {
+${checks.join('\n')}
+  return Object.assign(services, {
+${assignments.join('\n')}
+  })
+}
+`
+}

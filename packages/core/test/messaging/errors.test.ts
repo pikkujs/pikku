@@ -1,10 +1,12 @@
-import { test } from 'node:test'
+import { test, afterEach } from 'node:test'
+import { resetPikkuState } from '../../src/pikku-state.js'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
 import { getErrorResponse } from '../../src/errors/error-handler.js'
 import { PikkuError } from '../../src/errors/index.js'
 import {
   createMessaging,
+  wireMessaging,
   createMessagingHost,
   createTextProvider,
   defineMessage,
@@ -18,6 +20,8 @@ const notice = defineMessage({
   schema: z.object({ text: z.string() }),
   render: ({ text }) => ({ text }),
 })
+
+afterEach(() => resetPikkuState())
 
 const setup = () => {
   const rows = new Map<string, MessageRecord & { revision: number }>()
@@ -34,20 +38,21 @@ const setup = () => {
       list: async () => [],
     },
   })
+  wireMessaging({
+    name: 'chat',
+    adapter: createTextProvider({
+      destination(value) {
+        if (typeof value !== 'string') throw new Error('Invalid channel')
+        return value
+      },
+      send: async () => ({ reference: 'receipt' }),
+    }),
+  })
   const build = (principalId: string) =>
     createMessaging({
       messages: { notice },
       enqueue: router.sender(principalId),
-    }).add(
-      'chat',
-      createTextProvider({
-        destination(value) {
-          if (typeof value !== 'string') throw new Error('Invalid channel')
-          return value
-        },
-        send: async () => ({ reference: 'receipt' }),
-      })
-    )
+    })
   const host = createMessagingHost({
     catalog: build('admin').catalog(),
     resolve: async () => router,

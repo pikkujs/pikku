@@ -13,13 +13,16 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { wireHTTP } from '#pikku/http'
 
 export const runtimeServices = pikkuSessionlessFunc<{}, string[]>({
+  // This inventory checks the whole graph service, regardless of provider name.
+  dynamicServices: ['graph'],
   func: async ({
     workflowService,
     agentStorage,
     scopeService,
     aiGatewayService,
+    graph,
   }) =>
-    [workflowService, agentStorage, scopeService, aiGatewayService]
+    [workflowService, agentStorage, scopeService, aiGatewayService, graph]
       .filter(Boolean)
       .map(() => 'wired'),
 })

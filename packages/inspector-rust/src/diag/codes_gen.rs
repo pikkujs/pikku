@@ -140,3 +140,4 @@ pub const PII_INTO_SINK: &str = "PKU954";
 pub const SUBSCRIBE_TOPIC_NOT_DECLARED: &str = "PKU955";
 pub const SUBSCRIBE_WIRING_NOT_STREAMING: &str = "PKU956";
 pub const EVENT_HUB_INTERNAL_ACCESS: &str = "PKU957";
+pub const DYNAMIC_NAMED_SERVICE: &str = "PKU958";

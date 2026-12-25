@@ -334,6 +334,8 @@ export type CorePikkuFunctionConfig<
   mock?: true
   /** Makes the function callable from outside as `POST /rpc/<name>`. Without a session requirement, a permission or an addon gate, that means callable by anyone. */
   expose?: boolean
+  /** Keep every provider of these registries for dynamic lookups in this function. */
+  dynamicServices?: readonly ('graph' | 'messaging')[]
   /**
    * Declares that the body does its own permission check, so the function is
    * not open despite naming no session, scope or permission. It grants

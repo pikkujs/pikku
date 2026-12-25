@@ -359,6 +359,7 @@ describe('the editorial layer', () => {
       'types',
       'trace',
       'addon',
+      'graph',
       'webhook',
       'services',
       'channel',

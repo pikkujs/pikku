@@ -36,6 +36,7 @@ type State struct {
 	AtomicFunctions                        []Raw                   `json:"atomicFunctions,omitempty"`
 	Analytics                              []*AnalyticsDeclaration `json:"analytics,omitempty"`
 	OutgoingWebhooks                       []*OutgoingWebhook      `json:"outgoingWebhooks,omitempty"`
+	NamedServices                          []NamedService          `json:"namedServices,omitempty"`
 	AddonServerlessIncompatible            Map[Strings]            `json:"addonServerlessIncompatible"`
 	ConfigFactories                        PathToNameAndType       `json:"configFactories"`
 	ServerLifecycleFactories               PathToNameAndType       `json:"serverLifecycleFactories"`
@@ -380,6 +381,14 @@ type GlobalPermissionRegistration struct {
 	// TargetsPackage marks a call registered for a named package, so which
 	// functions it reaches is not known here.
 	TargetsPackage bool `json:"targetsPackage,omitempty"`
+}
+
+type NamedService struct {
+	Service  string `json:"service"`
+	Name     string `json:"name"`
+	File     string `json:"file,omitempty"`
+	Variable string `json:"variable,omitempty"`
+	FuncID   string `json:"funcId,omitempty"`
 }
 
 type ServiceAggregation struct {

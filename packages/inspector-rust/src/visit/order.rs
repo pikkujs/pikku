@@ -16,6 +16,7 @@ pub const SERVER_LIFECYCLE: i32 = 70; // addFileWithFactory ServerLifecycle
 pub const CHECK_HIDDEN_FACTORY: i32 = 75;
 pub const ADD_ANALYTICS: i32 = 80;
 pub const ADD_OUTGOING_WEBHOOK: i32 = 90;
+pub const ADD_NAMED_SERVICES: i32 = 95;
 pub const ADD_RPC_INVOCATIONS: i32 = 100;
 pub const ADD_WIRE_ADDON: i32 = 110;
 pub const ADD_PIKKU_STUDIO: i32 = 120;

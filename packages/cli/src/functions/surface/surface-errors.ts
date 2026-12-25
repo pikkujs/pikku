@@ -9,6 +9,11 @@ import type { SurfaceError } from './surface-doc.types.js'
 const ERROR_EDITORIAL: Partial<
   Record<ErrorCode, Pick<SurfaceError, 'meaning' | 'fix'>>
 > = {
+  [ErrorCode.DYNAMIC_NAMED_SERVICE]: {
+    meaning:
+      'Pikku cannot tell which named graph or messaging provider this function needs at deployment time.',
+    fix: "Read a literal name like `graph.social` or `messaging.alerts` and pass that value to helpers. For runtime selection, declare `dynamicServices: ['messaging']` or `dynamicServices: ['graph']` on this function. Deployments containing it will include every provider in the listed registry.",
+  },
   [ErrorCode.INVALID_DSL_WORKFLOW]: {
     meaning:
       'A `pikkuWorkflowFunc` body is read statically into a step graph, and this one has a shape the reader cannot follow. The diagnostic quotes the rule it broke. "Could not determine input parameter name" means the second parameter is destructured.',

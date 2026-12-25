@@ -445,6 +445,7 @@ describe('a guessed name', () => {
     assert.match(answer, /INVALID_DSL_WORKFLOW/)
     assert.match(answer, /input parameter name/)
     assert.match(answer, /fix\n/)
+    assert.match(renderSurfaceDoc(doc, { target: 'PKU958' }), /dynamicServices/)
     for (const code of Object.values(ErrorCode)) {
       assert.match(renderSurfaceDoc(doc, { target: code }), new RegExp(code))
     }

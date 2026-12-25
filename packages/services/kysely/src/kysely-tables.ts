@@ -352,6 +352,17 @@ export interface PikkuAttentionTable {
   updatedAt: number | null
 }
 
+/** One directed edge. Endpoint IDs are JSON-encoded strings. */
+export interface PikkuGraphEdgesTable {
+  graph: string
+  scope: string
+  relation: string
+  fromType: string
+  toType: string
+  sourceId: string
+  targetId: string
+}
+
 /** One cached JSON value and when it expires. */
 export interface PikkuCacheTable {
   key: string
@@ -640,6 +651,7 @@ export interface KyselyPikkuDB {
   pikkuMessagingStatus: PikkuMessagingStatusTable
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
+  pikkuGraphEdges: PikkuGraphEdgesTable
   pikkuCache: PikkuCacheTable
   pikkuLoroUpdates: PikkuLoroUpdatesTable
   pikkuMessaging: PikkuMessagingTable

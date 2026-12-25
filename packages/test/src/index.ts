@@ -8,7 +8,10 @@ export type { WorkflowFencingHarness } from './service-tests/workflow-fencing-te
 export type { WorkflowSummaryHarness } from './service-tests/workflow-summary-tests.js'
 export { defineQueueIdentityTransportTests } from './queue-identity-transport-tests.js'
 export type { QueueIdentityTransport } from './queue-identity-transport-tests.js'
-export { clearPikkuRuntimeState } from './runtime-state.js'
+export {
+  clearPikkuRuntimeState,
+  setTestMessagingProviders,
+} from './runtime-state.js'
 export { defineEventHubDeliveryBackendTests } from './service-tests/event-hub-delivery-backend-tests.js'
 export { defineQueueTraceConformance } from './queue-trace-conformance.js'
 export type { QueueTraceAdapter } from './queue-trace-conformance.js'

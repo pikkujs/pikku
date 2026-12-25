@@ -4,11 +4,12 @@ import {
   MemoryIncidentStore,
   IncidentSinks,
 } from '@pikku/core/incidents'
-import { createEmailProvider } from '@pikku/core/messaging'
+import { setTestMessagingProviders } from '@pikku/test'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   createMessaging,
+  createEmailProvider,
   createMessagingHost,
   defineMessagingProvider,
   MessageRouter,
@@ -34,6 +35,25 @@ test('durable messaging isolates scopes, deduplicates sends and renews authority
     schema: z.object({ severity: z.string() }),
     render: ({ severity }) => ({ text: severity }),
   })
+  const adapter = (idempotent: boolean) =>
+    defineMessagingProvider(
+      { send: async () => {} },
+      {
+        idempotent,
+        destination(input) {
+          if (typeof input !== 'string') throw new Error('recipient')
+          return input
+        },
+        render: (message) => message.text,
+        async deliver(target, _content, context) {
+          calls.push(target)
+          ids.push(context.deliveryId)
+          if (calls.length === 1 || !idempotent) throw new Error('timeout')
+          return { reference: 'receipt' }
+        },
+      }
+    )
+  setTestMessagingProviders(t, { chat: adapter(true), sms: adapter(false) })
   const start = (scope = 'shop') => {
     const router = new MessageRouter({
       store: new KyselyMessagingStore(db),
@@ -43,30 +63,10 @@ test('durable messaging isolates scopes, deduplicates sends and renews authority
         principalId === 'admin' ||
         (allowed && principalId === 'system' && access === 'send'),
     })
-    const adapter = (idempotent: boolean) =>
-      defineMessagingProvider(
-        { send: async () => {} },
-        {
-          idempotent,
-          destination(input) {
-            if (typeof input !== 'string') throw new Error('recipient')
-            return input
-          },
-          render: (message) => message.text,
-          async deliver(target, _content, context) {
-            calls.push(target)
-            ids.push(context.deliveryId)
-            if (calls.length === 1 || !idempotent) throw new Error('timeout')
-            return { reference: 'receipt' }
-          },
-        }
-      )
     const messaging = createMessaging({
       messages: { incident },
       enqueue: router.sender('system'),
     })
-      .add('chat', adapter(true))
-      .add('sms', adapter(false))
     return { router, messaging, catalog: messaging.catalog() }
   }
   const { router, messaging, catalog } = start()
@@ -241,18 +241,18 @@ test('incident handoff is durable and a lost email receipt cannot trigger a dupl
     }),
   })
   const sends: unknown[] = []
-  const messaging = createMessaging({
-    messages: { notice },
-    enqueue: router.sender('worker'),
-  }).add(
-    'email',
-    createEmailProvider({
+  setTestMessagingProviders(t, {
+    email: createEmailProvider({
       async send(input) {
         sends.push(input)
         return { messageId: 'sent' }
       },
-    })
-  )
+    }),
+  })
+  const messaging = createMessaging({
+    messages: { notice },
+    enqueue: router.sender('worker'),
+  })
   const catalog = messaging.catalog()
   await router.configure(
     catalog,

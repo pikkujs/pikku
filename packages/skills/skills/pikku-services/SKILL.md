@@ -63,6 +63,27 @@ gets one from a platform services module. Building it in `pikkuServices`, a
 `pikku.cache.hit` after validation to count hits and misses. Keys and values
 stay private. See `docs/cache.md`.
 
+## Graph relationships
+
+Export a `defineGraph` declaration from `@pikku/core/graph` in a dedicated
+module. Regenerate with `pikku`. A declaration named `catalog` is available
+as `graph.catalog` in functions. Use `graph.catalog.scope(shopId)` with a
+scope resolved from the caller's authorized context. A scope separates edges and does not check permissions. The host can
+supply a provider. Otherwise a local project with an open SQLite or PostgreSQL
+database uses `KyselyGraphService`. Run `pikku db generate` and `pikku db migrate`
+to install `pikku_graph_edges` before boot. With no open database, edges live
+in memory until the process exits. See `pikku doc defineGraph` and `docs/graph.md`.
+
+## Named service selection
+
+Use literal provider reads such as `graph.catalog` and `messaging.alerts`.
+Keep exported outbound `wireMessaging` registrations in separate modules
+so the CLI can omit unused providers. Check `requiredNamedServices` in
+`pikku-services.gen.ts` alongside `requiredSingletonServices`. On PKU958,
+pass the selected provider to the helper. For intentional runtime dispatch
+declare `dynamicServices: ['messaging']` on that function. Only that registry
+is widened, and only in deployments containing the function.
+
 ## Atomic functions
 
 For a conditional update shared across replicas, export a `pikkuAtomicFunc`

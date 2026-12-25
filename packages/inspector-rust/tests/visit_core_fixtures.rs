@@ -314,3 +314,31 @@ fn subscribe_func_fixture() {
     assert_eq!(meta("newsEvents")["sessionless"], true, "auth: false makes the topic public");
     assert!(state["rpc"]["internalMeta"].get("ordinary").is_some(), "an ordinary pikkuFunc stays an RPC");
 }
+
+#[test]
+fn named_services_fixture() {
+    let root = testdata().join("named-services").canonicalize().unwrap();
+    let req = Request {
+        route_files: source_files(&root, &["src".to_string()]),
+        options: Options {
+            root_dir: root.to_string_lossy().to_string(),
+            tsconfig: root.join("tsconfig.json").to_string_lossy().to_string(),
+            ..Default::default()
+        },
+        changed_files: vec![],
+    };
+    let res = analyze::run(&req, None).unwrap();
+    let mut reads: Vec<_> = res.state.as_ref().unwrap().named_services.iter()
+        .map(|r| format!("{}:{}.{}", r.func_id, r.service, r.name)).collect();
+    reads.sort();
+    assert_eq!(reads, ["direct:graph.infrastructure", "direct:messaging.slack", "direct:messaging.sms",
+        "dynamic:graph.infrastructure", "dynamic:messaging.*", "whole:graph.social", "whole:messaging.email"]);
+    let mut errors: Vec<_> = res.diagnostics.iter().filter(|d| d.code.as_deref() == Some("PKU958"))
+        .map(|d| {
+            assert_eq!(d.level, pikku_inspect::diag::Level::Critical);
+            assert!(d.message.contains("dynamicServices"));
+            d.message.split('\'').nth(1).unwrap().to_string()
+        }).collect();
+    errors.sort();
+    assert_eq!(errors, ["computed", "escaped", "rest"]);
+}
