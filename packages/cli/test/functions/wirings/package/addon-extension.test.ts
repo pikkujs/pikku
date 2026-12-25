@@ -102,7 +102,10 @@ describe('a connection', () => {
   test('needs no flag, and may still say it is an extension', () => {
     assert.equal(undeclaredExtension(true, state(), []), undefined)
     assert.equal(undeclaredExtension({}, state(), []), undefined)
-    assert.equal(undeclaredExtension({ extension: true }, state(), []), undefined)
+    assert.equal(
+      undeclaredExtension({ extension: true }, state(), []),
+      undefined
+    )
   })
 
   test('may say how Studio sets up its messaging and webhooks', () => {
