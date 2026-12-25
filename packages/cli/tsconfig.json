@@ -21,6 +21,9 @@
   "exclude": ["**/*.test.ts", "node_modules"],
   "references": [
     {
+      "path": "../services/otel/tsconfig.json"
+    },
+    {
       "path": "../core/tsconfig.json"
     },
     {

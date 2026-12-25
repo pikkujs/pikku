@@ -37,6 +37,7 @@ import {
   type RegistryInvoke,
 } from '../../utils/remote-addon-sync.js'
 import { writeAddonDeclaration } from '../db/addon-declarations.js'
+import { undeclaredExtension } from '../wirings/package/addon-extension.js'
 import { buildEmails } from '../wirings/emails/build-emails.js'
 import { writeAddonCollection } from '../wirings/collections/collection-addon.js'
 import { ensureDbTypes } from '../db/ensure-db-types.js'
@@ -455,12 +456,23 @@ export const pikkuAllAddonDependencyVersions = pikkuSessionlessFunc<void, void>(
 )
 
 export const pikkuAllAddonDeclarations = pikkuSessionlessFunc<void, void>({
-  func: async ({ config }) => {
+  func: async ({ logger, config, getInspectorState }) => {
     // Written on every build, empty when the addon has no tables: the
     // consumer reads an absent file as a package that cannot say whether it
     // ships a schema, which is a broken publish rather than a quiet no.
-    await writeAddonDeclaration(config.rootDir, config.outDir)
+    const { tables } = await writeAddonDeclaration(
+      config.rootDir,
+      config.outDir
+    )
     await writeAddonCollection(config.rootDir, config.outDir)
+    const undeclared = undeclaredExtension(
+      config.addon,
+      await getInspectorState(),
+      tables
+    )
+    if (undeclared) {
+      logger.critical(ErrorCode.ADDON_EXTENSION_NOT_DECLARED, undeclared)
+    }
   },
 })
 

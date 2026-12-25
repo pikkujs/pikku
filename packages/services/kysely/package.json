@@ -42,7 +42,8 @@
     "kysely-codegen": "^0.20.0",
     "kysely-postgres-js": "^5.1.0",
     "postgres": "^4.3.0",
-    "@pikku/loro": "workspace:*"
+    "@pikku/loro": "workspace:*",
+    "@pikku/otel": "^0.0.1"
   },
   "exports": {
     ".": "./dist/src/index.js",

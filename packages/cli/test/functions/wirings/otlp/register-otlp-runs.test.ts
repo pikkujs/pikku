@@ -3,7 +3,7 @@ import { beforeEach, describe, test } from 'node:test'
 import { mock } from 'bun:test'
 import { fetchData, httpRouter, wireHTTP } from '@pikku/core/http'
 import { addGlobalMiddleware, pikkuMiddleware } from '@pikku/core/middleware'
-import { createOtlpSinks, type OtlpSinkBase } from '@pikku/core/otlp'
+import { createOtlpLive, type OtlpLiveFeed } from '@pikku/core/otlp/runs'
 import { OTLP_RUNS_TOPIC, type RunSnapshot } from '@pikku/core/otlp/runs'
 import * as coreScope from '@pikku/core/scope'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
@@ -15,10 +15,8 @@ import {
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as holder from '../../../../src/functions/wirings/otlp/register-otlp-runs.js'
 import { serializeOtlpRunsScaffold } from '../../../../src/functions/wirings/otlp/serialize-otlp-runs-scaffold.js'
 
-const { getOtlpRuns, registerOtlpRuns } = holder
 const OTLP_RUNS_SNAPSHOT_ROUTE = '/otlp/runs/snapshot'
 const OTLP_RUNS_STREAM_ROUTE = '/otlp/runs/stream'
 
@@ -31,7 +29,6 @@ void mock.module('#pikku/middleware', () => middlewareLeaf)
 const httpLeaf = await import('../../../../.pikku/http/index.js')
 void mock.module('#pikku/http', () => httpLeaf)
 void mock.module('#pikku/scopes', () => coreScope)
-void mock.module('@pikku/cli/otlp-runs', () => holder)
 const { wireHTTPRoutes } = httpLeaf
 
 // The routes under test are the scaffold's own output, written beside the
@@ -113,7 +110,7 @@ const call = async (route: string) => {
   return response
 }
 
-const finishRun = (sink: OtlpSinkBase, id: string, now: number) => {
+const finishRun = (live: OtlpLiveFeed, id: string, now: number) => {
   const startTimeUnixNano = BigInt(now) * 1_000_000n
   const span = {
     traceId: id.padEnd(32, '0'),
@@ -125,20 +122,24 @@ const finishRun = (sink: OtlpSinkBase, id: string, now: number) => {
     status: { code: 'ok' as const },
     attributes: { 'pikku.function.id': id },
   }
-  sink.onSpanStart?.(span as any)
-  sink.exportSpans([span as any])
+  live.onStart(span)
+  live.onEnd(span)
 }
 
 describe('registerOtlpRuns', () => {
   let distributor: ReturnType<typeof createEventHubDistributor>
-  let otlpSinks: ReturnType<typeof createOtlpSinks>
-
-  const register = () =>
-    registerOtlpRuns({
-      otlpSinks,
-      eventHub: distributor.publisher(),
+  let feed: OtlpLiveFeed | undefined
+  const register = () => {
+    feed = createOtlpLive({
       serviceName: 'app',
+      publish: (topic, batch) => distributor.publisher().publish(topic, batch),
     })
+    pikkuState(null, 'package', 'singletonServices', {
+      logger,
+      otlpLive: feed,
+    } as any)
+    return feed
+  }
 
   const wireRoutes = () => {
     const funcMeta = pikkuState(null, 'function', 'meta') as any
@@ -177,7 +178,8 @@ describe('registerOtlpRuns', () => {
   }
 
   beforeEach(() => {
-    getOtlpRuns()?.close()
+    feed?.close()
+    feed = undefined
     resetPikkuState()
     pikkuState(null, 'package', 'singletonServices', { logger } as any)
     pikkuState(null, 'package', 'factories', {
@@ -186,7 +188,6 @@ describe('registerOtlpRuns', () => {
     distributor = createEventHubDistributor({})
     distributor.registerDelivery(createLocalDeliveryBackend())
     setEventHubDistributor(distributor)
-    otlpSinks = createOtlpSinks()
     session = undefined
     httpRouter.reset()
     wireRoutes()
@@ -299,7 +300,7 @@ describe('registerOtlpRuns', () => {
     session = { userId: 'u', scopes: ['pikku:otlp:runs'] }
     const stream = await call(OTLP_RUNS_STREAM_ROUTE)
 
-    finishRun(otlpSinks.list()[0], 'a', Date.now())
+    finishRun(live, 'a', Date.now())
     const snapshot = (await call(OTLP_RUNS_SNAPSHOT_ROUTE)).body as RunSnapshot
     assert.ok(snapshot.seq > 0)
     assert.ok(snapshot.recent.some((run) => run.rootSpanId === 'a'))
@@ -323,18 +324,9 @@ describe('registerOtlpRuns', () => {
     live.close()
   })
 
-  test('registering again, as a dev reload does, adds no second sink and keeps serving', async () => {
-    register()
-    register()
-    assert.equal(otlpSinks.list().length, 1)
-    session = { userId: 'u', scopes: ['pikku:otlp:runs'] }
-    assert.equal((await call(OTLP_RUNS_SNAPSHOT_ROUTE)).status_, 200)
-    assert.equal(otlpSinks.list().length, 1)
-  })
-
   describe('the live gate', () => {
     test('both routes are 404 while no feed is registered, whatever the caller holds', async () => {
-      assert.equal(getOtlpRuns(), undefined)
+      assert.equal(feed, undefined)
       for (const current of [
         undefined,
         { userId: 'u', scopes: ['pikku:otlp:runs'] },

@@ -265,6 +265,21 @@ const issue = (id: string) => ({
   state: 'open' as const,
 })
 
+test('an incident write participates in its host transaction', async (t) => {
+  const db = pgliteDb()
+  t.after(() => db.destroy())
+  await applyPikkuSchemas(db, [incidentsSchema])
+  const write = () =>
+    db.transaction().execute(async (trx) => {
+      const store = new KyselyIncidentStore(trx)
+      assert.equal(await store.compareAndSet('g', 0, emptyGroup()), true)
+      assert.equal((await store.read('g'))?.revision, 1)
+      throw new Error('host rejected the deployment binding')
+    })
+  await assert.rejects(write(), /host rejected the deployment binding/)
+  assert.equal(await new KyselyIncidentStore(db).read('g'), undefined)
+})
+
 test('a write touches only the entries that changed', async (t) => {
   const db = pgliteDb()
   t.after(() => db.destroy())

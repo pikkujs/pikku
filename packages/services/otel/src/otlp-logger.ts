@@ -1,9 +1,14 @@
-import { LogLevel, type Logger } from '../services/logger.js'
-import type { TraceContext } from '../trace.js'
-import { nowUnixNano, SPAN_LIMITS } from '../tracer.js'
-import type { SpanAttributeValue } from '../tracer.js'
-import type { OtlpSinkBase } from './otlp-sink.js'
-import type { OtlpSeverity } from './otlp-types.js'
+import type { Safe } from '@pikku/core/classification'
+import { LogLevel, type Logger } from '@pikku/core/services'
+import type { TraceContext, SpanAttributeValue } from '@pikku/core/trace'
+import { SPAN_LIMITS } from '@pikku/core/otlp'
+import {
+  SeverityNumber,
+  ROOT_CONTEXT,
+  type Logger as SDKLogger,
+} from '@opentelemetry/api'
+import { hrTime } from '@opentelemetry/core'
+import { spanContext } from './otlp-tracer.js'
 
 export interface OtlpLoggerOptions {
   /** The lowest level forwarded as an OTLP log. Default `info`. */
@@ -24,19 +29,19 @@ export interface OtlpLoggerOptions {
   traceId?: string
 }
 
-const SEVERITY: Record<LogLevel, OtlpSeverity> = {
-  [LogLevel.trace]: 'trace',
-  [LogLevel.debug]: 'debug',
-  [LogLevel.info]: 'info',
-  [LogLevel.warn]: 'warn',
-  [LogLevel.error]: 'error',
-  [LogLevel.critical]: 'critical',
-}
+const SEVERITY = {
+  [LogLevel.trace]: ['trace', SeverityNumber.TRACE],
+  [LogLevel.debug]: ['debug', SeverityNumber.DEBUG],
+  [LogLevel.info]: ['info', SeverityNumber.INFO],
+  [LogLevel.warn]: ['warn', SeverityNumber.WARN],
+  [LogLevel.error]: ['error', SeverityNumber.ERROR],
+  [LogLevel.critical]: ['critical', SeverityNumber.FATAL],
+} as const
 
 const BODY_LENGTH = 4096
 
 /** The span attributes a log record inherits from the span it is written in: the span's own names, so one column serves both. */
-export const CONTEXT_ATTRIBUTES = [
+const CONTEXT_ATTRIBUTES = [
   'pikku.function.id',
   'pikku.function.version',
   'pikku.wire.type',
@@ -61,7 +66,7 @@ const stringify = (value: unknown): string => {
 const SENSITIVE_KEY =
   /token|secret|password|passwd|pwd|pass|auth|cookie|key|credential|session|bearer|jwt|otp|pin|ssn|sig|salt|dsn|csrf|xsrf|sid|cvv|card|oauth|url|headers|connection|database_url/i
 
-export const REDACTED_ATTRIBUTE = '[redacted]'
+const REDACTED_ATTRIBUTE = '[redacted]'
 
 const MAX_DEPTH = 4
 
@@ -118,7 +123,7 @@ const VALUE_PATTERNS: [RegExp, string][] = [
 ]
 
 /** Text longer than this is cut before scrubbing, so a hostile or huge value cannot stall the event loop. */
-export const SCRUB_INPUT_LIMIT = 8192
+const SCRUB_INPUT_LIMIT = 8192
 
 /**
  * Best-effort scrub of secrets that look like secrets inside free text: URL
@@ -195,7 +200,7 @@ const toRecord = (
 
 /**
  * A `Logger` that writes through `inner` unchanged and also forwards each record
- * at or above `minLevel` to an {@link OtlpSinkBase}. Forwarding is
+ * at or above `minLevel` to the SDK logger. Forwarding is
  * enqueue-only and cannot throw into the caller.
  */
 export class OtlpLogger implements Logger {
@@ -203,17 +208,14 @@ export class OtlpLogger implements Logger {
 
   constructor(
     private readonly inner: Logger,
-    private readonly exporter: OtlpSinkBase,
+    private readonly sdk: SDKLogger,
     private readonly options: OtlpLoggerOptions = {}
   ) {
     this.minLevel = options.minLevel ?? LogLevel.info
   }
 
   private forward(level: LogLevel, messageOrObj: unknown, meta: unknown[]) {
-    if (level < this.minLevel || this.exporter.active === false) return
-    // Stamped here: left unset, the encoder would use the flush time and every
-    // record in one batch would share it.
-    const timeUnixNano = nowUnixNano()
+    if (level < this.minLevel) return
     try {
       const context = this.options.currentContext?.()
       const traceId = this.options.traceId ?? context?.traceId
@@ -226,6 +228,7 @@ export class OtlpLogger implements Logger {
       // `fields` on, app code could otherwise forge an identity. The span's value
       // wins, and with none the attribute stays absent.
       for (const key of CONTEXT_ATTRIBUTES) delete attributes[key]
+      delete attributes['pikku.trace.id']
       // Only when the record is of the span's own trace: a `scope(traceId)` for another trace is not inside this span.
       const span =
         context && (!this.options.traceId || context.traceId === traceId)
@@ -237,49 +240,61 @@ export class OtlpLogger implements Logger {
           if (value !== undefined) attributes[key] = value
         }
       }
-      this.exporter.exportLogs([
-        {
-          timeUnixNano,
-          severity: SEVERITY[level],
-          body,
-          attributes,
-          ...(traceId ? { traceId } : {}),
-          ...(traceId && context?.traceId === traceId
-            ? { spanId: context.spanId }
-            : {}),
-        },
-      ])
+      const [severityText, severityNumber] = SEVERITY[level]
+      const correlated = context && traceId === context.traceId
+      if (traceId && !correlated) attributes['pikku.trace.id'] = traceId
+      this.sdk.emit({
+        timestamp: hrTime(),
+        severityText,
+        severityNumber,
+        body,
+        attributes,
+        context: correlated
+          ? spanContext(context.traceId, context.spanId)
+          : ROOT_CONTEXT,
+      })
     } catch {
       // Telemetry never breaks a request.
     }
   }
 
-  // The `Safe<>` guards on `Logger` are compile-time only; the wrapper passes
-  // the arguments through untouched.
-  info(messageOrObj: unknown, ...meta: unknown[]) {
-    Reflect.apply(this.inner.info, this.inner, [messageOrObj, ...meta])
+  info<M extends string | Record<string, any>, A extends unknown[]>(
+    messageOrObj: Safe<M>,
+    ...meta: { [K in keyof A]: Safe<A[K]> }
+  ) {
+    this.inner.info<M, A>(messageOrObj, ...meta)
     this.forward(LogLevel.info, messageOrObj, meta)
   }
 
-  warn(messageOrObj: unknown, ...meta: unknown[]) {
-    Reflect.apply(this.inner.warn, this.inner, [messageOrObj, ...meta])
+  warn<M extends string | Record<string, any>, A extends unknown[]>(
+    messageOrObj: Safe<M>,
+    ...meta: { [K in keyof A]: Safe<A[K]> }
+  ) {
+    this.inner.warn<M, A>(messageOrObj, ...meta)
     this.forward(LogLevel.warn, messageOrObj, meta)
   }
 
-  error(messageOrObj: unknown, ...meta: unknown[]) {
-    Reflect.apply(this.inner.error, this.inner, [messageOrObj, ...meta])
+  error<M extends string | Record<string, any> | Error, A extends unknown[]>(
+    messageOrObj: Safe<M>,
+    ...meta: { [K in keyof A]: Safe<A[K]> }
+  ) {
+    this.inner.error<M, A>(messageOrObj, ...meta)
     this.forward(LogLevel.error, messageOrObj, meta)
   }
 
-  debug(message: string, ...meta: unknown[]) {
-    Reflect.apply(this.inner.debug, this.inner, [message, ...meta])
+  debug<A extends unknown[]>(
+    message: string,
+    ...meta: { [K in keyof A]: Safe<A[K]> }
+  ) {
+    this.inner.debug<A>(message, ...meta)
     this.forward(LogLevel.debug, message, meta)
   }
 
-  trace(message: string, ...meta: unknown[]) {
-    if (this.inner.trace) {
-      Reflect.apply(this.inner.trace, this.inner, [message, ...meta])
-    }
+  trace<A extends unknown[]>(
+    message: string,
+    ...meta: { [K in keyof A]: Safe<A[K]> }
+  ) {
+    this.inner.trace?.<A>(message, ...meta)
     this.forward(LogLevel.trace, message, meta)
   }
 
@@ -288,13 +303,9 @@ export class OtlpLogger implements Logger {
   }
 
   scope(traceId: string): Logger {
-    return new OtlpLogger(
-      this.inner.scope?.(traceId) ?? this.inner,
-      this.exporter,
-      {
-        ...this.options,
-        traceId,
-      }
-    )
+    return new OtlpLogger(this.inner.scope?.(traceId) ?? this.inner, this.sdk, {
+      ...this.options,
+      traceId,
+    })
   }
 }

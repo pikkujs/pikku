@@ -5,6 +5,7 @@
     "core/dist/types/core.types.d.ts": "@pikku/core"
   },
   "addon": {
+    "extension": true,
     "displayName": "Pikku ALTCHA",
     "description": "Self-hosted proof-of-work captcha for public forms",
     "categories": ["General"]

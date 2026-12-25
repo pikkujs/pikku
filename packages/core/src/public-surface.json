@@ -596,25 +596,19 @@
     "tracedLogger"
   ],
   "./otlp": [
-    "OTLP_QUEUE_LIMITS",
-    "OtlpHttpExporter",
-    "OtlpLogger",
-    "OtlpSinkRegistry",
-    "OtlpTracer",
+    "AttributeTypes",
+    "SPAN_LIMITS",
     "asContextStorage",
-    "createOtlpSinks",
-    "createRuntimeTelemetry",
-    "fanOutOtlp",
     "isLoopbackHost",
     "parseOtlpEndpoint",
-    "parseOtlpHeaders",
-    "startProcessMetrics"
+    "redactSpanError",
+    "setBoundedAttribute"
   ],
   "./otlp/runs": [
     "OTLP_RUNS_SCOPE",
     "OTLP_RUNS_TOPIC",
-    "createRunStitcher",
-    "registerOtlpLive"
+    "createOtlpLive",
+    "createRunStitcher"
   ],
   "./flag": [
     "CachedFlagSource",

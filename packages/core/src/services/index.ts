@@ -1,3 +1,4 @@
+export type { MetricsService } from './metrics-service.js'
 export { BaseClusterRelay } from './cluster-relay.js'
 export type { ClusterListener, ClusterRelay } from './cluster-relay.js'
 export { LogLevel } from './logger.js'

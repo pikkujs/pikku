@@ -35,10 +35,10 @@ describe('serializeOtlpRunsScaffold', () => {
     assert.match(source, /middleware: \[otlpRunsLiveGate\]/)
   })
 
-  test('reaches pikku through its leaves and the CLI through one public path', () => {
+  test('reads the runtime feed through Pikku services', () => {
     for (const name of ['function', 'middleware', 'http', 'scopes'])
       assert.match(source, new RegExp(`from '#pikku/${name}'`))
-    assert.match(source, /from '@pikku\/cli\/otlp-runs'/)
+    assert.match(source, /otlpLive!\.snapshot\(\)/)
   })
 
   test('prefixes the routes with the global HTTP prefix', () => {

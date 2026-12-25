@@ -12,7 +12,6 @@
     "test/incidents/domain.test.ts",
     "test/incidents/host.test.ts",
     "test/analytics/analytics-sink.types.test.ts",
-    "test/otlp/otlp-sink.types.test.ts",
     "test/classification/secret-value.test.ts",
     "test/services/email-service.test.ts",
     "test/services/template-email-service.test.ts",

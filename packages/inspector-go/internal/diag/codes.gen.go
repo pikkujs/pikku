@@ -130,6 +130,7 @@ const (
 	AddonWiringNotAllowed             Code = "PKU920"
 	AddonContractHandlersNotAllowed   Code = "PKU921"
 	AddonRemoteContractNotZod         Code = "PKU922"
+	AddonExtensionNotDeclared         Code = "PKU923"
 	RpcInvocationTypeCast             Code = "PKU940"
 	RpcNameNotLiteral                 Code = "PKU941"
 	WirePassedToHelper                Code = "PKU942"

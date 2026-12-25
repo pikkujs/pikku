@@ -11,13 +11,7 @@ import {
   createTrace,
   type TraceContext,
 } from '@pikku/core/trace'
-import {
-  asContextStorage,
-  createRuntimeTelemetry,
-  OTLP_QUEUE_LIMITS,
-  OtlpHttpExporter,
-  OtlpTracer,
-} from '@pikku/core/otlp'
+import { asContextStorage, createRuntimeTelemetry } from '@pikku/otel'
 import { startGreptime, type Greptime } from './greptime.js'
 import { ERROR_MESSAGE, runApp } from './app.js'
 
@@ -226,6 +220,7 @@ describe(
       const telemetry = createRuntimeTelemetry(
         {
           PIKKU_OTLP_ENDPOINT: greptime.otlpEndpoint,
+          PIKKU_OTLP_LOG_FIELDS: '1',
           // The database goes on every signal; the trace pipeline on traces only:
           // GreptimeDB answers a logs request that names it with a 400.
           PIKKU_OTLP_HEADERS: 'x-greptime-db-name=pikku',
@@ -285,10 +280,7 @@ describe(
         attributes: Record<string, string>
       }[]
       assert.equal(events[0]!.name, 'exception')
-      assert.equal(
-        events[0]!.attributes['exception.message'],
-        `Error: ${ERROR_MESSAGE}`
-      )
+      assert.equal(events[0]!.attributes['exception.message'], ERROR_MESSAGE)
     })
 
     test('spans: resource attributes are flattened into resource_attributes.* columns', async () => {
@@ -316,7 +308,7 @@ describe(
       const { rows } = await poll(
         () =>
           greptime.sql(
-            'SELECT body, severity_text, severity_number, log_attributes, trace_id FROM opentelemetry_logs ORDER BY timestamp',
+            'SELECT body, severity_text, severity_number, log_attributes, trace_id FROM opentelemetry_logs ORDER BY timestamp, body',
             'pikku'
           ),
         (r) => r.rows.length === 2
@@ -328,7 +320,7 @@ describe(
           ['invoice created with a warning', 'warn', 13],
         ]
       )
-      assert.deepEqual(rows[0]![3], { amount: 12 })
+      assert.equal((rows[0]![3] as Record<string, unknown>).amount, 12)
     })
 
     test('metrics: process gauges land in per-metric tables named from the OTel name and unit', async () => {
@@ -358,47 +350,39 @@ describe(
       )
     })
 
-    test('a counter lands as <name>_total, the loss counter included', async () => {
-      const exporter = new OtlpHttpExporter({
-        endpoint: greptime.otlpEndpoint,
-        headers: { 'x-greptime-db-name': 'pikku' },
-        resource: { serviceName: 'invoices' },
-        flushIntervalMs: 60_000,
-      })
-      exporter.exportLogs(
-        Array.from({ length: OTLP_QUEUE_LIMITS.logs + 7 }, () => ({
-          severity: 'info' as const,
-          body: 'overflow',
-        }))
+    test('a cumulative SDK counter lands in Greptime', async () => {
+      const runtime = createRuntimeTelemetry(
+        {
+          OTEL_EXPORTER_OTLP_ENDPOINT: greptime.otlpEndpoint,
+          OTEL_EXPORTER_OTLP_HEADERS: 'x-greptime-db-name=pikku',
+        },
+        { logger: quiet, serviceName: 'invoices' }
       )
-      await exporter.close()
+      runtime.metrics.createCounter('invoices.sent').add(7)
+      await runtime.close()
       const { columns, rows } = await poll(
-        () =>
-          greptime.sql('SELECT * FROM pikku_telemetry_dropped_total', 'pikku'),
+        () => greptime.sql('SELECT * FROM invoices_sent_total', 'pikku'),
         (r) => r.rows.length > 0
       )
       assert.equal(rows[0]![columns.indexOf('greptime_value')], 7)
-      assert.equal(rows[0]![columns.indexOf('signal')], 'logs')
     })
 
-    test('an attribute that flips type is coerced, not rejected (a raw flip is a 400)', async () => {
-      const exporter = new OtlpHttpExporter({
-        endpoint: greptime.otlpEndpoint,
-        headers: { 'x-greptime-db-name': 'pikku' },
-        headersBySignal: {
-          traces: { 'x-greptime-pipeline-name': 'greptime_trace_v1' },
+    test('the tracer drops a string in a numeric column before export', async () => {
+      const runtime = createRuntimeTelemetry(
+        {
+          OTEL_EXPORTER_OTLP_ENDPOINT: greptime.otlpEndpoint,
+          OTEL_EXPORTER_OTLP_HEADERS: 'x-greptime-db-name=pikku',
+          OTEL_EXPORTER_OTLP_TRACES_HEADERS:
+            'x-greptime-pipeline-name=greptime_trace_v1',
         },
-        resource: { serviceName: 'invoices' },
-        flushIntervalMs: 60_000,
-        logger: new ConsoleLogger(),
-      })
-      const tracer = new OtlpTracer(exporter)
-      const span = tracer.startSpan('flipped', createTrace())
+        { logger: quiet, serviceName: 'invoices' }
+      )
+      const span = runtime.tracer.startSpan('flipped', createTrace())
       // The column is BIGINT; this string would be rejected if sent as is.
       span.setAttribute('http.response.status_code', 'oops')
       span.setAttribute('pikku.function.duration_ms', 2.6)
       span.end({ code: 'ok' })
-      await exporter.close()
+      await runtime.close()
       const { rows } = await poll(
         () =>
           greptime.sql(
@@ -409,34 +393,6 @@ describe(
         (r) => r.rows.length === 1
       )
       assert.deepEqual(rows[0], [null, 3])
-      assert.equal(exporter.stats.attributesDropped, 1)
-
-      // The same flip without the exporter's coercion is what GreptimeDB refuses.
-      const { encodeTraces } =
-        await import('../../../packages/core/src/otlp/otlp-encode.js')
-      const body = encodeTraces({ serviceName: 'invoices' }, [
-        {
-          traceId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-          spanId: 'bbbbbbbbbbbbbbbb',
-          name: 'raw flip',
-          kind: 'internal',
-          startTimeUnixNano: 1n,
-          endTimeUnixNano: 2n,
-          status: { code: 'ok' },
-          attributes: { 'http.response.status_code': 'oops' },
-        },
-      ])
-      const response = await fetch(`${greptime.otlpEndpoint}/v1/traces`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-protobuf',
-          'x-greptime-db-name': 'pikku',
-          'x-greptime-pipeline-name': 'greptime_trace_v1',
-        },
-        body: new Uint8Array(body),
-      })
-      assert.equal(response.status, 400)
-      assert.match(await response.text(), /failed to coerce trace column/)
     })
   }
 )

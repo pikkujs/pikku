@@ -6,7 +6,7 @@ import '../.pikku/pikku-bootstrap.gen.js'
 import { pikkuState } from '@pikku/core/state'
 import { fetch } from '@pikku/core/http'
 import { createAnalyticsSinks } from '@pikku/core/analytics'
-import { createRuntimeTelemetry } from '@pikku/core/otlp'
+import { createRuntimeTelemetry } from '@pikku/otel'
 import { InMemoryTriggerService } from '@pikku/core/services/in-memory-trigger'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { addGlobalMiddleware } from '@pikku/core/middleware'
@@ -25,17 +25,8 @@ import {
   conversions,
   createConfig,
   createSingletonServices,
-  ended,
-  resources,
-  started,
 } from './services.js'
 
-/**
- * The host path of `pikku dev`, `pikku serve` and a standalone build: core
- * builds the runtime telemetry and both registries before the app's
- * createSingletonServices runs, with PIKKU_OTLP_ENDPOINT unset, and hands them
- * in. The app registers its sinks in plain code.
- */
 const quiet = new ConsoleLogger()
 quiet.setLevel(5)
 
@@ -102,23 +93,48 @@ const incidentHost = createIncidentHost(
   async () => approved
 )
 
+const started: string[] = []
+const ended: {
+  spanId: string
+  name: string
+  attributes: Record<string, unknown>
+}[] = []
+const resources = new Set<unknown>()
 before(async () => {
   const telemetry = createRuntimeTelemetry(
-    {},
-    { logger: quiet, serviceName: 'sinks-verifier' }
+    { PIKKU_OTLP_OUTCOME_PRODUCER: 'stage-boot' },
+    {
+      logger: quiet,
+      serviceName: 'sinks-verifier',
+      spanProcessors: [
+        {
+          onStart(span) {
+            started.push(span.spanContext().spanId)
+          },
+          onEnd(span) {
+            resources.add(span.resource.attributes['service.name'])
+            ended.push({
+              spanId: span.spanContext().spanId,
+              name: span.name,
+              attributes: span.attributes,
+            })
+          },
+          async forceFlush() {},
+          async shutdown() {},
+        },
+      ],
+    }
   )
-  telemetry.stopMetrics()
   await createSingletonServices(await createConfig(), {
     logger: quiet,
     workflowService,
     incidentHost,
     tracer: telemetry.tracer,
-    otlpSinks: telemetry.otlpSinks,
     analyticsSinks: createAnalyticsSinks(),
   } as never)
 })
 
-describe('sinks registered in createSingletonServices', () => {
+describe('SDK processors and Pikku analytics', () => {
   test('see a function span start, end and carry the service name, with no OTLP endpoint', async () => {
     const response = await fetch(
       new Request('http://localhost/checkout', {
@@ -129,7 +145,7 @@ describe('sinks registered in createSingletonServices', () => {
     )
     assert.equal(response.status, 200)
 
-    assert.deepEqual(resources, ['sinks-verifier'])
+    assert.deepEqual([...resources], ['sinks-verifier'])
     const functionSpan = ended.find(
       (span) => span.attributes['pikku.function.id'] === 'checkout'
     )
@@ -137,8 +153,13 @@ describe('sinks registered in createSingletonServices', () => {
       functionSpan,
       `no checkout span in ${ended.map((s) => s.name).join(', ')}`
     )
+    assert.equal(
+      functionSpan.attributes['pikku.outcome.producer'],
+      'stage-boot'
+    )
+    assert.equal(functionSpan.attributes['pikku.outcome.sequence'], 1)
     assert.ok(
-      started.some((span) => span.spanId === functionSpan.spanId),
+      started.includes(functionSpan.spanId),
       'onSpanStart saw the span before it ended'
     )
     const policy = JSON.parse(

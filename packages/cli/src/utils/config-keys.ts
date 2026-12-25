@@ -74,6 +74,7 @@ const SHAPE: Shape = obj({
   strictObjects: 'any',
   packageMappings: 'any',
   addon: obj({
+    extension: 'any',
     categories: 'any',
     icon: 'any',
     displayName: 'any',

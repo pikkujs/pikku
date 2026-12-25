@@ -111,6 +111,7 @@
     "0x": "^6.0.0",
     "@pikku/cli": "workspace:*",
     "@pikku/core": "workspace:*",
+    "@pikku/otel": "workspace:*",
     "@pikku/express-middleware": "workspace:*",
     "@pikku/fastify-plugin": "workspace:*",
     "@pikku/test": "workspace:*",

@@ -10,7 +10,8 @@
     "@pikku/core": "workspace:*",
     "@pikku/fetch": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "zod": "^4"
+    "zod": "^4",
+    "@pikku/otel": "workspace:*"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",

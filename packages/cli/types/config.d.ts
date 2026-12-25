@@ -541,6 +541,13 @@ export type PikkuCLIInput = {
   addon?:
     | boolean
     | {
+        /**
+         * The addon adds something of its own to the app: tables, agents,
+         * workflows, harnesses or Studio screens. Without it an addon is a
+         * connection, which only passes calls to an outside service, and
+         * shipping any of those fails the build (PKU923). Default false.
+         */
+        extension?: boolean
         categories?: string[]
         icon?: string
         displayName?: string
@@ -995,8 +1002,8 @@ export type PikkuCLIInput = {
      * off gains no scope and no routes. Off by default, because it exposes what
      * the process is doing. `pikku dev` and `pikku serve` start the feed for a
      * project that turns it on, and skip it when telemetry is off
-     * (`PIKKU_TELEMETRY` set to `0`, `false` or `off`). The scaffold imports
-     * `@pikku/cli/otlp-runs`, so a deployed bundle should leave it off.
+     * (`PIKKU_TELEMETRY` set to `0`, `false` or `off`). The scaffold uses the injected
+     * `otlpLive` service. Standalone builds can provide it too.
      */
     otlpRuns?: PikkuScaffoldFeature
     incidents?: PikkuScaffoldFeature<{

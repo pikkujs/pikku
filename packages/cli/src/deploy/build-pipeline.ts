@@ -477,6 +477,7 @@ export async function runBuildPipeline(options: {
         inspectorState
       ) as EntryGenerationContext),
       frontend: frontendMount,
+      requiredServices: inspectorState.serviceAggregation.requiredServices,
       embedded: embedded.length > 0,
       ...(options.content && provider.buildsLocalContent
         ? { content: options.content }
