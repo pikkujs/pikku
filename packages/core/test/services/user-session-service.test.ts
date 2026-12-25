@@ -3,8 +3,9 @@ import assert from 'node:assert'
 import {
   PikkuSessionService,
   createMiddlewareSessionWireProps,
-  createFunctionSessionWireProps,
+  attachFunctionSession,
 } from '../../src/services/user-session-service.js'
+import type { PikkuRawWire } from '../../src/types/core.types.js'
 
 describe('PikkuSessionService', () => {
   test('should set and get session', () => {
@@ -170,7 +171,8 @@ describe('createMiddlewareSessionWireProps', () => {
   test('middleware and function props bind the same session setters', () => {
     const service = new PikkuSessionService()
     const middleware = createMiddlewareSessionWireProps(service)
-    const fn = createFunctionSessionWireProps(service)
+    const fn: PikkuRawWire = {}
+    attachFunctionSession(fn, service)
     const { session: _m, ...middlewareSetters } = middleware
     const { session: _f, ...functionSetters } = fn
     assert.deepStrictEqual(
@@ -180,22 +182,24 @@ describe('createMiddlewareSessionWireProps', () => {
   })
 })
 
-describe('createFunctionSessionWireProps', () => {
-  test('should return function session wire props', () => {
+describe('attachFunctionSession', () => {
+  test('replaces stale accessors on the invocation wire', () => {
     const service = new PikkuSessionService()
     service.setInitial({ userId: 'user-1' })
-    const props = createFunctionSessionWireProps(service)
-    assert.ok('session' in props)
-    assert.ok('setSession' in props)
-    assert.ok('clearSession' in props)
-    assert.ok('getSession' in props)
-    assert.ok('hasSessionChanged' in props)
+    const props = createMiddlewareSessionWireProps(new PikkuSessionService())
+    attachFunctionSession(props, service)
+    assert.deepStrictEqual(props.getSession(), { userId: 'user-1' })
+    props.setInitialSession({ userId: 'user-2' })
+    assert.deepStrictEqual(service.get(), { userId: 'user-2' })
+    assert.strictEqual(props.hasSessionChanged(), false)
   })
 
   test('session should be frozen initial', () => {
     const service = new PikkuSessionService()
     service.setInitial({ userId: 'user-1' })
-    const props = createFunctionSessionWireProps(service)
+    const props: PikkuRawWire = {}
+    attachFunctionSession(props, service)
+    service.setInitial({ userId: 'user-2' })
     assert.deepStrictEqual(props.session, { userId: 'user-1' })
   })
 
@@ -209,8 +213,9 @@ describe('createFunctionSessionWireProps', () => {
     } as any
     const service = new PikkuSessionService<any>(store)
     service.setInitial({ userId: 'u_target', impersonated: { by: 'u_admin' } })
-    const props = createFunctionSessionWireProps(service)
-    await props.setSession(props.session as any)
+    const props: PikkuRawWire = {}
+    attachFunctionSession(props, service)
+    await props.setSession!(props.session!)
     assert.deepStrictEqual(stored, [['u_target', { userId: 'u_target' }]])
     assert.deepStrictEqual(service.get(), { userId: 'u_target' })
     assert.deepStrictEqual(props.session, {

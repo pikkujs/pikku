@@ -2,6 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   adoptTraceparent,
+  childTraceWire,
   createTrace,
   formatTraceparent,
   isValidTraceId,
@@ -21,6 +22,39 @@ const createLogger = () => {
     logger: { warn: (message: unknown) => warnings.push(message) } as any,
   }
 }
+
+describe('childTraceWire', () => {
+  test('continues a lazy parent with a fresh span and the same sampling decision', () => {
+    const parent = resolveHTTPTrace(() => undefined, createLogger().logger, {})
+    parent.sampled = false
+    const child = childTraceWire(parent)
+    assert.equal(child.traceId, parent.traceId)
+    assert.equal(child.trace.traceId, parent.traceId)
+    assert.equal(child.trace.parentSpanId, parent.spanId)
+    assert.equal(child.trace.sampled, false)
+    assert.match(child.trace.spanId, /^[0-9a-f]{16}$/)
+    assert.notEqual(child.trace.spanId, parent.spanId)
+  })
+
+  test('starts a new trace for the same invalid ids as a carried header', () => {
+    const parent = { traceId: TRACE_ID, spanId: PARENT, sampled: false }
+    for (const invalid of [
+      { traceId: '0'.repeat(32) },
+      { traceId: TRACE_ID.toUpperCase() },
+      { spanId: '0'.repeat(16) },
+      { spanId: PARENT.toUpperCase() },
+      { spanId: PARENT.slice(1) },
+    ]) {
+      const input = { ...parent, ...invalid }
+      assert.equal(parseTraceparent(formatTraceparent(input)), undefined)
+      const child = childTraceWire(input)
+      assert.ok(isValidTraceId(child.traceId))
+      assert.notEqual(child.traceId, input.traceId)
+      assert.equal(child.trace.parentSpanId, undefined)
+      assert.equal(child.trace.sampled, true)
+    }
+  })
+})
 
 describe('parseTraceparent', () => {
   test('reads a valid header', () => {
@@ -70,6 +104,36 @@ describe('parseTraceparent', () => {
 })
 
 describe('createTrace', () => {
+  test('uses native hex when available and retries all-zero ids on both paths', () => {
+    const draw = globalThis.crypto.getRandomValues
+    let draws = 0
+    let conversions = 0
+    try {
+      Object.assign(globalThis.crypto, {
+        getRandomValues(bytes: Uint8Array) {
+          if (++draws % 2 === 0) bytes.set([0, 15, 160, 255])
+          Object.defineProperty(bytes, 'toHex', {
+            value:
+              bytes.length === 16
+                ? () => {
+                    conversions++
+                    return Buffer.from(bytes).toString('hex')
+                  }
+                : undefined,
+          })
+          return bytes
+        },
+      })
+      const trace = createTrace()
+      assert.equal(trace.traceId, '000fa0ff' + '0'.repeat(24))
+      assert.equal(trace.spanId, '000fa0ff00000000')
+      assert.equal(draws, 4)
+      assert.equal(conversions, 2)
+    } finally {
+      globalThis.crypto.getRandomValues = draw
+    }
+  })
+
   test('issues W3C ids that differ per request', () => {
     const a = createTrace()
     const b = createTrace()

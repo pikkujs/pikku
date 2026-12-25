@@ -75,12 +75,12 @@ export const inAgentRunSpan = async <T>(
       ? createMiddlewareSessionWireProps(params.sessionService)
       : {}),
   } as unknown as PikkuWire
-  const open = openFunctionSpan(tracer, logger, wire, 'agent', {
+  const open = openFunctionSpan(tracer, logger, wire, 'agent', () => ({
     'pikku.wire.type': 'agent',
     'pikku.agent.name': agentName,
     'pikku.trace.root': !params.trace,
     ...(runId ? { 'pikku.agent.run_id': runId } : {}),
-  })
+  }))
   if (!open) return fn(params)
 
   // Hand the run's trace down without touching the caller's params: a sub-agent

@@ -47,7 +47,7 @@ import { parseVersionedId } from '../version.js'
 import type { SessionService } from '../services/user-session-service.js'
 import {
   PikkuSessionService,
-  createFunctionSessionWireProps,
+  attachFunctionSession,
 } from '../services/user-session-service.js'
 import {
   BadRequestError,
@@ -423,7 +423,11 @@ export const runPikkuFunc = async <In = any, Out = any>(
     ? undefined
     : providedWireServices
   const resolvedCreateWireServices =
-    packageCreateWireServices ?? createWireServices ?? getCreateWireServices()
+    funcMeta.singletonServicesOnly || reusedWireServices
+      ? undefined
+      : (packageCreateWireServices ??
+        createWireServices ??
+        getCreateWireServices())
 
   const allChannelMiddleware = combineChannelMiddleware(wireType, wireId, {
     wireInheritedChannelMiddleware: inheritedChannelMiddleware,
@@ -440,16 +444,15 @@ export const runPikkuFunc = async <In = any, Out = any>(
         )
       : wire
 
-  const declaredCredentials = pikkuState(
-    funcPackageName ?? null,
-    'package',
-    'credentialsMeta'
-  )
-
   // Set up early so middleware can use setCredential. An addon instance with
   // credentialOverrides always gets a fresh alias-aware service, even when a
   // parent credential service is already present on the wire.
   if (addonInstance?.credentialOverrides) {
+    const declaredCredentials = pikkuState(
+      funcPackageName ?? null,
+      'package',
+      'credentialsMeta'
+    )
     // Credentials belong to the consuming project, so resolve them via the
     // project's credentialService (the addon's own singletons may not carry it).
     const aliasedCredentialWireService = new PikkuCredentialWireService(
@@ -549,10 +552,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
     )
 
     if (sessionService) {
-      Object.assign(
-        invocationWire,
-        createFunctionSessionWireProps(sessionService)
-      )
+      attachFunctionSession(invocationWire, sessionService)
     }
 
     const session = invocationWire.session
@@ -767,11 +767,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
           ),
         }),
       }
-      // Unconditional, unlike the audit — every function can record. Built on
-      // first access, since most invocations record nothing.
-      if (!services.analytics) {
-        services = { ...services }
-        Object.defineProperty(services, 'analytics', {
+      // knowledge: decisions/internals/a-secretless-view-of-the-singleton-services-is-built-once.md
+      const functionServices = withoutSecrets(services, 'a pikku function')
+      if (!functionServices.analytics) {
+        Object.defineProperty(functionServices, 'analytics', {
           get() {
             invocationAnalytics ??= createInvocationAnalytics(
               fanOutAnalytics(
@@ -809,10 +808,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
         enumerable: true,
       })
       if (openSpan) recordFunctionSpanIdentity(openSpan)
-      const functionStartedAt = performance.now()
+      const functionStartedAt = openSpan ? performance.now() : 0
       try {
         const result = await (bodyOverrides.get(wire) ?? funcConfig.func)(
-          withoutSecrets(services, 'a pikku function'),
+          functionServices,
           actualData,
           invocationWire
         )
@@ -828,7 +827,9 @@ export const runPikkuFunc = async <In = any, Out = any>(
         }
         return result
       } finally {
-        functionDurationMs = Math.round(performance.now() - functionStartedAt)
+        if (openSpan) {
+          functionDurationMs = Math.round(performance.now() - functionStartedAt)
+        }
       }
     } finally {
       // Flush the runner-installed audit buffer before wire services close.
@@ -871,41 +872,46 @@ export const runPikkuFunc = async <In = any, Out = any>(
   // knowledge: decisions/internals/the-function-runner-owns-the-span-middleware-cannot.md
   // The span wraps the middleware chain, so its duration is the whole
   // invocation; the function body alone is `pikku.function.duration_ms`.
-  const functionVersion = parseVersionedId(resolvedFunctionId).version
-  // Contract routes (HTTP, channel, CLI) carry the package directly.
-  // Use the namespace chosen by the package service factory for those too.
-  const spanNamespace =
-    addonInstance?.namespace ??
-    (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
   const openSpan = openFunctionSpan(
     resolvedSingletonServices.tracer,
     resolvedSingletonServices.logger,
     invocationWire,
     wireType,
-    {
-      'pikku.wire.type': wireType,
-      'pikku.wire.id': wireId,
-      // Preserve the subscription on its immediate RPC target. Calls that
-      // target makes are normal children, not new trigger deliveries.
-      ...(wireType === 'rpc' &&
-      !previousFunctionId &&
-      invocationWire.wireType === 'trigger' &&
-      invocationWire.wireId
-        ? { 'pikku.trigger.name': invocationWire.wireId }
-        : {}),
-      'pikku.function.id': spanFunctionId ?? resolvedFunctionId,
-      ...(functionVersion !== null
-        ? { 'pikku.function.version': functionVersion }
-        : {}),
-      ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
-      ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
-      'pikku.trace.root':
-        rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
-      ...(forcedUnderParent
-        ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }
-        : {}),
+    () => {
+      const functionVersion = parseVersionedId(resolvedFunctionId).version
+      // Contract routes (HTTP, channel, CLI) carry the package directly.
+      // Use the namespace chosen by the package service factory for those too.
+      const spanNamespace =
+        addonInstance?.namespace ??
+        (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
+      return {
+        'pikku.wire.type': wireType,
+        'pikku.wire.id': wireId,
+        // Preserve the subscription on its immediate RPC target. Calls that
+        // target makes are normal children, not new trigger deliveries.
+        ...(wireType === 'rpc' &&
+        !previousFunctionId &&
+        invocationWire.wireType === 'trigger' &&
+        invocationWire.wireId
+          ? { 'pikku.trigger.name': invocationWire.wireId }
+          : {}),
+        'pikku.function.id': spanFunctionId ?? resolvedFunctionId,
+        ...(functionVersion !== null
+          ? { 'pikku.function.version': functionVersion }
+          : {}),
+        ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
+        ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
+        'pikku.trace.root':
+          rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
+        ...(forcedUnderParent
+          ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }
+          : {}),
+      }
     },
-    spanFunctionId
+    spanFunctionId,
+    wireType === 'http' &&
+      resolvedSingletonServices.tracer?.onSkippedHttpRoot !== undefined &&
+      (rootTrace || !callerTrace.parentSpanId)
   )
   let failure: { error: unknown } | undefined
   const finish = () => {

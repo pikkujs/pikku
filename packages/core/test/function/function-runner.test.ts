@@ -621,6 +621,32 @@ describe('runPikkuFunc - Integration Tests', () => {
     assert.equal(result, 'needsWire')
   })
 
+  test('an in-flight invocation keeps the factory selected before middleware', async () => {
+    const register = (owner: string) =>
+      pikkuState(null, 'package', 'factories', {
+        createWireServices: async () => ({ owner }),
+      })
+    register('initial')
+    addTestFunction('readOwner', {
+      func: async ({ owner }: { owner: string }) => owner,
+    })
+    const invoke = () =>
+      runPikkuFunc('rpc', 'readOwner', 'readOwner', {
+        singletonServices: mockSingletonServices,
+        data: () => ({}),
+        auth: false,
+        wire: {},
+        wireMiddleware: [
+          async (_services, _wire, next) => {
+            register('replacement')
+            await next()
+          },
+        ],
+      })
+    assert.equal(await invoke(), 'initial')
+    assert.equal(await invoke(), 'replacement')
+  })
+
   test('reuses wire services the caller passes in and leaves them open', async () => {
     let built = 0
     let closed = 0
@@ -1952,6 +1978,24 @@ describe('runPikkuFunc - secrets', () => {
       auth: false,
       wire: {},
     })
+
+  test('the secretless view keeps analytics lazy and scoped to one call', async () => {
+    addTestFunction('usesAnalytics', {
+      func: async (services: CoreServices) => {
+        const descriptor = Object.getOwnPropertyDescriptor(
+          services,
+          'analytics'
+        )
+        assert.equal(typeof descriptor?.get, 'function')
+        assert.throws(() => services.secrets, SecretAccessDeniedError)
+        const analytics = services.analytics
+        assert.ok(analytics)
+        assert.equal(services.analytics, analytics)
+        return analytics
+      },
+    })
+    assert.notEqual(await run('usesAnalytics'), await run('usesAnalytics'))
+  })
 
   test('a function never receives the secrets service', async () => {
     const seen: { error?: unknown } = {}

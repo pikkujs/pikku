@@ -70,6 +70,27 @@ describe('runPikkuFunc - spans', () => {
       wire,
     } as any)
 
+  test('only reads span metadata for sampled calls with a recording tracer', async () => {
+    addTestFunction('metadata', { func: async () => 'ok' })
+    let reads = 0
+    const trace = {
+      ...createTrace(),
+      get parentSpanId() {
+        reads++
+        return undefined
+      },
+    }
+    const tracer = new RecordingTracer()
+    await run('metadata', undefined, { trace }, 'http')
+    trace.sampled = false
+    await run('metadata', tracer, { trace }, 'http')
+    assert.equal(reads, 0)
+    trace.sampled = true
+    await run('metadata', tracer, { trace }, 'http')
+    assert.ok(reads > 0)
+    assert.equal(tracer.spans.length, 1)
+  })
+
   test('opens a span with the wire trace ids and ends it ok', async () => {
     const tracer = new RecordingTracer()
     addTestFunction('spanned', { func: async () => 'fine' })
@@ -872,7 +893,7 @@ describe('runPikkuFunc - spans', () => {
       logger,
       { trace: createTrace() } as any,
       'rpc',
-      {}
+      () => ({})
     )
     await assert.rejects(
       runInFunctionSpan(open, (() => {
@@ -901,7 +922,7 @@ describe('runPikkuFunc - spans', () => {
       logger,
       { trace: createTrace() } as any,
       'rpc',
-      {}
+      () => ({})
     )
     assert.equal(await runInFunctionSpan(open, (() => 'plain') as any), 'plain')
     await new Promise((r) => setTimeout(r, 10))

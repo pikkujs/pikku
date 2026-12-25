@@ -1,4 +1,8 @@
-import type { CoreUserSession } from '../types/core.types.js'
+import type {
+  CoreUserSession,
+  PikkuRawWire,
+  PikkuWire,
+} from '../types/core.types.js'
 import type { SessionStore } from './session-store.js'
 
 /**
@@ -101,28 +105,40 @@ export function createMiddlewareSessionWireProps<
   UserSession extends CoreUserSession,
 >(session: SessionService<UserSession>) {
   return {
-    session: session.get() as UserSession | undefined,
-    ...createSessionAccessors(session),
+    session: session.get(),
+    ...createSessionAccessors(session)!,
   }
 }
 
-export function createFunctionSessionWireProps<
-  UserSession extends CoreUserSession,
->(session: SessionService<UserSession>) {
-  return {
-    session: session.freezeInitial(),
-    ...createSessionAccessors(session),
-  }
-}
-
-export function createSessionAccessors<UserSession extends CoreUserSession>(
-  session: SessionService<UserSession>
+export function attachFunctionSession(
+  wire: PikkuRawWire,
+  session: SessionService<CoreUserSession>
 ) {
-  return {
-    setSession: (s: UserSession) => session.set(s),
-    setInitialSession: (s: UserSession) => session.setInitial(s),
-    clearSession: () => session.clear(),
-    getSession: () => session.get(),
-    hasSessionChanged: () => session.sessionChanged,
+  wire.session = session.freezeInitial()
+  createSessionAccessors(session, wire)
+}
+
+function createSessionAccessors<UserSession extends CoreUserSession>(
+  session: SessionService<UserSession>,
+  wire?: Partial<PikkuWire<unknown, unknown, false, UserSession>>
+) {
+  const setSession = (s: UserSession) => session.set(s)
+  const setInitialSession = (s: UserSession) => session.setInitial(s)
+  const clearSession = () => session.clear()
+  const getSession = () => session.get()
+  const hasSessionChanged = () => session.sessionChanged
+  if (!wire) {
+    return {
+      setSession,
+      setInitialSession,
+      clearSession,
+      getSession,
+      hasSessionChanged,
+    }
   }
+  wire.setSession = setSession
+  wire.setInitialSession = setInitialSession
+  wire.clearSession = clearSession
+  wire.getSession = getSession
+  wire.hasSessionChanged = hasSessionChanged
 }
