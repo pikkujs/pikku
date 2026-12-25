@@ -152,8 +152,6 @@ gain a record that was in flight.
 
 PostgreSQL uses the database's clock, so hosts with different clocks agree.
 SQLite uses the clock of the process, and two processes on one file can differ.
-Around the moment a scheduled change is due, such processes can briefly disagree
-about it, and a write made without `at` from the slower one can be ignored.
 "Now" allows for that: a record counts if its `at` has passed, or had already
 passed when it was written, which the record remembers. So a clock that steps
 back or runs behind does not lose a change made without `at`, or with an `at`
@@ -161,6 +159,10 @@ that had already passed. A change dated in the future stays
 pending until the clock reaches it, and a disconnect made without `at` before
 then does not cancel it. To cancel it, disconnect at the same `at`. A view from
 `at(validAt)` compares `validAt` only.
+
+Around the moment a scheduled change is due, processes with different clocks on
+one SQLite file can briefly disagree about it, and a write made without `at` from
+the slower one can be ignored.
 
 Under `REPEATABLE READ` or `SERIALIZABLE`, a write in your own PostgreSQL
 transaction can fail with `40001` when another writer changes the same edge.
