@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { findOwnParts, ownPartsReport } from '../../oxlint/find-own-parts.js'
 import type { CLILogger } from '../../services/cli-logger.service.js'
 import { added, changed, dim, removed } from '../../utils/output.js'
 import {
@@ -24,6 +25,12 @@ export const FindingSchema = z.object({
 export type Finding = z.infer<typeof FindingSchema>
 
 export const ValidateInput = z.object({
+  explain: z
+    .boolean()
+    .optional()
+    .describe(
+      'Run no checks: list what is made by hand instead of with the component library, and the `own-part:` reason given for each'
+    ),
   codegen: z
     .boolean()
     .optional()
@@ -69,6 +76,17 @@ export const ValidateOutput = z.object({
     })
   ),
   findings: z.array(FindingSchema),
+  /** Only with `explain`: every `own-part:` comment, by file. */
+  ownParts: z
+    .array(
+      z.object({
+        file: z.string(),
+        line: z.number(),
+        why: z.string(),
+        code: z.string(),
+      })
+    )
+    .optional(),
 })
 
 /**
@@ -107,6 +125,20 @@ export async function runProjectValidate(
 ): Promise<z.infer<typeof ValidateOutput>> {
   const root = await findProjectRoot(startDir)
   return runValidate(root, options)
+}
+
+/** The reasons the project gives for making parts by hand; checks nothing. */
+export async function explainProject(
+  startDir = process.cwd()
+): Promise<z.infer<typeof ValidateOutput>> {
+  const root = await findProjectRoot(startDir)
+  return {
+    ok: true,
+    root,
+    ran: [],
+    findings: [],
+    ownParts: await findOwnParts(root, ['.']),
+  }
 }
 
 export const PROJECT_CHECKS_SKIPPED = 'project-checks-skipped'
@@ -151,7 +183,11 @@ export const renderValidate = (
     process.stdout.write(`${JSON.stringify(output)}\n`)
     return
   }
-  const { ok, root, ran, findings } = output
+  const { ok, root, ran, findings, ownParts } = output
+  if (ownParts) {
+    console.log(ownPartsReport(ownParts))
+    return
+  }
   // A green tick for a run that checked nothing is the one outcome worth
   // guarding against: auto-detection that finds nothing looks identical to
   // auto-detection that found everything and liked it.

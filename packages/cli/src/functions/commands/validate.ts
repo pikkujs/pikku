@@ -4,6 +4,7 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import {
   ValidateInput,
   ValidateOutput,
+  explainProject,
   guardProjectChecks,
   renderValidate,
   runProjectValidate,
@@ -17,6 +18,7 @@ export const validate = pikkuSessionlessFunc({
   func: async (
     _services,
     {
+      explain,
       codegen,
       strict,
       skipTypecheck,
@@ -26,6 +28,7 @@ export const validate = pikkuSessionlessFunc({
     },
     { rpc }
   ) => {
+    if (explain) return explainProject()
     const report = await runProjectValidate(process.cwd(), {
       strict,
       skipTypecheck,

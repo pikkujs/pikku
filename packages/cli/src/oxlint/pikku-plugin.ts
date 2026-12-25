@@ -2,6 +2,7 @@
  * The oxlint rules Pikku ships to apps, loaded through
  * `"jsPlugins": ["@pikku/cli/oxlint"]` in the app's oxlint config.
  */
+import { noIdleOwnPart, noOwnLook, noRawControl } from './component-rules.js'
 
 type Node = { type: string; range: [number, number]; [key: string]: any }
 
@@ -284,5 +285,8 @@ export default {
     'no-plain-error': noPlainError,
     'no-forbidden-in-function': noForbiddenInFunction,
     'no-session-guard': noSessionGuard,
+    'no-raw-control': noRawControl,
+    'no-own-look': noOwnLook,
+    'no-idle-own-part': noIdleOwnPart,
   },
 }

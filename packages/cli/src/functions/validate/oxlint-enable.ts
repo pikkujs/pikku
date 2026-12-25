@@ -8,6 +8,8 @@ import {
   OXLINT_CONFIG_FILES,
   OXLINT_REQUIRED_PLUGINS,
   OXLINT_EXEMPT_FILES,
+  OXLINT_LIBRARY_FILES,
+  OXLINT_LIBRARY_RULES,
   OXLINT_STRICT_PLUGINS,
   OXLINT_STRICT_RULES,
   isStrict,
@@ -108,6 +110,17 @@ const exemptOverride = (levels: PolicyLevels) => {
       }
 }
 
+/** The component library is where raw elements are turned into components. */
+const libraryOverride = (rules: string[]) => {
+  const off = OXLINT_LIBRARY_RULES.filter((r) => rules.includes(r))
+  return off.length === 0
+    ? undefined
+    : {
+        files: OXLINT_LIBRARY_FILES,
+        rules: Object.fromEntries(off.map((r) => [r, 'off'])),
+      }
+}
+
 /** The strict preset's rules, without the ones OXLINT_REQUIRED_RULES / the policy already carry at error. */
 const strictRules = (): Record<string, unknown> => ({ ...OXLINT_STRICT_RULES })
 
@@ -117,8 +130,10 @@ export const newOxlintConfig = (
   strict = false
 ): Record<string, unknown> => {
   const override = exemptOverride(levels)
+  const library = libraryOverride(Object.keys(activePolicyRules(levels)))
   const overrides = [
     ...(override ? [override] : []),
+    ...(library ? [library] : []),
     ...(strict ? strictOverrides() : []),
   ]
   return {
@@ -270,7 +285,7 @@ export const mergeOxlintConfig = (
     const level = Array.isArray(wanted) ? wanted[0] : wanted
     const levelOk =
       current !== undefined &&
-      (isError(current) || (level === 'warn' && !!current && current !== 'off'))
+      (isError(current) || (level === 'warn' && !!current && !isOff(current)))
     if (!levelOk) {
       rules[rule] =
         Array.isArray(current) && current.length > 1
@@ -363,16 +378,24 @@ export const mergeOxlintConfig = (
   // the others again would undo what the app set for them
   if (addedPolicyRules.length > 0) {
     const overrides = Array.isArray(config.overrides) ? config.overrides : []
-    const exempt = Object.fromEntries(addedPolicyRules.map((r) => [r, 'off']))
-    const existing = overrides.find(
-      (o) =>
-        isObject(o) &&
-        isObject(o.rules) &&
-        Array.isArray(o.files) &&
-        OXLINT_EXEMPT_FILES.every((f) => (o.files as unknown[]).includes(f))
-    ) as { rules: Record<string, unknown> } | undefined
-    if (existing) existing.rules = { ...exempt, ...existing.rules }
-    else overrides.push({ files: OXLINT_EXEMPT_FILES, rules: exempt })
+    const exemptions = [
+      {
+        files: OXLINT_EXEMPT_FILES,
+        rules: Object.fromEntries(addedPolicyRules.map((r) => [r, 'off'])),
+      },
+      libraryOverride(addedPolicyRules),
+    ].filter((o) => o !== undefined)
+    for (const { files, rules: off } of exemptions) {
+      const existing = overrides.find(
+        (o) =>
+          isObject(o) &&
+          isObject(o.rules) &&
+          Array.isArray(o.files) &&
+          files.every((f) => (o.files as unknown[]).includes(f))
+      ) as { rules: Record<string, unknown> } | undefined
+      if (existing) existing.rules = { ...off, ...existing.rules }
+      else overrides.push({ files, rules: off })
+    }
     config.overrides = overrides
   }
 

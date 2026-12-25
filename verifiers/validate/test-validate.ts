@@ -416,6 +416,8 @@ test('a config that only has the old node/no-process-env rule is refused for eve
         .map((finding) => finding.id)
         .sort(),
       [
+        'oxlint-enforce-block-look',
+        'oxlint-enforce-blocks',
         'oxlint-enforce-cli-commands',
         'oxlint-enforce-content-service',
         'oxlint-enforce-no-session-guard',
@@ -443,6 +445,8 @@ test('turning a key off stops requiring and reporting its rules', async () => {
         enforceTypedErrors: 'off',
         enforcePermissionGate: 'off',
         enforceNoSessionGuard: 'off',
+        enforceBlocks: 'off',
+        enforceBlockLook: 'off',
       },
     },
     async () => {

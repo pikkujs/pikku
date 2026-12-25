@@ -152,6 +152,11 @@
       "default": "./dist/src/cloud-client.js"
     },
     "./oxlint": "./dist/src/oxlint/pikku-plugin.js",
+    "./vite": {
+      "types": "./dist/src/own-parts-vite.d.ts",
+      "import": "./dist/src/own-parts-vite.js",
+      "default": "./dist/src/own-parts-vite.js"
+    },
     "./package.json": "./package.json"
   },
   "peerDependenciesMeta": {

@@ -502,8 +502,11 @@ export function ensureOxlintSetup(targetPath: string): void {
             'pikku/no-plain-error': 'error',
             'pikku/no-forbidden-in-function': 'error',
             'pikku/no-session-guard': 'error',
+            'pikku/no-raw-control': 'error',
+            'pikku/no-idle-own-part': 'error',
+            'pikku/no-own-look': 'warn',
           },
-          overrides: [oxlintExemptOverride()],
+          overrides: [oxlintExemptOverride(), oxlintLibraryOverride()],
           ignorePatterns: ['**/*.gen.ts', '**/.pikku/**'],
         },
         null,
@@ -685,6 +688,19 @@ const oxlintExemptOverride = () => ({
     'pikku/no-plain-error': 'off',
     'pikku/no-forbidden-in-function': 'off',
     'pikku/no-session-guard': 'off',
+    'pikku/no-raw-control': 'off',
+    'pikku/no-idle-own-part': 'off',
+    'pikku/no-own-look': 'off',
+  },
+})
+
+/** The component library is where raw elements are turned into components. */
+const oxlintLibraryOverride = () => ({
+  files: ['**/components/ui/**', '**/*.stories.tsx'],
+  rules: {
+    'pikku/no-raw-control': 'off',
+    'pikku/no-idle-own-part': 'off',
+    'pikku/no-own-look': 'off',
   },
 })
 
