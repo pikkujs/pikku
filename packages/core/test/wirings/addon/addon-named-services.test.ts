@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, test } from 'node:test'
+import { defineGraph } from '../../../src/graph/index.js'
+import { StubTracker } from '../../../src/services/stub-tracker.js'
+import {
+  defineTimeSeries,
+  InMemoryTimeSeriesService,
+} from '../../../src/time-series/index.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { getOrCreatePackageSingletonServices } from '../../../src/wirings/addon/addon-runner.js'
 
@@ -40,6 +46,34 @@ const addon = (
   }
 }
 
+/** An addon bound as the CLI binds it. */
+const realAddon = (name: string, factory = false) => {
+  const definition = defineTimeSeries({
+    name,
+    series: { pulse: { value: 'number' } },
+  })
+  pikkuState(name, 'package', 'bindNamedServices', {
+    timeSeries: async (provider) => ({ [name]: definition.bind(provider) }),
+  })
+  if (factory) {
+    pikkuState(name, 'package', 'factories', {
+      createSingletonServices: async (_config: any, existing: any) => ({
+        ...existing,
+      }),
+    })
+  }
+}
+
+const realGraphAddon = (name: string) => {
+  const definition = defineGraph({
+    name,
+    relations: { sees: { from: 'person', to: 'person' } },
+  })
+  pikkuState(name, 'package', 'bindNamedServices', {
+    graph: async (provider) => ({ [name]: definition.bind(provider) }),
+  })
+}
+
 const reach = (name: string, parent: object): Promise<any> =>
   getOrCreatePackageSingletonServices(name, {
     logger: console,
@@ -77,17 +111,108 @@ for (const factory of [false, true]) {
       assert.equal(fromApp.timeSeries, throughAnother.timeSeries)
     })
 
-    test('refuse to start without a provider, and keep nothing', async () => {
-      addon('vitals', 'timeSeries', factory)
-      await assert.rejects(reach('vitals', {}), {
-        message: 'Named time series require a timeSeries service',
-      })
-      const provider = new Provider()
+    test('start without a provider, and fail where one is used', async () => {
+      realAddon('vitals', factory)
+      const services = await reach('vitals', {})
+      const { timeSeries } = await services
+      assert.equal((await timeSeries) === timeSeries, true)
+      assert.match(JSON.stringify({ timeSeries }), /vitals/)
+      assert.ok('vitals' in timeSeries)
+      const message = 'Named time series require a timeSeries service'
+      const { pulse } = timeSeries.vitals.scope('ada')
+      await assert.rejects(pulse.record(1), { message })
+      await assert.rejects(pulse.latest(), { message })
+      await assert.rejects(timeSeries.vitals.removeScope('ada'), { message })
+      assert.throws(() => timeSeries.latest, { message })
+    })
+
+    test('keep nothing until a provider turns up', async () => {
+      realAddon('vitals', factory)
+      await reach('vitals', {})
+      const provider = new InMemoryTimeSeriesService()
       const { timeSeries } = await reach('vitals', { timeSeries: provider })
+      await timeSeries.vitals.scope('ada').pulse.record(1)
+      assert.equal(
+        (
+          await provider.latest({
+            name: 'vitals',
+            scope: 'ada',
+            series: 'pulse',
+          })
+        )?.value,
+        1
+      )
+    })
+
+    test('show only the addon’s definitions when enumerated', async () => {
+      addon('vitals', 'timeSeries', factory)
+      const { timeSeries } = await reach('vitals', {
+        timeSeries: appRegistry(new Provider()),
+      })
+      assert.ok('vitals' in timeSeries)
+      assert.ok(!('health' in timeSeries))
+      assert.deepEqual(Object.keys(timeSeries), ['vitals'])
+      assert.deepEqual(Object.keys({ ...timeSeries }), ['vitals'])
+    })
+
+    test('take a frozen object as the provider', async () => {
+      const provider = Object.freeze({ latest: () => 'frozen' })
+      addon('vitals', 'timeSeries', factory)
+      const { timeSeries } = await reach('vitals', { timeSeries: provider })
+      assert.equal(timeSeries.latest(), 'frozen')
       assert.equal(timeSeries.vitals.provider, provider)
+    })
+
+    test('take stubbed graph and time series services', async () => {
+      const tracker = new StubTracker()
+      addon('both', 'timeSeries', factory)
+      pikkuState('both', 'package', 'bindNamedServices', {
+        graph: async (provider: any) => ({ care: { provider } }),
+        timeSeries: async (provider: any) => ({ vitals: { provider } }),
+      })
+      const { graph, timeSeries } = await reach('both', {
+        graph: tracker.stub('graph'),
+        timeSeries: tracker.stub('timeSeries'),
+      })
+      await graph.connect('a', 'b')
+      await timeSeries.latest('key')
+      assert.ok(graph.care)
+      assert.ok(timeSeries.vitals)
+      assert.deepEqual(
+        tracker.getCalls().map((call) => `${call.service}.${call.method}`),
+        ['graph.connect', 'timeSeries.latest']
+      )
     })
   })
 }
+
+test('an addon with no named services is handed the caller’s own object', async () => {
+  resetPikkuState()
+  const parent = { logger: console }
+  assert.equal(
+    await getOrCreatePackageSingletonServices('plain', parent as any),
+    parent
+  )
+})
+
+test('an addon factory runs once while no provider exists', async () => {
+  resetPikkuState()
+  let runs = 0
+  realAddon('vitals')
+  pikkuState('vitals', 'package', 'factories', {
+    createSingletonServices: async () => ({ run: ++runs }) as any,
+  })
+  assert.equal((await reach('vitals', {})).run, 1)
+  const later = await reach('vitals', {
+    timeSeries: new InMemoryTimeSeriesService(),
+  })
+  assert.equal(later.run, 1)
+  assert.equal(
+    await later.timeSeries.vitals.scope('a').pulse.latest(),
+    undefined
+  )
+  assert.equal(runs, 1)
+})
 
 describe('named graphs in an addon', () => {
   beforeEach(() => resetPikkuState())
@@ -101,9 +226,12 @@ describe('named graphs in an addon', () => {
     assert.equal(graph.temporal.read(), 'stored')
   })
 
-  test('refuse to start without a provider', async () => {
-    addon('care', 'graph')
-    await assert.rejects(reach('care', {}), {
+  test('fail where a missing provider is used', async () => {
+    realGraphAddon('care')
+    const { graph } = await reach('care', {})
+    const { sees } = graph.care.scope('ada')
+    const node = graph.care.node('person', 'ada')
+    await assert.rejects(sees.connect(node, node), {
       message: 'Named graphs require a graph service',
     })
   })
@@ -111,6 +239,21 @@ describe('named graphs in an addon', () => {
 
 describe('an addon calling an addon', () => {
   beforeEach(() => resetPikkuState())
+
+  test('does not hand on a placeholder as a provider', async () => {
+    realAddon('first')
+    realAddon('second')
+    const first = await reach('first', {})
+    await reach('second', first)
+    const provider = new InMemoryTimeSeriesService()
+    const second = await reach('second', { timeSeries: provider })
+    await second.timeSeries.second.scope('a').pulse.record(1)
+    assert.equal(
+      (await provider.latest({ name: 'second', scope: 'a', series: 'pulse' }))
+        ?.value,
+      1
+    )
+  })
 
   test('hands the second the provider, not the first one’s definitions', async () => {
     const provider = new Provider()

@@ -21,10 +21,35 @@ type NamedProviders = Partial<
   Record<NamedServiceName, { [NAMED_PROVIDER]?: object }>
 >
 
+/** Stand in where an addon names a service nobody supplies. */
+const missing = new WeakSet<object>()
+
+// Looking at the services must not throw, only using one that is not there.
+const missingProvider = (message: string) => {
+  const provider = new Proxy(
+    {},
+    {
+      get(target, property) {
+        if (
+          typeof property === 'symbol' ||
+          property === 'then' ||
+          property === 'toJSON' ||
+          property in target
+        ) {
+          return Reflect.get(target, property)
+        }
+        throw new Error(message)
+      },
+    }
+  )
+  missing.add(provider)
+  return provider
+}
+
 const providerOf = (service: object | undefined) => {
   let provider: { [NAMED_PROVIDER]?: object } | undefined = service
   while (provider?.[NAMED_PROVIDER]) provider = provider[NAMED_PROVIDER]
-  return provider as object | undefined
+  return provider && !missing.has(provider) ? (provider as object) : undefined
 }
 
 /**
@@ -36,45 +61,55 @@ export const namedProvidersFor = (
   binders: NamedServiceBinders | null | undefined,
   app: Partial<CoreSingletonServices> | null | undefined
 ): CoreSingletonServices => {
-  const result = { ...services }
-  const slots = result as NamedProviders
+  let result = services
   for (const name of names) {
+    const current = (services as NamedProviders)[name]
     const provider = providerOf(
-      slots[name] ??
-        (binders?.[name] ? (app as NamedProviders)?.[name] : undefined)
+      current ?? (binders?.[name] ? (app as NamedProviders)?.[name] : undefined)
     )
-    if (provider) slots[name] = provider
+    if (provider !== current) {
+      result = { ...result }
+      ;(result as NamedProviders)[name] = provider
+    }
   }
   return result
 }
 
-// The provider keeps its own receiver, so private state and optional members
-// work as they do when it is used directly.
+// The definitions are the object, so enumerating it shows nothing else. The
+// provider answers the rest with its own receiver, so private state and
+// optional members work as they do when it is used directly.
 const registry = (provider: object, definitions: Record<string, unknown>) =>
-  new Proxy(provider, {
-    get(target, property) {
-      if (property === NAMED_PROVIDER) return target
-      if (Object.hasOwn(definitions, property)) {
-        return definitions[property as string]
-      }
-      const value = Reflect.get(target, property, target)
-      return typeof value === 'function' ? value.bind(target) : value
-    },
-  })
+  new Proxy<Record<PropertyKey, unknown>>(
+    Object.assign(Object.create(null), definitions),
+    {
+      get(own, property) {
+        if (property === NAMED_PROVIDER) return provider
+        if (Object.hasOwn(own, property)) return own[property]
+        const value = Reflect.get(provider, property, provider)
+        return typeof value === 'function' ? value.bind(provider) : value
+      },
+    }
+  )
 
+/**
+ * Binds what the addon declares. `complete` is false when a service had no
+ * provider, and such a result must not be kept.
+ */
 export const bindAddonNamedServices = async (
   services: CoreSingletonServices,
   host: CoreSingletonServices,
   binders: NamedServiceBinders
-): Promise<CoreSingletonServices> => {
-  const result = { ...services }
-  const slots = result as NamedProviders
+): Promise<{ bound: CoreSingletonServices; complete: boolean }> => {
+  const bound = { ...services }
+  const slots = bound as NamedProviders
+  let complete = true
   for (const name of names) {
     const bind = binders[name]
     if (!bind) continue
-    const provider = providerOf(slots[name] ?? (host as NamedProviders)[name])
-    if (!provider) throw new Error(NAMED_SERVICES[name])
+    const found = providerOf(slots[name] ?? (host as NamedProviders)[name])
+    complete &&= !!found
+    const provider = found ?? missingProvider(NAMED_SERVICES[name])
     slots[name] = registry(provider, await bind(provider))
   }
-  return result
+  return { bound, complete }
 }

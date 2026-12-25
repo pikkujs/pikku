@@ -31,14 +31,14 @@ assert.deepEqual(await record('ada', 72, 'calm'), {
   average: 72,
   mood: 'calm',
   pulse: 72,
-  seesApp: false,
+  names: ['vitals'],
   patients: ['ada'],
 })
 assert.deepEqual(await record('bob', 90, 'busy'), {
   average: 90,
   mood: 'busy',
   pulse: 90,
-  seesApp: false,
+  names: ['vitals'],
   patients: ['bob'],
 })
 console.log('✓ the app and the addon keep each user’s readings apart')

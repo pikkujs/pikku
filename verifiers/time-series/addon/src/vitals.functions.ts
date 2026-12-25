@@ -2,7 +2,7 @@ import { pikkuSessionlessFunc } from '#pikku/addon/function'
 
 export const recordPulse = pikkuSessionlessFunc<
   { patient: string; bpm: number },
-  { pulse: number | null; seesApp: boolean }
+  { pulse: number | null; names: string[] }
 >({
   expose: true,
   // Looks for a definition it does not declare.
@@ -12,10 +12,11 @@ export const recordPulse = pikkuSessionlessFunc<
     await pulse.record(bpm, { id: 'first', at: 1000 })
     return {
       pulse: (await pulse.latest())?.value ?? null,
-      // The app's definitions are not the addon's.
-      seesApp:
-        'health' in timeSeries ||
-        Reflect.get(timeSeries, 'health') !== undefined,
+      // What the addon sees by name: its own definition and none of the app's.
+      names: Object.keys(timeSeries).filter(
+        (name) =>
+          name in timeSeries && Reflect.get(timeSeries, name) !== undefined
+      ),
     }
   },
 })
