@@ -1,7 +1,7 @@
 ---
 type: decision
 title: An addon's named services are bound by its package file
-description: The addon runner calls a generated hook over the addon services; only time series emits one so far
+description: The addon runner binds an addon's own graphs and time series to the provider, hiding the app's
 tags: core, addon, services
 ---
 
@@ -21,5 +21,3 @@ The provider is the addon factory's own, else the caller's, else the app's. An
 addon reached through another addon may be handed none, and services are cached
 for the life of the process, so with no provider the runner throws what the app
 throws and keeps nothing.
-
-Named graphs have the same gap in addons and emit no binder yet.

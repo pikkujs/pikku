@@ -4,6 +4,7 @@ import type { CoreSingletonServices } from '../../types/core.types.js'
 const NAMED_PROVIDER = Symbol.for('pikku.namedProvider')
 
 const NAMED_SERVICES = {
+  graph: 'Named graphs require a graph service',
   timeSeries: 'Named time series require a timeSeries service',
 } as const
 

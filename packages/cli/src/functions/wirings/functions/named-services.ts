@@ -195,7 +195,7 @@ export function serializeAddonNamedServices(
   if (!state.namedServices?.length) return ''
   const { definitions, required } = namedServicePlan(state)
   const binders: string[] = []
-  for (const service of ['timeSeries'] as const) {
+  for (const service of ['graph', 'timeSeries'] as const) {
     const values = definitions
       .filter((d) => d.service === service && required[service][d.name])
       .map(({ file, variable, name }) => {

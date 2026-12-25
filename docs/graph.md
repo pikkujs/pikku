@@ -73,6 +73,9 @@ This keeps all declared messaging providers for deployments containing
 `notify`. Graph selection is still checked independently. Use the same
 opt-out for `messaging.send` when routing between declared providers.
 
+An addon declares and reads its own graphs the same way. It sees only its own
+definitions, and the app supplies the provider.
+
 ## Reading and writing
 
 - `connect(source, target)` returns true for a new edge. Repeating it returns false.
