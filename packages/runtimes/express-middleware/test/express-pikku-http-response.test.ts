@@ -25,6 +25,13 @@ const serve = async (
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// Waits for the condition rather than a fixed time, which a busy CI runner can
+// outlast. On timeout it returns, and the assertion after it reports the state.
+const until = async (condition: () => boolean) => {
+  const deadline = Date.now() + 10_000
+  while (!condition() && Date.now() < deadline) await sleep(5)
+}
+
 describe('ExpressPikkuHTTPResponse over a real socket', () => {
   test('a heartbeat is a comment frame the client receives', async () => {
     let response!: ExpressPikkuHTTPResponse
@@ -42,8 +49,9 @@ describe('ExpressPikkuHTTPResponse over a real socket', () => {
     await opened
     response.heartbeat()
     response.arrayBuffer('hello')
-    await sleep(50)
-    assert.equal(chunks.join(''), ':\n\ndata: hello\n\n')
+    const expected = ':\n\ndata: hello\n\n'
+    await until(() => chunks.join('').length >= expected.length)
+    assert.equal(chunks.join(''), expected)
     req.destroy()
     server.closeAllConnections()
     server.close()

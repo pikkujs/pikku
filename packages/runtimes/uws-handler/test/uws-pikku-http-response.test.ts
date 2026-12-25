@@ -32,17 +32,26 @@ const serve = async (
     onResponse(response)
     response.flushHeaders()
   })
-  const port = 40000 + Math.floor(Math.random() * 20000)
   const socket = await new Promise<uWSType.us_listen_socket>(
     (resolve, reject) =>
-      app.listen('127.0.0.1', port, (s) =>
+      app.listen('127.0.0.1', 0, (s) =>
         s ? resolve(s) : reject(new Error('uWS could not listen'))
       )
   )
-  return { port, close: () => uWS!.us_listen_socket_close(socket) }
+  return {
+    port: uWS!.us_socket_local_port(socket),
+    close: () => uWS!.us_listen_socket_close(socket),
+  }
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Waits for the condition rather than a fixed time, which a busy CI runner can
+// outlast. On timeout it returns, and the assertion after it reports the state.
+const until = async (condition: () => boolean) => {
+  const deadline = Date.now() + 10_000
+  while (!condition() && Date.now() < deadline) await sleep(5)
+}
 
 describe('UWSPikkuHTTPResponse over a real socket', { skip: !uWS }, () => {
   test('a heartbeat is a comment frame the client receives', async () => {
@@ -58,27 +67,33 @@ describe('UWSPikkuHTTPResponse over a real socket', { skip: !uWS }, () => {
       })
     })
     req.end()
-    await sleep(50)
+    await until(() => response !== undefined)
     response.heartbeat()
     response.arrayBuffer('hello')
     await opened
-    await sleep(50)
-    assert.equal(chunks.join(''), ':\n\ndata: hello\n\n')
+    const expected = ':\n\ndata: hello\n\n'
+    await until(() => chunks.join('').length >= expected.length)
+    assert.equal(chunks.join(''), expected)
     req.destroy()
     close()
   })
 
   test('onClose fires once when the client disconnects', async () => {
     let closed = 0
-    const { port, close } = await serve((r) => r.onClose(() => closed++))
+    let response: UWSPikkuHTTPResponse | undefined
+    const { port, close } = await serve((r) => {
+      response = r
+      r.onClose(() => closed++)
+    })
     const req = request({ port, host: '127.0.0.1', path: '/stream' })
     req.on('error', () => {})
     req.on('response', () => {})
     req.end()
-    await sleep(100)
+    await until(() => response !== undefined)
     assert.equal(closed, 0)
     req.destroy()
-    await sleep(150)
+    await until(() => closed > 0)
+    await sleep(50)
     assert.equal(closed, 1)
     close()
   })
@@ -94,8 +109,9 @@ describe('UWSPikkuHTTPResponse over a real socket', { skip: !uWS }, () => {
     req.on('error', () => {})
     req.on('response', (res) => res.resume())
     req.end()
-    await sleep(100)
+    await until(() => response !== undefined)
     response.close()
+    await until(() => closed > 0)
     await sleep(50)
     assert.equal(closed, 1)
     req.destroy()
