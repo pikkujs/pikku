@@ -13,12 +13,6 @@ inputs:
   cache:
     description: Use the shared Cargo cache for CI builds only.
     default: 'true'
-  artifact-name:
-    description: Optional name for a reusable release artifact.
-    default: ''
-  retention-days:
-    description: How long to keep the build artifact.
-    default: '1'
 
 runs:
   using: composite
@@ -66,6 +60,6 @@ runs:
       run: tar cf "pikku-inspect-rs-$TARGET.tar" "packages/inspector-rust/prebuilt/$TARGET"
     - uses: actions/upload-artifact@v7
       with:
-        name: ${{ inputs.artifact-name || format('pikku-inspect-rs-{0}', inputs.target) }}
+        name: pikku-inspect-rs-${{ inputs.target }}
         path: pikku-inspect-rs-${{ inputs.target }}.tar
-        retention-days: ${{ inputs.retention-days }}
+        retention-days: 1

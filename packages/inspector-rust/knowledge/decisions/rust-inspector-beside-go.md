@@ -31,13 +31,14 @@ because: The Go engine needs the typescript-go source vendored with generated
   port at no extra test-writing cost.
 ```
 
-## Release exception agreed 2026-12-23
+## darwin-arm64 is built on Linux, since 2026-12-25
 
-GitHub can fail to assign a hosted Mac runner even when all other release
-builds succeed. Reuse an identical, verified macOS Rust artifact from Publish
-on main when available. Otherwise require a fresh build. Only a confirmed
-runner shortage and a human review for this run allow omitting darwin-arm64
-Rust. Go cross-compiles on Linux and must still ship for every target.
+GitHub can fail to assign a hosted Mac runner, which held up releases. The
+darwin-arm64 binary is therefore cross-compiled on Linux with `cargo-zigbuild`;
+on nine projects its inspector output was byte-identical to the Mac build, with
+and without schemas. This replaces the exception agreed 2026-12-23, which let a
+reviewer release without it. Every target must ship. Linux cannot run the
+binary, so the nightly macOS workflow starts it and checks its signature.
 
 ## Risks to keep in view
 
