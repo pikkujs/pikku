@@ -1,0 +1,261 @@
+name: macOS nightly
+# Everything that needs a Mac to run: the compiled pikku binary, vector
+# extensions, and the e2e app packaged for macOS and the iOS simulator. Nightly
+# rather than in the Full Suite: macOS runners are scarce, and GitHub cancels a
+# job none picks up within 15 minutes, which turned main red and stopped
+# Publish. Nothing waits for this run. Linux desktop and Android run in CI
+# (develop.yml).
+#
+# Run it on a branch before merging a change these cover:
+#   gh workflow run "macOS nightly" --ref <branch>
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BETTER_AUTH_SECRET: ci-build-only-better-auth-secret-not-real
+  PIKKU_CONTENT_SIGNING_KEY: ci-build-only-content-signing-key-not-real
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          download-build: 'false'
+      - uses: ./.github/actions/build
+        with:
+          templates: 'false'
+
+  inspector-go-build:
+    name: Go build (pikku-inspect)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: packages/inspector-go/go.mod
+          cache-dependency-path: packages/inspector-go/**/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Build pikku-inspect
+        run: node packages/inspector-go/scripts/build-go.mjs --target linux-x64 --target darwin-arm64
+      - name: Smoke-test the linux-x64 binary
+        run: |
+          out=$(printf '%s' '{"fileName":"a.ts","content":"export * from \"./b.js\""}' \
+            | packages/inspector-go/prebuilt/linux-x64/pikku-inspect helper readModuleSpecifiers)
+          echo "$out"
+          [ "$out" = '{"result":["./b.js"]}' ]
+      - name: Pack
+        run: tar cf pikku-inspect.tar packages/inspector-go/prebuilt/linux-x64 packages/inspector-go/prebuilt/darwin-arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pikku-inspect
+          path: pikku-inspect.tar
+          retention-days: 1
+
+  inspector-rs-build-macos:
+    name: Rust build (pikku-inspect-rs, darwin-arm64)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/inspector-rs-build
+        with:
+          target: darwin-arm64
+
+  verifiers-binary:
+    name: Binary
+    runs-on: macos-latest
+    timeout-minutes: 15
+    needs: build
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Run binary verifier
+        shell: bash
+        run: cd verifiers/binary && bun run test
+
+  # The path that differs from Linux: bun here opens Apple's SQLite, which cannot
+  # load extensions, so the CLI and the compiled binary swap in Homebrew's.
+  verifiers-db-vectors:
+    name: Vector extensions
+    runs-on: macos-latest
+    timeout-minutes: 20
+    # The build artifact's inspectors are the Linux ones.
+    needs: [build, inspector-go-build, inspector-rs-build-macos]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          download-inspector-go: 'true'
+          download-inspector-rs: 'true'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Install a SQLite that loads extensions
+        run: brew list sqlite >/dev/null 2>&1 || brew install sqlite
+      - name: Run vector extensions verifier
+        shell: bash
+        run: cd verifiers/db-vectors && bun run test
+
+  native-web:
+    name: Native web dist
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: build
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-codegen
+      # `.env.native` points the build at http://localhost:4077, where each
+      # smoke job runs the e2e server.
+      - name: Build the web app for the native shell
+        working-directory: e2e/packages/web
+        run: bun run build:native
+      # Nothing native is committed: the Tauri project is written here from the
+      # `native` entry in e2e/pikku.config.json, then given the full icon set,
+      # exactly as `pikku app native init`'s next steps tell a user to.
+      - name: Create the native project
+        working-directory: e2e
+        run: npx pikku app native init web
+      - name: Generate the icon set
+        working-directory: e2e/packages/web
+        run: npx --yes @tauri-apps/cli@2 icon src-tauri/icons/icon.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-web-dist
+          path: |
+            e2e/packages/web/dist-native
+            e2e/packages/web/src-tauri
+          if-no-files-found: error
+          retention-days: 7
+
+  native-desktop:
+    name: Native desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    needs: [build, native-web, inspector-go-build, inspector-rs-build-macos]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos
+            os: macos-latest
+            bundles: app,dmg
+            smoke: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-web-dist
+          path: e2e/packages/web
+      - name: Install the WebKitGTK toolchain
+        if: ${{ matrix.name == 'linux' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: e2e/packages/web/src-tauri -> target
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Package the app
+        working-directory: e2e/packages/web
+        shell: bash
+        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.name }}
+          path: e2e/packages/web/src-tauri/target/release/bundle
+          if-no-files-found: error
+          retention-days: 7
+      # The macOS row runs the e2e server there, so it needs the darwin-arm64 build, not the
+      # Linux one the build artifact carries.
+      - if: ${{ matrix.smoke }}
+        uses: ./.github/actions/setup
+        with:
+          download-inspector-go: 'true'
+          download-inspector-rs: 'true'
+      - if: ${{ matrix.smoke }}
+        uses: ./.github/actions/e2e-backend
+      - name: Launch the app and wait for it to call home
+        if: ${{ matrix.smoke }}
+        working-directory: e2e/packages/web
+        shell: bash
+        run: |
+          case "${{ matrix.name }}" in
+            linux) xvfb-run -a src-tauri/target/release/web-app > "$RUNNER_TEMP/app.log" 2>&1 & ;;
+            *) src-tauri/target/release/web-app > "$RUNNER_TEMP/app.log" 2>&1 & ;;
+          esac
+          node ../../../scripts/native-smoke.mjs http://localhost:4077 120 || { cat "$RUNNER_TEMP/app.log"; exit 1; }
+
+  # Unsigned, for the simulator only: a build that installs on a phone needs an
+  # Apple Developer team, which this repository does not have. What it proves is
+  # that the generated project initialises, compiles and runs on iOS.
+  native-ios:
+    name: Native iOS (simulator)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    needs: [build, native-web, inspector-go-build, inspector-rs-build-macos]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-web-dist
+          path: e2e/packages/web
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: e2e/packages/web/src-tauri -> target
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Build for the simulator
+        working-directory: e2e/packages/web
+        run: |
+          npx --yes @tauri-apps/cli@2 ios init --ci
+          npx --yes @tauri-apps/cli@2 ios build --debug --target aarch64-sim --no-sign
+          app=$(find src-tauri/gen/apple -name '*.app' -type d -path '*iphonesimulator*' | head -1)
+          [ -n "$app" ] || app=$(find src-tauri/gen/apple -name '*.app' -type d | head -1)
+          echo "IOS_APP=$PWD/$app" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-ios-simulator
+          path: ${{ env.IOS_APP }}
+          if-no-files-found: error
+          retention-days: 7
+      - uses: ./.github/actions/setup
+        with:
+          download-inspector-go: 'true'
+          download-inspector-rs: 'true'
+      - uses: ./.github/actions/e2e-backend
+      # The simulator shares the Mac's network, so localhost:4077 is the server.
+      - name: Install, launch and wait for it to call home
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$IOS_APP"
+          xcrun simctl launch "$udid" dev.pikku.e2e
+          node scripts/native-smoke.mjs http://localhost:4077 180

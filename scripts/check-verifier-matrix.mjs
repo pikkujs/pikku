@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Every directory under verifiers/ must run in CI.
 //
-// The two matrices are maintained by hand and drifted: `scopes` and
+// The matrices were maintained by hand and drifted: `scopes` and
 // `feature-flags` were added to the Release matrix but not to the CI one, so
 // they only ever ran after a merge — a store double that no longer satisfied
 // its interface passed its pull request and turned main red on the release
@@ -26,18 +26,14 @@ const DEDICATED = new Set([
 
 const WORKFLOWS = ['.github/workflows/full.yml']
 
+// Every name in the `verifiers: >-` block of each matrix group.
 const matrixOf = (workflow) => {
   const source = readFileSync(join(ROOT, workflow), 'utf8')
-  const list = source.match(/verifier:\s*\n?\s*\[([^\]]*)\]/)
-  if (!list) {
-    throw new Error(`${workflow}: no verifier matrix found`)
+  const groups = [...source.matchAll(/^( +)verifiers: >-\n((?:\1 +\S.*\n)+)/gm)]
+  if (groups.length === 0) {
+    throw new Error(`${workflow}: no verifier groups found`)
   }
-  return new Set(
-    list[1]
-      .split('\n')
-      .map((line) => line.trim().replace(/,$/, ''))
-      .filter((entry) => entry && !entry.startsWith('#'))
-  )
+  return groups.flatMap(([, , names]) => names.trim().split(/\s+/))
 }
 
 const verifiers = readdirSync(join(ROOT, 'verifiers'), { withFileTypes: true })
@@ -47,7 +43,13 @@ const verifiers = readdirSync(join(ROOT, 'verifiers'), { withFileTypes: true })
 
 const problems = []
 for (const workflow of WORKFLOWS) {
-  const matrix = matrixOf(workflow)
+  const entries = matrixOf(workflow)
+  const matrix = new Set(entries)
+  for (const entry of matrix) {
+    if (entries.indexOf(entry) !== entries.lastIndexOf(entry)) {
+      problems.push(`${workflow} runs '${entry}' in more than one group`)
+    }
+  }
   for (const verifier of verifiers) {
     if (!matrix.has(verifier)) {
       problems.push(`${workflow} is missing the '${verifier}' verifier`)
@@ -68,7 +70,7 @@ if (problems.length > 0) {
     console.error(`  • ${problem}`)
   }
   console.error(
-    '\nAdd the row to the matrix, or give the verifier its own job and list it in DEDICATED.'
+    '\nAdd it to a verifier group, or give the verifier its own job and list it in DEDICATED.'
   )
   process.exit(1)
 }
