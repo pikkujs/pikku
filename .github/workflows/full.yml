@@ -175,12 +175,11 @@ jobs:
       - name: Check every target has its binary
         run: node packages/inspector-go/scripts/check-platform-binary.mjs
 
-  # pikku-inspect-rs, the Rust inspector, built natively on each runner it ships
-  # for (cargo cross-compiles badly against the tsrs crates, so there is no
-  # cross build). Each leg uploads its own artifact, which the setup action's
-  # download-inspector-rs unpacks into prebuilt/ for the runner's platform.
-  # Publish builds the same targets itself. macOS is a job of its own, below, so
-  # that only the jobs that run on a Mac wait for one.
+  # pikku-inspect-rs, the Rust inspector, for every target it ships for. The
+  # Linux ones build on their own architecture; darwin-arm64 is cross-compiled,
+  # so nothing in this workflow waits for a Mac. Each leg uploads its own
+  # artifact, which the setup action's download-inspector-rs unpacks into
+  # prebuilt/ for the runner's platform. Publish builds the same targets itself.
   inspector-rs-build:
     name: Rust build (pikku-inspect-rs, ${{ matrix.target }})
     if: ${{ !startsWith(github.event.head_commit.message, 'Version Packages') }}
@@ -194,24 +193,13 @@ jobs:
             os: ubuntu-24.04
           - target: linux-arm64
             os: ubuntu-24.04-arm
+          - target: darwin-arm64
+            os: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/inspector-rs-build
         with:
           target: ${{ matrix.target }}
-
-  # GitHub cancels a job that no macOS runner picks up within 15 minutes, and
-  # everything that needs it is then skipped. No Linux-only job may need this.
-  inspector-rs-build-macos:
-    name: Rust build (pikku-inspect-rs, darwin-arm64)
-    if: ${{ !startsWith(github.event.head_commit.message, 'Version Packages') }}
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/inspector-rs-build
-        with:
-          target: darwin-arm64
 
   # The Rust crate's own tests. Not blocking yet: the crate is new beside Go.
   inspector-rust:

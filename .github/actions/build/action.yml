@@ -18,26 +18,29 @@ runs:
         # package sources + tsconfigs + the lockfile so any change busts it, with
         # a prefix restore-key so unrelated changes still reuse the newest cache.
         #
-        # node_modules is excluded because `packages/**/dist` otherwise also
-        # matches a dependency's own dist — e.g. a package's node_modules/
-        # tinyglobby/dist. Restore happens after `bun install`, so once a run
-        # where Yarn nested that dependency is cached, every later run whose
-        # hoisting differs gets the directory re-created without its
-        # package.json, and Node resolves the shadowed folder instead of the
-        # hoisted package. The prefix is versioned so entries poisoned that way
-        # are never reached through restore-keys.
+        # One tar, made with `find` in "Pack TypeScript build cache" below. Given
+        # `packages/**/dist`, the cache action walked every node_modules to
+        # resolve it, and saving 7 MB took over seven minutes on main.
+        #
+        # The pack skips node_modules, or it would take in a dependency's own
+        # dist, e.g. a package's node_modules/tinyglobby/dist. Restore happens
+        # after `bun install`, so a run whose hoisting differs would get that
+        # directory back without its package.json, and Node would resolve the
+        # shadowed folder instead of the hoisted package. The prefix is versioned
+        # so entries poisoned that way are never reached through restore-keys.
         #
         # v3 because the compiler changed: a dist and tsbuildinfo emitted by
         # TypeScript 6 are not a base TypeScript 7 can build on, and the source
         # hash does not see the difference. Bump the prefix whenever the
         # compiler that writes this cache changes.
-        path: |
-          packages/**/tsconfig.tsbuildinfo
-          packages/**/dist
-          !packages/**/node_modules/**
-        key: ts-build-v4-${{ hashFiles('packages/**/src/**/*.ts', 'packages/**/tsconfig*.json', 'bun.lock') }}
+        path: ts-build-cache.tar
+        key: ts-build-v5-${{ hashFiles('packages/**/src/**/*.ts', 'packages/**/tsconfig*.json', 'bun.lock') }}
         restore-keys: |
-          ts-build-v4-
+          ts-build-v5-
+    - name: Unpack TypeScript build cache
+      if: ${{ steps.ts-cache.outputs.cache-matched-key != '' }}
+      shell: bash
+      run: tar xf ts-build-cache.tar && rm ts-build-cache.tar
     # Codegen runs in the pikku-inspect binary, so this job builds the host copy
     # itself (inspector-go's build step). The cross-compiled copies other jobs
     # download come from the inspector-go-build job.
@@ -135,12 +138,17 @@ runs:
         retention-days: 1
     # Branches restore main's cache through the restore key and never save
     # their own: the save took ~40s at the end of every branch build.
+    - name: Pack TypeScript build cache
+      if: ${{ github.ref == 'refs/heads/main' && steps.ts-cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: |
+        find packages \( -name node_modules -o -name target \) -prune \
+          -o \( -name tsconfig.tsbuildinfo -o -type d -name dist \) -print -prune \
+          > "$RUNNER_TEMP/ts-build-cache.list"
+        tar cf ts-build-cache.tar -T "$RUNNER_TEMP/ts-build-cache.list"
     - name: Save TypeScript build cache
       if: ${{ github.ref == 'refs/heads/main' && steps.ts-cache.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@v6
       with:
-        path: |
-          packages/**/tsconfig.tsbuildinfo
-          packages/**/dist
-          !packages/**/node_modules/**
+        path: ts-build-cache.tar
         key: ${{ steps.ts-cache.outputs.cache-primary-key }}

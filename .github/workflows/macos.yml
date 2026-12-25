@@ -67,15 +67,36 @@ jobs:
           path: pikku-inspect.tar
           retention-days: 1
 
-  inspector-rs-build-macos:
+  inspector-rs-build:
     name: Rust build (pikku-inspect-rs, darwin-arm64)
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/inspector-rs-build
         with:
           target: darwin-arm64
+
+  # The release binary is cross-compiled on Linux, so this is the only place it
+  # is started, and its signature checked, before a user does it.
+  inspector-rs-smoke:
+    name: Rust inspector (darwin-arm64)
+    needs: inspector-rs-build
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pikku-inspect-rs-darwin-arm64
+      - name: Check the signature and run it
+        run: |
+          tar xf pikku-inspect-rs-darwin-arm64.tar
+          bin=packages/inspector-rust/prebuilt/darwin-arm64/pikku-inspect-rs
+          codesign --verify --strict --verbose "$bin"
+          out=$(printf '%s' '{"fileName":"a.ts","content":"export * from \"./b.js\""}' \
+            | "$bin" helper readModuleSpecifiers)
+          echo "$out"
+          [ "$out" = '{"result":["./b.js"]}' ]
 
   verifiers-binary:
     name: Binary
@@ -99,7 +120,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 20
     # The build artifact's inspectors are the Linux ones.
-    needs: [build, inspector-go-build, inspector-rs-build-macos]
+    needs: [build, inspector-go-build, inspector-rs-build]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -151,7 +172,7 @@ jobs:
     name: Native desktop (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    needs: [build, native-web, inspector-go-build, inspector-rs-build-macos]
+    needs: [build, native-web, inspector-go-build, inspector-rs-build]
     strategy:
       fail-fast: false
       matrix:
@@ -215,7 +236,7 @@ jobs:
     name: Native iOS (simulator)
     runs-on: macos-latest
     timeout-minutes: 60
-    needs: [build, native-web, inspector-go-build, inspector-rs-build-macos]
+    needs: [build, native-web, inspector-go-build, inspector-rs-build]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
