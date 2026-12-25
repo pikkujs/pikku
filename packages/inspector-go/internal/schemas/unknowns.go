@@ -125,10 +125,12 @@ func FindSchemaHoles(schema state.Raw) []Hole {
 		}
 		for _, key := range []string{"anyOf", "oneOf", "allOf"} {
 			if members, ok := n[key].([]any); ok {
+				// One option of several that admits nothing changes nothing:
+				// `undefined` in a union such as `JSONValue`. With no other
+				// option left, the union itself admits nothing.
+				skipNever := key != "allOf" && !allNever(members)
 				for _, m := range members {
-					// One option of several that admits nothing changes nothing:
-					// `undefined` in a union such as `JSONValue`.
-					if key != "allOf" && len(members) > 1 && isNever(m) {
+					if skipNever && isNever(m) {
 						continue
 					}
 					visit(m, path, refs)
@@ -205,6 +207,15 @@ func isNever(node any) bool {
 	}
 	not, ok := n["not"].(map[string]any)
 	return ok && len(not) == 0
+}
+
+func allNever(members []any) bool {
+	for _, m := range members {
+		if !isNever(m) {
+			return false
+		}
+	}
+	return true
 }
 
 func sortedKeys(m map[string]any) []string {

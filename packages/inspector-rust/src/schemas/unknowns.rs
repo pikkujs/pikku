@@ -123,10 +123,12 @@ impl Walker<'_> {
         }
         for key in ["anyOf", "oneOf", "allOf"] {
             if let Some(Value::Array(members)) = n.get(key) {
+                // One option of several that admits nothing changes nothing:
+                // `undefined` in a union such as `JSONValue`. With no other
+                // option left, the union itself admits nothing.
+                let skip_never = key != "allOf" && !members.iter().all(is_never);
                 for m in members {
-                    // One option of several that admits nothing changes nothing:
-                    // `undefined` in a union such as `JSONValue`.
-                    if key != "allOf" && members.len() > 1 && is_never(m) {
+                    if skip_never && is_never(m) {
                         continue;
                     }
                     self.visit(m, path, refs);
@@ -255,5 +257,21 @@ fn check_input_findings(log: &mut Logger, func_id: &str, schema_name: &str, f: &
                 at(path)
             ),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_union_admits_nothing_only_when_every_option_does() {
+        let holes = |union: Value| {
+            let schema = json!({"type": "object", "properties": {"a": {"anyOf": union}}, "required": ["a"]});
+            find_schema_holes(&Raw::of(schema)).len()
+        };
+        assert_eq!(holes(json!([{"not": {}}, {"type": "string"}])), 0);
+        assert_eq!(holes(json!([{"not": {}}, {"not": {}}])), 1);
     }
 }

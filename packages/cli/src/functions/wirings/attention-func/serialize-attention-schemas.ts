@@ -34,7 +34,8 @@ export const AttentionOutput = z
     score: z
       .object({
         score: z.number(),
-        verdict: z.json().optional(),
+        // JSON on the wire; core types it as unknown, since only the widget reads it.
+        verdict: (z.json() as z.ZodType<unknown>).optional(),
         reason: z.string().optional(),
         impact: z.number().optional(),
         since: z.string().optional(),

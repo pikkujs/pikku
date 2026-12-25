@@ -33,6 +33,14 @@ func TestFindSchemaHoles(t *testing.T) {
 			`{"type":"object","properties":{"a":{"not":{}}},"required":["a"]}`,
 			[]Hole{{".a", "never"}},
 		},
+		"never beside another option of a union is not a hole": {
+			`{"anyOf":[{"not":{}},{"type":"string"}]}`,
+			nil,
+		},
+		"a union of nothing but never is a hole": {
+			`{"type":"object","properties":{"a":{"anyOf":[{"not":{}},{"not":{}}]}},"required":["a"]}`,
+			[]Hole{{".a", "never"}},
+		},
 		"no holes":     {`{"type":"object","properties":{"a":{"type":"string"}}}`, nil},
 		"root unknown": {`{}`, []Hole{{"$", "unknown"}}},
 	} {
