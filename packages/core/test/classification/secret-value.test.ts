@@ -173,6 +173,11 @@ const _typeAssertions = (
 
   // A JSON type refers to itself, so it has to pass without being walked.
   sink(json)
+  // zod's JSON type has no `undefined`, and refers to itself too.
+  type ZodJSON =
+    string | number | boolean | null | ZodJSON[] | { [key: string]: ZodJSON }
+  const fromZod = {} as { address: Record<string, ZodJSON> | null }
+  sink(fromZod)
   sink({ x: {} as Record<string, JSONValue> })
   const _returned = (value: Safe<JSONValue>): JSONValue => value
   void _returned
