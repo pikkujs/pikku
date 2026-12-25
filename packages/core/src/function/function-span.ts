@@ -1,3 +1,4 @@
+import { HTTP_METHODS } from '../otlp/attribute-kinds.generated.js'
 import {
   WorkflowAsyncException,
   WorkflowSuspendedException,
@@ -66,7 +67,8 @@ const readIdentity = (
   set('pikku.user.id', () => readUserId(wire))
   set('pikku.org.id', () => wire.session?.orgId)
   try {
-    if (wire.session?.virtualUser === true) attributes['pikku.user.virtual'] = true
+    if (wire.session?.virtualUser === true)
+      attributes['pikku.user.virtual'] = true
   } catch {}
   setImpersonation(wire, attributes)
 }
@@ -159,7 +161,11 @@ const endAttributes = (
   // are only this span's own when this invocation arrived by that transport.
   if (wireType === 'http' && wire.http) {
     const http = wire.http
-    set('http.request.method', () => http.request?.method())
+    set('http.request.method', () => {
+      const method = http.request?.method().toUpperCase()
+      if (method === undefined) return
+      return HTTP_METHODS.has(method) ? method : '_OTHER'
+    })
     set('http.route', () => wire.wireId)
     // The error response is written after the runner returns, so a failure's
     // status is what the HTTP layer is about to write, not what is on the

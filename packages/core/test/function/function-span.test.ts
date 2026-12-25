@@ -509,6 +509,17 @@ describe('runPikkuFunc - spans', () => {
     assert.equal(nested!.attributes['http.response.status_code'], undefined)
   })
 
+  test('HTTP spans bound unknown method names to the OTel sentinel', async () => {
+    const tracer = new RecordingTracer()
+    addTestFunction('route', { func: async () => 1 })
+    const http = {
+      request: { method: () => 'UNRECOGNIZED' },
+      response: { statusCode: 200 },
+    }
+    await run('route', tracer, { trace: createTrace(), http }, 'http')
+    assert.equal(tracer.spans[0]!.attributes['http.request.method'], '_OTHER')
+  })
+
   test('never sets anything outside the allow-list', async () => {
     const tracer = new RecordingTracer()
     addTestFunction('strict', { func: async () => 1 })

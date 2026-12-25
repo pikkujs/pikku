@@ -1953,6 +1953,10 @@ Any explicit `security` ends the warning, `private` included, except `public` on
 
 **Find:** run `pikku db migrate` and read the PKU486 and PKU487 lines.
 
+### HTTP method values in telemetry follow OpenTelemetry
+
+HTTP function spans now carry uppercase `http.request.method` values such as `GET` and `POST`. Filters covering data on both sides of the upgrade should handle both cases. Unrecognized methods are recorded as `_OTHER`. The Pikku route and request APIs still use lowercase methods.
+
 ### Run telemetry moves to OTLP; `.pikku/runs` is gone
 
 `pikku dev` and `pikku all` no longer write run samples to `.pikku/runs`, and the run-telemetry middleware (`packages/cli/src/utils/run-telemetry.ts`) is deleted. Nothing reads those files any more.

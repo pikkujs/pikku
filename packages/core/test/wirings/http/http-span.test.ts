@@ -91,6 +91,6 @@ describe('the http span against a real error response', () => {
     assert.equal(tracer.spans[0]!.status.code, 'ok')
     assert.equal(tracer.spans[0]!.attributes['pikku.trace.root'], true)
     assert.equal(tracer.spans[0]!.attributes['http.response.status_code'], 200)
-    assert.equal(tracer.spans[0]!.attributes['http.request.method'], 'get')
+    assert.equal(tracer.spans[0]!.attributes['http.request.method'], 'GET')
   })
 })

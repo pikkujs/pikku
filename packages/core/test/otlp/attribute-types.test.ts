@@ -39,6 +39,21 @@ describe('AttributeTypes', () => {
     assert.equal(types.dropped, 2)
   })
 
+  test('registry membership alone never authorizes span or event data', () => {
+    const types = new AttributeTypes()
+    const attributes = {
+      'url.full': 'https://example.org/private',
+      'http.route': '/orders/:id',
+      'exception.type': 'TypeError',
+      'exception.stacktrace': 'sensitive',
+    }
+    assert.deepEqual(types.coerce(attributes), { 'http.route': '/orders/:id' })
+    assert.deepEqual(types.events([{ name: 'exception', attributes }]), [
+      { name: 'exception', attributes: { 'exception.type': 'TypeError' } },
+    ])
+    assert.equal(types.dropped, 6)
+  })
+
   test('the new boundary keys are allow-listed', () => {
     const types = new AttributeTypes()
     assert.deepEqual(
