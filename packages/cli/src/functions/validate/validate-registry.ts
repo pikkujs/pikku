@@ -131,6 +131,33 @@ const VERIFY: ValidateCheck = {
   run: async ({ dir }, options) => runVerifyCheck(dir, options),
 }
 
+/** What `pikku lint` runs. */
+const LINT: ValidateCheck[] = [
+  {
+    id: 'oxlint-setup',
+    subject: 'oxlint setup',
+    applies: async ({ dir }) => isProject(dir),
+    run: async ({ dir }, options) =>
+      runOxlintSetupChecks(dir, undefined, isPlatform(dir, options)),
+  },
+  {
+    id: 'oxlint-run',
+    subject: 'oxlint run',
+    phase: 'last',
+    applies: async ({ dir }) => isProject(dir),
+    run: async ({ dir }, options) =>
+      options.skipTypecheck ? [] : runOxlintRun(dir),
+  },
+]
+
+/** `pikku validate` lints only when it guards a release. */
+const releaseOnly = (check: ValidateCheck): ValidateCheck => ({
+  ...check,
+  applies: async (target, options) =>
+    !!(options.strict || options.deployTarget) &&
+    (await check.applies(target, options)),
+})
+
 /** The checks not yet written with `pikkuCheck`. */
 const OLDER_CHECKS: ValidateCheck[] = [
   {
@@ -181,21 +208,7 @@ const OLDER_CHECKS: ValidateCheck[] = [
     },
   },
   VERIFY,
-  {
-    id: 'oxlint-setup',
-    subject: 'oxlint setup',
-    applies: async ({ dir }) => isProject(dir),
-    run: async ({ dir }, options) =>
-      runOxlintSetupChecks(dir, undefined, isPlatform(dir, options)),
-  },
-  {
-    id: 'oxlint-run',
-    subject: 'oxlint run',
-    phase: 'last',
-    applies: async ({ dir }) => isProject(dir),
-    run: async ({ dir }, options) =>
-      options.skipTypecheck ? [] : runOxlintRun(dir),
-  },
+  ...LINT.map(releaseOnly),
   {
     id: 'mock-functions',
     subject: 'mocked-function check',
@@ -523,6 +536,18 @@ export class ValidateRun {
     return run
   }
 
+  /** A run of the lint checks alone, over every target they apply to. */
+  static async lint(root: string): Promise<ValidateRun> {
+    const plan: ValidationPlan = []
+    const targets = await discoverTargets(resolve(root))
+    for (const check of LINT) {
+      for (const target of targets) {
+        if (await check.applies(target, {})) plan.push({ check, target })
+      }
+    }
+    return new ValidateRun(root, {}, plan)
+  }
+
   async run(index: number): Promise<void> {
     const { check, target } = this.plan[index]!
     this.findings.push(...(await check.run(target, this.options)))
@@ -550,6 +575,13 @@ export async function runValidate(
   options: ValidateOptions = {}
 ): Promise<ValidateReport> {
   const run = await ValidateRun.start(root, options)
+  for (const index of run.plan.keys()) await run.run(index)
+  return run.report()
+}
+
+/** The oxlint setup and then the run, for every app project under `root`. */
+export async function runLint(root: string): Promise<ValidateReport> {
+  const run = await ValidateRun.lint(root)
   for (const index of run.plan.keys()) await run.run(index)
   return run.report()
 }

@@ -200,6 +200,7 @@ import {
 } from './functions/commands/enable-oxlint.js'
 import { pikkuRealtime } from './functions/wirings/realtime/pikku-command-realtime.js'
 import { binary } from './functions/commands/binary.js'
+import { lint, renderLint } from './functions/commands/lint.js'
 import { deployPlan } from './functions/commands/deploy-plan.js'
 import { deployApply } from './functions/commands/deploy-apply.js'
 import { deployInfo } from './functions/commands/deploy-info.js'
@@ -1364,6 +1365,12 @@ wireCLI({
         "The project's todo list: read what is open, file what was decided, claim a batch, ask what you need to know, tick items off, and route what runs next. Kept in the checkout",
       subcommands: { ...refCLI('changes:changesCommands') },
     },
+    lint: pikkuCLICommand({
+      func: lint,
+      render: renderLint,
+      description:
+        'Check that oxlint is set up with the rules Pikku requires, then run it. Exits non-zero on any error',
+    }),
     validate: pikkuCLICommand({
       func: validate,
       render: renderValidate,

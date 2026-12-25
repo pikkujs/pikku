@@ -49,6 +49,8 @@ const stageCommand = (stage: CiStage, run: CiRun): CiCommand => {
       }
     case 'all':
       return { args: ['all', '--failOnError'] }
+    case 'lint':
+      return { args: ['lint'] }
     case 'validate':
       return {
         args: [

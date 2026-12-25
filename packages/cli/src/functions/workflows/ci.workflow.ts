@@ -56,9 +56,9 @@ export const ciWorkflow = pikkuWorkflowFunc<CiRun, void>({
       { retries: 0 }
     )
     await workflow.do(
-      'Validate and audit',
+      'Lint, validate and audit',
       'pikkuCiStep',
-      { stages: ['validate', 'audit'], run: data },
+      { stages: ['lint', 'validate', 'audit'], run: data },
       { retries: 0 }
     )
     if (data.runTests) {

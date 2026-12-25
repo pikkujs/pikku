@@ -30,6 +30,10 @@ Name the export as you would a lint rule (`requireStripeWebhookRoute`). The `tit
 
 If one file can answer the question, write a lint rule instead.
 
+## Lint
+
+`pikku lint` checks that oxlint is set up with the rules Pikku requires, then runs it over every app project. `pikku ci` has it as its own stage. `pikku validate` runs it only when it guards a release (`--strict` or `--deployTarget`).
+
 ## What `pikku all` checks
 
 What stops generated code from being usable fails `pikku all` as `PKU467`, with the id of the problem in the message:
