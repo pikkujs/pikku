@@ -32,7 +32,7 @@ because: What gets installed depends on the lockfile and overrides, so only the
   ranges that are not semver (`workspace:*`) are left alone.
 - A project past the range gets a warning, not a refusal: the addon was made for
   an older Pikku, often still works, and no update of the project would fix it.
-- Undoing removes what the command added and puts package.json and the lockfile
-  back byte for byte (`addon-undo.ts`). A dependency the project already had
-  stays, and is installed again at its old version.
-- An addon that is already wired is not checked: nothing is installed for it.
+- An addon that package.json already lists is only wired, not installed again, so
+  its version stays and undoing never takes out something the project had.
+- Adding an addon that is already wired fails and names the wiring. `--name`
+  wires it a second time, under a name nothing else uses (`nameToWire`).

@@ -1849,7 +1849,7 @@ wireCLI({
             },
             name: {
               description:
-                'For a spec: the addon name (defaults to the registry name, else the spec title)',
+                'The name to wire it under. A published addon defaults to its package name, and needs one to be wired a second time; a spec defaults to the registry name, else its title',
             },
             registry: {
               description:

@@ -1,13 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -17,8 +10,6 @@ import {
   peerMismatches as mismatchesAfter,
   peerMismatchLine,
 } from '../../../src/functions/commands/addon-peers.js'
-
-import { snapshotManifests } from '../../../src/functions/commands/addon-undo.js'
 
 /** The project had core and nothing else of Pikku before. */
 const peerMismatches = (app: string, names: string[]) =>
@@ -170,20 +161,5 @@ describe('peerMismatches', () => {
       'To add it, first install @pikku/kysely'
     )
     assert.match(peerAdvice([mismatch('0.12.0')]), /pikku update --update/)
-  })
-})
-
-describe('snapshotManifests', () => {
-  test('puts files back as they were and removes new ones', () => {
-    const app = tempApp()
-    const manifest = join(app, 'package.json')
-    const had = '{ "dependencies": { "@pikku/addon-valkey": "0.1.0" } }'
-    writeFileSync(manifest, had)
-    const restore = snapshotManifests([app, app])
-    writeFileSync(manifest, '{}')
-    writeFileSync(join(app, 'bun.lock'), 'new')
-    restore()
-    assert.equal(readFileSync(manifest, 'utf8'), had)
-    assert.equal(existsSync(join(app, 'bun.lock')), false)
   })
 })

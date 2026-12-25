@@ -127,7 +127,7 @@ const VERSIONED_FIELDS: DependencyField[] = [
   'resolutions',
 ]
 
-export const LOCKFILES: Array<[string, PackageManager]> = [
+const LOCKFILES: Array<[string, PackageManager]> = [
   ['bun.lock', 'bun'],
   ['bun.lockb', 'bun'],
   ['pnpm-lock.yaml', 'pnpm'],
