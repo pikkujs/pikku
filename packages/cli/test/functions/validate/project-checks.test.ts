@@ -4,8 +4,21 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-const { runProjectChecks: runValidate, runProjectChecks: runLiveValidate } =
+const { runProjectChecks, runProjectChecks: runLiveValidate } =
   await import('../../../src/functions/validate/project-checks.js')
+const { runProjectShapeChecks } =
+  await import('../../../src/functions/validate/project-shape-checks.js')
+
+/** What `pikku all` and `pikku validate` report about a project between them. */
+async function runValidate(root: string) {
+  const shape = await runProjectShapeChecks(root)
+  const result = await runProjectChecks(root)
+  return {
+    ...result,
+    ok: result.ok && !shape.some((f) => f.severity === 'error'),
+    findings: [...shape, ...result.findings],
+  }
+}
 
 async function makeTmp() {
   return mkdtemp(join(tmpdir(), 'pikku-validate-'))
@@ -25,14 +38,14 @@ async function writeFrontends(root: string, frontends: unknown) {
   )
 }
 
-// A skeleton with no toolchain; oxlint has its own tests.
-const NO_OXLINT = {
+// A skeleton with no toolchain; lint has its own tests.
+const NO_LINT = {
   rules: {
-    'oxlint-not-installed': 'off',
-    'oxlint-config-missing': 'off',
-    'oxlint-rule-missing': 'off',
-    'oxlint-type-aware-off': 'off',
-    'oxlint-run': 'off',
+    'lint-config-overridden': 'off',
+    'lint-config-missing': 'off',
+    'lint-rule-missing': 'off',
+    'lint-type-aware-off': 'off',
+    'lint-run': 'off',
   },
 }
 
@@ -53,7 +66,7 @@ async function makeValidProject(root: string) {
     },
     environments: { local: { apiUrl: 'http://localhost:4002' } },
     db: { engine: 'sqlite' },
-    validate: NO_OXLINT,
+    validate: NO_LINT,
   })
   await writeJson(join(root, 'package.json'), {
     packageManager: 'bun@1.3.14',
@@ -183,7 +196,6 @@ describe('project checks', () => {
       const result = await runValidate(tmp)
       assert.strictEqual(result.ok, false)
       const ids = result.findings.map((f) => f.id)
-      assert.ok(ids.includes('pikku-config-missing'), 'pikku-config-missing')
       assert.ok(ids.includes('root-package-missing'), 'root-package-missing')
       assert.ok(ids.includes('functions-pkg-missing'), 'functions-pkg-missing')
     } finally {
@@ -275,7 +287,7 @@ describe('project checks', () => {
     try {
       await makeValidProject(tmp)
       const subdir = join(tmp, 'packages', 'functions', 'src')
-      const result = await runValidate(subdir)
+      const result = await runProjectChecks(subdir)
       assert.strictEqual(result.ok, true)
       assert.strictEqual(result.root, tmp)
     } finally {
@@ -350,7 +362,7 @@ describe('project checks', () => {
             events: true,
           },
           db: { engine: 'sqlite' },
-          validate: NO_OXLINT,
+          validate: NO_LINT,
         })
         const result = await runValidate(tmp)
         assert.strictEqual(result.ok, true) // info only

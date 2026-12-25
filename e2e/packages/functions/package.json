@@ -18,7 +18,7 @@
     "@pikku/voice-agents": "workspace:*",
     "ai": "^7.1.10",
     "better-auth": "^1.7.30",
-    "zod": "*"
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "@pikku/core": "*"

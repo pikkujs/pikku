@@ -189,3 +189,35 @@ describe('@pikku/schema-cfworker', () => {
     assert.ok(!valid({ filter: { and: [] } }))
   })
 })
+
+describe('a body kept as raw bytes', () => {
+  // The schema of a webhook source's body: an object of JSON values. A
+  // multipart or encoded request reaches it as `{ data: ArrayBuffer }`.
+  test('passes a schema of JSON values', () => {
+    const service = new CFWorkerSchemaService(mockLogger)
+    service.compileSchema('WebhookSourceBody', {
+      type: 'object',
+      propertyNames: { type: 'string' },
+      additionalProperties: { $ref: '#/$defs/Json' },
+      $defs: {
+        Json: {
+          anyOf: [
+            { type: 'string' },
+            { type: 'number' },
+            { type: 'boolean' },
+            { type: 'null' },
+            { type: 'array', items: { $ref: '#/$defs/Json' } },
+            {
+              type: 'object',
+              additionalProperties: { $ref: '#/$defs/Json' },
+            },
+          ],
+        },
+      },
+    })
+    service.validateSchema('WebhookSourceBody', { data: new ArrayBuffer(3) })
+    assert.throws(() =>
+      service.validateSchema('WebhookSourceBody', { data: () => 1 })
+    )
+  })
+})

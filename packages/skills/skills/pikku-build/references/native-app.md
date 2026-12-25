@@ -39,14 +39,14 @@ pikku app native check [name]         # compare projects to the config, and apps
 first, and every later `add`, `upgrade` and `check` reads the config, not the
 flags:
 
-| Flag | Meaning |
-| --- | --- |
-| `--desktop` `--android` `--ios` | Platforms. None given: desktop, Android and iOS, or desktop alone with `--bundle-server` |
-| `--identifier com.acme.customer` | Bundle id and Android package name. Default `com.<npm scope>.<app name>` |
-| `--product-name "Acme"` | The name people see. Default: the app name |
-| `--url https://app.example.com` | Open a deployed origin instead of bundling `dist` |
-| `--bundle-server` | Ship the compiled pikku server inside the app (desktop only) |
-| `--plugins store,dialog` | Native plugins, comma-separated |
+| Flag                             | Meaning                                                                                  |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| `--desktop` `--android` `--ios`  | Platforms. None given: desktop, Android and iOS, or desktop alone with `--bundle-server` |
+| `--identifier com.acme.customer` | Bundle id and Android package name. Default `com.<npm scope>.<app name>`                 |
+| `--product-name "Acme"`          | The name people see. Default: the app name                                               |
+| `--url https://app.example.com`  | Open a deployed origin instead of bundling `dist`                                        |
+| `--bundle-server`                | Ship the compiled pikku server inside the app (desktop only)                             |
+| `--plugins store,dialog`         | Native plugins, comma-separated                                                          |
 
 The resulting config:
 
@@ -66,11 +66,11 @@ The resulting config:
 
 ## Pick the mode first
 
-| Config | The window shows | Platforms | Costs |
-| --- | --- | --- | --- |
-| *(default)* | `dist`, bundled into the app | desktop, Android, iOS | the API is cross-origin |
-| `"url": "https://…"` | a deployed server's own origin | desktop, Android, iOS | no UI without a network; the App Store rejects a site wrapper |
-| `"bundleServer": true` | the compiled server, spawned as a sidecar | desktop only | a bun-compiled binary per target |
+| Config                 | The window shows                          | Platforms             | Costs                                                         |
+| ---------------------- | ----------------------------------------- | --------------------- | ------------------------------------------------------------- |
+| _(default)_            | `dist`, bundled into the app              | desktop, Android, iOS | the API is cross-origin                                       |
+| `"url": "https://…"`   | a deployed server's own origin            | desktop, Android, iOS | no UI without a network; the App Store rejects a site wrapper |
+| `"bundleServer": true` | the compiled server, spawned as a sidecar | desktop only          | a bun-compiled binary per target                              |
 
 **The default mode's cost is auth.** A bundled page's origin is
 `tauri://localhost` (macOS, iOS, Linux) or `http://tauri.localhost` (Windows,
@@ -97,14 +97,14 @@ sidecar renders it (see the ship reference), or use `--url`.
 The project is yours to edit. Pikku rewrites only these parts, on every `add`
 and `upgrade`, and never touches anything else:
 
-| Pikku rewrites | You own |
-| --- | --- |
-| `src/pikku.rs` (every plugin initialiser) | `src/lib.rs`, `src/main.rs`, which call `pikku::plugins(builder)` once |
-| `capabilities/pikku.json`, `capabilities/pikku-mobile.json` | any other `capabilities/*.json` |
-| the `# pikku:plugins:*` and `# pikku:mobile-plugins:*` blocks in `Cargo.toml` | the rest of `Cargo.toml` |
-| `identifier`, `productName`, `build.frontendDist`, `bundle.externalBin` in `tauri.conf.json` | every other key, the window list included |
-| `@tauri-apps/*` entries in `package.json`, only when missing | the rest, including pinned versions |
-| `ui/index.html`, with `bundleServer` only | icons, `Info.ios.plist`, `gen/android`, `gen/apple` |
+| Pikku rewrites                                                                               | You own                                                                |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `src/pikku.rs` (every plugin initialiser)                                                    | `src/lib.rs`, `src/main.rs`, which call `pikku::plugins(builder)` once |
+| `capabilities/pikku.json`, `capabilities/pikku-mobile.json`                                  | any other `capabilities/*.json`                                        |
+| the `# pikku:plugins:*` and `# pikku:mobile-plugins:*` blocks in `Cargo.toml`                | the rest of `Cargo.toml`                                               |
+| `identifier`, `productName`, `build.frontendDist`, `bundle.externalBin` in `tauri.conf.json` | every other key, the window list included                              |
+| `@tauri-apps/*` entries in `package.json`, only when missing                                 | the rest, including pinned versions                                    |
+| `ui/index.html`, with `bundleServer` only                                                    | icons, `Info.ios.plist`, `gen/android`, `gen/apple`                    |
 
 Put your own crates outside the marker blocks. If a marker is deleted, `add`
 refuses rather than guess. If `lib.rs` stops calling `pikku::plugins`, `check`

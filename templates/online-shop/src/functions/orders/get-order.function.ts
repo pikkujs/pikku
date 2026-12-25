@@ -9,7 +9,7 @@ export const GetOrderOutput = z.object({
   orderId: z.string(),
   status: z.string(),
   totalCents: z.number(),
-  shippingAddress: z.record(z.string(), z.unknown()),
+  shippingAddress: z.record(z.string(), z.json()).nullable(),
   items: z.array(
     z.object({
       itemId: z.string(),

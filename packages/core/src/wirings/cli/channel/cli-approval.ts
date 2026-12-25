@@ -18,7 +18,7 @@ export const APPROVAL_FLAGS = {
  */
 export const takeApprovalFlags = (
   args: string[],
-  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+  // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env: Record<string, string | undefined> = process.env
 ): { mode: ApprovalMode; args: string[] } => {
   const remaining = args.filter(

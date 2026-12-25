@@ -1,4 +1,4 @@
-import type { ErrorCode } from '../error-codes.js'
+import { ErrorCode } from '../error-codes.js'
 import type { InspectorLogger } from '../types.js'
 import type {
   InspectorGoDiagnostic,
@@ -17,9 +17,24 @@ export const replayDiagnostics = (
   diagnostics: InspectorGoDiagnostic[],
   validationPass?: InspectorGoValidationPass
 ): void => {
+  // An early inspection of a run sees source whose generated types are not
+  // written yet, so what does not resolve counts as a validation: the newest
+  // inspection's answer replaces the ones before it.
+  const unresolved = validationPass
+    ? diagnostics.filter(
+        ({ code }) => code === ErrorCode.SOURCE_REFERENCE_UNRESOLVED
+      )
+    : []
+  const endValidationPass = () => {
+    for (const { code, message } of unresolved) {
+      logger.critical(code as ErrorCode, message)
+    }
+    logger.endValidationPass?.()
+  }
   for (const [index, { level, code, message }] of diagnostics.entries()) {
     if (validationPass?.start === index) logger.beginValidationPass?.()
-    if (validationPass?.end === index) logger.endValidationPass?.()
+    if (validationPass?.end === index) endValidationPass()
+    if (unresolved.includes(diagnostics[index]!)) continue
     if (level === 'critical') {
       if (!code) {
         throw new Error(
@@ -38,7 +53,7 @@ export const replayDiagnostics = (
       logger.beginValidationPass?.()
     }
     if (validationPass.end >= diagnostics.length) {
-      logger.endValidationPass?.()
+      endValidationPass()
     }
   }
 }

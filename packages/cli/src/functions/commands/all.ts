@@ -1,3 +1,5 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { WorkflowService } from '@pikku/core/workflow'
 import { pikkuVoidFunc } from '#pikku/function'
 import { withCodegenLock } from '../../utils/codegen-lock.js'
@@ -6,6 +8,7 @@ import {
   repairStaleLeaves,
   repairStubScenarioBarrel,
 } from '../../utils/stale-leaves.js'
+import { INCOMPLETE_FILE } from '../wirings/checks/read-checks.js'
 
 export const all = pikkuVoidFunc({
   remote: true,
@@ -14,7 +17,12 @@ export const all = pikkuVoidFunc({
     _data,
     { rpc }
   ) => {
-    await withCodegenLock(logger, config.outDir, async () => {
+    await withCodegenLock(logger, config.outDir, async (ownsLock) => {
+      // Left behind by a run that fails or is stopped, for `pikku validate`.
+      const incomplete = join(config.outDir, INCOMPLETE_FILE)
+      await mkdir(config.outDir, { recursive: true })
+      if (ownsLock) await writeFile(incomplete, '')
+
       await repairStaleLeaves(logger, config)
       await repairStubScenarioBarrel(logger, config)
 
@@ -70,6 +78,9 @@ export const all = pikkuVoidFunc({
           )
         }
       }
+      // A delegated main-package pass shares its parent’s tree and lock.
+      if (ownsLock && !logger.hasCriticalErrors())
+        await rm(incomplete, { force: true })
     })
   },
 })

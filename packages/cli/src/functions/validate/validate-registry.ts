@@ -1,47 +1,32 @@
 import { ensureInspectorEngine } from '../../inspector-engine.js'
-import { runCollectionRoleChecks } from './collection-role-checks.js'
 import { isGitWorkTree, runGitLfsChecks } from './git-lfs-checks.js'
 import { existsSync } from 'node:fs'
+import { discoverTargets, type ValidateTarget } from './validate-targets.js'
 import { validationProfile } from './validation-profile.js'
-import { readdir } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import type { CheckData } from '@pikku/core/check'
 import { runVerify } from '@pikku/code-edit/verify'
-import {
-  isAddonPackage,
-  runAddonPackageChecks,
-} from './addon-package-checks.js'
+import { isAddonPackage } from './checks/addon-package.check.js'
+import * as PIKKU_CHECKS from './checks/index.js'
 import { runCoreImportChecks } from './core-import-checks.js'
 import { runTimerChecks } from './timer-checks.js'
-import { declaredBlockPackages, runBlockChecks } from './block-checks.js'
 import { isShadcnApp, runComponentChecks } from './component-checks.js'
-import { hasInlangProject, runI18nChecks } from './i18n-checks.js'
-import {
-  mockedFunctions,
-  runMockedFunctionChecks,
-  runMocksChecks,
-  usesMocks,
-} from './mocks-checks.js'
-import {
-  hasPlaceholderSurface,
-  runPlaceholderBrandChecks,
-} from './placeholder-brand-checks.js'
-import { runOxlintRun, runOxlintSetupChecks } from './oxlint-checks.js'
-import { hasAppStyles, runStylingChecks } from './styling-checks.js'
+import { mockedFunctions, runMockedFunctionChecks } from './mocks-checks.js'
+import { runLintRun, runLintSetupChecks } from './lint-checks.js'
 import { runPikkuBarrelChecks } from './pikku-barrel-checks.js'
-import { runScaffoldDuplicateChecks } from './scaffold-duplicate-checks.js'
 import { runSharedProjectChecks } from './shared-checks.js'
+import { runWorkspaceChecks } from './structure-checks.js'
 import { runProjectChecks } from './project-checks.js'
 import { runProjectLayoutChecks } from './project-layout-checks.js'
-import { runTypeIdentityChecks } from './type-identity-checks.js'
-import { runWorkspaceExportsChecks } from './workspace-exports-checks.js'
+import { applyRuleSeverity } from './rule-severity.js'
+import {
+  CheckProjects,
+  UnreadableConfigError,
+  type LoadedCheck,
+} from './check-projects.js'
 import type { ValidateFinding as Finding } from './virtual-user-checks.js'
 
-export type ValidateTarget = {
-  /** Absolute directory the check runs against. */
-  dir: string
-  /** How the target is named in output — repo-relative, or "." for the root. */
-  label: string
-}
+export { discoverTargets, type ValidateTarget }
 
 /**
  * A check plus the condition under which it means anything.
@@ -99,55 +84,6 @@ const isProject = (dir: string) => validationProfile(dir) !== undefined
 const isPlatform = (dir: string, options: ValidateOptions) =>
   !options.deployTarget && validationProfile(dir) === 'platform'
 
-const SKIP_DIRS = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'build',
-  '.pikku',
-  '.pikku-runtime',
-  'coverage',
-  '.next',
-  '.yarn',
-])
-
-/**
- * Every directory under `root` that holds a package.json.
- *
- * Walking beats reading the `workspaces` globs: the field is an array in one
- * repo and `{ packages: [...] }` in the next, spells the same layout as
- * `packages/**` or as six explicit globs, and a package that is real but
- * unlisted is exactly the kind of thing worth validating. Over-collecting is
- * harmless here because the preconditions decide what actually runs.
- */
-export async function discoverTargets(
-  root: string,
-  maxDepth = 5
-): Promise<ValidateTarget[]> {
-  const targets: ValidateTarget[] = []
-
-  const visit = async (dir: string, depth: number): Promise<void> => {
-    if (existsSync(join(dir, 'package.json'))) {
-      targets.push({ dir, label: relative(root, dir) || '.' })
-    }
-    if (depth >= maxDepth) return
-    let entries
-    try {
-      entries = await readdir(dir, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue
-      if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue
-      await visit(join(dir, entry.name), depth + 1)
-    }
-  }
-
-  await visit(root, 0)
-  return targets
-}
-
 /**
  * The type-checks and the correctness checks. A failed step is an error even
  * when it left no finding, because a compiler that died proved nothing.
@@ -185,7 +121,45 @@ const runVerifyCheck = async (
   return findings
 }
 
-export const CHECKS: ValidateCheck[] = [
+const VERIFY: ValidateCheck = {
+  id: 'verify',
+  subject: 'type-check and correctness check',
+  applies: async ({ dir }, options) =>
+    !!options.verify &&
+    (!options.verify.rootDir || options.verify.rootDir === dir) &&
+    existsSync(join(dir, 'pikku.config.json')),
+  run: async ({ dir }, options) => runVerifyCheck(dir, options),
+}
+
+/** What `pikku lint` runs. */
+const LINT: ValidateCheck[] = [
+  {
+    id: 'lint-setup',
+    subject: 'lint setup',
+    applies: async ({ dir }) => isProject(dir),
+    run: async ({ dir }, options) =>
+      runLintSetupChecks(dir, undefined, isPlatform(dir, options)),
+  },
+  {
+    id: 'lint-run',
+    subject: 'lint run',
+    phase: 'last',
+    applies: async ({ dir }) => isProject(dir),
+    run: async ({ dir }, options) =>
+      options.skipTypecheck ? [] : runLintRun(dir),
+  },
+]
+
+/** `pikku validate` lints only when it guards a release. */
+const releaseOnly = (check: ValidateCheck): ValidateCheck => ({
+  ...check,
+  applies: async (target, options) =>
+    !!(options.strict || options.deployTarget) &&
+    (await check.applies(target, options)),
+})
+
+/** The checks not yet written with `pikkuCheck`. */
+const OLDER_CHECKS: ValidateCheck[] = [
   {
     id: 'app-project',
     subject: 'app project',
@@ -205,11 +179,9 @@ export const CHECKS: ValidateCheck[] = [
   {
     id: 'project-layout',
     subject: 'project layout',
-    // Every app project: one pikku.config.json at the top level, db/ beside it,
-    // and #pikku/* resolving to <config dir>/.pikku.
-    applies: async ({ dir }) => isProject(dir),
-    run: async ({ dir }, options) =>
-      runProjectLayoutChecks(dir, { strict: options.strict }),
+    // `pikku all` warns about the layout; a strict run fails on it.
+    applies: async ({ dir }, options) => !!options.strict && isProject(dir),
+    run: async ({ dir }) => runProjectLayoutChecks(dir, { strict: true }),
   },
   {
     id: 'project-checks',
@@ -235,51 +207,8 @@ export const CHECKS: ValidateCheck[] = [
       ]
     },
   },
-  {
-    id: 'verify',
-    subject: 'type-check and correctness check',
-    applies: async ({ dir }, options) =>
-      !!options.verify &&
-      (!options.verify.rootDir || options.verify.rootDir === dir) &&
-      existsSync(join(dir, 'pikku.config.json')),
-    run: async ({ dir }, options) => runVerifyCheck(dir, options),
-  },
-  {
-    id: 'scaffold-duplicates',
-    subject: 'scaffolded output elsewhere in the project',
-    // An addon has no scaffold to duplicate.
-    applies: async ({ dir }) => isProject(dir),
-    run: async ({ dir }) => runScaffoldDuplicateChecks(dir),
-  },
-  {
-    id: 'collection-system-role',
-    subject: 'collection grant',
-    applies: async ({ dir }) => existsSync(join(dir, 'db', 'collections.ts')),
-    run: async ({ dir }) => runCollectionRoleChecks(dir),
-  },
-  {
-    id: 'oxlint-setup',
-    subject: 'oxlint setup',
-    applies: async ({ dir }) => isProject(dir),
-    run: async ({ dir }, options) =>
-      runOxlintSetupChecks(dir, undefined, isPlatform(dir, options)),
-  },
-  {
-    id: 'oxlint-run',
-    subject: 'oxlint run',
-    phase: 'last',
-    applies: async ({ dir }) => isProject(dir),
-    run: async ({ dir }, options) =>
-      options.skipTypecheck ? [] : runOxlintRun(dir),
-  },
-  {
-    id: 'mocks',
-    subject: 'mocks and stub hooks',
-    // Only where there is a .mocks/ directory or a stub hook call. A project
-    // without either has no mocks to check and sees no change.
-    applies: async ({ dir }) => isProject(dir) && (await usesMocks(dir)),
-    run: async ({ dir }) => runMocksChecks(dir),
-  },
+  VERIFY,
+  ...LINT.map(releaseOnly),
   {
     id: 'mock-functions',
     subject: 'mocked-function check',
@@ -291,19 +220,6 @@ export const CHECKS: ValidateCheck[] = [
       mockedFunctions(dir).length > 0,
     run: async ({ dir }, options) =>
       runMockedFunctionChecks(dir, { publish: !options.skipDeployChecks }),
-  },
-  {
-    id: 'placeholder-brand',
-    subject: 'template names left in the brand',
-    applies: async ({ dir }) => isProject(dir) && hasPlaceholderSurface(dir),
-    run: async ({ dir }) => runPlaceholderBrandChecks(dir),
-  },
-  {
-    id: 'app-custom-css',
-    subject: 'app styling (Tailwind classes, no stylesheets of its own)',
-    applies: async ({ dir }, options) =>
-      isProject(dir) && !isPlatform(dir, options) && hasAppStyles(dir),
-    run: async ({ dir }) => runStylingChecks(dir),
   },
   {
     id: 'pikku-barrel',
@@ -333,32 +249,11 @@ export const CHECKS: ValidateCheck[] = [
     run: async ({ dir }) => runTimerChecks(dir),
   },
   {
-    id: 'i18n',
-    subject: 'translations for live languages',
-    // Any package with an inlang project. Only the locales it lists in
-    // settings.json (the ones the site serves) are held to full translation.
-    applies: async ({ dir }) => hasInlangProject(dir),
-    run: async ({ dir }) => runI18nChecks(dir),
-  },
-  {
-    id: 'blocks',
-    subject: 'block set',
-    applies: async ({ dir, label }) =>
-      label === '.' && declaredBlockPackages(dir) !== undefined,
-    run: async ({ dir }) => runBlockChecks(dir, await discoverTargets(dir)),
-  },
-  {
     id: 'components',
     subject: 'shadcn components',
     // Any package with a components.json and a src/components/ui folder: what the shadcn CLI copies in carries literal text and physical left/right classes.
     applies: async ({ dir }) => isShadcnApp(dir),
     run: async ({ dir }) => runComponentChecks(dir),
-  },
-  {
-    id: 'addon-package',
-    subject: 'addon',
-    applies: async ({ dir }) => isAddonPackage(dir),
-    run: async ({ dir }) => runAddonPackageChecks(dir),
   },
   {
     id: 'git-lfs',
@@ -373,39 +268,221 @@ export const CHECKS: ValidateCheck[] = [
     run: async ({ dir }, { strict }) => runGitLfsChecks(dir, { strict }),
   },
   {
-    id: 'type-identity',
-    subject: 'shared dependency versions',
-    // Root of an installed tree only. A linked or skewed dependency is a
-    // property of the install as a whole, so running this per workspace package reports the
-    // same pair N times — and with nothing installed there is nothing to
-    // compare.
+    id: 'workspace',
+    subject: 'shared dependency versions and subpath imports',
+    // `pikku all` runs these for a project at the workspace root. A root it
+    // never runs at is checked here.
     applies: async ({ dir, label }) =>
-      label === '.' && existsSync(join(dir, 'node_modules')),
-    run: async ({ dir }) => runTypeIdentityChecks(dir),
-  },
-  {
-    id: 'workspace-exports',
-    subject: 'workspace subpath imports',
-    // Root only: the check pairs an import in one package with the exports map
-    // of another, so it needs the whole tree in view. Per-package it would see
-    // the consumer without the producer and report nothing.
-    applies: async ({ label }) => label === '.',
-    run: async ({ dir }) => runWorkspaceExportsChecks(dir),
+      label === '.' && !existsSync(join(dir, 'pikku.config.json')),
+    run: async ({ dir }) => runWorkspaceChecks(dir),
   },
 ]
+
+const checkData = (options: ValidateOptions): CheckData =>
+  options.strict || options.deployTarget
+    ? { release: options.deployTarget ? { to: options.deployTarget } : {} }
+    : {}
+
+/** The finding of a check that broke. */
+const CHECK_FAILED = 'check-failed'
+
+const couldNotStart = (
+  title: string,
+  dir: string,
+  error: unknown
+): Finding => ({
+  id: CHECK_FAILED,
+  severity: 'error',
+  message: `The check "${title}" could not start: ${error instanceof Error ? error.message : String(error)}`,
+  path: dir,
+  fixHint: 'Fix what stops it. Until it runs, what it looks for is not known.',
+})
+
+/** `paymentTrigger` as the id its check is reported under: `payment-trigger`. */
+const checkId = (exported: string): string =>
+  exported.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+
+/** A `pikkuCheck` to run, whoever ships it. */
+type Declared = {
+  name: string
+  title: string
+  load: () => Promise<LoadedCheck>
+  /** The project that declares it. Unset for one that ships with the CLI. */
+  owner?: string
+  /** What the add-on that ships it is wired as. */
+  addon?: string
+}
+
+/** Runs a `pikkuCheck` as one entry of the plan. */
+const fromCheck = (
+  { name, title, load, owner, addon }: Declared,
+  projects: CheckProjects
+): ValidateCheck => {
+  const prefix = addon ? `${addon}:` : ''
+  const data = (options: ValidateOptions): CheckData => ({
+    ...checkData(options),
+    ...(addon ? { addon: { name: addon } } : {}),
+  })
+  /** Loaded once: a check file that hangs must not be waited for in every package. */
+  let loading: Promise<LoadedCheck> | undefined
+  const loaded = () => (loading ??= load())
+  /** Why it could not be asked whether it applies, by folder. It is planned all the same, to say so. */
+  const failures = new Map<string, unknown>()
+  const failed = (dir: string, error: unknown): boolean => {
+    const same = [...failures.values()].some(
+      (known) => String(known) === String(error)
+    )
+    if (!same) failures.set(dir, error)
+    return !same
+  }
+  return {
+    id: prefix + checkId(name),
+    subject: title,
+    applies: async ({ dir }, options) => {
+      let check: LoadedCheck
+      try {
+        check = await loaded()
+      } catch (error) {
+        // Said once, for the project that declares it.
+        return owner === dir && failed(dir, error)
+      }
+      const looksHere =
+        check.scope === 'package' || (owner ? owner === dir : isProject(dir))
+      if (!looksHere) return false
+      try {
+        return await projects.applies(check, dir, data(options))
+      } catch (error) {
+        // The `app-project` check stops the run over that, naming the file.
+        if (!owner && error instanceof UnreadableConfigError) return false
+        return failed(dir, error)
+      }
+    },
+    run: async ({ dir, project }, options) => {
+      if (failures.has(dir)) {
+        return [couldNotStart(title, dir, failures.get(dir))]
+      }
+      const found = await projects.run(await loaded(), dir, data(options))
+      // A check that broke is not a rule the project can turn off.
+      const broken = found.filter((f) => f.id === CHECK_FAILED)
+      const reported = found
+        .filter((f) => f.id !== CHECK_FAILED)
+        .map((f) => ({ ...f, id: prefix + f.id }))
+      // The project's rules hold in its packages, unless a package has its own.
+      const rules = {
+        ...(project ? projects.rules(project) : {}),
+        ...projects.rules(dir),
+      }
+      return [...applyRuleSeverity(reported, rules), ...broken]
+    },
+  }
+}
+
+/** The checks a project declares or gets from its add-ons, from the list `pikku all` wrote. */
+const declaredChecks = (
+  dir: string,
+  projects: CheckProjects
+): ValidateCheck[] => {
+  try {
+    return Object.entries(projects.declared(dir)).map(([key, listed]) => {
+      const addon = listed.addon?.name
+      const name = addon ? key.slice(addon.length + 1) : key
+      const load = () => projects.loadCheck(dir, name, listed)
+      return fromCheck(
+        { name, title: listed.title, load, owner: dir, addon },
+        projects
+      )
+    })
+  } catch (error) {
+    const file = projects.listFile(dir)
+    return [
+      {
+        id: 'declared-checks',
+        subject: "The list of the project's checks can be read",
+        applies: async (target) => target.dir === dir,
+        run: async () => [
+          {
+            id: CHECK_FAILED,
+            severity: 'error',
+            message: `The list of the project's checks cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+            path: file,
+            fixHint: 'Run `pikku all` to write it again.',
+          },
+        ],
+      },
+    ]
+  }
+}
+
+/** Planned only when it has something to say. */
+const checksCurrent = (dir: string, projects: CheckProjects): ValidateCheck => {
+  let reason: string | undefined
+  return {
+    id: 'checks-current',
+    subject: "The project's checks are the ones listed",
+    applies: async (target) => {
+      if (target.dir !== dir) return false
+      try {
+        reason = await projects.outOfDate(dir)
+      } catch (error) {
+        // The `app-project` check stops the run over that, naming the file.
+        if (error instanceof UnreadableConfigError) return false
+        reason = `Whether the list of checks is current cannot be told: ${error instanceof Error ? error.message : String(error)}`
+      }
+      return reason !== undefined
+    },
+    run: async () => [
+      {
+        id: CHECK_FAILED,
+        severity: 'error',
+        message: reason!,
+        path: dir,
+        fixHint: 'Run `pikku all` and fix what it reports.',
+      },
+    ],
+  }
+}
 
 export type ValidationPlan = Array<{
   check: ValidateCheck
   target: ValidateTarget
 }>
 
+/** The nearest project a folder belongs to: itself, or one it is inside. */
+const projectOf = (
+  dir: string,
+  projects: ReadonlyMap<string, unknown>
+): string | undefined => {
+  for (let at = dir; ; at = dirname(at)) {
+    if (projects.has(at)) return at
+    if (dirname(at) === at) return undefined
+  }
+}
+
 export async function planValidation(
   root: string,
-  options: ValidateOptions = {}
+  options: ValidateOptions = {},
+  projects = new CheckProjects()
 ): Promise<ValidationPlan> {
+  const shipped = [
+    ...OLDER_CHECKS,
+    ...Object.entries(PIKKU_CHECKS).map(([name, check]) =>
+      fromCheck({ name, title: check.title, load: async () => check }, projects)
+    ),
+  ]
   const plan: ValidationPlan = []
-  for (const target of await discoverTargets(root)) {
-    for (const check of CHECKS) {
+  const targets = await discoverTargets(resolve(root))
+  const declared = new Map(
+    targets
+      .filter(({ dir }) => isProject(dir))
+      .map(({ dir }) => [
+        dir,
+        [checksCurrent(dir, projects), ...declaredChecks(dir, projects)],
+      ])
+  )
+  for (const found of targets) {
+    const target = { ...found, project: projectOf(found.dir, declared) }
+    const own = declared.get(target.project ?? '') ?? []
+    for (const check of [...shipped, ...own]) {
       if (await check.applies(target, options)) plan.push({ check, target })
     }
   }
@@ -424,30 +501,87 @@ export type ValidateReport = {
   findings: Finding[]
 }
 
-export async function runValidate(
-  root: string,
-  options: ValidateOptions = {}
-): Promise<ValidateReport> {
-  await ensureInspectorEngine()
-  const plan = await planValidation(root, options)
-  const findings: Finding[] = []
-  const ran: ValidateReport['ran'] = []
+/** One validation: its plan, and what its checks have found so far. */
+export class ValidateRun {
+  private findings: Finding[] = []
+  private ran: ValidateReport['ran'] = []
 
-  for (const { check, target } of plan) {
-    findings.push(...(await check.run(target, options)))
-    ran.push({
+  private constructor(
+    private root: string,
+    private options: ValidateOptions,
+    public plan: ValidationPlan
+  ) {}
+
+  static async start(
+    root: string,
+    options: ValidateOptions = {}
+  ): Promise<ValidateRun> {
+    await ensureInspectorEngine()
+    if (!options.verify?.codegen) {
+      return new ValidateRun(root, options, await planValidation(root, options))
+    }
+    // Codegen decides which checks there are and what they read, so it comes
+    // before the plan and not as one of its steps.
+    const first: ValidationPlan = []
+    for (const target of await discoverTargets(resolve(root))) {
+      if (await VERIFY.applies(target, options)) {
+        first.push({ check: VERIFY, target })
+      }
+    }
+    const run = new ValidateRun(root, options, first)
+    for (const index of first.keys()) await run.run(index)
+    run.plan = (await planValidation(root, options)).filter(
+      ({ check }) => check !== VERIFY
+    )
+    return run
+  }
+
+  /** A run of the lint checks alone, over every target they apply to. */
+  static async lint(root: string): Promise<ValidateRun> {
+    const plan: ValidationPlan = []
+    const targets = await discoverTargets(resolve(root))
+    for (const check of LINT) {
+      for (const target of targets) {
+        if (await check.applies(target, {})) plan.push({ check, target })
+      }
+    }
+    return new ValidateRun(root, {}, plan)
+  }
+
+  async run(index: number): Promise<void> {
+    const { check, target } = this.plan[index]!
+    this.findings.push(...(await check.run(target, this.options)))
+    this.ran.push({
       checkId: check.id,
       subject: check.subject,
       target: target.label,
     })
   }
 
-  return {
-    ok: !findings.some(
-      (f) => f.severity === 'error' || f.severity === 'critical'
-    ),
-    root,
-    ran,
-    findings,
+  report(): ValidateReport {
+    return {
+      ok: !this.findings.some(
+        (f) => f.severity === 'error' || f.severity === 'critical'
+      ),
+      root: this.root,
+      ran: this.ran,
+      findings: this.findings,
+    }
   }
+}
+
+export async function runValidate(
+  root: string,
+  options: ValidateOptions = {}
+): Promise<ValidateReport> {
+  const run = await ValidateRun.start(root, options)
+  for (const index of run.plan.keys()) await run.run(index)
+  return run.report()
+}
+
+/** The lint setup and then the run, for every app project under `root`. */
+export async function runLint(root: string): Promise<ValidateReport> {
+  const run = await ValidateRun.lint(root)
+  for (const index of run.plan.keys()) await run.run(index)
+  return run.report()
 }

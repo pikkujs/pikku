@@ -10,7 +10,7 @@ import {
   runSharedProjectChecks,
 } from './shared-checks.js'
 import { runTypeIdentityChecks } from './type-identity-checks.js'
-import { runOxlintRun, runOxlintSetupChecks } from './oxlint-checks.js'
+import { runLintRun, runLintSetupChecks } from './lint-checks.js'
 import { runDeployReadinessChecks } from './deploy-readiness-checks.js'
 import { pikkuMappingsOf } from './project-layout-checks.js'
 import { migrationCreatesTable } from './shared-checks.js'
@@ -558,7 +558,7 @@ export async function runProjectChecks(
 
   if (withRegistryChecks) {
     findings.push(...(await runTypeIdentityChecks(root)))
-    findings.push(...(await runOxlintSetupChecks(root)))
+    findings.push(...(await runLintSetupChecks(root)))
   }
 
   // ── undeclared dependencies ────────────────────────────────────────────
@@ -1975,11 +1975,11 @@ export async function runProjectChecks(
     )
   }
 
-  // ── oxlint (last: it is the slow one) ──────────────────────────────────
+  // ── bun lint (last: it is the slow one) ──────────────────────────────────
   // Type-aware, so it is held back with the type-check: `skipTypecheck` is
   // "structural checks only" (the deploy guard runs it that way).
   if (withRegistryChecks && !opts.skipTypecheck) {
-    findings.push(...(await runOxlintRun(root)))
+    findings.push(...(await runLintRun(root)))
   }
 
   const ok = !findings.some(

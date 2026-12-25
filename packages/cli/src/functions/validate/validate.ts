@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { findOwnParts, ownPartsReport } from '../../oxlint/find-own-parts.js'
+import { findOwnParts, ownPartsReport } from '../../lint/find-own-parts.js'
 import type { CLILogger } from '../../services/cli-logger.service.js'
 import { added, changed, dim, removed } from '../../utils/output.js'
 import {
@@ -127,6 +127,11 @@ export async function runProjectValidate(
   return runValidate(root, options)
 }
 
+export const ValidateRequest = ValidateInput.omit({ explain: true }).extend({
+  /** Where to look for the project from. */
+  startDir: z.string(),
+})
+
 /** The reasons the project gives for making parts by hand; checks nothing. */
 export async function explainProject(
   startDir = process.cwd()
@@ -164,15 +169,13 @@ export const guardProjectChecks =
     }
   }
 
-/** "2 addons, 1 app project" — what the run actually looked at. */
+const count = (n: number, noun: string): string =>
+  `${n} ${noun}${n === 1 ? '' : 's'}`
+
+/** "38 checks in 4 folders": what the run actually looked at. */
 function describeRan(ran: z.infer<typeof ValidateOutput>['ran']): string {
-  const bySubject = new Map<string, number>()
-  for (const entry of ran) {
-    bySubject.set(entry.subject, (bySubject.get(entry.subject) ?? 0) + 1)
-  }
-  return [...bySubject]
-    .map(([subject, count]) => `${count} ${subject}${count === 1 ? '' : 's'}`)
-    .join(', ')
+  const folders = new Set(ran.map((entry) => entry.target)).size
+  return `${count(ran.length, 'check')} in ${count(folders, 'folder')}`
 }
 
 export const renderValidate = (
@@ -204,7 +207,7 @@ export const renderValidate = (
   }
 
   if (findings.length === 0) {
-    console.log(added(`✓  All checks passed — checked ${describeRan(ran)}`))
+    console.log(added(`✓  All checks passed — ${describeRan(ran)}`))
     return
   }
 

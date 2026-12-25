@@ -77,7 +77,7 @@ export class PikkuLocalChannelHandler<
   // The base class declares `open(): void`; this override is intentionally
   // async (callers already await it). Widening the exported base signature is
   // a public API change, so the rule is suppressed for this one override.
-  // oxlint-disable-next-line typescript/no-misused-promises
+  // eslint-disable-next-line typescript/no-misused-promises
   public async open(): Promise<void> {
     this.getChannel().state = 'open'
     this.heartbeat?.start()

@@ -293,7 +293,7 @@ export async function warnOnSplitTypeIdentity(
   rootDir: string,
   logger: { warn: (message: string) => void }
 ): Promise<void> {
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env?.PIKKU_SKIP_TYPE_IDENTITY_CHECK) return
   const findings = await runTypeIdentityChecks(rootDir).catch(() => [])
   if (findings.length === 0) return

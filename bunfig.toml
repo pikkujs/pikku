@@ -1,0 +1,91 @@
+[lint]
+plugins = ["./scripts/lint/pikku-plugin.ts"]
+typeAware = true
+ignorePatterns = [
+  "packages/cli/examples/**",
+  "packages/inspector-go/testdata/**",
+  "inspector-parity/fixtures/**",
+]
+
+[lint.categories]
+correctness = "warn"
+
+[lint.rules]
+"no-unused-vars" = "off"
+"no-empty-pattern" = "off"
+"no-var" = "warn"
+"oxc/no-accumulating-spread" = "warn"
+"n/no-process-env" = "warn"
+"import/no-cycle" = "warn"
+"typescript/consistent-type-imports" = "error"
+"typescript/no-import-type-side-effects" = "error"
+"typescript/prefer-optional-chain" = "warn"
+"unicorn/prefer-array-flat-map" = "error"
+"unicorn/prefer-includes" = "error"
+"unicorn/prefer-optional-catch-binding" = "error"
+"unicorn/throw-new-error" = "error"
+"typescript/no-misused-promises" = "error"
+"typescript/no-floating-promises" = ["error", { allowForKnownSafeCalls = [{ from = "package", package = "node:test", name = ["describe", "it", "test", "suite", "skip", "todo", "only"] }] }]
+# Bun turns these on by default. This repo does not lint with them.
+"bun:test/no-disabled-tests" = "off"
+"bun:test/no-export" = "off"
+"bun:test/no-focused-tests" = "off"
+"bun:test/valid-describe-callback" = "off"
+"bun:test/valid-expect" = "off"
+"bun:test/valid-expect-in-promise" = "off"
+"no-case-declarations" = "off"
+"no-empty" = "off"
+"no-fallthrough" = "off"
+"no-octal" = "off"
+"no-prototype-builtins" = "off"
+"no-regex-spaces" = "off"
+"no-unexpected-multiline" = "off"
+"no-useless-assignment" = "off"
+"prefer-const" = "off"
+"prefer-rest-params" = "off"
+"prefer-spread" = "off"
+"preserve-caught-error" = "off"
+"promise/no-callback-in-promise" = "off"
+"promise/no-new-statics" = "off"
+"promise/valid-params" = "off"
+"typescript/ban-ts-comment" = "off"
+"typescript/no-array-constructor" = "off"
+"typescript/no-empty-object-type" = "off"
+"typescript/no-explicit-any" = "off"
+"typescript/no-namespace" = "off"
+"typescript/no-unnecessary-type-assertion" = "off"
+"typescript/no-unnecessary-type-constraint" = "off"
+"typescript/no-unsafe-argument" = "off"
+"typescript/no-unsafe-assignment" = "off"
+"typescript/no-unsafe-call" = "off"
+"typescript/no-unsafe-enum-comparison" = "off"
+"typescript/no-unsafe-function-type" = "off"
+"typescript/no-unsafe-member-access" = "off"
+"typescript/no-unsafe-return" = "off"
+"typescript/only-throw-error" = "off"
+"typescript/prefer-promise-reject-errors" = "off"
+"typescript/require-await" = "off"
+"typescript/restrict-plus-operands" = "off"
+"react/*" = "off"
+"react-hooks/*" = "off"
+"promise/*" = "off"
+"no-unused-private-class-members" = "off"
+
+[[lint.overrides]]
+files = ["packages/cli/src/**", "packages/core/src/**"]
+rules = { "n/no-process-env" = "error" }
+
+[[lint.overrides]]
+files = ["packages/addon/pikku-changes-cli/src/**/*.ts"]
+rules = { "no-restricted-imports" = ["error", { paths = [
+  { name = "node:child_process", importNames = ["spawnSync", "execSync", "execFileSync"], message = "Run tools asynchronously with an explicit cwd and an absolute pinned binary (runCli), so a run can be stopped and a gate never blocks the engine." },
+  { name = "child_process", importNames = ["spawnSync", "execSync", "execFileSync"], message = "Run tools asynchronously with an explicit cwd and an absolute pinned binary (runCli), so a run can be stopped and a gate never blocks the engine." },
+] }] }
+
+[[lint.overrides]]
+files = ["packages/addon/pikku-changes-cli/test/**/*.test.ts"]
+rules = { "no-restricted-imports" = "off" }
+
+[[lint.overrides]]
+files = ["packages/**/src/**/*.ts", "packages/**/src/**/*.tsx"]
+rules = { "pikku/no-exported-constants" = "warn" }

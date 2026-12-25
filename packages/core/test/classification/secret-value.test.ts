@@ -1,4 +1,5 @@
 import { describe, test } from 'node:test'
+import type { JSONValue } from '../../src/utils.js'
 import assert from 'node:assert/strict'
 import {
   createSecretValue,
@@ -116,7 +117,8 @@ const _typeAssertions = (
   sink: <T>(value: Safe<T>) => void,
   secretPromise: Promise<SecretValue<string>>,
   secretMap: Map<string, SecretValue<string>>,
-  secretSet: Set<SecretValue<string>>
+  secretSet: Set<SecretValue<string>>,
+  json: JSONValue
 ) => {
   // Nominal: not assignable to what it wraps.
   // @ts-expect-error a secret is not a string
@@ -169,6 +171,24 @@ const _typeAssertions = (
   sink(new Map([['k', 'v']]))
   sink(new Set(['plain']))
 
+  // A JSON type refers to itself, so it has to pass without being walked.
+  sink(json)
+  // zod's JSON type has no `undefined`, and refers to itself too.
+  type ZodJSON =
+    string | number | boolean | null | ZodJSON[] | { [key: string]: ZodJSON }
+  const fromZod = {} as { address: Record<string, ZodJSON> | null }
+  sink(fromZod)
+  sink({ x: {} as Record<string, JSONValue> })
+  const _returned = (value: Safe<JSONValue>): JSONValue => value
+  void _returned
+  // Being beside JSON, or in a list of records, hides nothing.
+  // @ts-expect-error nor beside a JSON value
+  sink({ json, token: secret })
+  // @ts-expect-error nor as a record value
+  sink({} as Record<string, SecretValue<string>>)
+  // @ts-expect-error nor deep among plain data
+  sink({ deep: { list: [{ token: secret, n: 1 }] } })
+
   // `any` cannot be guarded and must stay usable rather than collapsing to never.
   sink(anything)
 }
@@ -187,6 +207,14 @@ const _sinkAssertions = async (
   logger.info(secret)
   // @ts-expect-error nor nested in a log message
   logger.info({ token: secret })
+  const indexed: { [key: string]: any; token: SecretValue<string> } = {
+    token: secret,
+  }
+  // @ts-expect-error a known field is still a secret despite the index signature
+  logger.info(indexed)
+  const key = Symbol()
+  // @ts-expect-error a symbol key cannot hide a secret
+  logger.info({ label: 'x', [key]: secret })
   // @ts-expect-error nor in the log metadata
   logger.info('using', { token: secret })
 

@@ -11,10 +11,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, test } from 'node:test'
 import {
+  appCustomCss,
   customClassesOf,
-  runStylingChecks,
   inlineStyles,
-} from '../../../src/functions/validate/styling-checks.js'
+} from '../../../src/functions/validate/checks/app-custom-css.check.js'
+import { CheckProjects } from '../../../src/functions/validate/check-projects.js'
+
+const runCheckIn = (dir: string) => new CheckProjects().run(appCustomCss, dir)
 
 const roots: string[] = []
 afterEach(() => {
@@ -44,12 +47,12 @@ const write = (dir: string, name: string, css: string) =>
   writeFileSync(join(dir, 'src', 'styles', name), css)
 
 describe('validate and app styling', () => {
-  test('the first run freezes what is there and reports nothing', () => {
+  test('the first run freezes what is there and reports nothing', async () => {
     const { repo } = app(
       { 'globals.css': entry, 'site.css': '.hero { color: red }' },
       '<p style={{ color: "red" }} />'
     )
-    const first = runStylingChecks(repo)
+    const first = await runCheckIn(repo)
     assert.deepStrictEqual(
       first.map((f) => f.path.endsWith('Page.tsx')),
       [true]
@@ -62,9 +65,9 @@ describe('validate and app styling', () => {
     ])
   })
 
-  test('a new stylesheet, a module and a new class are refused', () => {
+  test('a new stylesheet, a module and a new class are refused', async () => {
     const { repo, dir } = app({ 'globals.css': entry })
-    runStylingChecks(repo)
+    await runCheckIn(repo)
     write(dir, 'public-site.css', '.home-hero h1 { color: red }')
     write(dir, 'a.module.css', '.x { color: red }')
     write(
@@ -72,7 +75,7 @@ describe('validate and app styling', () => {
       'globals.css',
       `${entry}\n@utility course-offer { color: red }\n.card { padding: 1px }`
     )
-    const findings = runStylingChecks(repo)
+    const findings = await runCheckIn(repo)
     assert.deepStrictEqual(
       findings.map((f) => f.id),
       ['app-custom-css', 'app-custom-css', 'app-custom-css']
@@ -85,15 +88,15 @@ describe('validate and app styling', () => {
     )
   })
 
-  test('what is frozen passes, and the baseline shrinks as it is converted', () => {
+  test('what is frozen passes, and the baseline shrinks as it is converted', async () => {
     const { repo, dir } = app({
       'globals.css': entry,
       'site.css': "@import 'tailwindcss'; .a{} .b{}",
     })
-    runStylingChecks(repo)
-    assert.deepStrictEqual(runStylingChecks(repo), [])
+    await runCheckIn(repo)
+    assert.deepStrictEqual(await runCheckIn(repo), [])
     write(dir, 'site.css', "@import 'tailwindcss'; .a{}")
-    assert.deepStrictEqual(runStylingChecks(repo), [])
+    assert.deepStrictEqual(await runCheckIn(repo), [])
     const baseline = JSON.parse(
       readFileSync(join(repo, 'styling-baseline.json'), 'utf8')
     )
@@ -102,7 +105,7 @@ describe('validate and app styling', () => {
       ['.a']
     )
     rmSync(join(dir, 'src', 'styles', 'site.css'))
-    assert.deepStrictEqual(runStylingChecks(repo), [])
+    assert.deepStrictEqual(await runCheckIn(repo), [])
     assert.deepStrictEqual(
       JSON.parse(readFileSync(join(repo, 'styling-baseline.json'), 'utf8'))
         .stylesheets,
@@ -110,17 +113,17 @@ describe('validate and app styling', () => {
     )
   })
 
-  test('every style prop is refused, whatever its value', () => {
+  test('every style prop is refused, whatever its value', async () => {
     const { repo } = app(
       { 'globals.css': entry },
       '<p style={{ marginTop: 24 }} /><i style={{ width: `${p}%` }} />'
     )
-    const findings = runStylingChecks(repo)
+    const findings = await runCheckIn(repo)
     assert.strictEqual(findings.length, 1)
     assert.match(findings[0].message, /2 style props/)
   })
 
-  test('classes inside @theme and @layer base do not count, and nothing is written for a clean app', () => {
+  test('classes inside @theme and @layer base do not count, and nothing is written for a clean app', async () => {
     assert.deepStrictEqual(
       customClassesOf(
         '@layer base { .prose a { color: red } } @theme { --x: 1 }'
@@ -129,7 +132,7 @@ describe('validate and app styling', () => {
     )
     assert.strictEqual(inlineStyles('<p style={{ "--x": 1 }} />'), 1)
     const { repo } = app({ 'globals.css': entry })
-    assert.deepStrictEqual(runStylingChecks(repo), [])
+    assert.deepStrictEqual(await runCheckIn(repo), [])
     assert.ok(existsSync(join(repo, 'styling-baseline.json')))
   })
 })

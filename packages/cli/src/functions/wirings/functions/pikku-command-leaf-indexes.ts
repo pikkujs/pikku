@@ -35,6 +35,7 @@ export const leafEntries = [
   ['mcp', ['mcpTypesFile']],
   ['agent', ['agentTypesFile']],
   ['attention', ['attentionTypesFile']],
+  ['check', ['checkTypesFile']],
   ['cli', ['cliTypesFile']],
   ['addon', ['addonTypesFile']],
   ['secrets', ['secretTypesFile', 'secretsFile']],

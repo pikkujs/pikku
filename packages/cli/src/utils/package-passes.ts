@@ -35,9 +35,9 @@ export const rootPackagePasses = (config: {
   configPath?: string
 }): ListedPackage[] => {
   if (
-    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+    // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     process.env.PIKKU_DEPLOY_CODEGEN === '1' ||
-    // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+    // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     process.env[PACKAGE_PASS_ENV] === '1'
   ) {
     return []

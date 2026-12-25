@@ -94,6 +94,18 @@ func Create(opts Options, cache *Cache) (*Program, error) {
 		compilerOpts.BaseUrl = po.BaseUrl
 		compilerOpts.RootDirs = po.RootDirs
 		compilerOpts.PathsBasePath = po.PathsBasePath
+		// The declarations the project says it uses: without them what comes
+		// from `node:` or a global reads as `any`.
+		if po.Types != nil {
+			compilerOpts.Types = po.Types
+		}
+		compilerOpts.TypeRoots = po.TypeRoots
+		compilerOpts.ConfigFilePath = po.ConfigFilePath
+		// With these, an import that points into the build output is read from
+		// its source, as tsc reads it.
+		compilerOpts.RootDir = po.RootDir
+		compilerOpts.OutDir = po.OutDir
+		compilerOpts.DeclarationDir = po.DeclarationDir
 	}
 	parsed := tsoptions.NewParsedCommandLine(compilerOpts, roots, tspath.ComparePathsOptions{
 		UseCaseSensitiveFileNames: fsys.UseCaseSensitiveFileNames(),

@@ -9,6 +9,9 @@ import {
 } from '../../../src/functions/validate/type-identity-checks.js'
 import { planValidation } from '../../../src/functions/validate/validate-registry.js'
 
+const { runWorkspaceChecks } =
+  await import('../../../src/functions/validate/structure-checks.js')
+
 const makeTmp = () => mkdtemp(join(tmpdir(), 'pikku-type-identity-'))
 
 const writeJson = async (path: string, value: unknown) => {
@@ -171,13 +174,10 @@ describe('split type identity via a linked dependency', () => {
     })
   })
 
-  test('is not planned at all when nothing is installed', async () => {
+  test('reports nothing when nothing is installed', async () => {
     await withTmpPair(async (root) => {
       await writeJson(join(root, 'package.json'), { name: 'root' })
-      const planned = (await planValidation(root)).filter(
-        ({ check }) => check.id === 'type-identity'
-      )
-      assert.deepEqual(planned, [])
+      assert.deepEqual(await runWorkspaceChecks(root), [])
     })
   })
 
@@ -192,7 +192,7 @@ describe('split type identity via a linked dependency', () => {
       })
       await mkdir(join(root, 'node_modules'), { recursive: true })
       const planned = (await planValidation(root)).filter(
-        ({ check }) => check.id === 'type-identity'
+        ({ check }) => check.id === 'workspace'
       )
       assert.equal(planned.length, 1)
       assert.equal(planned[0]?.target.label, '.')
@@ -293,7 +293,7 @@ describe('an installed pikku package resolving its own copy', () => {
         '4.6.5'
       )
       const planned = (await planValidation(root)).filter(
-        ({ check }) => check.id === 'type-identity'
+        ({ check }) => check.id === 'workspace'
       )
       assert.equal(planned.length, 1)
     })

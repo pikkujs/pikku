@@ -64,6 +64,8 @@ type Context struct {
 	// declaredUnknowns is read by the generated-schema check once schemas exist;
 	// it is not part of the serialized state.
 	declaredUnknowns map[string]map[string]bool
+	// reported holds what criticalOnce has said.
+	reported map[string]bool
 
 	// gateNames caches localGateNames per file (check_indirect.go).
 	gateNames map[*ast.SourceFile]map[string]bool

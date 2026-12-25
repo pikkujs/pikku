@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { cp, mkdir, readdir } from 'node:fs/promises'
+import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { readTsconfigOutDir } from '../../inspector-helpers.js'
 import { pikkuSessionlessFunc } from '#pikku/function'
@@ -33,7 +33,7 @@ const tscEmitsIt = (file: string) =>
 
 /** Findings wait in the output dir, unsent; a published package must not carry them. */
 const heldFindings = (rootDir: string, file: string) => {
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   const configured = process.env.PIKKUSTUDIO_FINDINGS_DIR
   const dirs = [join(rootDir, '.pikku', 'findings')]
   if (configured) dirs.push(resolve(configured))
@@ -104,6 +104,14 @@ export const pikkuDist = pikkuSessionlessFunc<{ distDir?: string }, void>({
       ...(await walk(outDir)),
       ...inCodeDirectories(rootDir, projectFiles),
     ])
+
+    // Neither `tsc` nor a copy deletes, so a list of checks that is gone would
+    // still be published and its checks run in the apps that install this.
+    if (config.checksMetaJsonFile && !existsSync(config.checksMetaJsonFile)) {
+      await rm(join(distDir, relative(rootDir, config.checksMetaJsonFile)), {
+        force: true,
+      })
+    }
 
     for (const { from, to } of copies) {
       await mkdir(dirname(to), { recursive: true })

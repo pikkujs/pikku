@@ -142,7 +142,7 @@ export const serve = pikkuSessionlessFunc<
     const liveRuns =
       requiredServices.has('otlpLive') ||
       resolveScaffoldFeature('otlpRuns', config.scaffold?.otlpRuns).enabled
-    // oxlint-disable-next-line node/no-process-env -- server bootstrap: the runtime telemetry reads its whole configuration from the environment it is given
+    // eslint-disable-next-line node/no-process-env -- server bootstrap: the runtime telemetry reads its whole configuration from the environment it is given
     const telemetry = createRuntimeTelemetry(process.env, {
       logger: new ConsoleLogger(),
       serviceName: basename(config.rootDir),
@@ -247,7 +247,7 @@ export const serve = pikkuSessionlessFunc<
       paths: hostModulePaths,
     } = await loadPlatformServicesOption(platformServices, baseLocalServices, {
       rootDir: config.rootDir,
-      // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+      // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
       env: process.env,
       requiredServices: [
         ...new Set([

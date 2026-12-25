@@ -166,6 +166,18 @@ pub fn create(opts: &Options, cache: Option<&Cache>) -> Result<Program, String> 
         compiler_opts.base_url = po.base_url.clone();
         compiler_opts.root_dirs = po.root_dirs.clone();
         compiler_opts.paths_base_path = po.paths_base_path.clone();
+        // The declarations the project says it uses: without them what comes
+        // from `node:` or a global reads as `any`.
+        if po.types.is_some() {
+            compiler_opts.types = po.types.clone();
+        }
+        compiler_opts.type_roots = po.type_roots.clone();
+        compiler_opts.config_file_path = po.config_file_path.clone();
+        // With these, an import that points into the build output is read from
+        // its source, as tsc reads it.
+        compiler_opts.root_dir = po.root_dir.clone();
+        compiler_opts.out_dir = po.out_dir.clone();
+        compiler_opts.declaration_dir = po.declaration_dir.clone();
     }
     let parsed = tsoptions::new_parsed_command_line(
         P::new(compiler_opts),

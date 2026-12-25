@@ -25,7 +25,7 @@ import { z } from 'zod'
 
 export const RemoteQueueJob = z.object({
   queueName: z.string(),
-  data: z.unknown().optional(),
+  data: z.json().optional(),
   jobId: z.string().optional(),
   traceparent: z.string().optional(),
   pikkuUserId: z.string().optional(),

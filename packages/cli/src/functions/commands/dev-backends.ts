@@ -221,7 +221,7 @@ export const startDevBackends = async ({
       [...command.leading, ...proc.args],
       {
         cwd,
-        // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+        // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
         env: { ...process.env, ...env, PIKKU_NO_LOGO: '1' },
         stdio: ['ignore', 'pipe', 'pipe'],
       }

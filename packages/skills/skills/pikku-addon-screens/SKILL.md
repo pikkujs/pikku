@@ -161,13 +161,13 @@ pikku all          # in the host, after wireAddon: PKU346 if ui: true but no def
 Then build the host and check that the route and nav entry exist. Mechanics are host-specific:
 `references/studio-host.md` covers Pikku Studio's own repository (`pikkustudio-os`), the only host this skill was exercised against.
 
-| Code   | Meaning                                                                                    |
-| ------ | ------------------------------------------------------------------------------------------ |
-| PKU345 | a `definePlugin` field is not a literal; `component` must be `() => import('<literal>')`   |
+| Code   | Meaning                                                                                     |
+| ------ | ------------------------------------------------------------------------------------------- |
+| PKU345 | a `definePlugin` field is not a literal; `component` must be `() => import('<literal>')`    |
 | PKU346 | `wireAddon({ ui: true })` but the package declares no screens, things, widgets or messaging |
-| PKU357 | two screens of the addon share a path                                                      |
-| PKU358 | a title key is missing from `messages/en.json`                                             |
-| PKU359 | `nav.badge` names no function of the addon                                                 |
+| PKU357 | two screens of the addon share a path                                                       |
+| PKU358 | a title key is missing from `messages/en.json`                                              |
+| PKU359 | `nav.badge` names no function of the addon                                                  |
 
 ## Hosts
 

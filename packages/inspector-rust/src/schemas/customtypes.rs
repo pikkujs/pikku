@@ -126,6 +126,9 @@ pub fn generate_custom_types(tm: &TypesMap) -> (String, Vec<String>) {
     let mut names = tm.custom_type_keys();
     locale_sort(&mut names);
 
+    // A contract may name JSONValue without the project importing it, as the
+    // type inferred from `z.record(z.string(), Json)` does.
+    let mut needs_json_value = false;
     let mut decls: Vec<String> = Vec::new();
     for original_name in &names {
         let ct = tm.custom_type(original_name).expect("key from custom_type_keys");
@@ -145,10 +148,9 @@ pub fn generate_custom_types(tm: &TypesMap) -> (String, Vec<String>) {
             if type_string.contains(&format!("\"{type_name}\"")) || UTILITY_TYPE_NAMES.contains(&type_name) {
                 continue;
             }
-            if let Ok(meta) = tm.get_type_meta(type_name) {
-                if meta.path.as_deref().is_some_and(|p| !p.is_empty()) {
-                    required.add(&meta.original_name);
-                }
+            match tm.get_type_meta(type_name) {
+                Ok(meta) if meta.path.as_deref().is_some_and(|p| !p.is_empty()) => required.add(&meta.original_name),
+                _ => needs_json_value |= type_name == "JSONValue",
             }
         }
 
@@ -172,10 +174,13 @@ pub fn generate_custom_types(tm: &TypesMap) -> (String, Vec<String>) {
         imports_by_path.entry(path).or_default().add(&meta.original_name);
     }
 
-    let imports: Vec<String> = paths
+    let mut imports: Vec<String> = paths
         .iter()
         .map(|p| format!("import type {{ {} }} from '{}'", imports_by_path[p].items.join(", "), p))
         .collect();
+    if needs_json_value {
+        imports.push("import type { JSONValue } from '@pikku/core/utils'".to_string());
+    }
     (format!("{}\n\n{}", imports.join("\n"), decls.join("\n")), required.items)
 }
 
@@ -262,6 +267,13 @@ mod tests {
             ["AttentionInput", "InlineInput", "Imported", "AttentionOutput", "Unknown"].iter().map(|s| s.to_string()).collect();
         let got = named_type_imports(&tm, &names, &["Imported".to_string()]);
         assert_eq!(got, "import type { AttentionInput, AttentionOutput } from '/p/attention.ts'\n");
+    }
+
+    #[test]
+    fn imports_json_value_when_a_contract_names_it() {
+        let mut tm = TypesMap::new();
+        tm.add_custom_type("BankInput", "Record<string, JSONValue>", vec![]);
+        assert!(generate_custom_types(&tm).0.contains("import type { JSONValue } from '@pikku/core/utils'"));
     }
 
     #[test]

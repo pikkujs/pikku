@@ -147,6 +147,9 @@ func GenerateCustomTypes(tm *typesmap.TypesMap) (string, []string) {
 	names := tm.CustomTypeKeys()
 	localeSort(names)
 
+	// A contract may name JSONValue without the project importing it, as the
+	// type inferred from `z.record(z.string(), Json)` does.
+	needsJSONValue := false
 	var decls []string
 	for _, originalName := range names {
 		ct, _ := tm.CustomType(originalName)
@@ -167,6 +170,8 @@ func GenerateCustomTypes(tm *typesmap.TypesMap) (string, []string) {
 			}
 			if meta, err := tm.GetTypeMeta(typeName); err == nil && meta.Path != nil && *meta.Path != "" {
 				required.add(meta.OriginalName)
+			} else if typeName == "JSONValue" {
+				needsJSONValue = true
 			}
 		}
 
@@ -198,6 +203,9 @@ func GenerateCustomTypes(tm *typesmap.TypesMap) (string, []string) {
 	imports := make([]string, len(paths))
 	for i, p := range paths {
 		imports[i] = "import type { " + strings.Join(importsByPath[p].items, ", ") + " } from '" + p + "'"
+	}
+	if needsJSONValue {
+		imports = append(imports, "import type { JSONValue } from '@pikku/core/utils'")
 	}
 	return strings.Join(imports, "\n") + "\n\n" + strings.Join(decls, "\n"), required.items
 }

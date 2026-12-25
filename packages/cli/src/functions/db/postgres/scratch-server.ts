@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 export const SCRATCH_SERVER_ENV = 'PIKKU_SCRATCH_DATABASE_URL'
 
 export const scratchServerUrl = (): string | undefined =>
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   process.env[SCRATCH_SERVER_ENV] || undefined
 
 const withDatabase = (url: string, database: string): string => {

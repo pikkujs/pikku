@@ -44,6 +44,6 @@ export const applyModelAliasOverride = (
     }
   }
 
-  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
+  // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   process.env.PIKKU_MODEL_ALIASES = model
 }

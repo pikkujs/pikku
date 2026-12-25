@@ -83,7 +83,7 @@ delay with a queue job or `workflow.sleep`, repeat with a scheduled task, or dec
 | **Trigger**   | Reacting in-process to an external event source (`wireTriggerSource` does not run on serverless targets: use a webhook source or a scheduled poll) | `references/trigger.md`                                                             |
 | **MCP**       | Exposing functions to an AI assistant as tools, resources or prompts                                                                               | `references/mcp.md`                                                                 |
 | **CLI**       | A terminal program with commands, subcommands and options                                                                                          | `references/cli.md`; end-to-end walkthrough in `references/cli-complete-example.md` |
-| **Messaging** | Register an outbound provider or handle incoming conversations and replies with `wireMessaging`                                                                   | `references/messaging-slack.md`                                                       |
+| **Messaging** | Register an outbound provider or handle incoming conversations and replies with `wireMessaging`                                                    | `references/messaging-slack.md`                                                     |
 
 Realtime and Channel are the pair most often confused. If the shape is "server
 pushes typed events to subscribers", use Realtime. Wire a `pikkuSubscribeFunc`
@@ -152,11 +152,11 @@ cron expression can decide which tasks fire. `pikku-deploy` has the comparison.
 
 ### Codegen owns several wirings — do not hand-write them
 
-| Turn it on            | Codegen writes                                                   | Never hand-write                                  |
-| --------------------- | ---------------------------------------------------------------- | ------------------------------------------------- |
-| `pikku enable rpc`    | `rpc-public.gen.ts` — the `POST /rpc/:rpcName` route             | A second route on the same path collides          |
-| `pikku enable events` | `events.gen.ts` for compatibility, with no route                 | Never accept arbitrary topic names from clients   |
-| `wireCLI`             | `<program>-channel.gen.ts` — the same commands over a channel    | It is regenerated on every build                  |
+| Turn it on            | Codegen writes                                                | Never hand-write                                |
+| --------------------- | ------------------------------------------------------------- | ----------------------------------------------- |
+| `pikku enable rpc`    | `rpc-public.gen.ts` — the `POST /rpc/:rpcName` route          | A second route on the same path collides        |
+| `pikku enable events` | `events.gen.ts` for compatibility, with no route              | Never accept arbitrary topic names from clients |
+| `wireCLI`             | `<program>-channel.gen.ts` — the same commands over a channel | It is regenerated on every build                |
 
 Enabling the RPC endpoint says the endpoint exists, not who may call it — each
 `expose: true` function is still gated by its own `auth`, permissions and scopes.

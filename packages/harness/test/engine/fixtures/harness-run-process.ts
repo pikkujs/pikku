@@ -96,7 +96,7 @@ const fakeFormatterGate = pikkuHarnessGate({
 })
 
 /** The lint gate, first held for 10 minutes by the fake CLI's `sleep` when the script says so. */
-const scriptedOxlintGate = pikkuHarnessGate({
+const scriptedLintGate = pikkuHarnessGate({
   name: 'lint',
   description: 'The lint gate, held when the run script says so',
   failOn: 'high',
@@ -119,7 +119,7 @@ const restartHarness = pikkuHarness({
   name: 'restart',
   description: 'Lints and formats a scripted change in a throwaway repo',
   agent: { model: 'default' },
-  gates: [scriptedOxlintGate, fakeFormatterGate],
+  gates: [scriptedLintGate, fakeFormatterGate],
 })
 
 const agent = async (input: RunInput, attempt: number) => {

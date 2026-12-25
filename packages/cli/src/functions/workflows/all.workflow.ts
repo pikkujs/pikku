@@ -83,6 +83,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
         workflow.do('Bootstrap MCP types', 'pikkuMCPTypes', null),
         workflow.do('Bootstrap AI agent types', 'pikkuAgentTypes', null),
         workflow.do('Bootstrap attention types', 'pikkuAttentionTypes', null),
+        workflow.do('Bootstrap check types', 'pikkuCheckTypes', null),
       ])
       if (!plan.addon) {
         await Promise.all([
@@ -255,6 +256,8 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       workflow.do('Trigger types', 'pikkuTriggerTypes', {}),
       workflow.do('AI agent types', 'pikkuAgentTypes', null),
       workflow.do('Attention types', 'pikkuAttentionTypes', null),
+      workflow.do('Check types', 'pikkuCheckTypes', null),
+      workflow.do('Checks', 'pikkuChecks', null),
       workflow.do('HTTP types', 'pikkuHTTPTypes', null),
       workflow.do('Channel types', 'pikkuChannelTypes', null),
       workflow.do('MCP types', 'pikkuMCPTypes', null),
@@ -704,6 +707,21 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     await workflow.do('Final leaf subpath entries', 'pikkuLeafIndexes', null)
 
     await workflow.do('Primitive declarations', 'pikkuAllPrimitives', null)
+    const unresolvedTypes = await workflow.do(
+      'Probe unresolved types',
+      'pikkuAllProbeUnresolvedTypes',
+      null
+    )
+    if (unresolvedTypes) {
+      await workflow.do('Re-inspect with all types', 'pikkuAllInspect', {
+        refresh: true,
+      })
+      await workflow.do('Functions with all types', 'pikkuFunctions', null)
+      await workflow.do('Schemas with all types', 'pikkuSchemas', null)
+    }
+
+    await workflow.do('Project structure', 'pikkuAllStructureChecks', null)
+
     await workflow.do('Surface usage', 'pikkuAllSurfaceUsage', null)
     await workflow.do(
       'Disabled and unused functions',

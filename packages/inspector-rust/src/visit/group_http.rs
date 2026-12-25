@@ -698,7 +698,7 @@ impl Context<'_> {
                 if !n.is_empty() {
                     m.inputs = vec![n.clone()];
                     m.input_schema_name = Some(n);
-                    self.record_declared_unknowns(&m.inputs, &[t]);
+                    self.record_declared_unknowns(&format!("The input of '{pikku_func_id}'"), &m.inputs, &[t], false);
                 }
             }
         }
@@ -708,7 +708,7 @@ impl Context<'_> {
         if !n.is_empty() {
             m.outputs = vec![n.clone()];
             m.output_schema_name = Some(n);
-            self.record_declared_unknowns(&m.outputs, &[ret]);
+            self.record_declared_unknowns(&format!("The output of '{pikku_func_id}'"), &m.outputs, &[ret], false);
         }
 
         // resolveFromConfigTypeArgs
@@ -727,7 +727,7 @@ impl Context<'_> {
             if !n.is_empty() {
                 m.inputs = vec![n.clone()];
                 m.input_schema_name = Some(n);
-                self.record_declared_unknowns(&m.inputs, &[type_args[0]]);
+                self.record_declared_unknowns(&format!("The input of '{pikku_func_id}'"), &m.inputs, &[type_args[0]], false);
             }
         }
         if m.outputs.is_empty() {
@@ -736,7 +736,7 @@ impl Context<'_> {
             if !n.is_empty() {
                 m.outputs = vec![n.clone()];
                 m.output_schema_name = Some(n);
-                self.record_declared_unknowns(&m.outputs, &[u]);
+                self.record_declared_unknowns(&format!("The output of '{pikku_func_id}'"), &m.outputs, &[u], false);
             }
         }
     }

@@ -477,9 +477,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 			outputNames, _ = s.getNamesAndTypes("Output", pikkuFuncId, ret)
 		}
 	}
-	s.recordDeclaredUnknowns(inputNames, inputTypes)
+	s.recordDeclaredUnknowns("The input of '"+pikkuFuncId+"'", inputNames, inputTypes, inputSchemaRef != nil)
 	if outputType := s.declaredOutputType(isListFunc, listConfig, generics, handler); outputType != nil {
-		s.recordDeclaredUnknowns(outputNames, []*checker.Type{outputType})
+		s.recordDeclaredUnknowns("The output of '"+pikkuFuncId+"'", outputNames, []*checker.Type{outputType}, outputSchemaRef != nil)
 	}
 
 	mcpOutputTypes := map[string]string{

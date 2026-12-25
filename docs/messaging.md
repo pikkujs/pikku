@@ -59,9 +59,15 @@ message parameter determines which replies the handler can return.
 
 ```ts
 import { pikkuSessionlessFunc } from '#pikku/function'
-import type { SlackInboundMessage, SlackOutboundMessage } from '@pikku/addon-slack/messaging'
+import type {
+  SlackInboundMessage,
+  SlackOutboundMessage,
+} from '@pikku/addon-slack/messaging'
 
-export const channelInfo = pikkuSessionlessFunc<SlackInboundMessage, SlackOutboundMessage>({
+export const channelInfo = pikkuSessionlessFunc<
+  SlackInboundMessage,
+  SlackOutboundMessage
+>({
   func: async (_, message) => ({
     text: message.metadata.channelId,
     richContent: { blocks: [{ type: 'divider' }] },
@@ -110,10 +116,7 @@ Use a disclosure-safe summary in `error`. Avoid raw exceptions, logs, personal d
 ## Configure a scope
 
 ```ts
-import {
-  createMessaging,
-  MessageRouter,
-} from '@pikku/core/messaging'
+import { createMessaging, MessageRouter } from '@pikku/core/messaging'
 import { KyselyMessagingStore } from '@pikku/kysely'
 
 const router = new MessageRouter({

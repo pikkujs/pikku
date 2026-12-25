@@ -14,16 +14,16 @@ The finding carries `code: 'PKU731'` (`ErrorCode.WORKER_UNFRIENDLY_TIMER`) and
 reads its severity from `lint.timers` (`error` default, `warn`, `off`), from the
 root config for a main package, like `lint.coreImport`.
 
-**It is a token scan, not an inspector helper and not an oxlint rule.** The
+**It is a token scan, not an inspector helper and not an lint rule.** The
 compiler API belongs in the `pikku-inspect` binary, but a helper there means a
-new binary release for every platform. The oxlint route (`no-restricted-globals`
+new binary release for every platform. The lint rule route (`no-restricted-globals`
 and `no-restricted-imports` with `allowTypeImports`, through
-`OXLINT_POLICY_RULES`, exempted with `// oxlint-disable-next-line … -- reason`)
-was considered. It needs `pikku enable oxlint` to have written the entries,
+`LINT_POLICY_RULES`, exempted with `// eslint-disable-next-line … -- reason`)
+was considered. It needs `pikku enable lint` to have written the entries,
 only runs in the last phase and not under `--skipTypecheck`, and cannot give the
 rule a PKU code or the `lint.timers` severity the other validate checks share.
 The token scan runs with no setup, so it is the universal fallback; a project
-that wants the oxlint form can still add the rules itself. What the rule needs
+that wants the lint rule form can still add the rules itself. What the rule needs
 is "is this identifier called, outside a comment, string, template or regex",
 which a small lexer answers, and the unit tests do not need the binary.
 **Not caught:** an alias (`const t = setTimeout; t()`), a computed member

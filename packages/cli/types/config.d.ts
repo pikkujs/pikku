@@ -248,6 +248,10 @@ export interface PikkuCLICoreOutputFiles {
   attentionFuncMetaJsonFile: string
   attentionTypesFile: string
 
+  // Checks
+  checkTypesFile: string
+  checksMetaJsonFile: string
+
   // Harness
   harnessMetaJsonFile: string
   harnessGateNamesFile: string
@@ -932,18 +936,18 @@ export type PikkuCLIInput = {
    * suppresses the rule, `'warn'` downgrades it, `'error'` is the default for
    * the scaffold-duplicates rules (`scaffold-output-outside-scaffold-dir`,
    * `scaffold-addon-declared-twice`, `scaffold-dir-noncanonical`) and the
-   * oxlint rules (`oxlint-not-installed`, `oxlint-config-missing`,
-   * `oxlint-rule-missing`, `oxlint-type-aware-off`, `oxlint-run-failed`).
-   * Each diagnostic of the oxlint run has the id `oxlint-<plugin>-<rule>`
-   * (`oxlint-typescript-no-misused-promises`), and `oxlint-run: 'off'` skips
+   * lint rules (`lint-not-installed`, `lint-config-missing`,
+   * `lint-rule-missing`, `lint-type-aware-off`, `lint-run-failed`).
+   * Each diagnostic of the lint run has the id `lint-<plugin>-<rule>`
+   * (`lint-typescript-no-misused-promises`), and `lint-run: 'off'` skips
    * the run entirely.
    */
   validate?: {
     /** Use platform for infrastructure that hosts apps or runs standalone. Hosted app conventions are the default. */
     profile?: 'app' | 'platform'
     rules?: Record<string, 'off' | 'warn' | 'error'>
-    oxlint?: {
-      /** How long the type-aware oxlint run may take. Defaults to 300. */
+    lint?: {
+      /** How long the type-aware lint run may take. Defaults to 300. */
       timeoutSeconds?: number
     }
   }
@@ -1076,26 +1080,26 @@ export type PikkuCLIInput = {
     wiresNotDestructured?: 'off' | 'warn' | 'error'
     functionDynamicImport?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to forbid `fs` /
+     * Whether `pikku validate` requires the app's lint config to forbid `fs` /
      * `node:fs` / `fs/promises` / `fs-extra` / `graceful-fs` imports
      * (`no-restricted-imports`) and `require`
      * (`typescript/no-require-imports`) at this level. Content belongs behind
      * the `content` service: keyed, project-scoped, with signed reads and
-     * writes. A file that needs the disk is exempted in an oxlint `overrides`
+     * writes. A file that needs the disk is exempted in an bunfig.toml `overrides`
      * entry. Defaults to 'error'; set 'off' to opt out.
      */
     enforceContentService?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to forbid
+     * Whether `pikku validate` requires the app's lint config to forbid
      * any use of `process.env` (`no-restricted-properties`, which also catches
      * `{ ...process.env }` and `const { env } = process`) at this level. Use
      * the `variables` service for non-secret values and the `secrets` service
      * for secrets. Bootstrap code that needs the environment is exempted in an
-     * oxlint `overrides` entry. Defaults to 'error'; set 'off' to opt out.
+     * bunfig.toml `overrides` entry. Defaults to 'error'; set 'off' to opt out.
      */
     enforceVariablesService?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to forbid starting
+     * Whether `pikku validate` requires the app's lint config to forbid starting
      * processes: `child_process` / `node:child_process` / `execa` /
      * `cross-spawn` / `shelljs` imports (`no-restricted-imports`, type-only
      * imports allowed), `require` (`typescript/no-require-imports`) and
@@ -1105,7 +1109,7 @@ export type PikkuCLIInput = {
      */
     enforceSupervisor?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to forbid reading the
+     * Whether `pikku validate` requires the app's lint config to forbid reading the
      * command line: `process.argv` / `Bun.argv` / `Deno.args`
      * (`no-restricted-properties`) and `commander` / `yargs` / `minimist` /
      * `parseArgs` from `node:util` (`no-restricted-imports`) at this level.
@@ -1114,37 +1118,37 @@ export type PikkuCLIInput = {
      */
     enforceCliCommands?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to reject
+     * Whether `pikku validate` requires the app's lint config to reject
      * `executeTakeFirst()` followed by `if (!row) throw ...`, in favour of
      * `executeTakeFirstOrThrow(() => ...)`
      * (`pikku/prefer-execute-take-first-or-throw`, from the
-     * `@pikku/cli/oxlint` JS plugin) at this level.
+     * `@pikku/cli/lint` plugin) at this level.
      * Defaults to 'error'; set 'off' to opt out.
      */
     enforceThrowingQueries?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to reject a bare
+     * Whether `pikku validate` requires the app's lint config to reject a bare
      * `new Error` thrown from a function, which reaches the caller as a 500
      * (`pikku/no-plain-error`) at this level. Defaults to 'error'; set 'off'
      * to opt out.
      */
     enforceTypedErrors?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to reject
+     * Whether `pikku validate` requires the app's lint config to reject
      * `ForbiddenError` thrown in a function body instead of a `permissions`
      * check (`pikku/no-forbidden-in-function`) at this level. Defaults to
      * 'error'; set 'off' to opt out.
      */
     enforcePermissionGate?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to reject
+     * Whether `pikku validate` requires the app's lint config to reject
      * `if (!session) throw ...` in a `pikkuFunc`, which always has a session
      * (`pikku/no-session-guard`) at this level. Defaults to 'error'; set
      * 'off' to opt out.
      */
     enforceNoSessionGuard?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to reject a control
+     * Whether `pikku validate` requires the app's lint config to reject a control
      * made by hand (`<button>`, `<input>`, `<select>`, `<table>` and the like)
      * instead of taken from the component library (`pikku/no-raw-control`),
      * unless an `own-part: <reason>` comment above it says why, and to reject
@@ -1153,7 +1157,7 @@ export type PikkuCLIInput = {
      */
     enforceBlocks?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to reject an element
+     * Whether `pikku validate` requires the app's lint config to reject an element
      * with a `className` or `style` of its own, and a library component whose
      * look is changed through one (`pikku/no-own-look`), unless an
      * `own-part: <reason>` comment above it says why, at this level. Defaults
@@ -1161,8 +1165,8 @@ export type PikkuCLIInput = {
      */
     enforceBlockLook?: 'off' | 'warn' | 'error'
     /**
-     * Opt in to the strict oxlint preset. While true, `pikku validate`
-     * requires the app's oxlint to enforce it: at `error`
+     * Opt in to the strict lint preset. While true, `pikku validate`
+     * requires the app's lint config to enforce it: at `error`
      * `typescript/no-floating-promises`, `no-misused-promises`,
      * `await-thenable`, `only-throw-error`, `eqeqeq`, `no-new-func`,
      * `no-throw-literal`, `prefer-promise-reject-errors`, `ban-ts-comment`,
@@ -1172,7 +1176,7 @@ export type PikkuCLIInput = {
      * `no-console`, `switch-exhaustiveness-check` and `no-shadow`. Without it
      * validate still requires `no-misused-promises`, `no-floating-promises`,
      * `no-empty`, `ban-ts-comment`, `no-explicit-any` and
-     * `unicorn/no-abusive-eslint-disable` at `error`. `pikku enable oxlint --strict` writes the rules and
+     * `unicorn/no-abusive-eslint-disable` at `error`. `pikku enable lint --strict` writes the rules and
      * sets this key. Defaults to false.
      */
     strict?: boolean

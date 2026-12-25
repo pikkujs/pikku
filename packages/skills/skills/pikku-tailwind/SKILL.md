@@ -24,7 +24,7 @@ and font comes from CSS variables in the app's `theme.css`; change the look by e
 
 ## Lint
 
-`@shadcn/lint` runs in ESLint/Oxlint and fails the build. It reads the app's components, variants and
+`@shadcn/lint` runs in `bun lint` and fails the build. It reads the app's components, variants and
 theme, and every error names what to use instead. Fix the cause the message points at:
 
 - an arbitrary value (`w-[313px]`, `bg-[#2F5D62]`) → a spacing step or a theme token

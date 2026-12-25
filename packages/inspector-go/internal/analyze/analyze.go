@@ -7,6 +7,7 @@ package analyze
 
 import (
 	"encoding/json"
+	"github.com/microsoft/typescript-go/shim/ast"
 	"os"
 	"os/exec"
 	"runtime"
@@ -72,6 +73,10 @@ func Run(req protocol.Request, cache *program.Cache) (resp *protocol.Response, e
 		ctx.ValidateWebhookSourceTriggers()
 		ctx.ValidatePikkuStudio()
 		ctx.ResolveLatestVersions()
+		ctx.CheckReferences(prog.ProjectFiles, func(sf *ast.SourceFile, specifier *ast.Node) bool {
+			resolved := prog.GetResolvedModuleFromModuleSpecifier(sf, specifier)
+			return resolved != nil && resolved.IsResolved()
+		})
 	}
 
 	ctx.FinishCoreTypeProperties()

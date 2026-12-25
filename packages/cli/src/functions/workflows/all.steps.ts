@@ -1,8 +1,9 @@
+import { INCOMPLETE_FILE } from '../wirings/checks/read-checks.js'
 import { writeFileInDir, removeFileInDir } from '../../utils/file-writer.js'
 import { writeIncidentScaffold } from '../wirings/incidents/scaffold.js'
 import { writeMessagingScaffold } from '../wirings/messaging/scaffold.js'
 import { existsSync, readdirSync } from 'fs'
-import { join, relative, resolve } from 'path'
+import { dirname, join, relative, resolve } from 'path'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
   PRIMITIVE_FILE,
@@ -14,6 +15,8 @@ import { assertNoPendingCodemods } from '../../codemods/assert-no-pending-codemo
 import { assertSingleCoreVersion } from '../../utils/assert-single-core-version.js'
 import { checkAddonDependencyVersions } from '../../utils/addon-dependencies.js'
 import { warnOnSplitTypeIdentity } from '../validate/type-identity-checks.js'
+import { runStructureChecks } from '../validate/structure-checks.js'
+import { findProjectRoot } from '../validate/validate.js'
 import {
   pruneLegacyScaffoldFiles,
   refreshScaffoldsImportingRemovedEntryPoints,
@@ -138,7 +141,8 @@ const hasGeneratedOutput = (outDir: string): boolean =>
       entry !== REMOTE_SDK_DIR &&
       entry !== EMAILS_DIR &&
       entry !== WATCH_STATUS_FILE &&
-      entry !== BACKENDS_DIR
+      entry !== BACKENDS_DIR &&
+      entry !== INCOMPLETE_FILE
   )
 
 /**
@@ -440,6 +444,17 @@ export const pikkuAllProbeUnresolvedSchemas = pikkuSessionlessFunc<
   }),
 })
 
+// A type the run itself writes is missing from every inspection taken before it
+// was written, which on a clean checkout can be the newest one.
+export const pikkuAllProbeUnresolvedTypes = pikkuSessionlessFunc<void, boolean>(
+  {
+    func: async ({ logger }) =>
+      (logger as any).hasTrackedDiagnostic?.(
+        ErrorCode.SOURCE_REFERENCE_UNRESOLVED
+      ) ?? false,
+  }
+)
+
 // The inspector checks that a wired addon's declared dependencies are mapped
 // to the right packages; whether the versions fit needs semver, which stays out
 // of the inspector.
@@ -512,6 +527,34 @@ export const pikkuAllSurfaceUsage = pikkuSessionlessFunc<void, void>({
   func: async ({ logger, config, getInspectorState }) => {
     const { surfaceUsage } = await getInspectorState()
     await writeSurfaceUsage(logger, config, surfaceUsage ?? {})
+  },
+})
+
+export const pikkuAllStructureChecks = pikkuSessionlessFunc<void, void>({
+  func: async ({ logger, config }) => {
+    const projectDir = config.configFile
+      ? dirname(config.configFile)
+      : config.rootDir
+    const findings = await runStructureChecks(
+      projectDir,
+      await findProjectRoot(projectDir)
+    )
+    for (const finding of findings) {
+      const message =
+        `${finding.id}: ${finding.message} (${relative(projectDir, resolve(projectDir, finding.path)) || '.'})` +
+        (finding.fixHint
+          ? `\n  ${finding.fixHint.replaceAll('\n', '\n  ')}`
+          : '')
+      if (finding.severity === 'info') {
+        logger.debug(message)
+      } else {
+        logger.diagnostic({
+          severity: finding.severity === 'warn' ? 'warn' : 'critical',
+          code: ErrorCode.PROJECT_STRUCTURE_PROBLEM,
+          message,
+        })
+      }
+    }
   },
 })
 

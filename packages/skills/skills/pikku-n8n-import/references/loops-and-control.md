@@ -32,8 +32,8 @@ predecessor and any `$('<loop node>')` become `$item`.
 
 ### Decide the shape first
 
-| Loop body does…                                                    | Emit                                                                                                                                          |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loop body does…                                                    | Emit                                                                                                                                         |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | transform each item independently (enrich, format, call one thing) | `flow:map` — child = the body                                                                                                                |
 | accumulate across items (running total, build one object/array)    | a **reduce**: a single generated function over the whole array, not a map — `flow:map` collects per-item results and _loses_ the accumulator |
 | pure side-effect per item, nothing downstream consumes results     | `flow:map` with **no `next`** (done branch empty) — the safest, unambiguous case                                                             |

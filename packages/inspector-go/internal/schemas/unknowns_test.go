@@ -33,6 +33,14 @@ func TestFindSchemaHoles(t *testing.T) {
 			`{"type":"object","properties":{"a":{"not":{}}},"required":["a"]}`,
 			[]Hole{{".a", "never"}},
 		},
+		"never beside another option of a union is not a hole": {
+			`{"anyOf":[{"not":{}},{"type":"string"}]}`,
+			nil,
+		},
+		"a union of nothing but never is a hole": {
+			`{"type":"object","properties":{"a":{"anyOf":[{"not":{}},{"not":{}}]}},"required":["a"]}`,
+			[]Hole{{".a", "never"}},
+		},
 		"no holes":     {`{"type":"object","properties":{"a":{"type":"string"}}}`, nil},
 		"root unknown": {`{}`, []Hole{{"$", "unknown"}}},
 	} {
@@ -53,8 +61,12 @@ func TestCheckGeneratedHonoursDeclaredUnknowns(t *testing.T) {
 	log := &diag.Logger{}
 	CheckGenerated(log, st, map[string]map[string]bool{"FnOutput": {".free": true, ".gone": true}}, nil, false)
 	entries := log.Entries()
-	if len(entries) != 1 || entries[0].Code != diag.GeneratedSchemaHasUnknown || entries[0].Level != diag.Error {
-		t.Fatalf("got %+v, want one PKU492 error for the never hole", entries)
+	if len(entries) != 2 || entries[0].Code != diag.ContractTypeIsLoose {
+		t.Fatalf("got %+v, want PKU466 for the declared hole and PKU492 for the never hole", entries)
+	}
+	entries = entries[1:]
+	if entries[0].Code != diag.GeneratedSchemaHasUnknown || entries[0].Level != diag.Error {
+		t.Fatalf("got %+v, want a PKU492 error for the never hole", entries)
 	}
 	want := "'fn' output schema 'FnOutput' admits nothing (never) at '.gone'"
 	if got := entries[0].Message; len(got) < len(want) || got[:len(want)] != want {

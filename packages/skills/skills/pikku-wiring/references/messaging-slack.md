@@ -64,7 +64,10 @@ Also: `send(message)`, `replyBlocks(blocks)`, and the `channelId` / `threadTs` /
 ### Slash Commands
 
 ```typescript
-import { parseSlashCommand, respondToSlashCommand } from '@pikku/addon-slack/messaging'
+import {
+  parseSlashCommand,
+  respondToSlashCommand,
+} from '@pikku/addon-slack/messaging'
 
 const command = parseSlashCommand(data)
 // { raw, subcommand, args, argsList, teamId, userId, channelId, triggerId, responseUrl }

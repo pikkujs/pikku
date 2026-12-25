@@ -25,7 +25,7 @@ import {
   replaceFunctionReferences,
   serverlessChanges,
   updatePackageJSONScripts,
-  ensureOxlintSetup,
+  ensureLintSetup,
   withStagingDir,
   wranglerChanges,
 } from './utils.js'
@@ -152,7 +152,7 @@ async function setupRecipe(cliOptions: CliOptions, recipe: Recipe) {
       packageManager,
       supportedFeatures
     )
-    ensureOxlintSetup(targetPath)
+    ensureLintSetup(targetPath)
 
     if (packageManager === 'yarn') {
       writeFileSync(path.join(targetPath, 'yarn.lock'), '')

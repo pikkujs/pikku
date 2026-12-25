@@ -51,6 +51,13 @@ const CLIENT_FILE_KEYS = [
   'tanstackStartFile',
 ] as const
 
+export const DEFAULT_IGNORE_FILES = [
+  '**/*.test.ts',
+  '**/*.spec.ts',
+  '**/node_modules/**',
+  '**/dist/**',
+]
+
 export const getPikkuCLIConfig = async (
   logger: CLILogger,
   configFile: string | undefined = undefined,
@@ -536,7 +543,7 @@ const assertBackendsDeclared = (
   // An addon is a package other projects wire, not a server; it builds no backend.
   // A main or addon package of a root project is run for that root,
   // which builds the backends from what they generate.
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (config.addon || process.env.PIKKU_PACKAGE_PASS === '1') {
     return
   }
@@ -599,7 +606,7 @@ type MainPass = { mainDir: string; rootConfigFile: string }
 const resolveMainPass = async (
   configFile: string
 ): Promise<MainPass | undefined> => {
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   const rootConfigFile = process.env[ROOT_CONFIG_ENV]
   if (!rootConfigFile) return undefined
   const own = JSON.parse(await readFile(configFile, 'utf-8'))
@@ -686,12 +693,7 @@ const _getPikkuCLIConfig = async (
       runtimeDir,
       sourceDirs: mainPass ? [mainPackage!.entry] : projectSourceDirs(rootDir),
       registry: config.registry ?? DEFAULT_ADDON_REGISTRY,
-      ignoreFiles: config.ignoreFiles ?? [
-        '**/*.test.ts',
-        '**/*.spec.ts',
-        '**/node_modules/**',
-        '**/dist/**',
-      ],
+      ignoreFiles: config.ignoreFiles ?? DEFAULT_IGNORE_FILES,
       schema: {
         additionalProperties: false,
         supportsImportAttributes: true,
@@ -1560,6 +1562,15 @@ const _getPikkuCLIConfig = async (
         attentionDir,
         'pikku-attention-func-wirings-meta.gen.json'
       )
+    }
+
+    // Checks
+    const checkDir = join(result.outDir, 'check')
+    if (!result.checkTypesFile) {
+      result.checkTypesFile = join(checkDir, 'pikku-check-types.gen.ts')
+    }
+    if (!result.checksMetaJsonFile) {
+      result.checksMetaJsonFile = join(checkDir, 'pikku-checks-meta.gen.json')
     }
 
     // Harness — its own directory: nothing in it is part of the app.

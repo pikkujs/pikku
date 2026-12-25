@@ -486,38 +486,10 @@ export async function runSharedProjectChecks(
   const w = (id: string, message: string, path: string, fixHint: string) => {
     findings.push({ id, severity: 'warn', message, path, fixHint })
   }
-  const info = (id: string, message: string, path: string, fixHint: string) => {
-    findings.push({ id, severity: 'info', message, path, fixHint })
-  }
 
-  // ── pikku.config.json ──────────────────────────────────────────────────
   const pikkuConfigPath = join(root, 'pikku.config.json')
   const pikkuConfig = await readJsonSafe<SharedPikkuConfig>(pikkuConfigPath)
-  if (!pikkuConfig) {
-    e(
-      'pikku-config-missing',
-      'pikku.config.json not found at project root',
-      pikkuConfigPath,
-      lines(
-        'Create `pikku.config.json` at the repo root.',
-        'Minimum useful shape:',
-        '{',
-        '  "backends": { "api": { "filter": {} } }',
-        '}'
-      )
-    )
-  } else {
-    if (!pikkuConfig.clientFiles) {
-      info(
-        'pikku-config-no-client-files',
-        'pikku.config.json missing "clientFiles" — frontend glue files will not be written',
-        pikkuConfigPath,
-        lines(
-          'Generated clients need no config: each backend gets its SDK at `.pikku/sdk/<backend>/exposed/`.',
-          'Add a `clientFiles` block only for frontend glue (rpcFile, nextBackendFile, tanstackStartFile).'
-        )
-      )
-    }
+  if (pikkuConfig) {
     for (const s of platform ? [] : REQUIRED_SCAFFOLD) {
       if (pikkuConfig.scaffold?.[s.key]) continue
       const report = s.severity === 'error' ? e : w
@@ -537,6 +509,13 @@ export async function runSharedProjectChecks(
     }
   }
   const dbEngine = pikkuConfig?.db?.engine ?? 'sqlite'
+  type RootPkg = {
+    workspaces?: unknown
+    scripts?: Record<string, string>
+    dependencies?: Record<string, string>
+    devDependencies?: Record<string, string>
+  }
+  const rootPkg = await readJsonSafe<RootPkg>(join(root, 'package.json'))
 
   // A database on disk (or in createConfig) with no `db` in the pikku config
   // builds no kysely, and a service that needs it then fails.
@@ -563,57 +542,13 @@ export async function runSharedProjectChecks(
     }
   }
 
-  // ── root package.json ──────────────────────────────────────────────────
-  type RootPkg = {
-    workspaces?: unknown
-    scripts?: Record<string, string>
-    dependencies?: Record<string, string>
-    devDependencies?: Record<string, string>
-  }
-  const rootPkgPath = join(root, 'package.json')
-  const rootPkg = await readJsonSafe<RootPkg>(rootPkgPath)
-  if (!rootPkg) {
-    e(
-      'root-package-missing',
-      'root package.json not found',
-      rootPkgPath,
-      'Create a root package.json with workspaces: {"workspaces": ["packages/*", "apps/*"]}'
+  if (rootPkg && !rootPkg.workspaces) {
+    w(
+      'root-package-no-workspaces',
+      'root package.json missing "workspaces"',
+      join(root, 'package.json'),
+      'Add "workspaces": ["packages/*", "apps/*"] to enable yarn workspaces'
     )
-  } else {
-    if (!rootPkg.workspaces) {
-      w(
-        'root-package-no-workspaces',
-        'root package.json missing "workspaces"',
-        rootPkgPath,
-        'Add "workspaces": ["packages/*", "apps/*"] to enable yarn workspaces'
-      )
-    }
-
-    const allDeps = { ...rootPkg.dependencies, ...rootPkg.devDependencies }
-    if (!allDeps['@pikku/core']) {
-      e(
-        'missing-core',
-        '@pikku/core not in dependencies',
-        rootPkgPath,
-        'Add "@pikku/core" to dependencies'
-      )
-    }
-
-    // Vendor tgz presence — only file: deps that reference a vendor/ path.
-    for (const [pkg, spec] of Object.entries(allDeps)) {
-      if (typeof spec !== 'string' || !spec.startsWith('file:')) continue
-      const relPath = spec.slice(5)
-      if (!relPath.includes('vendor')) continue
-      const absPath = join(root, relPath)
-      if (!existsSync(absPath)) {
-        w(
-          `vendor-missing-${pkg.replace(/[@/]/g, '-')}`,
-          `Vendor file missing for ${pkg}: ${relPath}`,
-          absPath,
-          `Run \`pikku pack\` in the pikku source repo and copy the output to ${relPath}`
-        )
-      }
-    }
   }
 
   // ── packages/functions/ ────────────────────────────────────────────────
@@ -630,6 +565,8 @@ export async function runSharedProjectChecks(
   // directory that does not exist in any project the CLI can migrate.
   const migrationsDir = join(root, 'db', dbEngine)
 
+  // The layout of a workspace app, which a single-package app does not have, so
+  // these stay with validate rather than failing its build.
   if (!existsSync(fnDir)) {
     e(
       'functions-pkg-missing',
@@ -647,37 +584,7 @@ export async function runSharedProjectChecks(
         'Create packages/functions/package.json and declare the workspace package'
       )
     } else {
-      if (fnPkg.type !== 'module') {
-        w(
-          'functions-pkg-no-esm',
-          'packages/functions/package.json is missing "type": "module"',
-          fnPkgPath,
-          'Add "type": "module" to packages/functions/package.json'
-        )
-      }
-
-      // zod v4 must be installed in the functions package: pikku's generated
-      // schemas and the auth scaffold (auth-secrets.gen.ts) both `import { z }
-      // from 'zod'`, so a missing/old zod fails codegen (PKU489) or type-checks.
       const fnDeps = { ...fnPkg.dependencies, ...fnPkg.devDependencies }
-      const zodRange = fnDeps.zod
-      const zodMajor = zodRange?.match(/(\d+)/)?.[1]
-      if (!zodRange) {
-        e(
-          'functions-missing-zod',
-          'packages/functions/package.json does not declare "zod" — pikku schemas and the generated auth scaffold import it',
-          fnPkgPath,
-          'Add "zod": "^4" to packages/functions dependencies'
-        )
-      } else if (zodMajor !== '4') {
-        e(
-          'functions-zod-not-v4',
-          `packages/functions requires zod v4 but found "${zodRange}"`,
-          fnPkgPath,
-          'Set "zod": "^4" in packages/functions dependencies'
-        )
-      }
-
       // @pikku/playwright earns its keep by declaration merging: it is what
       // puts `page`, `context` and `locate` on a step's `PikkuBrowserWire`. A
       // merge only applies if the compiler loads the module, and a tsconfig
@@ -939,42 +846,6 @@ export async function runSharedProjectChecks(
         )
       }
     }
-
-    // ── layout ───────────────────────────────────────────────────────────
-    if (!existsSync(join(fnDir, 'src', 'functions'))) {
-      info(
-        'functions-dir-missing',
-        'packages/functions/src/functions/ not found',
-        join(fnDir, 'src', 'functions'),
-        'Create src/functions/ to hold pikkuSessionlessFunc definitions (one function per file)'
-      )
-    }
-    if (!existsSync(join(fnDir, 'src', 'wirings'))) {
-      info(
-        'wirings-dir-missing',
-        'packages/functions/src/wirings/ not found',
-        join(fnDir, 'src', 'wirings'),
-        'Create src/wirings/ for transport bindings such as *.http.ts or *.queue.ts'
-      )
-    }
-    if (!existsSync(join(fnDir, 'src', 'config.ts'))) {
-      info(
-        'config-missing',
-        'packages/functions/src/config.ts not found',
-        join(fnDir, 'src', 'config.ts'),
-        'Create src/config.ts and export your workspace config factory'
-      )
-    }
-  }
-
-  const sdkDir = join(root, 'packages', 'functions-sdk')
-  if (!existsSync(sdkDir)) {
-    info(
-      'functions-sdk-missing',
-      'packages/functions-sdk/ not found — generated RPC client and React Query hooks will not be available',
-      sdkDir,
-      'Create packages/functions-sdk/ as a workspace with src/pikku/ as the generated output root; the generated clients are written to .pikku/sdk/<backend>/exposed/'
-    )
   }
 
   // ── server bootstrap ───────────────────────────────────────────────────

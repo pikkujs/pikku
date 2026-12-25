@@ -65,30 +65,31 @@ shape of the two tables below. It is data. Nothing in it runs, and nobody edits 
   tables and columns are the snake case of the keys (`site_page`, `site_block`, `page_id`, `image_key`), and the seed
   files use the DB names. Declare the keys as written below; do not rename or add one the seed does not fill.
 
-  | `sitePage` (`site_page`) | |
-  |---|---|
-  | `slug` (unique, text) | the page id, such as `about` |
-  | `path`, `title`, `description`, `language`, `url` | text |
-  | `kind` | text: `page` (its blocks are rows of `siteBlock`) or `document` (long running text: terms, privacy, a disclaimer) |
-  | `markdown` | text, optional: a `document` page's whole text as Markdown |
+  | `sitePage` (`site_page`)                          |                                                                                                                   |
+  | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+  | `slug` (unique, text)                             | the page id, such as `about`                                                                                      |
+  | `path`, `title`, `description`, `language`, `url` | text                                                                                                              |
+  | `kind`                                            | text: `page` (its blocks are rows of `siteBlock`) or `document` (long running text: terms, privacy, a disclaimer) |
+  | `markdown`                                        | text, optional: a `document` page's whole text as Markdown                                                        |
 
-  | `siteBlock` (`site_block`) | |
-  |---|---|
-  | `slug` (unique, text) | `<page id>/<position>`, such as `about/2` |
-  | `pageId` | reference to `sitePage.id` (the column is `page_id`) |
-  | `position` | integer, the order on the page |
-  | `type` | text: `heading`, `markdown`, `list`, `link`, `button` or `image` |
-  | `level` | integer, a heading's level |
-  | `text` | a heading's words, a paragraph as Markdown, a link's or button's label |
-  | `href` | a link's or button's address; an image the capture could not download |
-  | `alt` | an image's description |
-  | `ordered` | boolean, a numbered list |
-  | `items` | text holding a JSON array of strings, a list's entries |
-  | `imageKey` | text (the column is `image_key`): the stored key of a downloaded picture (bucket `site`, public) |
+  | `siteBlock` (`site_block`) |                                                                                                  |
+  | -------------------------- | ------------------------------------------------------------------------------------------------ |
+  | `slug` (unique, text)      | `<page id>/<position>`, such as `about/2`                                                        |
+  | `pageId`                   | reference to `sitePage.id` (the column is `page_id`)                                             |
+  | `position`                 | integer, the order on the page                                                                   |
+  | `type`                     | text: `heading`, `markdown`, `list`, `link`, `button` or `image`                                 |
+  | `level`                    | integer, a heading's level                                                                       |
+  | `text`                     | a heading's words, a paragraph as Markdown, a link's or button's label                           |
+  | `href`                     | a link's or button's address; an image the capture could not download                            |
+  | `alt`                      | an image's description                                                                           |
+  | `ordered`                  | boolean, a numbered list                                                                         |
+  | `items`                    | text holding a JSON array of strings, a list's entries                                           |
+  | `imageKey`                 | text (the column is `image_key`): the stored key of a downloaded picture (bucket `site`, public) |
 
   The function that gives a page its content reads `sitePage` by `slug` and, for a `page`, its `siteBlock` rows by
   `position`; for a `document` it returns `markdown`. A `document` page is drawn from that text by a Markdown
   component and is generated statically at build time (prerendered), not fetched in the browser; no `siteBlock` row exists for it.
+
 - Do not write a script to load it, and do not start a server to try it. Seeding is `pikku db seed --from $REF/seed --tables site_page,site_block`
   (development, against an empty or already seeded database: a record whose `slug` exists is skipped, never updated, so it
   can run again). `pikku dev` and `pikku db reset` followed by the same command give the same content. A published site

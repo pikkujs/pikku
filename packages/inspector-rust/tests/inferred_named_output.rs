@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use pikku_inspect::analyze;
 use pikku_inspect::diag::Level;
+use pikku_inspect::diag::codes::CONTRACT_TYPE_IS_LOOSE;
 use pikku_inspect::protocol::{Options, Request, SchemaConfig};
 use serde_json::{Map, Value};
 
@@ -33,7 +34,15 @@ fn inferred_named_output_schemas_match_go_golden() {
         changed_files: vec![],
     };
     let res = analyze::run(&req, None).unwrap_or_else(|e| panic!("{e}"));
-    let bad: Vec<_> = res.diagnostics.iter().filter(|d| matches!(d.level, Level::Error | Level::Critical)).collect();
+    // The fixture writes `unknown` on purpose, which is reported and does not
+    // change what is generated.
+    let bad: Vec<_> = res
+        .diagnostics
+        .iter()
+        .filter(|d| {
+            d.level == Level::Critical || d.level == Level::Error && d.code.as_deref() != Some(CONTRACT_TYPE_IS_LOOSE)
+        })
+        .collect();
     assert!(bad.is_empty(), "{bad:?}");
 
     let st = res.state.as_ref().unwrap();

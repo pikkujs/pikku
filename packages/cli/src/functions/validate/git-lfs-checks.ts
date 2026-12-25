@@ -8,7 +8,7 @@ import {
   lfsAttributesLine,
   lfsGitattributesLines,
 } from '../../utils/lfs-file-types.js'
-import { loadProject } from './oxlint-checks.js'
+import { loadProject } from './lint-checks.js'
 import { applyRuleSeverity, type RuleLevel } from './rule-severity.js'
 import type { ValidateFinding as Finding } from './virtual-user-checks.js'
 

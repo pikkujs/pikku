@@ -85,7 +85,7 @@ runs:
       # those two directories across mounts, and none of them has ever failed
       # this way.
       #
-      # Above the checkout rather than inside it so that prettier, oxlint and
+      # Above the checkout rather than inside it so that prettier, bun lint and
       # knip do not walk either directory, and $HOME is no good either: in a
       # container that is the container's own writable layer, a different
       # filesystem again.

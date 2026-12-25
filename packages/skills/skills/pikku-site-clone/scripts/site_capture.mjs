@@ -2190,9 +2190,24 @@ export async function summariseBehaviour(out, root, recs, siblings = []) {
  */
 export function extractContentInPage() {
   const root = document.querySelector('main') || document.body
-  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'TEMPLATE', 'IFRAME', 'NAV', 'HEADER', 'FOOTER', 'SELECT', 'TEXTAREA'])
+  const SKIP = new Set([
+    'SCRIPT',
+    'STYLE',
+    'NOSCRIPT',
+    'SVG',
+    'TEMPLATE',
+    'IFRAME',
+    'NAV',
+    'HEADER',
+    'FOOTER',
+    'SELECT',
+    'TEXTAREA',
+  ])
   // A header, footer or menu built from divs, and the labels of a form, are the frame's wording (messages), not page content.
-  const chrome = (el) => ['banner', 'contentinfo', 'navigation'].includes(el.getAttribute('role') || '') || el.tagName.toUpperCase() === 'LABEL'
+  const chrome = (el) =>
+    ['banner', 'contentinfo', 'navigation'].includes(
+      el.getAttribute('role') || ''
+    ) || el.tagName.toUpperCase() === 'LABEL'
   const hidden = (el) => {
     if (el.getAttribute('aria-hidden') === 'true' || el.hidden) return true
     const style = getComputedStyle(el)
@@ -2213,25 +2228,34 @@ export function extractContentInPage() {
     let out = ''
     for (const node of el.childNodes) {
       if (node.nodeType === 3) out += node.textContent
-      else if (node.nodeType === 1 && !SKIP.has(node.tagName.toUpperCase()) && !hidden(node)) {
+      else if (
+        node.nodeType === 1 &&
+        !SKIP.has(node.tagName.toUpperCase()) &&
+        !hidden(node)
+      ) {
         const tag = node.tagName
         if (tag === 'BR') out += '\n'
-        else if (tag === 'A' && address(node) && clean(node.textContent)) out += `[${clean(inline(node))}](${address(node)})`
-        else if ((tag === 'STRONG' || tag === 'B') && clean(node.textContent)) out += `**${clean(inline(node))}**`
-        else if ((tag === 'EM' || tag === 'I') && clean(node.textContent)) out += `*${clean(inline(node))}*`
+        else if (tag === 'A' && address(node) && clean(node.textContent))
+          out += `[${clean(inline(node))}](${address(node)})`
+        else if ((tag === 'STRONG' || tag === 'B') && clean(node.textContent))
+          out += `**${clean(inline(node))}**`
+        else if ((tag === 'EM' || tag === 'I') && clean(node.textContent))
+          out += `*${clean(inline(node))}*`
         else out += inline(node)
       }
     }
     return out
   }
-  const text = (el) => inline(el).split('\n').map(clean).filter(Boolean).join('\n')
+  const text = (el) =>
+    inline(el).split('\n').map(clean).filter(Boolean).join('\n')
   const blocks = []
   const push = (block) => {
     const last = blocks[blocks.length - 1]
     if (last && JSON.stringify(last) === JSON.stringify(block)) return
     blocks.push(block)
   }
-  const BLOCKS = 'h1,h2,h3,h4,h5,h6,p,ul,ol,div,section,article,figure,blockquote,table,form'
+  const BLOCKS =
+    'h1,h2,h3,h4,h5,h6,p,ul,ol,div,section,article,figure,blockquote,table,form'
   const walk = (el) => {
     const tag = el.tagName.toUpperCase()
     if (SKIP.has(tag) || chrome(el) || hidden(el)) return
@@ -2241,12 +2265,21 @@ export function extractContentInPage() {
       return
     }
     if (tag === 'IMG') {
-      const src = el.currentSrc || el.getAttribute('src') || el.getAttribute('data-src')
-      if (src && !src.startsWith('data:')) push({ type: 'image', src: new URL(src, document.baseURI).href, alt: el.alt || '' })
+      const src =
+        el.currentSrc || el.getAttribute('src') || el.getAttribute('data-src')
+      if (src && !src.startsWith('data:'))
+        push({
+          type: 'image',
+          src: new URL(src, document.baseURI).href,
+          alt: el.alt || '',
+        })
       return
     }
     if (tag === 'UL' || tag === 'OL') {
-      const items = [...el.children].filter((child) => child.tagName === 'LI' && !hidden(child)).map(text).filter(Boolean)
+      const items = [...el.children]
+        .filter((child) => child.tagName === 'LI' && !hidden(child))
+        .map(text)
+        .filter(Boolean)
       if (items.length) push({ type: 'list', ordered: tag === 'OL', items })
       for (const img of el.querySelectorAll('img')) walk(img)
       return
@@ -2299,7 +2332,8 @@ const pictureFileOf = (index) => {
     }
   }
   const byKey = new Map()
-  for (const [url, found] of Object.entries(index)) if (found?.file) byKey.set(keyOf(url), found.file)
+  for (const [url, found] of Object.entries(index))
+    if (found?.file) byKey.set(keyOf(url), found.file)
   return (src) => index[src]?.file ?? byKey.get(keyOf(src)) ?? null
 }
 
@@ -2329,26 +2363,59 @@ export async function writeContent(out, opts = {}) {
   mkdirSync(dir, { recursive: true })
   const index = []
   try {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } })
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 1440, height: 900 },
+    })
     for (const { id, meta } of pages) {
       const page = await context.newPage()
       const html = readFileSync(join(out, `${id}.html`), 'utf8')
       // The saved page stands in for the address it came from; only its styles are fetched, to know what is hidden.
       await page.route('**/*', (route) => {
         const request = route.request()
-        if (request.url() === meta.url) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
-        return request.resourceType() === 'stylesheet' ? route.continue() : route.abort()
+        if (request.url() === meta.url)
+          return route.fulfill({
+            contentType: 'text/html; charset=utf-8',
+            body: html,
+          })
+        return request.resourceType() === 'stylesheet'
+          ? route.continue()
+          : route.abort()
       })
-      await page.goto(meta.url, { waitUntil: 'load', timeout: 30_000 }).catch(() => {})
+      await page
+        .goto(meta.url, { waitUntil: 'load', timeout: 30_000 })
+        .catch(() => {})
       const found = await page.evaluate(extractContentInPage)
       await page.close()
-      const rendered = Array.isArray(meta.text) ? meta.text.join(' ') : String(meta.text ?? '')
-      const saidHere = found.blocks.reduce((sum, b) => sum + (b.markdown?.length ?? b.text?.length ?? b.items?.join('').length ?? 0), 0)
+      const rendered = Array.isArray(meta.text)
+        ? meta.text.join(' ')
+        : String(meta.text ?? '')
+      const saidHere = found.blocks.reduce(
+        (sum, b) =>
+          sum +
+          (b.markdown?.length ??
+            b.text?.length ??
+            b.items?.join('').length ??
+            0),
+        0
+      )
       if (saidHere < 200 && rendered.length > 1000)
-        console.warn(`content: ${id} has ${saidHere} characters of text in its saved HTML but ${rendered.length} on the rendered page; the site builds this page with scripts, so its content/ is incomplete`)
-      const blocks = found.blocks.map((block) => (block.type === 'image' ? { ...block, file: fileOf(block.src) } : block))
+        console.warn(
+          `content: ${id} has ${saidHere} characters of text in its saved HTML but ${rendered.length} on the rendered page; the site builds this page with scripts, so its content/ is incomplete`
+        )
+      const blocks = found.blocks.map((block) =>
+        block.type === 'image' ? { ...block, file: fileOf(block.src) } : block
+      )
       const path = new URL(meta.url).pathname
-      const record = { id, path, url: meta.url, title: meta.title ?? '', description: meta.description ?? '', language: found.language, blocks }
+      const record = {
+        id,
+        path,
+        url: meta.url,
+        title: meta.title ?? '',
+        description: meta.description ?? '',
+        language: found.language,
+        blocks,
+      }
       writeFileSync(join(dir, `${id}.json`), JSON.stringify(record, null, 1))
       index.push({
         id,
@@ -2356,9 +2423,20 @@ export async function writeContent(out, opts = {}) {
         title: record.title,
         file: `content/pages/${id}.json`,
         blocks: blocks.length,
-        characters: blocks.reduce((sum, b) => sum + (b.markdown?.length ?? b.text?.length ?? b.items?.join('').length ?? 0), 0),
+        characters: blocks.reduce(
+          (sum, b) =>
+            sum +
+            (b.markdown?.length ??
+              b.text?.length ??
+              b.items?.join('').length ??
+              0),
+          0
+        ),
         pictures: blocks.filter((b) => b.type === 'image').length,
-        headings: blocks.filter((b) => b.type === 'heading').slice(0, 8).map((b) => b.text.slice(0, 80)),
+        headings: blocks
+          .filter((b) => b.type === 'heading')
+          .slice(0, 8)
+          .map((b) => b.text.slice(0, 80)),
       })
     }
     await context.close()
@@ -2368,9 +2446,15 @@ export async function writeContent(out, opts = {}) {
       rmSync(resolve(out, '.browser'), { recursive: true, force: true })
     }
   }
-  writeFileSync(join(out, 'content', 'index.json'), JSON.stringify(index, null, 1))
+  writeFileSync(
+    join(out, 'content', 'index.json'),
+    JSON.stringify(index, null, 1)
+  )
   writeSeed(out, index)
-  writeReferenceManifest(out, index.map((page) => new URL(page.path, pages[0].meta.url).href))
+  writeReferenceManifest(
+    out,
+    index.map((page) => new URL(page.path, pages[0].meta.url).href)
+  )
   return index
 }
 
@@ -2408,7 +2492,10 @@ export function writeSeed(out, index) {
     const page = JSON.parse(readFileSync(join(out, entry.file), 'utf8'))
     let forms = 0
     try {
-      forms = (JSON.parse(readFileSync(join(out, `${page.id}.behaviour.json`), 'utf8')).forms ?? []).length
+      forms = (
+        JSON.parse(readFileSync(join(out, `${page.id}.behaviour.json`), 'utf8'))
+          .forms ?? []
+      ).length
     } catch {}
     const record = {
       slug: page.id,
@@ -2428,11 +2515,22 @@ export function writeSeed(out, index) {
       continue
     }
     page.blocks.forEach((block, position) => {
-      const row = { slug: `${page.id}/${position}`, page_id: { ref: 'site_page', slug: page.id }, position, type: block.type }
-      if (block.type === 'heading') Object.assign(row, { level: block.level, text: block.text })
+      const row = {
+        slug: `${page.id}/${position}`,
+        page_id: { ref: 'site_page', slug: page.id },
+        position,
+        type: block.type,
+      }
+      if (block.type === 'heading')
+        Object.assign(row, { level: block.level, text: block.text })
       else if (block.type === 'markdown') row.text = block.markdown
-      else if (block.type === 'list') Object.assign(row, { ordered: block.ordered, items: JSON.stringify(block.items) })
-      else if (block.type === 'link' || block.type === 'button') Object.assign(row, { text: block.label, href: block.url })
+      else if (block.type === 'list')
+        Object.assign(row, {
+          ordered: block.ordered,
+          items: JSON.stringify(block.items),
+        })
+      else if (block.type === 'link' || block.type === 'button')
+        Object.assign(row, { text: block.label, href: block.url })
       else if (block.type === 'image') {
         row.alt = block.alt
         const file = place(block.file)
@@ -2444,23 +2542,39 @@ export function writeSeed(out, index) {
   }
   writeFileSync(join(seed, 'site_page.json'), JSON.stringify(pages, null, 1))
   writeFileSync(join(seed, 'site_block.json'), JSON.stringify(blocks, null, 1))
-  return { pages: pages.length, documents, blocks: blocks.length, pictures: placed.size }
+  return {
+    pages: pages.length,
+    documents,
+    blocks: blocks.length,
+    pictures: placed.size,
+  }
 }
 
 /** Long text and nothing else: no picture, no form, paragraphs that average 120 characters or more. */
 export function isDocument(blocks, forms = 0) {
   if (forms || blocks.length < 3) return false
-  if (blocks.some((b) => !['heading', 'markdown', 'list', 'link'].includes(b.type))) return false
+  if (
+    blocks.some(
+      (b) => !['heading', 'markdown', 'list', 'link'].includes(b.type)
+    )
+  )
+    return false
   const paragraphs = blocks.filter((b) => b.type === 'markdown')
   const chars = paragraphs.reduce((sum, b) => sum + b.markdown.length, 0)
-  return paragraphs.length > 0 && chars >= 300 && chars / paragraphs.length >= 120
+  return (
+    paragraphs.length > 0 && chars >= 300 && chars / paragraphs.length >= 120
+  )
 }
 
 export function blocksToMarkdown(blocks) {
   return blocks
     .map((b) => {
-      if (b.type === 'heading') return `${'#'.repeat(Math.min(Math.max(b.level || 2, 1), 6))} ${b.text}`
-      if (b.type === 'list') return b.items.map((item, i) => (b.ordered ? `${i + 1}. ${item}` : `- ${item}`)).join('\n')
+      if (b.type === 'heading')
+        return `${'#'.repeat(Math.min(Math.max(b.level || 2, 1), 6))} ${b.text}`
+      if (b.type === 'list')
+        return b.items
+          .map((item, i) => (b.ordered ? `${i + 1}. ${item}` : `- ${item}`))
+          .join('\n')
       if (b.type === 'link') return `[${b.label}](${b.url})`
       return b.markdown
     })
@@ -2548,7 +2662,9 @@ export async function capture(out, urls, vps, tiles, jobs = 4, opts = {}) {
   // What the pages say, as data to import; a capture stays whole if this one step fails.
   if (opts.content !== false)
     await writeContent(out, opts).catch((error) =>
-      console.error(`content not written: ${error.message}. Run it again with: site_capture.mjs content ${out}`)
+      console.error(
+        `content not written: ${error.message}. Run it again with: site_capture.mjs content ${out}`
+      )
     )
   return { pages: index, pictures: got }
 }
@@ -2975,7 +3091,9 @@ if (
     await capture(out, urls, vps, tiles, jobs)
   } else if (cmd === 'content') {
     const index = await writeContent(rest[0])
-    console.log(`content: ${index.length} page(s), ${index.reduce((n, p) => n + p.characters, 0)} characters, in ${join(rest[0], 'content')}`)
+    console.log(
+      `content: ${index.length} page(s), ${index.reduce((n, p) => n + p.characters, 0)} characters, in ${join(rest[0], 'content')}`
+    )
   } else if (cmd === 'compare') {
     let only = null,
       width = null

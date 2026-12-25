@@ -4,9 +4,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import {
+  addonPackage,
   isAddonPackage,
-  runAddonPackageChecks,
-} from '../../../src/functions/validate/addon-package-checks.js'
+} from '../../../src/functions/validate/checks/addon-package.check.js'
+import { CheckProjects } from '../../../src/functions/validate/check-projects.js'
+
+const runCheckIn = (dir: string) => new CheckProjects().run(addonPackage, dir)
 
 const makeTmp = async () => mkdtemp(join(tmpdir(), 'pikku-addon-pkg-'))
 
@@ -107,7 +110,7 @@ describe('addon packaging', () => {
     const tmp = await makeTmp()
     try {
       await writeBuiltAddon(tmp)
-      assert.deepStrictEqual(ids(await runAddonPackageChecks(tmp)), [])
+      assert.deepStrictEqual(ids(await runCheckIn(tmp)), [])
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -124,7 +127,7 @@ describe('addon packaging', () => {
     try {
       await writeBuiltAddon(tmp)
       await rm(join(tmp, 'dist/types'), { recursive: true, force: true })
-      const findings = await runAddonPackageChecks(tmp)
+      const findings = await runCheckIn(tmp)
       assert.deepStrictEqual(ids(findings), ['addon-shipped-import-unresolved'])
       assert.strictEqual(findings[0]!.severity, 'error')
       assert.match(findings[0]!.message, /application-types/)
@@ -147,7 +150,7 @@ describe('addon packaging', () => {
         'package.json',
         JSON.stringify({ ...PKG, files: ['dist/.pikku'] })
       )
-      const findings = await runAddonPackageChecks(tmp)
+      const findings = await runCheckIn(tmp)
       assert.deepStrictEqual(ids(findings), ['addon-shipped-import-not-packed'])
       assert.strictEqual(findings[0]!.severity, 'error')
     } finally {
@@ -171,7 +174,7 @@ describe('addon packaging', () => {
         'package.json',
         JSON.stringify({ ...PKG, files: ['dist', '.pikku'] })
       )
-      const findings = await runAddonPackageChecks(tmp)
+      const findings = await runCheckIn(tmp)
       assert.deepStrictEqual(ids(findings), ['addon-shipped-import-not-packed'])
       assert.match(findings[0]!.message, /application-types/)
     } finally {
@@ -198,7 +201,7 @@ describe('addon packaging', () => {
           files: ['dist'],
         })
       )
-      const findings = await runAddonPackageChecks(tmp)
+      const findings = await runCheckIn(tmp)
       assert.deepStrictEqual(ids(findings), [
         'addon-entry-point-not-packed',
         'addon-entry-point-not-packed',
@@ -230,7 +233,7 @@ describe('addon packaging', () => {
           exports: { './.pikku/*': './dist/.pikku/*' },
         })
       )
-      assert.deepStrictEqual(ids(await runAddonPackageChecks(tmp)), [])
+      assert.deepStrictEqual(ids(await runCheckIn(tmp)), [])
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -248,7 +251,7 @@ describe('addon packaging', () => {
           exports: { './missing': './dist/missing.js' },
         })
       )
-      const findings = await runAddonPackageChecks(tmp)
+      const findings = await runCheckIn(tmp)
       assert.deepStrictEqual(ids(findings), ['addon-entry-point-missing'])
       assert.match(findings[0]!.message, /does not exist/)
     } finally {
@@ -265,7 +268,7 @@ describe('addon packaging', () => {
         'package.json',
         JSON.stringify({ ...PKG, files: ['dist/**', '.pikku', 'types'] })
       )
-      assert.deepStrictEqual(ids(await runAddonPackageChecks(tmp)), [])
+      assert.deepStrictEqual(ids(await runCheckIn(tmp)), [])
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -276,7 +279,7 @@ describe('addon packaging', () => {
     try {
       await writeBuiltAddon(tmp)
       await write(tmp, '.mocks/list/healthy.json', '[]')
-      assert.deepStrictEqual(ids(await runAddonPackageChecks(tmp)), [
+      assert.deepStrictEqual(ids(await runCheckIn(tmp)), [
         'addon-mocks-not-packed',
       ])
       await write(
@@ -284,7 +287,7 @@ describe('addon packaging', () => {
         'package.json',
         JSON.stringify({ ...PKG, files: [...PKG.files, '.mocks'] })
       )
-      assert.deepStrictEqual(ids(await runAddonPackageChecks(tmp)), [])
+      assert.deepStrictEqual(ids(await runCheckIn(tmp)), [])
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -299,7 +302,7 @@ describe('addon packaging', () => {
         'package.json',
         JSON.stringify({ ...PKG, files: [...PKG.files, '.mocks'] })
       )
-      assert.deepStrictEqual(ids(await runAddonPackageChecks(tmp)), [])
+      assert.deepStrictEqual(ids(await runCheckIn(tmp)), [])
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -310,7 +313,7 @@ describe('addon packaging', () => {
     try {
       await writeBuiltAddon(tmp)
       await rm(join(tmp, 'dist'), { recursive: true, force: true })
-      const findings = await runAddonPackageChecks(tmp)
+      const findings = await runCheckIn(tmp)
       assert.deepStrictEqual(ids(findings), ['addon-not-built'])
       assert.strictEqual(findings[0]!.severity, 'info')
     } finally {
@@ -329,7 +332,7 @@ describe('addon packaging', () => {
           "import { z } from 'zod'\n" +
           GENERATED
       )
-      assert.deepStrictEqual(ids(await runAddonPackageChecks(tmp)), [])
+      assert.deepStrictEqual(ids(await runCheckIn(tmp)), [])
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -349,7 +352,7 @@ describe('addon packaging', () => {
           "export { thing } from '../../../src/thing.js'\n"
       )
       await write(tmp, 'dist/src/thing.ts', 'export const thing = 1\n')
-      assert.deepStrictEqual(ids(await runAddonPackageChecks(tmp)), [])
+      assert.deepStrictEqual(ids(await runCheckIn(tmp)), [])
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -365,7 +368,7 @@ describe('addon packaging', () => {
         "export { thing } from '../../src/thing.js'\n"
       )
       await write(tmp, 'dist/src/thing.ts', 'export const thing = 1\n')
-      assert.deepStrictEqual(ids(await runAddonPackageChecks(tmp)), [])
+      assert.deepStrictEqual(ids(await runCheckIn(tmp)), [])
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }

@@ -125,7 +125,14 @@ func FindSchemaHoles(schema state.Raw) []Hole {
 		}
 		for _, key := range []string{"anyOf", "oneOf", "allOf"} {
 			if members, ok := n[key].([]any); ok {
+				// One option of several that admits nothing changes nothing:
+				// `undefined` in a union such as `JSONValue`. With no other
+				// option left, the union itself admits nothing.
+				skipNever := key != "allOf" && !allNever(members)
 				for _, m := range members {
+					if skipNever && isNever(m) {
+						continue
+					}
 					visit(m, path, refs)
 				}
 			}
@@ -172,6 +179,9 @@ func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[s
 				}
 				for _, hole := range FindSchemaHoles(schema) {
 					if hole.Kind == "unknown" && declared[schemaName][hole.Path] {
+						log.Diagnostic(diag.Error, diag.ContractTypeIsLoose, fmt.Sprintf(
+							"'%s' %s schema '%s' is `any` or `unknown` at '%s'. Describe the shape, or use `JSONValue` from '@pikku/core/utils' if it really is arbitrary.",
+							fm.PikkuFuncId, side.label, schemaName, hole.Path))
 						continue
 					}
 					what := "admits anything (unknown)"
@@ -187,6 +197,25 @@ func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[s
 			}
 		}
 	})
+}
+
+// isNever is the schema nothing satisfies: `{"not": {}}`.
+func isNever(node any) bool {
+	n, ok := node.(map[string]any)
+	if !ok {
+		return false
+	}
+	not, ok := n["not"].(map[string]any)
+	return ok && len(not) == 0
+}
+
+func allNever(members []any) bool {
+	for _, m := range members {
+		if !isNever(m) {
+			return false
+		}
+	}
+	return true
 }
 
 func sortedKeys(m map[string]any) []string {

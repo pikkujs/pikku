@@ -47,7 +47,7 @@ const REPO_LOCATION_ENV = [
 ] as const
 
 export function envWithoutInheritedRepo(): NodeJS.ProcessEnv {
-  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+  // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   const env = { ...process.env }
   for (const key of REPO_LOCATION_ENV) {
     delete env[key]

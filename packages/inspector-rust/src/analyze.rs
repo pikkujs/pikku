@@ -84,6 +84,7 @@ fn run_inner(
     let allow = req.options.allow.clone().unwrap_or_default();
     let setup_only = req.options.setup_only;
     let files = prog.project_files.clone();
+    let ts_program = prog.program;
     let mut declared;
     {
         let mut ctx = Context::new(
@@ -109,6 +110,9 @@ fn run_inner(
             ctx.validate_webhook_source_triggers();
             ctx.validate_pikku_studio();
             ctx.resolve_latest_versions();
+            ctx.check_references(&files, &|sf, specifier| {
+                ts_program.get_resolved_module_from_module_specifier(sf, specifier).is_some_and(|r| r.is_resolved())
+            });
         }
 
         ctx.finish_core_type_properties();

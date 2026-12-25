@@ -247,6 +247,12 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       "Says whether one widget of an addon's arranged screens needs a look. `pikkuAttentionFunc({ widget, every, func })` in a `*.attention.ts` file returns nothing when all is fine, or `{ score, verdict?, reason?, impact?, since? }`. An app with `scaffold.attention` runs it, on demand and from one timer when the stored run is older than `every`, and keeps the latest run per project and widget with `updatedAt`.",
   },
+  check: {
+    step: 'test it',
+    skill: 'pikku-build',
+    summary:
+      'Says what has to make sense about the whole project, for `pikku validate` to run. `pikkuCheck({ title, func })` in a `*.check.ts` file is given `{ meta, files, config, logger }`, then `{ release }`, then `{ report }`. `meta` is everything `pikku all` generated, loaded once and frozen, and `meta.usersOf(id)` lists the routes, workflow steps, agents and functions that use a function. `report.error` fails the run, `report.warn` does not. What one file can answer is a lint rule instead.',
+  },
   scenarios: {
     step: 'test it',
     skill: 'pikku-scenario',

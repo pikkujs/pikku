@@ -64,6 +64,7 @@ export const CiStage = z.enum([
   'bootstrap',
   'dbMigrate',
   'all',
+  'lint',
   'validate',
   'audit',
   'test',

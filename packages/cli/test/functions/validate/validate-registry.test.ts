@@ -6,6 +6,7 @@ import { describe, test } from 'node:test'
 import {
   discoverTargets,
   planValidation,
+  ValidateRun,
 } from '../../../src/functions/validate/validate-registry.js'
 
 const makeTmp = async () => mkdtemp(join(tmpdir(), 'pikku-validate-plan-'))
@@ -63,7 +64,6 @@ describe('validation planning', () => {
         'core-import:.',
         'pikku-barrel:.',
         'worker-timers:.',
-        'workspace-exports:.',
       ])
     } finally {
       await rm(tmp, { recursive: true, force: true })
@@ -79,34 +79,54 @@ describe('validation planning', () => {
       assert.deepStrictEqual(planned(await planValidation(tmp)), [
         'app-project:.',
         'core-import:.',
-        'oxlint-run:.',
-        'oxlint-setup:.',
         'pikku-barrel:.',
         'project-checks:.',
-        'project-layout:.',
-        'scaffold-duplicates:.',
         'worker-timers:.',
-        'workspace-exports:.',
       ])
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
   })
 
-  test('the oxlint run is planned after every other check', async () => {
+  test('the lint run is planned after every other check', async () => {
     const tmp = await makeTmp()
     try {
       await write(tmp, 'package.json', '{"name":"root","workspaces":["p/*"]}')
       await write(tmp, 'pikku.config.json', '{}')
       await write(tmp, 'p/app/package.json', '{"name":"app"}')
       await write(tmp, 'p/app/pikku.config.json', '{}')
-      const order = (await planValidation(tmp)).map((p) => p.check.id)
-      const first = order.indexOf('oxlint-run')
+      const order = (await planValidation(tmp, { strict: true })).map(
+        (p) => p.check.id
+      )
+      const first = order.indexOf('lint-run')
       assert.ok(first > -1)
       assert.deepStrictEqual(
         order.slice(first),
-        ['oxlint-run', 'oxlint-run'],
-        'only oxlint-run entries follow the first oxlint-run'
+        ['lint-run', 'lint-run'],
+        'only lint-run entries follow the first lint-run'
+      )
+    } finally {
+      await rm(tmp, { recursive: true, force: true })
+    }
+  })
+
+  test('lint is left to `pikku lint` unless a release is guarded', async () => {
+    const tmp = await makeTmp()
+    try {
+      await write(tmp, 'package.json', '{"name":"app"}')
+      await write(tmp, 'pikku.config.json', '{}')
+      const ids = async (options = {}) =>
+        (await planValidation(tmp, options)).map((p) => p.check.id)
+      const linted = async (options = {}) =>
+        (await ids(options)).filter((id) => id.startsWith('lint-'))
+      assert.deepStrictEqual(await linted(), [])
+      assert.deepStrictEqual(await linted({ deployTarget: 'cloudflare' }), [
+        'lint-setup',
+        'lint-run',
+      ])
+      assert.deepStrictEqual(
+        (await ValidateRun.lint(tmp)).plan.map((p) => p.check.id),
+        ['lint-setup', 'lint-run']
       )
     } finally {
       await rm(tmp, { recursive: true, force: true })
@@ -133,18 +153,13 @@ describe('validation planning', () => {
         'core-import:.',
         'core-import:p/one',
         'core-import:p/two',
-        'oxlint-run:.',
-        'oxlint-setup:.',
         'pikku-barrel:.',
         'pikku-barrel:p/one',
         'pikku-barrel:p/two',
         'project-checks:.',
-        'project-layout:.',
-        'scaffold-duplicates:.',
         'worker-timers:.',
         'worker-timers:p/one',
         'worker-timers:p/two',
-        'workspace-exports:.',
       ])
     } finally {
       await rm(tmp, { recursive: true, force: true })
@@ -164,8 +179,19 @@ describe('validation planning', () => {
         'core-import:.',
         'pikku-barrel:.',
         'worker-timers:.',
-        'workspace-exports:.',
       ])
+    } finally {
+      await rm(tmp, { recursive: true, force: true })
+    }
+  })
+
+  test('a strict run holds the layout, which `pikku all` only warns about', async () => {
+    const tmp = await makeTmp()
+    try {
+      await write(tmp, 'package.json', '{"name":"app"}')
+      await write(tmp, 'pikku.config.json', '{}')
+      const plan = await planValidation(tmp, { strict: true })
+      assert.ok(planned(plan).includes('project-layout:.'))
     } finally {
       await rm(tmp, { recursive: true, force: true })
     }
@@ -176,7 +202,7 @@ describe('validation planning', () => {
     try {
       await write(tmp, 'package.json', '{"name":"plain"}')
       assert.deepStrictEqual(planned(await planValidation(tmp)), [
-        'workspace-exports:.',
+        'workspace:.',
       ])
     } finally {
       await rm(tmp, { recursive: true, force: true })

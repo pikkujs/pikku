@@ -51,7 +51,7 @@ from code.
 | Kind                                          | Id                                      | Properties                                                                               |
 | --------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `function`                                    | function id                             | `title`, `summary`, `description`                                                        |
-| `trigger`, `messaging`                          | wiring name                             | `title`, `summary`, `description`                                                        |
+| `trigger`, `messaging`                        | wiring name                             | `title`, `summary`, `description`                                                        |
 | `workflow`                                    | workflow name                           | `title`, `summary`, `description`, and `node` → `{ "<step name>": "…" }` for named steps |
 | `node`                                        | node name (add-ons)                     | `displayName`, `category`, `description`                                                 |
 | `secret`, `variable`, `credential`, `keypair` | name                                    | `displayName`, `description`                                                             |
@@ -72,13 +72,13 @@ translated; a graph workflow's function nodes are addressed by their node id
 writes it to `.pikku/i18n/<locale>.json` (an add-on: `.pikku/addon/i18n/`,
 which `pikku dist` ships in `dist/`).
 
-|                    |                                                                                                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **PKU379** (fails) | an override of something that does not exist — a typo, a renamed or deleted function, a property with no text. The message names the nearest real path.                    |
-| **PKU380** (fails) | the translation's `{name}` placeholders differ from the text in code.                                                                                                      |
+|                    |                                                                                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **PKU379** (fails) | an override of something that does not exist — a typo, a renamed or deleted function, a property with no text. The message names the nearest real path.                                                      |
+| **PKU380** (fails) | the translation's `{name}` placeholders differ from the text in code.                                                                                                                                        |
 | **PKU382** (fails) | the catalog is not valid: not JSON, a value that is not a string or is empty, a file not named for a locale in its canonical form, an `addon` branch inside an add-on, or a catalog for `metaLocale` itself. |
-| **PKU381** (warns) | `i18n/<locale>.lock.json` says the translation was made from different text than the code has now.                                                                         |
-| **PKU383** (warns) | an add-on has `i18n/` but its package.json `files` does not list it.                                                                                                       |
+| **PKU381** (warns) | `i18n/<locale>.lock.json` says the translation was made from different text than the code has now.                                                                                                           |
+| **PKU383** (warns) | an add-on has `i18n/` but its package.json `files` does not list it.                                                                                                                                         |
 
 A missing translation is never an error.
 

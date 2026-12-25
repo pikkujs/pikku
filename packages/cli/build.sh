@@ -353,11 +353,15 @@ async function checkForUpdate() {
 }
 import { useSqliteLibrary } from '../src/functions/db/sqlite/sqlite-library.js'
 import { PikkuCLI } from '../.pikku/cli/pikku-cli.gen.js'
-await useSqliteLibrary()
-const updateCheck = checkForUpdate()
-await PikkuCLI(process.argv.slice(2))
-await updateCheck
-process.exit(process.exitCode ?? 0)
+if (process.send && process.argv[2] === '--pikku-check-child') {
+  await import('../src/functions/validate/check-child.js')
+} else {
+  await useSqliteLibrary()
+  const updateCheck = checkForUpdate()
+  await PikkuCLI(process.argv.slice(2))
+  await updateCheck
+  process.exit(process.exitCode ?? 0)
+}
 ENTRY
 
   for target in $binary_targets; do

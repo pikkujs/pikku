@@ -90,7 +90,7 @@ export const resolveRegistryToken = async (): Promise<string | null> => {
   } catch {
     // No login, or an api url the cloud client refuses: fall through.
   }
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   return process.env.PIKKU_REGISTRY_TOKEN?.trim() || null
 }
 

@@ -131,7 +131,7 @@ export const answerMock = async (
   request: MockRequest,
   project: MockProject
 ): Promise<MockAnswer> => {
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.NODE_ENV === 'production')
     return fail(404, 'Mock answers are only served by the dev server')
 
