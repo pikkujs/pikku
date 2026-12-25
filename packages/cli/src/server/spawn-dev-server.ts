@@ -241,7 +241,7 @@ const spawnOnce = async (options: SpawnDevServerOptions) => {
 
   const child: ChildProcess = spawn(cli.command, args, {
     cwd,
-    // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+    // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
     env: { ...process.env, ...env },
     stdio: 'pipe',
     detached: true,
@@ -279,7 +279,7 @@ const spawnOnce = async (options: SpawnDevServerOptions) => {
     }
   }
 
-  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+  // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   const pidFile = { ...process.env, ...env }[SERVER_PID_FILE_ENV]
   if (pidFile && child.pid) {
     try {

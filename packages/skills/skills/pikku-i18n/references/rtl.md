@@ -64,8 +64,8 @@ Use the **inline-axis logical** property; never the physical one:
 
 In **Tailwind**, use the logical utilities — they emit the logical CSS above:
 
-| Don't       | Do          |
-| ----------- | ----------- |
+| Don't           | Do              |
+| --------------- | --------------- |
 | `ml-*` / `mr-*` | `ms-*` / `me-*` |
 | `pl-*` / `pr-*` | `ps-*` / `pe-*` |
 

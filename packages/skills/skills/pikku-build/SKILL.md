@@ -54,13 +54,13 @@ project has none, run `pikku backend new api`, then `bun install`,
 `pikku bootstrap`, `pikku all` and `pikku db generate`. Review the migrations
 and apply them locally with `pikku db migrate` before enabling the feature.
 
-| Approved need | What to do when missing |
-| --- | --- |
-| Server code, shared state or a scheduled job | `pikku backend new api` creates the first backend with SQLite. Reuse an existing backend for new features. |
-| App sign-in | `pikku enable auth --providers google` for Google only. Use `google,email-password` only when both are wanted. See `pikku-auth`. |
-| Browser analytics ingest | Declare the requested events and run `pikku enable analytics`. See `pikku-analytics`. |
-| HTTP access to workflows | `pikku enable workflow` generates routes. A daily reminder uses a scheduler and a workflow, and needs no public route. See `pikku-workflow`. |
-| Live updates | Follow `pikku-realtime`. `pikku enable events` alone exposes no stream. |
+| Approved need                                | What to do when missing                                                                                                                      |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server code, shared state or a scheduled job | `pikku backend new api` creates the first backend with SQLite. Reuse an existing backend for new features.                                   |
+| App sign-in                                  | `pikku enable auth --providers google` for Google only. Use `google,email-password` only when both are wanted. See `pikku-auth`.             |
+| Browser analytics ingest                     | Declare the requested events and run `pikku enable analytics`. See `pikku-analytics`.                                                        |
+| HTTP access to workflows                     | `pikku enable workflow` generates routes. A daily reminder uses a scheduler and a workflow, and needs no public route. See `pikku-workflow`. |
+| Live updates                                 | Follow `pikku-realtime`. `pikku enable events` alone exposes no stream.                                                                      |
 
 Run only the commands needed for the approved change, from the project root.
 Check the installed command's help first. If unavailable, report the version

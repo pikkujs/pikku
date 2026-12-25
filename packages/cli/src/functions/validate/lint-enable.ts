@@ -2,62 +2,50 @@ import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
+import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
 import { z } from 'zod'
 import {
   defeatingOptionsIn,
-  OXLINT_CONFIG_FILES,
-  OXLINT_REQUIRED_PLUGINS,
-  OXLINT_EXEMPT_FILES,
-  OXLINT_LIBRARY_FILES,
-  OXLINT_LIBRARY_RULES,
-  OXLINT_STRICT_PLUGINS,
-  OXLINT_STRICT_RULES,
+  LINT_EXEMPT_FILES,
+  LINT_LIBRARY_FILES,
+  LINT_LIBRARY_RULES,
+  LINT_STRICT_RULES,
   isStrict,
   isStrictTestOverride,
   strictOverrides,
   activePolicyRules,
-  policyJsPlugins,
+  policyPlugins,
   policyPluginRules,
-  OXLINT_PIKKU_PLUGIN,
-  OXLINT_POLICY_RULES,
+  LINT_PIKKU_PLUGIN,
+  LINT_POLICY_RULES,
   missingPolicyEntries,
   policyLevels,
   type PolicyLevels,
   type PolicyKey,
   type RestrictedProperty,
-  OXLINT_REQUIRED_RULES,
+  LINT_REQUIRED_RULES,
   detectPackageManager,
-  findOxlintConfig,
+  findLintConfig,
+  overridingLintConfig,
   isError,
   loadProject,
-  locateOxlint,
-  runOxlintRun,
-  runOxlintSetupChecks,
+  runLintRun,
+  runLintSetupChecks,
   LINT_COMMAND,
-  bunLinter,
-  type Linter,
-  type OxlintExec,
+  LINT_CONFIG_FILE,
+  type LintExec,
   type PackageManager,
-} from './oxlint-checks.js'
+} from './lint-checks.js'
 
-/**
- * Versions `pikku enable oxlint` installs. oxlint 1.86.0 declares the peer
- * `oxlint-tsgolint >=7.0.2003` (`npm view oxlint@1.86.0 peerDependencies`), so
- * the two ranges are chosen together; bump them together.
- */
-export const OXLINT_VERSION = '^1.86.0'
-export const OXLINT_TSGOLINT_VERSION = '^7.0.2003'
+const LINT_SCRIPT = 'bun lint'
 
-const LINT_SCRIPT = 'oxlint --type-aware'
-const BUN_LINT_SCRIPT = 'bun lint --type-aware'
-
-export const EnableOxlintInput = z.object({
+export const EnableLintInput = z.object({
   dryRun: z.boolean().optional(),
   /** Also merge the strict preset and set `lint.strict` in pikku.config.json. */
   strict: z.boolean().optional(),
 })
 
-export const EnableOxlintOutput = z.object({
+export const EnableLintOutput = z.object({
   ok: z.boolean(),
   dryRun: z.boolean(),
   root: z.string(),
@@ -72,10 +60,10 @@ export const EnableOxlintOutput = z.object({
   manual: z.array(z.string()),
   /** Check 1 findings left after the run (id: message). */
   remaining: z.array(z.string()),
-  /** Number of oxlint diagnostics in the app source; reported, never fixed. */
+  /** Number of lint diagnostics in the app source; reported, never fixed. */
   lintFindings: z.number().nullable(),
 })
-export type EnableOxlintOutput = z.infer<typeof EnableOxlintOutput>
+export type EnableLintOutput = z.infer<typeof EnableLintOutput>
 
 export type InstallFn = (
   command: string,
@@ -90,12 +78,16 @@ const defaultInstall: InstallFn = (command, args, cwd) =>
     child.on('close', (code) => done(code ?? 1))
   })
 
-const REQUIRED_CONFIG = {
-  options: { typeAware: true },
-  rules: Object.fromEntries(OXLINT_REQUIRED_RULES.map((r) => [r, 'error'])),
+/** Rules Bun turns on by default that a Pikku convention rules out. */
+const CONVENTION_RULES = {
+  // a Pikku function is `async` by contract, even when its body awaits nothing
+  'typescript/require-await': 'off',
 }
 
-const DEFAULT_PLUGINS = ['typescript', 'unicorn', 'oxc']
+const REQUIRED_CONFIG = {
+  typeAware: true,
+  rules: Object.fromEntries(LINT_REQUIRED_RULES.map((r) => [r, 'error'])),
+}
 
 const ALL_POLICIES: PolicyLevels = policyLevels(undefined)
 
@@ -105,27 +97,27 @@ const exemptOverride = (levels: PolicyLevels) => {
   return rules.length === 0
     ? undefined
     : {
-        files: OXLINT_EXEMPT_FILES,
+        files: LINT_EXEMPT_FILES,
         rules: Object.fromEntries(rules.map((r) => [r, 'off'])),
       }
 }
 
 /** The component library is where raw elements are turned into components. */
 const libraryOverride = (rules: string[]) => {
-  const off = OXLINT_LIBRARY_RULES.filter((r) => rules.includes(r))
+  const off = LINT_LIBRARY_RULES.filter((r) => rules.includes(r))
   return off.length === 0
     ? undefined
     : {
-        files: OXLINT_LIBRARY_FILES,
+        files: LINT_LIBRARY_FILES,
         rules: Object.fromEntries(off.map((r) => [r, 'off'])),
       }
 }
 
-/** The strict preset's rules, without the ones OXLINT_REQUIRED_RULES / the policy already carry at error. */
-const strictRules = (): Record<string, unknown> => ({ ...OXLINT_STRICT_RULES })
+/** The strict preset's rules, without the ones LINT_REQUIRED_RULES / the policy already carry at error. */
+const strictRules = (): Record<string, unknown> => ({ ...LINT_STRICT_RULES })
 
-/** A config file as it should be written when none exists. */
-export const newOxlintConfig = (
+/** The `[lint]` section as it should be written when an app has none. */
+export const newLintConfig = (
   levels: PolicyLevels = ALL_POLICIES,
   strict = false
 ): Record<string, unknown> => {
@@ -136,17 +128,13 @@ export const newOxlintConfig = (
     ...(library ? [library] : []),
     ...(strict ? strictOverrides() : []),
   ]
+  const plugins = policyPlugins(levels)
   return {
-    $schema:
-      'https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json',
-    plugins: strict
-      ? [...new Set([...DEFAULT_PLUGINS, ...OXLINT_STRICT_PLUGINS])]
-      : [...DEFAULT_PLUGINS],
-    ...(policyJsPlugins(levels).length > 0
-      ? { jsPlugins: policyJsPlugins(levels) }
-      : {}),
-    options: { ...REQUIRED_CONFIG.options },
+    ...(plugins.length > 0 ? { plugins } : {}),
+    typeAware: REQUIRED_CONFIG.typeAware,
+    categories: { correctness: 'warn' },
     rules: {
+      ...CONVENTION_RULES,
       ...REQUIRED_CONFIG.rules,
       ...activePolicyRules(levels),
       ...(strict ? strictRules() : {}),
@@ -158,26 +146,7 @@ export const newOxlintConfig = (
 export const snippetFor = (
   levels: PolicyLevels = ALL_POLICIES,
   strict = false
-): string =>
-  JSON.stringify(
-    {
-      plugins: strict
-        ? [...OXLINT_STRICT_PLUGINS]
-        : [...OXLINT_REQUIRED_PLUGINS],
-      ...(policyJsPlugins(levels).length > 0
-        ? { jsPlugins: policyJsPlugins(levels) }
-        : {}),
-      options: REQUIRED_CONFIG.options,
-      rules: {
-        ...REQUIRED_CONFIG.rules,
-        ...activePolicyRules(levels),
-        ...(strict ? strictRules() : {}),
-      },
-      ...(strict ? { overrides: strictOverrides() } : {}),
-    },
-    null,
-    2
-  )
+): string => stringifyToml({ lint: newLintConfig(levels, strict) }).trim()
 
 const isOff = (v: unknown): boolean => {
   const level = Array.isArray(v) ? v[0] : v
@@ -192,80 +161,60 @@ export type MergeResult =
   | { kind: 'unsafe'; reason: string }
 
 /**
- * Merge the required settings into the text of a `.oxlintrc.json`, keeping
- * every other key, rule, plugin and override. Returns the original text
- * untouched when nothing needs to change (so a second run is a no-op).
- * Anything that is not plain JSON is `unsafe`: it is never rewritten.
+ * Merge the required settings into the text of a `bunfig.toml`, keeping every
+ * other key, rule, plugin and override. Returns the original text untouched
+ * when nothing needs to change (so a second run is a no-op). A `[lint]` section
+ * that would have to be rewritten in a file holding comments is `unsafe`.
  */
-export const mergeOxlintConfig = (
+export const mergeLintConfig = (
   text: string,
   levels: PolicyLevels = ALL_POLICIES,
   strict = false
 ): MergeResult => {
-  let parsed: unknown
+  let parsed: Record<string, unknown>
   try {
-    parsed = JSON.parse(text)
+    parsed = parseToml(text) as Record<string, unknown>
   } catch {
+    return { kind: 'unsafe', reason: 'it is not valid TOML' }
+  }
+  if (parsed.lint === undefined) {
+    const section = stringifyToml({ lint: newLintConfig(levels, strict) })
     return {
-      kind: 'unsafe',
-      reason: 'it is not plain JSON (comments or trailing commas)',
+      kind: 'merged',
+      text: text.trim() ? `${text.trimEnd()}\n\n${section}` : section,
+      changed: true,
+      warnings: [],
     }
   }
-  if (!isObject(parsed)) {
-    return { kind: 'unsafe', reason: 'its top level is not an object' }
+  if (!isObject(parsed.lint)) {
+    return { kind: 'unsafe', reason: '"lint" is not a table' }
   }
-  const config = structuredClone(parsed)
+  const config = parsed.lint as Record<string, unknown>
   let changed = false
   const warnings: string[] = []
 
-  // plugins: when set it replaces oxlint's defaults, so add to it; when unset
-  // `typescript` and `unicorn` are already on by default and stay that way.
-  if (config.plugins !== undefined) {
-    if (!Array.isArray(config.plugins)) {
+  const plugins = policyPlugins(levels)
+  if (plugins.length > 0) {
+    const current = config.plugins ?? []
+    if (!Array.isArray(current)) {
       return { kind: 'unsafe', reason: '"plugins" is not an array' }
     }
-    for (const plugin of strict
-      ? OXLINT_STRICT_PLUGINS
-      : OXLINT_REQUIRED_PLUGINS) {
-      if (!config.plugins.includes(plugin)) {
-        config.plugins.push(plugin)
-        changed = true
-      }
-    }
-  } else if (strict) {
-    // `import` is not a default plugin, and setting `plugins` replaces the defaults.
-    config.plugins = [
-      ...new Set([...DEFAULT_PLUGINS, ...OXLINT_STRICT_PLUGINS]),
-    ]
-    changed = true
-  }
-  const jsPlugins = policyJsPlugins(levels)
-  if (jsPlugins.length > 0) {
-    const current = config.jsPlugins ?? []
-    if (!Array.isArray(current)) {
-      return { kind: 'unsafe', reason: '"jsPlugins" is not an array' }
-    }
-    const added = jsPlugins.filter((p) => !current.includes(p))
+    const added = plugins.filter((p) => !current.includes(p))
     if (added.length > 0) {
-      config.jsPlugins = [...current, ...added]
+      config.plugins = [...current, ...added]
       changed = true
     }
   }
-  if (config.options !== undefined && !isObject(config.options)) {
-    return { kind: 'unsafe', reason: '"options" is not an object' }
-  }
-  const options = (config.options ?? {}) as Record<string, unknown>
-  if (options.typeAware !== true) {
-    options.typeAware = true
+  if (config.typeAware !== true) {
+    config.typeAware = true
     changed = true
   }
-  config.options = options
 
   if (config.rules !== undefined && !isObject(config.rules)) {
     return { kind: 'unsafe', reason: '"rules" is not an object' }
   }
   const rules = (config.rules ?? {}) as Record<string, unknown>
-  for (const rule of OXLINT_REQUIRED_RULES) {
+  for (const rule of LINT_REQUIRED_RULES) {
     const current = rules[rule]
     if (current === undefined || !isError(current)) {
       // keep any options the user gave the rule, raise only the level
@@ -276,6 +225,12 @@ export const mergeOxlintConfig = (
     }
     for (const { holder, defeat } of defeatingOptionsIn(rule, rules[rule])) {
       delete holder[defeat.option]
+      changed = true
+    }
+  }
+  for (const [rule, level] of Object.entries(CONVENTION_RULES)) {
+    if (rules[rule] === undefined) {
+      rules[rule] = level
       changed = true
     }
   }
@@ -340,7 +295,7 @@ export const mergeOxlintConfig = (
     }
   }
   if (strict) {
-    for (const [rule, level] of Object.entries(OXLINT_STRICT_RULES)) {
+    for (const [rule, level] of Object.entries(LINT_STRICT_RULES)) {
       const current = rules[rule]
       if (level === 'off') {
         if (current === undefined) {
@@ -364,23 +319,13 @@ export const mergeOxlintConfig = (
   }
   config.rules = rules
 
-  // `process.env` is now `no-restricted-properties`; the rule this key used to
-  // write would report every site twice.
-  if (
-    levels.enforceVariablesService !== 'off' &&
-    rules['node/no-process-env'] === 'error'
-  ) {
-    delete rules['node/no-process-env']
-    changed = true
-  }
-
   // only the rules just added are exempted: a later override wins, so writing
   // the others again would undo what the app set for them
   if (addedPolicyRules.length > 0) {
     const overrides = Array.isArray(config.overrides) ? config.overrides : []
     const exemptions = [
       {
-        files: OXLINT_EXEMPT_FILES,
+        files: LINT_EXEMPT_FILES,
         rules: Object.fromEntries(addedPolicyRules.map((r) => [r, 'off'])),
       },
       libraryOverride(addedPolicyRules),
@@ -422,7 +367,7 @@ export const mergeOxlintConfig = (
   if (Array.isArray(config.overrides)) {
     for (const override of config.overrides) {
       if (!isObject(override) || !isObject(override.rules)) continue
-      for (const rule of OXLINT_REQUIRED_RULES) {
+      for (const rule of LINT_REQUIRED_RULES) {
         const level = override.rules[rule]
         if (
           strict &&
@@ -444,9 +389,15 @@ export const mergeOxlintConfig = (
   }
 
   if (!changed) return { kind: 'merged', text, changed: false, warnings }
+  if (/^\s*#/m.test(text)) {
+    return {
+      kind: 'unsafe',
+      reason: 'rewriting its [lint] section would drop the comments in it',
+    }
+  }
   return {
     kind: 'merged',
-    text: JSON.stringify(config, null, 2) + '\n',
+    text: stringifyToml(parsed) + '\n',
     changed: true,
     warnings,
   }
@@ -466,22 +417,14 @@ export const lineDiff = (before: string, after: string): string => {
 
 /**
  * The script to write for `scripts.lint`, or undefined to leave it. A missing
- * one becomes `oxlint --type-aware`, or `bun lint --type-aware` on Bun; one that
- * lints without `--type-aware` gets the flag, but only when the config does not
- * already set `typeAware`.
+ * one becomes `bun lint`, and one that runs `oxlint` runs `bun lint` instead.
  */
-export const fixLintScript = (
-  current: unknown,
-  configSetsTypeAware: boolean,
-  bun = false
-): string | undefined => {
-  if (current === undefined) return bun ? BUN_LINT_SCRIPT : LINT_SCRIPT
-  if (typeof current !== 'string') return undefined
-  if (configSetsTypeAware) return undefined
-  if (!LINT_COMMAND.test(current) || current.includes('--type-aware')) {
+export const fixLintScript = (current: unknown): string | undefined => {
+  if (current === undefined) return LINT_SCRIPT
+  if (typeof current !== 'string' || !/\boxlint\b/.test(current)) {
     return undefined
   }
-  return current.replace(LINT_COMMAND, (command) => `${command} --type-aware`)
+  return current.replace(/\boxlint\b( --type-aware)?/g, LINT_SCRIPT)
 }
 
 export const installArgs = (
@@ -504,7 +447,7 @@ const resolvesPlugin = (dir: string, rules: string[]): boolean => {
     const manifest = join(at, 'node_modules', '@pikku', 'cli', 'package.json')
     if (existsSync(manifest)) {
       const entry = JSON.parse(readFileSync(manifest, 'utf8')).exports?.[
-        './oxlint'
+        './lint'
       ]
       if (!entry) return false
       // a rule the plugin lacks makes the linter reject the whole config
@@ -523,29 +466,26 @@ type PackageJson = Record<string, unknown> & {
   scripts?: Record<string, unknown>
 }
 
-export const runEnableOxlint = async (
+export const runEnableLint = async (
   root: string,
   {
     dryRun = false,
     strict: strictFlag = false,
     install = defaultInstall,
     exec,
-    linter = bunLinter(),
   }: {
     dryRun?: boolean
     strict?: boolean
     install?: InstallFn
-    exec?: OxlintExec
-    /** `bun lint`, or null to use the app's own oxlint. */
-    linter?: Linter | null
+    exec?: LintExec
   } = {}
-): Promise<EnableOxlintOutput> => {
-  const out: EnableOxlintOutput = {
+): Promise<EnableLintOutput> => {
+  const out: EnableLintOutput = {
     ok: true,
     dryRun,
     root,
     packageManager: 'bun',
-    lintCommand: linter ? BUN_LINT_SCRIPT : LINT_SCRIPT,
+    lintCommand: LINT_SCRIPT,
     actions: [],
     diffs: [],
     manual: [],
@@ -563,83 +503,49 @@ export const runEnableOxlint = async (
   out.packageManager = pm
   const pkgPath = join(project.installDir, 'package.json')
 
-  // 1. dependencies
-  const located = await locateOxlint(project)
-  const missing = (['oxlint', 'oxlint-tsgolint'] as const).filter(
-    (n) => !located.declared[n]
-  )
-  const notInstalled = !located.bin || !located.tsgolintInstalled
-  // The policy rules' JS plugin resolves from the directory of the oxlint
-  // config, and an entry that does not resolve stops the whole lint run.
-  const pluginDir = findOxlintConfig(project)?.dir ?? project.installDir
-  const pluginRules = policyPluginRules(policyLevels(project.config.lint))
+  // 1. dependencies: only the CLI, when the config names its plugin
+  // The plugin resolves from the directory of bunfig.toml, and an entry that
+  // does not resolve stops the whole lint run.
+  const existing = findLintConfig(project)
+  const pluginDir = existing?.dir ?? project.installDir
+  const levels = policyLevels(project.config.lint)
+  const pluginRules = policyPluginRules(levels)
   const needsPlugin = pluginRules.length > 0
-  const needsCli = needsPlugin && !resolvesPlugin(pluginDir, pluginRules)
-  let installNames: string[] = []
-  let doInstall = false
-  if (linter && !needsCli) {
-    out.actions.push('dependencies: none needed, the linter is built into Bun')
-  } else if (needsCli || missing.length > 0) {
-    installNames = [
-      // also updates a declared @pikku/cli too old to ship the plugin
-      ...(needsCli ? ['@pikku/cli'] : []),
-      ...(linter ? [] : missing).map(
-        (n) =>
-          `${n}@${n === 'oxlint' ? OXLINT_VERSION : OXLINT_TSGOLINT_VERSION}`
-      ),
-    ]
-    doInstall = true
-    out.actions.push(
-      `devDependencies ${rel(pkgPath)}: add ${installNames.join(' ')} (${pm})`
-    )
-  } else if (notInstalled) {
-    doInstall = true
-    out.actions.push(
-      `install: declared but missing from node_modules (${pm} install)`
-    )
-  } else {
-    out.actions.push(
-      'dependencies: oxlint and oxlint-tsgolint already installed'
-    )
-  }
+  const doInstall = needsPlugin && !resolvesPlugin(pluginDir, pluginRules)
+  const installNames = doInstall ? ['@pikku/cli'] : []
+  out.actions.push(
+    doInstall
+      ? `devDependencies ${rel(pkgPath)}: add ${installNames.join(' ')} (${pm})`
+      : 'dependencies: none needed, the linter is built into Bun'
+  )
 
   // 2. config
-  const levels = policyLevels(project.config.lint)
   // `--strict` turns the preset on; a project that already set `lint.strict` keeps it.
   const strict = strictFlag || isStrict(project.config.lint)
-  const existing = findOxlintConfig(project)
-  let configSetsTypeAware = false
-  const writes: Array<{ file: string; before: string; after: string }> = []
-  if (!existing) {
-    const file = join(project.installDir, OXLINT_CONFIG_FILES[0])
-    const after =
-      JSON.stringify(newOxlintConfig(levels, strict), null, 2) + '\n'
-    writes.push({ file, before: '', after })
-    configSetsTypeAware = true
-    out.actions.push(`config: create ${rel(file)}`)
-  } else if (existing.file.endsWith('.oxlintrc.json')) {
-    const before = await readFile(existing.file, 'utf8')
-    const merged = mergeOxlintConfig(before, levels, strict)
-    if (merged.kind === 'unsafe') {
-      out.ok = false
-      out.manual.push(
-        `cannot edit ${rel(existing.file)} safely: ${merged.reason}. Merge this into it by hand:\n${snippetFor(levels, strict)}`
-      )
-    } else {
-      configSetsTypeAware = true
-      out.manual.push(...merged.warnings)
-      if (merged.changed) {
-        writes.push({ file: existing.file, before, after: merged.text })
-        out.actions.push(`config: update ${rel(existing.file)}`)
-      } else {
-        out.actions.push(`config: ${rel(existing.file)} already complete`)
-      }
-    }
-  } else {
+  const overriding = overridingLintConfig(project)
+  if (overriding.length > 0) {
     out.ok = false
     out.manual.push(
-      `cannot edit ${rel(existing.file)} safely: only .oxlintrc.json is rewritten. Add this to it by hand (plugins, options.typeAware, rules):\n${snippetFor(levels, strict)}`
+      `delete ${overriding.map(rel).join(', ')} (the oxlint dependency, for a package.json), moving any settings into [lint] in bunfig.toml: while they exist \`bun lint\` ignores it`
     )
+  }
+  const writes: Array<{ file: string; before: string; after: string }> = []
+  const file = existing?.file ?? join(project.installDir, LINT_CONFIG_FILE)
+  const before = existsSync(file) ? await readFile(file, 'utf8') : ''
+  const merged = mergeLintConfig(before, levels, strict)
+  if (merged.kind === 'unsafe') {
+    out.ok = false
+    out.manual.push(
+      `cannot edit ${rel(file)} safely: ${merged.reason}. Merge this into it by hand:\n${snippetFor(levels, strict)}`
+    )
+  } else {
+    out.manual.push(...merged.warnings)
+    if (merged.changed) {
+      writes.push({ file, before, after: merged.text })
+      out.actions.push(`config: ${before ? 'update' : 'create'} ${rel(file)}`)
+    } else {
+      out.actions.push(`config: ${rel(file)} already complete`)
+    }
   }
 
   // `pikku validate` reads `lint.strict` to know the preset is required.
@@ -664,7 +570,7 @@ export const runEnableOxlint = async (
   let pkgAfter: string | undefined
   if (pkgText) {
     const pkg = JSON.parse(pkgText) as PackageJson
-    const next = fixLintScript(pkg.scripts?.lint, configSetsTypeAware, !!linter)
+    const next = fixLintScript(pkg.scripts?.lint)
     if (next !== undefined) {
       pkg.scripts = { ...pkg.scripts, lint: next }
       pkgAfter = JSON.stringify(pkg, null, 2) + '\n'
@@ -686,7 +592,7 @@ export const runEnableOxlint = async (
     !pikkuConfigAfter &&
     !pkgAfter
   ) {
-    out.actions.push('oxlint is already enabled')
+    out.actions.push('bun lint is already enabled')
   }
   if (dryRun) {
     for (const w of writes) {
@@ -728,49 +634,36 @@ export const runEnableOxlint = async (
   // without the plugin, write the config as if its key were off
   if (needsPlugin && !resolvesPlugin(pluginDir, pluginRules)) {
     const without = { ...levels }
-    for (const key of Object.keys(OXLINT_POLICY_RULES) as PolicyKey[]) {
-      const rules = Object.keys(OXLINT_POLICY_RULES[key].rules)
+    for (const key of Object.keys(LINT_POLICY_RULES) as PolicyKey[]) {
+      const rules = Object.keys(LINT_POLICY_RULES[key].rules)
       if (rules.some((r) => r.startsWith('pikku/'))) without[key] = 'off'
     }
     for (const w of writes) {
-      const merged = w.before
-        ? mergeOxlintConfig(w.before, without, strict)
-        : undefined
-      await writeFile(
-        w.file,
-        merged?.kind === 'merged'
-          ? merged.text
-          : JSON.stringify(newOxlintConfig(without, strict), null, 2) + '\n',
-        'utf8'
-      )
+      const again = mergeLintConfig(w.before, without, strict)
+      if (again.kind === 'merged') await writeFile(w.file, again.text, 'utf8')
     }
     out.ok = false
     out.manual.push(
-      `${OXLINT_PIKKU_PLUGIN} does not resolve from ${rel(pluginDir)} with these rules, so they were not added: install @pikku/cli there, then run \`pikku enable oxlint\` again`
+      `${LINT_PIKKU_PLUGIN} does not resolve from ${rel(pluginDir)} with these rules, so they were not added: install @pikku/cli there, then run \`pikku enable lint\` again`
     )
   }
 
   // 4. re-check
-  const findings = await runOxlintSetupChecks(root, exec, false, linter)
+  const findings = await runLintSetupChecks(root, exec, false)
   out.remaining = findings
     .filter((f) => f.severity !== 'info')
     .map((f) => `${f.id}: ${f.message}`)
   if (out.remaining.length > 0) out.ok = false
-  if (!findings.some((f) => f.id === 'oxlint-not-installed')) {
-    const run = await runOxlintRun(root, exec, linter)
-    out.lintFindings = run.filter(
-      (f) => f.id.startsWith('oxlint-') && f.severity !== 'info'
-    ).length
-  }
+  const run = await runLintRun(root, exec)
+  out.lintFindings = run.filter(
+    (f) => f.id.startsWith('lint-') && f.severity !== 'info'
+  ).length
   return out
 }
 
-export const renderEnableOxlint = (
-  _s: unknown,
-  o: EnableOxlintOutput
-): void => {
+export const renderEnableLint = (_s: unknown, o: EnableLintOutput): void => {
   console.log(
-    `enable oxlint: ${o.ok ? 'ok' : 'incomplete'}${o.dryRun ? ' (dry run, nothing written)' : ''} root=${o.root} pm=${o.packageManager}`
+    `enable lint: ${o.ok ? 'ok' : 'incomplete'}${o.dryRun ? ' (dry run, nothing written)' : ''} root=${o.root} pm=${o.packageManager}`
   )
   for (const a of o.actions) console.log(`${o.dryRun ? 'plan' : 'done'}: ${a}`)
   for (const d of o.diffs) console.log(`diff ${d.file}\n${d.diff}`)
@@ -778,7 +671,7 @@ export const renderEnableOxlint = (
   for (const r of o.remaining) console.log(`remaining: ${r}`)
   if (o.lintFindings !== null) {
     console.log(
-      `lint: ${o.lintFindings} oxlint finding(s) in app source, not fixed (run \`pikku validate\` to list them)`
+      `lint: ${o.lintFindings} lint finding(s) in app source, not fixed (run \`pikku validate\` to list them)`
     )
   }
   if (o.ok && !o.dryRun) {

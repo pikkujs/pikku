@@ -11,25 +11,37 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
+import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
 import {
   fixLintScript,
   installArgs,
   lineDiff,
-  mergeOxlintConfig,
-  newOxlintConfig,
-  renderEnableOxlint,
-  runEnableOxlint as enableOxlint,
+  mergeLintConfig as mergeToml,
+  newLintConfig,
+  renderEnableLint,
+  runEnableLint,
   type InstallFn,
-} from '../../../src/functions/validate/oxlint-enable.js'
+} from '../../../src/functions/validate/lint-enable.js'
 import {
-  OXLINT_STRICT_RULES,
+  LINT_STRICT_RULES,
   strictOverrides,
-  type OxlintExec,
-} from '../../../src/functions/validate/oxlint-checks.js'
+  type LintExec,
+} from '../../../src/functions/validate/lint-checks.js'
 
-/** The command as it runs on Node, with the app's own oxlint; the `bun lint` test names its own. */
-const runEnableOxlint: typeof enableOxlint = (root, options = {}) =>
-  enableOxlint(root, { linter: null, ...options })
+/** `mergeLintConfig` over a `[lint]` section written as JSON. */
+const mergeLintConfig = (
+  text: string,
+  ...rest: [Parameters<typeof mergeToml>[1]?, boolean?]
+): ReturnType<typeof mergeToml> => {
+  const merged = mergeToml(stringifyToml({ lint: JSON.parse(text) }), ...rest)
+  if (merged.kind !== 'merged') return merged
+  return {
+    ...merged,
+    text: merged.changed
+      ? JSON.stringify((parseToml(merged.text) as any).lint)
+      : text,
+  }
+}
 
 const CLI_DIR = fileURLToPath(new URL('../../..', import.meta.url))
 
@@ -47,7 +59,7 @@ const makeApp = async (
     config?: [string, string]
   } = {}
 ) => {
-  const root = await mkdtemp(join(tmpdir(), 'pikku-enable-oxlint-'))
+  const root = await mkdtemp(join(tmpdir(), 'pikku-enable-lint-'))
   await write(root, 'pikku.config.json', JSON.stringify({}))
   await write(
     root,
@@ -68,52 +80,34 @@ const makeApp = async (
 
 /** Pretend the install ran: what a real package manager leaves behind. */
 const fakeInstall = (
-  root: string
+  _root: string
 ): { install: InstallFn; calls: Array<{ cmd: string; args: string[] }> } => {
   const calls: Array<{ cmd: string; args: string[] }> = []
   return {
     calls,
     install: async (cmd, args) => {
       calls.push({ cmd, args })
-      const pkg = await json(root, 'package.json')
-      for (const a of args.filter((x) => x.startsWith('oxlint'))) {
-        pkg.devDependencies[a.replace(/@\^.*$/, '')] = a.replace(/^.*@/, '')
-      }
-      await write(root, 'package.json', JSON.stringify(pkg, null, 2) + '\n')
-      await write(root, 'node_modules/.bin/oxlint', '')
-      await write(root, 'node_modules/oxlint-tsgolint/package.json', '{}')
       return 0
     },
   }
 }
 
-/** `oxlint --print-config` answered from the config file; a run finds nothing. */
+/** `--print-config` answered from bunfig.toml; a run finds nothing. */
 const execFromFile =
-  (root: string): OxlintExec =>
-  async (_f, args) => {
-    if (args[0] === '--print-config') {
-      const cfg = JSON.parse(
-        await readFile(join(root, '.oxlintrc.json'), 'utf8')
-      )
-      return {
-        code: 0,
-        timedOut: false,
-        stderr: '',
-        stdout: JSON.stringify({
-          plugins: cfg.plugins ?? ['typescript', 'unicorn', 'oxc'],
-          rules: cfg.rules,
-          options: cfg.options,
-          overrides: cfg.overrides ?? [],
-        }),
-      }
-    }
-    return {
-      code: 0,
-      timedOut: false,
-      stderr: '',
-      stdout: JSON.stringify({ diagnostics: [], number_of_files: 3 }),
-    }
-  }
+  (root: string): LintExec =>
+  async (_f, args) => ({
+    code: 0,
+    timedOut: false,
+    stderr: '',
+    stdout: args.includes('--print-config')
+      ? JSON.stringify({
+          rules: (await lintSection(root)).rules,
+        })
+      : JSON.stringify([]),
+  })
+
+const lintSection = async (root: string) =>
+  (parseToml(await readFile(join(root, 'bunfig.toml'), 'utf8')) as any).lint
 
 const cleanup = (root: string) => rm(root, { recursive: true, force: true })
 const json = async (root: string, rel: string) =>
@@ -132,39 +126,29 @@ const NO_POLICIES = {
   enforceBlockLook: 'off',
 } as const
 
-describe('mergeOxlintConfig', () => {
+describe('mergeLintConfig', () => {
   test('keeps the user rules, plugins and overrides', () => {
     const before = JSON.stringify({
-      plugins: ['react'],
       rules: { 'no-console': 'warn', 'typescript/no-misused-promises': 'warn' },
       overrides: [{ files: ['*.test.ts'], rules: { 'no-console': 'off' } }],
       ignorePatterns: ['dist'],
     })
-    const merged = mergeOxlintConfig(before, NO_POLICIES)
+    const merged = mergeLintConfig(before, NO_POLICIES)
     assert.equal(merged.kind, 'merged')
     if (merged.kind !== 'merged') return
     const out = JSON.parse(merged.text)
-    assert.deepEqual(out.plugins, ['react', 'typescript', 'unicorn'])
     assert.equal(out.rules['no-console'], 'warn')
     assert.equal(out.rules['typescript/no-misused-promises'], 'error')
     assert.equal(out.rules['typescript/no-floating-promises'], 'error')
-    assert.equal(out.options.typeAware, true)
+    assert.equal(out.typeAware, true)
     assert.deepEqual(out.overrides, [
       { files: ['*.test.ts'], rules: { 'no-console': 'off' } },
     ])
     assert.deepEqual(out.ignorePatterns, ['dist'])
   })
 
-  test('does not invent a plugins list when the defaults apply', () => {
-    const merged = mergeOxlintConfig('{}', NO_POLICIES)
-    assert.equal(merged.kind, 'merged')
-    if (merged.kind === 'merged') {
-      assert.equal('plugins' in JSON.parse(merged.text), false)
-    }
-  })
-
   test('adds the policy rules and an exemption for tests and bootstrap files', () => {
-    const merged = mergeOxlintConfig('{}')
+    const merged = mergeLintConfig('{}')
     assert.equal(merged.kind, 'merged')
     if (merged.kind !== 'merged') return
     const out = JSON.parse(merged.text)
@@ -219,7 +203,7 @@ describe('mergeOxlintConfig', () => {
         'self.Deno',
       ]
     )
-    assert.deepEqual(out.jsPlugins, ['@pikku/cli/oxlint'])
+    assert.deepEqual(out.plugins, ['@pikku/cli/lint'])
     assert.equal(out.rules['pikku/prefer-execute-take-first-or-throw'], 'error')
     assert.deepEqual(out.overrides, [
       {
@@ -258,12 +242,12 @@ describe('mergeOxlintConfig', () => {
     ])
     assert.equal(out.rules['pikku/no-raw-control'], 'error')
     assert.equal(out.rules['pikku/no-own-look'], 'warn')
-    const again = mergeOxlintConfig(merged.text)
+    const again = mergeLintConfig(merged.text)
     assert.equal(again.kind === 'merged' && again.changed, false)
   })
 
   test('a key set to off adds none of its rules and no exemption for them', () => {
-    const merged = mergeOxlintConfig('{}', {
+    const merged = mergeLintConfig('{}', {
       ...NO_POLICIES,
       enforceCliCommands: 'error',
     })
@@ -283,56 +267,8 @@ describe('mergeOxlintConfig', () => {
     })
   })
 
-  test('upgrading: node/no-process-env is replaced, the new rules and exemption are added, user entries stay', () => {
-    const merged = mergeOxlintConfig(
-      JSON.stringify({
-        plugins: ['typescript', 'node'],
-        rules: {
-          'node/no-process-env': 'error',
-          'no-restricted-properties': [
-            'error',
-            { object: 'window', property: 'name' },
-          ],
-          'no-restricted-imports': [
-            'error',
-            {
-              paths: ['fs', 'node:fs', 'fs/promises', 'node:fs/promises'].map(
-                (name) => ({ name })
-              ),
-            },
-          ],
-        },
-        overrides: [
-          {
-            files: ['**/*.test.ts'],
-            rules: { 'node/no-process-env': 'off' },
-          },
-        ],
-      })
-    )
-    assert.equal(merged.kind, 'merged')
-    if (merged.kind !== 'merged') return
-    const out = JSON.parse(merged.text)
-    assert.equal('node/no-process-env' in out.rules, false)
-    assert.deepEqual(out.rules['no-restricted-properties'][1], {
-      object: 'window',
-      property: 'name',
-    })
-    assert.equal(out.rules['no-restricted-properties'].length, 1 + 1 + 16)
-    assert.ok(
-      out.rules['no-restricted-imports'][1].paths.some(
-        (p: { name: string }) => p.name === 'execa'
-      )
-    )
-    assert.equal(out.overrides.length, 3)
-    assert.equal(out.overrides[1].files.includes('**/start.ts'), true)
-    assert.equal(out.overrides[2].files.includes('**/components/ui/**'), true)
-    const again = mergeOxlintConfig(merged.text)
-    assert.equal(again.kind === 'merged' && again.changed, false)
-  })
-
   test('a warning rule switched off as allow is raised like one set to off', () => {
-    const merged = mergeOxlintConfig(
+    const merged = mergeLintConfig(
       JSON.stringify({ rules: { 'pikku/no-own-look': 'allow' } })
     )
     assert.equal(merged.kind, 'merged')
@@ -341,13 +277,13 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('a rule added later joins the component library exemption already there', () => {
-    const before = newOxlintConfig() as {
+    const before = newLintConfig() as {
       rules: Record<string, unknown>
       overrides: Array<{ rules: Record<string, unknown> }>
     }
     delete before.rules['pikku/no-own-look']
     for (const o of before.overrides) delete o.rules['pikku/no-own-look']
-    const merged = mergeOxlintConfig(JSON.stringify(before))
+    const merged = mergeLintConfig(JSON.stringify(before))
     assert.equal(merged.kind, 'merged')
     if (merged.kind !== 'merged') return
     assert.deepEqual(
@@ -359,7 +295,7 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('upgrading keeps a customised exemption and adds only the new rule to it', () => {
-    const before = newOxlintConfig() as {
+    const before = newLintConfig() as {
       rules: Record<string, unknown>
       overrides: Array<{ rules: Record<string, unknown> }>
     }
@@ -368,7 +304,7 @@ describe('mergeOxlintConfig', () => {
       'pikku/prefer-execute-take-first-or-throw'
     ]
     before.overrides[0]!.rules['no-restricted-properties'] = 'error'
-    const merged = mergeOxlintConfig(JSON.stringify(before))
+    const merged = mergeLintConfig(JSON.stringify(before))
     assert.equal(merged.kind, 'merged')
     if (merged.kind !== 'merged') return
     const out = JSON.parse(merged.text)
@@ -381,7 +317,7 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('a user node:util path restricted for other names gets parseArgs added as its own entry', () => {
-    const merged = mergeOxlintConfig(
+    const merged = mergeLintConfig(
       JSON.stringify({
         rules: {
           'no-restricted-imports': [
@@ -403,7 +339,7 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('fills in the fs modules an existing no-restricted-imports leaves out', () => {
-    const merged = mergeOxlintConfig(
+    const merged = mergeLintConfig(
       JSON.stringify({
         rules: {
           'no-restricted-imports': [
@@ -434,7 +370,7 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('keeps rule options but raises the level and drops checksConditionals:false', () => {
-    const merged = mergeOxlintConfig(
+    const merged = mergeLintConfig(
       JSON.stringify({
         rules: {
           'typescript/no-misused-promises': [
@@ -453,7 +389,7 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('raises no-empty to error and drops allowEmptyCatch:true', () => {
-    const merged = mergeOxlintConfig(
+    const merged = mergeLintConfig(
       JSON.stringify({
         rules: { 'no-empty': ['warn', { allowEmptyCatch: true }] },
       })
@@ -463,22 +399,8 @@ describe('mergeOxlintConfig', () => {
     assert.deepEqual(JSON.parse(merged.text).rules['no-empty'], ['error', {}])
   })
 
-  test('adds ban-ts-comment, no-explicit-any and no-abusive-eslint-disable, and the unicorn plugin to a plugins list', () => {
-    const merged = mergeOxlintConfig(
-      JSON.stringify({ plugins: ['typescript', 'react'] }),
-      NO_POLICIES
-    )
-    assert.equal(merged.kind, 'merged')
-    if (merged.kind !== 'merged') return
-    const out = JSON.parse(merged.text)
-    assert.deepEqual(out.plugins, ['typescript', 'react', 'unicorn'])
-    assert.equal(out.rules['typescript/ban-ts-comment'], 'error')
-    assert.equal(out.rules['typescript/no-explicit-any'], 'error')
-    assert.equal(out.rules['unicorn/no-abusive-eslint-disable'], 'error')
-  })
-
   test('drops the options that let @ts-ignore, @ts-nocheck, a bare @ts-expect-error or any rest args through', () => {
-    const merged = mergeOxlintConfig(
+    const merged = mergeLintConfig(
       JSON.stringify({
         rules: {
           'typescript/ban-ts-comment': [
@@ -511,7 +433,7 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('a ban-ts-comment option stricter than the default is kept', () => {
-    const text = mergeOxlintConfig(
+    const text = mergeLintConfig(
       JSON.stringify({
         rules: {
           'typescript/ban-ts-comment': ['error', { 'ts-expect-error': true }],
@@ -527,7 +449,7 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('an override that lets tests use any is reported, not rewritten', () => {
-    const merged = mergeOxlintConfig(
+    const merged = mergeLintConfig(
       JSON.stringify({
         overrides: [
           {
@@ -548,11 +470,11 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('a second run changes nothing, byte for byte', () => {
-    const first = mergeOxlintConfig('{"rules":{"no-console":"warn"}}')
+    const first = mergeLintConfig('{"rules":{"no-console":"warn"}}')
     assert.equal(first.kind, 'merged')
     if (first.kind !== 'merged') return
     assert.equal(first.changed, true)
-    const second = mergeOxlintConfig(first.text)
+    const second = mergeLintConfig(first.text)
     assert.equal(second.kind, 'merged')
     if (second.kind !== 'merged') return
     assert.equal(second.changed, false)
@@ -560,7 +482,7 @@ describe('mergeOxlintConfig', () => {
   })
 
   test('an override that lowers a rule is reported, not rewritten', () => {
-    const merged = mergeOxlintConfig(
+    const merged = mergeLintConfig(
       JSON.stringify({
         overrides: [
           {
@@ -580,44 +502,55 @@ describe('mergeOxlintConfig', () => {
       'off'
     )
   })
+})
 
-  test('jsonc-style text is unsafe, never rewritten', () => {
-    const merged = mergeOxlintConfig('{\n  // mine\n  "rules": {}\n}')
+describe('bunfig.toml', () => {
+  test('a new [lint] section is appended, keeping what the file holds', () => {
+    const before = '# mine\n[install]\nexact = true\n'
+    const merged = mergeToml(before)
+    assert.equal(merged.kind, 'merged')
+    if (merged.kind !== 'merged') return
+    assert.ok(merged.text.startsWith(before))
+    assert.deepEqual((parseToml(merged.text) as any).lint.plugins, [
+      '@pikku/cli/lint',
+    ])
+  })
+
+  test('a [lint] section is not rewritten over comments', () => {
+    const merged = mergeToml('# mine\n[lint]\n')
     assert.equal(merged.kind, 'unsafe')
+  })
+
+  test('text that is not TOML is never rewritten', () => {
+    assert.equal(mergeToml('[lint\n').kind, 'unsafe')
   })
 })
 
 describe('helpers', () => {
-  test('lint script: add, fix, leave alone', () => {
-    assert.equal(fixLintScript(undefined, true), 'oxlint --type-aware')
-    assert.equal(fixLintScript('oxlint src', false), 'oxlint --type-aware src')
-    assert.equal(fixLintScript('oxlint src', true), undefined)
-    assert.equal(fixLintScript('oxlint --type-aware', false), undefined)
-    assert.equal(
-      fixLintScript('bun lint src', false),
-      'bun lint --type-aware src'
-    )
-    assert.equal(fixLintScript('bun lint --type-aware', false), undefined)
-    assert.equal(fixLintScript(undefined, true, true), 'bun lint --type-aware')
-    assert.equal(fixLintScript('eslint .', false), undefined)
+  test('lint script: add, move off oxlint, leave alone', () => {
+    assert.equal(fixLintScript(undefined), 'bun lint')
+    assert.equal(fixLintScript('oxlint src'), 'bun lint src')
+    assert.equal(fixLintScript('oxlint --type-aware src'), 'bun lint src')
+    assert.equal(fixLintScript('bun lint src'), undefined)
+    assert.equal(fixLintScript('eslint .'), undefined)
   })
 
   test('install args per package manager', () => {
-    const names = ['oxlint@^1']
+    const names = ['@pikku/cli@^1']
     assert.deepEqual(installArgs('bun', '/x', names), [
       'add',
       '-d',
-      'oxlint@^1',
+      '@pikku/cli@^1',
     ])
     assert.deepEqual(installArgs('yarn', '/x', names), [
       'add',
       '-D',
-      'oxlint@^1',
+      '@pikku/cli@^1',
     ])
     assert.deepEqual(installArgs('npm', '/x', names), [
       'install',
       '-D',
-      'oxlint@^1',
+      '@pikku/cli@^1',
     ])
     assert.deepEqual(installArgs('pnpm', '/x', []), ['install'])
   })
@@ -627,157 +560,87 @@ describe('helpers', () => {
   })
 })
 
-describe('runEnableOxlint', () => {
+describe('runEnableLint', () => {
   test('--dry-run writes and installs nothing, and shows the plan', async () => {
     const root = await makeApp({ lockfile: 'pnpm-lock.yaml' })
     try {
       const { install, calls } = fakeInstall(root)
       const before = await readFile(join(root, 'package.json'), 'utf8')
-      const out = await runEnableOxlint(root, { dryRun: true, install })
+      const out = await runEnableLint(root, { dryRun: true, install })
       assert.equal(calls.length, 0)
       assert.equal(out.packageManager, 'pnpm')
       assert.equal(await readFile(join(root, 'package.json'), 'utf8'), before)
-      await assert.rejects(readFile(join(root, '.oxlintrc.json')))
-      assert.ok(out.actions.some((a) => a.includes('create .oxlintrc.json')))
-      assert.ok(out.diffs.some((d) => d.file === '.oxlintrc.json'))
+      await assert.rejects(readFile(join(root, 'bunfig.toml')))
+      assert.ok(out.actions.includes('config: create bunfig.toml'))
+      assert.ok(out.diffs.some((d) => d.file === 'bunfig.toml'))
       assert.ok(
         out.diffs
           .find((d) => d.file === 'package.json')!
-          .diff.includes('oxlint --type-aware')
+          .diff.includes('bun lint')
       )
     } finally {
       await cleanup(root)
     }
   })
 
-  test('on Bun a bare app is set up with bun lint and nothing is installed', async (t) => {
+  test('sets a bare app up with nothing installed, then a second run is a no-op', async (t) => {
     const root = await makeApp()
     try {
       const { install, calls } = fakeInstall(root)
-      const first = await enableOxlint(root, { install })
+      const first = await runEnableLint(root, { install })
       assert.equal(first.ok, true, JSON.stringify(first))
       assert.equal(first.lintFindings, 0)
       assert.equal(calls.length, 0)
       const pkg = await json(root, 'package.json')
-      assert.equal(pkg.scripts.lint, 'bun lint --type-aware')
+      assert.equal(pkg.scripts.lint, 'bun lint')
       assert.deepEqual(pkg.devDependencies, { '@pikku/cli': '*' })
-      const text = await readFile(join(root, 'package.json'), 'utf8')
-      assert.equal((await enableOxlint(root, { install })).ok, true)
+      const pkgText = await readFile(join(root, 'package.json'), 'utf8')
+      const cfgText = await readFile(join(root, 'bunfig.toml'), 'utf8')
+      const second = await runEnableLint(root, { install })
+      assert.equal(second.ok, true)
+      assert.ok(second.actions.includes('bun lint is already enabled'))
       const output = t.mock.method(console, 'log', () => {})
-      renderEnableOxlint(undefined, first)
+      renderEnableLint(undefined, first)
       assert.match(
         output.mock.calls.at(-1)!.arguments[0],
-        /Run bun lint --type-aware/
+        /Run bun lint .*pikku validate/
       )
-      assert.equal(await readFile(join(root, 'package.json'), 'utf8'), text)
-    } finally {
-      await cleanup(root)
-    }
-  })
-
-  test('sets a bare app up, then a second run is a no-op', async (t) => {
-    const root = await makeApp({ lockfile: 'yarn.lock' })
-    try {
-      const { install, calls } = fakeInstall(root)
-      const exec = execFromFile(root)
-      const first = await runEnableOxlint(root, { install, exec })
-      assert.equal(first.ok, true, JSON.stringify(first))
-      assert.equal(calls.length, 1)
-      assert.equal(calls[0]!.cmd, 'yarn')
-      assert.deepEqual(calls[0]!.args.slice(0, 2), ['add', '-D'])
-      assert.ok(calls[0]!.args.some((a) => a.startsWith('oxlint@')))
-      assert.ok(calls[0]!.args.some((a) => a.startsWith('oxlint-tsgolint@')))
-      assert.equal(
-        (await json(root, 'package.json')).scripts.lint,
-        'oxlint --type-aware'
-      )
-      const config = await json(root, '.oxlintrc.json')
-      assert.equal(config.rules['typescript/no-misused-promises'], 'error')
-      assert.equal(first.lintFindings, 0)
-
-      const pkgText = await readFile(join(root, 'package.json'), 'utf8')
-      const cfgText = await readFile(join(root, '.oxlintrc.json'), 'utf8')
-      const second = await runEnableOxlint(root, { install, exec })
-      assert.equal(second.ok, true)
-      assert.ok(second.actions.includes('oxlint is already enabled'))
-      const output = t.mock.method(console, 'log', () => {})
-      for (const result of [first, second]) {
-        renderEnableOxlint(undefined, result)
-        assert.match(
-          output.mock.calls.at(-1)!.arguments[0],
-          /oxlint --type-aware.*pikku validate/
-        )
-      }
-      assert.equal(calls.length, 1, 'no second install')
       assert.equal(await readFile(join(root, 'package.json'), 'utf8'), pkgText)
-      assert.equal(
-        await readFile(join(root, '.oxlintrc.json'), 'utf8'),
-        cfgText
-      )
+      assert.equal(await readFile(join(root, 'bunfig.toml'), 'utf8'), cfgText)
     } finally {
       await cleanup(root)
     }
   })
 
-  test('merges into an existing config without dropping rules', async () => {
+  test('merges into an existing section, and moves the script off oxlint', async () => {
     const root = await makeApp({
       config: [
-        '.oxlintrc.json',
-        JSON.stringify({
-          rules: { 'no-console': 'warn' },
-          ignorePatterns: ['dist'],
-        }),
+        'bunfig.toml',
+        '[lint]\nignorePatterns = ["dist"]\n[lint.rules]\nno-console = "warn"\n',
       ],
       scripts: { lint: 'oxlint src' },
     })
     try {
-      const { install } = fakeInstall(root)
-      const out = await runEnableOxlint(root, {
-        install,
-        exec: execFromFile(root),
-      })
+      const out = await runEnableLint(root, { exec: execFromFile(root) })
       assert.equal(out.ok, true, JSON.stringify(out))
-      const config = await json(root, '.oxlintrc.json')
+      const config = await lintSection(root)
       assert.equal(config.rules['no-console'], 'warn')
-      assert.deepEqual(config.ignorePatterns, ['dist'])
-      // typeAware is in the config now, so the user's script stays as written
+      assert.deepEqual([...config.ignorePatterns], ['dist'])
       assert.equal(
         (await json(root, 'package.json')).scripts.lint,
-        'oxlint src'
+        'bun lint src'
       )
     } finally {
       await cleanup(root)
     }
   })
 
-  test('an .oxlintrc.jsonc is not edited: snippet, non-zero, script fixed', async () => {
-    const original = '{\n  // mine\n  "rules": {}\n}\n'
-    const root = await makeApp({
-      config: ['.oxlintrc.jsonc', original],
-      scripts: { lint: 'oxlint src' },
-    })
+  test('an oxlint config is refused: it would override bunfig.toml', async () => {
+    const root = await makeApp({ config: ['.oxlintrc.json', '{}'] })
     try {
-      const { install } = fakeInstall(root)
-      const out = await runEnableOxlint(root, {
-        install,
-        exec: async () => ({
-          code: 1,
-          stdout: '',
-          stderr: 'unused',
-          timedOut: false,
-        }),
-      })
+      const out = await runEnableLint(root, { exec: execFromFile(root) })
       assert.equal(out.ok, false)
-      assert.match(out.manual[0]!, /typescript\/no-misused-promises/)
-      assert.match(out.manual[0]!, /\.oxlintrc\.jsonc/)
-      assert.equal(
-        await readFile(join(root, '.oxlintrc.jsonc'), 'utf8'),
-        original
-      )
-      assert.equal(
-        (await json(root, 'package.json')).scripts.lint,
-        'oxlint --type-aware src'
-      )
+      assert.match(out.manual[0]!, /delete \.oxlintrc\.json/)
     } finally {
       await cleanup(root)
     }
@@ -788,8 +651,8 @@ describe('runEnableOxlint', () => {
     try {
       await write(root, 'package.json', JSON.stringify({ name: 'app' }))
       await rm(join(root, 'node_modules/@pikku/cli'))
-      const out = await runEnableOxlint(root, { dryRun: true, linter: null })
-      assert.match(out.actions[0]!, /add @pikku\/cli oxlint@/)
+      const out = await runEnableLint(root, { dryRun: true })
+      assert.match(out.actions[0]!, /add @pikku\/cli/)
     } finally {
       await cleanup(root)
     }
@@ -811,15 +674,15 @@ describe('runEnableOxlint', () => {
           )
         }
         const { install, calls } = fakeInstall(root)
-        const out = await runEnableOxlint(root, {
+        const out = await runEnableLint(root, {
           install,
           exec: execFromFile(root),
         })
         assert.ok(calls[0]!.args.includes('@pikku/cli'))
         assert.equal(out.ok, false)
         assert.match(out.manual.join('\n'), /does not resolve/)
-        const config = await json(root, '.oxlintrc.json')
-        assert.equal(config.jsPlugins, undefined)
+        const config = await lintSection(root)
+        assert.equal(config.plugins, undefined)
         assert.equal(
           config.rules['pikku/prefer-execute-take-first-or-throw'],
           undefined
@@ -830,24 +693,11 @@ describe('runEnableOxlint', () => {
     })
   }
 
-  test('installs only what is missing; declared-but-absent gets a plain install', async () => {
-    const root = await makeApp({
-      devDependencies: { oxlint: '^1.86.0', 'oxlint-tsgolint': '^7.0.2003' },
-      config: ['.oxlintrc.json', '{}'],
-    })
-    try {
-      const { install, calls } = fakeInstall(root)
-      await runEnableOxlint(root, { install, exec: execFromFile(root) })
-      assert.deepEqual(calls[0]!.args, ['install'])
-    } finally {
-      await cleanup(root)
-    }
-  })
-
   test('a failed install is reported and exits non-zero', async () => {
     const root = await makeApp()
     try {
-      const out = await runEnableOxlint(root, {
+      await rm(join(root, 'node_modules/@pikku/cli'))
+      const out = await runEnableLint(root, {
         install: async () => 1,
         exec: execFromFile(root),
       })
@@ -860,14 +710,12 @@ describe('runEnableOxlint', () => {
 })
 
 describe('strict preset', () => {
-  test('a new config carries every preset rule, the import plugin and both overrides', () => {
-    const c = newOxlintConfig(undefined, true) as {
-      plugins: string[]
+  test('a new config carries every preset rule and both overrides', () => {
+    const c = newLintConfig(undefined, true) as {
       rules: Record<string, string>
       overrides: Array<{ files: string[]; rules: Record<string, string> }>
     }
-    assert.deepEqual(c.plugins, ['typescript', 'unicorn', 'oxc', 'import'])
-    for (const [rule, level] of Object.entries(OXLINT_STRICT_RULES)) {
+    for (const [rule, level] of Object.entries(LINT_STRICT_RULES)) {
       assert.equal(c.rules[rule], level, rule)
     }
     assert.equal(c.overrides.length, 2 + strictOverrides().length)
@@ -887,15 +735,6 @@ describe('strict preset', () => {
     )
   })
 
-  test('a config without --strict is unchanged by the preset', () => {
-    const c = newOxlintConfig() as {
-      plugins: string[]
-      rules: Record<string, string>
-    }
-    assert.ok(!c.plugins.includes('import'))
-    assert.equal(c.rules['no-await-in-loop'], undefined)
-  })
-
   test('merge keeps stricter and user-tuned entries, raises weaker ones, adds the rest', () => {
     const before = JSON.stringify({
       rules: {
@@ -906,7 +745,7 @@ describe('strict preset', () => {
         'require-await': 'error',
       },
     })
-    const merged = mergeOxlintConfig(before, NO_POLICIES, true)
+    const merged = mergeLintConfig(before, NO_POLICIES, true)
     assert.equal(merged.kind, 'merged')
     if (merged.kind !== 'merged') return
     const out = JSON.parse(merged.text)
@@ -922,12 +761,11 @@ describe('strict preset', () => {
       'an off entry never replaces the user rule'
     )
     assert.equal(out.rules['import/no-default-export'], 'off')
-    assert.deepEqual(out.plugins, ['typescript', 'unicorn', 'oxc', 'import'])
     assert.equal(out.overrides.length, 2)
   })
 
   test('a user rule set to allow is treated as off and raised to the preset warn', () => {
-    const merged = mergeOxlintConfig(
+    const merged = mergeLintConfig(
       JSON.stringify({ rules: { 'no-shadow': 'allow' } }),
       NO_POLICIES,
       true
@@ -937,26 +775,8 @@ describe('strict preset', () => {
     assert.equal(JSON.parse(merged.text).rules['no-shadow'], 'warn')
   })
 
-  test('merging twice is a no-op, and an existing plugins list gains only what is missing', () => {
-    const first = mergeOxlintConfig(
-      JSON.stringify({ plugins: ['react'] }),
-      NO_POLICIES,
-      true
-    )
-    assert.equal(first.kind, 'merged')
-    if (first.kind !== 'merged') return
-    assert.deepEqual(JSON.parse(first.text).plugins, [
-      'react',
-      'typescript',
-      'unicorn',
-      'import',
-    ])
-    const second = mergeOxlintConfig(first.text, NO_POLICIES, true)
-    assert.equal(second.kind === 'merged' && second.changed, false)
-  })
-
   test('without the flag the preset is not merged', () => {
-    const merged = mergeOxlintConfig('{}', NO_POLICIES)
+    const merged = mergeLintConfig('{}', NO_POLICIES)
     assert.equal(
       merged.kind === 'merged' && !merged.text.includes('no-await-in-loop'),
       true
@@ -964,15 +784,15 @@ describe('strict preset', () => {
   })
 
   test('the test-file override does not draw a warning about a lowered required rule', () => {
-    const merged = mergeOxlintConfig('{}', NO_POLICIES, true)
+    const merged = mergeLintConfig('{}', NO_POLICIES, true)
     assert.equal(merged.kind === 'merged' && merged.warnings.length, 0)
   })
 
-  test('runEnableOxlint --strict writes the preset and lint.strict, and validate is then clean', async () => {
-    const root = await makeApp({ config: ['.oxlintrc.json', '{}'] })
+  test('runEnableLint --strict writes the preset and lint.strict, and validate is then clean', async () => {
+    const root = await makeApp({ config: ['bunfig.toml', '[lint]\n'] })
     try {
       const { install } = fakeInstall(root)
-      const out = await runEnableOxlint(root, {
+      const out = await runEnableLint(root, {
         strict: true,
         install,
         exec: execFromFile(root),
@@ -982,19 +802,16 @@ describe('strict preset', () => {
       assert.deepEqual((await json(root, 'pikku.config.json')).lint, {
         strict: true,
       })
-      assert.equal(
-        (await json(root, '.oxlintrc.json')).rules['import/no-cycle'],
-        'error'
-      )
+      assert.equal((await lintSection(root)).rules['import/no-cycle'], 'error')
     } finally {
       await cleanup(root)
     }
   })
 
   test('--dry-run --strict shows the pikku.config.json diff and writes nothing', async () => {
-    const root = await makeApp({ config: ['.oxlintrc.json', '{}'] })
+    const root = await makeApp({ config: ['bunfig.toml', '[lint]\n'] })
     try {
-      const out = await runEnableOxlint(root, { strict: true, dryRun: true })
+      const out = await runEnableLint(root, { strict: true, dryRun: true })
       assert.ok(
         out.diffs.some(
           (d) =>

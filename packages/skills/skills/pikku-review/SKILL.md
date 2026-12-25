@@ -37,19 +37,19 @@ If you wrote this code in this context, stop and hand it to a separate agent wit
 
 Read the files the code in scope calls for. A gold verdict needs the first row every time.
 
-| The code | Read |
-|---|---|
-| Always | [access](references/access.md), [input](references/input.md), [idiom](references/idiom.md), [writing](references/writing.md) |
-| Writes data | [concurrency](references/concurrency.md), [partial failure](references/partial-failure.md), [data integrity](references/data-integrity.md) |
-| Workflows, schedulers | [workflows](references/workflows.md) |
-| Payments, webhooks, external services | [providers](references/providers.md) |
-| Money, dates, amounts | [money and time](references/money-and-time.md) |
-| Anything billed per use, such as model calls | [metered work](references/metered-work.md) |
-| Lists, reports, loops, anything sized by input | [scale](references/scale.md) |
-| Channels, transports, subscriptions, presence or connection state | [realtime](references/realtime.md) |
-| User-visible behaviour, acceptance tests or scenario infrastructure | [scenarios](references/scenarios.md) |
-| Server, services, addon or embedding tests | [host integration](references/host-integration.md) |
-| Agents, addons | [agents and addons](references/agents-and-addons.md) |
+| The code                                                            | Read                                                                                                                                       |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Always                                                              | [access](references/access.md), [input](references/input.md), [idiom](references/idiom.md), [writing](references/writing.md)               |
+| Writes data                                                         | [concurrency](references/concurrency.md), [partial failure](references/partial-failure.md), [data integrity](references/data-integrity.md) |
+| Workflows, schedulers                                               | [workflows](references/workflows.md)                                                                                                       |
+| Payments, webhooks, external services                               | [providers](references/providers.md)                                                                                                       |
+| Money, dates, amounts                                               | [money and time](references/money-and-time.md)                                                                                             |
+| Anything billed per use, such as model calls                        | [metered work](references/metered-work.md)                                                                                                 |
+| Lists, reports, loops, anything sized by input                      | [scale](references/scale.md)                                                                                                               |
+| Channels, transports, subscriptions, presence or connection state   | [realtime](references/realtime.md)                                                                                                         |
+| User-visible behaviour, acceptance tests or scenario infrastructure | [scenarios](references/scenarios.md)                                                                                                       |
+| Server, services, addon or embedding tests                          | [host integration](references/host-integration.md)                                                                                         |
+| Agents, addons                                                      | [agents and addons](references/agents-and-addons.md)                                                                                       |
 
 ## Verdicts
 

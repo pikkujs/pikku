@@ -879,29 +879,29 @@ Fix the name, or wire the addon that provides it. There is no opt-out.
 
 ### Direct `fs`, `process.env`, `child_process` and `process.argv` use fails validate
 
-Four lint keys are on by default at `error`. They apply to Pikku apps and addons, not to library packages: a library or developer-tool package that `pikku validate` checks and cannot meet a key sets that key to `"off"` in its `pikku.config.json`. A project that sets nothing is enforced. All are enforced by the app's own oxlint, which `pikku validate` already requires and runs; `pikku enable oxlint` writes the rules.
+Four lint keys are on by default at `error`. They apply to Pikku apps and addons, not to library packages: a library or developer-tool package that `pikku validate` checks and cannot meet a key sets that key to `"off"` in its `pikku.config.json`. A project that sets nothing is enforced. All are enforced by the app's own oxlint, which `pikku validate` already requires and runs; `pikku enable lint` writes the rules.
 
-| Key                            | oxlint rules required                                                                                                                                                                                                                           | Use instead                                                                      |
+| Key                            | lint rules required                                                                                                                                                                                                                             | Use instead                                                                      |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `lint.enforceContentService`   | `no-restricted-imports` on `fs`, `node:fs`, `fs/promises`, `node:fs/promises`, `fs-extra` and `graceful-fs` (type-only imports allowed), and `typescript/no-require-imports`                                                                    | the `content` service: keyed, project-scoped, signed reads and writes            |
 | `lint.enforceVariablesService` | `no-restricted-properties` on `process.env`                                                                                                                                                                                                     | the `variables` service for non-secret values, the `secrets` service for secrets |
 | `lint.enforceSupervisor`       | `no-restricted-imports` on `child_process`, `node:child_process`, `execa`, `cross-spawn` and `shelljs` (type-only imports allowed), `typescript/no-require-imports`, and `no-restricted-properties` on `Bun.spawn`, `Bun.spawnSync` and `Bun.$` | the Supervisor, which owns the process, its lifecycle and its output             |
 | `lint.enforceCliCommands`      | `no-restricted-properties` on `process.argv`, `Bun.argv` and `Deno.args`, and `no-restricted-imports` on `commander`, `yargs`, `minimist` and `parseArgs` from `node:util` (or `util`)                                                          | a `pikku` CLI command, which receives typed input                                |
 
-`lint.enforceSupervisor` and `lint.enforceCliCommands` are new. `lint.enforceVariablesService` changed rule: it required `node/no-process-env` with the `node` plugin, which reports `process.env.X` but not `{ ...process.env }` or `const { env } = process`. It now requires `no-restricted-properties` on `process.env`, which reports all three. `node/no-process-env` no longer satisfies the key. An app with a config that was valid yesterday therefore fails `pikku validate` with `oxlint-enforce-variables-service`, `oxlint-enforce-supervisor` and `oxlint-enforce-cli-commands`. Run `pikku enable oxlint`: it adds the missing `no-restricted-imports` paths and `no-restricted-properties` entries, keeps the entries you already have, removes a `node/no-process-env` set to `"error"` (it would report every site twice) and adds an `overrides` entry. Or set the key to `'off'`.
+`lint.enforceSupervisor` and `lint.enforceCliCommands` are new. `lint.enforceVariablesService` changed rule: it required `node/no-process-env` with the `node` plugin, which reports `process.env.X` but not `{ ...process.env }` or `const { env } = process`. It now requires `no-restricted-properties` on `process.env`, which reports all three. `node/no-process-env` no longer satisfies the key. An app with a config that was valid yesterday therefore fails `pikku validate` with `lint-enforce-variables-service`, `lint-enforce-supervisor` and `lint-enforce-cli-commands`. Run `pikku enable lint`: it adds the missing `no-restricted-imports` paths and `no-restricted-properties` entries, keeps the entries you already have, removes a `node/no-process-env` set to `"error"` (it would report every site twice) and adds an `overrides` entry. Or set the key to `'off'`.
 
 Several keys share `no-restricted-imports` and `no-restricted-properties`; there is one value for each rule in the config, holding every entry (every `paths` entry in the one options object, one object per restricted property). A path restricted only for other names (`{ "name": "node:util", "importNames": ["promisify"] }`) does not count for `parseArgs`. A rule shared by keys at different levels runs at the stricter level.
 
-When a rule is missing or below the key's level, validate reports `oxlint-enforce-content-service`, `oxlint-enforce-variables-service`, `oxlint-enforce-supervisor` or `oxlint-enforce-cli-commands`; each use in the source is reported as the oxlint finding (`oxlint-eslint-no-restricted-imports`, `oxlint-eslint-no-restricted-properties`, `oxlint-typescript-no-require-imports`). `pikku enable oxlint` and `create-pikku` write an `overrides` entry that turns the policy rules off for `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**`, `*.test.*` and `*.spec.*`. There is no exemption for services directories. Exempt one line with a plain oxlint comment, which works in `.ts` and `.tsx` and for each of these rules:
+When a rule is missing or below the key's level, validate reports `lint-enforce-content-service`, `lint-enforce-variables-service`, `lint-enforce-supervisor` or `lint-enforce-cli-commands`; each use in the source is reported as the lint finding (`lint-no-restricted-imports`, `lint-no-restricted-properties`, `lint-typescript-no-require-imports`). `pikku enable lint` and `create-pikku` write an `overrides` entry that turns the policy rules off for `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**`, `*.test.*` and `*.spec.*`. There is no exemption for services directories. Exempt one line with a plain oxlint comment, which works in `.ts` and `.tsx` and for each of these rules:
 
 ```ts
-// oxlint-disable-next-line no-restricted-properties -- bootstrap reads the port before services exist
+// eslint-disable-next-line no-restricted-properties -- bootstrap reads the port before services exist
 const port = process.env.PORT
 ```
 
 Not caught: access through an alias (`const b = Bun; b.argv`), string-indirected imports, and the `Bun.file` / `Deno.readFile` file APIs. Caught: `globalThis.process.env`, `globalThis.process.argv`, `globalThis.Bun.argv`, `globalThis.Bun.spawn` (and `spawnSync`, `$`), `globalThis.Deno.args`, the same through `global` and `self` (`global.process.env`, `self.Bun.spawn`, `global.Deno.args`), `process['env']`, `process?.argv`, `(process as any).argv`, `const { env } = process`, `export { x } from 'node:child_process'` and `import x = require('child_process')`. A `require()` of a listed module is reported by `typescript/no-require-imports`, not by `no-restricted-imports`.
 
-oxlint 1.88.0 cannot match a dotted object such as `globalThis.process`. The `globalThis`, `global` and `self` forms are therefore restricted as whole properties: `globalThis.process`, `global.process`, `self.process`, and the same for `Bun` and `Deno` (`globalThis.process.cwd()` and `typeof self.Bun` are reported too, and plain `process.cwd()` is not). A config written before this change reports `oxlint-enforce-variables-service`, `oxlint-enforce-supervisor` and `oxlint-enforce-cli-commands` until `pikku enable oxlint` adds the entries.
+bun lint cannot match a dotted object such as `globalThis.process`. The `globalThis`, `global` and `self` forms are therefore restricted as whole properties: `globalThis.process`, `global.process`, `self.process`, and the same for `Bun` and `Deno` (`globalThis.process.cwd()` and `typeof self.Bun` are reported too, and plain `process.cwd()` is not). A config written before this change reports `lint-enforce-variables-service`, `lint-enforce-supervisor` and `lint-enforce-cli-commands` until `pikku enable lint` adds the entries.
 
 To relax a key for the whole project, set it to `'warn'` or `'off'`:
 
@@ -923,11 +923,11 @@ To find the affected code, run `pikku validate`. Each finding names the file and
 
 ### A missing row is thrown by the query, not by the next line
 
-`lint.enforceThrowingQueries` (default `'error'`) requires `pikku/prefer-execute-take-first-or-throw` from the `@pikku/cli/oxlint` JS plugin, listed in the config's `jsPlugins`. It reports `executeTakeFirst()` followed at once by `if (!row) throw ...`; write `executeTakeFirstOrThrow(() => ...)` instead. It has no autofix. It matches the method name, whatever library the object comes from, and an error that reads the row is not reported. Run `pikku enable oxlint` to add it, or set the key to `'off'`. The app needs `@pikku/cli` resolvable from the directory of its oxlint config.
+`lint.enforceThrowingQueries` (default `'error'`) requires `pikku/prefer-execute-take-first-or-throw` from the `@pikku/cli/lint` JS plugin, listed in the config's `plugins`. It reports `executeTakeFirst()` followed at once by `if (!row) throw ...`; write `executeTakeFirstOrThrow(() => ...)` instead. It has no autofix. It matches the method name, whatever library the object comes from, and an error that reads the row is not reported. Run `pikku enable lint` to add it, or set the key to `'off'`. The app needs `@pikku/cli` resolvable from the directory of its lint config.
 
 ### Three rules for function bodies
 
-The `@pikku/cli/oxlint` plugin has three more rules, each under its own key, all defaulting to `'error'`. They look only at code written inside a function's handler.
+The `@pikku/cli/lint` plugin has three more rules, each under its own key, all defaulting to `'error'`. They look only at code written inside a function's handler.
 
 | Key                          | Reports                                                                   | Write instead                                        |
 | ---------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -937,11 +937,11 @@ The `@pikku/cli/oxlint` plugin has three more rules, each under its own key, all
 
 The session rule covers `pikkuFunc` only: a `pikkuListFunc` or `pikkuSubscribeFunc` can be public, and then a guard there is a real check. Keep it.
 
-They do not see a handler declared apart from its `pikku*Func` call, an error built first and thrown later, an error caught and thrown again, or anything in `pikkuVoidFunc`. A permission may throw its own `ForbiddenError` to keep a specific message. Where a check cannot run before the function, disable the rule on that line with a reason. Run `pikku enable oxlint`.
+They do not see a handler declared apart from its `pikku*Func` call, an error built first and thrown later, an error caught and thrown again, or anything in `pikkuVoidFunc`. A permission may throw its own `ForbiddenError` to keep a specific message. Where a check cannot run before the function, disable the rule on that line with a reason. Run `pikku enable lint`.
 
 ### Screens are made of components
 
-The `@pikku/cli/oxlint` plugin checks that screens compose the app's component library. Run `pikku enable oxlint` to add the rules.
+The `@pikku/cli/lint` plugin checks that screens compose the app's component library. Run `pikku enable lint` to add the rules.
 
 | Key                     | Default   | Reports                                                                                                                                                                                                                                   |
 | ----------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -965,7 +965,7 @@ The rules are off in `**/components/ui/**`, in stories and in tests. A library c
 
 A component may still be placed with layout classes such as `mt-4` or `w-full`. Not caught: a class held in a variable, props spread onto a library component, and an element made with `createElement`.
 
-To adopt the rules in an app that already has hand-made parts, run `bun lint --suppress-all` once. It records today's errors for each file in `oxlint-suppressions.json`, and a count that grows fails. A count that falls fails too, until `bun lint --prune-suppressions` lowers it, so run that after replacing a part. Warnings are not recorded: set `pikku/no-own-look` to `"error"` first to have them counted.
+To adopt the rules in an app that already has hand-made parts, run `bun lint --suppress-all` once. It records today's errors for each file in `eslint-suppressions.json`, and a count that grows fails. A count that falls fails too, until `bun lint --prune-suppressions` lowers it, so run that after replacing a part. Warnings are not recorded: set `pikku/no-own-look` to `"error"` first to have them counted.
 
 `pikku validate --explain` prints every reason, by file, for a review to question. It runs no checks. While developing, the `ownParts()` Vite plugin keeps the same list in `.pikku/own-parts.md`:
 
@@ -977,11 +977,11 @@ export default defineConfig({ plugins: [ownParts({ dirs: ['src'] })] })
 
 ### `@ts-ignore`, `any` and a blanket lint disable fail validate
 
-`pikku validate` requires three more oxlint rules at `error` in every project, whatever `lint.strict` says: `typescript/ban-ts-comment`, `typescript/no-explicit-any` and `unicorn/no-abusive-eslint-disable`. Each one is a way to switch the type checker or the linter off from inside the code: `// @ts-ignore` and `// @ts-nocheck` hide a type error, `any` turns checking off for a value, and an `eslint-disable` / `oxlint-disable` comment naming no rule turns every rule off, the required ones included.
+`pikku validate` requires three more lint rules at `error` in every project, whatever `lint.strict` says: `typescript/ban-ts-comment`, `typescript/no-explicit-any` and `unicorn/no-abusive-eslint-disable`. Each one is a way to switch the type checker or the linter off from inside the code: `// @ts-ignore` and `// @ts-nocheck` hide a type error, `any` turns checking off for a value, and an `eslint-disable` / `eslint-disable` comment naming no rule turns every rule off, the required ones included.
 
-- **Config:** a config without them reports `oxlint-rule-missing`. So does one that sets `plugins` without `unicorn` (a set `plugins` replaces oxlint's defaults, and the rule then drops out silently), an `overrides` entry that lowers one of them for any files, tests included, and an option that keeps a rule on while letting its case through: `ts-ignore` or `ts-nocheck` other than `true`, `ts-expect-error: false`, or `ignoreRestArgs: true` on `no-explicit-any`. Run `pikku enable oxlint` to add the rules and the plugin and remove those options.
-- **Code:** each use is reported as `oxlint-typescript-ban-ts-comment`, `oxlint-typescript-no-explicit-any` or `oxlint-unicorn-no-abusive-eslint-disable`. Fix the type error rather than hiding it; where a line genuinely cannot type-check, `// @ts-expect-error -- reason` is allowed and fails once the error is gone. Replace `any` with the real type, a generic, or `unknown` narrowed where it is read (`catch (e: any)` becomes `catch (e)`), not with `as never` or `as unknown as T`. Name the rule in a disable comment: `// oxlint-disable-next-line <rule> -- reason`.
-- **Not covered:** a disable comment that names one of these rules (`// oxlint-disable-next-line typescript/no-explicit-any`) is still accepted, and generated output (`*.gen.ts`, `.pikku/`, the scaffold directory) is not linted.
+- **Config:** a config without them reports `lint-rule-missing`. So does an `overrides` entry that lowers one of them for any files, tests included, and an option that keeps a rule on while letting its case through: `ts-ignore` or `ts-nocheck` other than `true`, `ts-expect-error: false`, or `ignoreRestArgs: true` on `no-explicit-any`. Run `pikku enable lint` to add the rules and the plugin and remove those options.
+- **Code:** each use is reported as `lint-typescript-ban-ts-comment`, `lint-typescript-no-explicit-any` or `lint-unicorn-no-abusive-eslint-disable`. Fix the type error rather than hiding it; where a line genuinely cannot type-check, `// @ts-expect-error -- reason` is allowed and fails once the error is gone. Replace `any` with the real type, a generic, or `unknown` narrowed where it is read (`catch (e: any)` becomes `catch (e)`), not with `as never` or `as unknown as T`. Name the rule in a disable comment: `// eslint-disable-next-line <rule> -- reason`.
+- **Not covered:** a disable comment that names one of these rules (`// eslint-disable-next-line typescript/no-explicit-any`) is still accepted, and generated output (`*.gen.ts`, `.pikku/`, the scaffold directory) is not linted.
 - **Strict preset:** `typescript/no-explicit-any` moves from `warn` to `error` there too.
 
 To find affected code, run `pikku validate`.
@@ -995,19 +995,25 @@ To find affected code, run `pikku validate`.
 - **WebSockets:** `pikku dev` and `pikku serve` no longer use `@pikku/ws` and `ws`. The `websocket-deps-missing` finding is gone.
 - **Your config and services are loaded by Bun**, not by `tsx`.
 
-### On Bun, validate lints with `bun lint`
+### Lint is `bun lint`, configured in `bunfig.toml`
 
-When Pikku runs on Bun 1.5 or newer, `pikku validate` lints with the linter built into Bun. It reads the same `.oxlintrc.json`, and finding ids do not change. You can remove `oxlint` and `oxlint-tsgolint` if nothing else in your project uses them, and point your script at Bun:
+Run `pikku enable lint`. It writes the `[lint]` section of `bunfig.toml` and points your `lint` script at `bun lint`. Then delete `.oxlintrc.json`, any ESLint config, and the `oxlint` and `oxlint-tsgolint` dependencies: while one of them exists, `bun lint` ignores the rules in `bunfig.toml`, and `pikku lint` reports `lint-config-overridden`. Carry your own rules into `bunfig.toml`.
 
-```json
-"lint": "bun lint --type-aware"
-```
+What was named after oxlint is now named after lint, with no alias:
 
-Keep a JS plugin such as `@shadcn/lint` installed: Bun loads it from your project. On Node nothing changes, and both packages are still required.
+| Before                                                | Now                        |
+| ----------------------------------------------------- | -------------------------- |
+| `pikku enable oxlint`                                 | `pikku enable lint`        |
+| `@pikku/cli/oxlint`                                   | `@pikku/cli/lint`          |
+| `jsPlugins`                                           | `plugins`                  |
+| `oxlint-*` finding ids                                | `lint-*`                   |
+| `validate.rules` / `validate.lint` keys naming oxlint | the `lint-*` / `lint` ones |
 
-### Opt in to the strict oxlint preset with `lint.strict`
+Disable comments are `// eslint-disable-next-line <rule> -- reason`.
 
-Nothing changes unless you opt in. `pikku enable oxlint --strict` merges a strict preset into `.oxlintrc.json` (adding the `import` plugin and two `overrides` entries) and sets `"lint": { "strict": true }` in `pikku.config.json`. From then on `pikku validate` reports `oxlint-strict` when the resolved config lacks a preset rule at its level or one of the `typescript`, `unicorn` and `import` plugins, and reports each use as an oxlint finding. Set `"strict": false` (the default) to stop requiring it. oxlint 1.88.0 built-in rules only.
+### Opt in to the strict lint preset with `lint.strict`
+
+Nothing changes unless you opt in. `pikku enable lint --strict` merges a strict preset into `bunfig.toml` (adding two `overrides` entries) and sets `"lint": { "strict": true }` in `pikku.config.json`. From then on `pikku validate` reports `lint-strict` when the resolved config lacks a preset rule at its level, and reports each use as a lint finding. Set `"strict": false` (the default) to stop requiring it. bun lint built-in rules only.
 
 | Level                       | Rules                                                                                                                                                                                                                                                                                                                                                       |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1015,7 +1021,7 @@ Nothing changes unless you opt in. `pikku enable oxlint --strict` merges a stric
 | `warn`                      | `no-await-in-loop`, `typescript/no-unsafe-type-assertion`, `typescript/no-non-null-assertion`, `no-console`, `typescript/switch-exhaustiveness-check`, `no-shadow`                                                                                                                                                                                          |
 | `off` (conflict with Pikku) | `require-await`, `import/no-default-export`, `oxc/no-barrel-file`, `no-param-reassign`, `import/no-unassigned-import`                                                                                                                                                                                                                                       |
 
-Two overrides ship with it: `no-await-in-loop` is off in `**/*.workflow.ts` (`for...of` with `workflow.do` is the workflow DSL's sequential fanout), and `typescript/no-floating-promises` is off in `**/*.assert.ts`, `**/*.verify.ts`, `*.test.*` and `*.spec.*`. That override of a required rule is accepted by validate only while `lint.strict` is true. A `pikkuWorkflowFunc` in a `*.functions.ts` file is not covered by the workflow glob: use `// oxlint-disable-next-line no-await-in-loop -- reason`.
+Two overrides ship with it: `no-await-in-loop` is off in `**/*.workflow.ts` (`for...of` with `workflow.do` is the workflow DSL's sequential fanout), and `typescript/no-floating-promises` is off in `**/*.assert.ts`, `**/*.verify.ts`, `*.test.*` and `*.spec.*`. That override of a required rule is accepted by validate only while `lint.strict` is true. A `pikkuWorkflowFunc` in a `*.functions.ts` file is not covered by the workflow glob: use `// eslint-disable-next-line no-await-in-loop -- reason`.
 
 `@pikku/core/utils` gains `mapConcurrent(items, fn, { concurrency, signal? })` for the loops the warning reports: results in input order, `concurrency: 1` is sequential, the first rejection stops new work, and an aborted `signal` rejects with `signal.reason` before the next item starts. Do not use it inside a `pikkuWorkflowFunc` body.
 
@@ -1645,7 +1651,7 @@ No environment variable turns a `pikku changes done` gate off: `PIKKU_CHANGES_CH
 
 `pikku changes next` takes its merge settings as options, not environment variables: `--no-merge` instead of `PIKKU_CHANGES_NO_MERGE=1`, and `--merge-one` instead of `PIKKU_CHANGES_MERGE_ONE=1`. The variables are ignored, so a loop that still sets them merges. Search for `PIKKU_CHANGES_NO_MERGE` and `PIKKU_CHANGES_MERGE_ONE`.
 
-`spawnSync`, `execSync` and `execFileSync` from `node:child_process` are refused by oxlint (`no-restricted-imports`) in `@pikku/addon-changes-cli`'s source, tests excepted: run a tool with `runCli`, asynchronously, with an explicit `cwd` and an absolute binary. `refuseUntilChecked` and `checkPageGate` take the CLI to run (`cli: [binary, ...args]`) and `checkPageGate` the `cwd`; `mergeChangeset` takes `{ storePath, bun }`, and without a `bun` a lockfile conflict stays a conflict.
+`spawnSync`, `execSync` and `execFileSync` from `node:child_process` are refused by `bun lint` (`no-restricted-imports`) in `@pikku/addon-changes-cli`'s source, tests excepted: run a tool with `runCli`, asynchronously, with an explicit `cwd` and an absolute binary. `refuseUntilChecked` and `checkPageGate` take the CLI to run (`cli: [binary, ...args]`) and `checkPageGate` the `cwd`; `mergeChangeset` takes `{ storePath, bun }`, and without a `bun` a lockfile conflict stays a conflict.
 
 `pikku dev` keeps workflow runs where `pikku serve` keeps them: in the project's database when it has the workflow tables, so a run survives a restart of the dev server and is resumed by it. It used to keep every run in memory. A local script or test that relied on runs vanishing with the dev server now finds them in `dev.db` (or the configured database); start from an empty one with `pikku db reset`. To find affected code, search for code that expects a run to be gone after a restart.
 
@@ -2026,19 +2032,19 @@ Spans, logs and process metrics now leave a standalone binary and `pikku serve` 
 
 The table covers Pikku-specific variables. See [runtime telemetry](./telemetry-sinks.md) for standard OpenTelemetry endpoint and queue settings.
 
-| Variable                                                                             | Default                                        | Meaning                                                                                                                         |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `PIKKU_OTLP_ENDPOINT`                                                                | unset (off)                                    | OTLP/HTTP base URL. Unset means no exporter, no timer, no connection.                                                           |
-| `PIKKU_TELEMETRY`                                                                    | unset                                          | `0`, `false` or `off` (trimmed, any case) turns telemetry off even when an endpoint is set.                                     |
-| `PIKKU_OTLP_ALLOW_REMOTE`                                                            | unset                                          | `1` allows a non-loopback host. The endpoint must then be `https`.                                                              |
-| `PIKKU_OTLP_HEADERS`                                                                 | none                                           | `k=v,k2=v2`, sent with every signal.                                                                                            |
-| `PIKKU_OTLP_TRACES_HEADERS`, `PIKKU_OTLP_LOGS_HEADERS`, `PIKKU_OTLP_METRICS_HEADERS` | none                                           | Added to one signal only.                                                                                                       |
-| `PIKKU_OTLP_LOG_LEVEL`                                                               | `info`                                         | Lowest level forwarded as an OTLP log. An unknown name logs a warning and uses `info`.                                          |
-| `PIKKU_OTLP_LOG_FIELDS`                                                              | unset                                          | `1` also exports an object's fields as log attributes (sensitive names redacted). Off by default: only the message text leaves. |
-| `PIKKU_OTLP_OUTCOME_PRODUCER` | unset | Supervisor-assigned ID unique to this boot. HTTP roots carry the ID and a completion sequence for incident monitoring. Skipping a root disables sequencing until restart. |
-| `PIKKU_OTLP_SQL_TEXT`                                                                | unset                                          | `1` records the (parameterless) SQL text on `db.*` spans. Off by default.                                                       |
-| `PIKKU_OTLP_SERVICE_NAME`                                                            | `PIKKU_PROJECT`, else the unit or project name | `service.name`.                                                                                                                 |
-| `PIKKU_STAGE`, `PIKKU_PROJECT`                                                       | none                                           | Resource attributes when set.                                                                                                   |
+| Variable                                                                             | Default                                        | Meaning                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PIKKU_OTLP_ENDPOINT`                                                                | unset (off)                                    | OTLP/HTTP base URL. Unset means no exporter, no timer, no connection.                                                                                                     |
+| `PIKKU_TELEMETRY`                                                                    | unset                                          | `0`, `false` or `off` (trimmed, any case) turns telemetry off even when an endpoint is set.                                                                               |
+| `PIKKU_OTLP_ALLOW_REMOTE`                                                            | unset                                          | `1` allows a non-loopback host. The endpoint must then be `https`.                                                                                                        |
+| `PIKKU_OTLP_HEADERS`                                                                 | none                                           | `k=v,k2=v2`, sent with every signal.                                                                                                                                      |
+| `PIKKU_OTLP_TRACES_HEADERS`, `PIKKU_OTLP_LOGS_HEADERS`, `PIKKU_OTLP_METRICS_HEADERS` | none                                           | Added to one signal only.                                                                                                                                                 |
+| `PIKKU_OTLP_LOG_LEVEL`                                                               | `info`                                         | Lowest level forwarded as an OTLP log. An unknown name logs a warning and uses `info`.                                                                                    |
+| `PIKKU_OTLP_LOG_FIELDS`                                                              | unset                                          | `1` also exports an object's fields as log attributes (sensitive names redacted). Off by default: only the message text leaves.                                           |
+| `PIKKU_OTLP_OUTCOME_PRODUCER`                                                        | unset                                          | Supervisor-assigned ID unique to this boot. HTTP roots carry the ID and a completion sequence for incident monitoring. Skipping a root disables sequencing until restart. |
+| `PIKKU_OTLP_SQL_TEXT`                                                                | unset                                          | `1` records the (parameterless) SQL text on `db.*` spans. Off by default.                                                                                                 |
+| `PIKKU_OTLP_SERVICE_NAME`                                                            | `PIKKU_PROJECT`, else the unit or project name | `service.name`.                                                                                                                                                           |
+| `PIKKU_STAGE`, `PIKKU_PROJECT`                                                       | none                                           | Resource attributes when set.                                                                                                                                             |
 
 Fails closed, at boot (exit 1), never by silently dropping telemetry: a non-loopback host without `PIKKU_OTLP_ALLOW_REMOTE=1`; a non-loopback `http` endpoint; credentials in the URL; a query string, fragment or trailing `?` or `#` in the URL (send credentials in a headers variable); a malformed headers value; a non-http(s) or unparsable URL. Error messages never echo the URL, only the host of a refused remote endpoint.
 

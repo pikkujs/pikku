@@ -5,34 +5,50 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 import { describe, test } from 'node:test'
-import { newOxlintConfig } from '../../../src/functions/validate/oxlint-enable.js'
+import { stringify as stringifyToml } from 'smol-toml'
+import { newLintConfig } from '../../../src/functions/validate/lint-enable.js'
 import {
-  OXLINT_REQUIRED_RULES,
-  OXLINT_STRICT_RULES,
-  OXLINT_STRICT_TEST_FILES,
+  LINT_REQUIRED_RULES,
+  LINT_STRICT_RULES,
+  LINT_STRICT_TEST_FILES,
   strictOverrides,
-  OXLINT_MAX_FINDINGS,
+  LINT_MAX_FINDINGS,
   activePolicyRules,
   missingPolicyEntries,
   policyLevels,
-  oxlintRunArgs,
+  lintRunArgs,
   LINT_COMMAND,
-  bunLinter,
-  runOxlintRun as lintRun,
-  runOxlintSetupChecks as setupChecks,
+  LINT_ARGS,
+  runLintRun,
+  runLintSetupChecks as setupChecks,
   type ExecResult,
-  type Linter,
-  type OxlintExec,
-} from '../../../src/functions/validate/oxlint-checks.js'
+  type LintExec,
+} from '../../../src/functions/validate/lint-checks.js'
 
-/** The checks as they run on Node, with the app's own oxlint; the `bun lint` tests name theirs. */
-const runOxlintSetupChecks = (
+/**
+ * The setup checks, with the `typeAware` and `overrides` of a faked resolved
+ * config written where the checks read them: bunfig.toml.
+ */
+const runLintSetupChecks = async (
   root: string,
-  exec?: OxlintExec,
+  exec?: LintExec,
   platform = false
-) => setupChecks(root, exec, platform, null)
-const runOxlintRun = (root: string, exec?: OxlintExec) =>
-  lintRun(root, exec, null)
+) => {
+  const peek = (exec as { peek?: () => ExecResult } | undefined)?.peek
+  const file = join(root, 'bunfig.toml')
+  if (peek && existsSync(file)) {
+    try {
+      const { typeAware, overrides } = JSON.parse(peek().stdout)
+      await writeFile(
+        file,
+        stringifyToml({ lint: { typeAware, overrides: overrides ?? [] } })
+      )
+    } catch {
+      // a faked failure has no config to write
+    }
+  }
+  return setupChecks(root, exec, platform)
+}
 
 const write = async (root: string, rel: string, contents: string) => {
   const path = join(root, rel)
@@ -41,8 +57,6 @@ const write = async (root: string, rel: string, contents: string) => {
 }
 
 type AppOptions = {
-  installed?: boolean
-  tsgolint?: boolean
   declared?: string[]
   config?: boolean
   scripts?: Record<string, string>
@@ -50,8 +64,7 @@ type AppOptions = {
   lockfile?: string
 }
 
-/** An app project: pikku.config.json, a root package.json, optionally oxlint. */
-/** The app's `@pikku/cli`, which its `jsPlugins` entry resolves through. */
+/** The app's `@pikku/cli`, which its `plugins` entry resolves through. */
 const linkCli = async (root: string) => {
   await mkdir(join(root, 'node_modules/@pikku'), { recursive: true })
   await symlink(
@@ -62,15 +75,13 @@ const linkCli = async (root: string) => {
 
 const makeApp = async (opts: AppOptions = {}) => {
   const {
-    installed = true,
-    tsgolint = true,
-    declared = ['oxlint', 'oxlint-tsgolint'],
+    declared = [],
     config = true,
     scripts = {},
     pikkuConfig = {},
     lockfile = 'bun.lock',
   } = opts
-  const root = await mkdtemp(join(tmpdir(), 'pikku-oxlint-'))
+  const root = await mkdtemp(join(tmpdir(), 'pikku-lint-'))
   await write(
     root,
     'pikku.config.json',
@@ -91,19 +102,16 @@ const makeApp = async (opts: AppOptions = {}) => {
   await write(root, lockfile, '')
   await linkCli(root)
   await write(root, 'packages/functions/src/index.ts', 'export {}\n')
-  if (installed) await write(root, 'node_modules/.bin/oxlint', '')
-  if (tsgolint)
-    await write(root, 'node_modules/oxlint-tsgolint/package.json', '{}')
-  if (config) await write(root, '.oxlintrc.json', '{}')
+  if (config) await write(root, 'bunfig.toml', '[lint]\n')
   return root
 }
 
 /** What `--print-config` prints for a rule: `deny`, with the options one level down. */
 const printed = (value: unknown): unknown =>
-  Array.isArray(value) ? ['deny', value.slice(1)] : 'deny'
+  Array.isArray(value) ? ['error', value.slice(1)] : 'error'
 
 const REQUIRED_DENY: Record<string, unknown> = Object.fromEntries(
-  OXLINT_REQUIRED_RULES.map((rule) => [rule, 'deny'])
+  LINT_REQUIRED_RULES.map((rule) => [rule, 'error'])
 )
 
 const RESOLVED_POLICY_RULES: Record<string, unknown> = Object.fromEntries(
@@ -117,20 +125,43 @@ const RESOLVED_POLICY_RULES: Record<string, unknown> = Object.fromEntries(
  * `over` replace the required ones while the policy rules stay, so a test about one rule set is not also failing the other.
  */
 const resolvedConfig = (over: Record<string, unknown> = {}) => {
-  const { rules, plugins, ...rest } = over as {
-    rules?: Record<string, unknown>
-    plugins?: string[]
-  }
+  const { rules, ...rest } = over as { rules?: Record<string, unknown> }
   return {
-    plugins: plugins ?? ['unicorn', 'typescript', 'oxc'],
     rules: {
       ...RESOLVED_POLICY_RULES,
       ...(rules ?? REQUIRED_DENY),
     },
-    options: { typeAware: true },
+    typeAware: true,
     overrides: [],
     ...rest,
   }
+}
+
+/** A faked `bun lint --format json` report of `diagnostics`. */
+const report = (
+  cwd: string,
+  { diagnostics, number_of_files = 1 }: any
+): unknown[] => {
+  const clean = number_of_files === 0 ? [] : [{ filePath: cwd, messages: [] }]
+  return [
+    ...clean,
+    ...diagnostics.map((d: any) => ({
+      filePath: join(cwd, d.filename ?? ''),
+      messages: [
+        {
+          ruleId: d.code
+            ? d.code
+                .replace(/^eslint\((.+)\)$/, '$1')
+                .replace(/^(.+)\((.+)\)$/, '$1/$2')
+            : null,
+          severity: d.severity === 'error' ? 2 : 1,
+          message: d.message,
+          line: d.labels?.[0]?.span?.line,
+          column: d.labels?.[0]?.span?.column,
+        },
+      ],
+    })),
+  ]
 }
 
 const reply = (
@@ -147,106 +178,68 @@ const reply = (
 type Call = { file: string; args: string[]; cwd: string; timeoutMs: number }
 const fakeExec = (
   handler: (call: Call) => ExecResult
-): { exec: OxlintExec; calls: Call[] } => {
+): { exec: LintExec; calls: Call[] } => {
   const calls: Call[] = []
+  const exec: LintExec = async (file, args, opts) => {
+    const call = { file, args, ...opts }
+    calls.push(call)
+    const result = handler(call)
+    return result.stdout.includes('"diagnostics"')
+      ? {
+          ...result,
+          stdout: JSON.stringify(report(call.cwd, JSON.parse(result.stdout))),
+        }
+      : result
+  }
   return {
     calls,
-    exec: async (file, args, opts) => {
-      const call = { file, args, ...opts }
-      calls.push(call)
-      return handler(call)
-    },
+    exec: Object.assign(exec, {
+      peek: () =>
+        handler({ file: '', args: ['--print-config'], cwd: '', timeoutMs: 0 }),
+    }),
   }
 }
 
 const cleanup = (root: string) => rm(root, { recursive: true, force: true })
 const ids = (findings: Array<{ id: string }>) => findings.map((f) => f.id)
 
-describe('oxlint setup checks', () => {
+describe('lint setup checks', () => {
   test('a configured, type-aware app is clean', async () => {
     const root = await makeApp()
     try {
       const { exec, calls } = fakeExec(() => reply(resolvedConfig()))
-      assert.deepEqual(await runOxlintSetupChecks(root, exec), [])
-      // The app's own oxlint, run from the directory holding the config.
-      assert.equal(calls[0]!.file, join(root, 'node_modules/.bin/oxlint'))
-      assert.deepEqual(calls[0]!.args, ['--print-config'])
+      assert.deepEqual(await runLintSetupChecks(root, exec), [])
+      // Run from the directory holding the config.
+      assert.equal(calls[0]!.file, process.execPath)
+      assert.deepEqual(calls[0]!.args, [
+        ...LINT_ARGS,
+        '--print-config',
+        'pikku-lint-probe.ts',
+      ])
       assert.equal(calls[0]!.cwd, root)
     } finally {
       await cleanup(root)
     }
   })
 
-  test('nothing installed or declared reports both packages', async () => {
-    const root = await makeApp({
-      installed: false,
-      tsgolint: false,
-      declared: [],
-      config: false,
-    })
-    try {
-      const { exec } = fakeExec(() => reply(resolvedConfig()))
-      const findings = await runOxlintSetupChecks(root, exec)
-      const f = findings.find((x) => x.id === 'oxlint-not-installed')!
-      assert.equal(f.severity, 'error')
-      assert.match(f.message, /oxlint is not in dependencies/)
-      assert.match(f.message, /oxlint-tsgolint is not in dependencies/)
-      assert.match(f.fixHint, /bun add -d oxlint oxlint-tsgolint/)
-      assert.equal(f.path, join(root, 'package.json'))
-      assert.ok(ids(findings).includes('oxlint-config-missing'))
-    } finally {
-      await cleanup(root)
-    }
-  })
-
-  test('declared but not installed says to run the install', async () => {
-    const root = await makeApp({ installed: false, tsgolint: false })
-    try {
-      const { exec } = fakeExec(() => reply(resolvedConfig()))
-      const findings = await runOxlintSetupChecks(root, exec)
-      const f = findings.find((x) => x.id === 'oxlint-not-installed')!
-      assert.match(f.message, /oxlint is declared but not installed/)
-      assert.match(f.message, /oxlint-tsgolint is declared but not installed/)
-    } finally {
-      await cleanup(root)
-    }
-  })
-
-  test('only oxlint-tsgolint missing names only that package', async () => {
-    const root = await makeApp({
-      tsgolint: false,
-      declared: ['oxlint'],
-      lockfile: 'yarn.lock',
-    })
-    try {
-      const { exec } = fakeExec(() => reply(resolvedConfig()))
-      const findings = await runOxlintSetupChecks(root, exec)
-      const f = findings.find((x) => x.id === 'oxlint-not-installed')!
-      assert.doesNotMatch(f.message, /[(;] oxlint is /)
-      assert.match(f.fixHint, /yarn add -D oxlint-tsgolint$/m)
-    } finally {
-      await cleanup(root)
-    }
-  })
-
-  test('no config file reports oxlint-config-missing with the snippet', async () => {
+  test('no config file reports lint-config-missing with the snippet', async () => {
     const root = await makeApp({ config: false })
     try {
       const { exec, calls } = fakeExec(() => reply(resolvedConfig()))
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-config-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-config-missing'])
       assert.match(
         findings[0]!.fixHint,
-        /"typescript\/no-misused-promises": "error"/
+        /"typescript\/no-misused-promises" = "error"/
       )
-      assert.match(findings[0]!.fixHint, /"typeAware": true/)
+      assert.match(findings[0]!.fixHint, /typeAware = true/)
       assert.equal(calls.length, 0)
     } finally {
       await cleanup(root)
     }
   })
 
-  test('a rule at warn, or absent, is oxlint-rule-missing', async () => {
+  test('a rule at warn, or absent, is lint-rule-missing', async () => {
     const root = await makeApp()
     try {
       const { exec } = fakeExec(() =>
@@ -256,29 +249,12 @@ describe('oxlint setup checks', () => {
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       const f = findings[0]!
       assert.match(f.message, /no-floating-promises: set to "warn"/)
       assert.match(f.message, /no-misused-promises: not enabled/)
-      assert.equal(f.path, join(root, '.oxlintrc.json'))
-    } finally {
-      await cleanup(root)
-    }
-  })
-
-  test('the typescript plugin being off makes the rules missing', async () => {
-    const root = await makeApp()
-    try {
-      const { exec } = fakeExec(() =>
-        reply(resolvedConfig({ plugins: ['react'] }))
-      )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
-      assert.match(
-        findings[0]!.message,
-        /"typescript" plugin is not in "plugins"/
-      )
+      assert.equal(f.path, join(root, 'bunfig.toml'))
     } finally {
       await cleanup(root)
     }
@@ -293,14 +269,14 @@ describe('oxlint setup checks', () => {
             overrides: [
               {
                 files: ['**/*.test.ts'],
-                rules: { 'typescript/no-floating-promises': 'allow' },
+                rules: { 'typescript/no-floating-promises': 'off' },
               },
             ],
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       assert.match(
         findings[0]!.message,
         /override for \["\*\*\/\*\.test\.ts"\]/
@@ -318,16 +294,16 @@ describe('oxlint setup checks', () => {
           resolvedConfig({
             rules: {
               'typescript/no-misused-promises': [
-                'deny',
+                'error',
                 { checksConditionals: false },
               ],
-              'typescript/no-floating-promises': 'deny',
+              'typescript/no-floating-promises': 'error',
             },
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       assert.match(findings[0]!.message, /checksConditionals/)
     } finally {
       await cleanup(root)
@@ -342,17 +318,17 @@ describe('oxlint setup checks', () => {
           resolvedConfig({
             rules: {
               'typescript/no-misused-promises': [
-                'deny',
+                'error',
                 [{ checksConditionals: false }],
               ],
-              'typescript/no-floating-promises': 'deny',
-              'no-empty': 'deny',
+              'typescript/no-floating-promises': 'error',
+              'no-empty': 'error',
             },
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       assert.match(findings[0]!.message, /checksConditionals/)
     } finally {
       await cleanup(root)
@@ -366,46 +342,19 @@ describe('oxlint setup checks', () => {
         reply(
           resolvedConfig({
             rules: {
-              'typescript/no-misused-promises': 'deny',
-              'typescript/no-floating-promises': 'deny',
-              'no-empty': ['deny', [{ allowEmptyCatch: true }]],
+              'typescript/no-misused-promises': 'error',
+              'typescript/no-floating-promises': 'error',
+              'no-empty': ['error', [{ allowEmptyCatch: true }]],
             },
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       assert.match(
         findings[0]!.message,
         /no-empty: "allowEmptyCatch" is true, so an empty `catch \{\}` is not reported/
       )
-    } finally {
-      await cleanup(root)
-    }
-  })
-
-  test('a plugins list without unicorn names the plugin, not just a missing rule', async () => {
-    const root = await makeApp()
-    try {
-      const { exec } = fakeExec(() =>
-        reply(
-          resolvedConfig({
-            plugins: ['typescript', 'react'],
-            rules: {
-              ...REQUIRED_DENY,
-              // oxlint drops a rule whose plugin is off from --print-config
-              'unicorn/no-abusive-eslint-disable': undefined,
-            },
-          })
-        )
-      )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
-      assert.match(
-        findings[0]!.message,
-        /unicorn\/no-abusive-eslint-disable: the "unicorn" plugin is not in "plugins" \(typescript, react\), and setting "plugins" replaces oxlint's defaults/
-      )
-      assert.match(findings[0]!.fixHint, /keep "typescript" and "unicorn"/)
     } finally {
       await cleanup(root)
     }
@@ -425,8 +374,8 @@ describe('oxlint setup checks', () => {
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       assert.match(findings[0]!.message, /ban-ts-comment: set to "warn"/)
       assert.match(findings[0]!.message, /no-explicit-any: not enabled/)
       assert.match(findings[0]!.message, /`@ts-ignore`/)
@@ -444,7 +393,7 @@ describe('oxlint setup checks', () => {
             rules: {
               ...REQUIRED_DENY,
               'typescript/ban-ts-comment': [
-                'deny',
+                'error',
                 [
                   {
                     'ts-ignore': 'allow-with-description',
@@ -454,15 +403,15 @@ describe('oxlint setup checks', () => {
                 ],
               ],
               'typescript/no-explicit-any': [
-                'deny',
+                'error',
                 [{ ignoreRestArgs: true }],
               ],
             },
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       const { message } = findings[0]!
       assert.match(
         message,
@@ -491,7 +440,7 @@ describe('oxlint setup checks', () => {
             rules: {
               ...REQUIRED_DENY,
               'typescript/ban-ts-comment': [
-                'deny',
+                'error',
                 [
                   {
                     'ts-ignore': true,
@@ -501,14 +450,14 @@ describe('oxlint setup checks', () => {
                 ],
               ],
               'typescript/no-explicit-any': [
-                'deny',
+                'error',
                 [{ ignoreRestArgs: false, fixToUnknown: true }],
               ],
             },
           })
         )
       )
-      assert.deepEqual(await runOxlintSetupChecks(root, exec), [])
+      assert.deepEqual(await runLintSetupChecks(root, exec), [])
     } finally {
       await cleanup(root)
     }
@@ -524,9 +473,9 @@ describe('oxlint setup checks', () => {
               {
                 files: ['**/*.test.ts'],
                 rules: {
-                  'typescript/no-explicit-any': 'allow',
+                  'typescript/no-explicit-any': 'off',
                   'typescript/ban-ts-comment': [
-                    'deny',
+                    'error',
                     [{ 'ts-ignore': false }],
                   ],
                   'unicorn/no-abusive-eslint-disable': 'warn',
@@ -536,12 +485,12 @@ describe('oxlint setup checks', () => {
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       const { message } = findings[0]!
       assert.match(
         message,
-        /no-explicit-any: an override for \["\*\*\/\*\.test\.ts"\] sets it to "allow"/
+        /no-explicit-any: an override for \["\*\*\/\*\.test\.ts"\] sets it to "off"/
       )
       assert.match(
         message,
@@ -561,14 +510,14 @@ describe('oxlint setup checks', () => {
           resolvedConfig({
             plugins: ['react'],
             rules: {
-              'typescript/no-misused-promises': 'deny',
-              'typescript/no-floating-promises': 'deny',
+              'typescript/no-misused-promises': 'error',
+              'typescript/no-floating-promises': 'error',
             },
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       assert.match(findings[0]!.message, /no-empty: not enabled/)
       assert.doesNotMatch(
         findings[0]!.message,
@@ -583,7 +532,7 @@ describe('oxlint setup checks', () => {
     const bare = {
       plugins: ['unicorn', 'typescript', 'oxc'],
       rules: REQUIRED_DENY,
-      options: { typeAware: true },
+      typeAware: true,
       overrides: [],
     }
     const enforced = await makeApp()
@@ -604,35 +553,35 @@ describe('oxlint setup checks', () => {
       },
     })
     try {
-      const findings = await runOxlintSetupChecks(
+      const findings = await runLintSetupChecks(
         enforced,
         fakeExec(() => reply(bare)).exec
       )
       assert.deepEqual(
         findings.map((f) => [f.id, f.severity]),
         [
-          ['oxlint-enforce-content-service', 'error'],
-          ['oxlint-enforce-variables-service', 'error'],
-          ['oxlint-enforce-supervisor', 'error'],
-          ['oxlint-enforce-cli-commands', 'error'],
-          ['oxlint-enforce-throwing-queries', 'error'],
-          ['oxlint-enforce-typed-errors', 'error'],
-          ['oxlint-enforce-permission-gate', 'error'],
-          ['oxlint-enforce-no-session-guard', 'error'],
-          ['oxlint-enforce-blocks', 'error'],
-          ['oxlint-enforce-block-look', 'warn'],
+          ['lint-enforce-content-service', 'error'],
+          ['lint-enforce-variables-service', 'error'],
+          ['lint-enforce-supervisor', 'error'],
+          ['lint-enforce-cli-commands', 'error'],
+          ['lint-enforce-throwing-queries', 'error'],
+          ['lint-enforce-typed-errors', 'error'],
+          ['lint-enforce-permission-gate', 'error'],
+          ['lint-enforce-no-session-guard', 'error'],
+          ['lint-enforce-blocks', 'error'],
+          ['lint-enforce-block-look', 'warn'],
         ]
       )
       assert.match(findings[0]!.fixHint, /"enforceContentService": "off"/)
       assert.match(findings[3]!.fixHint, /"enforceCliCommands": "off"/)
 
-      const relaxed = await runOxlintSetupChecks(
+      const relaxed = await runLintSetupChecks(
         warned,
         fakeExec(() => reply(bare)).exec
       )
       assert.deepEqual(
         relaxed.map((f) => [f.id, f.severity]),
-        [['oxlint-enforce-content-service', 'warn']]
+        [['lint-enforce-content-service', 'warn']]
       )
     } finally {
       await cleanup(enforced)
@@ -662,13 +611,13 @@ describe('oxlint setup checks', () => {
         reply(
           resolvedWith(
             policyRules([], {
-              'no-restricted-imports': ['deny', [{ paths: ['fs'] }]],
+              'no-restricted-imports': ['error', [{ paths: ['fs'] }]],
             })
           )
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-enforce-content-service'])
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-enforce-content-service'])
       assert.match(
         findings[0]!.message,
         /does not restrict node:fs, fs\/promises, node:fs\/promises, fs-extra, graceful-fs/
@@ -688,16 +637,16 @@ describe('oxlint setup checks', () => {
             rules: {
               ...REQUIRED_DENY,
               'no-restricted-properties': undefined,
-              'node/no-process-env': 'deny',
+              'node/no-process-env': 'error',
             },
           })
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
+      const findings = await runLintSetupChecks(root, exec)
       assert.deepEqual(ids(findings), [
-        'oxlint-enforce-variables-service',
-        'oxlint-enforce-supervisor',
-        'oxlint-enforce-cli-commands',
+        'lint-enforce-variables-service',
+        'lint-enforce-supervisor',
+        'lint-enforce-cli-commands',
       ])
       assert.match(
         findings[0]!.message,
@@ -716,7 +665,7 @@ describe('oxlint setup checks', () => {
           resolvedWith(
             policyRules([], {
               'no-restricted-properties': [
-                'deny',
+                'error',
                 [
                   { object: 'process', property: 'argv' },
                   { object: 'Bun', property: 'spawn' },
@@ -726,7 +675,7 @@ describe('oxlint setup checks', () => {
           )
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
+      const findings = await runLintSetupChecks(root, exec)
       assert.deepEqual(
         findings.map((f) => [
           f.id,
@@ -734,15 +683,15 @@ describe('oxlint setup checks', () => {
         ]),
         [
           [
-            'oxlint-enforce-variables-service',
+            'lint-enforce-variables-service',
             'process.env, globalThis.process, global.process, self.process',
           ],
           [
-            'oxlint-enforce-supervisor',
+            'lint-enforce-supervisor',
             'Bun.spawnSync, Bun.$, globalThis.Bun, global.Bun, self.Bun',
           ],
           [
-            'oxlint-enforce-cli-commands',
+            'lint-enforce-cli-commands',
             'Bun.argv, Deno.args, globalThis.process, global.process, self.process, globalThis.Bun, global.Bun, self.Bun, globalThis.Deno, global.Deno, self.Deno',
           ],
         ]
@@ -760,7 +709,7 @@ describe('oxlint setup checks', () => {
           resolvedWith(
             policyRules([], {
               'no-restricted-properties': [
-                'deny',
+                'error',
                 [
                   { object: 'process', property: 'env' },
                   { object: 'process', property: 'argv' },
@@ -775,7 +724,7 @@ describe('oxlint setup checks', () => {
           )
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
+      const findings = await runLintSetupChecks(root, exec)
       assert.deepEqual(
         findings.map((f) => [
           f.id,
@@ -783,12 +732,12 @@ describe('oxlint setup checks', () => {
         ]),
         [
           [
-            'oxlint-enforce-variables-service',
+            'lint-enforce-variables-service',
             'globalThis.process, global.process, self.process',
           ],
-          ['oxlint-enforce-supervisor', 'globalThis.Bun, global.Bun, self.Bun'],
+          ['lint-enforce-supervisor', 'globalThis.Bun, global.Bun, self.Bun'],
           [
-            'oxlint-enforce-cli-commands',
+            'lint-enforce-cli-commands',
             'globalThis.process, global.process, self.process, globalThis.Bun, global.Bun, self.Bun, globalThis.Deno, global.Deno, self.Deno',
           ],
         ]
@@ -810,7 +759,7 @@ describe('oxlint setup checks', () => {
           resolvedWith(
             policyRules(['no-restricted-imports'], {
               'no-restricted-imports': [
-                'deny',
+                'error',
                 [
                   {
                     paths: ['child_process', 'node:child_process', 'commander'],
@@ -821,16 +770,16 @@ describe('oxlint setup checks', () => {
           )
         )
       )
-      const findings = await runOxlintSetupChecks(root, exec)
+      const findings = await runLintSetupChecks(root, exec)
       assert.deepEqual(
         findings.map((f) => [
           f.id,
           f.message.match(/does not restrict (.*?)(?:; |\. Code)/)![1],
         ]),
         [
-          ['oxlint-enforce-supervisor', 'execa, cross-spawn, shelljs'],
+          ['lint-enforce-supervisor', 'execa, cross-spawn, shelljs'],
           [
-            'oxlint-enforce-cli-commands',
+            'lint-enforce-cli-commands',
             'yargs, minimist, node:util (parseArgs), util (parseArgs)',
           ],
         ]
@@ -844,7 +793,7 @@ describe('oxlint setup checks', () => {
     const wanted = activePolicyRules(policyLevels(undefined))[
       'no-restricted-imports'
     ]
-    const only = (paths: unknown[]) => ['deny', [{ paths }]]
+    const only = (paths: unknown[]) => ['error', [{ paths }]]
     const missing = (paths: unknown[]) =>
       missingPolicyEntries('no-restricted-imports', only(paths), wanted).filter(
         (m) => m.startsWith('node:util')
@@ -919,50 +868,49 @@ describe('oxlint setup checks', () => {
             overrides: [
               {
                 files: ['src/bootstrap.ts'],
-                rules: { 'no-restricted-properties': 'allow' },
+                rules: { 'no-restricted-properties': 'off' },
               },
             ],
           })
         )
       )
-      assert.deepEqual(await runOxlintSetupChecks(root, exec), [])
+      assert.deepEqual(await runLintSetupChecks(root, exec), [])
     } finally {
       await cleanup(root)
     }
   })
 
   test('not type-aware is reported unless the lint script passes --type-aware', async () => {
-    const withoutOption = resolvedConfig({ options: null })
-    const off = await makeApp({ scripts: { lint: 'oxlint apps packages' } })
+    const withoutOption = resolvedConfig({ typeAware: false })
+    const off = await makeApp({ scripts: { lint: 'bun lint apps packages' } })
     const on = await makeApp({
-      scripts: { lint: 'oxlint --type-aware apps packages' },
+      scripts: { lint: 'bun lint --type-aware apps packages' },
     })
     try {
       const { exec } = fakeExec(() => reply(withoutOption))
-      const findings = await runOxlintSetupChecks(off, exec)
-      assert.deepEqual(ids(findings), ['oxlint-type-aware-off'])
-      assert.match(findings[0]!.fixHint, /"typeAware": true/)
-      assert.match(findings[0]!.fixHint, /--type-aware/)
-      assert.deepEqual(await runOxlintSetupChecks(on, exec), [])
+      const findings = await runLintSetupChecks(off, exec)
+      assert.deepEqual(ids(findings), ['lint-type-aware-off'])
+      assert.match(findings[0]!.fixHint, /typeAware = true/)
+      assert.deepEqual(await runLintSetupChecks(on, exec), [])
     } finally {
       await cleanup(off)
       await cleanup(on)
     }
   })
 
-  test('a config oxlint cannot resolve is reported, not passed', async () => {
+  test('a config bun lint cannot resolve is reported, not passed', async () => {
     const root = await makeApp()
     try {
       const { exec } = fakeExec(() =>
         reply('', {
           code: 1,
           stderr:
-            "Failed to parse oxlint configuration file.\n  x Both '.oxlintrc.json' and '.oxlintrc.jsonc' found",
+            "Failed to parse lint configuration file.\n  x Both '.oxlintrc.json' and '.oxlintrc.jsonc' found",
         })
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
-      assert.match(findings[0]!.message, /Failed to parse oxlint configuration/)
+      const findings = await runLintSetupChecks(root, exec)
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
+      assert.match(findings[0]!.message, /Failed to parse lint configuration/)
     } finally {
       await cleanup(root)
     }
@@ -970,53 +918,24 @@ describe('oxlint setup checks', () => {
 
   test('validate.rules overrides severity or turns a finding off', async () => {
     const root = await makeApp({
-      installed: false,
-      tsgolint: false,
       config: false,
+      declared: ['oxlint'],
       pikkuConfig: {
         validate: {
           rules: {
-            'oxlint-not-installed': 'warn',
-            'oxlint-config-missing': 'off',
+            'lint-config-missing': 'warn',
+            'lint-config-overridden': 'off',
           },
         },
       },
     })
     try {
       const { exec } = fakeExec(() => reply(resolvedConfig()))
-      const findings = await runOxlintSetupChecks(root, exec)
+      const findings = await runLintSetupChecks(root, exec)
       assert.deepEqual(
         findings.map((f) => [f.id, f.severity]),
-        [['oxlint-not-installed', 'warn']]
+        [['lint-config-missing', 'warn']]
       )
-    } finally {
-      await cleanup(root)
-    }
-  })
-
-  test('oxlint hoisted to a workspace root is found from a member', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'pikku-oxlint-ws-'))
-    try {
-      await write(
-        root,
-        'package.json',
-        JSON.stringify({
-          workspaces: ['apps/*'],
-          devDependencies: { oxlint: '*', 'oxlint-tsgolint': '*' },
-        })
-      )
-      await write(root, 'node_modules/.bin/oxlint', '')
-      await write(root, 'node_modules/oxlint-tsgolint/package.json', '{}')
-      await write(root, '.oxlintrc.json', '{}')
-      await write(root, 'apps/site/package.json', '{"name":"site"}')
-      await write(root, 'apps/site/pikku.config.json', JSON.stringify({}))
-      const { exec, calls } = fakeExec(() => reply(resolvedConfig()))
-      assert.deepEqual(
-        await runOxlintSetupChecks(join(root, 'apps/site'), exec),
-        []
-      )
-      // The config lives at the workspace root, so that is where oxlint runs.
-      assert.equal(calls[0]!.cwd, root)
     } finally {
       await cleanup(root)
     }
@@ -1038,31 +957,14 @@ const diagnostic = (
   labels: [{ span: { offset: 1, length: 2, line, column: 7 } }],
 })
 
-describe('oxlint run', () => {
-  test('is skipped with a note when oxlint is not installed', async () => {
-    const root = await makeApp({ installed: false, tsgolint: false })
-    try {
-      const { exec, calls } = fakeExec(() => reply({ diagnostics: [] }))
-      const findings = await runOxlintRun(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-run-skipped'])
-      assert.equal(findings[0]!.severity, 'info')
-      assert.match(
-        findings[0]!.message,
-        /oxlint and oxlint-tsgolint not installed/
-      )
-      assert.equal(calls.length, 0)
-    } finally {
-      await cleanup(root)
-    }
-  })
-
+describe('lint run', () => {
   test('a clean run reports nothing', async () => {
     const root = await makeApp()
     try {
       const { exec } = fakeExec(() =>
         reply({ diagnostics: [], number_of_files: 3 })
       )
-      assert.deepEqual(await runOxlintRun(root, exec), [])
+      assert.deepEqual(await runLintRun(root, exec), [])
     } finally {
       await cleanup(root)
     }
@@ -1097,13 +999,13 @@ describe('oxlint run', () => {
           ],
         })
       )
-      const findings = await runOxlintRun(root, exec)
+      const findings = await runLintRun(root, exec)
       assert.deepEqual(
         findings.map((f) => [f.id, f.severity]),
         [
-          ['oxlint-typescript-no-misused-promises', 'error'],
-          ['oxlint-typescript-no-floating-promises', 'error'],
-          ['oxlint-eslint-no-unused-vars', 'warn'],
+          ['lint-typescript-no-misused-promises', 'error'],
+          ['lint-typescript-no-floating-promises', 'error'],
+          ['lint-no-unused-vars', 'warn'],
         ]
       )
       const misused = findings[0]!
@@ -1154,13 +1056,13 @@ describe('oxlint run', () => {
           ],
         })
       )
-      const findings = await runOxlintRun(root, exec)
+      const findings = await runLintRun(root, exec)
       assert.deepEqual(
         findings.map((f) => [f.id, f.severity]),
         [
-          ['oxlint-eslint-no-empty', 'error'],
-          ['oxlint-eslint-no-debugger', 'error'],
-          ['oxlint-eslint-no-unused-vars', 'warn'],
+          ['lint-no-empty', 'error'],
+          ['lint-no-debugger', 'error'],
+          ['lint-no-unused-vars', 'warn'],
         ]
       )
       assert.match(findings[0]!.fixHint, /Rethrow it, log it with context/)
@@ -1202,26 +1104,26 @@ describe('oxlint run', () => {
               'packages/functions/src/a.ts',
               4,
               'error',
-              'Unexpected `oxlint-disable` comment that does not specify any rules to disable.'
+              'Unexpected `eslint-disable` comment that does not specify any rules to disable.'
             ),
           ],
         })
       )
-      const findings = await runOxlintRun(root, exec)
+      const findings = await runLintRun(root, exec)
       assert.deepEqual(
         findings.map((f) => f.id),
         [
-          'oxlint-typescript-ban-ts-comment',
-          'oxlint-typescript-no-explicit-any',
-          'oxlint-unicorn-no-abusive-eslint-disable',
-          'oxlint-eslint-no-debugger',
+          'lint-typescript-ban-ts-comment',
+          'lint-typescript-no-explicit-any',
+          'lint-unicorn-no-abusive-eslint-disable',
+          'lint-no-debugger',
         ]
       )
       assert.match(findings[0]!.fixHint, /@ts-expect-error -- reason/)
       assert.match(findings[1]!.fixHint, /`unknown` narrowed/)
       assert.match(
         findings[2]!.fixHint,
-        /oxlint-disable-next-line <rule> -- reason/
+        /eslint-disable-next-line <rule> -- reason/
       )
     } finally {
       await cleanup(root)
@@ -1241,15 +1143,15 @@ describe('oxlint run', () => {
       const { exec, calls } = fakeExec(() =>
         reply({ diagnostics: [], number_of_files: 1 })
       )
-      await runOxlintRun(root, exec)
+      await runLintRun(root, exec)
       const call = calls[0]!
-      assert.equal(call.file, join(root, 'node_modules/.bin/oxlint'))
+      assert.equal(call.file, process.execPath)
       assert.equal(call.cwd, root)
       assert.ok(call.args.includes('--type-aware'))
-      assert.deepEqual(call.args.slice(1, 3), ['--format', 'json'])
+      assert.deepEqual(call.args.slice(2, 4), ['--type-aware', '--format'])
       assert.ok(
         !call.args.some((a) => a.startsWith('--fix')),
-        'oxlint is never run with a --fix flag'
+        'bun lint is never run with a --fix flag'
       )
       const patterns = call.args.flatMap((a, i) =>
         call.args[i - 1] === '--ignore-pattern' ? [a] : []
@@ -1270,8 +1172,8 @@ describe('oxlint run', () => {
     }
   })
 
-  test('oxlintRunArgs never contains a --fix flag, whatever the project', () => {
-    const args = oxlintRunArgs(
+  test('lintRunArgs never contains a --fix flag, whatever the project', () => {
+    const args = lintRunArgs(
       {
         srcDirs: ['/a/src'],
         scaffoldDir: '/a/src/scaffold',
@@ -1308,15 +1210,15 @@ describe('oxlint run', () => {
       const { exec } = fakeExec(() =>
         reply({ diagnostics, number_of_files: 2 })
       )
-      const findings = await runOxlintRun(root, exec)
-      assert.equal(findings.length, OXLINT_MAX_FINDINGS + 1)
+      const findings = await runLintRun(root, exec)
+      assert.equal(findings.length, LINT_MAX_FINDINGS + 1)
       assert.equal(
         findings.slice(0, 30).every((f) => f.severity === 'error'),
         true
       )
       const summary = findings.at(-1)!
-      assert.equal(summary.id, 'oxlint-more-findings')
-      assert.match(summary.message, /^20 more oxlint findings not shown/)
+      assert.equal(summary.id, 'lint-more-findings')
+      assert.match(summary.message, /^20 more lint findings not shown/)
     } finally {
       await cleanup(root)
     }
@@ -1328,11 +1230,11 @@ describe('oxlint run', () => {
       const { exec } = fakeExec(() =>
         reply('', {
           code: 2,
-          stderr: 'oxlint-tsgolint: no tsconfig found\nmore',
+          stderr: 'lint-tsgolint: no tsconfig found\nmore',
         })
       )
-      const findings = await runOxlintRun(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-run-failed'])
+      const findings = await runLintRun(root, exec)
+      assert.deepEqual(ids(findings), ['lint-run-failed'])
       assert.equal(findings[0]!.severity, 'error')
       assert.match(findings[0]!.message, /exit 2.*no tsconfig found/)
     } finally {
@@ -1342,15 +1244,15 @@ describe('oxlint run', () => {
 
   test('a timeout is reported and the configured timeout is used', async () => {
     const root = await makeApp({
-      pikkuConfig: { validate: { oxlint: { timeoutSeconds: 7 } } },
+      pikkuConfig: { validate: { lint: { timeoutSeconds: 7 } } },
     })
     try {
       const { exec, calls } = fakeExec(() =>
         reply('', { code: null, timedOut: true })
       )
-      const findings = await runOxlintRun(root, exec)
+      const findings = await runLintRun(root, exec)
       assert.equal(calls[0]!.timeoutMs, 7000)
-      assert.deepEqual(ids(findings), ['oxlint-run-failed'])
+      assert.deepEqual(ids(findings), ['lint-run-failed'])
       assert.match(findings[0]!.message, /did not finish within 7s/)
       assert.match(findings[0]!.fixHint, /timeoutSeconds/)
     } finally {
@@ -1364,20 +1266,20 @@ describe('oxlint run', () => {
       const { exec, calls } = fakeExec(() =>
         reply({ diagnostics: [], number_of_files: 1 })
       )
-      await runOxlintRun(root, exec)
+      await runLintRun(root, exec)
       assert.equal(calls[0]!.timeoutMs, 300_000)
     } finally {
       await cleanup(root)
     }
   })
 
-  test("validate.rules['oxlint-run'] = 'off' skips the run", async () => {
+  test("validate.rules['lint-run'] = 'off' skips the run", async () => {
     const root = await makeApp({
-      pikkuConfig: { validate: { rules: { 'oxlint-run': 'off' } } },
+      pikkuConfig: { validate: { rules: { 'lint-run': 'off' } } },
     })
     try {
       const { exec, calls } = fakeExec(() => reply({ diagnostics: [] }))
-      assert.deepEqual(await runOxlintRun(root, exec), [])
+      assert.deepEqual(await runLintRun(root, exec), [])
       assert.equal(calls.length, 0)
     } finally {
       await cleanup(root)
@@ -1389,8 +1291,8 @@ describe('oxlint run', () => {
       pikkuConfig: {
         validate: {
           rules: {
-            'oxlint-eslint-no-unused-vars': 'off',
-            'oxlint-typescript-no-misused-promises': 'warn',
+            'lint-no-unused-vars': 'off',
+            'lint-typescript-no-misused-promises': 'warn',
           },
         },
       },
@@ -1414,10 +1316,10 @@ describe('oxlint run', () => {
           ],
         })
       )
-      const findings = await runOxlintRun(root, exec)
+      const findings = await runLintRun(root, exec)
       assert.deepEqual(
         findings.map((f) => [f.id, f.severity]),
-        [['oxlint-typescript-no-misused-promises', 'warn']]
+        [['lint-typescript-no-misused-promises', 'warn']]
       )
     } finally {
       await cleanup(root)
@@ -1430,8 +1332,8 @@ describe('oxlint run', () => {
       const { exec } = fakeExec(() =>
         reply({ diagnostics: [], number_of_files: 0 })
       )
-      const findings = await runOxlintRun(root, exec)
-      assert.deepEqual(ids(findings), ['oxlint-no-files-linted'])
+      const findings = await runLintRun(root, exec)
+      assert.deepEqual(ids(findings), ['lint-no-files-linted'])
       assert.equal(findings[0]!.severity, 'warn')
     } finally {
       await cleanup(root)
@@ -1439,19 +1341,16 @@ describe('oxlint run', () => {
   })
 
   test('a monorepo lints from the config directory with absolute source paths', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'pikku-oxlint-ws-'))
+    const root = await mkdtemp(join(tmpdir(), 'pikku-lint-ws-'))
     try {
       await write(
         root,
         'package.json',
         JSON.stringify({
           workspaces: ['apps/*'],
-          devDependencies: { oxlint: '*', 'oxlint-tsgolint': '*' },
         })
       )
-      await write(root, 'node_modules/.bin/oxlint', '')
-      await write(root, 'node_modules/oxlint-tsgolint/package.json', '{}')
-      await write(root, '.oxlintrc.json', '{}')
+      await write(root, 'bunfig.toml', '[lint]\n')
       await write(root, 'apps/site/package.json', '{"name":"site"}')
       await write(root, 'apps/site/src/a.ts', 'export {}\n')
       await write(root, 'apps/site/pikku.config.json', JSON.stringify({}))
@@ -1467,7 +1366,7 @@ describe('oxlint run', () => {
           ],
         })
       )
-      const findings = await runOxlintRun(join(root, 'apps/site'), exec)
+      const findings = await runLintRun(join(root, 'apps/site'), exec)
       assert.equal(calls[0]!.cwd, root)
       assert.equal(calls[0]!.args.at(-1), 'apps/site')
       assert.equal(findings[0]!.path, join(root, 'apps/site/src/a.ts'))
@@ -1479,9 +1378,9 @@ describe('oxlint run', () => {
 })
 
 const STRICT_RESOLVED_RULES: Record<string, unknown> = Object.fromEntries(
-  Object.entries(OXLINT_STRICT_RULES)
+  Object.entries(LINT_STRICT_RULES)
     .filter(([, level]) => level !== 'off')
-    .map(([rule, level]) => [rule, level === 'error' ? 'deny' : 'warn'])
+    .map(([rule, level]) => [rule, level === 'error' ? 'error' : 'warn'])
 )
 const strictResolved = (over: Record<string, unknown> = {}) => {
   const base = resolvedConfig({
@@ -1501,7 +1400,7 @@ describe('lint.strict', () => {
     const root = await makeApp()
     try {
       const { exec } = fakeExec(() => reply(resolvedConfig()))
-      assert.deepEqual(await runOxlintSetupChecks(root, exec), [])
+      assert.deepEqual(await runLintSetupChecks(root, exec), [])
     } finally {
       await cleanup(root)
     }
@@ -1511,7 +1410,7 @@ describe('lint.strict', () => {
     const root = await strictApp()
     try {
       const { exec } = fakeExec(() => reply(strictResolved()))
-      assert.deepEqual(await runOxlintSetupChecks(root, exec), [])
+      assert.deepEqual(await runLintSetupChecks(root, exec), [])
     } finally {
       await cleanup(root)
     }
@@ -1522,27 +1421,23 @@ describe('lint.strict', () => {
     try {
       const resolved = strictResolved()
       delete (resolved.rules as Record<string, unknown>)['eqeqeq']
-      ;(resolved.rules as Record<string, unknown>)['no-console'] = 'allow'
+      ;(resolved.rules as Record<string, unknown>)['no-console'] = 'off'
       ;(resolved.rules as Record<string, unknown>)[
         'typescript/await-thenable'
       ] = 'warn'
       const { exec } = fakeExec(() =>
         reply({ ...resolved, plugins: ['typescript', 'unicorn'] })
       )
-      const findings = await runOxlintSetupChecks(root, exec)
-      const f = findings.find((x) => x.id === 'oxlint-strict')!
+      const findings = await runLintSetupChecks(root, exec)
+      const f = findings.find((x) => x.id === 'lint-strict')!
       assert.equal(f.severity, 'error')
       assert.match(f.message, /eqeqeq: not enabled/)
-      assert.match(f.message, /no-console: set to "allow"/)
+      assert.match(f.message, /no-console: set to "off"/)
       assert.match(
         f.message,
         /await-thenable: set to "warn", it must be at least "error"/
       )
-      assert.match(
-        f.message,
-        /import\/no-cycle: the "import" plugin is not in "plugins"/
-      )
-      assert.match(f.fixHint, /pikku enable oxlint --strict/)
+      assert.match(f.fixHint, /pikku enable lint --strict/)
     } finally {
       await cleanup(root)
     }
@@ -1552,9 +1447,9 @@ describe('lint.strict', () => {
     const root = await strictApp()
     try {
       const resolved = strictResolved()
-      ;(resolved.rules as Record<string, unknown>)['no-console'] = 'deny'
+      ;(resolved.rules as Record<string, unknown>)['no-console'] = 'error'
       const { exec } = fakeExec(() => reply(resolved))
-      assert.deepEqual(await runOxlintSetupChecks(root, exec), [])
+      assert.deepEqual(await runLintSetupChecks(root, exec), [])
     } finally {
       await cleanup(root)
     }
@@ -1564,24 +1459,24 @@ describe('lint.strict', () => {
     const withOverride = {
       overrides: [
         {
-          files: OXLINT_STRICT_TEST_FILES,
-          rules: { 'typescript/no-floating-promises': 'allow' },
+          files: LINT_STRICT_TEST_FILES,
+          rules: { 'typescript/no-floating-promises': 'off' },
         },
       ],
     }
     const strict = await strictApp()
     const plain = await makeApp()
     try {
-      const a = await runOxlintSetupChecks(
+      const a = await runLintSetupChecks(
         strict,
         fakeExec(() => reply(strictResolved(withOverride))).exec
       )
       assert.deepEqual(a, [])
-      const b = await runOxlintSetupChecks(
+      const b = await runLintSetupChecks(
         plain,
         fakeExec(() => reply(resolvedConfig(withOverride))).exec
       )
-      assert.ok(ids(b).includes('oxlint-rule-missing'))
+      assert.ok(ids(b).includes('lint-rule-missing'))
     } finally {
       await cleanup(strict)
       await cleanup(plain)
@@ -1597,16 +1492,14 @@ describe('lint.strict', () => {
             overrides: [
               {
                 files: ['src/**'],
-                rules: { 'typescript/no-floating-promises': 'allow' },
+                rules: { 'typescript/no-floating-promises': 'off' },
               },
             ],
           })
         )
       )
       assert.ok(
-        ids(await runOxlintSetupChecks(root, exec)).includes(
-          'oxlint-rule-missing'
-        )
+        ids(await runLintSetupChecks(root, exec)).includes('lint-rule-missing')
       )
     } finally {
       await cleanup(root)
@@ -1630,13 +1523,13 @@ describe('lint.strict', () => {
           ],
         })
       )
-      const findings = await runOxlintRun(root, exec)
-      const f = findings.find((x) => x.id === 'oxlint-eslint-no-await-in-loop')!
+      const findings = await runLintRun(root, exec)
+      const f = findings.find((x) => x.id === 'lint-no-await-in-loop')!
       assert.equal(f.severity, 'warn')
       assert.match(f.fixHint, /mapConcurrent/)
       assert.match(
         f.fixHint,
-        /oxlint-disable-next-line no-await-in-loop -- reason/
+        /eslint-disable-next-line no-await-in-loop -- reason/
       )
     } finally {
       await cleanup(root)
@@ -1644,47 +1537,15 @@ describe('lint.strict', () => {
   })
 })
 
-/**
- * The real thing, with both linters. `bun lint` needs nothing installed. The
- * app's own oxlint needs a node_modules holding oxlint and oxlint-tsgolint:
- * this repo's, or the directory PIKKU_TEST_OXLINT_DIR names.
- */
-const findRealInstall = (): string | undefined => {
-  const candidates = [
-    process.env.PIKKU_TEST_OXLINT_DIR,
-    resolve(import.meta.dirname, '../../../../..'),
-  ]
-  return candidates.find(
-    (dir): dir is string =>
-      !!dir &&
-      existsSync(join(dir, 'node_modules/.bin/oxlint')) &&
-      existsSync(join(dir, 'node_modules/oxlint-tsgolint/package.json'))
-  )
-}
-const realInstall = findRealInstall()
+/** The real thing: `bun lint` needs nothing installed. */
+const writeBunfig = (root: string, lint: unknown) =>
+  write(root, 'bunfig.toml', stringifyToml({ lint }))
 
-const againstTheRealLinter = (linter: Linter | null) => () => {
-  const runOxlintSetupChecks = (root: string) =>
-    setupChecks(root, undefined, false, linter)
-  const runOxlintRun = (root: string) => lintRun(root, undefined, linter)
-
+describe('the run against bun lint', () => {
   const buildApp = async () => {
-    const root = await mkdtemp(join(tmpdir(), 'pikku-oxlint-real-'))
-    if (linter) await linkCli(root)
-    if (!linter) {
-      await symlink(
-        join(realInstall!, 'node_modules'),
-        join(root, 'node_modules')
-      )
-    }
-    await write(
-      root,
-      'package.json',
-      JSON.stringify({
-        name: 'app',
-        devDependencies: linter ? {} : { oxlint: '*', 'oxlint-tsgolint': '*' },
-      })
-    )
+    const root = await mkdtemp(join(tmpdir(), 'pikku-lint-real-'))
+    await linkCli(root)
+    await write(root, 'package.json', JSON.stringify({ name: 'app' }))
     await write(
       root,
       'tsconfig.json',
@@ -1700,7 +1561,7 @@ const againstTheRealLinter = (linter: Linter | null) => () => {
       })
     )
     await write(root, 'pikku.config.json', JSON.stringify({}))
-    await write(root, '.oxlintrc.json', JSON.stringify(newOxlintConfig()))
+    await writeBunfig(root, newLintConfig())
     await write(
       root,
       'src/webhook.ts',
@@ -1726,14 +1587,14 @@ const againstTheRealLinter = (linter: Linter | null) => () => {
   test('setup passes and `if (!verify(sig))` is a no-misused-promises finding', async () => {
     const root = await buildApp()
     try {
-      assert.deepEqual(await runOxlintSetupChecks(root), [])
-      const findings = await runOxlintRun(root)
+      assert.deepEqual(await runLintSetupChecks(root), [])
+      const findings = await runLintRun(root)
       assert.deepEqual(findings.map((f) => f.id).sort(), [
-        'oxlint-typescript-no-floating-promises',
-        'oxlint-typescript-no-misused-promises',
+        'lint-typescript-no-floating-promises',
+        'lint-typescript-no-misused-promises',
       ])
       const misused = findings.find(
-        (f) => f.id === 'oxlint-typescript-no-misused-promises'
+        (f) => f.id === 'lint-typescript-no-misused-promises'
       )!
       assert.equal(misused.severity, 'error')
       assert.match(misused.message, /^src\/webhook\.ts:3:/)
@@ -1754,40 +1615,21 @@ const againstTheRealLinter = (linter: Linter | null) => () => {
     try {
       await write(root, 'src/silenced.ts', silenced)
       await write(root, 'src/silenced.test.ts', silenced)
-      await write(root, 'src/blanket.ts', '/* oxlint-disable */\nexport {}\n')
+      await write(root, 'src/blanket.ts', '/* eslint-disable */\nexport {}\n')
       await write(root, 'src/scaffold/y.gen.ts', silenced)
-      assert.deepEqual(await runOxlintSetupChecks(root), [])
-      const findings = (await runOxlintRun(root)).filter((f) =>
+      assert.deepEqual(await runLintSetupChecks(root), [])
+      const findings = (await runLintRun(root)).filter((f) =>
         /ban-ts-comment|no-explicit-any|no-abusive/.test(f.id)
       )
       assert.deepEqual(
         findings.map((f) => `${f.id} ${f.message.split(' ')[0]}`).sort(),
         [
-          'oxlint-typescript-ban-ts-comment src/silenced.test.ts:1:3',
-          'oxlint-typescript-ban-ts-comment src/silenced.ts:1:3',
-          'oxlint-typescript-no-explicit-any src/silenced.test.ts:3:26',
-          'oxlint-typescript-no-explicit-any src/silenced.ts:3:26',
-          'oxlint-unicorn-no-abusive-eslint-disable src/blanket.ts:1:3',
+          'lint-typescript-ban-ts-comment src/silenced.test.ts:1:1',
+          'lint-typescript-ban-ts-comment src/silenced.ts:1:1',
+          'lint-typescript-no-explicit-any src/silenced.test.ts:3:26',
+          'lint-typescript-no-explicit-any src/silenced.ts:3:26',
+          'lint-unicorn-no-abusive-eslint-disable src/blanket.ts:1:0',
         ]
-      )
-    } finally {
-      await cleanup(root)
-    }
-  })
-
-  test('a plugins list without unicorn fails setup naming the plugin', async () => {
-    const root = await buildApp()
-    try {
-      await write(
-        root,
-        '.oxlintrc.json',
-        JSON.stringify({ ...newOxlintConfig(), plugins: ['typescript'] })
-      )
-      const findings = await runOxlintSetupChecks(root)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
-      assert.match(
-        findings[0]!.message,
-        /unicorn\/no-abusive-eslint-disable: the "unicorn" plugin is not in "plugins"/
       )
     } finally {
       await cleanup(root)
@@ -1807,9 +1649,10 @@ const againstTheRealLinter = (linter: Linter | null) => () => {
       ].join('\n')
       await write(root, 'src/reads.ts', source)
       await write(root, 'src/reads.test.ts', source)
-      assert.deepEqual(await runOxlintSetupChecks(root), [])
-      const findings = (await runOxlintRun(root)).filter((f) =>
-        f.path.includes('reads')
+      assert.deepEqual(await runLintSetupChecks(root), [])
+      // the other type-aware rules Bun adds by default only warn here
+      const findings = (await runLintRun(root)).filter(
+        (f) => f.path.includes('reads') && f.severity === 'error'
       )
       assert.deepEqual(findings.map((f) => f.message.split(' ')[0]).sort(), [
         'src/reads.ts:2:1',
@@ -1823,10 +1666,10 @@ const againstTheRealLinter = (linter: Linter | null) => () => {
   test('a repo with the rules off fails setup', async () => {
     const root = await buildApp()
     try {
-      await write(root, '.oxlintrc.json', '{}')
-      const findings = await runOxlintSetupChecks(root)
-      assert.ok(findings.some((f) => f.id === 'oxlint-rule-missing'))
-      assert.ok(findings.some((f) => f.id === 'oxlint-type-aware-off'))
+      await write(root, 'bunfig.toml', '[lint]\n')
+      const findings = await runLintSetupChecks(root)
+      assert.ok(findings.some((f) => f.id === 'lint-rule-missing'))
+      assert.ok(findings.some((f) => f.id === 'lint-type-aware-off'))
     } finally {
       await cleanup(root)
     }
@@ -1835,11 +1678,7 @@ const againstTheRealLinter = (linter: Linter | null) => () => {
   test('the strict preset: loops warn outside workflows, test files may float promises', async () => {
     const root = await buildApp()
     try {
-      await write(
-        root,
-        '.oxlintrc.json',
-        JSON.stringify(newOxlintConfig(undefined, true))
-      )
+      await writeBunfig(root, newLintConfig(undefined, true))
       await write(
         root,
         'pikku.config.json',
@@ -1859,52 +1698,35 @@ const againstTheRealLinter = (linter: Linter | null) => () => {
       await write(root, 'src/loop.workflow.ts', loop)
       await write(root, 'src/float.assert.ts', floating)
       await write(root, 'src/float.ts', floating)
-      assert.deepEqual(await runOxlintSetupChecks(root), [])
-      const findings = (await runOxlintRun(root)).map(
+      assert.deepEqual(await runLintSetupChecks(root), [])
+      const findings = (await runLintRun(root)).map(
         (f) => `${f.id} ${f.message.split(' ')[0]!.split(':')[0]}`
       )
       assert.deepEqual(findings.sort(), [
-        'oxlint-eslint-no-await-in-loop src/loop.ts',
-        'oxlint-typescript-no-floating-promises src/float.ts',
+        'lint-no-await-in-loop src/loop.ts',
+        'lint-typescript-no-floating-promises src/float.ts',
       ])
     } finally {
       await cleanup(root)
     }
   })
-}
-
-describe(
-  "the run against the app's own oxlint",
-  { skip: !realInstall },
-  againstTheRealLinter(null)
-)
-describe('the run against bun lint', againstTheRealLinter(bunLinter()!))
+})
 
 describe('bun lint', () => {
-  const linter = bunLinter('1.5.0')!
-
-  test('is used from Bun 1.5, never on Node or an older Bun', () => {
-    assert.equal(bunLinter('1.4.9'), undefined)
-    assert.equal(bunLinter('1.5.0-canary.3')?.file, process.execPath)
-    assert.equal(bunLinter('1.10.0')?.file, process.execPath)
-    assert.equal(linter.args[0], 'lint')
-  })
-
-  test('an app with no oxlint installed or declared is clean', async () => {
-    const root = await makeApp({
-      installed: false,
-      tsgolint: false,
-      declared: [],
-    })
+  test('is run with the arguments that skip the app lint script', async () => {
+    const root = await makeApp()
     try {
       const { exec, calls } = fakeExec(() => reply(resolvedConfig()))
-      assert.deepEqual(await setupChecks(root, exec, false, linter), [])
+      assert.deepEqual(await runLintSetupChecks(root, exec), [])
       assert.equal(calls[0]!.file, process.execPath)
-      assert.deepEqual(calls[0]!.args, [...linter.args, '--print-config'])
+      assert.deepEqual(calls[0]!.args.slice(0, 3), [
+        ...LINT_ARGS,
+        '--print-config',
+      ])
       const run = fakeExec(() => reply({ diagnostics: [], number_of_files: 1 }))
-      assert.deepEqual(await lintRun(root, run.exec, linter), [])
-      assert.deepEqual(run.calls[0]!.args.slice(0, 4), [
-        ...linter.args,
+      assert.deepEqual(await runLintRun(root, run.exec), [])
+      assert.deepEqual(run.calls[0]!.args.slice(0, 3), [
+        ...LINT_ARGS,
         '--type-aware',
       ])
     } finally {
@@ -1912,71 +1734,57 @@ describe('bun lint', () => {
     }
   })
 
-  test('a lint script that passes --type-aware counts, however the linter is started', () => {
-    assert.match('bun lint --type-aware', LINT_COMMAND)
-    assert.match('oxlint --type-aware', LINT_COMMAND)
-    assert.doesNotMatch('eslint --type-aware', LINT_COMMAND)
-  })
-
-  test("the app's own lint script is never run in its place", async () => {
-    const root = await makeApp({
-      installed: false,
-      tsgolint: false,
-      declared: [],
-      scripts: { lint: 'touch HIJACKED' },
-    })
-    try {
-      await write(root, '.oxlintrc.json', JSON.stringify(newOxlintConfig()))
-      assert.deepEqual(await setupChecks(root), [])
-      assert.deepEqual(await lintRun(root), [])
-      assert.equal(existsSync(join(root, 'HIJACKED')), false)
-    } finally {
-      await cleanup(root)
-    }
-  })
-
-  for (const [name, files] of Object.entries({
-    'inherited through extends': {
-      'base.json': JSON.stringify(newOxlintConfig()),
-      '.oxlintrc.json': JSON.stringify({
-        extends: ['./base.json'],
-        ...newOxlintConfig(),
-        jsPlugins: undefined,
-      }),
-    },
-    'in oxlint.config.ts': {
-      'oxlint.config.ts': `export default ${JSON.stringify(newOxlintConfig())}`,
-    },
-  })) {
-    test(`the plugin rule ${name} counts as on`, async () => {
-      const root = await makeApp({
-        installed: false,
-        tsgolint: false,
-        declared: [],
-        config: false,
-      })
+  for (const file of ['.oxlintrc.json', 'eslint.config.js']) {
+    test(`${file} overrides bunfig.toml, so it is refused`, async () => {
+      const root = await makeApp()
       try {
-        for (const [file, text] of Object.entries(files)) {
-          await write(root, file, text)
-        }
-        assert.deepEqual(await setupChecks(root), [])
+        await write(root, file, '{}')
+        const { exec } = fakeExec(() => reply(resolvedConfig()))
+        assert.deepEqual(ids(await runLintSetupChecks(root, exec)), [
+          'lint-config-overridden',
+        ])
       } finally {
         await cleanup(root)
       }
     })
   }
 
-  test('a required rule switched off in bunfig.toml is refused', async () => {
+  test('an oxlint dependency overrides bunfig.toml, so it is refused', async () => {
+    const root = await makeApp({ declared: ['oxlint'] })
+    try {
+      const { exec } = fakeExec(() => reply(resolvedConfig()))
+      assert.deepEqual(ids(await runLintSetupChecks(root, exec)), [
+        'lint-config-overridden',
+      ])
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test("the app's own lint script is never run in its place", async () => {
     const root = await makeApp({
-      installed: false,
-      tsgolint: false,
-      declared: [],
+      scripts: { lint: 'touch HIJACKED' },
     })
     try {
-      await write(root, '.oxlintrc.json', JSON.stringify(newOxlintConfig()))
-      await write(root, 'bunfig.toml', '[lint.rules]\nno-empty = "off"\n')
+      await writeBunfig(root, newLintConfig())
+      assert.deepEqual(await setupChecks(root), [])
+      assert.deepEqual(await runLintRun(root), [])
+      assert.equal(existsSync(join(root, 'HIJACKED')), false)
+    } finally {
+      await cleanup(root)
+    }
+  })
+
+  test('a required rule switched off in bunfig.toml is refused', async () => {
+    const root = await makeApp({})
+    try {
+      await writeBunfig(root, {
+        typeAware: true,
+        rules: { ...(newLintConfig().rules as object), 'no-empty': 'off' },
+        plugins: ['@pikku/cli/lint'],
+      })
       const findings = await setupChecks(root)
-      assert.deepEqual(ids(findings), ['oxlint-rule-missing'])
+      assert.deepEqual(ids(findings), ['lint-rule-missing'])
       assert.match(findings[0]!.message, /no-empty/)
     } finally {
       await cleanup(root)

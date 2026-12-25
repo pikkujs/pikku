@@ -34,7 +34,7 @@ export const listFollowing = pikkuFunc<void, { ids: string[] }>({
     const social = graph.social
     const { follows } = social.scope(session.userId)
     const me = social.node('person', session.userId)
-    return { ids: (await follows.outgoing(me)).map(node => node.id) }
+    return { ids: (await follows.outgoing(me)).map((node) => node.id) }
   },
 })
 ```

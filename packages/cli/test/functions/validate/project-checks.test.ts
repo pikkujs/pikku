@@ -38,14 +38,14 @@ async function writeFrontends(root: string, frontends: unknown) {
   )
 }
 
-// A skeleton with no toolchain; oxlint has its own tests.
-const NO_OXLINT = {
+// A skeleton with no toolchain; lint has its own tests.
+const NO_LINT = {
   rules: {
-    'oxlint-not-installed': 'off',
-    'oxlint-config-missing': 'off',
-    'oxlint-rule-missing': 'off',
-    'oxlint-type-aware-off': 'off',
-    'oxlint-run': 'off',
+    'lint-config-overridden': 'off',
+    'lint-config-missing': 'off',
+    'lint-rule-missing': 'off',
+    'lint-type-aware-off': 'off',
+    'lint-run': 'off',
   },
 }
 
@@ -66,7 +66,7 @@ async function makeValidProject(root: string) {
     },
     environments: { local: { apiUrl: 'http://localhost:4002' } },
     db: { engine: 'sqlite' },
-    validate: NO_OXLINT,
+    validate: NO_LINT,
   })
   await writeJson(join(root, 'package.json'), {
     packageManager: 'bun@1.3.14',
@@ -362,7 +362,7 @@ describe('project checks', () => {
             events: true,
           },
           db: { engine: 'sqlite' },
-          validate: NO_OXLINT,
+          validate: NO_LINT,
         })
         const result = await runValidate(tmp)
         assert.strictEqual(result.ok, true) // info only

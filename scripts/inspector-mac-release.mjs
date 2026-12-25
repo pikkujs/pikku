@@ -129,7 +129,7 @@ if (
     GITHUB_RUN_ID: run,
     GITHUB_RUN_ATTEMPT: attempt,
     GITHUB_OUTPUT: output,
-    // oxlint-disable-next-line node/no-process-env -- GitHub Actions entry point
+    // eslint-disable-next-line node/no-process-env -- GitHub Actions entry point
   } = process.env
   const api = (path) =>
     JSON.parse(

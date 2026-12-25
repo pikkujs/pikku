@@ -88,7 +88,7 @@ describe('validation planning', () => {
     }
   })
 
-  test('the oxlint run is planned after every other check', async () => {
+  test('the lint run is planned after every other check', async () => {
     const tmp = await makeTmp()
     try {
       await write(tmp, 'package.json', '{"name":"root","workspaces":["p/*"]}')
@@ -98,12 +98,12 @@ describe('validation planning', () => {
       const order = (await planValidation(tmp, { strict: true })).map(
         (p) => p.check.id
       )
-      const first = order.indexOf('oxlint-run')
+      const first = order.indexOf('lint-run')
       assert.ok(first > -1)
       assert.deepStrictEqual(
         order.slice(first),
-        ['oxlint-run', 'oxlint-run'],
-        'only oxlint-run entries follow the first oxlint-run'
+        ['lint-run', 'lint-run'],
+        'only lint-run entries follow the first lint-run'
       )
     } finally {
       await rm(tmp, { recursive: true, force: true })
@@ -118,15 +118,15 @@ describe('validation planning', () => {
       const ids = async (options = {}) =>
         (await planValidation(tmp, options)).map((p) => p.check.id)
       const linted = async (options = {}) =>
-        (await ids(options)).filter((id) => id.startsWith('oxlint'))
+        (await ids(options)).filter((id) => id.startsWith('lint-'))
       assert.deepStrictEqual(await linted(), [])
       assert.deepStrictEqual(await linted({ deployTarget: 'cloudflare' }), [
-        'oxlint-setup',
-        'oxlint-run',
+        'lint-setup',
+        'lint-run',
       ])
       assert.deepStrictEqual(
         (await ValidateRun.lint(tmp)).plan.map((p) => p.check.id),
-        ['oxlint-setup', 'oxlint-run']
+        ['lint-setup', 'lint-run']
       )
     } finally {
       await rm(tmp, { recursive: true, force: true })

@@ -287,12 +287,14 @@ export const createAdapter = async (options) => {
       events
         .filter((line) => line.message === event)
         .map((line) => line.data.stepName)
-    assert.ok(steps('workflow.step.succeeded').includes('Validate and audit'))
+    assert.ok(
+      steps('workflow.step.succeeded').includes('Lint, validate and audit')
+    )
     const order = steps('workflow.step.running')
     assert.ok(
       order.includes('App build') &&
-        order.includes('Validate and audit') &&
-        order.indexOf('App build') < order.indexOf('Validate and audit'),
+        order.includes('Lint, validate and audit') &&
+        order.indexOf('App build') < order.indexOf('Lint, validate and audit'),
       'the app builds before validate, so its generated files exist when validate type-checks'
     )
     assert.ok(!steps('workflow.step.running').includes('Test'))

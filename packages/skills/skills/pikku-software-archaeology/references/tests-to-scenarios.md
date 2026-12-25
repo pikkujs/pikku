@@ -6,17 +6,17 @@ Phase 2 reads the legacy test suite as a product spec. This file covers the two 
 
 Not every test is a scenario. Classify first; only some become `scenarios[]`.
 
-| Legacy test                                                                                 | Becomes in the blueprint                                 | Becomes in Pikku                                                  |
-| ------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------- |
-| Request / feature / e2e (Rails request spec, Laravel Feature, Nest e2e, supertest)          | `scenarios[]` on the workflow, `fromTest` set            | `pikkuScenario` (`given`/`when`/`then`)                           |
-| Browser journey (Playwright, Capybara, Dusk, Cypress)                                       | `scenarios[]` with a UI surface                          | `pikkuScenarioStep` with a `browser` binding, written as intent   |
-| Model / validation test                                                                     | upgrades a policy or invariant to `high`, cites the test | Zod refinement + a negative step (`expectError`), or a unit test  |
-| Authorization test (policy spec, "cannot see another user's invoice")                       | upgrades an authorization policy to `high`               | scenario as the owner and as another virtual user, `expectError`  |
-| Job / cron / webhook test                                                                   | `scenarios[]` on the **system** workflow                 | `scenario.runScheduledTask`, or post to the webhook, then `expectEventually` |
-| Pure-logic unit test (calculation, parser, state machine table)                             | an invariant, with examples                              | plain `node:test` calling `func` directly                         |
-| Heavily mocked unit test (RSpec doubles, Jest DB mocks, "expects `save` called once")       | nothing: it pins the old implementation                  | drop it, and note it in `gaps.json` only if it hid a real rule    |
-| Skipped / pending / commented-out test                                                      | `gaps.json` (intended behavior never finished)           | not generated                                                     |
-| Snapshot test of rendered HTML or JSON                                                      | at most a weak scenario                                  | rewrite as an assertion on the outcome, not the markup            |
+| Legacy test                                                                           | Becomes in the blueprint                                 | Becomes in Pikku                                                             |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Request / feature / e2e (Rails request spec, Laravel Feature, Nest e2e, supertest)    | `scenarios[]` on the workflow, `fromTest` set            | `pikkuScenario` (`given`/`when`/`then`)                                      |
+| Browser journey (Playwright, Capybara, Dusk, Cypress)                                 | `scenarios[]` with a UI surface                          | `pikkuScenarioStep` with a `browser` binding, written as intent              |
+| Model / validation test                                                               | upgrades a policy or invariant to `high`, cites the test | Zod refinement + a negative step (`expectError`), or a unit test             |
+| Authorization test (policy spec, "cannot see another user's invoice")                 | upgrades an authorization policy to `high`               | scenario as the owner and as another virtual user, `expectError`             |
+| Job / cron / webhook test                                                             | `scenarios[]` on the **system** workflow                 | `scenario.runScheduledTask`, or post to the webhook, then `expectEventually` |
+| Pure-logic unit test (calculation, parser, state machine table)                       | an invariant, with examples                              | plain `node:test` calling `func` directly                                    |
+| Heavily mocked unit test (RSpec doubles, Jest DB mocks, "expects `save` called once") | nothing: it pins the old implementation                  | drop it, and note it in `gaps.json` only if it hid a real rule               |
+| Skipped / pending / commented-out test                                                | `gaps.json` (intended behavior never finished)           | not generated                                                                |
+| Snapshot test of rendered HTML or JSON                                                | at most a weak scenario                                  | rewrite as an assertion on the outcome, not the markup                       |
 
 A rule attested by an implementation guard **and** a passing test is `high`. A scenario from a suite that does not run today is at most `medium`, because nobody has checked it still holds.
 
@@ -30,16 +30,16 @@ One scenario per **journey**, not per function and not per test. Several legacy 
 
 A Pikku step runs in the CLI process and reaches the app **only over the wire as a virtual user**: `virtualUser.invoke`, `invokeRaw`, or a plain `fetch` to the target. There is no database handle, no secrets, and no state reset. Legacy tests lean on all of those, so most of the translation effort is here.
 
-| Legacy setup                                                              | Pikku equivalent                                                                 |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Legacy setup                                                                                  | Pikku equivalent                                                                                                                                                |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Factories / fixtures inserting rows directly (`factory_bot`, `Model::factory()`, `repo.save`) | `given` steps that call the app's own commands as a virtual user. **If no command can create the state, the product is missing one: record it in `gaps.json`.** |
-| Clean database per test (transactions, `RefreshDatabase`, truncate)       | None. Use unique ids per run and scope what you create; `before`/`after` hooks for reset RPCs |
-| Logged-in user helpers (`sign_in user`, `actingAs`, forged JWTs)          | `defineVirtualUsers`: one entry per person/role, signed in by the runner         |
-| Roles built inline per test                                               | one virtual user per role actually used (`shopper`, `support`, `admin`)          |
-| Frozen / travelled time (`travel_to`, `Carbon::setTestNow`, fake timers)  | Not available against a live server. Fire schedulers with `runScheduledTask`; for time-based rules, expose the rule as testable input or keep it as a unit test |
-| Stubbed externals / recorded HTTP (VCR, nock, `Http::fake`, Mockery)      | stubbed services with the server in `--test` mode, asserted with `expectService`; or a mock server in the feature's `before`/`after` |
-| `sleep` / waiting for the queue                                           | `expectEventually(..., { within, interval })`                                    |
-| Direct DB assertions (`expect(Order.count)`, `assertDatabaseHas`)         | assert through a query the app exposes. If no query shows it, the fact is invisible to users: question whether it matters, or expose it |
+| Clean database per test (transactions, `RefreshDatabase`, truncate)                           | None. Use unique ids per run and scope what you create; `before`/`after` hooks for reset RPCs                                                                   |
+| Logged-in user helpers (`sign_in user`, `actingAs`, forged JWTs)                              | `defineVirtualUsers`: one entry per person/role, signed in by the runner                                                                                        |
+| Roles built inline per test                                                                   | one virtual user per role actually used (`shopper`, `support`, `admin`)                                                                                         |
+| Frozen / travelled time (`travel_to`, `Carbon::setTestNow`, fake timers)                      | Not available against a live server. Fire schedulers with `runScheduledTask`; for time-based rules, expose the rule as testable input or keep it as a unit test |
+| Stubbed externals / recorded HTTP (VCR, nock, `Http::fake`, Mockery)                          | stubbed services with the server in `--test` mode, asserted with `expectService`; or a mock server in the feature's `before`/`after`                            |
+| `sleep` / waiting for the queue                                                               | `expectEventually(..., { within, interval })`                                                                                                                   |
+| Direct DB assertions (`expect(Order.count)`, `assertDatabaseHas`)                             | assert through a query the app exposes. If no query shows it, the fact is invisible to users: question whether it matters, or expose it                         |
 
 ## Step 4: assertions
 
@@ -54,12 +54,12 @@ RSpec `shared_examples`, PHPUnit `@dataProvider` / Pest `with()`, `it.each`, `te
 
 ## What each legacy idiom looks like
 
-| Framework      | Where the journey tests are                                     | Idioms to translate                                                                       |
-| -------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Rails          | `spec/requests`, `spec/system`, `test/integration`              | `let`/`before` blocks and `factory_bot` = setup; `travel_to` = time; `VCR` = externals    |
-| Laravel        | `tests/Feature`, `tests/Browser` (Dusk)                         | `RefreshDatabase`, `actingAs`, `Queue::fake`, `Mail::fake`, `Http::fake`                  |
-| NestJS         | `test/*.e2e-spec.ts` (supertest + `Test.createTestingModule`)   | `overrideProvider` = stubbed service; `beforeEach` truncate = no reset in Pikku           |
-| Express        | `test/`, `__tests__` (supertest, mocha/jest)                    | `nock` = externals; DB seeded in `beforeEach`; auth via forged token helper               |
+| Framework | Where the journey tests are                                   | Idioms to translate                                                                    |
+| --------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Rails     | `spec/requests`, `spec/system`, `test/integration`            | `let`/`before` blocks and `factory_bot` = setup; `travel_to` = time; `VCR` = externals |
+| Laravel   | `tests/Feature`, `tests/Browser` (Dusk)                       | `RefreshDatabase`, `actingAs`, `Queue::fake`, `Mail::fake`, `Http::fake`               |
+| NestJS    | `test/*.e2e-spec.ts` (supertest + `Test.createTestingModule`) | `overrideProvider` = stubbed service; `beforeEach` truncate = no reset in Pikku        |
+| Express   | `test/`, `__tests__` (supertest, mocha/jest)                  | `nock` = externals; DB seeded in `beforeEach`; auth via forged token helper            |
 
 ## Coverage as the acceptance check
 

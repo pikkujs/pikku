@@ -49,7 +49,7 @@ const parse = (source: string, value: unknown): InspectorEngine => {
 export const resolveInspectorEngine = ({
   flag,
   config,
-  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+  // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env = process.env,
 }: InspectorEngineSelection = {}): InspectorEngine => {
   if (named(flag)) return parse('--inspector', flag)
@@ -113,10 +113,10 @@ export const selectInspectorEngine = async (
 ): Promise<InspectorEngine> => {
   const engine = resolveInspectorEngine(selection)
   // Exported so codegen child processes resolve the same engine.
-  // oxlint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
+  // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
   if (named(selection.flag)) process.env.PIKKU_INSPECTOR = engine
   const binaryPath = await loadInspectorPackage(engine, importers)
-  // oxlint-disable-next-line node/no-process-env -- same environment as resolveInspectorEngine
+  // eslint-disable-next-line node/no-process-env -- same environment as resolveInspectorEngine
   const env = selection.env ?? process.env
   if (
     engine === 'rs' &&

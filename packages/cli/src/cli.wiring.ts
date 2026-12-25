@@ -195,9 +195,9 @@ import {
   enableWebhook,
 } from './functions/commands/enable.js'
 import {
-  enableOxlint,
-  renderEnableOxlint,
-} from './functions/commands/enable-oxlint.js'
+  enableLint,
+  renderEnableLint,
+} from './functions/commands/enable-lint.js'
 import { pikkuRealtime } from './functions/wirings/realtime/pikku-command-realtime.js'
 import { binary } from './functions/commands/binary.js'
 import { lint, renderLint } from './functions/commands/lint.js'
@@ -1369,7 +1369,7 @@ wireCLI({
       func: lint,
       render: renderLint,
       description:
-        'Check that oxlint is set up with the rules Pikku requires, then run it. Exits non-zero on any error',
+        'Check that bun lint is set up with the rules Pikku requires, then run it. Exits non-zero on any error',
     }),
     validate: pikkuCLICommand({
       func: validate,
@@ -2095,11 +2095,11 @@ wireCLI({
           description:
             'Enable the mesh RPC queue worker + HTTP endpoint (scaffolds rpc-mesh.gen.ts)',
         }),
-        oxlint: pikkuCLICommand({
-          func: enableOxlint,
-          render: renderEnableOxlint,
+        lint: pikkuCLICommand({
+          func: enableLint,
+          render: renderEnableLint,
           description:
-            'Set up linting for validate: a config with the type-aware promise rules at error, and a lint script. On Node also the oxlint devDependencies; on Bun `bun lint` needs none. Never touches source.',
+            'Set up linting: a [lint] section in bunfig.toml with the type-aware promise rules at error, and a lint script. Never touches source.',
           options: {
             dryRun: {
               description:

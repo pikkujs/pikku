@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const PLUGIN = fileURLToPath(
-  new URL('../../src/oxlint/pikku-plugin.ts', import.meta.url)
+  new URL('../../src/lint/plugin.ts', import.meta.url)
 )
 
 /** Lints `code` with `bun lint` and returns `rule:line` for each finding. */
@@ -15,31 +15,32 @@ const lint = async (code: string, blocks?: string[]): Promise<string[]> => {
   const dir = await mkdtemp(join(tmpdir(), 'pikku-components-'))
   try {
     await writeFile(
-      join(dir, '.oxlintrc.json'),
-      JSON.stringify({
-        jsPlugins: [PLUGIN],
-        ...(blocks ? { settings: { pikku: { blocks } } } : {}),
-        categories: { correctness: 'off' },
-        rules: {
-          'pikku/no-raw-control': 'error',
-          'pikku/no-idle-own-part': 'error',
-          'pikku/no-own-look': 'error',
-        },
-      })
+      join(dir, 'bunfig.toml'),
+      [
+        '[lint]',
+        `plugins = [${JSON.stringify(PLUGIN)}]`,
+        ...(blocks
+          ? [`settings = { pikku = { blocks = ${JSON.stringify(blocks)} } }`]
+          : []),
+        '[lint.rules]',
+        '"pikku/no-raw-control" = "error"',
+        '"pikku/no-idle-own-part" = "error"',
+        '"pikku/no-own-look" = "error"',
+      ].join('\n')
     )
     await writeFile(join(dir, 'a.tsx'), code)
     const out = await new Promise<string>((done) =>
       execFile(
         process.execPath,
-        ['lint', '--no-script', '--flavor=oxlint', '--format', 'json', 'a.tsx'],
+        ['lint', '--no-script', '--format', 'json', 'a.tsx'],
         { cwd: dir },
         (_error, stdout) => done(stdout)
       )
     )
     return JSON.parse(out)
-      .diagnostics.map(
-        (d: any) => `${d.code.match(/\((.+)\)/)[1]}:${d.labels[0].span.line}`
-      )
+      .flatMap((file: any) => file.messages)
+      .filter((m: any) => m.ruleId?.startsWith('pikku/'))
+      .map((m: any) => `${m.ruleId.slice('pikku/'.length)}:${m.line}`)
       .sort()
   } finally {
     await rm(dir, { recursive: true, force: true })

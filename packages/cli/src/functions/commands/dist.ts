@@ -33,7 +33,7 @@ const tscEmitsIt = (file: string) =>
 
 /** Findings wait in the output dir, unsent; a published package must not carry them. */
 const heldFindings = (rootDir: string, file: string) => {
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   const configured = process.env.PIKKUSTUDIO_FINDINGS_DIR
   const dirs = [join(rootDir, '.pikku', 'findings')]
   if (configured) dirs.push(resolve(configured))

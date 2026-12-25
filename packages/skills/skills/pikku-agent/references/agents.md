@@ -7,7 +7,6 @@
 - Usage Patterns
 - Complete Example
 
-
 ## Before You Start
 
 ```bash
@@ -239,7 +238,8 @@ model. Each entry carries **either** `data` (base64, no `data:` prefix) **or**
 ```typescript
 const { object } = await rpc.agent.run('readReceipt', {
   message: 'List every line item on this receipt.',
-  threadId, resourceId,
+  threadId,
+  resourceId,
   attachments: [{ type: 'image', data: base64Jpeg, mediaType: 'image/jpeg' }],
 })
 ```

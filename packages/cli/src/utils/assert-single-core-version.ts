@@ -217,7 +217,7 @@ export async function assertSingleCoreVersion(
     `@pikku/core via your package manager's overrides/resolutions, then reinstall so a\n` +
     `single copy is deduped. Set PIKKU_ALLOW_DUPLICATE_CORE=1 to downgrade this to a warning.`
 
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env?.PIKKU_ALLOW_DUPLICATE_CORE) {
     logger.warn(message)
     return
@@ -246,7 +246,7 @@ async function assertCoreVersionInPeerRange(
     `any overrides/resolutions pins too), then reinstall. Set PIKKU_ALLOW_CORE_SKEW=1 to\n` +
     `downgrade this to a warning if you have verified the installed pair is compatible.`
 
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env?.PIKKU_ALLOW_CORE_SKEW) {
     logger.warn(message)
     return

@@ -12,7 +12,7 @@ import { runCoreImportChecks } from './core-import-checks.js'
 import { runTimerChecks } from './timer-checks.js'
 import { isShadcnApp, runComponentChecks } from './component-checks.js'
 import { mockedFunctions, runMockedFunctionChecks } from './mocks-checks.js'
-import { runOxlintRun, runOxlintSetupChecks } from './oxlint-checks.js'
+import { runLintRun, runLintSetupChecks } from './lint-checks.js'
 import { runPikkuBarrelChecks } from './pikku-barrel-checks.js'
 import { runSharedProjectChecks } from './shared-checks.js'
 import { runWorkspaceChecks } from './structure-checks.js'
@@ -134,19 +134,19 @@ const VERIFY: ValidateCheck = {
 /** What `pikku lint` runs. */
 const LINT: ValidateCheck[] = [
   {
-    id: 'oxlint-setup',
-    subject: 'oxlint setup',
+    id: 'lint-setup',
+    subject: 'lint setup',
     applies: async ({ dir }) => isProject(dir),
     run: async ({ dir }, options) =>
-      runOxlintSetupChecks(dir, undefined, isPlatform(dir, options)),
+      runLintSetupChecks(dir, undefined, isPlatform(dir, options)),
   },
   {
-    id: 'oxlint-run',
-    subject: 'oxlint run',
+    id: 'lint-run',
+    subject: 'lint run',
     phase: 'last',
     applies: async ({ dir }) => isProject(dir),
     run: async ({ dir }, options) =>
-      options.skipTypecheck ? [] : runOxlintRun(dir),
+      options.skipTypecheck ? [] : runLintRun(dir),
   },
 ]
 
@@ -579,7 +579,7 @@ export async function runValidate(
   return run.report()
 }
 
-/** The oxlint setup and then the run, for every app project under `root`. */
+/** The lint setup and then the run, for every app project under `root`. */
 export async function runLint(root: string): Promise<ValidateReport> {
   const run = await ValidateRun.lint(root)
   for (const index of run.plan.keys()) await run.run(index)

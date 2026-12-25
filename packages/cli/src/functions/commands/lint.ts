@@ -9,7 +9,7 @@ import { runLint } from '../validate/validate-registry.js'
 
 export const lint = pikkuSessionlessFunc({
   description:
-    'Lint every app project here: that oxlint is set up with the rules Pikku requires, then the run itself. Exits non-zero on any error.',
+    'Lint every app project here: that bun lint is set up with the rules Pikku requires, then the run itself. Exits non-zero on any error.',
   output: ValidateOutput,
   func: async () => {
     const report = await runLint(await findProjectRoot(process.cwd()))

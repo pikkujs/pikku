@@ -25,11 +25,11 @@ Run `pikku all` after adding or renaming an export. Import `type ModelAlias` fro
 
 Use a literal object. The optional `capabilities` array lists minimum requirements. Omitting it declares none.
 
-| Capability | Required for |
-| --- | --- |
-| `tools` | Tool, workflow and sub-agent calls |
-| `json_schema` | An agent with an output schema |
-| `stream` | A streaming invocation |
+| Capability    | Required for                       |
+| ------------- | ---------------------------------- |
+| `tools`       | Tool, workflow and sub-agent calls |
+| `json_schema` | An agent with an output schema     |
+| `stream`      | A streaming invocation             |
 
 The inspector checks tools and output schemas. Runtime also checks streaming and confirms the selected target supports every declared capability, including those unused on the current invocation. Additional capabilities on the target are fine.
 

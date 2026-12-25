@@ -58,14 +58,18 @@ greppable. Call it at the point the value reaches the thing that needs it:
 import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
 import type { StripeService } from './services/stripe.js'
 
-export const createSingletonServices = pikkuServices(async (config, { secrets }) => {
-  let stripe: StripeService | undefined
-  if (requiredSingletonServices.stripe) {
-    const { StripeService } = await import('./services/stripe.js')
-    stripe = new StripeService((await secrets.getSecret('STRIPE_CONFIG')).reveal())
+export const createSingletonServices = pikkuServices(
+  async (config, { secrets }) => {
+    let stripe: StripeService | undefined
+    if (requiredSingletonServices.stripe) {
+      const { StripeService } = await import('./services/stripe.js')
+      stripe = new StripeService(
+        (await secrets.getSecret('STRIPE_CONFIG')).reveal()
+      )
+    }
+    return { config, stripe }
   }
-  return { config, stripe }
-})
+)
 
 // functions/*.ts — ask the service, never the secret store
 export const charge = pikkuFunc({
@@ -96,14 +100,18 @@ over those variables), so `pikkuServices` builds neither; doing so is PKU726.
 import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
 import type { BillingClient } from './services/billing.js'
 
-export const createSingletonServices = pikkuServices(async (config, { secrets }) => {
-  let billing: BillingClient | undefined
-  if (requiredSingletonServices.billing) {
-    const { BillingClient } = await import('./services/billing.js')
-    billing = new BillingClient((await secrets.getSecret('BILLING_KEY')).reveal())
+export const createSingletonServices = pikkuServices(
+  async (config, { secrets }) => {
+    let billing: BillingClient | undefined
+    if (requiredSingletonServices.billing) {
+      const { BillingClient } = await import('./services/billing.js')
+      billing = new BillingClient(
+        (await secrets.getSecret('BILLING_KEY')).reveal()
+      )
+    }
+    return { config, billing }
   }
-  return { config, billing }
-})
+)
 ```
 
 ### Usage Patterns
@@ -217,14 +225,16 @@ A `wire` credential resolves per user, so an unconnected user hits
 import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
 import type { ApiClient } from './services/api.js'
 
-export const createSingletonServices = pikkuServices(async (config, { secrets }) => {
-  let api: ApiClient | undefined
-  if (requiredSingletonServices.api) {
-    const { ApiClient } = await import('./services/api.js')
-    api = new ApiClient((await secrets.getSecret('API_KEY')).reveal())
+export const createSingletonServices = pikkuServices(
+  async (config, { secrets }) => {
+    let api: ApiClient | undefined
+    if (requiredSingletonServices.api) {
+      const { ApiClient } = await import('./services/api.js')
+      api = new ApiClient((await secrets.getSecret('API_KEY')).reveal())
+    }
+    return { config, api }
   }
-  return { config, api }
-})
+)
 
 export const getAvailability = pikkuFunc({
   func: async ({ api, variables }) =>
@@ -246,7 +256,7 @@ For infrastructure that hosts other projects or a standalone backend that suppli
 }
 ```
 
-This profile uses the main package or the standalone root. It does not require the hosted admin addon, agent, RPC or workflow scaffolds, Cloudflare runtime packages, app styles or the hosted oxlint preset. Oxlint still runs. Shared checks cover dependencies, typed imports, database history, auth, translations and generated files. A validation run with a deployment target applies hosted conventions.
+This profile uses the main package or the standalone root. It does not require the hosted admin addon, agent, RPC or workflow scaffolds, Cloudflare runtime packages, app styles or the hosted lint preset. Lint still runs. Shared checks cover dependencies, typed imports, database history, auth, translations and generated files. A validation run with a deployment target applies hosted conventions.
 
 ### Lint rules
 
@@ -270,24 +280,24 @@ This profile uses the main package or the standalone root. It does not require t
 }
 ```
 
-The four `enforce*` keys are enforced by the linter `pikku validate` runs, from the app's `.oxlintrc.json`. On Bun 1.5 or newer that is the built-in `bun lint`, so nothing is installed; on Node it is the app's own `oxlint` and `oxlint-tsgolint`, which validate then requires. All default to `"error"`; `pikku enable oxlint` writes the rules.
+The four `enforce*` keys are enforced by the linter `pikku validate` runs, from the app's `bunfig.toml`. On Bun 1.5 or newer that is the built-in `bun lint`, so nothing is installed; on Node it is the app's own `bun lint` and `lint-tsgolint`, which validate then requires. All default to `"error"`; `pikku enable lint` writes the rules.
 
 - `enforceContentService`: `no-restricted-imports` on `fs`, `node:fs`, `fs/promises`, `node:fs/promises`, `fs-extra`, `graceful-fs`, plus `typescript/no-require-imports`. Use the `content` service, which is keyed, project-scoped, and signs reads and writes.
 - `enforceVariablesService`: `no-restricted-properties` on `process.env` and on `process` of `globalThis`, `global` and `self` (this catches `{ ...process.env }`, `const { env } = process` and `globalThis.process.env`, also through `global` and `self`; `node/no-process-env` no longer satisfies it). Use the `variables` service for non-secret values and the `secrets` service for secrets.
 - `enforceSupervisor`: `no-restricted-imports` on `child_process`, `node:child_process`, `execa`, `cross-spawn`, `shelljs` (type-only imports stay allowed), and `no-restricted-properties` on `Bun.spawn`, `Bun.spawnSync`, `Bun.$` and `Bun` of `globalThis`, `global` and `self`. Use the Supervisor.
 - `enforceCliCommands`: `no-restricted-properties` on `process.argv`, `Bun.argv`, `Deno.args` and `process`, `Bun` and `Deno` of `globalThis`, `global` and `self`, and `no-restricted-imports` on `commander`, `yargs`, `minimist` and `parseArgs` from `node:util`. Expose a `pikku` CLI command.
 
-These rules apply to apps and addons, not to library packages; a library or tool package sets a key it cannot meet to `"off"`. They share `no-restricted-imports` and `no-restricted-properties`, so the config holds one value of each with every entry. The `overrides` entry `pikku enable oxlint` writes turns the rules off for `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and `*.test.*` / `*.spec.*`. Exempt one line with `// oxlint-disable-next-line <rule> -- reason`, which works in `.ts` and `.tsx`, or set a key to `"warn"` or `"off"` for the whole project, for example in a CLI tool that legitimately reads the developer's project files or starts processes.
+These rules apply to apps and addons, not to library packages; a library or tool package sets a key it cannot meet to `"off"`. They share `no-restricted-imports` and `no-restricted-properties`, so the config holds one value of each with every entry. The `overrides` entry `pikku enable lint` writes turns the rules off for `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and `*.test.*` / `*.spec.*`. Exempt one line with `// eslint-disable-next-line <rule> -- reason`, which works in `.ts` and `.tsx`, or set a key to `"warn"` or `"off"` for the whole project, for example in a CLI tool that legitimately reads the developer's project files or starts processes.
 
-Whatever the `lint` keys say, `pikku validate` always requires these oxlint rules at `"error"`, with no `overrides` entry lowering them (tests included): `typescript/no-misused-promises`, `typescript/no-floating-promises` (type-aware), `no-empty`, `typescript/ban-ts-comment` (no `@ts-ignore` / `@ts-nocheck`; `@ts-expect-error` only with a reason), `typescript/no-explicit-any` and `unicorn/no-abusive-eslint-disable` (no `eslint-disable` / `oxlint-disable` that names no rule). Options that keep a rule on while letting its case through are refused: `checksConditionals: false`, `allowEmptyCatch: true`, `ts-ignore` / `ts-nocheck` other than `true`, `ts-expect-error: false`, `ignoreRestArgs: true`. A config that sets `plugins` must list `typescript` and `unicorn`. `pikku enable oxlint` writes all of it. Generated output (`*.gen.ts`, `.pikku/`, the scaffold directory) is not linted. Replace an `any` with the real type, a generic or `unknown` narrowed where it is read, not with `as never` or a disable comment.
+Whatever the `lint` keys say, `pikku validate` always requires these lint rules at `"error"`, with no `overrides` entry lowering them (tests included): `typescript/no-misused-promises`, `typescript/no-floating-promises` (type-aware), `no-empty`, `typescript/ban-ts-comment` (no `@ts-ignore` / `@ts-nocheck`; `@ts-expect-error` only with a reason), `typescript/no-explicit-any` and `unicorn/no-abusive-eslint-disable` (no disable comment that names no rule). Options that keep a rule on while letting its case through are refused: `checksConditionals: false`, `allowEmptyCatch: true`, `ts-ignore` / `ts-nocheck` other than `true`, `ts-expect-error: false`, `ignoreRestArgs: true`. A config that sets `plugins` must list `typescript` and `unicorn`. `pikku enable lint` writes all of it. Generated output (`*.gen.ts`, `.pikku/`, the scaffold directory) is not linted. Replace an `any` with the real type, a generic or `unknown` narrowed where it is read, not with `as never` or a disable comment.
 
-`strict` (default `false`) opts in to the strict oxlint preset. `pikku enable oxlint --strict` merges it into `.oxlintrc.json` and sets `"lint": { "strict": true }`; while that is set, `pikku validate` reports `oxlint-strict` when the resolved config lacks a preset rule at its level or the `typescript`, `unicorn` or `import` plugin. Built-in oxlint 1.88 rules only:
+`strict` (default `false`) opts in to the strict lint preset. `pikku enable lint --strict` merges it into `bunfig.toml` and sets `"lint": { "strict": true }`; while that is set, `pikku validate` reports `lint-strict` when the resolved config lacks a preset rule at its level. Built-in bun lint rules only:
 
 - `error`: `typescript/no-floating-promises`, `typescript/no-misused-promises`, `typescript/await-thenable`, `typescript/only-throw-error`, `eqeqeq`, `no-new-func`, `no-throw-literal`, `prefer-promise-reject-errors`, `typescript/ban-ts-comment`, `typescript/no-explicit-any`, `typescript/consistent-type-imports`, `import/no-cycle`, `unicorn/no-process-exit`.
 - `warn`: `no-await-in-loop`, `typescript/no-unsafe-type-assertion`, `typescript/no-non-null-assertion`, `no-console` (use the `logger` service), `typescript/switch-exhaustiveness-check`, `no-shadow`.
 - `off`, because they conflict with Pikku: `require-await` (a Pikku function is `async` by contract), `import/no-default-export`, `oxc/no-barrel-file`, `no-param-reassign`, `import/no-unassigned-import` (generated side-effect imports). Pedantic style rules are not enabled.
 
-Two `overrides` entries ship with it: `no-await-in-loop` is off in `**/*.workflow.ts`, because `for...of` with `workflow.do` is the workflow DSL's durable sequential fanout; and `typescript/no-floating-promises` is off in `**/*.assert.ts`, `**/*.verify.ts`, `*.test.*` and `*.spec.*`, where `describe` / `test` / `it` return promises nobody awaits (the one override of a required rule that validate accepts, and only with `strict`). Elsewhere `no-await-in-loop` stays a warning: run independent work with `mapConcurrent(items, fn, { concurrency })` from `@pikku/core/utils`, or keep the sequence and say why with `// oxlint-disable-next-line no-await-in-loop -- reason`. A `pikkuWorkflowFunc` in a `*.functions.ts` file is not covered by the glob and takes the inline comment. Never use `mapConcurrent` inside a `pikkuWorkflowFunc` body: steps must go through `workflow.do`, so use `for...of` or `Promise.all(items.map(...))` with `workflow.do` there.
+Two `overrides` entries ship with it: `no-await-in-loop` is off in `**/*.workflow.ts`, because `for...of` with `workflow.do` is the workflow DSL's durable sequential fanout; and `typescript/no-floating-promises` is off in `**/*.assert.ts`, `**/*.verify.ts`, `*.test.*` and `*.spec.*`, where `describe` / `test` / `it` return promises nobody awaits (the one override of a required rule that validate accepts, and only with `strict`). Elsewhere `no-await-in-loop` stays a warning: run independent work with `mapConcurrent(items, fn, { concurrency })` from `@pikku/core/utils`, or keep the sequence and say why with `// eslint-disable-next-line no-await-in-loop -- reason`. A `pikkuWorkflowFunc` in a `*.functions.ts` file is not covered by the glob and takes the inline comment. Never use `mapConcurrent` inside a `pikkuWorkflowFunc` body: steps must go through `workflow.do`, so use `for...of` or `Promise.all(items.map(...))` with `workflow.do` there.
 
 `customServerBootstrap` is the one evaluated by `pikku validate` rather than codegen: it warns when the root `start`/`dev` script boots a server without `pikku dev` / `pikku serve` and no runtime adapter is installed. Also check launch scripts inside workspace packages. A clean validation result does not cover every host.
 

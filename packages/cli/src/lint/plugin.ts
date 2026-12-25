@@ -1,6 +1,6 @@
 /**
- * The oxlint rules Pikku ships to apps, loaded through
- * `"jsPlugins": ["@pikku/cli/oxlint"]` in the app's oxlint config.
+ * The lint rules Pikku ships to apps, loaded through
+ * `plugins = ["@pikku/cli/lint"]` under `[lint]` in the app's bunfig.toml.
  */
 import { noIdleOwnPart, noOwnLook, noRawControl } from './component-rules.js'
 

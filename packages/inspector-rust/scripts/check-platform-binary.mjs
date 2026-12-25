@@ -25,7 +25,7 @@ export const checkRustBinaries = (pkgDir, env) =>
 const isMain =
   process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 if (isMain) {
-  // oxlint-disable-next-line node/no-process-env -- npm prepublishOnly entry point
+  // eslint-disable-next-line node/no-process-env -- npm prepublishOnly entry point
   const problems = checkRustBinaries(PKG_DIR, process.env)
   if (problems.length > 0) {
     console.error(problems.join('\n'))

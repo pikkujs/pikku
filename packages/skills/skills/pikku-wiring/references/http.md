@@ -139,7 +139,10 @@ export const submitContact = pikkuSessionlessFunc({
     /* ... */
   },
 })
-export const health = pikkuSessionlessFunc({ rateLimit: false, func: async () => ({ ok: true }) })
+export const health = pikkuSessionlessFunc({
+  rateLimit: false,
+  func: async () => ({ ok: true }),
+})
 ```
 
 - A `rateLimitService` must be in the singleton services (`InMemoryRateLimitService` counts per process; the Kysely and Redis services share counts across instances and restarts). A limit with no service refuses every call with a 500 rather than silently not limiting.
@@ -147,7 +150,6 @@ export const health = pikkuSessionlessFunc({ rateLimit: false, func: async () =>
 - A route can set its own: `wireHTTP({ route, func, rateLimit: false })` wins over the function's. `POST /rpc/:rpcName` applies the called function's own `rateLimit`. The generated `/mesh/rpc/:rpcName` and `/__pikku/*-job` routes are exempt, and any route another unit calls has to be too.
 - A refused call answers 429 with `Retry-After` (whole seconds) and `retryAfterMs` in the body, before auth and validation, so a correct call and an incorrect one are refused identically.
 - If the store fails the call is refused with 503. Set `onStoreError: 'allow'` to let calls through instead, which turns the limit off while the store is down.
-
 
 ### SSE (Server-Sent Events)
 

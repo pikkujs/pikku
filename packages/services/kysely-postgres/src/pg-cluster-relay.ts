@@ -14,7 +14,7 @@ export interface PgClusterRelayOptions {
   instanceId?: string
 }
 
-// oxlint-disable-next-line pikku/no-exported-constants -- PostgreSQL rejects NOTIFY payloads of 8000 bytes or more.
+// eslint-disable-next-line pikku/no-exported-constants -- PostgreSQL rejects NOTIFY payloads of 8000 bytes or more.
 export const PG_NOTIFY_MAX_BYTES = 8000
 
 /** One LISTEN subscription per node. Clients supplied by the host stay open. */

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { findOwnParts, ownPartsReport } from '../../oxlint/find-own-parts.js'
+import { findOwnParts, ownPartsReport } from '../../lint/find-own-parts.js'
 import type { CLILogger } from '../../services/cli-logger.service.js'
 import { added, changed, dim, removed } from '../../utils/output.js'
 import {

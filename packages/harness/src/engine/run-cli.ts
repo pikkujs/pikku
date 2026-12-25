@@ -49,7 +49,7 @@ const KILL_GRACE_MS = 2_000
 
 const ANSI =
   // CSI sequences, OSC sequences (ended by BEL or ST), and lone two-character escapes
-  // oxlint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex
   /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[@-Z\\-_]/g
 /** A line drawn only from box, block and braille characters: a logo or a progress bar. */
 const DRAWING = /^(?=.*[─-▟⠀-⣿])[\s─-▟⠀-⣿|/\\_=#.\-*+<>()[\]{}'`~^]+$/

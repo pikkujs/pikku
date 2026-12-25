@@ -71,7 +71,7 @@ export const studioSession = (token: string) =>
   )
 
 export const registerStudioSession = (
-  // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   token: string | undefined = process.env.PIKKU_STUDIO_TOKEN
 ) => {
   if (!token || token.length < 32) return false

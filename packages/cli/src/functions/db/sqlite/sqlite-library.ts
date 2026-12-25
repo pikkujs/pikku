@@ -37,7 +37,7 @@ export type SqliteLibraryLookup =
  * dangling link to it.
  */
 export function findSqliteLibrary(
-  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+  // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
   exists: (path: string) => boolean = existsSync

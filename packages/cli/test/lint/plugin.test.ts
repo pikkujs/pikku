@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const PLUGIN = fileURLToPath(
-  new URL('../../src/oxlint/pikku-plugin.ts', import.meta.url)
+  new URL('../../src/lint/plugin.ts', import.meta.url)
 )
 
 /** Lints `code` with `bun lint` and returns the messages. */
@@ -15,28 +15,27 @@ const lint = async (
   code: string,
   rule = 'prefer-execute-take-first-or-throw'
 ): Promise<string[]> => {
-  const dir = await mkdtemp(join(tmpdir(), 'pikku-oxlint-'))
+  const dir = await mkdtemp(join(tmpdir(), 'pikku-lint-'))
   try {
     await writeFile(
-      join(dir, '.oxlintrc.json'),
-      JSON.stringify({
-        jsPlugins: [PLUGIN],
-        categories: { correctness: 'off' },
-        rules: { [`pikku/${rule}`]: 'error' },
-      })
+      join(dir, 'bunfig.toml'),
+      `[lint]\nplugins = [${JSON.stringify(PLUGIN)}]\n[lint.rules]\n"pikku/${rule}" = "error"\n`
     )
     await writeFile(join(dir, 'a.ts'), code)
     let out: string
     try {
       out = execFileSync(
         process.execPath,
-        ['lint', '--no-script', '--flavor=oxlint', '--format', 'json', 'a.ts'],
+        ['lint', '--no-script', '--format', 'json', 'a.ts'],
         { cwd: dir, encoding: 'utf8' }
       )
     } catch (e: any) {
       out = e.stdout
     }
-    return JSON.parse(out).diagnostics.map((d: any) => d.message)
+    return JSON.parse(out)
+      .flatMap((file: any) => file.messages)
+      .filter((m: any) => m.ruleId?.startsWith('pikku/'))
+      .map((m: any) => m.message)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

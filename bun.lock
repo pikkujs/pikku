@@ -448,6 +448,7 @@
         "pg": "^8.23.1",
         "pngjs": "^7.0.0",
         "semver": "^7.8.6",
+        "smol-toml": "^1.4.2",
         "sqlite-vec": "0.1.9",
         "tinyglobby": "^0.2.17",
         "yaml": "^2.9.1",
@@ -535,6 +536,7 @@
         "commander": "^15.1.0",
         "giget": "^3.3.2",
         "nanospinner": "^1.2.2",
+        "smol-toml": "^1.4.2",
       },
       "devDependencies": {
         "@types/node": "^26.6.12",
@@ -3468,6 +3470,7 @@
         "@pikku/cli": "workspace:*",
         "@standard-schema/spec": "^1.1.0",
         "@types/node": "^26",
+        "smol-toml": "^1.4.2",
         "zod": "^4",
       },
     },

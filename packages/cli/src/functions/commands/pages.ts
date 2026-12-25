@@ -280,7 +280,7 @@ export const renderPagesScreenshot = (
  */
 export const isolatedCompare = async (
   cwd: string,
-  // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+  // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env: NodeJS.ProcessEnv = process.env
 ): Promise<boolean> =>
   env.PIKKU_CHANGES_PARALLEL === '1' && (await inLinkedWorktree(cwd))
@@ -299,7 +299,7 @@ export const ownBackend = (
     rootDir: string
     backends?: Record<string, unknown>
   },
-  // oxlint-disable-next-line node/no-process-env -- injectable default parameter; callers and tests pass their own
+  // eslint-disable-next-line node/no-process-env -- injectable default parameter; callers and tests pass their own
   bin: string | undefined = process.env.PIKKU_CLI_BIN || process.argv[1]
 ): OwnBackend | null => {
   const names = Object.keys(config.backends ?? {})
@@ -604,7 +604,7 @@ export const pagesCompare = pikkuSessionlessFunc({
           apiUrl: apiPort ? `http://localhost:${apiPort}` : undefined,
           envFor: (f) =>
             frontendEnv(
-              // oxlint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+              // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
               process.env,
               readEnvFile(join(config.rootDir, '.env')),
               f.cwd

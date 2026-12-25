@@ -347,7 +347,7 @@ export default definePlugin({
 | `keys`    | `secret`                        | pastes the credentials the adapter reads, stored as the secret of that name |
 | `address` |                                 | copies the address the provider is to post to                               |
 | `check`   | `expect: 'verified'\|'message'` | waits for the provider's verification handshake, or for its first message   |
-| `link`    |                                 | scans a QR code, for a `listener` messaging that has no address               |
+| `link`    |                                 | scans a QR code, for a `listener` messaging that has no address             |
 | `manual`  |                                 | does something only a person can, at the provider's console                 |
 
 `title` and every step's `text` are message keys in the package's
@@ -527,7 +527,7 @@ addon's `studio` metadata. It fails the build on:
 | PKU371           | the package calls `definePlugin` more than once; the message names both files                                                                                                                                                                                                                                                                                                      |
 | PKU373           | a `keys` step in the app's own `definePlugin` names a `secret` that no `defineSecret` declares; a warning, a failure under `--strict-meta` (an addon's steps are not checked: its secrets are its own, lent with `secretGrants`)                                                                                                                                                   |
 | PKU374 to PKU378 | triggers and trigger sources: see the table under [Triggers and trigger sources](#triggers-and-trigger-sources)                                                                                                                                                                                                                                                                    |
-| PKU372           | a `wireMessaging` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `messaging`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                             |
+| PKU372           | a `wireMessaging` has a `platform` that no `definePlugin` of the app or of a wired `ui: true` addon sets up under `messaging`; a warning, a failure under `--strict-meta`                                                                                                                                                                                                          |
 
 A key missing from any other locale's catalog is a warning.
 
