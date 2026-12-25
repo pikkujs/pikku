@@ -450,7 +450,10 @@ export class LocalMetaService implements MetaService {
 
   constructor(
     basePath: string,
-    private options: { logger?: { warn(message: string): void } } = {}
+    private options: {
+      strict?: boolean
+      logger?: { warn(message: string): void }
+    } = {}
   ) {
     this.basePath = basePath
   }
@@ -472,7 +475,12 @@ export class LocalMetaService implements MetaService {
   async readFile(relativePath: string): Promise<string | null> {
     try {
       return await readFile(join(this.basePath, relativePath), 'utf-8')
-    } catch {
+    } catch (error) {
+      if (
+        this.options.strict &&
+        (error as NodeJS.ErrnoException).code !== 'ENOENT'
+      )
+        throw error
       return null
     }
   }
@@ -480,7 +488,12 @@ export class LocalMetaService implements MetaService {
   async readDir(relativePath: string): Promise<string[]> {
     try {
       return await readdir(join(this.basePath, relativePath))
-    } catch {
+    } catch (error) {
+      if (
+        this.options.strict &&
+        (error as NodeJS.ErrnoException).code !== 'ENOENT'
+      )
+        throw error
       return []
     }
   }
@@ -828,8 +841,14 @@ export class LocalMetaService implements MetaService {
     await Promise.all(
       filesToRead.map(async (file) => {
         const content = await this.readFile(`${dir}/${file}`)
+        if (!content && this.options.strict)
+          throw new Error(
+            `Missing or empty workflow metadata in ${dir}/${file}`
+          )
         if (content) {
           const meta = JSON.parse(content)
+          if (this.options.strict && !meta?.name)
+            throw new Error(`Missing workflow name in ${dir}/${file}`)
           into[meta.name] = meta
         }
       })
@@ -854,6 +873,7 @@ export class LocalMetaService implements MetaService {
       this.workflowMetaCache = result
       return this.workflowMetaCache
     } catch (error) {
+      if (this.options.strict) throw error
       console.error('Error reading Workflow wirings metadata:', error)
       this.workflowMetaCache = {}
       return this.workflowMetaCache

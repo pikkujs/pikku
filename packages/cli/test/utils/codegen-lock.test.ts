@@ -48,10 +48,12 @@ test('the lock is gone afterwards, even when the work throws', async () => {
 
 test('a nested run in the holder does not wait for itself', async () => {
   const dir = outDir()
-  const result = await withCodegenLock(logger, dir, () =>
-    withCodegenLock(logger, dir, async () => 'inner')
-  )
-  assert.equal(result, 'inner')
+  await withCodegenLock(logger, dir, async (ownsLock) => {
+    assert.equal(ownsLock, true)
+    await withCodegenLock(logger, dir, async (nestedOwner) => {
+      assert.equal(nestedOwner, false)
+    })
+  })
 })
 
 test('a live holder is waited for, a dead one is not', async () => {

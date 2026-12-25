@@ -202,6 +202,14 @@ const _sinkAssertions = async (
   logger.info(secret)
   // @ts-expect-error nor nested in a log message
   logger.info({ token: secret })
+  const indexed: { [key: string]: any; token: SecretValue<string> } = {
+    token: secret,
+  }
+  // @ts-expect-error a known field is still a secret despite the index signature
+  logger.info(indexed)
+  const key = Symbol()
+  // @ts-expect-error a symbol key cannot hide a secret
+  logger.info({ label: 'x', [key]: secret })
   // @ts-expect-error nor in the log metadata
   logger.info('using', { token: secret })
 

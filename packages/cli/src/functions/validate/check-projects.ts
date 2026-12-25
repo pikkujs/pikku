@@ -1,9 +1,10 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { isolatedCheck } from './isolated-check.js'
 import type { CheckData, CheckServices, PikkuCheck } from '@pikku/core/check'
 import { LocalMetaService } from '@pikku/core/services/local-meta'
 import {
+  CHECK_TIMEOUT_MS,
   loadProjectMeta,
   projectMeta,
   runCheck,
@@ -42,8 +43,18 @@ const readConfig = (dir: string): Record<string, unknown> => {
 }
 
 /** Where `pikku all` writes for a project: in its main package when it has one. */
-const projectOutput = (dir: string): string =>
-  join(dir, findMainEntry(dir) ?? '.', '.pikku')
+const projectOutput = (dir: string): string => {
+  let root = dir
+  try {
+    const { rootDir } = readConfig(dir)
+    if (typeof rootDir === 'string') root = resolve(dir, rootDir)
+  } catch (error) {
+    // The config check reports unreadable files.
+    if (!(error instanceof UnreadableConfigError)) throw error
+  }
+  const main = findMainEntry(root)
+  return join(main ? resolve(root, main) : dir, '.pikku')
+}
 
 /** Where it writes for one package, which for an add-on is a folder further down. */
 const packageOutput = (dir: string): string => {
@@ -67,6 +78,7 @@ const attempt = async <T>(work: () => T | Promise<T>): Promise<() => T> => {
 
 /** What checks are given about each project of a run. Loaded once per project, on first use. */
 export class CheckProjects {
+  private manifests = new Map<string, string | undefined>()
   private loaded = new Map<string, Promise<CheckServices>>()
 
   /** A check on each package is given the package's own meta, any other the project's. */
@@ -107,7 +119,9 @@ export class CheckProjects {
     const meta = await attempt(async () => {
       if (!existsSync(generated)) return projectMeta()
       try {
-        return await loadProjectMeta(new LocalMetaService(generated))
+        return await loadProjectMeta(
+          new LocalMetaService(generated, { strict: true })
+        )
       } catch (error) {
         throw new Error(
           `what \`pikku all\` generated in ${generated} cannot be read, so run it again (${error instanceof Error ? error.message : String(error)})`
@@ -139,8 +153,10 @@ export class CheckProjects {
   /** The checks the project declares, and those of the add-ons it wires. */
   declared(dir: string): ChecksMeta {
     const file = this.listFile(dir)
-    if (!existsSync(file)) return {}
-    return JSON.parse(readFileSync(file, 'utf8'))
+    const raw = existsSync(file) ? readFileSync(file, 'utf8') : undefined
+    const listed = raw === undefined ? {} : JSON.parse(raw)
+    this.manifests.set(dir, raw)
+    return listed
   }
 
   /**
@@ -156,12 +172,16 @@ export class CheckProjects {
       ignoreFiles?: string[]
     }
     const rootDir = resolve(dir, config.rootDir ?? '.')
-    const { found } = await findProjectChecks({
+    const { found, problems } = await findProjectChecks({
       rootDir,
       configDir: dir,
       sourceDirs: projectSourceDirs(rootDir),
       ignoreFiles: config.ignoreFiles ?? DEFAULT_IGNORE_FILES,
     })
+    if (problems.length)
+      return problems
+        .map(({ file, message }) => `${message} (${file})`)
+        .join('\n')
     const addonsFile = join(projectOutput(dir), CHECK_ADDONS_FILE)
     if (existsSync(addonsFile)) {
       const addons: CheckAddons = JSON.parse(readFileSync(addonsFile, 'utf8'))
@@ -176,9 +196,19 @@ export class CheckProjects {
         )
       )
     }
+    // Validate exactly the list captured by declaredChecks, even when the
+    // generator completed an entire pass during discovery.
+    const file = this.listFile(dir)
+    const raw = existsSync(file) ? readFileSync(file, 'utf8') : undefined
+    if (
+      existsSync(join(projectOutput(dir), INCOMPLETE_FILE)) ||
+      (this.manifests.has(dir) && raw !== this.manifests.get(dir))
+    ) {
+      return 'The list of checks changed during validation, run validation again'
+    }
     let listed: ChecksMeta
     try {
-      listed = this.declared(dir)
+      listed = raw === undefined ? {} : JSON.parse(raw)
     } catch {
       // Said by the entry that reads the list to run it.
       return
@@ -209,16 +239,10 @@ export class CheckProjects {
   async loadCheck(
     dir: string,
     name: string,
-    listed: ChecksMeta[string]
+    listed: ChecksMeta[string],
+    timeoutMs = CHECK_TIMEOUT_MS
   ): Promise<PikkuCheck> {
-    const path = this.moduleOf(dir, listed)
-    // The time it changed, so a process that stays up runs the current one.
-    const { mtimeMs } = statSync(path)
-    const module = await import(`${pathToFileURL(path).href}?mtime=${mtimeMs}`)
-    if (typeof module[name]?.func !== 'function') {
-      throw new Error(`${listed.file} no longer exports it`)
-    }
-    return module[name]
+    return isolatedCheck(this.moduleOf(dir, listed), name, timeoutMs)
   }
 
   async applies(

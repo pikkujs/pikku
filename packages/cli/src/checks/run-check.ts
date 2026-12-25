@@ -46,6 +46,9 @@ export const runCheck = async (
   data: CheckData = {},
   { timeoutMs = CHECK_TIMEOUT_MS }: { timeoutMs?: number } = {}
 ): Promise<CheckFinding[]> => {
+  // Project and addon checks run in a killable child. A caller supplying
+  // an in-memory closure can also block the timer until the closure returns.
+  const started = performance.now()
   const findings: CheckFinding[] = []
   const add =
     (severity: CheckSeverity) => (id: string, problem: CheckProblem) => {
@@ -57,6 +60,8 @@ export const runCheck = async (
       (async () => check.func(services, data, { report }))(),
       timeoutMs
     )
+    if (performance.now() - started > timeoutMs)
+      throw new Error(`it took more than ${timeoutMs / 1000}s`)
     return [...findings]
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)

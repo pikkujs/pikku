@@ -83,7 +83,7 @@ const readHolder = (file: string): number | undefined => {
 export const withCodegenLock = async <T>(
   logger: Logger,
   outDir: string,
-  work: () => Promise<T>
+  work: (ownsLock: boolean) => Promise<T>
 ): Promise<T> => {
   const file = lockFileFor(outDir)
   mkdirSync(dirname(file), { recursive: true })
@@ -102,7 +102,7 @@ export const withCodegenLock = async <T>(
       // oxlint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
       (holder && String(holder) === process.env[CODEGEN_LOCK_PARENT_ENV])
     ) {
-      return work()
+      return work(false)
     }
     if (holder === undefined) {
       rmSync(file, { force: true })
@@ -118,7 +118,7 @@ export const withCodegenLock = async <T>(
     await sleep(POLL_MS)
   }
   try {
-    return await work()
+    return await work(true)
   } finally {
     rmSync(file, { force: true })
   }

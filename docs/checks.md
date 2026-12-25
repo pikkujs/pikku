@@ -58,7 +58,7 @@ An app turns a problem off, or changes its severity, by its id:
 
 ## Checking each package
 
-A check looks at the project as a whole. With `scope: 'package'` it runs on each package in the project instead, one at a time, and `files`, `config` and `meta` are that package's own. The root of a project with a main package has no `meta` of its own, so it is looked at once, in the main package. The project's `validate.rules` hold in its packages too.
+A project check runs once and reads generated metadata from the main package if there is one. With `scope: 'package'` the check runs on the project root and each package, one at a time. Each run gets that folder's own `files`, `config` and `meta`. The root's metadata may be empty. The project's `validate.rules` hold in its packages too.
 
 ## Shipping checks in an add-on
 

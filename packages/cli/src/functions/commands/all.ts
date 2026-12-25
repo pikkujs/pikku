@@ -17,11 +17,11 @@ export const all = pikkuVoidFunc({
     _data,
     { rpc }
   ) => {
-    await withCodegenLock(logger, config.outDir, async () => {
+    await withCodegenLock(logger, config.outDir, async (ownsLock) => {
       // Left behind by a run that fails or is stopped, for `pikku validate`.
       const incomplete = join(config.outDir, INCOMPLETE_FILE)
       await mkdir(config.outDir, { recursive: true })
-      await writeFile(incomplete, '')
+      if (ownsLock) await writeFile(incomplete, '')
 
       await repairStaleLeaves(logger, config)
       await repairStubScenarioBarrel(logger, config)
@@ -45,8 +45,6 @@ export const all = pikkuVoidFunc({
         rpc,
         { inline: true }
       )
-
-      if (!logger.hasCriticalErrors()) await rm(incomplete, { force: true })
 
       // Reached only on success (startWorkflow re-throws → non-zero exit above),
       // so the diff never emits on a failed codegen. Print it as a single marker
@@ -80,6 +78,9 @@ export const all = pikkuVoidFunc({
           )
         }
       }
+      // A delegated main-package pass shares its parent’s tree and lock.
+      if (ownsLock && !logger.hasCriticalErrors())
+        await rm(incomplete, { force: true })
     })
   },
 })

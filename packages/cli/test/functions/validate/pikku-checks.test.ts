@@ -8,7 +8,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { runValidate } from '../../../src/functions/validate/validate-registry.js'
 import * as PIKKU_CHECKS from '../../../src/functions/validate/checks/index.js'
@@ -44,7 +44,7 @@ describe("Pikku's own checks, in projects of several packages", () => {
     const { findings } = await runValidate(root, { skipTypecheck: true })
     return findings
       .filter((f) => f.id === id)
-      .map((f) => f.path.slice(root.length + 1))
+      .map((f) => relative(root, f.path).split(sep).join('/'))
   }
   const workspace = {
     'package.json': '{"name":"x","workspaces":["apps/*","packages/*"]}',

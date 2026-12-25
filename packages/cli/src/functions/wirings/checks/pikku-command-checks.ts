@@ -75,15 +75,7 @@ export const pikkuCheckTypes = pikkuSessionlessFunc<void, void>({
     await writeFileInDir(
       logger,
       config.checkTypesFile,
-      `export { pikkuCheck } from '@pikku/core/check'
-export type {
-  CheckData,
-  CheckFiles,
-  CheckFinding,
-  CheckServices,
-  CheckWire,
-  PikkuCheck,
-} from '@pikku/core/check'
+      `export * from '@pikku/core/check'
 `
     )
   },

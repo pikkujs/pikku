@@ -100,9 +100,11 @@ export type Safe<T> =
   IsAny<T> extends true
     ? T
     : [Extract<T, SecretValue<any>>] extends [never]
-      ? // Plain JSON holds no `SecretValue`, which is a class. Walking it is
-        // not only needless: a type that refers to itself never finishes.
-        [T] extends [JSONValue]
+      ? // Stop only at JSONValue itself. JSON-compatible objects can still
+        // have secret fields hidden behind a symbol or an index signature.
+        (<U>() => U extends T ? 1 : 2) extends <U>() => U extends JSONValue
+          ? 1
+          : 2
         ? T
         : T extends Promise<infer V>
           ? Promise<Safe<V>>

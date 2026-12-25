@@ -47,7 +47,24 @@ export type ProjectMetaRecords = {
   triggerSources: Read<'getTriggerSourceMeta'>
   mcp: Read<'getMcpMeta'>
   cli: Read<'getCliMeta'>
-  workflows: Read<'getWorkflowMeta'>
+  workflows: Record<
+    string,
+    Omit<Read<'getWorkflowMeta'>[string], 'steps'> & {
+      /** Generated files contain graph nodes. In-memory DSL metadata has steps. */
+      nodes?: Record<
+        string,
+        {
+          nodeId: string
+          rpcName?: string
+          stepName?: string
+          flow?: string
+          method?: string
+          args?: unknown[]
+        }
+      >
+      steps?: Read<'getWorkflowMeta'>[string]['steps']
+    }
+  >
   agents: Read<'getAgentsMeta'>
   secrets: Read<'getSecretsMeta'>
   credentials: Read<'getCredentialsMeta'>

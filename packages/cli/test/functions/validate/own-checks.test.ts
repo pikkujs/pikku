@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { CheckProjects } from '../../../src/functions/validate/check-projects.js'
 import { runValidate } from '../../../src/functions/validate/validate-registry.js'
 
 let root: string
@@ -143,7 +144,84 @@ describe("a project's own checks", () => {
       'packages/functions/.pikku/check/pikku-checks-meta.gen.json',
       meta()
     )
-    assert.equal((await own()).ran.length, 1)
+    const { ran, findings } = await own()
+    assert.equal(ran.length, 1)
+    assert.deepEqual(
+      findings.map((f) => f.id),
+      ['no-caller']
+    )
+  })
+
+  test('resolve a main package under a configured rootDir', async () => {
+    await rm(join(root, '.pikku'), { recursive: true })
+    await write('pikku.config.json', '{"rootDir":"backend"}')
+    await write(
+      'backend/package.json',
+      '{"name":"backend","workspaces":["packages/*"]}'
+    )
+    await write(
+      'backend/packages/functions/package.json',
+      '{"name":"functions","version":"1.0.0"}'
+    )
+    await write('backend/packages/functions/pikku.config.json', '{"main":true}')
+    await write(
+      'backend/packages/functions/.pikku/check/pikku-checks-meta.gen.json',
+      meta()
+    )
+    assert.deepEqual(
+      (await own()).findings.map((f) => f.id),
+      ['no-caller']
+    )
+  })
+
+  test('fail when a declared check is invalid', async () => {
+    await write(
+      'src/bad.check.ts',
+      'export default pikkuCheck({ title: "x", func() {} })'
+    )
+    assert.match((await stopped())[0]!, /bad.check.ts/)
+  })
+
+  test('reject a manifest replaced after planning', async () => {
+    const projects = new CheckProjects()
+    projects.declared(root)
+    await write('.pikku/check/pikku-checks-meta.gen.json', '{}')
+    assert.match((await projects.outOfDate(root))!, /changed during validation/)
+  })
+
+  for (const path of [
+    'workflow/meta/a.gen.json',
+    'workflow/meta',
+    'scenarios/meta/a.gen.json',
+  ]) {
+    test(`fail on unreadable workflow metadata in ${path}`, async () => {
+      await write('.pikku/' + path, '{')
+      assert.match((await stopped())[0]!, /cannot be read/)
+    })
+  }
+
+  test('kill a blocked check and retain findings sent before it blocked', async () => {
+    await write(
+      'src/own.check.ts',
+      `export const own = { title:'slow',async func(_, data, {report}){
+      report.warn('seen',{message:'before',fix:''})
+      await Promise.resolve()
+      while(true){}
+    }}`
+    )
+    const projects = new CheckProjects()
+    const check = await projects.loadCheck(
+      root,
+      'own',
+      projects.declared(root).own!,
+      1000
+    )
+    const found = await projects.run(check, root)
+    assert.deepEqual(
+      found.map((f) => f.id),
+      ['seen', 'check-failed']
+    )
+    assert.match(found[1]!.message, /took more than/)
   })
 
   test('cannot have a crash turned off', async () => {
@@ -194,7 +272,7 @@ describe("a project's own checks", () => {
        mkdirSync(${JSON.stringify(target)}, { recursive: true })
        writeFileSync(${JSON.stringify(join(target, 'pikku-checks-meta.gen.json'))}, ${JSON.stringify(meta())})`
     )
-    const { ran } = await own({
+    const { ran, findings } = await own({
       verify: {
         codegen: true,
         pikkuCli: join(root, 'pikku.mjs'),
@@ -202,6 +280,10 @@ describe("a project's own checks", () => {
       },
     })
     assert.equal(ran.length, 1)
+    assert.deepEqual(
+      findings.map((f) => f.id),
+      ['no-caller']
+    )
   })
 
   test('report the same paths from a relative root', async () => {

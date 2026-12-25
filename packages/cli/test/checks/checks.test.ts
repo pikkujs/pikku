@@ -70,7 +70,7 @@ describe('usersOf', () => {
         renew: {
           pikkuFuncId: 'renew',
           nodes: { Charge: { nodeId: 'Charge', rpcName: 'charge' } },
-        } as never,
+        },
       },
     })
     const [user] = meta.usersOf('charge')
@@ -120,6 +120,24 @@ describe('a check that does not finish', () => {
       ['seen', 'check-failed']
     )
     assert.match(found[1]!.message, /"Breaks" did not finish: no such thing/)
+  })
+
+  test('rejects synchronous work that outlasts the timer', async () => {
+    const found = await runCheck(
+      pikkuCheck({
+        title: 'Slow',
+        func() {
+          const deadline = performance.now() + 10
+          while (performance.now() < deadline) {
+            /* block the event loop */
+          }
+        },
+      }),
+      services(),
+      {},
+      { timeoutMs: 1 }
+    )
+    assert.match(found[0]!.message, /took more than/)
   })
 
   test('is an error when it takes too long', async () => {

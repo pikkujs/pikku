@@ -119,6 +119,19 @@ test("a wired add-on's checks are listed from where it is installed", async () =
     }
   )
   assert.deepEqual(missing, ['gone'])
+  await writeFile(
+    join(addon, 'package.json'),
+    JSON.stringify({
+      name: '@x/pay',
+      exports: { './.pikku/*': './.pikku/addon/*' },
+    })
+  )
+  assert.deepEqual(
+    await installedChecks({ rootDir: root, configDir: root }, [
+      ['pay', { package: '@x/pay', file }],
+    ]),
+    {}
+  )
   await rm(root, { recursive: true })
 })
 
@@ -157,4 +170,21 @@ test('paths are relative to the config folder, not to rootDir', async () => {
     built: 'out/pay/',
   })
   await rm(configDir, { recursive: true })
+})
+
+test('prototype names are valid checks', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'check-names-'))
+  await writeFile(
+    join(root, 'a.check.ts'),
+    `export const __proto__ = pikkuCheck({title:'A',func(){}})
+  export const constructor = pikkuCheck({title:'B',func(){}})`
+  )
+  const { found, problems } = await findProjectChecks({
+    rootDir: root,
+    configDir: root,
+    sourceDirs: ['.'],
+  })
+  assert.deepEqual(problems, [])
+  assert.deepEqual(Object.keys(found).sort(), ['__proto__', 'constructor'])
+  await rm(root, { recursive: true })
 })

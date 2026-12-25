@@ -87,7 +87,7 @@ export const readChecks = (
   file: string,
   source: string
 ): { found: ChecksMeta; problems: CheckDeclarationProblem[] } => {
-  const found: ChecksMeta = {}
+  const found: ChecksMeta = Object.create(null)
   const problems: CheckDeclarationProblem[] = []
   const calls = parse(Lang.TypeScript, source)
     .root()
@@ -120,7 +120,7 @@ export const readChecks = (
     }
     found[name] = { title, file }
   }
-  return { found, problems }
+  return { found: { ...found }, problems }
 }
 
 /** Every check a project declares in its own source, by export name. */
@@ -135,7 +135,7 @@ export const findProjectChecks = async (config: {
     config.sourceDirs,
     config.ignoreFiles ?? []
   )
-  const found: ChecksMeta = {}
+  const found: ChecksMeta = Object.create(null)
   const problems: CheckDeclarationProblem[] = []
   for (const path of files) {
     const source = await readFile(path, 'utf8')
@@ -152,7 +152,7 @@ export const findProjectChecks = async (config: {
       } else found[name] = check
     }
   }
-  return { found, problems }
+  return { found: { ...found }, problems }
 }
 
 /** Where the package's `./.pikku/*` export says its generated files are. */
@@ -184,7 +184,7 @@ export const installedChecks = async (
   >,
   notInstalled: (name: string, packageName: string) => void = () => {}
 ): Promise<ChecksMeta> => {
-  const found: ChecksMeta = {}
+  const found: ChecksMeta = Object.create(null)
   for (const [name, declaration] of declarations) {
     if (declaration.remote) continue
     const dir = addonResolutionDirs(rootDir, declaration.file)
@@ -195,9 +195,10 @@ export const installedChecks = async (
       continue
     }
     const exported = exportedPikkuDir(dir)
-    const bases = [exported, 'dist/.pikku/addon', '.pikku/addon'].filter(
-      (base): base is string => base !== undefined
-    )
+    const bases =
+      exported === undefined
+        ? ['dist/.pikku/addon', '.pikku/addon']
+        : [exported]
     for (const base of bases) {
       const list = join(dir, base, CHECKS_FILE)
       if (!existsSync(list)) continue
@@ -219,5 +220,5 @@ export const installedChecks = async (
       break
     }
   }
-  return found
+  return { ...found }
 }
