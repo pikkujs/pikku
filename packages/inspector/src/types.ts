@@ -877,7 +877,7 @@ export interface InspectorState {
   }>
   /** Exported provider declarations and per-function reads, before unit filtering. */
   namedServices?: Array<
-    { service: 'graph' | 'messaging'; name: string } & (
+    { service: 'graph' | 'messaging' | 'timeSeries'; name: string } & (
       { file: string; variable: string } | { funcId: string }
     )
   >

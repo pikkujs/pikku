@@ -35,6 +35,7 @@
       "verifiers/pikku-studio/host",
       "verifiers/meta-i18n/addon",
       "verifiers/meta-i18n/app",
+      "verifiers/time-series/addon",
       "benchmarks/http-app",
       "benchmarks/frameworks/shared",
       "benchmarks/frameworks/pikku",

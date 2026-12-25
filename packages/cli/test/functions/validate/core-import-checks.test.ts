@@ -159,6 +159,7 @@ describe('core import checks', () => {
       'src/services.ts',
       `import { LocalSecretService, ConsoleLogger } from '@pikku/core/services'\n` +
         `import { defineGraph } from '@pikku/core/graph'\n` +
+        `import { defineTimeSeries } from '@pikku/core/time-series'\n` +
         `import { LocalMeta } from '@pikku/core/services/local-meta'\n`
     )
 

@@ -69,6 +69,7 @@
     "./incidents": "./dist/incidents/index.js",
     "./analytics": "./dist/analytics/index.js",
     "./graph": "./dist/graph/index.js",
+    "./time-series": "./dist/time-series/index.js",
     "./cache": "./dist/cache/index.js",
     "./cli": "./dist/wirings/cli/index.js",
     "./cli/command-parser": "./dist/wirings/cli/command-parser.js",

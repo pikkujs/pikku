@@ -291,6 +291,18 @@ const CORE_DOORS: Array<{ name: string; subpath: string; only: string[] }> = [
       'GraphRelationKey',
     ],
   },
+  {
+    name: 'time-series',
+    subpath: './time-series',
+    only: [
+      'defineTimeSeries',
+      'Series',
+      'SeriesReader',
+      'TimeSeriesObservation',
+      'TimeSeriesReader',
+      'TimeSeriesService',
+    ],
+  },
   { name: 'wire', subpath: './types', only: ['PikkuWire'] },
   {
     name: 'telemetry',

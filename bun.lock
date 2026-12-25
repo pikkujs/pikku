@@ -3400,6 +3400,32 @@
         "zod": "^4",
       },
     },
+    "verifiers/time-series": {
+      "name": "@pikku/verifiers-time-series",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+        "@pikku/verifier-time-series-addon": "workspace:*",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "@types/node": "^26",
+        "tsx": "^4.23.16",
+        "zod": "^4",
+      },
+    },
+    "verifiers/time-series/addon": {
+      "name": "@pikku/verifier-time-series-addon",
+      "version": "0.1.0",
+      "dependencies": {
+        "@pikku/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@pikku/cli": "workspace:*",
+        "@standard-schema/spec": "^1.1.0",
+        "zod": "^4",
+      },
+    },
     "verifiers/tracing": {
       "name": "@pikku/verifiers-tracing",
       "dependencies": {
@@ -5024,6 +5050,8 @@
 
     "@pikku/verifier-registry-consumer": ["@pikku/verifier-registry-consumer@workspace:verifiers/addon-registry/consumer"],
 
+    "@pikku/verifier-time-series-addon": ["@pikku/verifier-time-series-addon@workspace:verifiers/time-series/addon"],
+
     "@pikku/verifiers-addon": ["@pikku/verifiers-addon@workspace:verifiers/addon"],
 
     "@pikku/verifiers-addon-dependencies": ["@pikku/verifiers-addon-dependencies@workspace:verifiers/addon-dependencies"],
@@ -5163,6 +5191,8 @@
     "@pikku/verifiers-telemetry-sinks": ["@pikku/verifiers-telemetry-sinks@workspace:verifiers/telemetry-sinks"],
 
     "@pikku/verifiers-test-package": ["@pikku/verifiers-test-package@workspace:verifiers/test-package"],
+
+    "@pikku/verifiers-time-series": ["@pikku/verifiers-time-series@workspace:verifiers/time-series"],
 
     "@pikku/verifiers-tracing": ["@pikku/verifiers-tracing@workspace:verifiers/tracing"],
 

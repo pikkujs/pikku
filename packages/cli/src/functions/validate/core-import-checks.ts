@@ -33,6 +33,7 @@ const ALLOWED_SUBPATHS = [
   '@pikku/core/compiler',
   '@pikku/core/collections',
   '@pikku/core/graph',
+  '@pikku/core/time-series',
   '@pikku/core/webhook',
 ]
 

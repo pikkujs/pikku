@@ -16,7 +16,7 @@ pub fn register(r: &mut Registry) {
 }
 
 fn registry(name: &str) -> bool {
-    matches!(name, "graph" | "messaging")
+    matches!(name, "graph" | "messaging" | "timeSeries")
 }
 
 #[derive(Default)]
@@ -92,7 +92,14 @@ impl Context<'_> {
         if !ast::is_variable_declaration(node) {
             return;
         }
-        let Some((call, local)) = self.definer_declaration(node, "defineGraph") else {
+        let (service, found) = match self.definer_declaration(node, "defineGraph") {
+            Some(found) => ("graph", Some(found)),
+            None => (
+                "timeSeries",
+                self.definer_declaration(node, "defineTimeSeries"),
+            ),
+        };
+        let Some((call, local)) = found else {
             return;
         };
         let Some(&obj) = call.arguments().first() else {
@@ -117,7 +124,7 @@ impl Context<'_> {
             return;
         }
         self.state.named_services.push(NamedService {
-            service: "graph".into(),
+            service: service.into(),
             name,
             file: file_name_of(node).into(),
             variable,

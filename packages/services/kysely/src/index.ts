@@ -19,6 +19,7 @@ export { KyselyTriggerSourceStore } from './kysely-trigger-source-store.js'
 export { KyselyLeaseService } from './kysely-lease-service.js'
 export { KyselyRateLimitService } from './kysely-rate-limit-service.js'
 export { KyselyGraphService } from './kysely-graph-service.js'
+export { KyselyTimeSeriesService } from './kysely-time-series-service.js'
 export { KyselyCacheService } from './kysely-cache-service.js'
 export { KyselyIncidentStore } from './kysely-incident-store.js'
 export { KyselyAttentionResultStore } from './kysely-attention-result-store.js'
@@ -87,6 +88,7 @@ export {
   rateLimitSchema,
   cacheSchema,
   graphSchema,
+  timeSeriesSchema,
   loroSchema,
   incidentsSchema,
   messagingSchema,

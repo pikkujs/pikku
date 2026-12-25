@@ -44,6 +44,7 @@ const MIGRATED = new Set([
   'ai-gateway',
   'scope',
   'graph',
+  'time-series',
 ])
 
 const check = (ok: boolean, message: string): boolean => {

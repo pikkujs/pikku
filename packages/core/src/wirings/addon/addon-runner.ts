@@ -317,8 +317,17 @@ export const getOrCreatePackageSingletonServices = async (
     }
   }
 
+  const bindNamedServices = pikkuState(
+    packageName,
+    'package',
+    'bindNamedServices'
+  )
+
   if (!factories || !factories.createSingletonServices) {
-    return existingServices
+    if (!bindNamedServices) return existingServices
+    const bound = await bindNamedServices(existingServices, parentServices)
+    pikkuState(cacheKey, 'package', 'singletonServices', bound)
+    return bound
   }
 
   let config: CoreConfig = existingServices.config
@@ -326,10 +335,13 @@ export const getOrCreatePackageSingletonServices = async (
     config = await factories.createConfig(existingServices.variables)
   }
 
-  const packageServices = withoutRelayAccess(
+  let packageServices = withoutRelayAccess(
     await factories.createSingletonServices(config, existingServices),
     parentServices
   )
+  if (bindNamedServices) {
+    packageServices = await bindNamedServices(packageServices, parentServices)
+  }
 
   if (
     packageServices.workflowService &&

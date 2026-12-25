@@ -18,6 +18,7 @@ import type {
 } from '../services/ai-gateway-service.js'
 import type { RateLimitService } from '../services/rate-limit-service.js'
 import type { GraphService } from '../graph/graph-service.js'
+import type { TimeSeriesService } from '../time-series/time-series-service.js'
 import type { CacheService } from '../cache/cache-service.js'
 import type { TypedCacheService } from '../services/typed-cache-service.js'
 import type { Logger, LogLevel } from '../services/logger.js'
@@ -296,6 +297,8 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   rateLimitService?: RateLimitService
   /** Directed relationships declared with defineGraph, supplied by the host. */
   graph?: GraphService
+  /** Readings declared with defineTimeSeries, supplied by the host. */
+  timeSeries?: TimeSeriesService
   /** Runs compiled operations on the configured store. */
   atomicStore?: AtomicStoreService
   /** Model assignments shared by gateway replicas. */

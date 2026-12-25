@@ -32,6 +32,7 @@ import { keySchema } from './key.schema.js'
 import { leaseSchema } from './lease.schema.js'
 import { rateLimitSchema } from './rate-limit.schema.js'
 import { graphSchema } from './graph.schema.js'
+import { timeSeriesSchema } from './time-series.schema.js'
 import { loroSchema } from './loro.schema.js'
 import { cacheSchema } from './cache.schema.js'
 import { incidentsSchema } from './incidents.schema.js'
@@ -151,6 +152,7 @@ export const pikkuSchemas: PikkuSchema[] = [
   attentionSchema,
   loroSchema,
   graphSchema,
+  timeSeriesSchema,
 ]
 
 export { agentSchema } from './agent.schema.js'
@@ -167,6 +169,7 @@ export { keySchema } from './key.schema.js'
 export { leaseSchema } from './lease.schema.js'
 export { rateLimitSchema } from './rate-limit.schema.js'
 export { graphSchema, loroSchema }
+export { timeSeriesSchema }
 export { cacheSchema } from './cache.schema.js'
 export { triggerSourceSchema } from './trigger-source.schema.js'
 export { runtimeStatusSchema } from './runtime-status.schema.js'

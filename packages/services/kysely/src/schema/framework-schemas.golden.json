@@ -150,6 +150,10 @@
         "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
         "create index \"idx_pikku_graph_history_outgoing\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
         "create index \"idx_pikku_graph_history_incoming\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
+      ],
+      "time-series": [
+        "create table \"pikku_time_series\" (\"name\" text not null, \"scope\" text not null, \"series\" text not null, \"at\" bigint not null, \"id\" text not null, \"number_value\" double precision, \"text_value\" text, constraint \"pikku_time_series_pk\" primary key (\"name\", \"scope\", \"series\", \"id\"))",
+        "create index \"idx_pikku_time_series_order\" on \"pikku_time_series\" (\"name\", \"scope\", \"series\", \"at\", \"id\")"
       ]
     },
     "app": {
@@ -302,6 +306,10 @@
         "create index \"idx_pikku_graph_edges_incoming\" on \"app\".\"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
         "create index \"idx_pikku_graph_history_outgoing\" on \"app\".\"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
         "create index \"idx_pikku_graph_history_incoming\" on \"app\".\"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
+      ],
+      "time-series": [
+        "create table \"app\".\"pikku_time_series\" (\"name\" text not null, \"scope\" text not null, \"series\" text not null, \"at\" bigint not null, \"id\" text not null, \"number_value\" double precision, \"text_value\" text, constraint \"pikku_time_series_pk\" primary key (\"name\", \"scope\", \"series\", \"id\"))",
+        "create index \"idx_pikku_time_series_order\" on \"app\".\"pikku_time_series\" (\"name\", \"scope\", \"series\", \"at\", \"id\")"
       ]
     },
     "users": {
@@ -454,6 +462,10 @@
         "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
         "create index \"idx_pikku_graph_history_outgoing\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
         "create index \"idx_pikku_graph_history_incoming\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
+      ],
+      "time-series": [
+        "create table \"pikku_time_series\" (\"name\" text not null, \"scope\" text not null, \"series\" text not null, \"at\" bigint not null, \"id\" text not null, \"number_value\" double precision, \"text_value\" text, constraint \"pikku_time_series_pk\" primary key (\"name\", \"scope\", \"series\", \"id\"))",
+        "create index \"idx_pikku_time_series_order\" on \"pikku_time_series\" (\"name\", \"scope\", \"series\", \"at\", \"id\")"
       ]
     }
   },
@@ -608,6 +620,10 @@
         "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
         "create index \"idx_pikku_graph_history_outgoing\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
         "create index \"idx_pikku_graph_history_incoming\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
+      ],
+      "time-series": [
+        "create table \"pikku_time_series\" (\"name\" text not null, \"scope\" text not null, \"series\" text not null, \"at\" bigint not null, \"id\" text not null, \"number_value\" double precision, \"text_value\" text, constraint \"pikku_time_series_pk\" primary key (\"name\", \"scope\", \"series\", \"id\"))",
+        "create index \"idx_pikku_time_series_order\" on \"pikku_time_series\" (\"name\", \"scope\", \"series\", \"at\", \"id\")"
       ]
     },
     "app": {
@@ -760,6 +776,10 @@
         "create index \"idx_pikku_graph_edges_incoming\" on \"app\".\"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
         "create index \"idx_pikku_graph_history_outgoing\" on \"app\".\"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
         "create index \"idx_pikku_graph_history_incoming\" on \"app\".\"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
+      ],
+      "time-series": [
+        "create table \"app\".\"pikku_time_series\" (\"name\" text not null, \"scope\" text not null, \"series\" text not null, \"at\" bigint not null, \"id\" text not null, \"number_value\" double precision, \"text_value\" text, constraint \"pikku_time_series_pk\" primary key (\"name\", \"scope\", \"series\", \"id\"))",
+        "create index \"idx_pikku_time_series_order\" on \"app\".\"pikku_time_series\" (\"name\", \"scope\", \"series\", \"at\", \"id\")"
       ]
     },
     "users": {
@@ -912,6 +932,10 @@
         "create index \"idx_pikku_graph_edges_incoming\" on \"pikku_graph_edges\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\")",
         "create index \"idx_pikku_graph_history_outgoing\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"source_id\", \"target_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")",
         "create index \"idx_pikku_graph_history_incoming\" on \"pikku_graph_history\" (\"graph\", \"scope\", \"relation\", \"from_type\", \"to_type\", \"target_id\", \"source_id\", \"valid_at\", \"recorded_at\", \"connected\", \"due\")"
+      ],
+      "time-series": [
+        "create table \"pikku_time_series\" (\"name\" text not null, \"scope\" text not null, \"series\" text not null, \"at\" bigint not null, \"id\" text not null, \"number_value\" double precision, \"text_value\" text, constraint \"pikku_time_series_pk\" primary key (\"name\", \"scope\", \"series\", \"id\"))",
+        "create index \"idx_pikku_time_series_order\" on \"pikku_time_series\" (\"name\", \"scope\", \"series\", \"at\", \"id\")"
       ]
     }
   }

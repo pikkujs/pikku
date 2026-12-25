@@ -19,7 +19,12 @@ func (s *Context) addNamedServices(node *ast.Node) {
 	if !ast.IsVariableDeclaration(node) {
 		return
 	}
+	service := "graph"
 	call, local := s.definerDeclaration(node, "defineGraph")
+	if call == nil {
+		service = "timeSeries"
+		call, local = s.definerDeclaration(node, "defineTimeSeries")
+	}
 	if call == nil || len(call.Arguments()) == 0 {
 		return
 	}
@@ -36,7 +41,7 @@ func (s *Context) addNamedServices(node *ast.Node) {
 		s.Log.Critical(diag.NonLiteralWireName, fmt.Sprintf("Named service '%s' needs a literal name.", variable))
 		return
 	}
-	s.State.NamedServices = append(s.State.NamedServices, state.NamedService{Service: "graph", Name: name, File: ast.GetSourceFileOfNode(node).FileName(), Variable: variable})
+	s.State.NamedServices = append(s.State.NamedServices, state.NamedService{Service: service, Name: name, File: ast.GetSourceFileOfNode(node).FileName(), Variable: variable})
 }
 
 func (s *Context) namedMessaging(node *ast.Node, name string) bool {
@@ -52,7 +57,9 @@ func (s *Context) namedMessaging(node *ast.Node, name string) bool {
 	return true
 }
 
-func namedRegistry(name string) bool { return name == "graph" || name == "messaging" }
+func namedRegistry(name string) bool {
+	return name == "graph" || name == "messaging" || name == "timeSeries"
+}
 
 // A binding carries either the services parameter (empty string), or a registry.
 // Follow declaration identity so a local with the same spelling is unrelated.

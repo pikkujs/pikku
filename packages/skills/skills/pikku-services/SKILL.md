@@ -82,9 +82,22 @@ bind it, and `pikku db generate` adds `pikku_graph_history`. History starts
 empty, is never erased, and never grants access: check present-day permission
 first. See the History section of `docs/graph.md`.
 
+## Time series
+
+Export a `defineTimeSeries` declaration from `@pikku/core/time-series` in a
+dedicated module and regenerate with `pikku`. A definition named `health` is
+`timeSeries.health` in functions. Bind a scope from the caller's authorised
+context with `timeSeries.health.scope(userId)`, or `.reader(userId)` for code
+that must not write. Give `record` a stable `id` when a call can be retried.
+The host can supply a provider. Otherwise a local project uses
+`KyselyTimeSeriesService` when a database is open (`pikku db generate`, then
+`pikku db migrate`) and memory when none is. Addons use it the same way. See
+`pikku doc defineTimeSeries` and `docs/time-series.md`.
+
 ## Named service selection
 
-Use literal provider reads such as `graph.catalog` and `messaging.alerts`.
+Use literal provider reads such as `graph.catalog`, `timeSeries.health` and
+`messaging.alerts`.
 Keep exported outbound `wireMessaging` registrations in separate modules
 so the CLI can omit unused providers. Check `requiredNamedServices` in
 `pikku-services.gen.ts` alongside `requiredSingletonServices`. On PKU958,

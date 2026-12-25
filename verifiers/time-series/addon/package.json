@@ -1,0 +1,32 @@
+{
+  "name": "@pikku/verifier-time-series-addon",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "An addon that declares its own time series",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "exports": {
+    "./types": {
+      "types": "./types/application-types.d.ts"
+    },
+    "./.pikku/*": "./.pikku/addon/*",
+    "./.pikku/pikku-metadata.gen.json": "./.pikku/addon/pikku-metadata.gen.json",
+    "./.pikku/rpc/pikku-rpc-wirings-map.internal.gen.js": {
+      "types": "./.pikku/addon/rpc/pikku-rpc-wirings-map.internal.gen.d.ts"
+    }
+  },
+  "scripts": {
+    "pikku": "pikku all"
+  },
+  "dependencies": {
+    "@pikku/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "zod": "^4"
+  }
+}

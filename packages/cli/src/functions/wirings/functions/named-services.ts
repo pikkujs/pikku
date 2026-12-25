@@ -8,9 +8,24 @@ type State = Pick<InspectorState, 'namedServices'> & {
     'usedFunctions'
   >
 }
-const registries = ['graph', 'messaging'] as const
+const registries = ['graph', 'messaging', 'timeSeries'] as const
 const graphMethods = ['connect', 'disconnect', 'has', 'related']
+const timeSeriesMethods = [
+  'latest',
+  'at',
+  'range',
+  'aggregate',
+  'record',
+  'remove',
+  'removeScope',
+]
+/** Registries whose declarations bind to the one service the host supplies. */
+const boundMethods = {
+  graph: graphMethods,
+  timeSeries: timeSeriesMethods,
+}
 const registryMethods = {
+  ...boundMethods,
   graph: [...graphMethods, 'temporal'],
   messaging: ['send', 'catalog', 'idempotent'],
 }
@@ -20,13 +35,18 @@ export function namedServicePlan(state: State) {
   const entries = state.namedServices ?? []
   const definitions = entries.filter((entry) => 'file' in entry)
   const hasMessaging = definitions.some((d) => d.service === 'messaging')
-  const reads = { graph: new Set<string>(), messaging: new Set<string>() }
+  const reads = {
+    graph: new Set<string>(),
+    messaging: new Set<string>(),
+    timeSeries: new Set<string>(),
+  }
   const required: Record<
     (typeof registries)[number],
     Record<string, boolean>
   > = {
     graph: Object.create(null),
     messaging: Object.create(null),
+    timeSeries: Object.create(null),
   }
 
   for (const entry of entries) {
@@ -113,28 +133,29 @@ export function serializeNamedServices(
       const key = JSON.stringify(name)
       const ref = `import(${path})[${JSON.stringify(variable)}]`
       const type =
-        service === 'graph'
-          ? `ReturnType<typeof ${ref}['bind']>`
-          : `typeof ${ref}`
+        service === 'messaging'
+          ? `typeof ${ref}`
+          : `ReturnType<typeof ${ref}['bind']>`
       members.push(`    readonly ${key}: ${type}`)
       if (!required[service][name]) continue
       const value = `(await import(${path}))[${JSON.stringify(variable)}]`
       values.push(
-        `      [${key}]: ${value}${service === 'graph' ? '.bind(graph)' : ''},`
+        `      [${key}]: ${value}${service === 'messaging' ? '' : `.bind(${service})`},`
       )
     }
     types.push(`  ${service}: {\n${members.join('\n')}\n  }`)
     if (!values.length) continue
-    if (service === 'graph') {
-      checks.push(`  const graph = services.graph
-  if (!graph) throw new Error('Named graphs require a graph service')`)
+    if (service !== 'messaging') {
+      const label = service === 'graph' ? 'graphs' : 'time series'
+      checks.push(`  const ${service} = services.${service}
+  if (!${service}) throw new Error('Named ${label} require a ${service} service')`)
       // Class-backed providers can have private state. Keep the original receiver.
       values.unshift(
-        ...graphMethods.map(
-          (method) => `      ${method}: graph.${method}.bind(graph),`
+        ...boundMethods[service].map(
+          (method) => `      ${method}: ${service}.${method}.bind(${service}),`
         ),
         // Its own receiver, and possibly a getter a spread would not copy.
-        '      temporal: graph.temporal,'
+        ...(service === 'graph' ? ['      temporal: graph.temporal,'] : [])
       )
     } else {
       values.unshift(
@@ -158,4 +179,40 @@ ${assignments.join('\n')}
   })
 }
 `
+}
+
+/**
+ * An addon's services are built by its own factory, or are the app's, so its
+ * time series are bound where the app asks for them.
+ */
+export function serializeAddonTimeSeries(
+  state: State,
+  output: string,
+  mappings: Record<string, string>
+) {
+  if (!state.namedServices?.length) return ''
+  const { definitions, required } = namedServicePlan(state)
+  const values = definitions
+    .filter((d) => d.service === 'timeSeries' && required.timeSeries[d.name])
+    .map(({ file, variable, name }) => {
+      const path = JSON.stringify(
+        getFileImportRelativePath(output, file, mappings)
+      )
+      return `      [${JSON.stringify(name)}]: (await import(${path}))[${JSON.stringify(variable)}].bind(timeSeries),`
+    })
+  if (!values.length) return ''
+  return `async (services, host) => {
+  const timeSeries = services.timeSeries ?? host.timeSeries
+  if (!timeSeries) return services
+  return {
+    ...services,
+    timeSeries: {
+      ...services.timeSeries,
+${timeSeriesMethods
+  .map((method) => `      ${method}: timeSeries.${method}.bind(timeSeries),`)
+  .join('\n')}
+${values.join('\n')}
+    },
+  }
+}`
 }
