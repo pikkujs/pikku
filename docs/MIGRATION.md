@@ -919,6 +919,34 @@ The session rule covers `pikkuFunc` only: a `pikkuListFunc` or `pikkuSubscribeFu
 
 They do not see a handler declared apart from its `pikku*Func` call, an error built first and thrown later, an error caught and thrown again, or anything in `pikkuVoidFunc`. A permission may throw its own `ForbiddenError` to keep a specific message. Where a check cannot run before the function, disable the rule on that line with a reason. Run `pikku enable oxlint`.
 
+### Screens are made of components
+
+The `@pikku/cli/oxlint` plugin checks that screens compose the app's component library. Run `pikku enable oxlint` to add the rules.
+
+| Key                     | Default   | Reports                                                                                                                                                                                                                                   |
+| ----------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint.enforceBlocks`    | `'error'` | a control made by hand: `<button>`, `<input>`, `<select>`, `<textarea>`, `<table>`, `<dialog>`, `<details>`, `<progress>`, `<meter>` (`pikku/no-raw-control`), and an `own-part:` comment that excuses nothing (`pikku/no-idle-own-part`) |
+| `lint.enforceBlockLook` | `'warn'`  | an element with its own `className` or `style`, or with spread props that can hide one, and a library component whose look is changed through them (`pikku/no-own-look`)                                                                  |
+
+A part the library cannot make says why on the line above it. The reason covers the look of everything inside that element; a control inside it needs its own. A comment with no reason is refused.
+
+```tsx
+// own-part: the bar is the step's length in time, which no component draws
+<div className="h-2 bg-ink" />
+```
+
+The rules are off in `**/components/ui/**`, in stories and in tests. A library component is one imported from `@/components/ui`; name another library with `"pikku/no-own-look": ["warn", { "blocks": ["@acme/ui"] }]`, and switch the rules off in its own source with an `overrides` entry. A component may still be placed with layout classes such as `mt-4` or `w-full`.
+
+To adopt the rules in an app that already has hand-made parts, run `bun lint --suppress-all` once. It records today's count for each file in `oxlint-suppressions.json`; a count that grows fails, and `--prune-suppressions` lowers it as parts are replaced.
+
+The `ownParts()` Vite plugin from `@pikku/cli/vite` writes every reason to `.pikku/own-parts.md`, by file, for a review to question:
+
+```ts
+import { ownParts } from '@pikku/cli/vite'
+
+export default defineConfig({ plugins: [ownParts({ dirs: ['src'] })] })
+```
+
 ### `@ts-ignore`, `any` and a blanket lint disable fail validate
 
 `pikku validate` requires three more oxlint rules at `error` in every project, whatever `lint.strict` says: `typescript/ban-ts-comment`, `typescript/no-explicit-any` and `unicorn/no-abusive-eslint-disable`. Each one is a way to switch the type checker or the linter off from inside the code: `// @ts-ignore` and `// @ts-nocheck` hide a type error, `any` turns checking off for a value, and an `eslint-disable` / `oxlint-disable` comment naming no rule turns every rule off, the required ones included.

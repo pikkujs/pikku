@@ -1137,6 +1137,23 @@ export type PikkuCLIInput = {
      */
     enforceNoSessionGuard?: 'off' | 'warn' | 'error'
     /**
+     * Whether `pikku validate` requires the app's oxlint to reject a control
+     * made by hand (`<button>`, `<input>`, `<select>`, `<table>` and the like)
+     * instead of taken from the component library (`pikku/no-raw-control`),
+     * unless an `own-part: <reason>` comment above it says why, and to reject
+     * such a comment that excuses nothing (`pikku/no-idle-own-part`), at this
+     * level. Defaults to 'error'; set 'off' to opt out.
+     */
+    enforceBlocks?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's oxlint to reject an element
+     * with a `className` or `style` of its own, and a library component whose
+     * look is changed through one (`pikku/no-own-look`), unless an
+     * `own-part: <reason>` comment above it says why, at this level. Defaults
+     * to 'warn'; set 'off' to opt out.
+     */
+    enforceBlockLook?: 'off' | 'warn' | 'error'
+    /**
      * Opt in to the strict oxlint preset. While true, `pikku validate`
      * requires the app's oxlint to enforce it: at `error`
      * `typescript/no-floating-promises`, `no-misused-promises`,

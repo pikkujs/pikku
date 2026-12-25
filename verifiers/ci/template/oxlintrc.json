@@ -16,6 +16,9 @@
     "pikku/no-plain-error": "error",
     "pikku/no-forbidden-in-function": "error",
     "pikku/no-session-guard": "error",
+    "pikku/no-raw-control": "error",
+    "pikku/no-idle-own-part": "error",
+    "pikku/no-own-look": "warn",
     "no-restricted-imports": [
       "error",
       {
@@ -210,7 +213,18 @@
         "pikku/prefer-execute-take-first-or-throw": "off",
         "pikku/no-plain-error": "off",
         "pikku/no-forbidden-in-function": "off",
-        "pikku/no-session-guard": "off"
+        "pikku/no-session-guard": "off",
+        "pikku/no-raw-control": "off",
+        "pikku/no-idle-own-part": "off",
+        "pikku/no-own-look": "off"
+      }
+    },
+    {
+      "files": ["**/components/ui/**", "**/*.stories.tsx"],
+      "rules": {
+        "pikku/no-raw-control": "off",
+        "pikku/no-idle-own-part": "off",
+        "pikku/no-own-look": "off"
       }
     }
   ],

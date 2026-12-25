@@ -128,6 +128,8 @@ const NO_POLICIES = {
   enforceTypedErrors: 'off',
   enforcePermissionGate: 'off',
   enforceNoSessionGuard: 'off',
+  enforceBlocks: 'off',
+  enforceBlockLook: 'off',
 } as const
 
 describe('mergeOxlintConfig', () => {
@@ -240,9 +242,22 @@ describe('mergeOxlintConfig', () => {
           'pikku/no-plain-error': 'off',
           'pikku/no-forbidden-in-function': 'off',
           'pikku/no-session-guard': 'off',
+          'pikku/no-raw-control': 'off',
+          'pikku/no-idle-own-part': 'off',
+          'pikku/no-own-look': 'off',
+        },
+      },
+      {
+        files: ['**/components/ui/**', '**/*.stories.tsx'],
+        rules: {
+          'pikku/no-raw-control': 'off',
+          'pikku/no-idle-own-part': 'off',
+          'pikku/no-own-look': 'off',
         },
       },
     ])
+    assert.equal(out.rules['pikku/no-raw-control'], 'error')
+    assert.equal(out.rules['pikku/no-own-look'], 'warn')
     const again = mergeOxlintConfig(merged.text)
     assert.equal(again.kind === 'merged' && again.changed, false)
   })
@@ -309,10 +324,29 @@ describe('mergeOxlintConfig', () => {
         (p: { name: string }) => p.name === 'execa'
       )
     )
-    assert.equal(out.overrides.length, 2)
+    assert.equal(out.overrides.length, 3)
     assert.equal(out.overrides[1].files.includes('**/start.ts'), true)
+    assert.equal(out.overrides[2].files.includes('**/components/ui/**'), true)
     const again = mergeOxlintConfig(merged.text)
     assert.equal(again.kind === 'merged' && again.changed, false)
+  })
+
+  test('a rule added later joins the component library exemption already there', () => {
+    const before = newOxlintConfig() as {
+      rules: Record<string, unknown>
+      overrides: Array<{ rules: Record<string, unknown> }>
+    }
+    delete before.rules['pikku/no-own-look']
+    for (const o of before.overrides) delete o.rules['pikku/no-own-look']
+    const merged = mergeOxlintConfig(JSON.stringify(before))
+    assert.equal(merged.kind, 'merged')
+    if (merged.kind !== 'merged') return
+    assert.deepEqual(
+      JSON.parse(merged.text).overrides.map(
+        (o: { rules: Record<string, unknown> }) => o.rules['pikku/no-own-look']
+      ),
+      ['off', 'off']
+    )
   })
 
   test('upgrading keeps a customised exemption and adds only the new rule to it', () => {
@@ -329,7 +363,7 @@ describe('mergeOxlintConfig', () => {
     assert.equal(merged.kind, 'merged')
     if (merged.kind !== 'merged') return
     const out = JSON.parse(merged.text)
-    assert.equal(out.overrides.length, 1)
+    assert.equal(out.overrides.length, 2)
     assert.equal(out.overrides[0].rules['no-restricted-properties'], 'error')
     assert.equal(
       out.overrides[0].rules['pikku/prefer-execute-take-first-or-throw'],
@@ -827,7 +861,7 @@ describe('strict preset', () => {
     for (const [rule, level] of Object.entries(OXLINT_STRICT_RULES)) {
       assert.equal(c.rules[rule], level, rule)
     }
-    assert.equal(c.overrides.length, 1 + strictOverrides().length)
+    assert.equal(c.overrides.length, 2 + strictOverrides().length)
     assert.ok(
       c.overrides.some(
         (o) =>
