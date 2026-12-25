@@ -24,4 +24,8 @@ none, the slot holds a stand-in that throws on first use. Throwing while the
 services are built took every function of the addon away from an app that uses
 none of the named ones, and such an app is generated without a provider. A
 result holding a stand-in is never cached, since a later caller may bring a
-provider; what the factory built is kept so it runs once.
+provider; what the factory built is kept so a later call only binds again.
+Concurrent first calls can each run the factory, as for any addon.
+
+A temporal graph reads `graph.temporal` when it is bound, so the graph stand-in
+answers that with another stand-in instead of throwing.

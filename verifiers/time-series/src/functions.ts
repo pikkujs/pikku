@@ -11,6 +11,7 @@ export const recordHealth = pikkuSessionlessFunc<
     pulse: number | null
     names: string[]
     patients: string[]
+    covered: boolean[]
   }
 >({
   expose: true,
@@ -22,7 +23,7 @@ export const recordHealth = pikkuSessionlessFunc<
       patient: user,
       bpm: heartRate,
     })
-    const { patients } = await rpc.invoke('clinic:assignClinician', {
+    const { patients, covered } = await rpc.invoke('clinic:assignClinician', {
       patient: user,
       clinician: 'dr-lin',
     })
@@ -39,6 +40,7 @@ export const recordHealth = pikkuSessionlessFunc<
       pulse,
       names,
       patients,
+      covered,
     }
   },
 })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, describe, test } from 'node:test'
-import { defineGraph } from '../../../src/graph/index.js'
+import { defineGraph, InMemoryGraphService } from '../../../src/graph/index.js'
 import { StubTracker } from '../../../src/services/stub-tracker.js'
 import {
   defineTimeSeries,
@@ -64,9 +64,10 @@ const realAddon = (name: string, factory = false) => {
   }
 }
 
-const realGraphAddon = (name: string) => {
+const realGraphAddon = (name: string, temporal = false) => {
   const definition = defineGraph({
     name,
+    temporal,
     relations: { sees: { from: 'person', to: 'person' } },
   })
   pikkuState(name, 'package', 'bindNamedServices', {
@@ -195,7 +196,7 @@ test('an addon with no named services is handed the caller’s own object', asyn
   )
 })
 
-test('an addon factory runs once while no provider exists', async () => {
+test('a later call reuses what a factory built without a provider', async () => {
   resetPikkuState()
   let runs = 0
   realAddon('vitals')
@@ -233,6 +234,43 @@ describe('named graphs in an addon', () => {
     const node = graph.care.node('person', 'ada')
     await assert.rejects(sees.connect(node, node), {
       message: 'Named graphs require a graph service',
+    })
+  })
+})
+
+describe('a temporal graph in an addon', () => {
+  beforeEach(() => resetPikkuState())
+
+  /** History sits on the prototype, where a spread does not reach. */
+  class GetterGraph extends InMemoryGraphService {
+    #store = new InMemoryGraphService().temporal
+    override get temporal() {
+      return this.#store
+    }
+  }
+
+  test('keeps history that sits on the provider’s prototype', async () => {
+    const provider = new GetterGraph()
+    realGraphAddon('care', true)
+    const { graph } = await reach('care', {
+      graph: { [NAMED_PROVIDER]: provider },
+    })
+    const care = graph.care.scope('ada')
+    const node = graph.care.node('person', 'ada')
+    await care.sees.connect(node, node, { at: 1000 })
+    assert.equal(await care.sees.at(2000).has(node, node), true)
+    assert.equal(graph.temporal, provider.temporal)
+  })
+
+  test('starts without a provider, and fails where one is used', async () => {
+    realGraphAddon('care', true)
+    const { graph } = await reach('care', {})
+    const { sees } = graph.care.scope('ada')
+    const node = graph.care.node('person', 'ada')
+    const message = 'Named graphs require a graph service'
+    await assert.rejects(sees.connect(node, node, { at: 1000 }), { message })
+    await assert.rejects(sees.at(2000, { knownAt: 3000 }).has(node, node), {
+      message,
     })
   })
 })

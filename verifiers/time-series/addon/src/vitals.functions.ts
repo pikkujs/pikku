@@ -23,14 +23,26 @@ export const recordPulse = pikkuSessionlessFunc<
 
 export const assignClinician = pikkuSessionlessFunc<
   { patient: string; clinician: string },
-  { patients: string[] }
+  { patients: string[]; covered: boolean[] }
 >({
   expose: true,
   func: async ({ graph }, { patient, clinician }) => {
     const care = graph.care
     const { sees } = care.scope(patient)
     const who = care.node('clinician', clinician)
-    await sees.connect(who, care.node('patient', patient))
-    return { patients: (await sees.outgoing(who)).map((node) => node.id) }
+    const whom = care.node('patient', patient)
+    await sees.connect(who, whom)
+    // A shift recorded after it began, read as it was and as it was known.
+    const { covers } = graph.shifts.scope(patient)
+    await covers.connect(who, whom, { at: 1000 })
+    const knownAt = Date.now()
+    return {
+      patients: (await sees.outgoing(who)).map((node) => node.id),
+      covered: [
+        await covers.at(999).has(who, whom),
+        await covers.at(2000, { knownAt }).has(who, whom),
+        await covers.at(2000, { knownAt: 0 }).has(who, whom),
+      ],
+    }
   },
 })
