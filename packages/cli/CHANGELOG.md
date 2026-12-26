@@ -1,3 +1,15 @@
+## 0.12.236
+
+### Patch Changes
+
+- 0da0932: Report misplaced functions, systems, agents, permissions, workflows and transport bindings in `pikku validate`. Match their imported factories to the expected directory and file suffix. Move plain helpers out of `src/functions/` before enabling this version in CI.
+- Updated dependencies [bc6e2df]
+- Updated dependencies [a4e53ed]
+  - @pikku/core@0.12.178
+  - @pikku/inspector@0.12.138
+  - @pikku/skills@0.12.96
+  - @pikku/fetch@0.12.18
+
 ## 0.12.235
 
 ### Patch Changes

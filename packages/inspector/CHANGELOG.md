@@ -1,3 +1,11 @@
+## 0.12.138
+
+### Patch Changes
+
+- bc6e2df: Compose addon systems with defineWorldSystems and validate their dependencies at wireWorld. validateWorld checks activation changes against the same graph.
+- Updated dependencies [bc6e2df]
+  - @pikku/core@0.12.178
+
 ## 0.12.137
 
 ### Patch Changes
