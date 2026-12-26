@@ -1,5 +1,15 @@
 # @pikku/test
 
+## 0.12.9
+
+### Patch Changes
+
+- 3ba23a8: A temporal graph can take a node out of its history: `graph.<name>.anonymise(scope, node)` replaces its ID with a random one and keeps every record, and `graph.<name>.erase(scope, node)` deletes every record to or from it. A custom `TemporalGraphStore` must now implement `anonymise` and `erase`.
+- Updated dependencies [d32fbd6]
+- Updated dependencies [e4a577e]
+- Updated dependencies [3ba23a8]
+  - @pikku/core@0.12.179
+
 ## 0.12.8
 
 ### Patch Changes
