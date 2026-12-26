@@ -166,14 +166,8 @@ For a fixed set of systems, import `defineWorld` from `@pikku/core/primitive` an
 
 ## Composing systems across addons
 
-Export a named group with `defineWorldSystems({ score, report })` from `@pikku/core/primitive`. A group can contain named systems, other groups and nested literal maps. Expose a group's module directly through a public package subpath pointing at the compiled module under `dist`. Use direct named imports for systems and components. Declare one application root.
+Export a named group with `defineWorldSystems({ score, report })` from `@pikku/core/primitive`. A group can contain named systems, other groups and nested literal maps. Expose a group's module directly through a public package subpath pointing at the compiled module under `dist`. Give it exactly one subpath, not a wildcard: the inspector identifies the group and its components by that path. Export the systems in the group too. Use direct named imports for systems and components. Declare one application root.
 
-```ts
-import { wireWorld, validateWorld } from '@pikku/core/primitive'
-import { writing, text } from '@example/tools/writing'
-
-export const world = wireWorld({ inputs: [text], systems: { writing } })
-const activeLevels = validateWorld(world.graph, ['writing.report'])
-```
+In the application, import the group and its components by name, then declare `export const world = wireWorld({ inputs: [text], systems: { writing } })`. Before turning a system or a whole group off, call `validateWorld(world.graph, ['writing.report'])` with the disabled paths. It throws if something still enabled needs their output.
 
 Include only components the host actually supplies in `inputs`. The shared inspector emits `world` in the primitives metadata, including dependency levels and qualified component references. A missing producer, an unseeded cycle, duplicate membership or a second root fails inspection. The host can validate disabled paths against the emitted graph or the live graph before storing a change. The return value groups available systems by dependency depth. The host still owns permissions, dispatch and persistence.

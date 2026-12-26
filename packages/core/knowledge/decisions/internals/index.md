@@ -247,6 +247,7 @@ caller is entitled to assume.
 - [Listener and messaging status is recorded into the trigger source store, in its own tables, and coalesced](listener-and-messaging-status-is-recorded-into-the-trigger-source-store.md) — The trigger runner and messaging runner write started, last-fired, last-message, verified and refused facts through optional TriggerSourceStore methods, repeated facts at most once per 30 seconds, one write out per source, the newest start owning the state, and nothing at all with no store
 
 - [World dependencies are validated before activation](world-dependencies-are-validated-before-activation.md) — A selection is valid when every enabled system can obtain its inputs from the host or other reachable systems.
+
 <!-- /pikku:knowledge-index -->
 
 - [Runtime telemetry delivery depends on the host](runtime-telemetry-delivery-depends-on-the-host.md) — Node and Bun use SDK protobuf exporters while Cloudflare Workers publish OTLP JSON bytes to a diagnostics channel

@@ -264,3 +264,66 @@ test('links local aliases and exported addon groups across modules, without runn
     addonDir.close()
   }
 })
+
+test('finds an addon group behind any import condition, and says what to change when it cannot', () => {
+  const group =
+    systemHeader +
+    "import {text} from './inputs.js'\nexport const writing=group({score})"
+  const app = `
+    import {wireWorld} from '@pikku/core/primitive'
+    import {writing} from '@test/knowledge/writing'
+    import {text} from '@test/knowledge/inputs'
+    export const appWorld=wireWorld({inputs:[text],systems:{writing}})
+  `
+  const levels = (exportOf: (file: string) => unknown, source = group) => {
+    const f = fixture()
+    const addon = fixture()
+    try {
+      writeFileSync(
+        join(addon.root, 'package.json'),
+        JSON.stringify({
+          name: '@test/knowledge',
+          exports: {
+            './writing': exportOf('writing'),
+            './inputs': exportOf('inputs'),
+          },
+        })
+      )
+      const files = ['writing.ts', 'inputs.ts'].map((n) => join(addon.root, n))
+      writeFileSync(files[0], source)
+      writeFileSync(
+        files[1],
+        "import {defineComponent} from '@pikku/core/primitive'\nexport const text=defineComponent({name:'text',schema:String})"
+      )
+      f.install(inspectPrimitives(addon.root, files))
+      return f.inspect(app)!.world!.levels
+    } finally {
+      f.close()
+      addon.close()
+    }
+  }
+  const js = (n: string) => `./dist/${n}.js`
+  const types = (n: string) => `./dist/${n}.d.ts`
+  const found = [['writing.score']]
+  assert.deepEqual(levels(js), found)
+  assert.deepEqual(
+    levels((n) => ({ types: types(n), import: js(n) })),
+    found
+  )
+  assert.deepEqual(
+    levels((n) => ({ types: types(n), default: js(n) })),
+    found
+  )
+  assert.deepEqual(
+    levels((n) => ({ import: { types: types(n), default: js(n) } })),
+    found
+  )
+  assert.throws(
+    () => levels((n) => ({ require: js(n) })),
+    /Unknown addon system.*exactly one package export/
+  )
+  assert.throws(
+    () => levels(js, group.replace('export const score', 'const score')),
+    /#local:score \(export the system\)/
+  )
+})

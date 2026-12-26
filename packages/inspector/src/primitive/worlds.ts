@@ -9,6 +9,14 @@ type Members = Catalog[string]
 type Lookup = (specifier: string) => { worldSystems?: Catalog } | undefined
 const clean = (path: string) => path.replace(/\.[cm]?[jt]sx?$/, '')
 
+// The file an ES import of this export loads: `import`, else `default`, either of
+// which may hold conditions of its own.
+function importTarget(spec: unknown): string | undefined {
+  if (typeof spec === 'string') return spec
+  if (!object(spec)) return
+  return importTarget(spec.import) ?? importTarget(spec.default)
+}
+
 // A public subpath and the source module it exports must refer to the same
 // component. Leave private bindings qualified by owner and source module.
 function worldBindings(dir: string) {
@@ -19,11 +27,8 @@ function worldBindings(dir: string) {
   const modules = new Map<string, string>()
   if (name && exports && typeof exports === 'object') {
     for (const [key, spec] of Object.entries(exports)) {
-      const target =
-        typeof spec === 'string'
-          ? spec
-          : (spec as { import?: string } | null)?.import
-      if (typeof target !== 'string' || key.includes('*')) continue
+      const target = importTarget(spec)
+      if (!target || key.includes('*')) continue
       modules.set(
         clean(target.replace(/^\.\/(dist\/)?/, '')),
         key === '.' ? name : name + key.slice(1)
@@ -87,7 +92,12 @@ export function worldInspector() {
         const id = key(child)
         if (!('owner' in child)) {
           const external = lookup(child.module)?.worldSystems?.[id]
-          if (!external) throw new Error('Unknown addon system or group: ' + id)
+          if (!external)
+            throw new Error(
+              'Unknown addon system or group: ' +
+                id +
+                ' (rebuild the addon, and give the module exactly one package export of its own, not a wildcard)'
+            )
           leaves.set(id, external)
         }
         result[path] = id
@@ -144,7 +154,11 @@ export function worldInspector() {
         const nested = groups.get(id)
         if (!nested)
           throw new Error(
-            'Unknown world system or group at ' + path + ': ' + id
+            'Unknown world system or group at ' +
+              path +
+              ': ' +
+              id +
+              (id.includes('#local:') ? ' (export the system)' : '')
           )
         resolved = expand(nested, new Set([...stack, id]))
         leaves.set(id, resolved)
