@@ -1,5 +1,6 @@
 import type {
   GraphMoment,
+  GraphNodeKey,
   GraphRelationKey,
   GraphService,
   TemporalGraphStore,
@@ -75,6 +76,17 @@ const inEffect = (
   return latest
 }
 
+const link = (
+  index: History,
+  source: string,
+  target: string,
+  changes: Change[]
+) => {
+  const targets = index.get(source)
+  if (targets) targets.set(target, changes)
+  else index.set(source, new Map([[target, changes]]))
+}
+
 const changesOf = (index: History, source: string, target: string) => {
   let targets = index.get(source)
   if (!targets) index.set(source, (targets = new Map()))
@@ -139,6 +151,44 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
     )
   }
 
+  async anonymise(key: GraphNodeKey, id: string) {
+    return this.rewrite(key, id, globalThis.crypto.randomUUID())
+  }
+
+  async erase(key: GraphNodeKey, id: string) {
+    return this.rewrite(key, id)
+  }
+
+  /** Rename the node in every edge of it, or drop those edges. */
+  private rewrite(
+    { graph, scope, type }: GraphNodeKey,
+    id: string,
+    replacement?: string
+  ) {
+    let found = false
+    for (const [name, edges] of this.relations) {
+      const [edgeGraph, edgeScope, , fromType, toType] = JSON.parse(name)
+      if (edgeGraph !== graph || edgeScope !== scope) continue
+      const next = { outgoing: new Map(), incoming: new Map() }
+      for (const [from, targets] of edges.outgoing) {
+        for (const [to, changes] of targets) {
+          const isFrom = fromType === type && from === id
+          const isTo = toType === type && to === id
+          if (isFrom || isTo) {
+            found = true
+            if (replacement === undefined) continue
+          }
+          const source = isFrom ? replacement! : from
+          const target = isTo ? replacement! : to
+          link(next.outgoing, source, target, changes)
+          link(next.incoming, target, source, changes)
+        }
+      }
+      this.relations.set(name, next)
+    }
+    return found
+  }
+
   private record(
     key: GraphRelationKey,
     from: string,
@@ -170,9 +220,7 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
       connected,
     })
     // Both directions share one list, so they cannot disagree.
-    let sources = edges.incoming.get(to)
-    if (!sources) edges.incoming.set(to, (sources = new Map()))
-    sources.set(from, outgoing)
+    link(edges.incoming, to, from, outgoing)
     return true
   }
 }

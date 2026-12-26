@@ -12,6 +12,7 @@ export const recordHealth = pikkuSessionlessFunc<
     names: string[]
     patients: string[]
     covered: boolean[]
+    removed: boolean[]
   }
 >({
   expose: true,
@@ -23,10 +24,10 @@ export const recordHealth = pikkuSessionlessFunc<
       patient: user,
       bpm: heartRate,
     })
-    const { patients, covered } = await rpc.invoke('clinic:assignClinician', {
-      patient: user,
-      clinician: 'dr-lin',
-    })
+    const { patients, covered, removed } = await rpc.invoke(
+      'clinic:assignClinician',
+      { patient: user, clinician: 'dr-lin' }
+    )
     const reader = timeSeries.health.reader(user)
     const [window] = await reader.heartRate.aggregate({
       from: 0,
@@ -41,6 +42,7 @@ export const recordHealth = pikkuSessionlessFunc<
       names,
       patients,
       covered,
+      removed,
     }
   },
 })

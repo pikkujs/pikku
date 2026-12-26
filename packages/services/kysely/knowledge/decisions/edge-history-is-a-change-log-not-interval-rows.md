@@ -1,7 +1,7 @@
 ---
 type: decision
 title: Edge history is a change log, not interval rows
-description: One append-only row per change, numbered per edge so concurrent writers collide on the primary key, chosen over closing and splitting bitemporal intervals
+description: One row per change that writes never touch again, numbered per edge so concurrent writers collide on the primary key, chosen over closing and splitting bitemporal intervals
 tags: [graph, kysely, temporal]
 ---
 
@@ -13,7 +13,7 @@ considered was one row per interval, with `valid_from`, `valid_to`,
 
 |              | Change log                                                                                   | Interval rows                                                         |
 | ------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Storage      | One row per change, never touched again                                                      | A backdated change closes a row (`recorded_to`) and inserts up to two |
+| Storage      | One row per change, never touched by a later write                                           | A backdated change closes a row (`recorded_to`) and inserts up to two |
 | State lookup | Latest row at or before the instant; a walk probes for a newer row behind each connected one | A range test on the row itself, no probe                              |
 | Writing      | One insert, no transaction                                                                   | Read, close and insert in one transaction, locking the edge           |
 | Out of order | Nothing to repair                                                                            | Neighbouring intervals are split or merged                            |
@@ -22,6 +22,11 @@ PostgreSQL 18 can forbid overlapping intervals with `WITHOUT OVERLAPS`, and
 older versions with an exclusion constraint. SQLite has neither, and needs the
 same rule in application code. Both would give the two engines different
 guarantees. The log needs only a primary key.
+
+`anonymise` and `erase` are the only statements that update or delete rows. Each
+is a single statement that matches a node by type and ID across relations, so it
+reads the whole scope through the `(graph, scope)` prefix of an index. That is
+acceptable for a rare operation.
 
 ## One writer per revision
 
