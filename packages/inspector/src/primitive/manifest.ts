@@ -64,9 +64,20 @@ export const primitive = z
     }
   })
 
+const worldMembers = z
+  .record(
+    z.string().regex(/^(?:[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*)?$/),
+    z.strictObject({
+      id: z.string().min(1),
+      requires: z.array(z.string()),
+      produces: z.array(z.string()),
+    })
+  )
+  .refine((m) => Object.keys(m).length > 0)
 export const manifest = z.object({
   version: z.literal(1),
   primitives: z.record(field, primitive),
+  worldSystems: z.record(z.string(), worldMembers).optional(),
 })
 export type Declaration = {
   kind: string
@@ -76,6 +87,11 @@ export type Declaration = {
 }
 export type PrimitiveMetadata = z.infer<typeof manifest> & {
   declarations: Record<string, Declaration>
+  world?: {
+    inputs: string[]
+    systems: z.infer<typeof worldMembers>
+    levels: string[][]
+  }
   worlds?: Record<string, { systems: string[] }>
 }
 

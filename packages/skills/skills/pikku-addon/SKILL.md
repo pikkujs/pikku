@@ -163,3 +163,11 @@ Build the addon with `pikku all`, `tsc` and `pikku dist`. Publish `./.pikku/*` f
 Inspect `.pikku/primitive/pikku-primitives-meta.gen.json` in the consumer after `pikku all`. Each declaration retains its domain config and the mapped system. Discovery does not require wiring the addon or give permission to run a system. Version 1 covers named imports and static objects. Avoid namespace imports, re-export chains, spreads and inline schema calls.
 
 For a fixed set of systems, import `defineWorld` from `@pikku/core/primitive` and declare `export const incidents = defineWorld({ systems: [monitor, investigate] })`. Export each member earlier in the same file using `defineSystem` or an addon primitive. The inspector records membership in `worlds.incidents.systems`. Hosts still decide when and whether to run each function or workflow.
+
+## Composing systems across addons
+
+Export a named group with `defineWorldSystems({ score, report })` from `@pikku/core/primitive`. A group can contain named systems, other groups and nested literal maps. Expose a group's module directly through a public package subpath pointing at the compiled module under `dist`. Give it exactly one subpath, not a wildcard: the inspector identifies the group and its components by that path. Export the systems in the group too. Use direct named imports for systems and components. Declare one application root.
+
+In the application, import the group and its components by name, then declare `export const world = wireWorld({ inputs: [text], systems: { writing } })`. Before turning a system or a whole group off, call `validateWorld(world.graph, ['writing.report'])` with the disabled paths. It throws if something still enabled needs their output.
+
+Include only components the host actually supplies in `inputs`. The shared inspector emits `world` in the primitives metadata, including dependency levels and qualified component references. A missing producer, an unseeded cycle, duplicate membership or a second root fails inspection. The host can validate disabled paths against the emitted graph or the live graph before storing a change. The return value groups available systems by dependency depth. The host still owns permissions, dispatch and persistence.

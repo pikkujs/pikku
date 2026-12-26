@@ -248,7 +248,10 @@
     "defineComponent",
     "definePrimitive",
     "defineSystem",
-    "defineWorld"
+    "defineWorld",
+    "defineWorldSystems",
+    "validateWorld",
+    "wireWorld"
   ],
   "./addon": [
     "RemoteAddonAuthError",

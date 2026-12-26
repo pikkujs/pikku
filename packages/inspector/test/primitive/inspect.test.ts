@@ -151,3 +151,179 @@ test('fixed worlds only reference systems declared before them in this module', 
     f.close()
   }
 })
+
+import { validateWorld } from '@pikku/core/primitive'
+
+const systemHeader = `
+import {defineWorldSystems as group, wireWorld as wire, defineSystem} from '@pikku/core/primitive'
+export const score=defineSystem({requires:[text],produces:[tone],func:read})
+export const report=defineSystem({requires:[tone],produces:[summary],workflow:publish})
+`
+test('validates at the application boundary and persists a reusable graph', () => {
+  const f = fixture()
+  try {
+    const run = (systems: string, inputs = 'text') =>
+      f.inspect(
+        systemHeader +
+          'export const writing=group({score})\nwire({inputs:[' +
+          inputs +
+          '],systems:{' +
+          systems +
+          '}})'
+      )
+    const meta = run('report, nested:{writing}')!
+    const state = getInitialInspectorState(f.root)
+    state.primitives = meta
+    const graph = deserializeInspectorState(serializeInspectorState(state))
+      .primitives!.world!
+    assert.deepEqual(graph.levels, [['nested.writing.score'], ['report']])
+    assert.throws(
+      () => validateWorld(graph, ['nested']),
+      /report.*tone.*disabled/
+    )
+    assert.throws(() => run('report'), /Missing input.*report.*tone/)
+    assert.throws(() => run('score,report', ''), /Missing input.*score.*text/)
+    assert.throws(() => run('score,writing'), /Duplicate system/)
+    assert.throws(() => run('other'), /Unknown world system/)
+    assert.throws(() => run('...dynamic'), /Expected named/)
+    assert.throws(
+      () =>
+        f.inspect(
+          systemHeader +
+            'wire({inputs:[text],systems:{score}})\nwire({inputs:[text],systems:{score}})'
+        ),
+      /Only one wireWorld/
+    )
+    assert.throws(
+      () =>
+        f.inspect(
+          systemHeader.replace('requires:[text]', 'requires:[summary]') +
+            'wire({inputs:[],systems:{score,report}})'
+        ),
+      /cycle/
+    )
+    assert.throws(
+      () =>
+        f.inspect(
+          systemHeader + 'export const a=group({b})\nexport const b=group({a})'
+        ),
+      /Cyclic system group/
+    )
+  } finally {
+    f.close()
+  }
+})
+
+test('links local aliases and exported addon groups across modules, without running code', () => {
+  const f = fixture()
+  const addonDir = fixture()
+  try {
+    writeFileSync(
+      join(addonDir.root, 'package.json'),
+      JSON.stringify({
+        name: '@test/knowledge',
+        exports: {
+          './writing': './dist/writing.js',
+          './inputs': './dist/inputs.js',
+        },
+      })
+    )
+    const file = join(addonDir.root, 'writing.ts')
+    const inputs = join(addonDir.root, 'inputs.ts')
+    writeFileSync(
+      inputs,
+      "import {defineComponent} from '@pikku/core/primitive'\nexport const text=defineComponent({name:'text',schema:String})"
+    )
+    writeFileSync(
+      file,
+      systemHeader +
+        "import {text} from './inputs.js'\nexport const writing=group({score,report})\nthrow Error('do not run')"
+    )
+    f.install(inspectPrimitives(addonDir.root, [file, inputs]))
+
+    const app = `
+      import {wireWorld} from '@pikku/core/primitive'
+      import {writing as local} from '@test/knowledge/writing'
+      import {text as input} from '@test/knowledge/inputs'
+      export const appWorld=wireWorld({inputs:[input],systems:{local}})
+    `
+    assert.deepEqual(f.inspect(app)!.world!.levels, [
+      ['local.score'],
+      ['local.report'],
+    ])
+    assert.throws(
+      () => f.inspect(app.replace('/writing', '/unrelated')),
+      /Unknown addon/
+    )
+    assert.throws(
+      () => f.inspect(app.replace('/inputs', '/unrelated')),
+      /Missing input/
+    )
+  } finally {
+    f.close()
+    addonDir.close()
+  }
+})
+
+test('finds an addon group behind any import condition, and says what to change when it cannot', () => {
+  const group =
+    systemHeader +
+    "import {text} from './inputs.js'\nexport const writing=group({score})"
+  const app = `
+    import {wireWorld} from '@pikku/core/primitive'
+    import {writing} from '@test/knowledge/writing'
+    import {text} from '@test/knowledge/inputs'
+    export const appWorld=wireWorld({inputs:[text],systems:{writing}})
+  `
+  const levels = (exportOf: (file: string) => unknown, source = group) => {
+    const f = fixture()
+    const addon = fixture()
+    try {
+      writeFileSync(
+        join(addon.root, 'package.json'),
+        JSON.stringify({
+          name: '@test/knowledge',
+          exports: {
+            './writing': exportOf('writing'),
+            './inputs': exportOf('inputs'),
+          },
+        })
+      )
+      const files = ['writing.ts', 'inputs.ts'].map((n) => join(addon.root, n))
+      writeFileSync(files[0], source)
+      writeFileSync(
+        files[1],
+        "import {defineComponent} from '@pikku/core/primitive'\nexport const text=defineComponent({name:'text',schema:String})"
+      )
+      f.install(inspectPrimitives(addon.root, files))
+      return f.inspect(app)!.world!.levels
+    } finally {
+      f.close()
+      addon.close()
+    }
+  }
+  const js = (n: string) => `./dist/${n}.js`
+  const types = (n: string) => `./dist/${n}.d.ts`
+  const found = [['writing.score']]
+  assert.deepEqual(levels(js), found)
+  assert.deepEqual(
+    levels((n) => ({ types: types(n), import: js(n) })),
+    found
+  )
+  assert.deepEqual(
+    levels((n) => ({ types: types(n), default: js(n) })),
+    found
+  )
+  assert.deepEqual(
+    levels((n) => ({ import: { types: types(n), default: js(n) } })),
+    found
+  )
+  assert.throws(
+    () => levels((n) => ({ require: js(n) })),
+    /Unknown addon system.*exactly one package export/
+  )
+  assert.throws(
+    () => levels(js, group.replace('export const score', 'const score')),
+    /#local:score \(export the system\)/
+  )
+})
