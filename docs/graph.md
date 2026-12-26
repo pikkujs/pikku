@@ -205,9 +205,10 @@ methods on the bound graph, beside `node` and `scope`:
 
 ```ts
 const sam = graph.membership.node('person', 'sam')
-
 await graph.membership.anonymise(projectId, sam)
-await graph.membership.erase(projectId, sam)
+
+const testTeam = graph.membership.node('team', 'test-import')
+await graph.membership.erase(projectId, testTeam)
 ```
 
 - `anonymise(scope, node)` is for people. It replaces the node's ID with one new
