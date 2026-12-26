@@ -1,6 +1,6 @@
 ---
-'@pikku/core': minor
-'@pikku/inspector': minor
+'@pikku/core': patch
+'@pikku/inspector': patch
 '@pikku/skills': patch
 ---
 
