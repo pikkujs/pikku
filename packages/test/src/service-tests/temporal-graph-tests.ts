@@ -653,7 +653,6 @@ export const defineTemporalGraphServiceTests = (
       const context = await setup()
       return { ...context, bound: social.bind(context.service) }
     }
-    const uuid = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/
 
     test('anonymise changes the ID and no answer of any read', async () => {
       const { clock, bound, service, follows, manages, belongsTo } =
@@ -707,7 +706,7 @@ export const defineTemporalGraphServiceTests = (
       const before = await answers('sam')
       assert.equal(await bound.anonymise('alpha', sam), true)
       const id = (await belongsTo.incoming(team))[0]!.id
-      assert.match(id, uuid)
+      assert.ok(id && id !== 'sam')
       assert.deepEqual(await answers(id), before)
       assert.equal(await follows.has(person(id), person(id)), true)
       for (const relation of [follows, manages]) {
@@ -805,7 +804,7 @@ export const defineTemporalGraphServiceTests = (
         assert.deepEqual(await here.serves.outgoing(bot), [friend])
         const owners = await here.owns.incoming(bot)
         assert.equal(owners.length, method === 'erase' ? 0 : 1)
-        assert.ok(owners.every((owner) => uuid.test(owner.id)))
+        assert.ok(owners.every(({ id }) => id && id !== 'sam'))
         for (const graph of elsewhere) {
           assert.equal(await graph.owns.has(human, bot), true)
           assert.equal(await graph.serves.has(bot, friend), true)

@@ -84,8 +84,12 @@ permission first. See the History section of `docs/graph.md`. A temporal graph
 also has `graph.<name>.anonymise(scope, node)` for people, which swaps the ID for
 a random one and keeps the history, and `graph.<name>.erase(scope, node)` for
 test data, bad imports and mistakes, which deletes every record of the node.
-`disconnect` is for a link that was real and ended. Read "Retention and erasure"
-in `docs/graph.md` for what these do not cover.
+`disconnect` is for a link that was real and ended. Neither can be undone. Stop
+writes for the node first, or a simultaneous one can leave a record under the old
+ID. Each call covers one graph, scope and node type. The pattern of links stays
+after `anonymise` and can still point to someone. Links from before the graph
+became temporal stay in `pikku_graph_edges`: `disconnect` them through the
+definition without `temporal`. The app deletes its own record of the person.
 
 ## Time series
 
