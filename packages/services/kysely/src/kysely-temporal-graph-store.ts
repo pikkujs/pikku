@@ -1,5 +1,6 @@
 import type {
   GraphMoment,
+  GraphNodeKey,
   GraphRelationKey,
   TemporalGraphStore,
 } from '@pikku/core/graph'
@@ -38,7 +39,7 @@ const inEffect = (
     : sql<SqlBool>`${column} <= ${validAt}`
 }
 
-/** Edge history in an append-only table. See {@link TemporalGraphStore}. */
+/** Edge history in one table, a row per change. See {@link TemporalGraphStore}. */
 export class KyselyTemporalGraphStore implements TemporalGraphStore {
   private readonly clock: () => RawBuilder<number>
 
@@ -99,6 +100,53 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
       id,
       depth
     )
+  }
+
+  // One statement each, so it applies whole, also in a caller's transaction.
+  async anonymise(key: GraphNodeKey, id: string) {
+    const replacement = JSON.stringify(globalThis.crypto.randomUUID())
+    const { source, target } = this.ends(key, id)
+    const result = await this.db
+      .updateTable('pikkuGraphHistory')
+      .set((eb) => ({
+        sourceId: eb
+          .case()
+          .when(eb.and(source))
+          .then(replacement)
+          .else(eb.ref('sourceId'))
+          .end(),
+        targetId: eb
+          .case()
+          .when(eb.and(target))
+          .then(replacement)
+          .else(eb.ref('targetId'))
+          .end(),
+      }))
+      .where('graph', '=', key.graph)
+      .where('scope', '=', key.scope)
+      .where((eb) => eb.or([eb.and(source), eb.and(target)]))
+      .executeTakeFirst()
+    return result.numUpdatedRows > 0n
+  }
+
+  async erase(key: GraphNodeKey, id: string) {
+    const { source, target } = this.ends(key, id)
+    const result = await this.db
+      .deleteFrom('pikkuGraphHistory')
+      .where('graph', '=', key.graph)
+      .where('scope', '=', key.scope)
+      .where((eb) => eb.or([eb.and(source), eb.and(target)]))
+      .executeTakeFirst()
+    return result.numDeletedRows > 0n
+  }
+
+  /** What makes each end of a record this node. IDs of other types differ. */
+  private ends({ type }: GraphNodeKey, id: string) {
+    const encoded = JSON.stringify(id)
+    return {
+      source: { fromType: type, sourceId: encoded },
+      target: { toType: type, targetId: encoded },
+    }
   }
 
   /** One row per edge connected at the moment: its latest record says so. */

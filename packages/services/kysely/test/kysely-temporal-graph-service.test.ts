@@ -119,6 +119,40 @@ for (const [name, database] of Object.entries(backends)) {
     }
   })
 
+  test(`${name} leaves the old ID in no row after anonymise or erase`, async () => {
+    for (const method of ['anonymise', 'erase'] as const) {
+      const db = await database()
+      const { temporal } = new KyselyGraphService(db)
+      await temporal.connect(key, 'sam', 'alex', 100)
+      await temporal.connect(key, 'alex', 'sam', 100)
+      await temporal.disconnect(key, 'alex', 'sam', 200)
+      await temporal.connect(key, 'sam', 'sam', 100)
+      const endpoints = () =>
+        db
+          .selectFrom('pikkuGraphHistory')
+          .select(['sourceId', 'targetId'])
+          .execute()
+      const node = { graph: key.graph, scope: key.scope, type: 'person' }
+      const before = await endpoints()
+      // A caller's transaction that rolls back takes the change with it.
+      await assert.rejects(
+        db.transaction().execute(async (trx) => {
+          const inside = new KyselyGraphService(trx).temporal
+          assert.equal(await inside[method](node, 'sam'), true)
+          throw new Error('rollback')
+        }),
+        /rollback/
+      )
+      assert.deepEqual(await endpoints(), before)
+
+      assert.equal(await temporal[method](node, 'sam'), true)
+      const rows = await endpoints()
+      // The stored form of an ID is its JSON, so look for the quoted text.
+      assert.ok(!JSON.stringify(rows).includes('sam'), JSON.stringify(rows))
+      assert.equal(rows.length, method === 'erase' ? 0 : before.length)
+    }
+  })
+
   test(`${name} reads temporal history inside an explicit schema`, async () => {
     const connection = await database()
     let db = connection

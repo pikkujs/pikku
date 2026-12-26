@@ -3,6 +3,7 @@ export {
   type Graph,
   type GraphDefinition,
   type GraphNode,
+  type GraphNodeRemoval,
   type GraphReadOptions,
   type GraphRelation,
   type GraphRelations,
@@ -13,6 +14,7 @@ export {
 export type {
   GraphService,
   GraphRelationKey,
+  GraphNodeKey,
   GraphMoment,
   TemporalGraphStore,
 } from './graph-service.js'

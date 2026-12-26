@@ -79,8 +79,13 @@ Add `temporal: true` to keep history. Write with
 `at(validAt, { knownAt }).has/outgoing/incoming`, all in epoch milliseconds. The
 plain reads mean in effect now. A provider without `graph.temporal` refuses to
 bind it, and `pikku db generate` adds `pikku_graph_history`. History starts
-empty, is never erased, and never grants access: check present-day permission
-first. See the History section of `docs/graph.md`.
+empty, is not removed by `disconnect`, and never grants access: check present-day
+permission first. See the History section of `docs/graph.md`. A temporal graph
+also has `graph.<name>.anonymise(scope, node)` for people, which swaps the ID for
+a random one and keeps the history, and `graph.<name>.erase(scope, node)` for
+test data, bad imports and mistakes, which deletes every record of the node.
+`disconnect` is for a link that was real and ended. Read "Retention and erasure"
+in `docs/graph.md` for what these do not cover.
 
 ## Time series
 

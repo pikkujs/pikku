@@ -93,6 +93,26 @@ export type Graph<
     : GraphRelation<R[K]['from'], R[K]['to']>
 }
 
+/**
+ * Removing a node from the history of a temporal graph. It matches the node's
+ * type and ID in every relation the scope has records of, also ones since
+ * renamed or removed from the definition.
+ */
+export interface GraphNodeRemoval<Type extends string> {
+  /**
+   * For a person: replaces the ID with a new random one that is not returned,
+   * keeping every record. The pattern of links stays and can still point to
+   * them. Returns whether anything was found.
+   */
+  anonymise(scope: string, node: GraphNode<Type>): Promise<boolean>
+  /**
+   * For what should never have been there, such as test data or a bad import:
+   * deletes every record to or from the node. Returns whether anything was
+   * found.
+   */
+  erase(scope: string, node: GraphNode<Type>): Promise<boolean>
+}
+
 export type GraphDefinition<
   R extends GraphRelations,
   Temporal extends boolean = boolean,
@@ -290,15 +310,32 @@ export const defineGraph = <
     },
   }
 
+  type NodeType = R[keyof R]['from' | 'to']
+
+  const removal = (store: TemporalGraphStore): GraphNodeRemoval<NodeType> => {
+    const remove =
+      (method: 'anonymise' | 'erase') =>
+      async (scope: string, node: GraphNode<NodeType>) => {
+        nonEmpty(scope, 'scope')
+        const { type, id } = graph.node(node?.type, node?.id)
+        return store[method]({ graph: name, scope, type }, id)
+      }
+    return { anonymise: remove('anonymise'), erase: remove('erase') }
+  }
+
   return {
     ...graph,
     /** Bind the provider once. The caller supplies an authorized scope on each use. */
     bind(service: GraphService) {
-      history(service)
+      const store = history(service)
       return {
         node: graph.node,
         scope: (scope: string) => graph.use(service, scope),
-      }
+        ...(store && removal(store)),
+      } as {
+        node: typeof graph.node
+        scope: (scope: string) => Graph<R, Temporal>
+      } & ([Temporal] extends [true] ? GraphNodeRemoval<NodeType> : unknown)
     },
   }
 }

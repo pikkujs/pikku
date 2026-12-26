@@ -249,6 +249,19 @@ async function main(): Promise<void> {
         true,
         'the registry carries the history store'
       )
+      assertEqual(
+        await membership.anonymise('project', sam),
+        true,
+        'anonymised through the registry'
+      )
+      const [member] = await listed()
+      assert(!!member && member !== 'sam', 'the history lost the old ID')
+      assertEqual(
+        await membership.erase('project', membership.node('person', member!)),
+        true,
+        'erased through the registry'
+      )
+      assertEqual((await listed()).join(), '', 'erased from history')
     }
   )
 

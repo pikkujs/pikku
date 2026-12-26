@@ -7,6 +7,13 @@ export type GraphRelationKey = {
   readonly to: string
 }
 
+/** Every node of one type in one scope of a graph, whatever its relations. */
+export type GraphNodeKey = {
+  readonly graph: string
+  readonly scope: string
+  readonly type: string
+}
+
 /** An instant to read history at. Every time is in epoch milliseconds. */
 export type GraphMoment = {
   /** When the edge was in effect. Omitted means now, on the provider's clock. */
@@ -16,11 +23,11 @@ export type GraphMoment = {
 }
 
 /**
- * Append-only history of directed edges. A record says that from `validAt` the
- * edge is connected or not, and when that was recorded. The state at a moment is
- * the record with the greatest `validAt` at or before it, among those recorded
+ * History of directed edges, appended to by every write. A record says that from
+ * `validAt` the edge is connected or not, and when that was recorded. The state
+ * at a moment is the record with the greatest `validAt` at or before it, among those recorded
  * by `knownAt`. Records sharing a `validAt` are ordered by their record time.
- * Records are never changed or removed.
+ * Writes never change or remove a record. Only `anonymise` and `erase` do.
  *
  * With no `validAt` the moment is now, on the provider's clock: a record counts
  * if `validAt` is at or before the clock, or had already come by the clock that
@@ -65,6 +72,17 @@ export interface TemporalGraphStore {
     depth: number,
     moment: GraphMoment
   ): Promise<string[]>
+  /**
+   * Replace the node's ID with one new random ID in every record to or from it,
+   * whatever the relation, and change nothing else. Applies completely or not
+   * at all. Returns whether any record was found, never the new ID.
+   */
+  anonymise(key: GraphNodeKey, id: string): Promise<boolean>
+  /**
+   * Delete every record to or from the node, whatever the relation. Applies
+   * completely or not at all. Returns whether any record was found.
+   */
+  erase(key: GraphNodeKey, id: string): Promise<boolean>
 }
 
 /**

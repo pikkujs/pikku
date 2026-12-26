@@ -10,8 +10,8 @@ tags: [core, graph, services]
 A team records on 5 March that a member joined on 1 January. Both answers to
 "was she a member on 1 February" are needed: yes, with what is known today, and
 no, with what was known on 1 February. A record therefore carries two times,
-`validAt` from the caller and `recordedAt` from the provider, and is never
-updated or removed. The state at (V, K) is the record with the greatest
+`validAt` from the caller and `recordedAt` from the provider, and no write
+updates or removes it. The state at (V, K) is the record with the greatest
 `validAt <= V` among those with `recordedAt <= K`, ties going to the greatest
 `recordedAt`.
 
@@ -76,8 +76,24 @@ Having been a member gives no access now. A caller is authorized with
 present-day permission first, and reads history second. A view returned by
 `at` cannot write.
 
-## Not solved: erasure
+## Taking a node out of history
 
-`disconnect` ends an edge and keeps every record of it. There is no way to
-erase one, so identifiers that are personal data need a retention and erasure
-design before they are stored here.
+`disconnect` ends an edge and keeps every record of it, so identifiers that are
+personal data need another way out. The bound graph has two: `anonymise` renames
+the node to a random ID, and `erase` deletes its records. Anonymise is the one
+for people, because erasing someone changes what the graph says was true about
+everyone around them. Anonymising is as far as an identifier can be removed
+without tainting the graph. Erase is for what should never have been in it.
+
+They sit on the bound graph, not on a relation, and match by graph, scope, node
+type and ID while ignoring the relation name. A relation renamed or removed from
+the definition still has records naming the person.
+
+The new ID is never returned or logged, so the call cannot be used to keep a
+mapping back to the person.
+
+Each is one statement, so it applies whole and stays inside a caller's
+transaction. There is no lock against concurrent writers: the caller stops
+writes for the node first, and calling again cleans up a late record.
+
+There is no expiry, date range, undo or removal of a single link.

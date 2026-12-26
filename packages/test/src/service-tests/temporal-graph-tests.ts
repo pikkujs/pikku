@@ -648,5 +648,195 @@ export const defineTemporalGraphServiceTests = (
         false
       )
     })
+
+    const removable = async () => {
+      const context = await setup()
+      return { ...context, bound: social.bind(context.service) }
+    }
+    const uuid = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/
+
+    test('anonymise changes the ID and no answer of any read', async () => {
+      const { clock, bound, service, follows, manages, belongsTo } =
+        await removable()
+      await follows.connect(alex, sam, { at: 100 })
+      await follows.connect(sam, lee, { at: 100 })
+      await follows.connect(sam, sam, { at: 100 })
+      await manages.connect(sam, kai, { at: 200 })
+      await manages.connect(lee, sam, { at: 200 })
+      await belongsTo.connect(sam, team, { at: 100 })
+      clock.now = 2_000
+      await follows.disconnect(sam, lee, { at: 300 })
+      await follows.connect(kai, sam, { at: 5_000 })
+
+      // Every relation, moment and direction, keyed to compare before and after.
+      const answers = async (subject: string) => {
+        const found: Record<string, string[]> = {}
+        const views = (relation: typeof follows) =>
+          [
+            ['now', relation],
+            ['150', relation.at(150)],
+            ['350', relation.at(350)],
+            ['350 known at 1999', relation.at(350, { knownAt: 1_999 })],
+            ['6000', relation.at(6_000)],
+          ] as const
+        const named = (nodes: { id: string }[]) =>
+          nodes.map(({ id }) => (id === subject ? 'sam' : id)).sort()
+        for (const [relationName, relation] of [
+          ['follows', follows],
+          ['manages', manages],
+        ] as const) {
+          for (const [moment, view] of views(relation)) {
+            for (const node of [alex, person(subject), lee, kai]) {
+              const key = `${relationName} ${moment} ${named([node])[0]}`
+              found[`${key} out`] = named(await view.outgoing(node))
+              found[`${key} in`] = named(await view.incoming(node))
+              found[`${key} far`] = named(
+                await view.outgoing(node, { depth: 3 })
+              )
+            }
+          }
+        }
+        for (const at of [150, 6_000]) {
+          found[`belongsTo ${at}`] = named(
+            await belongsTo.at(at).incoming(team)
+          )
+        }
+        return found
+      }
+
+      const before = await answers('sam')
+      assert.equal(await bound.anonymise('alpha', sam), true)
+      const id = (await belongsTo.incoming(team))[0]!.id
+      assert.match(id, uuid)
+      assert.deepEqual(await answers(id), before)
+      assert.equal(await follows.has(person(id), person(id)), true)
+      for (const relation of [follows, manages]) {
+        for (const at of [150, 6_000]) {
+          assert.deepEqual(await relation.at(at).outgoing(sam), [])
+          assert.deepEqual(await relation.at(at).incoming(sam), [])
+        }
+      }
+      assert.deepEqual(await belongsTo.outgoing(sam), [])
+      assert.equal(await bound.anonymise('alpha', sam), false)
+      assert.equal(await bound.erase('alpha', sam), false)
+
+      // Records go on being written under the new ID, and the old one is free.
+      assert.equal(await follows.connect(alex, person(id)), false)
+      assert.equal(await follows.disconnect(alex, person(id)), true)
+      assert.equal(await follows.connect(sam, alex), true)
+      assert.equal(await follows.connect(alex, sam), true)
+      assert.deepEqual(await follows.outgoing(sam), [alex])
+      assert.equal(await follows.at(150).has(alex, sam), false)
+      assert.equal(
+        await service.temporal!.anonymise(
+          { graph: 'social', scope: 'alpha', type: 'person' },
+          'nobody'
+        ),
+        false
+      )
+    })
+
+    test('erase deletes every record of the node and no other', async () => {
+      const { bound, follows, manages, belongsTo } = await removable()
+      await follows.connect(alex, sam, { at: 100 })
+      await follows.disconnect(alex, sam, { at: 200 })
+      await follows.connect(sam, sam, { at: 100 })
+      await follows.connect(alex, lee, { at: 100 })
+      await manages.connect(sam, kai, { at: 100 })
+      await belongsTo.connect(sam, team, { at: 100 })
+      await belongsTo.connect(alex, team, { at: 100 })
+
+      assert.equal(await bound.erase('alpha', sam), true)
+      for (const relation of [follows, manages]) {
+        for (const view of [relation, relation.at(150, { knownAt: 1_000 })]) {
+          assert.deepEqual(await view.outgoing(sam), [])
+          assert.deepEqual(await view.incoming(sam), [])
+        }
+      }
+      assert.deepEqual(await manages.incoming(kai), [])
+      assert.deepEqual(await follows.outgoing(alex), [lee])
+      assert.deepEqual(await belongsTo.incoming(team), [alex])
+      assert.equal(await bound.erase('alpha', sam), false)
+      assert.equal(await bound.anonymise('alpha', sam), false)
+      assert.equal(await follows.connect(alex, sam, { at: 100 }), true)
+    })
+
+    for (const method of ['anonymise', 'erase'] as const) {
+      test(`${method} covers a relation the definition no longer has`, async () => {
+        const { service, bound } = await removable()
+        const earlier = defineGraph({
+          name: 'social',
+          temporal: true,
+          relations: { mentors: { from: 'person', to: 'person' } },
+        }).use(service, 'alpha').mentors
+        await earlier.connect(alex, sam)
+        await earlier.connect(sam, lee)
+        assert.equal(await bound[method]('alpha', sam), true)
+        assert.equal(await earlier.has(alex, sam), false)
+        assert.equal(await earlier.has(sam, lee), false)
+        const left = method === 'erase' ? 0 : 1
+        assert.equal((await earlier.outgoing(alex)).length, left)
+        assert.equal((await earlier.incoming(lee)).length, left)
+      })
+
+      test(`${method} leaves the same ID of another type, scope or graph`, async () => {
+        const { service } = await removable()
+        const relations = {
+          owns: { from: 'person', to: 'bot' },
+          serves: { from: 'bot', to: 'person' },
+        } as const
+        const typed = defineGraph({ name: 'social', temporal: true, relations })
+        const other = defineGraph({ name: 'other', temporal: true, relations })
+        const human = typed.node('person', 'sam')
+        const bot = typed.node('bot', 'sam')
+        const friend = typed.node('person', 'alex')
+        const here = typed.use(service, 'alpha')
+        const elsewhere = [
+          typed.use(service, 'beta'),
+          other.use(service, 'alpha'),
+        ]
+        for (const graph of [here, ...elsewhere]) {
+          await graph.owns.connect(human, bot)
+          await graph.serves.connect(bot, friend)
+        }
+
+        assert.equal(await typed.bind(service)[method]('alpha', human), true)
+        assert.equal(await here.owns.has(human, bot), false)
+        assert.deepEqual(await here.serves.outgoing(bot), [friend])
+        const owners = await here.owns.incoming(bot)
+        assert.equal(owners.length, method === 'erase' ? 0 : 1)
+        assert.ok(owners.every((owner) => uuid.test(owner.id)))
+        for (const graph of elsewhere) {
+          assert.equal(await graph.owns.has(human, bot), true)
+          assert.equal(await graph.serves.has(bot, friend), true)
+        }
+        assert.equal(await typed.bind(service)[method]('gamma', human), false)
+      })
+    }
+
+    test('a removal refuses a bad scope or node', async () => {
+      const { bound, follows } = await removable()
+      await follows.connect(alex, sam)
+      const company = JSON.parse('{"type":"company","id":"acme"}')
+      for (const method of ['anonymise', 'erase'] as const) {
+        await assert.rejects(bound[method](' ', sam), /scope/)
+        await assert.rejects(bound[method]('alpha', company), /node type/)
+        await assert.rejects(
+          bound[method]('alpha', { type: 'person', id: '' }),
+          /node id/
+        )
+      }
+      assert.equal(await follows.has(alex, sam), true)
+    })
+
+    test('an ordinary graph has nothing to anonymise or erase', async () => {
+      const { service } = await setup()
+      const plain = defineGraph({
+        name: 'social',
+        relations: social.relations,
+      }).bind(service)
+      assert.ok(!('anonymise' in plain))
+      assert.ok(!('erase' in plain))
+    })
   })
 }
