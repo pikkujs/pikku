@@ -373,15 +373,19 @@ export const runPikkuFunc = async <In = any, Out = any>(
    * package state, so its schemas, services and permissions are read from here.
    */
   let funcPackageName = packageName
+  // The addon function a `ref()` proxies to. The proxy carries no input schema.
+  let refTarget: typeof funcConfig
 
   if (!funcMeta) {
     const addonTarget = resolveAddonFunctionTarget(funcName, packageName)
     if (addonTarget) {
-      funcConfig =
-        funcConfig ||
-        pikkuState(addonTarget.packageName, 'function', 'functions').get(
-          addonTarget.localName
-        )
+      const target = pikkuState(
+        addonTarget.packageName,
+        'function',
+        'functions'
+      ).get(addonTarget.localName)
+      if (funcConfig) refTarget = target
+      else funcConfig = target
       funcMeta = pikkuState(addonTarget.packageName, 'function', 'meta')[
         addonTarget.localName
       ]
@@ -634,14 +638,15 @@ export const runPikkuFunc = async <In = any, Out = any>(
       )
     }
 
-    let actualData = await data()
+    const received = await data()
+    let actualData = received
 
     // A function with its own input schema (Zod or any Standard Schema) is
     // judged by that schema alone: it applies its defaults, coerces what it
     // declares coercible and runs its refinements, the same on every transport.
     // The generated JSON Schema stays for the contract (OpenAPI, clients). The
     // permissions judge the parsed data, so this runs before them.
-    const inputSchema = funcConfig.input
+    const inputSchema = funcConfig.input ?? refTarget?.input
     if (inputSchema?.['~standard']) {
       // Its refinements may hold only until the forward step has run (an id
       // that must be unused), so compensation does not judge the input again.
@@ -813,7 +818,9 @@ export const runPikkuFunc = async <In = any, Out = any>(
       try {
         const result = await (bodyOverrides.get(wire) ?? funcConfig.func)(
           withoutSecrets(services, 'a pikku function'),
-          actualData,
+          // The proxied function parses its own input, and a schema that
+          // transforms cannot be run on what it already returned.
+          refTarget?.input ? received : actualData,
           invocationWire
         )
         // HTTP middleware records the outcome as next() unwinds, before the

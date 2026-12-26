@@ -1056,6 +1056,69 @@ describe('runPikkuFunc - Integration Tests', () => {
     ])
   })
 
+  test("a ref to an addon function is judged by the addon's own input schema", async () => {
+    pikkuState(null, 'addons', 'packages').set('feeds', {
+      package: '@addon/feeds',
+    } as any)
+    addSchema(
+      'ReceiveInput',
+      {
+        type: 'object',
+        properties: { at: { type: 'string', format: 'date-time' } },
+      },
+      '@addon/feeds'
+    )
+    addFunction(
+      'receive',
+      {
+        func: async () => 'unused',
+        input: z.object({
+          at: z.iso.datetime().transform((at) => at.slice(0, 10)),
+        }),
+      } as any,
+      '@addon/feeds'
+    )
+    pikkuState('@addon/feeds', 'function', 'meta').receive = {
+      pikkuFuncId: 'receive',
+      inputSchemaName: 'ReceiveInput',
+      outputSchemaName: null,
+      sessionless: true,
+    } as any
+    // What `ref('feeds:receive')` leaves in the app: a proxy without a schema.
+    const forwarded: unknown[] = []
+    const judged: unknown[] = []
+    addFunction('feeds:receive', {
+      func: async (_services: any, data: any) => {
+        forwarded.push(data)
+        return 'ok'
+      },
+      permissions: {
+        any: async (_services: any, data: any) => {
+          judged.push(data)
+          return true
+        },
+      },
+    } as any)
+    const call = (data: unknown) =>
+      runPikkuFunc('http', Math.random().toString(), 'feeds:receive', {
+        singletonServices: mockSingletonServices,
+        data: () => data,
+        auth: false,
+        wire: {},
+        coerceDataFromSchema: true,
+      })
+
+    const at = '2026-12-26T10:00:00.000Z'
+    assert.equal(await call({ at }), 'ok')
+    // The addon parses what arrived itself, so it must not get parsed data.
+    assert.deepEqual(forwarded, [{ at }])
+    assert.deepEqual(judged, [{ at: '2026-12-26' }])
+    await assert.rejects(call({ at: 'yesterday' }), {
+      name: 'UnprocessableContentError',
+    })
+    assert.equal(forwarded.length, 1)
+  })
+
   test('should reuse cached addon singleton services on subsequent calls', async () => {
     let singletonFactoryCalls = 0
     pikkuState('@addon/cache', 'package', 'factories', {
