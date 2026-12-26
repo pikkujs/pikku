@@ -16,9 +16,9 @@
   },
   "dependencies": {
     "@pikku/better-auth": "^0.12.73",
-    "@pikku/core": "^0.12.178",
+    "@pikku/core": "^0.12.179",
     "@pikku/express": "^0.12.21",
-    "@pikku/kysely": "^0.13.56",
+    "@pikku/kysely": "^0.13.57",
     "@pikku/kysely-postgres": "^0.12.37",
     "@pikku/queue-pg-boss": "^0.12.17",
     "@pikku/schedule": "^0.12.17",
@@ -30,7 +30,7 @@
     "typescript": "^7.0.2"
   },
   "devDependencies": {
-    "@pikku/cli": "^0.12.236",
+    "@pikku/cli": "^0.12.237",
     "@pikku/inspector": "^0.12.138",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26"

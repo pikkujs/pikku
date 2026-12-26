@@ -1,3 +1,11 @@
+## 0.12.179
+
+### Patch Changes
+
+- d32fbd6: Judge a `ref('ns:fn')` wiring by the addon function's own input schema. It fell back to the generated JSON Schema, which turned top-level `date-time` strings into `Date`s and then refused them.
+- e4a577e: The frames a CLI channel sends type their data as `JSONValue`, so `pikku all --failOnError` no longer reports the generated `cliRaw` and `cliRequireSession` (PKU466).
+- 3ba23a8: A temporal graph can take a node out of its history: `graph.<name>.anonymise(scope, node)` replaces its ID with a random one and keeps every record, and `graph.<name>.erase(scope, node)` deletes every record to or from it. A custom `TemporalGraphStore` must now implement `anonymise` and `erase`.
+
 ## 0.12.178
 
 ### Patch Changes

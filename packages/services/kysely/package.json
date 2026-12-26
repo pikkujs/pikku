@@ -1,6 +1,6 @@
 {
   "name": "@pikku/kysely",
-  "version": "0.13.56",
+  "version": "0.13.57",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -28,7 +28,7 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.177",
+    "@pikku/core": "^0.12.179",
     "@pikku/loro": "^0.1.1"
   },
   "dependencies": {
@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
-    "@pikku/test": "^0.12.8",
+    "@pikku/test": "^0.12.9",
     "@types/better-sqlite3": "^9.6.0",
     "better-sqlite3": "^13.2.0",
     "kysely-codegen": "^0.20.0",
