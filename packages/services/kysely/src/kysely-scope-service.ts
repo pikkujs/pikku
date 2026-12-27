@@ -13,6 +13,16 @@ import { INSERTED, insertOrIgnore, upsert } from './kysely-upsert.js'
 import { scopeSchema } from './schema/scope.schema.js'
 
 /**
+ * A grant as the tables hold it. `invoices:*` confers what `invoices` does, and
+ * only `invoices` is a declared row the foreign key can point at.
+ */
+const storedScope = (scope: string): string => scope.replace(/(?::\*)+$/, '')
+
+const storedScopes = (scopes: readonly string[]): string[] => [
+  ...new Set(scopes.map(storedScope)),
+]
+
+/**
  * Resolves and administers user scopes against four self-created tables.
  *
  * Requires better-auth: `pikku_user_role.user_id` references its `user` table
@@ -138,7 +148,12 @@ export class KyselyScopeService implements ScopeService {
         if (role.scopes.length > 0) {
           await trx
             .insertInto('pikkuRoleScopes')
-            .values(role.scopes.map((scope) => ({ role: role.name, scope })))
+            .values(
+              storedScopes(role.scopes).map((scope) => ({
+                role: role.name,
+                scope,
+              }))
+            )
             .execute()
         }
       }
@@ -180,7 +195,12 @@ export class KyselyScopeService implements ScopeService {
       if (role.scopes.length > 0) {
         await trx
           .insertInto('pikkuRoleScopes')
-          .values(role.scopes.map((scope) => ({ role: role.name, scope })))
+          .values(
+            storedScopes(role.scopes).map((scope) => ({
+              role: role.name,
+              scope,
+            }))
+          )
           .execute()
       }
     })
@@ -203,7 +223,7 @@ export class KyselyScopeService implements ScopeService {
       if (scopes.length > 0) {
         await trx
           .insertInto('pikkuRoleScopes')
-          .values(scopes.map((scope) => ({ role: name, scope })))
+          .values(storedScopes(scopes).map((scope) => ({ role: name, scope })))
           .execute()
       }
     })
@@ -328,9 +348,11 @@ export class KyselyScopeService implements ScopeService {
     grantedBy?: string
   ): Promise<void> {
     await insertOrIgnore(
-      this.db
-        .insertInto('pikkuUserScope')
-        .values({ userId, scope, grantedBy: grantedBy ?? null }),
+      this.db.insertInto('pikkuUserScope').values({
+        userId,
+        scope: storedScope(scope),
+        grantedBy: grantedBy ?? null,
+      }),
       ['userId', 'scope']
     ).execute()
   }
@@ -339,7 +361,7 @@ export class KyselyScopeService implements ScopeService {
     await this.db
       .deleteFrom('pikkuUserScope')
       .where('userId', '=', userId)
-      .where('scope', '=', scope)
+      .where('scope', '=', storedScope(scope))
       .execute()
   }
 

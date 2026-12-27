@@ -15,6 +15,7 @@ import {
   searchSchema,
   operandSchema,
   outputSchema,
+  rowValueSchema,
   valueSchema,
 } from './collection-columns.js'
 import {
@@ -55,7 +56,7 @@ const rowSchema = (
   object(
     [
       ...columns.map(
-        (column) => `${column}: ${outputSchema(collection.columns[column]!)}`
+        (column) => `${column}: ${rowValueSchema(collection.columns[column]!)}`
       ),
       ...extra,
     ],

@@ -144,6 +144,28 @@ describe('KyselyScopeService — roles', () => {
 
   // The FK's real value: the database itself refuses an undeclared grant, so
   // the console role editor cannot write one.
+  test('takes a wildcard as the scope it covers, once', async () => {
+    await service.createRole({
+      name: 'accountant',
+      scopes: ['admin:invoices:*', 'admin:invoices'],
+    })
+    await service.syncSystemRoles([{ name: 'owner', scopes: ['admin:*'] }])
+    await service.setRoleScopes('accountant', ['admin:invoices:*', 'billing:*'])
+    const roles = Object.fromEntries(
+      (await service.listRoles()).map((role) => [role.name, role.scopes.sort()])
+    )
+    assert.deepEqual(roles, {
+      accountant: ['admin:invoices', 'billing'],
+      owner: ['admin'],
+    })
+  })
+
+  test('refuses a wildcard under an undeclared scope', async () => {
+    await assert.rejects(
+      service.createRole({ name: 'ghost', scopes: ['nothing:*'] })
+    )
+  })
+
   test('refuses to grant an undeclared scope', async () => {
     await assert.rejects(
       () => service.createRole({ name: 'bogus', scopes: ['nope:nothere'] }),
@@ -310,6 +332,14 @@ describe('KyselyScopeService — direct user scopes', () => {
 
   // Same FK guarantee as roles: the database refuses a direct grant of a scope
   // that was never declared, so the console cannot write one.
+  test('grants and removes a wildcard as the scope it covers', async () => {
+    await addUser('wild')
+    await service.addScopeToUser('wild', 'billing:*')
+    assert.deepEqual(await service.resolveScopes('wild'), ['billing'])
+    await service.removeScopeFromUser('wild', 'billing:*')
+    assert.deepEqual(await service.resolveScopes('wild'), [])
+  })
+
   test('refuses to grant an undeclared scope directly', async () => {
     await assert.rejects(
       () => service.addScopeToUser('u1', 'nope:nothere'),

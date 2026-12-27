@@ -597,6 +597,15 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         assert.equal(missing.status, 404, missing.text)
       })
 
+      test('a time in a row is typed as the Date the client is given', async () => {
+        const types = await app.read('.pikku/pikku-custom-types.gen.d.ts')
+        const row = types.match(
+          /type ListCollectionCourseApplicationOutput = \{[\s\S]*?\}\[\]/
+        )?.[0]
+        assert.match(row ?? '', /createdAt: Date/)
+        assert.doesNotMatch(row ?? '', /(createdAt|updatedAt): string/)
+      })
+
       test('a collection that is taken out leaves no function behind', async () => {
         const original = await app.read('db/collections.ts')
         const start = original.indexOf('  courseApplication: {')
