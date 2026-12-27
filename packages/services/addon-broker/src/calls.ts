@@ -32,7 +32,7 @@ export type ServiceCall = {
   key: () => Promise<string>
 }
 export type CallResult =
-  /** `output` is what the service answered, unchecked. */
+  /** `output` is what the connector made of the answer. Do not trust it. */
   | { state: 'done'; output: unknown }
   | {
       state: 'failed'
@@ -97,33 +97,59 @@ function inputSchema(input: z.ZodType, profile: Profile) {
   }
 }
 
-const id = '[A-Za-z0-9_-]+'
+const id = /^[A-Za-z0-9_-]+$/
 // Encoded, so it can hold spaces and any language, but nothing that could be
 // read as more of the address: / \ ? # % ; or a control character.
-const name = '(?:[^/%;]|%(?!2[35f]|3[bf]|5c|[01][0-9a-f]|7f)[0-9a-f]{2})+'
-const template = (path: string) =>
-  new RegExp(
-    '^' +
-      path
-        .split(/(\*|\{name\})/)
-        .map((p) => (p === '*' ? id : p === '{name}' ? name : literal(p)))
-        .join('') +
-      '$',
-    'i'
-  )
+const name = /^(?:[^/%;]|%(?!2[35f]|3[bf]|5c|[01][0-9a-f]|7f)[0-9a-f]{2})+$/i
 
-/** Whether this is the one request a profile lists for an action. */
-export function fits(request: string, host: string, method: string, url: URL) {
+/** Whether a part of the path is the field of the input it stands for. */
+function isField(part: string, kind: string | undefined, value: unknown) {
+  if (typeof value !== 'string' && typeof value !== 'number') return false
+  if (!(kind === 'name' ? name : id).test(part)) return false
+  if (kind?.endsWith('*') && !part.startsWith(kind.slice(0, -1))) return false
+  if (part === String(value)) return true
+  try {
+    return decodeURIComponent(part) === String(value)
+  } catch {
+    return false
+  }
+}
+
+/** Whether this is the one request a profile lists for an action and its input. */
+export function fits(
+  request: string,
+  host: string,
+  method: string,
+  url: URL,
+  input: Readonly<Record<string, unknown>>
+) {
   const [expected, target] = request.split(' ') as [string, string]
   const [path, query] = target.split('?') as [string, string | undefined]
   const allowed = query?.split('&') ?? []
+  const parts = url.pathname.split('/')
+  const wanted = path.split('/')
   return (
     url.origin === 'https://' + host &&
     !url.username &&
     !url.password &&
     !url.hash &&
     method === expected &&
-    template(path).test(url.pathname) &&
+    parts.length === wanted.length &&
+    wanted.every((want, i) => {
+      const part = parts[i]!
+      const field = /^\{(\w+)(?::([\w*]+))?\}(.*)$/.exec(want)
+      if (!field) return part === want
+      const [, key, kind, ending] = field as unknown as [
+        string,
+        string,
+        string | undefined,
+        string,
+      ]
+      return (
+        part.endsWith(ending) &&
+        isField(part.slice(0, part.length - ending.length), kind, input[key])
+      )
+    }) &&
     // `sort[0][field]` is part of `sort`.
     [...url.searchParams.keys()].every((key) =>
       allowed.includes(key.split('[')[0]!)
@@ -183,8 +209,16 @@ export class KeyCalls {
   ): Promise<'accepted' | 'rejected' | 'untested'> {
     const { check } = this.profile(account.packageName)
     if (!check) return 'untested'
-    const result = await this.call({ ...account, ...check })
-    if (result.state === 'done') return 'accepted'
+    const { action, input, answer } = check
+    const result = await this.call({ ...account, action, input })
+    if (result.state === 'done') {
+      const { output } = result
+      const isReal =
+        answer === 'list'
+          ? Array.isArray(output)
+          : (output as Record<string, unknown> | null)?.[answer] != null
+      return isReal ? 'accepted' : 'untested'
+    }
     // A 403 may come from something in front of the service, so it proves nothing.
     return result.status === 401 ? 'rejected' : 'untested'
   }
@@ -201,7 +235,7 @@ export class KeyCalls {
     if (!entry) throw new NotFoundError('This action is not available.')
 
     const { handler } = entry
-    let input: unknown
+    let input: unknown = {}
     if (handler.input) {
       try {
         input = await handler.input.parseAsync(
@@ -212,9 +246,11 @@ export class KeyCalls {
       }
     }
     // Otherwise a new title could go out as an empty one, and look like a success.
-    const dropped = droppedField(call.input, input ?? {})
+    const dropped = droppedField(call.input, input)
     if (dropped)
-      throw new BadRequestError(`This action cannot send "${dropped}".`)
+      throw new BadRequestError(
+        `This action cannot send ${JSON.stringify(dropped.slice(0, 50))}.`
+      )
     const { variables, publicFields } = profile.configure?.(host) ?? {}
     const services = await entry.services(
       profile.credential,
@@ -243,7 +279,9 @@ export class KeyCalls {
         async (target, init) => {
           const url = new URL(target)
           const method = init.method ?? 'GET'
-          if (!fits(request, host, method, url))
+          if (
+            !fits(request, host, method, url, input as Record<string, unknown>)
+          )
             stop(new BadRequestError('The input does not fit this action.'))
           // Only the content type and body come from the connector.
           const headers = new Headers(profile.headers)

@@ -196,9 +196,13 @@ test('an id cannot turn one action into another', async () => {
 
 test('only the listed request fits an action', () => {
   const host = 'api.airtable.com'
-  const [read, write] = ['GET /v0/*/{name}?limit&sort', 'POST /v0/*/{name}']
-  const fit = (request: string, method: string, url: string) =>
-    fits(request, host, method, new URL(url))
+  const [read, write] = [
+    'GET /v0/{baseId:app*}/{tableId:name}?limit&sort',
+    'POST /v0/{baseId:app*}/{tableId:name}',
+  ]
+  const input = { baseId: 'app1', tableId: 'Sales Länder' }
+  const fit = (request: string, method: string, url: string, given = input) =>
+    fits(request, host, method, new URL(url), given)
   const list = 'https://api.airtable.com/v0/app1/Sales%20L%C3%A4nder'
   assert.ok(fit(read, 'GET', list + '?limit=1&sort[0][field]=a'))
   assert.ok(fit(write, 'POST', list))
@@ -209,12 +213,14 @@ test('only the listed request fits an action', () => {
     [read, 'GET', list + '?view=x'],
     [read, 'GET', list + '#x'],
     [read, 'GET', list + '/x'],
-    [read, 'GET', 'https://evil.test/v0/app1/People'],
-    [read, 'GET', 'http://api.airtable.com/v0/app1/People'],
-    [read, 'GET', 'https://api.airtable.com:8443/v0/app1/People'],
-    [read, 'GET', 'https://me@api.airtable.com/v0/app1/People'],
+    [read, 'GET', 'https://evil.test/v0/app1/Sales%20L%C3%A4nder'],
+    [read, 'GET', 'http://api.airtable.com/v0/app1/Sales%20L%C3%A4nder'],
+    [read, 'GET', 'https://api.airtable.com:8443/v0/app1/Sales%20L%C3%A4nder'],
+    [read, 'GET', 'https://me@api.airtable.com/v0/app1/Sales%20L%C3%A4nder'],
   ])
     assert.ok(!fit(request, method, url), method + ' ' + url)
+  const other = { baseId: 'meta', tableId: 'bases' }
+  assert.ok(!fit(read, 'GET', 'https://api.airtable.com/v0/meta/bases', other))
 })
 
 test('only the content type and body come from the connector', async () => {
@@ -272,6 +278,21 @@ test('an ordinary answer counts as a success', async () => {
   const { calls: broker } = calls(json([{ id: 1 }]))
   const account = { packageName: freshdesk, address: at[freshdesk], key }
   assert.equal(await broker.test(account), 'accepted')
+  // An error dressed up as a success says nothing about the key.
+  for (const { packageName, origin, check } of profiles)
+    if (check)
+      for (const answer of [{}, { error: 'invalid token' }])
+        assert.equal(
+          await calls(json(answer)).calls.test({
+            packageName,
+            address: origin.includes('*')
+              ? new URL(origin).host.replace('*', 'a')
+              : undefined,
+            key,
+          }),
+          'untested',
+          packageName
+        )
 })
 
 test('refuses what a connector would leave out', async () => {
@@ -292,6 +313,7 @@ test('refuses what a connector would leave out', async () => {
       'priority',
     ],
     [notion, 'getSelf', { extra: 1 }, 'extra'],
+    [notion, 'getSelf', { ['x\n'.repeat(99)]: 1 }, '(x\\\\n){25}'],
   ] as const)
     await assert.rejects(
       broker.call({
@@ -315,6 +337,84 @@ test('refuses what a connector would leave out', async () => {
     input: { page_id: 'p1', properties },
   })
   assert.deepEqual(JSON.parse(String(sent[0].init.body)), { properties })
+})
+
+test('a call goes only where its input says', async () => {
+  const { calls: broker, sent } = calls(json({}))
+  const notion = '@pikku/addon-notion'
+  for (const [packageName, action, input] of [
+    [airtable, 'createRecord', { baseId: 'app1', tableId: '../app2/U' }],
+    [airtable, 'deleteRecord', { ...table, recordId: '../U/rec2' }],
+    [airtable, 'createRecord', { ...table, tableId: 'Orders#' }],
+    [airtable, 'createRecord', { ...table, tableId: 'What?' }],
+    // The other base is named, but not as the base.
+    [
+      airtable,
+      'listRecords',
+      {
+        baseId: 'app1',
+        tableId: '../app2/U',
+        offset: 'app2',
+        filterByFormula: 'U',
+      },
+    ],
+    [
+      notion,
+      'retrieveAPageProperty',
+      { page_id: 'p1', property_id: '../../p2/properties/x' },
+    ],
+  ] as const)
+    await assert.rejects(
+      broker.call({
+        packageName,
+        action,
+        key,
+        input: action === 'createRecord' ? { ...input, fields: {} } : input,
+      }),
+      /does not fit/,
+      JSON.stringify(input)
+    )
+  assert.equal(sent.length, 0)
+  for (const tableId of ['Sales Länder', 'Sales%20L%C3%A4nder', '注文 🥑'])
+    await broker.call({
+      packageName: airtable,
+      action: 'listRecords',
+      key,
+      input: { baseId: 'app1', tableId },
+    })
+  assert.equal(sent.length, 3)
+})
+
+test('nothing is sent once the connector has given up', async () => {
+  const { calls: broker, sent } = calls(json({}))
+  const { handler } = (await loadConnector(airtable)).get('createRecord')!
+  const original = handler.func
+  let started!: () => void
+  const asked = new Promise<void>((done) => (started = done))
+  let release!: (key: string) => void
+  const late = new Promise<string>((done) => (release = done))
+  handler.func = async (...args) => {
+    void original(...args).catch(() => {})
+    await asked
+    throw new Error('gave up')
+  }
+  try {
+    const result = await broker.call({
+      packageName: airtable,
+      action: 'createRecord',
+      key: () => {
+        started()
+        return late
+      },
+      input: { ...table, fields: {} },
+    })
+    assert.ok(result.state === 'failed' && !result.mayHaveHappened)
+    release('secret-key')
+    await new Promise((done) => setTimeout(done, 20))
+    assert.equal(sent.length, 0)
+  } finally {
+    handler.func = original
+  }
 })
 
 test('a customer address has to fit the service', () => {

@@ -72,9 +72,9 @@ const result = await calls.call({ packageName, address, action, input, key })
 
 Store the address that `address()` returned together with the key, and never take it from whoever asks for an action: it decides where the key is sent.
 
-`key` is a function that returns the stored key. It runs only after the request the connector built has matched the service's profile in `src/profiles.ts`. A profile states the service's address, where the key goes, and the one request each action may make. An action that is not listed cannot be called, and neither can one with a field its connector would drop without saying so.
+`key` is a function that returns the stored key. It runs only after the request the connector built has matched the service's profile in `src/profiles.ts`. A profile states the service's address, where the key goes, and the one request each action may make. Each id in the address is exactly the field of the input it belongs to, so a rule or an approval can rely on the input. A name with `/`, `\`, `?`, `#`, `%` or `;` in it is refused: use the table's id instead. An action that is not listed cannot be called, and neither can one with a field its connector would drop without saying so.
 
-`output` is what the service answered. It is not checked against the connector's own output schema, because several of those refuse what their service really sends.
+`output` is what the connector made of the service's answer. Treat it as untrusted: it can hold anything the service sends, and a connector may lose an error the service reported inside a successful answer. It is not checked against the connector's own output schema, because several of those refuse what their service really sends.
 
 A failed call has `mayHaveHappened`. When it is true, a write was sent and the service did not clearly refuse it. Check the service before trying again.
 

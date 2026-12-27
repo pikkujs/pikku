@@ -21,13 +21,20 @@ export type Profile = {
   /** Input every action needs that is the same for everyone. */
   input?: Readonly<Record<string, string>>
   /** One read that shows whether the service accepts a key. */
-  check?: { action: string; input: Readonly<Record<string, unknown>> }
+  check?: {
+    action: string
+    input: Readonly<Record<string, unknown>>
+    /** A field of a real answer, or a list. An error sent as a success has neither. */
+    answer: 'list' | (string & {})
+  }
   /**
-   * The one request each action may make. `*` stands for an id and `{name}` for
-   * a name people chose, each one part of the path, so an id such as
-   * `../orders` cannot turn an action into another one. What follows the `?`
-   * are the only query parameters it may use, and a write has none. An action
-   * that is missing here cannot be called.
+   * The one request each action may make. `{recordId}` is that field of the
+   * input and nothing else, so an id such as `../orders` cannot point the call
+   * at something its input does not name. An id has only letters, digits, `-`
+   * and `_`; `{baseId:app*}` also has to start with `app`, and `{tableId:name}`
+   * is a name people chose. What follows the `?` are the only query parameters
+   * it may use, and a write has none. An action that is missing here cannot be
+   * called.
    */
   reads: Readonly<Record<string, string>>
   writes: Readonly<Record<string, string>>
@@ -45,13 +52,14 @@ export const profiles: readonly Profile[] = [
     authenticate: bearer,
     // Without a base to look in, no action can test a key.
     reads: {
-      listRecords: 'GET /v0/app*/{name}?pageSize&offset&filterByFormula&sort',
-      getRecord: 'GET /v0/app*/{name}/rec*',
+      listRecords:
+        'GET /v0/{baseId:app*}/{tableId:name}?pageSize&offset&filterByFormula&sort',
+      getRecord: 'GET /v0/{baseId:app*}/{tableId:name}/{recordId:rec*}',
     },
     writes: {
-      createRecord: 'POST /v0/app*/{name}',
-      updateRecord: 'PATCH /v0/app*/{name}/rec*',
-      deleteRecord: 'DELETE /v0/app*/{name}/rec*',
+      createRecord: 'POST /v0/{baseId:app*}/{tableId:name}',
+      updateRecord: 'PATCH /v0/{baseId:app*}/{tableId:name}/{recordId:rec*}',
+      deleteRecord: 'DELETE /v0/{baseId:app*}/{tableId:name}/{recordId:rec*}',
     },
   },
   {
@@ -67,20 +75,20 @@ export const profiles: readonly Profile[] = [
       'authorization',
       'Basic ' + Buffer.from(key + ':X').toString('base64'),
     ],
-    check: { action: 'ticketGetAll', input: {} },
+    check: { action: 'ticketGetAll', input: {}, answer: 'list' },
     reads: {
-      contactGet: 'GET /api/v2/contacts/*',
+      contactGet: 'GET /api/v2/contacts/{id}',
       contactGetAll: 'GET /api/v2/contacts',
-      ticketGet: 'GET /api/v2/tickets/*',
+      ticketGet: 'GET /api/v2/tickets/{id}',
       ticketGetAll: 'GET /api/v2/tickets',
     },
     writes: {
       contactCreate: 'POST /api/v2/contacts',
-      contactDelete: 'DELETE /api/v2/contacts/*',
-      contactUpdate: 'PUT /api/v2/contacts/*',
+      contactDelete: 'DELETE /api/v2/contacts/{id}',
+      contactUpdate: 'PUT /api/v2/contacts/{id}',
       ticketCreate: 'POST /api/v2/tickets',
-      ticketDelete: 'DELETE /api/v2/tickets/*',
-      ticketUpdate: 'PUT /api/v2/tickets/*',
+      ticketDelete: 'DELETE /api/v2/tickets/{id}',
+      ticketUpdate: 'PUT /api/v2/tickets/{id}',
     },
   },
   {
@@ -90,39 +98,39 @@ export const profiles: readonly Profile[] = [
     credential: 'HUBSPOT_API_KEY',
     origin: 'https://api.hubapi.com',
     authenticate: bearer,
-    check: { action: 'contactList', input: { limit: 1 } },
+    check: { action: 'contactList', input: { limit: 1 }, answer: 'results' },
     reads: {
-      companyGet: 'GET /crm/v3/objects/companies/*?properties',
+      companyGet: 'GET /crm/v3/objects/companies/{companyId}?properties',
       companyList: 'GET /crm/v3/objects/companies?limit&after&properties',
       companySearchByDomain: 'POST /crm/v3/objects/companies/search',
-      contactGet: 'GET /crm/v3/objects/contacts/*?properties',
+      contactGet: 'GET /crm/v3/objects/contacts/{contactId}?properties',
       contactList: 'GET /crm/v3/objects/contacts?limit&after&properties',
       contactSearch: 'POST /crm/v3/objects/contacts/search',
-      dealGet: 'GET /crm/v3/objects/deals/*?properties',
+      dealGet: 'GET /crm/v3/objects/deals/{dealId}?properties',
       dealList: 'GET /crm/v3/objects/deals?limit&after&properties',
       dealSearch: 'POST /crm/v3/objects/deals/search',
-      engagementGet: 'GET /engagements/v1/engagements/*',
+      engagementGet: 'GET /engagements/v1/engagements/{engagementId}',
       engagementList: 'GET /engagements/v1/engagements/paged?limit&offset',
-      formGetFields: 'GET /marketing/v3/forms/*',
-      ticketGet: 'GET /crm/v3/objects/tickets/*?properties',
+      formGetFields: 'GET /marketing/v3/forms/{formId}',
+      ticketGet: 'GET /crm/v3/objects/tickets/{ticketId}?properties',
       ticketList: 'GET /crm/v3/objects/tickets?limit&after&properties',
     },
     writes: {
       companyCreate: 'POST /crm/v3/objects/companies',
-      companyDelete: 'DELETE /crm/v3/objects/companies/*',
-      companyUpdate: 'PATCH /crm/v3/objects/companies/*',
-      contactDelete: 'DELETE /crm/v3/objects/contacts/*',
-      contactListAdd: 'POST /contacts/v1/lists/*/add',
-      contactListRemove: 'POST /contacts/v1/lists/*/remove',
+      companyDelete: 'DELETE /crm/v3/objects/companies/{companyId}',
+      companyUpdate: 'PATCH /crm/v3/objects/companies/{companyId}',
+      contactDelete: 'DELETE /crm/v3/objects/contacts/{contactId}',
+      contactListAdd: 'POST /contacts/v1/lists/{listId}/add',
+      contactListRemove: 'POST /contacts/v1/lists/{listId}/remove',
       contactUpsert: 'POST /crm/v3/objects/contacts',
       dealCreate: 'POST /crm/v3/objects/deals',
-      dealDelete: 'DELETE /crm/v3/objects/deals/*',
-      dealUpdate: 'PATCH /crm/v3/objects/deals/*',
+      dealDelete: 'DELETE /crm/v3/objects/deals/{dealId}',
+      dealUpdate: 'PATCH /crm/v3/objects/deals/{dealId}',
       engagementCreate: 'POST /engagements/v1/engagements',
-      engagementDelete: 'DELETE /engagements/v1/engagements/*',
+      engagementDelete: 'DELETE /engagements/v1/engagements/{engagementId}',
       ticketCreate: 'POST /crm/v3/objects/tickets',
-      ticketDelete: 'DELETE /crm/v3/objects/tickets/*',
-      ticketUpdate: 'PATCH /crm/v3/objects/tickets/*',
+      ticketDelete: 'DELETE /crm/v3/objects/tickets/{ticketId}',
+      ticketUpdate: 'PATCH /crm/v3/objects/tickets/{ticketId}',
     },
   },
   {
@@ -135,28 +143,30 @@ export const profiles: readonly Profile[] = [
     authenticate: bearer,
     headers: { 'notion-version': notionVersion },
     input: { 'Notion-Version': notionVersion },
-    check: { action: 'getSelf', input: {} },
+    check: { action: 'getSelf', input: {}, answer: 'id' },
     reads: {
-      getBlockChildren: 'GET /v1/blocks/*/children?start_cursor&page_size',
+      getBlockChildren:
+        'GET /v1/blocks/{block_id}/children?start_cursor&page_size',
       getSelf: 'GET /v1/users/me',
-      getUser: 'GET /v1/users/*',
+      getUser: 'GET /v1/users/{user_id}',
       getUsers: 'GET /v1/users?start_cursor&page_size',
       listComments: 'GET /v1/comments?block_id&start_cursor&page_size',
       postSearch: 'POST /v1/search',
-      retrieveABlock: 'GET /v1/blocks/*',
-      retrieveADataSource: 'GET /v1/data_sources/*',
-      retrieveAPage: 'GET /v1/pages/*?filter_properties',
+      retrieveABlock: 'GET /v1/blocks/{block_id}',
+      retrieveADataSource: 'GET /v1/data_sources/{data_source_id}',
+      retrieveAPage: 'GET /v1/pages/{page_id}?filter_properties',
       retrieveAPageProperty:
-        'GET /v1/pages/*/properties/{name}?start_cursor&page_size',
-      retrieveComment: 'GET /v1/comments/*',
-      retrieveDatabase: 'GET /v1/databases/*',
-      retrievePageMarkdown: 'GET /v1/pages/*/markdown?include_transcript',
+        'GET /v1/pages/{page_id}/properties/{property_id:name}?start_cursor&page_size',
+      retrieveComment: 'GET /v1/comments/{comment_id}',
+      retrieveDatabase: 'GET /v1/databases/{database_id}',
+      retrievePageMarkdown:
+        'GET /v1/pages/{page_id}/markdown?include_transcript',
     },
     writes: {
-      deleteABlock: 'DELETE /v1/blocks/*',
-      deleteAComment: 'DELETE /v1/comments/*',
-      movePage: 'POST /v1/pages/*/move',
-      patchPage: 'PATCH /v1/pages/*',
+      deleteABlock: 'DELETE /v1/blocks/{block_id}',
+      deleteAComment: 'DELETE /v1/comments/{comment_id}',
+      movePage: 'POST /v1/pages/{page_id}/move',
+      patchPage: 'PATCH /v1/pages/{page_id}',
     },
   },
   {
@@ -167,11 +177,11 @@ export const profiles: readonly Profile[] = [
     origin: 'https://*.myshopify.com',
     configure: (host) => ({ publicFields: { shopDomain: host } }),
     authenticate: (key) => ['x-shopify-access-token', key],
-    check: { action: 'listProducts', input: { limit: 1 } },
+    check: { action: 'listProducts', input: { limit: 1 }, answer: 'products' },
     reads: {
-      getCustomer: 'GET /admin/api/2024-01/customers/*.json',
-      getOrder: 'GET /admin/api/2024-01/orders/*.json',
-      getProduct: 'GET /admin/api/2024-01/products/*.json',
+      getCustomer: 'GET /admin/api/2024-01/customers/{customerId}.json',
+      getOrder: 'GET /admin/api/2024-01/orders/{orderId}.json',
+      getProduct: 'GET /admin/api/2024-01/products/{productId}.json',
       listCustomers:
         'GET /admin/api/2024-01/customers.json?limit&since_id&query',
       listOrders: 'GET /admin/api/2024-01/orders.json?limit&status&since_id',
@@ -180,16 +190,16 @@ export const profiles: readonly Profile[] = [
     },
     writes: {
       adjustInventory: 'POST /admin/api/2024-01/inventory_levels/adjust.json',
-      cancelOrder: 'POST /admin/api/2024-01/orders/*/cancel.json',
+      cancelOrder: 'POST /admin/api/2024-01/orders/{orderId}/cancel.json',
       createCustomer: 'POST /admin/api/2024-01/customers.json',
       createOrder: 'POST /admin/api/2024-01/orders.json',
       createProduct: 'POST /admin/api/2024-01/products.json',
-      deleteCustomer: 'DELETE /admin/api/2024-01/customers/*.json',
-      deleteOrder: 'DELETE /admin/api/2024-01/orders/*.json',
-      deleteProduct: 'DELETE /admin/api/2024-01/products/*.json',
-      updateCustomer: 'PUT /admin/api/2024-01/customers/*.json',
-      updateOrder: 'PUT /admin/api/2024-01/orders/*.json',
-      updateProduct: 'PUT /admin/api/2024-01/products/*.json',
+      deleteCustomer: 'DELETE /admin/api/2024-01/customers/{customerId}.json',
+      deleteOrder: 'DELETE /admin/api/2024-01/orders/{orderId}.json',
+      deleteProduct: 'DELETE /admin/api/2024-01/products/{productId}.json',
+      updateCustomer: 'PUT /admin/api/2024-01/customers/{customerId}.json',
+      updateOrder: 'PUT /admin/api/2024-01/orders/{orderId}.json',
+      updateProduct: 'PUT /admin/api/2024-01/products/{productId}.json',
     },
   },
 ]

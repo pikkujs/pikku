@@ -169,6 +169,22 @@ test(
   }
 )
 
+test('a request without a time limit gets one', async () => {
+  const { timeout } = AbortSignal
+  const limits: number[] = []
+  AbortSignal.timeout = (ms) => {
+    limits.push(ms)
+    return AbortSignal.abort()
+  }
+  try {
+    const { send } = local(['8.8.8.8'])
+    await assert.rejects(send('https://a.example.com/', {}), NotSent)
+  } finally {
+    AbortSignal.timeout = timeout
+  }
+  assert.deepEqual(limits, [30_000])
+})
+
 test('a slow name lookup does not outlast the time limit', async () => {
   const send = publicFetch({ resolve: () => new Promise(() => {}) })
   await assert.rejects(
