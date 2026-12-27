@@ -320,7 +320,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: npm ci
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
       - run: bunx --bun pikku versions check
       # Refuse to ship a breaking change to production unintentionally.
       - run: bunx --bun pikku release diff --fail-on major

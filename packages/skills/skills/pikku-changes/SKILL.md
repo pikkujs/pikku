@@ -98,8 +98,9 @@ prints that filing is complete, stop: do not `claim`, `plan`, build or mark anyt
 
 ## Building a whole app through the queue
 
-`pikku knowledge gaps` lists every note no change builds yet. File each as one or more changes, and end
-every body with the gap's `Knowledge:` line. The `pikku-build` skill's app workflow says what a change
+`pikku knowledge gaps` lists the notes no change builds yet (`uncovered`, `changed` and `partial`). File each
+as one or more changes, and end every body with the gap's `Knowledge:` line. A `removed` or `deleted` gap is a
+disagreement about something already built: settle it as `pikku-knowledge` says before filing anything. The `pikku-build` skill's app workflow says what a change
 is and in which order changesets go. Show the plan once for approval, then
 `pikku changes next --exec <harness> --loop` hands each changeset to a fresh agent, merges it and moves on.
 
