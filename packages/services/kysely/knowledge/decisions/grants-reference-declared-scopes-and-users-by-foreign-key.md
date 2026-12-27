@@ -20,10 +20,13 @@ references:
 The file's header comment explains the choice: a grant is made to a user, so the user
 table must exist first (`scope.schema.ts:7-11`). The `KyselyScopeService` class comment
 states that `pikku_role_scopes` FKs into `pikku_scopes`, "so the database itself refuses
-to grant a scope that was never declared" (`packages/services/kysely/src/kysely-scope-service.ts:24-25`).
+to grant a scope that was never declared" (`packages/services/kysely/src/kysely-scope-service.ts:34-35`).
 
 `syncScopes` marks scopes that are no longer declared rather than deleting them
-(`kysely-scope-service.ts:41-46`), so a foreign key never loses a grant during a deploy.
+(`kysely-scope-service.ts:51-56`), so a foreign key never loses a grant during a deploy.
+
+A wildcard is not a declared row. `invoices:*` confers what `invoices` does, so the
+service stores it as `invoices` (`storedScope`).
 
 **What this rules out:** storing a grant for a scope name that was never declared, and
 storing a user grant that has no user row.
