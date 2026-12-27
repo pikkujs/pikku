@@ -5,7 +5,7 @@
 - Ship it — open source, no platform
 - Staying deploy-ready
 
-Read this when the changes queue is empty and the scenarios are green — it is
+Read this when every feature is built and the scenarios are green — it is
 the last phase, and nothing in it is needed before then.
 
 ## Ship it — open source, no platform
@@ -13,8 +13,8 @@ the last phase, and nothing in it is needed before then.
 `pikku deploy` builds and ships without any hosted service:
 
 ```sh
-bunx --bun pikku deploy plan  --provider standalone
-bunx --bun pikku deploy apply --provider standalone
+pikku deploy plan  --provider standalone
+pikku deploy apply --provider standalone
 ```
 
 `standalone` comes from the installed `@pikku/deploy-standalone` adapter: it
@@ -47,10 +47,10 @@ updated and deleted — the deletions are the reason to look.
 ### `pikku ci` — the whole gate as one command
 
 ```sh
-bunx --bun pikku ci                          # in place: codegen, validate, audit, test, app build
-bunx --bun pikku ci -p standalone            # the same in a clean worktree, plus deploy plan
-bunx --bun pikku ci -p standalone --deploy   # and apply that plan, without rebuilding
-bunx --bun pikku ci -p cloudflare --providerModules cloudflare=/opt/host/deploy-cloudflare/index.js
+pikku ci                          # in place: codegen, validate, audit, test, app build
+pikku ci -p standalone            # the same in a clean worktree, plus deploy plan
+pikku ci -p standalone --deploy   # and apply that plan, without rebuilding
+pikku ci -p cloudflare --providerModules cloudflare=/opt/host/deploy-cloudflare/index.js
                                              # a host's own provider, from outside the project
 ```
 
@@ -186,11 +186,10 @@ To ship an app as a desktop or Android app, read the native-app reference (see S
 Before shipping, run the full gate:
 
 ```sh
-bunx --bun pikku all --tsc-summary --fail-on-warn
-bunx --bun pikku validate
-bunx --bun pikku knowledge validate
-bunx --bun pikku scenario run local --spawn --coverage
-bunx --bun pikku scenario run local --spawn --run browser
+pikku all --tsc-summary --fail-on-warn
+pikku validate
+pikku scenario run local --spawn --coverage
+pikku scenario run local --spawn --run browser
 bun run build                     # every frontend workspace, type-checked
 ```
 
@@ -218,7 +217,7 @@ exactly where it gets shipped past. Run the browser pass, and run it **for every
 environment in `pikku.config.json`**, not just the first:
 
 ```sh
-bunx --bun pikku scenario run local --spawn --run browser
+pikku scenario run local --spawn --run browser
 ```
 
 `bun run build` is what type-checks each frontend (each app's `tsc` script runs
@@ -245,14 +244,6 @@ the project a one-command import for a hosting platform later, instead of a migr
 - **One `defineVirtualUsers` call**, every virtual user reachable through exactly one
   frontend. A hosting platform may materialise these as its users; a virtual user nobody
   serves imports as a person with no way in.
-- **`knowledge/` passes `validate`, and `pikku knowledge gaps` lists nothing.** This is
-  the part a hosting platform reads and continues from.
-- **Every plan under `knowledge/plans/` passes `pikku knowledge plan progress`.**
-  A merged changeset is a claim; the plan reconciled against the generated meta
-  is the check. Anything the first pass still owes is either built now or deferred with
-  its reason on the record; anything the check calls a problem — something that
-  exists and does not do what was planned — is fixed, whatever pass it came from,
-  because deferring it defers a hole rather than the work.
 - **Every changeset has a passing scenario**, including its refusals.
 - **Permissions live in the `permissions` field**, not in function bodies and not
   in the frontends. A check hidden in a component does not survive a new client.

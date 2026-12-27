@@ -185,7 +185,7 @@ const jobId = await queue.add(
 
 ### Type-Safe Queue Publishing
 
-After `npx pikku all`:
+After `pikku all`:
 
 ```typescript
 import { PikkuQueue } from '#pikku/pikku-queue.gen.js'

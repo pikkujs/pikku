@@ -15,12 +15,10 @@ signed-in screens in as few steps as possible.
 
 **What this mode deliberately skips**, and what that costs:
 
-| Skipped              | Cost                                                                          |
-| -------------------- | ----------------------------------------------------------------------------- |
-| `knowledge/`         | Another agent — or you next week — cannot resume this. Nothing records _why_. |
-| Changesets and plans | No build order, no per-piece proof. Fine at this size, painful past it.       |
-| Design direction     | It will look like the template.                                               |
-| Refusal scenarios    | Access control is asserted, not proven.                                       |
+| Skipped           | Cost                                    |
+| ----------------- | --------------------------------------- |
+| Design direction  | It will look like the template.         |
+| Refusal scenarios | Access control is asserted, not proven. |
 
 **Say this out loud to the user, once, when you finish.** A quick build that gets
 mistaken for a real one is the only way this mode does damage. §6 is the way out.
@@ -30,8 +28,8 @@ mistaken for a real one is the only way this mode does damage. §6 is the way ou
 1. Read `AGENTS.md` at the project root before your first screen — routing slots,
    `useNavItems()`, and the shipped component kit.
 2. Keep generated files generated. Never hand-edit `.pikku/`, `*.gen.*`, or the SDK.
-3. Run `pikku all` after touching functions, wirings or schemas. It is the gate,
-   and its criticals are real.
+3. Run `pikku check` after touching functions, wirings, schemas or screens. It is
+   the gate, and its criticals are real.
 
 ## 1. One question, then build
 
@@ -123,17 +121,16 @@ owners are separated from each other.
 
 ## 3. Build
 
-Run `bunx --bun pikku bootstrap` once first. It wires the `#pikku` import alias
-codegen depends on; without it your first `db migrate` fails with
-`Cannot find package '#pikku'`.
+On a project that was just created, run `pikku all` once first: the database
+commands load the app, which imports code it generates.
 
 Then, in this order — it is the order codegen depends on:
 
 1. **Tables** — declare them, annotations included, in `db/tables.ts` (shape in
-   the **pikku-kysely** skill). `bunx --bun pikku db generate` writes the SQL; apply
-   it with `bunx --bun pikku db migrate`, which regenerates the Kysely types.
+   the **pikku-kysely** skill). `pikku db generate` writes the SQL; apply
+   it with `pikku db migrate`, which regenerates the Kysely types.
 2. **Seed** — rows in `db/sqlite-dev-seed.sql`. There is no seed command:
-   `bunx --bun pikku db reset` wipes, migrates and seeds in one go, and is the
+   `pikku db reset` wipes, migrates and seeds in one go, and is the
    only thing that applies the file. It always starts from a wiped database, so
    the file is plain `INSERT`s — no `ON CONFLICT DO NOTHING`. It is local only:
    no deploy applies it, so anything the app cannot run without belongs in a
@@ -143,7 +140,7 @@ Then, in this order — it is the order codegen depends on:
 3. **Functions** — one `pikkuFunc` per `*.function.ts`, `expose: true`. Pikku
    generates the typed RPC client and React Query hooks; you do NOT write HTTP
    routes. `wireHTTP` only for a real REST shape (a third-party webhook).
-4. `bunx --bun pikku all`
+4. `pikku check`
 5. **UI** — pages in `apps/app/src/pages/`, one route file each in
    `apps/app/src/routes/`, calling `usePikkuQuery` / `usePikkuMutation` from
    `@project/functions-sdk/pikku/api.gen`. Compose `@/components/<Name>` —
@@ -262,27 +259,21 @@ export const ownerCreatesAndSeesItScenario = pikkuScenario<
 Keep the three shipped scenarios in `packages/functions/test/scenarios/` green.
 
 ```sh
-bunx --bun pikku scenario run local --spawn
+pikku scenario run local --spawn
 ```
 
 ## 6. Hand it over honestly
 
-Tell the user, in one short paragraph and at their level (SKILL.md, "Who you
-are talking to"), with the app and API links `bun run dev` printed: what runs, what
-it is seeded with, and that this is a quick build — no knowledge base, no
-changesets, no design pass, access control clicked-through rather than proven.
+Tell the user, in one short paragraph: what runs, what it is seeded with, and that
+this is a quick build — no design pass, access control clicked-through rather than
+proven.
 
 **Upgrading to a real build is additive, not a rewrite.** If they want it, switch
 to the app workflow (the app reference, see SKILL.md) and do this, in order:
 
-1. Write `knowledge/` for what already exists — `entities/` for what you built,
-   `decisions/` for what you chose silently, `questions/` for what you guessed
-   at. Then `pikku knowledge index && pikku knowledge validate`.
-2. Backfill an entity note for each thing the app holds, so `pikku knowledge
-gaps` has something to measure against.
-3. Write the refusal scenarios — the ones proving one virtual user cannot reach
+1. Write the refusal scenarios — the ones proving one virtual user cannot reach
    another's rows. This is the gap that matters most.
-4. Then pick up the app workflow at its §4 (apps) or §5 (changes) for
+2. Then pick up the app workflow at its §4 (apps) or §5 (order) for
    anything new.
 
 Nothing built here has to be thrown away to do that — which is the whole reason

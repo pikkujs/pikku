@@ -3,11 +3,15 @@ import { relative, dirname, join, posix, resolve } from 'path'
 
 const toPosix = (nativePath: string): string => nativePath.replace(/\\/g, '/')
 
+const withoutExtension = (path: string): string =>
+  path.replace(/\.d\.ts$|\.js$/, '')
+
 /**
  * A type declared in a built package's `.d.ts` is imported through the
- * `exports` entry whose index sits in the same directory: `@pikku/core/trigger`
- * for `dist/wirings/trigger/webhook-source.types.d.ts`. A path into `dist/` is
- * not exported, so a consumer cannot resolve it.
+ * `exports` entry that is that very file (`@acme/lib/library` for
+ * `dist/library.d.ts`), else the one whose index sits in the same directory:
+ * `@pikku/core/trigger` for `dist/wirings/trigger/webhook-source.types.d.ts`.
+ * A path into `dist/` is not exported, so a consumer cannot resolve it.
  */
 const exportedSubpath = (to: string): string | undefined => {
   if (!to.endsWith('.d.ts')) return undefined
@@ -22,22 +26,27 @@ const exportedSubpath = (to: string): string | undefined => {
     const subpaths = Object.keys(exports).some((key) => key.startsWith('.'))
       ? exports
       : { '.': exports }
+    const module = withoutExtension(toPosix(relative(dir, file)))
+    let beside: string | undefined
     for (const [subpath, entry] of Object.entries<any>(subpaths)) {
       if (subpath !== '.' && !subpath.startsWith('./')) continue
+      if (subpath.includes('*')) continue
       const target =
         typeof entry === 'string'
           ? entry
           : (entry?.types ?? entry?.import ?? entry?.default)
+      if (typeof target !== 'string') continue
+      const built = posix.normalize(target)
+      const specifier = `${name}${subpath.slice(1)}`
+      if (withoutExtension(built) === module) return specifier
       if (
-        typeof target === 'string' &&
-        !subpath.includes('*') &&
-        /\/index\.(d\.ts|js)$/.test(target) &&
-        posix.dirname(posix.normalize(target)) === fileDir
+        /\/index\.(d\.ts|js)$/.test(built) &&
+        posix.dirname(built) === fileDir
       ) {
-        return `${name}${subpath.slice(1)}`
+        beside ??= specifier
       }
     }
-    return undefined
+    return beside
   }
   return undefined
 }

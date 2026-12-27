@@ -87,8 +87,7 @@ grep, report); every addon or stub adds one to three.
    output, `.pikku`, `node_modules`, or vendored packages.
 3. Make the smallest source change that satisfies the task. Keep generated files
    generated.
-4. Validate with the narrowest relevant command first, then `pikku all` when
-   functions, wirings, or schemas changed.
+4. Validate with `pikku check`.
 5. If validation fails, fix the source cause and rerun. Never edit generated
    files to hide an error.
 

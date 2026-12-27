@@ -2,9 +2,11 @@ import type {
   GraphMoment,
   GraphNodeKey,
   GraphRelationKey,
+  TemporalGraphCatalog,
   TemporalGraphStore,
 } from '@pikku/core/graph'
 import { sql, type Kysely, type RawBuilder, type SqlBool } from 'kysely'
+import { edgeAfter, listRelations } from './kysely-graph-catalog.js'
 import { graphEdge, graphNamespace, walkGraph } from './kysely-graph-walk.js'
 import { appNowMs } from './kysely-lease-clock.js'
 import type { KyselyPikkuDB } from './kysely-tables.js'
@@ -42,6 +44,26 @@ const inEffect = (
 /** Edge history in one table, a row per change. See {@link TemporalGraphStore}. */
 export class KyselyTemporalGraphStore implements TemporalGraphStore {
   private readonly clock: () => RawBuilder<number>
+
+  readonly catalog: TemporalGraphCatalog = {
+    relations: (page) => listRelations(this.db, 'pikkuGraphHistory', page),
+    edges: async (key, { after, limit }, moment) => {
+      const rows = await this.edgesInEffect(key, moment)
+        .$if(after !== undefined, (query) =>
+          query.where(edgeAfter(['record.sourceId', 'record.targetId'], after!))
+        )
+        .select(['record.sourceId', 'record.targetId', 'record.validAt'])
+        .orderBy('record.sourceId')
+        .orderBy('record.targetId')
+        .limit(limit)
+        .execute()
+      return rows.map((row) => ({
+        from: JSON.parse(row.sourceId),
+        to: JSON.parse(row.targetId),
+        since: Number(row.validAt),
+      }))
+    },
+  }
 
   constructor(
     private readonly db: Kysely<KyselyPikkuDB>,
@@ -94,12 +116,12 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
     depth: number,
     moment: GraphMoment
   ) {
-    return walkGraph(
-      this.db,
-      this.edgesInEffect(key, direction, moment),
-      id,
-      depth
+    const edges = this.edgesInEffect(key, moment).select(
+      direction === 'outgoing'
+        ? ['record.sourceId as origin', 'record.targetId as destination']
+        : ['record.targetId as origin', 'record.sourceId as destination']
     )
+    return walkGraph(this.db, edges, id, depth)
   }
 
   // One statement each, so it applies whole, also in a caller's transaction.
@@ -152,7 +174,6 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
   /** One row per edge connected at the moment: its latest record says so. */
   private edgesInEffect(
     key: GraphRelationKey,
-    direction: 'outgoing' | 'incoming',
     { validAt, knownAt }: GraphMoment
   ) {
     const now = this.clock()
@@ -195,11 +216,6 @@ export class KyselyTemporalGraphStore implements TemporalGraphStore {
               )
           )
         )
-      )
-      .select(
-        direction === 'outgoing'
-          ? ['record.sourceId as origin', 'record.targetId as destination']
-          : ['record.targetId as origin', 'record.sourceId as destination']
       )
   }
 

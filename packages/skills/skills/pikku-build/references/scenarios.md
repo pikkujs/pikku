@@ -31,8 +31,8 @@ introduces them. Read the section that matches what you are writing.
 
 ## The shape of a scenario
 
-Three ship in `packages/functions/test/scenarios/` — keep them green — and every scenario a
-changeset's plan names becomes one more.
+Three ship in `packages/functions/test/scenarios/` — keep them green — and each
+changeset adds more.
 
 ```typescript
 import { pikkuScenario } from '#pikku/scenarios'
@@ -248,8 +248,8 @@ whatever else is listening there, so the scenario goes green having never touche
 ## Running them
 
 ```sh
-bunx --bun pikku scenario run local --spawn                  # server-side, the fast path
-bunx --bun pikku scenario run local --spawn --run browser    # the same journeys, driven as a human
+pikku scenario run local --spawn                  # server-side, the fast path
+pikku scenario run local --spawn --run browser    # the same journeys, driven as a human
 ```
 
 In a multi-app project that one run covers both frontends: each virtual user carries
@@ -276,8 +276,8 @@ Green scenarios tell you the journeys you wrote still work. They say nothing abo
 never wrote a journey for, and that gap is invisible without measuring it:
 
 ```sh
-bunx --bun pikku dev --coverage                        # server, instrumented
-bunx --bun pikku scenario run local --coverage         # against that server
+pikku dev --coverage                        # server, instrumented
+pikku scenario run local --coverage         # against that server
 ```
 
 That writes `coverage/scenario-coverage.json` — which functions each journey exercised. **A function

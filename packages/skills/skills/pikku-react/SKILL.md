@@ -7,6 +7,8 @@ installGroups: [client]
 
 # Pikku React
 
+Commands here are written `pikku ...`. If your shell cannot find `pikku`, run the project's own copy from the project root with `bunx --bun pikku ...`.
+
 The hook names and their argument types come from your generated `api.gen.ts` —
 read it for what this app actually exposes. This skill is the part it cannot
 tell you: which hook a given need calls for, and where the generated client

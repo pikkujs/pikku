@@ -1,6 +1,11 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defineGraph, type GraphService } from '@pikku/core/graph'
+import {
+  defineGraph,
+  type GraphEdge,
+  type GraphRelationKey,
+  type GraphService,
+} from '@pikku/core/graph'
 
 /** Each call returns a graph service over empty storage, on `now` when given. */
 export type TemporalGraphServiceFactory = (
@@ -837,5 +842,132 @@ export const defineTemporalGraphServiceTests = (
       assert.ok(!('anonymise' in plain))
       assert.ok(!('erase' in plain))
     })
+  })
+
+  const key: GraphRelationKey = {
+    graph: 'social',
+    scope: 'alpha',
+    relation: 'follows',
+    from: 'person',
+    to: 'person',
+  }
+  const spell = (value: object) => JSON.stringify(Object.values(value))
+  const spelled = (values: object[]) => values.map(spell).sort()
+
+  /** Follow the pages to the end, `limit` items at a time. */
+  const all = async <Item>(
+    read: (page: { after?: Item; limit: number }) => Promise<Item[]>,
+    limit: number
+  ) => {
+    const items: Item[] = []
+    let page: Item[]
+    do {
+      page = await read({ after: items[items.length - 1], limit })
+      assert.ok(page.length <= limit)
+      items.push(...page)
+    } while (page.length === limit)
+    return items
+  }
+
+  for (const temporal of [false, true]) {
+    describe(`graph catalog [${name}] (temporal: ${temporal})`, () => {
+      const held = async (t: { skip(reason: string): void }) => {
+        const service = await create(() => 1_000)
+        const store = temporal ? service.temporal! : service
+        if (!store.catalog) t.skip('this provider has no catalog')
+        return { store, catalog: store.catalog }
+      }
+
+      test('pages through every relation and scope once', async (t) => {
+        const { store, catalog } = await held(t)
+        if (!catalog) return
+        assert.deepEqual(await catalog.relations({ limit: 10 }), [])
+        const names = ['a', 'A', 'true', 'é', '{"a":1}', '2026-01-02T03:04:05Z']
+        const expected = names.flatMap((scope) => [
+          { ...key, scope },
+          { ...key, scope, relation: 'manages' },
+          { ...key, scope, to: 'team' },
+          { ...key, scope, graph: 'other' },
+        ])
+        for (const relation of expected) {
+          await store.connect(relation, 'x', 'y')
+          await store.connect(relation, 'x', 'z')
+        }
+        const pages = await all<GraphRelationKey>(
+          (page) => catalog.relations(page),
+          5
+        )
+        const parts = ({
+          graph,
+          scope,
+          relation,
+          from,
+          to,
+        }: GraphRelationKey) => [graph, scope, relation, from, to]
+        assert.deepEqual(
+          pages.map((k) => spell(parts(k))).sort(),
+          expected.map((k) => spell(parts(k))).sort()
+        )
+        assert.deepEqual(await catalog.relations({ limit: 100 }), pages)
+        const groups = pages.map((k) => spell([k.graph, k.scope]))
+        assert.equal(groups.filter((g, i) => g !== groups[i - 1]).length, 12)
+      })
+
+      test('pages through the edges of one relation once', async (t) => {
+        const { store, catalog } = await held(t)
+        if (!catalog) return
+        const ids = ['a', 'A', 'a"b', 'true', '[]', '🐥', 'é']
+        const expected = ids.flatMap((from) => ids.map((to) => ({ from, to })))
+        for (const { from, to } of expected) await store.connect(key, from, to)
+        for (const other of [
+          { ...key, scope: 'beta' },
+          { ...key, relation: 'manages' },
+          { ...key, to: 'team' },
+        ]) {
+          await store.connect(other, 'not', 'this')
+        }
+        const read = async (page: { after?: GraphEdge; limit: number }) =>
+          (await catalog.edges(key, page, {})).map(({ from, to }) => ({
+            from,
+            to,
+          }))
+        assert.deepEqual(spelled(await all(read, 5)), spelled(expected))
+        await store.disconnect(key, 'a', 'A')
+        const left = await read({ limit: 100 })
+        assert.equal(left.length, expected.length - 1)
+        assert.ok(!left.some(({ from, to }) => from === 'a' && to === 'A'))
+      })
+    })
+  }
+
+  test(`TemporalGraphStore [${name}] lists the edges of a moment, each with its start`, async (t) => {
+    const clock = { now: 1_000 }
+    const store = (await create(() => clock.now)).temporal!
+    const { catalog } = store
+    if (!catalog) return t.skip('this provider has no catalog')
+    const at = (validAt?: number, knownAt?: number) =>
+      catalog.edges(key, { limit: 10 }, { validAt, knownAt })
+    await store.connect(key, 'alex', 'sam', 100)
+    await store.disconnect(key, 'alex', 'sam', 200)
+    await store.connect(key, 'alex', 'sam', 300)
+    await store.connect(key, 'alex', 'lee', 5_000)
+    const link = { from: 'alex', to: 'sam' }
+    assert.deepEqual(await at(99), [])
+    assert.deepEqual(await at(150), [{ ...link, since: 100 }])
+    assert.deepEqual(await at(200), [])
+    assert.deepEqual(await at(), [{ ...link, since: 300 }])
+    assert.equal((await at(5_000)).length, 2)
+    assert.deepEqual(await at(150, 999), [])
+    clock.now = 2_000
+    await store.disconnect(key, 'alex', 'sam')
+    await store.disconnect(key, 'alex', 'lee', 5_000)
+    assert.deepEqual(await at(), [])
+    // Every edge ended, and the history is still there to look at.
+    assert.equal((await catalog.relations({ limit: 10 })).length, 1)
+    await store.erase(
+      { graph: 'social', scope: 'alpha', type: 'person' },
+      'alex'
+    )
+    assert.deepEqual(await catalog.relations({ limit: 10 }), [])
   })
 }

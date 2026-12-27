@@ -269,6 +269,22 @@ fn wire_addon_declarations_match_the_wirings_addons_golden() {
     assert_eq!(state["rpc"]["wireAddonDeclarations"].to_string(), golden["state"]["rpc"]["wireAddonDeclarations"].to_string());
 }
 
+/// A mounted addon route whose function is a `pikkuSubscribeFunc`: kept as a
+/// stream, refused without `sse: true`, as Go's golden has it.
+#[test]
+fn a_mounted_subscribe_route_must_stream() {
+    let res = run(&go_testdata("wirings-addons"), |_| {});
+    let text = pikku_inspect::jsjson::to_string(res.state.as_ref().unwrap().as_ref()).unwrap();
+    let state: Value = serde_json::from_str(&text).unwrap();
+    let routes = &state["http"]["meta"]["get"];
+    assert_eq!(routes["/api/shop/stock"]["sse"], true);
+    assert!(routes["/api/shop/stock-now"].is_null());
+    assert!(res
+        .diagnostics
+        .iter()
+        .any(|d| d.code.as_deref() == Some("PKU956") && d.message.contains("Route 'GET /api/shop/stock-now'")));
+}
+
 /// Same sources as Go's `TestProjectServicesRead`: what the project's
 /// pikkuServices factory destructures from its second parameter.
 #[test]

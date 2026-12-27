@@ -53,7 +53,7 @@ Check for an existing Better Auth definition first. Preserve custom providers
 and policies. Keep public registration off unless explicitly requested.
 Use the project's secret store for `BETTER_AUTH_SECRET` and, for Google,
 `GOOGLE_OAUTH`. Never commit credentials. Install dependencies, run
-`pikku bootstrap` and `pikku all`, then `pikku db generate`. Review the
+`pikku all`, then `pikku db generate`. Review the
 migration before applying it with `pikku db migrate` locally.
 
 The command configures the backend. Build only the requested sign-in UI

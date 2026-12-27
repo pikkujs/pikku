@@ -197,7 +197,7 @@ set `'agui'`.
 
 ### Generated Fetch Client
 
-After `npx pikku all`, a type-safe client is generated:
+After `pikku all`, a type-safe client is generated:
 
 ```typescript
 import { pikkuFetch } from '@sdk/api/pikku-fetch.gen.js'

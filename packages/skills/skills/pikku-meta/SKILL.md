@@ -3,7 +3,7 @@ name: pikku-meta
 description: >-
   Inspect or evolve an existing project: `pikku meta`/`info` (functions, schemas, wires), `pikku versions`/`release` (breaking changes, semver), `pikku audit`/`update` (vulnerabilities, upgrades).
 installGroups: [core]
-allowed-tools: Bash(yarn pikku meta *), Bash(yarn pikku info *)
+allowed-tools: Bash(pikku meta *), Bash(pikku info *), Bash(bunx --bun pikku meta *), Bash(bunx --bun pikku info *)
 argument-hint: '[context|functions|schemas|workflows|middleware|permissions|wires|apply|versions|release|audit|update]'
 ---
 

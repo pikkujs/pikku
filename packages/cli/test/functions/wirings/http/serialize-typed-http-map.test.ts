@@ -3,6 +3,7 @@ import * as assert from 'assert'
 import { TypesMap } from '../../../../../inspector/src/types-map.js'
 import type { Logger } from '@pikku/core/services'
 import type { HTTPWiringsMeta } from '@pikku/core/http'
+import type { FunctionsMeta } from '@pikku/core/services'
 import { serializeTypedHTTPWiringsMap } from '../../../../src/functions/wirings/http/serialize-typed-http-map.js'
 
 const logger = {
@@ -30,7 +31,8 @@ const refWiredRouteMeta = (): HTTPWiringsMeta =>
 
 const serialize = (
   wiringsMeta: HTTPWiringsMeta,
-  wireAddonDeclarations?: Map<string, { package: string }>
+  wireAddonDeclarations?: Map<string, { package: string }>,
+  addonFunctions?: Record<string, FunctionsMeta>
 ) =>
   serializeTypedHTTPWiringsMap(
     logger,
@@ -42,7 +44,8 @@ const serialize = (
     {},
     '.pikku/pikku-rpc-map.gen.ts',
     '.pikku/pikku-custom-types.gen.d.ts',
-    wireAddonDeclarations
+    wireAddonDeclarations,
+    addonFunctions
   )
 
 describe('serializeTypedHTTPWiringsMap', () => {
@@ -66,6 +69,20 @@ describe('serializeTypedHTTPWiringsMap', () => {
       /FlattenedRPCMap\['console:streamWorkflowRun'\]\['output'\]/
     )
     assert.match(output, /import type \{ FlattenedRPCMap \}/)
+  })
+
+  test('an addon route that is subscribed to is not looked up in the RPC map, which has no entry for it', () => {
+    const output = serialize(
+      refWiredRouteMeta(),
+      new Map([['console', { package: '@pikku/addon-console' }]]),
+      {
+        console: {
+          streamWorkflowRun: { subscribe: { topicPattern: 'runs' } },
+        },
+      } as unknown as Record<string, FunctionsMeta>
+    )
+    assert.doesNotMatch(output, /FlattenedRPCMap/)
+    assert.match(output, /readonly GET: HTTPWiringHandler<unknown, string>/)
   })
 
   test('a namespaced id from an undeclared addon is still a configuration error', () => {

@@ -58,7 +58,7 @@ The browser approval is two steps the user's browser does automatically:
 Install the plugin (separate official package) and enable it:
 
 ```bash
-yarn add @better-auth/api-key   # peer: better-auth ^1.6.19
+bun add @better-auth/api-key   # peer: better-auth ^1.6.19
 ```
 
 ```typescript

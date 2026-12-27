@@ -401,10 +401,10 @@ check` reports it, a check with a name of your own is left alone. **SQLite gets 
 
 ```bash
 # Pick your database
-yarn add @pikku/kysely @pikku/kysely-postgres     # PostgreSQL
-yarn add @pikku/kysely @pikku/kysely-sqlite       # SQLite (stores)
-yarn add @pikku/kysely-node-sqlite                # SQLite on Node
-yarn add @pikku/kysely-bun-sqlite                 # SQLite on Bun
+bun add @pikku/kysely @pikku/kysely-postgres     # PostgreSQL
+bun add @pikku/kysely @pikku/kysely-sqlite       # SQLite (stores)
+bun add @pikku/kysely-node-sqlite                # SQLite on Node
+bun add @pikku/kysely-bun-sqlite                 # SQLite on Bun
 ```
 
 ## API Reference

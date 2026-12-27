@@ -479,7 +479,9 @@ describe('OtlpLogger', () => {
     for (const [name, text] of Object.entries(shapes)) {
       assert.ok(scrubText(text).length <= 8192 * 4, name)
       const single = best(() => scrubText(text))
-      const double = best(() => scrubText(text + text))
+      // Joined before the clock starts, so only scrubbing is timed.
+      const twice = text + text
+      const double = best(() => scrubText(twice))
       assert.ok(
         double < Math.max(single * 3, 5),
         `${name}: ${single.toFixed(1)} ms for 1 MB, ${double.toFixed(1)} ms for 2 MB`

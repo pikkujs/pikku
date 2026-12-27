@@ -24,6 +24,7 @@ export const scenarios: TestScenario[] = [
     expectedSingletonServices: [
       'auditSink',
       'email',
+      'eventHub',
       'greetingStore',
       'logger',
       'notification',
@@ -136,6 +137,7 @@ export const scenarios: TestScenario[] = [
     expectedSingletonServices: [
       'auditSink',
       'email',
+      'eventHub',
       'greetingStore',
       'logger',
       'payment',
@@ -161,6 +163,7 @@ export const scenarios: TestScenario[] = [
     expectedSingletonServices: [
       'auditSink',
       'email',
+      'eventHub',
       'greetingStore',
       'logger',
       'payment',
@@ -211,6 +214,7 @@ export const scenarios: TestScenario[] = [
     expectedSingletonServices: [
       'auditSink',
       'email',
+      'eventHub',
       'greetingStore',
       'logger',
       'notification',
@@ -281,6 +285,7 @@ export const scenarios: TestScenario[] = [
     expectedSingletonServices: [
       'auditSink',
       'email',
+      'eventHub',
       'greetingStore',
       'logger',
       'notification',
@@ -300,6 +305,7 @@ export const scenarios: TestScenario[] = [
     expectedSingletonServices: [
       'auditSink',
       'email',
+      'eventHub',
       'greetingStore',
       'logger',
       'notification',
@@ -385,6 +391,7 @@ export const scenarios: TestScenario[] = [
     expectedSingletonServices: [
       'auditSink',
       'email',
+      'eventHub',
       'greetingStore',
       'logger',
       'secrets',
