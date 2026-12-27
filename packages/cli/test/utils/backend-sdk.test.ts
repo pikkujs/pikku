@@ -5,11 +5,13 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, describe, test } from 'node:test'
+import { Worker } from 'node:worker_threads'
 import {
   assembleBackendSdk,
   exposedClientFiles,
@@ -90,6 +92,86 @@ describe('assembleBackendSdk', () => {
       mocks,
       /import\.meta\.glob\('\.\.\/\.\.\/\.\.\/\.\.\/\.mocks\/\*\/\*\.json'/
     )
+  })
+
+  test('a second pass changes only what changed, and removes what is gone', () => {
+    const { root, outDir } = project({ exposed: ['a'], remote: ['pay'] })
+    const old = join(outDir, 'sdk', 'exposed', 'old', 'gone.gen.ts')
+    put(old, 'export {}\n')
+    put(join(outDir, 'sdk', 'remote', 'manifest.json'), '{}')
+    const assemble = () =>
+      assembleBackendSdk({
+        projectDir: root,
+        rootDir: root,
+        backend: 'api',
+        backendOutDir: outDir,
+        publish: false,
+      })
+    const { dir } = assemble()
+    const types = join(dir, 'exposed', 'contract', 'types.d.ts')
+    const untouched = statSync(join(dir, 'exposed', 'pikku-fetch.gen.ts')).ino
+    assert.ok(existsSync(join(dir, 'exposed', 'old', 'gone.gen.ts')))
+
+    rmSync(old)
+    rmSync(join(outDir, 'sdk', 'remote'), { recursive: true })
+    put(join(outDir, 'types.d.ts'), 'export type T = 2\n')
+    assemble()
+    assert.equal(readFileSync(types, 'utf-8'), 'export type T = 2\n')
+    assert.equal(
+      statSync(join(dir, 'exposed', 'pikku-fetch.gen.ts')).ino,
+      untouched
+    )
+    assert.ok(!existsSync(join(dir, 'exposed', 'old')))
+    assert.ok(!existsSync(join(dir, 'remote')))
+  })
+
+  test('a client can be read at any moment of a new pass', async () => {
+    const { root, outDir } = project({ exposed: ['a'], remote: [] })
+    const assemble = () =>
+      assembleBackendSdk({
+        projectDir: root,
+        rootDir: root,
+        backend: 'api',
+        backendOutDir: outDir,
+        publish: false,
+      })
+    const { dir } = assemble()
+    // Another thread, since a pass does not let go of its own.
+    const shared = new Int32Array(new SharedArrayBuffer(12))
+    const reader = new Worker(
+      `const { readFileSync } = require('node:fs')
+       const { workerData: { shared, file } } = require('node:worker_threads')
+       while (!Atomics.load(shared, 0)) {
+         let whole = false
+         try { whole = readFileSync(file, 'utf-8').endsWith('// end\\n') } catch {}
+         Atomics.add(shared, whole ? 1 : 2, 1)
+       }`,
+      {
+        eval: true,
+        workerData: {
+          shared,
+          file: join(dir, 'exposed', 'contract', 'types.d.ts'),
+        },
+      }
+    )
+    const done = new Promise((resolve, reject) => {
+      reader.once('exit', resolve)
+      reader.once('error', reject)
+    })
+    const generate = (pass: number) => {
+      put(
+        join(outDir, 'types.d.ts'),
+        `export type T = ${pass}\n${'// filler\n'.repeat(2000)}// end\n`
+      )
+      assemble()
+    }
+    generate(0)
+    while (!Atomics.load(shared, 1)) await new Promise((r) => setTimeout(r, 5))
+    Atomics.store(shared, 2, 0)
+    for (let pass = 1; pass <= 200; pass++) generate(pass)
+    Atomics.store(shared, 0, 1)
+    await done
+    assert.equal(Atomics.load(shared, 2), 0)
   })
 
   test('publish is refused when the backend has no remote functions', () => {
