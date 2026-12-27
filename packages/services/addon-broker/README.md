@@ -42,6 +42,31 @@ await stageAction(connections, stageTarget, owner.id, reviewedBinding,
 
 Derive the initiator from trusted execution context. For a rule change send `{ action: 'rule', rule: 'ask' }`, `allow` or `deny` through the corresponding entry point. Granting access for future requests does not run a pending request. A failed operation consumes its approval. Check provider state before attempting another write. See [the OAuth tests](test/approvals.test.ts) for replay and failure cases.
 
+## Accounts with a key
+
+`KeyCalls` makes one call with an account's API key. Decide who may call what before you use it, and keep the record yourself.
+
+```ts
+import { KeyCalls } from '@pikku/addon-broker'
+
+const calls = new KeyCalls()
+calls.services() // each service, its actions and whether an action only reads
+const address = calls.address('@pikku/addon-shopify', typedAddress)
+
+await calls.test({ packageName, address, key }) // accepted, rejected or untested
+const result = await calls.call({ packageName, address, action, input, key })
+```
+
+`key` is a function that returns the stored key. It runs only after the request the connector built has matched the service's profile in `src/profiles.ts`. A profile states the service's address, where the key goes, and the one request each action may make. An action that is not listed cannot be called.
+
+A failed call has `mayHaveHappened`. When it is true, a write was sent and the service did not clearly refuse it. Check the service before trying again.
+
+Five services have a profile: Airtable, Freshdesk, HubSpot, Notion and Shopify. Their requests are tested against simulated answers only. Try each one with a real account before you offer it to people.
+
+## Addresses people choose
+
+`publicFetch()` is the default transport of `KeyCalls`. It refuses private and reserved addresses, connects to exactly the address it checked, and never follows a redirect. Pass it to `OAuthConnections` or `localConnections` as `send` to cover sign-in requests as well. A server's own configuration can open an exact private host and port with `privateHosts: ['search.home:9200']`. Cloud metadata addresses stay closed.
+
 ## Lower-level grants
 
 1. Resolve the authenticated user, organization, project, consumer and connection in the host. A research grant needs a run ID and expiry. An application grant needs its stage ID and type.

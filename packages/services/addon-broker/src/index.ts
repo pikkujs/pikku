@@ -245,6 +245,14 @@ export class AddonBroker {
   }
 }
 export { localConnections } from './local.js'
+export {
+  KeyCalls,
+  type CallResult,
+  type KeyService,
+  type ServiceAction,
+  type ServiceCall,
+} from './calls.js'
+export { publicFetch, type PublicFetchOptions } from './addresses.js'
 export { OAuthConnections, type ConnectionLock } from './connections.js'
 export {
   oauthClients,
