@@ -34,6 +34,8 @@ import type {
   WebhookTeardownResult,
   WebhookVerify,
 } from './webhook-source.types.js'
+import { filterEvent } from './event-filter.js'
+import type { CoreFilteredTrigger } from './trigger.types.js'
 import { webhookSecretCredentialName } from './webhook-source.types.js'
 import {
   childTraceWire,
@@ -331,6 +333,29 @@ export const receiveWebhookSourceRequest = async (
   }
 }
 
+const filtered = async (
+  singletonServices: CoreSingletonServices,
+  trigger: string,
+  { source, event }: WebhookSourceJob
+): Promise<unknown> => {
+  const wired = pikkuState(null, 'trigger', 'triggers').get(trigger)
+  if (!wired || !('filter' in wired)) return event.data
+  const { filter } = wired as CoreFilteredTrigger
+  const level =
+    typeof filter === 'function'
+      ? await filter(singletonServices, {
+          trigger,
+          pikkuUserId: event.pikkuUserId,
+        })
+      : filter
+  const schema = getSourceMeta(source).eventSchemas?.[event.name]
+  return filterEvent(
+    event.data,
+    schema ? pikkuState(null, 'misc', 'schemas').get(schema) : undefined,
+    level
+  )
+}
+
 /** The `pikku-incoming-webhooks` worker: runs the trigger an event was queued for. Throws so the queue retries. */
 export const dispatchWebhookSourceJob = async (
   job: WebhookSourceJob,
@@ -347,13 +372,19 @@ export const dispatchWebhookSourceJob = async (
     return
   }
 
+  const { pikkuUserId } = job.event
   let error: string | undefined
   try {
+    // Before the function runs: one in a remote addon has already sent it on.
+    const data = await filtered(singletonServices, name, job)
     await runPikkuFunc('trigger', name, trigger.pikkuFuncId, {
       singletonServices,
       auth: false,
-      data: () => job.event.data,
-      wire: childTraceWire(wire.trace) as PikkuRawWire,
+      data: () => data,
+      wire: {
+        ...childTraceWire(wire.trace),
+        ...(pikkuUserId ? { pikkuUserId } : {}),
+      } as PikkuRawWire,
     })
   } catch (e) {
     error = e instanceof Error ? e.message : String(e)

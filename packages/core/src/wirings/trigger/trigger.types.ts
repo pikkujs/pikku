@@ -3,6 +3,7 @@ import type {
   CoreSingletonServices,
 } from '../../types/core.types.js'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
+import type { EventFilter } from './event-filter.js'
 import type { CoreNodeConfig } from '../node/node.types.js'
 
 // knowledge: decisions/security/a-trigger-event-runs-as-the-user-its-source-asserts.md
@@ -122,6 +123,19 @@ export interface CoreTrigger<PikkuFunctionConfig = any> {
   description?: string
   /** Filters this trigger in and out of a build — see the `tags` option on `pikku all`. It has no effect at runtime. */
   tags?: string[]
+}
+
+/** A trigger whose function never sees the parts of an event above the chosen level. */
+export interface CoreFilteredTrigger<
+  PikkuFunctionConfig = any,
+> extends CoreTrigger<PikkuFunctionConfig> {
+  /** What is taken out, or how to look it up for the person the event belongs to. */
+  filter:
+    | EventFilter
+    | ((
+        services: CoreSingletonServices,
+        event: { trigger: string; pikkuUserId?: string }
+      ) => EventFilter | Promise<EventFilter>)
 }
 
 export interface TriggerInstance {

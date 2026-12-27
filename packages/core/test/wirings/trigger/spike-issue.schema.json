@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "title": { "type": "string", "security": "public" },
+    "body": { "type": "string", "security": "private" },
+    "author": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" }
+      },
+      "required": ["name", "email"],
+      "additionalProperties": false,
+      "security": "pii"
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "security": "public" },
+          "by": { "type": "string", "security": "pii" }
+        },
+        "required": ["name", "by"],
+        "additionalProperties": false
+      }
+    },
+    "hookToken": { "security": "secret", "type": "string" },
+    "milestone": { "type": ["string", "null"] }
+  },
+  "required": ["title", "body", "author", "labels", "milestone"],
+  "additionalProperties": false
+}

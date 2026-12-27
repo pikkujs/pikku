@@ -1,5 +1,6 @@
 import type { PikkuRawWire } from '../../types/core.types.js'
 import type {
+  CoreFilteredTrigger,
   CoreTrigger,
   CoreTriggerSource,
   TriggerInstance,
@@ -41,6 +42,10 @@ export const wireTrigger = (trigger: CoreTrigger) => {
   const triggers = pikkuState(null, 'trigger', 'triggers')
   triggers.set(trigger.name, trigger)
 }
+
+/** {@link wireTrigger} for a function that must not see everything the event holds, such as one in a remote addon. */
+export const wireFilteredTrigger = (trigger: CoreFilteredTrigger) =>
+  wireTrigger(trigger)
 
 // knowledge: decisions/internals/trigger-declaration-is-split-from-trigger-source.md
 /**
