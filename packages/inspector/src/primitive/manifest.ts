@@ -15,7 +15,13 @@ const reference = z.union([
   source.extend({ export: field }),
   source.extend({ local: field }),
 ])
+/** Words for people, for tools that show an app's systems. */
+const words = {
+  title: z.string().min(1).optional(),
+  description: z.string().min(1).optional(),
+}
 const bindings = z.strictObject({
+  ...words,
   requires: z.array(reference),
   produces: z.array(reference),
   func: reference.optional(),
@@ -25,10 +31,8 @@ export const system = bindings.refine(
   (s) => !!s.func !== !!s.workflow,
   'Expected exactly one func or workflow'
 )
-const binding = z.union([
-  z.strictObject({ from: field }),
-  z.strictObject({ wrap: field }),
-])
+const taken = z.strictObject({ from: field })
+const binding = z.union([taken, z.strictObject({ wrap: field })])
 export const primitive = z
   .strictObject({
     kind: z.string().min(1),
@@ -45,6 +49,8 @@ export const primitive = z
         produces: binding,
         func: binding,
         workflow: binding,
+        title: taken,
+        description: taken,
       })
       .partial(),
   })
@@ -69,6 +75,7 @@ const worldMembers = z
     z.string().regex(/^(?:[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*)?$/),
     z.strictObject({
       id: z.string().min(1),
+      ...words,
       requires: z.array(z.string()),
       produces: z.array(z.string()),
     })

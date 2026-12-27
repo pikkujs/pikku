@@ -327,3 +327,35 @@ test('finds an addon group behind any import condition, and says what to change 
     /#local:score \(export the system\)/
   )
 })
+
+test('a system keeps its words in the world, also through an addon', () => {
+  const f = fixture()
+  try {
+    const described = systemHeader.replace(
+      'func:read',
+      "func:read,title:'Read the tone',description:'Reads how a text sounds.'"
+    )
+    const { systems } = f.inspect(
+      described + 'wire({inputs:[text],systems:{score,report}})'
+    )!.world!
+    assert.equal(systems.score!.title, 'Read the tone')
+    assert.equal(systems.score!.description, 'Reads how a text sounds.')
+    assert.ok(!('title' in systems.report!))
+    assert.throws(
+      () => f.inspect(described.replace("'Read the tone'", 'read')),
+      /title/
+    )
+
+    f.install(
+      f.inspect(addon.replace('map:{', "map:{description:{from:'notes'},"))
+    )
+    assert.equal(
+      f.inspect(app)!.declarations.review!.system.description,
+      'Compare the two revisions'
+    )
+    const without = f.inspect(app.replace(/,notes:'[^']*'/, ''))!
+    assert.ok(!('description' in without.declarations.review!.system))
+  } finally {
+    f.close()
+  }
+})
