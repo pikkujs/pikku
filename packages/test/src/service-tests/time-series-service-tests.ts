@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   defineTimeSeries,
   type TimeSeriesKey,
+  type TimeSeriesScopeKey,
   type TimeSeriesService,
 } from '@pikku/core/time-series'
 
@@ -545,6 +546,84 @@ export const defineTimeSeriesServiceTests = (
         assert.throws(() => series.reader(scope), TypeError)
         await assert.rejects(series.removeScope(scope), TypeError)
       }
+    })
+
+    describe('catalog', () => {
+      const reading = [{ at: 1, id: 'a', value: 1 }]
+      const held = async (t: { skip(reason: string): void }) => {
+        const service = await create()
+        if (!service.catalog) t.skip('this provider has no catalog')
+        return { service, catalog: service.catalog }
+      }
+      const spell = ({ name, scope }: { name: string; scope: string }) =>
+        JSON.stringify([name, scope])
+
+      test('pages through every name and scope once', async (t) => {
+        const { service, catalog } = await held(t)
+        if (!catalog) return
+        assert.deepEqual(await catalog.scopes({ limit: 10 }), [])
+        const expected = ['health', 'Health', 'true', '%'].flatMap((name) =>
+          ['ada', 'Ada', 'a"b', 'é', '🐥', '1'].map((scope) => ({
+            name,
+            scope,
+          }))
+        )
+        for (const key of expected) {
+          for (const series of ['pulse', 'mood']) {
+            await service.record({ ...key, series }, reading)
+          }
+        }
+        const whole = await catalog.scopes({ limit: 100 })
+        assert.deepEqual(whole.map(spell).sort(), expected.map(spell).sort())
+        const paged: TimeSeriesScopeKey[] = []
+        let after: TimeSeriesScopeKey | undefined
+        do {
+          const page = await catalog.scopes({ after, limit: 5 })
+          assert.ok(page.length <= 5)
+          paged.push(...page)
+          after = page.at(-1)
+        } while (after)
+        assert.deepEqual(paged, whole)
+        // Scopes of one name stay together.
+        const names = whole.map((key) => key.name)
+        assert.deepEqual(
+          names.filter((name, i) => name !== names[i - 1]).length,
+          4
+        )
+        assert.deepEqual(
+          await catalog.scopes({ name: 'health', limit: 100 }),
+          whole.filter((key) => key.name === 'health')
+        )
+      })
+
+      test('lists the series of one scope, and forgets removed ones', async (t) => {
+        const { service, catalog } = await held(t)
+        if (!catalog) return
+        const ada = { name: 'health', scope: 'ada' }
+        for (const series of ['pulse', 'mood', 'true']) {
+          await service.record({ ...ada, series }, reading)
+        }
+        await service.record(
+          { name: 'health', scope: 'bob', series: 'x' },
+          reading
+        )
+        await service.record(
+          { name: 'other', scope: 'ada', series: 'y' },
+          reading
+        )
+        assert.deepEqual((await catalog.series(ada)).sort(), [
+          'mood',
+          'pulse',
+          'true',
+        ])
+        await service.remove({ ...ada, series: 'mood' }, {})
+        assert.deepEqual((await catalog.series(ada)).sort(), ['pulse', 'true'])
+        await service.removeScope('health', 'ada')
+        assert.deepEqual(await catalog.series(ada), [])
+        assert.deepEqual(await catalog.scopes({ name: 'health', limit: 10 }), [
+          { name: 'health', scope: 'bob' },
+        ])
+      })
     })
 
     for (const field of ['name', 'scope', 'series'] as const) {

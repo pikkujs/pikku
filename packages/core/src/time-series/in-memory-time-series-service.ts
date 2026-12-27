@@ -1,5 +1,6 @@
 import type {
   TimeSeriesAggregateQuery,
+  TimeSeriesCatalog,
   TimeSeriesKey,
   TimeSeriesObservation,
   TimeSeriesRangeQuery,
@@ -10,6 +11,7 @@ import type {
 type Series = {
   name: string
   scope: string
+  series: string
   entries: TimeSeriesObservation[]
   ids: Set<string>
 }
@@ -54,6 +56,39 @@ const bounds = (
 export class InMemoryTimeSeriesService implements TimeSeriesService {
   private readonly series = new Map<string, Series>()
 
+  readonly catalog: TimeSeriesCatalog = {
+    scopes: async ({ name, after, limit }) => {
+      const held = [...this.series.values()].filter(
+        (target) =>
+          target.entries.length && (name === undefined || target.name === name)
+      )
+      const scopes = new Map(
+        held.map(({ name, scope }) => [
+          JSON.stringify([name, scope]),
+          { name, scope },
+        ])
+      )
+      const order = (
+        a: { name: string; scope: string },
+        b: { name: string; scope: string }
+      ) =>
+        compareCodePoints(a.name, b.name) || compareCodePoints(a.scope, b.scope)
+      return [...scopes.values()]
+        .sort(order)
+        .filter((key) => !after || order(key, after) > 0)
+        .slice(0, limit)
+    },
+    series: async ({ name, scope }) =>
+      [...this.series.values()]
+        .filter(
+          (target) =>
+            target.entries.length &&
+            target.name === name &&
+            target.scope === scope
+        )
+        .map((target) => target.series),
+  }
+
   private find({ name, scope, series }: TimeSeriesKey) {
     return this.series.get(JSON.stringify([name, scope, series]))
   }
@@ -68,6 +103,7 @@ export class InMemoryTimeSeriesService implements TimeSeriesService {
       target = {
         name: key.name,
         scope: key.scope,
+        series: key.series,
         entries: [],
         ids: new Set(),
       }

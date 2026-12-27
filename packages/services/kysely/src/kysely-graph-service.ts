@@ -1,9 +1,11 @@
 import type {
+  GraphCatalog,
   GraphRelationKey,
   GraphService,
   TemporalGraphStore,
 } from '@pikku/core/graph'
 import type { Kysely } from 'kysely'
+import { edgeAfter, listRelations } from './kysely-graph-catalog.js'
 import { graphEdge, graphNamespace, walkGraph } from './kysely-graph-walk.js'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { KyselyTemporalGraphStore } from './kysely-temporal-graph-store.js'
@@ -12,6 +14,27 @@ import { graphSchema, requirePikkuSchema } from './schema/index.js'
 /** Directed relationships stored in the project's SQLite or PostgreSQL database. */
 export class KyselyGraphService implements GraphService {
   readonly temporal: TemporalGraphStore
+
+  readonly catalog: GraphCatalog = {
+    relations: (page) => listRelations(this.db, 'pikkuGraphEdges', page),
+    edges: async (key, { after, limit }) => {
+      const rows = await this.db
+        .selectFrom('pikkuGraphEdges')
+        .where((eb) => eb.and(graphNamespace(key)))
+        .$if(after !== undefined, (query) =>
+          query.where(edgeAfter(['sourceId', 'targetId'], after!))
+        )
+        .select(['sourceId', 'targetId'])
+        .orderBy('sourceId')
+        .orderBy('targetId')
+        .limit(limit)
+        .execute()
+      return rows.map((row) => ({
+        from: JSON.parse(row.sourceId),
+        to: JSON.parse(row.targetId),
+      }))
+    },
+  }
 
   /**
    * `now` replaces the clock temporal history is written and read on. By

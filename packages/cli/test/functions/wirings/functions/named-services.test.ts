@@ -95,6 +95,7 @@ test('a retained registration cannot initialize a pruned sibling', () => {
 test('the named graph registry keeps the provider history store', () => {
   const code = serializeNamedServices(state('notify'), '/gen/services.ts', {})
   assert.match(code, /temporal: graph\.temporal,/)
+  assert.match(code, /catalog: graph\.catalog,/)
   assert.doesNotMatch(code, /graph\.temporal\.bind/)
 })
 
@@ -127,6 +128,7 @@ test('named time series bind the retained definitions to the service', () => {
   assert.match(code, /ReturnType<typeof import\("..\/src\/sales.js"\)/)
   assert.match(code, /\["health"\]\.bind\(timeSeries\)/)
   assert.match(code, /removeScope: timeSeries\.removeScope\.bind\(timeSeries\)/)
+  assert.match(code, /catalog: timeSeries\.catalog,/)
   assert.doesNotMatch(code, /await import\("..\/src\/sales.js"/)
 })
 

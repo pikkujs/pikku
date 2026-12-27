@@ -240,6 +240,20 @@ What they do not do:
 
 Nothing expires by itself, so the table otherwise only grows.
 
+## Looking at what is stored
+
+With `@pikku/addon-admin` wired, someone holding `admin:graph:read` can call:
+
+- `admin:graphListRelations({ cursor?, limit? })` for the relations and scopes
+  that hold edges, a page at a time. `temporal` says which keep history.
+- `admin:graphEdges({ graph, scope, relation, from, to, temporal, cursor?, limit? })`
+  for the IDs one relation links. For a temporal graph, `validAt` and `knownAt`
+  choose the moment, and each link says since when it is in effect.
+
+They cross every scope and show who is linked to whom, so grant them with care.
+A graph stores no names for its nodes, only types and IDs. Wiring the addon does
+not create the tables: an app without a graph answers `available: false`.
+
 ## Storage
 
 When a function requests `graph`, a local project with an open SQLite or
@@ -276,6 +290,9 @@ scope, relation name and endpoint types. Treat each component and ID as
 opaque. Enforce unique directed edges atomically. Resolve a bounded traversal
 in one `related` call. Core passes the direction and depth to the provider.
 Changing a name or endpoint type selects a different namespace.
+
+`catalog` is optional, here and on `temporal`: it lists the relations and edges
+a store holds, for the admin functions above.
 
 A provider that keeps history also supplies `temporal`, a
 `TemporalGraphStore`. Without it, binding a temporal graph throws. Run the
