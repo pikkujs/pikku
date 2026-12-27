@@ -13,7 +13,7 @@ What to reach for and why. For how to call it, run this once: `pikku doc scenari
 
 1. Discover before editing: `pikku scenario list` for what exists, `pikku info functions --verbose` for what a scenario can call.
 2. Edit source files only; never generated output or `.pikku`.
-3. Validate with the narrowest relevant command first, then `pikku all --tsc` when functions, wirings or schemas may have changed. If it fails, fix the source cause and rerun.
+3. Validate with `pikku check`. If it fails, fix the source cause and rerun.
 
 **`pikku tests` does not exist.** It was removed in #865 — scenarios own coverage now. Any reference you find to it is stale.
 

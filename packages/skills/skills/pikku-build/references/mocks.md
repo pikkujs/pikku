@@ -36,7 +36,7 @@ Screens always call `usePikkuQuery('rpc:name')` and `usePikkuMutation('rpc:name'
 
 ## Making it real
 
-Write the `func` so its output matches the mock, delete `mock: true`, run `pikku all`. The mock files stay: mock mode and stories keep using them. A screen needs no change.
+Write the `func` so its output matches the mock, delete `mock: true`, run `pikku check`. The mock files stay: mock mode and stories keep using them. A screen needs no change.
 
 ## Screens built on mocks
 

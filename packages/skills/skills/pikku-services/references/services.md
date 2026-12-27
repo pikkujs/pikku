@@ -93,7 +93,7 @@ The CLI runs these hooks in `pikku dev` and `pikku serve`. The standalone provid
 
 ### Auto-Generated Service Manifest
 
-After `npx pikku all`, Pikku generates `.pikku/pikku-services.gen.ts`, a manifest of which services are actually used by wired functions:
+After `pikku all`, Pikku generates `.pikku/pikku-services.gen.ts`, a manifest of which services are actually used by wired functions:
 
 ```typescript
 export const requiredSingletonServices = {

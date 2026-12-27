@@ -1,7 +1,7 @@
 # Backblaze B2 (`@pikku/backblaze`)
 
 ```bash
-yarn add @pikku/backblaze
+bun add @pikku/backblaze
 ```
 
 `B2Content` implements `ContentService` over Backblaze B2.

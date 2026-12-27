@@ -9,7 +9,7 @@
 ## Installation
 
 ```bash
-yarn add @pikku/jose
+bun add @pikku/jose
 ```
 
 ## API Reference

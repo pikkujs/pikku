@@ -9,7 +9,7 @@
 ## Installation
 
 ```bash
-yarn add @pikku/addon-slack
+bun add @pikku/addon-slack
 ```
 
 ## API Reference

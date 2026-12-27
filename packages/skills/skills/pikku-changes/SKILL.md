@@ -96,6 +96,24 @@ The command checks the plan and, if it refuses, names every problem: fix those a
 There is no field for questions: where you are unsure, write "Decision: ..." in the body. When it
 prints that filing is complete, stop: do not `claim`, `plan`, build or mark anything `done`.
 
+## Building a whole app through the queue
+
+`pikku knowledge gaps` lists every note no change builds yet. File each as one or more changes, and end
+every body with the gap's `Knowledge:` line. The `pikku-build` skill's app workflow says what a change
+is and in which order changesets go. Show the plan once for approval, then
+`pikku changes next --exec <harness> --loop` hands each changeset to a fresh agent, merges it and moves on.
+
+What the queue adds to building a changeset with `pikku-build`:
+
+- Say in the `done --note` which screens you looked at and what that made you change.
+- An approved plan counts as asking for the wires it names, even where `capabilities.<type>` is still `false`.
+- Every scenario the plan names is written, and `pikku knowledge plan progress` is clean before the last
+  change is `done`. What it calls MISSING is built, or deferred with a reason. What it calls a PROBLEM
+  exists but does not do what was planned: fix the app, never defer it and never edit the plan to match.
+
+Before shipping an app built this way, `pikku knowledge validate` passes, `pikku knowledge gaps` lists
+nothing, and every plan under `knowledge/plans/` passes `plan progress`.
+
 ## The loop
 
 **Never poll.** No `sleep` loops, no repeated `list`, no re-running `show` to see if

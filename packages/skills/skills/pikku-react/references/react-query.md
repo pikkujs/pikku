@@ -16,7 +16,7 @@
 Before writing a hook, get the full client surface in one call:
 
 ```bash
-yarn pikku meta clients --json
+pikku meta clients --json
 ```
 
 Returns RPCs, workflows, and channels with descriptions and type names:

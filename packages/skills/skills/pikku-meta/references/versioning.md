@@ -108,9 +108,9 @@ presence is what switches versioning on — with no manifest, nothing is checked
 ## CLI Commands
 
 ```bash
-npx pikku versions init     # Create an empty versioning manifest (run once)
-npx pikku versions check    # Detect contract changes (use in CI)
-npx pikku versions update   # Record current contract hashes
+pikku versions init     # Create an empty versioning manifest (run once)
+pikku versions check    # Detect contract changes (use in CI)
+pikku versions update   # Record current contract hashes
 ```
 
 `init` writes `{ "manifestVersion": 1, "contracts": {} }` and nothing more — it
@@ -140,12 +140,12 @@ clients of the last release, and how do we ship it?". The baseline is
 `pikku.surface.json`, the snapshot committed by the previous release.
 
 ```bash
-npx pikku release init                                   # first run: snapshot + CHANGELOG.md
-npx pikku release diff                                   # vs pikku.surface.json
-npx pikku release diff --against https://api.acme.com/surface.json  # vs any baseline
-npx pikku release diff --fail-on major                   # PR gate
-npx pikku release snapshot --out surface.json            # write a snapshot
-npx pikku release prepare                                # bump package.json, write changelog + snapshot
+pikku release init                                   # first run: snapshot + CHANGELOG.md
+pikku release diff                                   # vs pikku.surface.json
+pikku release diff --against https://api.acme.com/surface.json  # vs any baseline
+pikku release diff --fail-on major                   # PR gate
+pikku release snapshot --out surface.json            # write a snapshot
+pikku release prepare                                # bump package.json, write changelog + snapshot
 ```
 
 `--against` takes three things and tells them apart itself: a directory is read
@@ -172,7 +172,7 @@ named from the repository root.
 Shipping is then one commit on top of that trunk sha:
 
 ```bash
-npx pikku release prepare
+pikku release prepare
 git add package.json CHANGELOG.md pikku.surface.json
 git commit -m "release: v0.4.0"
 git tag v0.4.0
@@ -321,9 +321,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm ci
-      - run: npx pikku versions check
+      - run: bunx --bun pikku versions check
       # Refuse to ship a breaking change to production unintentionally.
-      - run: npx pikku release diff --fail-on major
+      - run: bunx --bun pikku release diff --fail-on major
 ```
 
 ## Complete Example
