@@ -23,9 +23,11 @@ export type Profile = {
   /** One read that shows whether the service accepts a key. */
   check?: { action: string; input: Readonly<Record<string, unknown>> }
   /**
-   * The one request each action may make. `*` stands for one part of the path,
-   * so an id such as `../orders` cannot turn an action into another one. An
-   * action that is missing here cannot be called.
+   * The one request each action may make. `*` stands for an id and `{name}` for
+   * a name people chose, each one part of the path, so an id such as
+   * `../orders` cannot turn an action into another one. What follows the `?`
+   * are the only query parameters it may use, and a write has none. An action
+   * that is missing here cannot be called.
    */
   reads: Readonly<Record<string, string>>
   writes: Readonly<Record<string, string>>
@@ -43,13 +45,13 @@ export const profiles: readonly Profile[] = [
     authenticate: bearer,
     // Without a base to look in, no action can test a key.
     reads: {
-      listRecords: 'GET /v0/app*/*',
-      getRecord: 'GET /v0/app*/*/rec*',
+      listRecords: 'GET /v0/app*/{name}?pageSize&offset&filterByFormula&sort',
+      getRecord: 'GET /v0/app*/{name}/rec*',
     },
     writes: {
-      createRecord: 'POST /v0/app*/*',
-      updateRecord: 'PATCH /v0/app*/*/rec*',
-      deleteRecord: 'DELETE /v0/app*/*/rec*',
+      createRecord: 'POST /v0/app*/{name}',
+      updateRecord: 'PATCH /v0/app*/{name}/rec*',
+      deleteRecord: 'DELETE /v0/app*/{name}/rec*',
     },
   },
   {
@@ -90,20 +92,20 @@ export const profiles: readonly Profile[] = [
     authenticate: bearer,
     check: { action: 'contactList', input: { limit: 1 } },
     reads: {
-      companyGet: 'GET /crm/v3/objects/companies/*',
-      companyList: 'GET /crm/v3/objects/companies',
+      companyGet: 'GET /crm/v3/objects/companies/*?properties',
+      companyList: 'GET /crm/v3/objects/companies?limit&after&properties',
       companySearchByDomain: 'POST /crm/v3/objects/companies/search',
-      contactGet: 'GET /crm/v3/objects/contacts/*',
-      contactList: 'GET /crm/v3/objects/contacts',
+      contactGet: 'GET /crm/v3/objects/contacts/*?properties',
+      contactList: 'GET /crm/v3/objects/contacts?limit&after&properties',
       contactSearch: 'POST /crm/v3/objects/contacts/search',
-      dealGet: 'GET /crm/v3/objects/deals/*',
-      dealList: 'GET /crm/v3/objects/deals',
+      dealGet: 'GET /crm/v3/objects/deals/*?properties',
+      dealList: 'GET /crm/v3/objects/deals?limit&after&properties',
       dealSearch: 'POST /crm/v3/objects/deals/search',
       engagementGet: 'GET /engagements/v1/engagements/*',
-      engagementList: 'GET /engagements/v1/engagements/paged',
+      engagementList: 'GET /engagements/v1/engagements/paged?limit&offset',
       formGetFields: 'GET /marketing/v3/forms/*',
-      ticketGet: 'GET /crm/v3/objects/tickets/*',
-      ticketList: 'GET /crm/v3/objects/tickets',
+      ticketGet: 'GET /crm/v3/objects/tickets/*?properties',
+      ticketList: 'GET /crm/v3/objects/tickets?limit&after&properties',
     },
     writes: {
       companyCreate: 'POST /crm/v3/objects/companies',
@@ -125,7 +127,7 @@ export const profiles: readonly Profile[] = [
   },
   {
     // Left out: token management, uploads, and the actions whose published
-    // input drops everything the caller sends, such as postPage.
+    // input drops what the caller sends, such as postPage.
     packageName: '@pikku/addon-notion',
     title: 'Notion',
     credential: 'notion',
@@ -135,26 +137,26 @@ export const profiles: readonly Profile[] = [
     input: { 'Notion-Version': notionVersion },
     check: { action: 'getSelf', input: {} },
     reads: {
-      getBlockChildren: 'GET /v1/blocks/*/children',
+      getBlockChildren: 'GET /v1/blocks/*/children?start_cursor&page_size',
       getSelf: 'GET /v1/users/me',
       getUser: 'GET /v1/users/*',
-      getUsers: 'GET /v1/users',
-      listComments: 'GET /v1/comments',
+      getUsers: 'GET /v1/users?start_cursor&page_size',
+      listComments: 'GET /v1/comments?block_id&start_cursor&page_size',
       postSearch: 'POST /v1/search',
       retrieveABlock: 'GET /v1/blocks/*',
       retrieveADataSource: 'GET /v1/data_sources/*',
-      retrieveAPage: 'GET /v1/pages/*',
-      retrieveAPageProperty: 'GET /v1/pages/*/properties/*',
+      retrieveAPage: 'GET /v1/pages/*?filter_properties',
+      retrieveAPageProperty:
+        'GET /v1/pages/*/properties/{name}?start_cursor&page_size',
       retrieveComment: 'GET /v1/comments/*',
       retrieveDatabase: 'GET /v1/databases/*',
-      retrievePageMarkdown: 'GET /v1/pages/*/markdown',
+      retrievePageMarkdown: 'GET /v1/pages/*/markdown?include_transcript',
     },
     writes: {
       deleteABlock: 'DELETE /v1/blocks/*',
       deleteAComment: 'DELETE /v1/comments/*',
       movePage: 'POST /v1/pages/*/move',
       patchPage: 'PATCH /v1/pages/*',
-      updatePageMarkdown: 'PATCH /v1/pages/*/markdown',
     },
   },
   {
@@ -170,9 +172,11 @@ export const profiles: readonly Profile[] = [
       getCustomer: 'GET /admin/api/2024-01/customers/*.json',
       getOrder: 'GET /admin/api/2024-01/orders/*.json',
       getProduct: 'GET /admin/api/2024-01/products/*.json',
-      listCustomers: 'GET /admin/api/2024-01/customers.json',
-      listOrders: 'GET /admin/api/2024-01/orders.json',
-      listProducts: 'GET /admin/api/2024-01/products.json',
+      listCustomers:
+        'GET /admin/api/2024-01/customers.json?limit&since_id&query',
+      listOrders: 'GET /admin/api/2024-01/orders.json?limit&status&since_id',
+      listProducts:
+        'GET /admin/api/2024-01/products.json?limit&since_id&collection_id',
     },
     writes: {
       adjustInventory: 'POST /admin/api/2024-01/inventory_levels/adjust.json',

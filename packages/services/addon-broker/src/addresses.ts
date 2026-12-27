@@ -28,7 +28,7 @@ const closed = blockList(
     ['64:ff9b::', 16],
     ['2002::', 16],
     ['2001::', 32],
-    ['fd00:ec2::254', 128],
+    ['fd00:ec2::', 32],
     ['fd20:ce::254', 128],
   ]
 )
@@ -79,8 +79,7 @@ export type PublicFetchOptions = {
 }
 
 /** A slow name lookup must not outlast the caller's time limit. */
-async function beforeAbort<T>(work: Promise<T>, signal?: AbortSignal) {
-  if (!signal) return work
+async function beforeAbort<T>(work: Promise<T>, signal: AbortSignal) {
   const cancelled = new NotSent('The request was cancelled.')
   let stop!: () => void
   const aborted = new Promise<never>((_, fail) => {
@@ -132,7 +131,7 @@ export function publicFetch(options: PublicFetchOptions = {}): ConnectorFetch {
     const url = new URL(input)
     if (url.protocol !== 'https:' || url.username || url.password)
       throw new NotSent('Only plain https addresses can be used.')
-    const signal = init.signal ?? undefined
+    const signal = init.signal ?? AbortSignal.timeout(30_000)
     // Let the platform turn any kind of body into bytes and a content type.
     const { method, headers, body } = new Request(url, {
       method: init.method,
@@ -175,7 +174,6 @@ export function publicFetch(options: PublicFetchOptions = {}): ConnectorFetch {
             chunks.push(chunk)
           })
           answer.on('error', fail)
-          answer.on('aborted', () => fail(new Error('The answer was cut off.')))
           answer.on('end', () => {
             const received = new Headers()
             const raw = answer.rawHeaders
@@ -196,6 +194,8 @@ export function publicFetch(options: PublicFetchOptions = {}): ConnectorFetch {
         }
       )
       request.on('error', fail)
+      // Also covers an answer that was cut off and one that switches protocols.
+      request.on('close', () => fail(new Error('No complete answer came.')))
       request.end(bytes ?? undefined)
     })
   }

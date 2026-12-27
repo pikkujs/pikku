@@ -36,6 +36,7 @@ test('only public addresses count as public', () => {
     '168.63.129.16',
     'fe80::1',
     'fd00:ec2::254',
+    'fd00:ec2::23',
     '64:ff9b::a9fe:a9fe',
     '2002:a9fe:a9fe::',
     '::ffff:169.254.169.254',
@@ -59,6 +60,17 @@ async function respond(request: IncomingMessage, response: ServerResponse) {
   if (request.url === '/moved')
     return response.writeHead(302, { location: 'http://127.0.0.1/' }).end()
   if (request.url === '/empty') return response.writeHead(204).end()
+  if (request.url === '/silent') return
+  if (request.url === '/packed')
+    return response.writeHead(200, { 'content-encoding': 'gzip' }).end('x')
+  if (request.url === '/cut') {
+    response.writeHead(200, { 'content-length': '50' }).write('half')
+    return setTimeout(() => response.destroy(), 20)
+  }
+  if (request.url === '/switch')
+    return request.socket.end(
+      'HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: x\r\n\r\n'
+    )
   if (request.url === '/large') return response.end('x'.repeat(200))
   response.writeHead(200, { 'content-type': 'application/json' })
   response.end('{"ok":true}')
@@ -143,6 +155,19 @@ test('never follows a redirect and bounds the answer', async () => {
   assert.equal((await send('https://a.example.com/empty', {})).status, 204)
   assert.equal(connections.length, 3)
 })
+
+test(
+  'an answer that never completes is an error',
+  { timeout: 5000 },
+  async () => {
+    const { send } = local(['8.8.8.8'])
+    const signal = AbortSignal.timeout(200)
+    await assert.rejects(send('https://a.example.com/silent', { signal }))
+    await assert.rejects(send('https://a.example.com/switch', {}))
+    await assert.rejects(send('https://a.example.com/cut', {}))
+    await assert.rejects(send('https://a.example.com/packed', {}), /encoding/)
+  }
+)
 
 test('a slow name lookup does not outlast the time limit', async () => {
   const send = publicFetch({ resolve: () => new Promise(() => {}) })

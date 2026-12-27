@@ -26,8 +26,14 @@ Studio and Control Plane call `researchAction` for a registered read. Select the
 import { researchAction, stageAction } from '@pikku/addon-broker'
 
 const read = (action: 'request' | 'approve' | 'decline', requestId?: string) =>
-  researchAction(connections, target, owner.id, reader.policy,
-    { action, requestId, resource: selectedLink }, audit)
+  researchAction(
+    connections,
+    target,
+    owner.id,
+    reader.policy,
+    { action, requestId, resource: selectedLink },
+    audit
+  )
 
 const request = await read('request')
 // On an authenticated owner decision for this exact pending request
@@ -36,8 +42,15 @@ if (request.state === 'needsApproval' && ownerApproved) {
 }
 
 // Separately authorized application account and stage
-await stageAction(connections, stageTarget, owner.id, reviewedBinding,
-  { action: 'request', resource: selectedJob }, audit, 'agent')
+await stageAction(
+  connections,
+  stageTarget,
+  owner.id,
+  reviewedBinding,
+  { action: 'request', resource: selectedJob },
+  audit,
+  'agent'
+)
 ```
 
 Derive the initiator from trusted execution context. For a rule change send `{ action: 'rule', rule: 'ask' }`, `allow` or `deny` through the corresponding entry point. Granting access for future requests does not run a pending request. A failed operation consumes its approval. Check provider state before attempting another write. See [the OAuth tests](test/approvals.test.ts) for replay and failure cases.
@@ -57,7 +70,11 @@ await calls.test({ packageName, address, key }) // accepted, rejected or unteste
 const result = await calls.call({ packageName, address, action, input, key })
 ```
 
-`key` is a function that returns the stored key. It runs only after the request the connector built has matched the service's profile in `src/profiles.ts`. A profile states the service's address, where the key goes, and the one request each action may make. An action that is not listed cannot be called.
+Store the address that `address()` returned together with the key, and never take it from whoever asks for an action: it decides where the key is sent.
+
+`key` is a function that returns the stored key. It runs only after the request the connector built has matched the service's profile in `src/profiles.ts`. A profile states the service's address, where the key goes, and the one request each action may make. An action that is not listed cannot be called, and neither can one with a field its connector would drop without saying so.
+
+`output` is what the service answered. It is not checked against the connector's own output schema, because several of those refuse what their service really sends.
 
 A failed call has `mayHaveHappened`. When it is true, a write was sent and the service did not clearly refuse it. Check the service before trying again.
 

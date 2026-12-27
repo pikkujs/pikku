@@ -32,6 +32,7 @@ export type ServiceCall = {
   key: () => Promise<string>
 }
 export type CallResult =
+  /** `output` is what the service answered, unchecked. */
   | { state: 'done'; output: unknown }
   | {
       state: 'failed'
@@ -43,8 +44,6 @@ export type CallResult =
     }
 
 const literal = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-const pattern = (text: string, part: string) =>
-  new RegExp('^' + text.split('*').map(literal).join(part) + '$')
 
 function hostOf(profile: Profile, address: string | undefined) {
   const { host } = new URL(profile.origin)
@@ -58,7 +57,9 @@ function hostOf(profile: Profile, address: string | undefined) {
     url?.protocol !== 'https:' ||
     url.username ||
     url.password ||
-    !pattern(host, '[a-z0-9-]+').test(url.host)
+    !new RegExp('^' + literal(host).replace('*', '[a-z0-9-]+') + '$').test(
+      url.host
+    )
   )
     throw new BadRequestError('Use an address like ' + host + '.')
   return url.host
@@ -68,6 +69,18 @@ const actionsOf = ({ reads, writes }: Profile): ServiceAction[] => [
   ...Object.keys(reads).map((name) => ({ name, effect: 'read' as const })),
   ...Object.keys(writes).map((name) => ({ name, effect: 'write' as const })),
 ]
+
+/** The first field the connector would leave out without saying so. */
+function droppedField(given: unknown, kept: unknown): string | undefined {
+  if (typeof given !== 'object' || typeof kept !== 'object') return
+  if (!given || !kept) return
+  for (const [field, value] of Object.entries(given)) {
+    if (value === undefined) continue
+    if (!Object.hasOwn(kept, field)) return field
+    const inside = droppedField(value, (kept as Record<string, unknown>)[field])
+    if (inside) return inside
+  }
+}
 
 /** Without the parts the profile fills in for everyone. */
 function inputSchema(input: z.ZodType, profile: Profile) {
@@ -84,13 +97,37 @@ function inputSchema(input: z.ZodType, profile: Profile) {
   }
 }
 
-function matches(request: string, method: string, path: string) {
-  const [expected, template] = request.split(' ') as [string, string]
+const id = '[A-Za-z0-9_-]+'
+// Encoded, so it can hold spaces and any language, but nothing that could be
+// read as more of the address: / \ ? # % ; or a control character.
+const name = '(?:[^/%;]|%(?!2[35f]|3[bf]|5c|[01][0-9a-f]|7f)[0-9a-f]{2})+'
+const template = (path: string) =>
+  new RegExp(
+    '^' +
+      path
+        .split(/(\*|\{name\})/)
+        .map((p) => (p === '*' ? id : p === '{name}' ? name : literal(p)))
+        .join('') +
+      '$',
+    'i'
+  )
+
+/** Whether this is the one request a profile lists for an action. */
+export function fits(request: string, host: string, method: string, url: URL) {
+  const [expected, target] = request.split(' ') as [string, string]
+  const [path, query] = target.split('?') as [string, string | undefined]
+  const allowed = query?.split('&') ?? []
   return (
+    url.origin === 'https://' + host &&
+    !url.username &&
+    !url.password &&
+    !url.hash &&
     method === expected &&
-    // An encoded slash or an unfilled placeholder is not an id.
-    !/%2f|%5c|%7b|%7d/i.test(path) &&
-    pattern(template, '[^/]+').test(path)
+    template(path).test(url.pathname) &&
+    // `sort[0][field]` is part of `sort`.
+    [...url.searchParams.keys()].every((key) =>
+      allowed.includes(key.split('[')[0]!)
+    )
   )
 }
 
@@ -174,6 +211,10 @@ export class KeyCalls {
         throw new BadRequestError('The input does not fit this action.')
       }
     }
+    // Otherwise a new title could go out as an empty one, and look like a success.
+    const dropped = droppedField(call.input, input ?? {})
+    if (dropped)
+      throw new BadRequestError(`This action cannot send "${dropped}".`)
     const { variables, publicFields } = profile.configure?.(host) ?? {}
     const services = await entry.services(
       profile.credential,
@@ -182,6 +223,7 @@ export class KeyCalls {
     )
 
     let sent = false
+    let over = false
     let status: number | undefined
     // The connector may wrap what is thrown here, so keep the original.
     let stopped: { error: unknown } | undefined
@@ -201,13 +243,7 @@ export class KeyCalls {
         async (target, init) => {
           const url = new URL(target)
           const method = init.method ?? 'GET'
-          if (
-            url.origin !== 'https://' + host ||
-            url.username ||
-            url.password ||
-            url.hash ||
-            !matches(request, method, url.pathname)
-          )
+          if (!fits(request, host, method, url))
             stop(new BadRequestError('The input does not fit this action.'))
           // Only the content type and body come from the connector.
           const headers = new Headers(profile.headers)
@@ -219,6 +255,8 @@ export class KeyCalls {
           if (!/^[\x21-\x7e]+$/.test(key))
             stop(new BadRequestError('This key has characters no key has.'))
           headers.set(...profile.authenticate(key))
+          // The connector stopped waiting, so the caller already has an answer.
+          if (over) throw new NotSent('The request was cancelled.')
           sent = true
           const response = await this.send(url.href, {
             method,
@@ -235,13 +273,12 @@ export class KeyCalls {
         },
         () => handler.func(services, input)
       )
-      return {
-        state: 'done',
-        output: handler.output
-          ? await handler.output.parseAsync(output)
-          : output,
-      }
+      // Not checked against the connector's own output schema: several of those
+      // refuse what their service really sends, and a write that went through
+      // must not look like one that failed.
+      return { state: 'done', output }
     } catch {
+      over = true
       if (stopped) throw stopped.error
       // What went wrong stays out of the message: it may quote the service.
       const refused = status !== undefined && status >= 400 && status < 500

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { z } from 'zod'
 import { KeyCalls } from '../dist/index.js'
 import { NotSent } from '../dist/addresses.js'
+import { fits } from '../dist/calls.js'
 import { loadConnector } from '../dist/catalogue.js'
 import { profiles } from '../dist/profiles.js'
 
@@ -10,7 +11,8 @@ type Sent = { url: string; init: RequestInit }
 const airtable = '@pikku/addon-airtable'
 const shopify = '@pikku/addon-shopify'
 const key = async () => 'secret-key'
-const record = { baseId: 'app1', tableId: 'People', recordId: 'rec1' }
+const table = { baseId: 'app1', tableId: 'People' }
+const record = { ...table, recordId: 'rec1' }
 
 function calls(answer: (sent: Sent) => Response | Promise<Response>) {
   const sent: Sent[] = []
@@ -80,21 +82,26 @@ test('every listed action of every service sends its one request', async () => {
             })
           )
         : {}
-      await broker.call({
+      const result = await broker.call({
         packageName,
         address,
         action,
         key,
         input: input as Record<string, unknown>,
       })
+      assert.equal(result.state, 'done', name)
       assert.equal(sent.length, 1, name)
       assert.equal(sent[0].init.method, request.split(' ')[0], name)
+      assert.equal(sent[0].init.redirect, 'error', name)
+      assert.ok(sent[0].init.signal, name + ' has no time limit')
       assert.doesNotMatch(
         sent[0].url + JSON.stringify([...new Headers(sent[0].init.headers)]),
         /placeholder|undefined/,
         name
       )
     }
+    for (const write of Object.values(profile.writes))
+      assert.doesNotMatch(write, /\?/)
     for (const read of Object.keys(profile.reads))
       assert.ok(!Object.hasOwn(profile.writes, read), read + ' is listed twice')
   }
@@ -137,7 +144,7 @@ test('returns what the service answered', async () => {
       packageName: airtable,
       action: 'listRecords',
       key,
-      input: record,
+      input: table,
     }),
     { state: 'done', output: { records: [], offset: 'next' } }
   )
@@ -156,6 +163,12 @@ test('an id cannot turn one action into another', async () => {
     { ...record, recordId: '' },
     { ...record, tableId: 'a%2Fb' },
     { ...record, recordId: 'rec1#x' },
+    { ...record, recordId: 'rec1?records[]=rec2' },
+    { ...record, recordId: 'rec1;x' },
+    { ...record, recordId: 'rec1%00' },
+    { ...record, tableId: 'a%252fb' },
+    { ...record, tableId: 'a%3Fb' },
+    { ...record, tableId: 'People?fields[]=Name' },
   ])
     await assert.rejects(
       broker.call({
@@ -179,6 +192,129 @@ test('an id cannot turn one action into another', async () => {
   )
   assert.equal(sent.length, 0)
   assert.equal(keyRead, false)
+})
+
+test('only the listed request fits an action', () => {
+  const host = 'api.airtable.com'
+  const [read, write] = ['GET /v0/*/{name}?limit&sort', 'POST /v0/*/{name}']
+  const fit = (request: string, method: string, url: string) =>
+    fits(request, host, method, new URL(url))
+  const list = 'https://api.airtable.com/v0/app1/Sales%20L%C3%A4nder'
+  assert.ok(fit(read, 'GET', list + '?limit=1&sort[0][field]=a'))
+  assert.ok(fit(write, 'POST', list))
+  for (const [request, method, url] of [
+    [read, 'POST', list],
+    [write, 'DELETE', list],
+    [write, 'POST', list + '?limit=1'],
+    [read, 'GET', list + '?view=x'],
+    [read, 'GET', list + '#x'],
+    [read, 'GET', list + '/x'],
+    [read, 'GET', 'https://evil.test/v0/app1/People'],
+    [read, 'GET', 'http://api.airtable.com/v0/app1/People'],
+    [read, 'GET', 'https://api.airtable.com:8443/v0/app1/People'],
+    [read, 'GET', 'https://me@api.airtable.com/v0/app1/People'],
+  ])
+    assert.ok(!fit(request, method, url), method + ' ' + url)
+})
+
+test('only the content type and body come from the connector', async () => {
+  const { calls: broker, sent } = calls(json({}))
+  const input = { ...table, fields: { Name: 'Ada' } }
+  await broker.call({
+    packageName: airtable,
+    action: 'createRecord',
+    key,
+    input,
+  })
+  assert.deepEqual(Object.fromEntries(new Headers(sent[0].init.headers)), {
+    accept: 'application/json',
+    authorization: 'Bearer secret-key',
+    'content-type': 'application/json',
+    'user-agent': 'pikku-broker',
+  })
+})
+
+// What the services really answer, taken from their API documentation.
+test('an ordinary answer counts as a success', async () => {
+  const freshdesk = '@pikku/addon-freshdesk'
+  const order = {
+    id: 1,
+    note: null,
+    phone: null,
+    fulfillment_status: null,
+    line_items: [{ id: 2, sku: null }],
+  }
+  const at = { [freshdesk]: 'a.freshdesk.com', [shopify]: 'a.myshopify.com' }
+  const gone = () => new Response(null, { status: 204 })
+  for (const [packageName, action, input, answer] of [
+    [freshdesk, 'ticketGetAll', {}, json([{ id: 1, group_id: null }])],
+    [freshdesk, 'contactGetAll', {}, json([])],
+    [freshdesk, 'ticketDelete', { id: '1' }, gone],
+    ['@pikku/addon-hubspot', 'dealDelete', { dealId: '1' }, gone],
+    [
+      shopify,
+      'createOrder',
+      { lineItems: [{ variantId: 1, quantity: 1 }] },
+      json({ order }, 201),
+    ],
+    [
+      shopify,
+      'listProducts',
+      {},
+      json({ products: [{ id: 1, body_html: null }] }),
+    ],
+  ] as const) {
+    const { calls: broker } = calls(answer)
+    const address = (at as Record<string, string>)[packageName]
+    const call = { packageName, address, action, key, input }
+    assert.equal((await broker.call(call)).state, 'done', action)
+  }
+  const { calls: broker } = calls(json([{ id: 1 }]))
+  const account = { packageName: freshdesk, address: at[freshdesk], key }
+  assert.equal(await broker.test(account), 'accepted')
+})
+
+test('refuses what a connector would leave out', async () => {
+  const { calls: broker, sent } = calls(json({}))
+  const notion = '@pikku/addon-notion'
+  const text = [{ text: { content: 'New title' } }]
+  for (const [packageName, action, input, field] of [
+    [
+      notion,
+      'patchPage',
+      { page_id: 'p1', properties: { Name: { title: text } } },
+      'text',
+    ],
+    [
+      '@pikku/addon-freshdesk',
+      'ticketCreate',
+      { subject: 'Broken', priority: 4 },
+      'priority',
+    ],
+    [notion, 'getSelf', { extra: 1 }, 'extra'],
+  ] as const)
+    await assert.rejects(
+      broker.call({
+        packageName,
+        address: packageName === notion ? undefined : 'a.freshdesk.com',
+        action,
+        key,
+        input,
+      }),
+      new RegExp(`cannot send "${field}"`)
+    )
+  assert.equal(sent.length, 0)
+  const properties = {
+    Done: { checkbox: true },
+    State: { status: { name: 'x' } },
+  }
+  await broker.call({
+    packageName: notion,
+    action: 'patchPage',
+    key,
+    input: { page_id: 'p1', properties },
+  })
+  assert.deepEqual(JSON.parse(String(sent[0].init.body)), { properties })
 })
 
 test('a customer address has to fit the service', () => {
@@ -207,6 +343,7 @@ test('actions that were not reviewed cannot be called', async () => {
   const { calls: broker, sent } = calls(json({}))
   for (const [packageName, action] of [
     ['@pikku/addon-notion', 'createAToken'],
+    ['@pikku/addon-notion', 'updatePageMarkdown'],
     ['@pikku/addon-notion', 'toString'],
     ['@pikku/addon-zendesk', 'listTickets'],
   ])
@@ -226,7 +363,7 @@ test('says whether a failed write may have happened', async () => {
       packageName: airtable,
       action,
       key,
-      input: { ...record, fields: {} },
+      input: action === 'listRecords' ? table : { ...table, fields: {} },
     })
     assert.equal(result.state, 'failed')
     return result.state === 'failed' && result.mayHaveHappened
@@ -248,7 +385,7 @@ test('a failure never repeats the answer or the key', async () => {
     packageName: airtable,
     action: 'listRecords',
     key,
-    input: record,
+    input: table,
   })
   assert.deepEqual(result, {
     state: 'failed',
@@ -261,7 +398,7 @@ test('a failure never repeats the answer or the key', async () => {
       packageName: airtable,
       action: 'listRecords',
       key: async () => 'secret key\n',
-      input: record,
+      input: table,
     }),
     (error: Error) => !error.message.includes('secret key')
   )
@@ -279,7 +416,7 @@ test("passes on the host's own error when the key cannot be read", async () => {
         packageName: airtable,
         action: 'listRecords',
         key,
-        input: record,
+        input: table,
       }),
       gone
     )
