@@ -33,6 +33,15 @@ export const outputSchema = (column: CollectionColumn): string => {
   return column.nullable ? `${base}.nullable()` : base
 }
 
+/**
+ * What a row carries in a column. A time is a `Date`: it travels as text, and
+ * the generated client turns it back into one before the app sees it.
+ */
+export const rowValueSchema = (column: CollectionColumn): string =>
+  valueKind(column) === 'datetime'
+    ? `z.date()${column.nullable ? '.nullable()' : ''}`
+    : outputSchema(column)
+
 // Postgres answers a value that does not fit the column's type with a server
 // error, so each one is refused here, as any other bad input.
 const DATETIME =

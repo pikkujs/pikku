@@ -9,12 +9,12 @@ tags: [roles, scopes, kysely, system-roles]
 
 `KyselyScopeService.createRole` in `packages/services/kysely/src/kysely-scope-service.ts`
 throws `SystemRoleShadowedError` when `isSystemRole(role.name)` is true
-(`kysely-scope-service.ts:167-170`). `isSystemRole` reads the `system` flag from the
-`pikkuRoles` table for that name (`kysely-scope-service.ts:221-228`).
+(`kysely-scope-service.ts:182-185`). `isSystemRole` reads the `system` flag from the
+`pikkuRoles` table for that name (`kysely-scope-service.ts:241-248`).
 
 The method's doc comment gives the reason for asking the store rather than the generated
 declaration list: the store is where a shadow would collide, and a role whose declaration
-was deleted stays immutable until it is pruned (`kysely-scope-service.ts:214-220`).
+was deleted stays immutable until it is pruned (`kysely-scope-service.ts:234-240`).
 
 The schema comment says the same refusal exists because "two rows answering to one name
 would make 'does Susan hold `buyer`?' depend on which one the store returned"
@@ -22,4 +22,4 @@ would make 'does Susan hold `buyer`?' depend on which one the store returned"
 
 **What this rules out:** a console role sharing a system role's name, and checking the
 name against the code's declaration list instead of the store. `deleteRole` and
-`setRoleScopes` apply the same `isSystemRole` guard (`kysely-scope-service.ts:191-201`).
+`setRoleScopes` apply the same `isSystemRole` guard (`kysely-scope-service.ts:211-221`).
