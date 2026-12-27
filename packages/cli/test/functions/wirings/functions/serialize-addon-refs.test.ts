@@ -58,6 +58,63 @@ describe('serializeAddonRefs', () => {
     assert.match(output, /export const refCLI/)
   })
 
+  test('a subscribed function gets its own proxy, as ref() has no type for it', () => {
+    const route = (name: string, sse: boolean | null) => ({
+      method: 'get',
+      route: `/${name}`,
+      func: { pikkuFuncId: `ext:${name}` },
+      sse,
+    })
+    const output = serializeAddonRefs({
+      addonHttp: {
+        ext: {
+          routes: {
+            routes: {
+              hello: route('hello', null),
+              events: route('events', true),
+            },
+          },
+        },
+      },
+      addonChannel: {
+        ext: { live: { follow: { pikkuFuncId: 'ext:events' } } },
+      },
+      addonCli: {},
+      addonFunctions: {
+        ext: { hello: {}, events: { subscribe: { topicPattern: 'news' } } },
+      } as any,
+    })
+    assert.match(output, /func: ref\("ext:hello"\)/)
+    assert.match(output, /func: __refSubscribe\("ext:events"\), "sse": true/)
+    assert.match(output, /"follow": \{ func: __refSubscribe\("ext:events"\)/)
+    assert.doesNotMatch(output, /[^_]ref\("ext:events"\)/)
+    assert.match(output, /const __refSubscribe = /)
+    assert.doesNotMatch(serializeAddonRefs(state), /__refSubscribe/)
+  })
+
+  test('lists stay writable inside the const maps', () => {
+    const output = serializeAddonRefs({
+      ...state,
+      addonHttp: {
+        ext: {
+          routes: {
+            tags: ['public'],
+            routes: {
+              hello: {
+                method: 'get',
+                route: '/hello',
+                func: { pikkuFuncId: 'ext:hello' },
+                tags: ['greeting'],
+              },
+            },
+          },
+        },
+      },
+    })
+    assert.match(output, /tags: \["public"\] as string\[\]/)
+    assert.match(output, /"tags": \["greeting"\] as string\[\]/)
+  })
+
   test('emits empty maps when there are no addon contracts', () => {
     const output = serializeAddonRefs({
       addonHttp: {},

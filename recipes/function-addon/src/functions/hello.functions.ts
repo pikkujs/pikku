@@ -1,4 +1,4 @@
-import { pikkuSessionlessFunc } from '#pikku/addon/function'
+import { pikkuSessionlessFunc, pikkuSubscribeFunc } from '#pikku/addon/function'
 import { addonMiddleware } from '../middleware.js'
 
 export const hello = pikkuSessionlessFunc<
@@ -28,4 +28,12 @@ export const hello = pikkuSessionlessFunc<
     category: 'Communication',
     type: 'action',
   },
+})
+
+export const helloEvents = pikkuSubscribeFunc<
+  { name: string },
+  `hello:${string}`
+>({
+  description: 'Hear when somebody is greeted',
+  func: async (_services, { name }) => `hello:${name}`,
 })

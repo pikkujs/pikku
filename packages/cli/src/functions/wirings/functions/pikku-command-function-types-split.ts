@@ -155,6 +155,7 @@ export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
       addonHttp: visitState.exportedContracts.addonHttp,
       addonChannel: visitState.exportedContracts.addonChannel,
       addonCli: visitState.exportedContracts.addonCli,
+      addonFunctions: visitState.addonFunctions,
     })
 
     const eventHubTopics = serializeEventHubTopics(

@@ -1,4 +1,5 @@
 import type { ChannelsMeta } from '@pikku/core/channel'
+import { isAddonSubscribe } from '../../../utils/addon-subscribe.js'
 import { serializeImportMap } from '../../../utils/serialize-import-map.js'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
 import type { TypesMap } from '@pikku/inspector'
@@ -145,6 +146,13 @@ function generateChannels(
       for (const [method, { pikkuFuncId }] of Object.entries(route)) {
         // Addon functions are namespaced ('ns:fn') and their types aren't in
         // the consumer's local typesMap, but are reachable via FlattenedRPCMap.
+        if (isAddonSubscribe(addonFunctions, pikkuFuncId)) {
+          channelsObject[name].routes[key][method] = {
+            inputTypes: ['unknown'],
+            outputTypes: ['string'],
+          }
+          continue
+        }
         if (pikkuFuncId.includes(':')) {
           const inputType = `FlattenedRPCMap['${pikkuFuncId}']['input']`
           const outputType = `FlattenedRPCMap['${pikkuFuncId}']['output']`

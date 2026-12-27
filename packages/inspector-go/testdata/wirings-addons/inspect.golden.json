@@ -454,6 +454,42 @@
       "metaInputTypes": [],
       "meta": {
         "get": {
+          "/api/shop/stock": {
+            "pikkuFuncId": "shop:stockEvents",
+            "packageName": "@fixture/shop-addon",
+            "route": "/api/shop/stock",
+            "sourceFile": "<fixture>/src/http.ts",
+            "method": "get",
+            "tags": [
+              "app"
+            ],
+            "sse": true,
+            "groupBasePath": "/api/shop",
+            "requiresSession": true
+          },
+          "/api/ext/stock": {
+            "pikkuFuncId": "shop:stockEvents",
+            "packageName": "@fixture/shop-addon",
+            "route": "/api/ext/stock",
+            "sourceFile": "<fixture>/src/http.ts",
+            "method": "get",
+            "tags": [
+              "app"
+            ],
+            "sse": true,
+            "groupBasePath": "/api/ext",
+            "requiresSession": true
+          },
+          "/shop/stock": {
+            "pikkuFuncId": "shop:stockEvents",
+            "packageName": "@fixture/shop-addon",
+            "route": "/shop/stock",
+            "sourceFile": "<fixture>/src/http.ts",
+            "method": "get",
+            "sse": true,
+            "groupBasePath": "/shop",
+            "requiresSession": true
+          },
           "/messaging/whatsapp": {
             "pikkuFuncId": "messaging__whatsapp__verify",
             "route": "/messaging/whatsapp",
@@ -1268,6 +1304,7 @@
         "shop:charge",
         "bare:ping",
         "shop:refund",
+        "shop:stockEvents",
         "chatHandler",
         "messaging:chat-ws",
         "nightly",
@@ -1405,6 +1442,17 @@
           "webhookReceive": true,
           "inputSchemaName": null,
           "outputSchemaName": null
+        },
+        "stockEvents": {
+          "pikkuFuncId": "stockEvents",
+          "functionType": "user",
+          "funcWrapper": "pikkuSubscribeFunc",
+          "sessionless": false,
+          "inputSchemaName": null,
+          "outputSchemaName": null,
+          "subscribe": {
+            "topicPattern": "stock"
+          }
         }
       },
       "bare": {
@@ -1847,6 +1895,23 @@
                     "packageName": "@fixture/shop-addon"
                   }
                 }
+              },
+              "stock": {
+                "method": "get",
+                "route": "/stock",
+                "sse": true,
+                "func": {
+                  "pikkuFuncId": "shop:stockEvents",
+                  "packageName": "@fixture/shop-addon"
+                }
+              },
+              "stockNow": {
+                "method": "get",
+                "route": "/stock-now",
+                "func": {
+                  "pikkuFuncId": "shop:stockEvents",
+                  "packageName": "@fixture/shop-addon"
+                }
               }
             }
           }
@@ -2038,13 +2103,28 @@
     },
     {
       "level": "critical",
-      "code": "PKU559",
-      "message": "No function metadata found for 'x:listCharges'."
+      "code": "PKU956",
+      "message": "Subscribe function 'shop:stockEvents' is wired as Route 'GET /api/shop/stock-now'. A subscribe function is wired only as an `sse: true` HTTP route or a channel `onMessageWiring` action, because only those streams can be subscribed to a topic."
     },
     {
       "level": "critical",
       "code": "PKU559",
       "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
+      "code": "PKU956",
+      "message": "Subscribe function 'shop:stockEvents' is wired as Route 'GET /api/ext/stock-now'. A subscribe function is wired only as an `sse: true` HTTP route or a channel `onMessageWiring` action, because only those streams can be subscribed to a topic."
+    },
+    {
+      "level": "critical",
+      "code": "PKU559",
+      "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
+      "code": "PKU956",
+      "message": "Subscribe function 'shop:stockEvents' is wired as Route 'GET /shop/stock-now'. A subscribe function is wired only as an `sse: true` HTTP route or a channel `onMessageWiring` action, because only those streams can be subscribed to a topic."
     },
     {
       "level": "critical",
@@ -2385,7 +2465,7 @@
     }
   ],
   "validationPass": {
-    "start": 78,
-    "end": 105
+    "start": 81,
+    "end": 108
   }
 }
