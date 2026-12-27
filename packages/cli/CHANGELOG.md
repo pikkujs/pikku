@@ -1,3 +1,27 @@
+## 0.12.238
+
+### Patch Changes
+
+- 6f6d2ca: An administrator can see which relationships an app stores. `admin:graphListRelations` and `admin:graphEdges` are new, read-only and gated by the new `admin:graph:read` scope. For a graph that keeps history they read the links in effect at a moment, each with the time it took effect. Wiring the admin addon still creates no graph tables in an app that uses no graph.
+
+  A `GraphService` and its `temporal` store may now offer `catalog`, which lists the relations and edges they hold. The memory and Kysely providers do. `catalog` can no longer be the name of a graph declared for generated functions.
+
+- c081896: An administrator can see which time series an app holds. `admin:timeSeriesListScopes`, `admin:timeSeriesOverview` and `admin:timeSeriesReadings` are new, read-only and gated by the new `admin:timeSeries:read` scope. An app that records nothing gets no table for it.
+
+  A `TimeSeriesService` may now offer `catalog`, which lists the names, scopes and series that hold readings. The memory and Kysely providers do. `catalog` can no longer be the name of a definition.
+
+- 3982e3c: Generated types import a type from a workspace package through the entry that is its file (`@acme/lib/library`), instead of a relative path into that package's `dist`, which stopped resolving once the generated files were copied and silently turned the type into `any`.
+- Updated dependencies [6f6d2ca]
+- Updated dependencies [c081896]
+- Updated dependencies [8a9c4df]
+- Updated dependencies [3ae19c3]
+  - @pikku/better-auth@0.12.74
+  - @pikku/core@0.12.180
+  - @pikku/kysely@0.13.58
+  - @pikku/test@0.12.10
+  - @pikku/inspector@0.12.139
+  - @pikku/skills@0.12.98
+
 ## 0.12.237
 
 ### Patch Changes
