@@ -27,15 +27,6 @@ export { InMemoryCacheService } from '../cache/in-memory-cache-service.js'
 export type { CacheService } from '../cache/cache-service.js'
 export { LocalSecretService } from './local-secrets.js'
 export { LocalEmailService } from './local-email-service.js'
-export {
-  TemplateEmailService,
-  type RenderedEmail,
-  type TemplateEmailInput,
-  type TemplateEmailServiceOptions,
-  type TemplateRender,
-  type TemplateRenderingEmailService,
-  type TypedEmailService,
-} from './template-email-service.js'
 export { LocalCredentialService } from './local-credential-service.js'
 export { LocalVariablesService } from './local-variables.js'
 export { ConsoleLogger, JsonConsoleLogger } from './logger-console.js'
@@ -111,7 +102,6 @@ export type {
   SendEmailInput,
   SendEmailResult,
   SendHTMLEmailInput,
-  SendTemplateEmailInput,
   SendTextEmailInput,
 } from './email-service.js'
 export {

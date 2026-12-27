@@ -4,13 +4,12 @@ import type {
   CoreSingletonServices,
   CoreUserSession,
 } from '@pikku/core/types'
-import type { TypedEmailService } from '@pikku/core/services'
-import type { EmailTemplateRef } from '@pikku/verifiers-emails-package'
+import type { EmailService } from '@pikku/core/services'
 
 export interface Config extends CoreConfig {}
 
 export interface SingletonServices extends CoreSingletonServices<Config> {
-  messaging: { email: TypedEmailService<EmailTemplateRef> }
+  messaging: { email: EmailService }
 }
 
 export interface Services extends CoreServices<SingletonServices> {}

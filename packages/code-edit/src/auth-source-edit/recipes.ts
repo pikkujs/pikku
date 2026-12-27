@@ -193,7 +193,8 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
   sendMagicLink: async ({ email, url }) => {
     await messaging.email.send({
       to: email,
-      template: { name: 'magic-link', data: { email, signInUrl: url } },
+      subject: 'Your sign-in link',
+      text: \`Sign in: \${url}\\n\\nIf you did not ask for this, ignore this email.\`,
     })
   },
 })`,
@@ -215,13 +216,11 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
   disableSignUp: true,
   expiresIn: 5 * 60,
   storeOTP: 'hashed',
-  sendVerificationOTP: async ({ email, otp, type }) => {
+  sendVerificationOTP: async ({ email, otp }) => {
     await messaging.email.send({
       to: email,
-      template: {
-        name: 'one-time-code',
-        data: { email, code: otp, purpose: type, expiresInMinutes: 5 },
-      },
+      subject: 'Your one-time code',
+      text: \`Your code is \${otp}.\\n\\nIf you did not ask for this, ignore this email.\`,
     })
   },
 })`,
@@ -391,10 +390,8 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
     sendOTP: async ({ user, otp }) => {
       await messaging.email.send({
         to: user.email,
-        template: {
-          name: 'one-time-code',
-          data: { email: user.email, code: otp, purpose: 'two-factor', expiresInMinutes: 3 },
-        },
+        subject: 'Your one-time code',
+        text: \`Your code is \${otp}.\\n\\nIf you did not ask for this, ignore this email.\`,
       })
     },
   },
@@ -492,16 +489,11 @@ export const AUTH_PLUGIN_RECIPES: Record<string, AuthPluginRecipe> = {
   teams: { enabled: true },
   membershipLimit: organizationMemberLimit({ default: 100 }),
   sendInvitationEmail: async ({ id, email, organization, inviter }) => {
+    const app = String((await variables.get('APP_URL')) ?? '').replace(/\\/$/, '')
     await messaging.email.send({
       to: email,
-      template: {
-        name: 'invitation',
-        data: {
-          inviteUrl: \`\${String((await variables.get('APP_URL')) ?? '').replace(/\\/$/, '')}/app/auth/accept-invitation/\${id}\`,
-          organizationName: organization.name,
-          inviterName: inviter.user.name,
-        },
-      },
+      subject: \`Join \${organization.name}\`,
+      text: \`\${inviter.user.name} invited you to \${organization.name}.\\n\\nAccept the invitation: \${app}/app/auth/accept-invitation/\${id}\`,
     })
   },
 })`,

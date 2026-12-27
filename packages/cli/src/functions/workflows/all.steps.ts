@@ -43,7 +43,6 @@ import {
 } from '../../utils/remote-addon-sync.js'
 import { writeAddonDeclaration } from '../db/addon-declarations.js'
 import { undeclaredExtension } from '../wirings/package/addon-extension.js'
-import { buildEmails } from '../wirings/emails/build-emails.js'
 import { writeAddonCollection } from '../wirings/collections/collection-addon.js'
 import { ensureDbTypes } from '../db/ensure-db-types.js'
 import { COLLECTIONS_FILE } from '../wirings/collections/load-collection-declaration.js'
@@ -331,22 +330,6 @@ export const pikkuAllDbTypes = pikkuSessionlessFunc<void, void>({
     if (dbTypes === 'stubbed') {
       logger.warn(
         'db/schema.gen.ts could not be generated from the migrations; wrote an empty DB until `pikku db migrate` runs'
-      )
-    }
-  },
-})
-
-// The project's emails package, built with its own `build` script and rendered
-// with its samples; what it says about itself goes to .pikku/email.
-export const pikkuAllEmails = pikkuSessionlessFunc<void, void>({
-  func: async ({ logger, config }) => {
-    const meta = await buildEmails({
-      rootDir: config.rootDir,
-      outDir: config.outDir,
-    })
-    if (meta) {
-      logger.debug(
-        `• ${Object.keys(meta.templates).length} emails built from ${meta.package}`
       )
     }
   },

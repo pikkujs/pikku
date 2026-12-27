@@ -27,12 +27,6 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     )
     await workflow.do('DB types', 'pikkuAllDbTypes', null, { retries: 0 })
 
-    // Runs first, before anything inspects the project: the functions import
-    // the built emails package, which a clean checkout does not have yet.
-    if (!plan.addon) {
-      await workflow.do('Emails', 'pikkuAllEmails', null)
-    }
-
     await workflow.do(
       'Compile project sources',
       'pikkuCompilers',

@@ -556,7 +556,6 @@
     "SecretAccessDeniedError",
     "SecretHostNotAllowedError",
     "StubTracker",
-    "TemplateEmailService",
     "TypedCacheService",
     "TypedCredentialService",
     "TypedSecretService",

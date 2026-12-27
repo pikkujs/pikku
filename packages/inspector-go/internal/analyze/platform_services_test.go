@@ -27,7 +27,7 @@ declare class LocalVariablesService {}
 declare class S3Content { constructor(...args: any[]) }
 declare class TypedCacheService { constructor(backend: any) }
 declare class InMemoryCacheService {}
-declare class TemplateEmailService { constructor(options: { delegate: any }) }
+declare class WrappedEmailService { constructor(options: { delegate: any }) }
 declare class TodoStore {}
 `
 
@@ -160,7 +160,7 @@ func TestPlatformServicesAllowed(t *testing.T) {
 })`,
 		"wrapper of the same service": `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
   cache: new TypedCacheService(existingServices.cache),
-  emailService: new TemplateEmailService({ delegate: existingServices?.emailService }),
+  emailService: new WrappedEmailService({ delegate: existingServices?.emailService }),
 }))`,
 		"nothing": `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
   content: undefined,

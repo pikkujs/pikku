@@ -1,13 +1,9 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import type {
-  EmailTemplateReference,
+  EmailService,
   SendEmailInput,
   SendEmailResult,
 } from '../../services/email-service.js'
-import type {
-  TypedEmailService,
-  TemplateEmailInput,
-} from '../../services/template-email-service.js'
 import type { Safe } from '../../classification/secret-value.js'
 import {
   assertPlain,
@@ -69,66 +65,50 @@ export function defineMessagingProvider<
   }
 }
 
-type Body<T> = T extends unknown
-  ? Pick<T, Extract<keyof T, 'template' | 'subject' | 'text' | 'html'>>
-  : never
-export type EmailContent<Ref extends EmailTemplateReference> = Body<
-  TemplateEmailInput<Ref>
->
+/** What a routed email says; the route supplies who it goes to. */
+export type EmailContent = Pick<SendEmailInput, 'subject' | 'text' | 'html'>
 
-export function createEmailProvider<Ref extends EmailTemplateReference>(
-  service: TypedEmailService<Ref>,
-  resolve?: (context: DeliveryContext) => Promise<TypedEmailService<Ref>>
+export function createEmailProvider(
+  service: EmailService,
+  resolve?: (context: DeliveryContext) => Promise<EmailService>
 ) {
   const direct = {
     send: <T extends SendEmailInput>(
-      input: T & Safe<T> & TemplateEmailInput<Ref>
-    ): Promise<SendEmailResult> => service.send(input),
+      input: Safe<T>
+    ): Promise<SendEmailResult> => service.send<T>(input),
   }
-  return defineMessagingProvider<typeof direct, string, EmailContent<Ref>>(
-    direct,
-    {
-      idempotent: false,
-      destination(value) {
-        if (
-          typeof value !== 'string' ||
-          !/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(value)
-        )
-          throw new Error('Expected one email recipient')
-        return value
-      },
-      render(content) {
-        const { title, ...body } = content
-        return { subject: title ?? 'Notification', text: renderText(body) }
-      },
-      async deliver(to, body, context) {
-        if (!resolve && context.credentialId !== 'default')
-          throw new Error('Unknown email connection')
-        const transport = resolve ? await resolve(context) : service
-        const { subject } = body
-        if (
-          !body.template &&
-          body.html === undefined &&
-          body.text === undefined
-        )
-          throw new Error('Missing email body')
-        if (subject && /[\r\n]/.test(subject))
-          throw new Error('Invalid subject')
-        // Reconstruct each variant. Never spread a renderer into the transport envelope.
-        const result = body.template
-          ? await transport.send({ to, subject, template: body.template })
-          : body.html !== undefined
-            ? await transport.send({
-                to,
-                subject,
-                html: body.html,
-                text: body.text,
-              })
-            : await transport.send({ to, subject, text: body.text! })
-        return { reference: result.messageId }
-      },
-    }
-  )
+  return defineMessagingProvider<typeof direct, string, EmailContent>(direct, {
+    idempotent: false,
+    destination(value) {
+      if (typeof value !== 'string' || !/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(value))
+        throw new Error('Expected one email recipient')
+      return value
+    },
+    render(content) {
+      const { title, ...body } = content
+      return { subject: title ?? 'Notification', text: renderText(body) }
+    },
+    async deliver(to, body, context) {
+      if (!resolve && context.credentialId !== 'default')
+        throw new Error('Unknown email connection')
+      const transport = resolve ? await resolve(context) : service
+      const { subject } = body
+      if (body.html === undefined && body.text === undefined)
+        throw new Error('Missing email body')
+      if (subject && /[\r\n]/.test(subject)) throw new Error('Invalid subject')
+      // Reconstruct each variant. Never spread a renderer into the transport envelope.
+      const result =
+        body.html !== undefined
+          ? await transport.send({
+              to,
+              subject,
+              html: body.html,
+              text: body.text,
+            })
+          : await transport.send({ to, subject, text: body.text! })
+      return { reference: result.messageId }
+    },
+  })
 }
 
 /** One authenticated connector per credential binding. */

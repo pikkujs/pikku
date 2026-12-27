@@ -3,12 +3,11 @@
 //
 //   build    compiles the paraglide messages, builds dist/index.js with vite and writes the declarations
 //   compile  compiles the messages only (before `tsc`)
-//   watch    keeps the package built while `pikku dev` runs.
+//   watch    keeps the package built while you edit it.
 //
-// Run it from the emails package (its `watch` script is `pikku-react-email watch`; `pikku dev` runs that
-// script beside the app). Vite rebuilds dist/index.js on a change (the package's build keeps emptyOutDir
-// false, so dist is never empty while it does), tsc rewrites the declarations, and the paraglide messages are
-// compiled again when messages/ changes. The app reads the rebuilt file on its next send.
+// Vite rebuilds dist/index.js on a change (the package's build keeps emptyOutDir false, so dist is never empty
+// while it does), tsc rewrites the declarations, and the paraglide messages are compiled again when messages/
+// changes. A running app has already imported dist, so restart it to send the edited email.
 import { spawn } from 'node:child_process'
 import { existsSync, watch } from 'node:fs'
 import { join } from 'node:path'

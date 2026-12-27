@@ -672,7 +672,7 @@ describe('getPikkuCLIConfig', () => {
     test('a project with HTML email templates is told what replaced them', async () => {
       await rejects(
         { emailTemplatesDir: 'emails' },
-        /emailTemplatesDir .* HTML email templates are not compiled any more.*packages\/emails.*@pikku\/react-email/
+        /emailTemplatesDir .* Pikku has no email templates.*messaging\.email\.send/
       )
     })
 

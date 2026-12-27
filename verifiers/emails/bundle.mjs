@@ -7,8 +7,7 @@
  *   - neither bundle may hold react-email's tooling (tailwindcss, socket.io,
  *     esbuild, chokidar, prismjs, marked, css-tree, prettier, react-email's own
  *     package, @react-email/*), and the emails package's own build stays small
- *   - the worker bundle never mentions `node:fs`: the dev reload lives in
- *     @pikku/react-email/dev, which `pikku dev` supplies and no bundle reaches
+ *   - the worker bundle never mentions `node:fs`: rendering an email reads no file
  *   - the check can fail: the same project with Tailwind made reachable
  *     through @pikku/react-email is refused, and so is every marker it looks for
  *
@@ -64,8 +63,6 @@ const FINGERPRINTS = [
   ['tailwindcss', 'AtTheme'],
   ['tailwindcss', 'ThemeFunction'],
   ['prismjs', 'Prism'],
-  // what the dev entry of @pikku/react-email does: it re-imports the built file with its mtime and size in the URL
-  ['@pikku/react-email/dev', '?v='],
 ]
 const EMAILS_DIST_BUDGET = 400_000
 
@@ -234,9 +231,6 @@ if (!findings('let fs="node:fs";await import(fs)', { worker: true }).length) {
 if (findings('let fs="node:fs";await import(fs)').length) {
   fail('the matcher refuses node:fs in a node bundle, which uses it')
 }
-if (!findings('x=`${a}?v=${b}`').length) {
-  fail('the matcher does not see the dev reload')
-}
 pass(
   'the matcher finds the imports, requires and node_modules paths it is for, and not the words around them'
 )
@@ -268,7 +262,7 @@ console.log(
   `  emails package dist/index.js ${kb(statSync(join(emails, 'dist/index.js')).size)}`
 )
 pass(
-  'neither the node bundle nor the worker bundle carries react-email tooling or the dev reload, and the worker never mentions node:fs'
+  'neither the node bundle nor the worker bundle carries react-email tooling, and the worker never mentions node:fs'
 )
 
 // the same project, with Tailwind made reachable through @pikku/react-email

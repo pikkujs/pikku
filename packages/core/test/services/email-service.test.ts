@@ -7,7 +7,6 @@ import type {
   SendEmailInput,
   SendEmailResult,
   SendHTMLEmailInput,
-  SendTemplateEmailInput,
   SendTextEmailInput,
 } from '../../src/services/email-service.js'
 
@@ -46,21 +45,10 @@ test('an html email carries attachments', () => {
   assert.equal(input.attachments?.[0]?.contentId, 'logo')
 })
 
-test('a template email carries attachments', () => {
-  const input: SendTemplateEmailInput = {
-    to: 'user@example.com',
-    template: { name: 'receipt', locale: 'en', data: { total: 10 } },
-    attachments: [receipt, logo],
-  }
-
-  assert.equal(input.attachments?.length, 2)
-})
-
 test('attachments are optional on every variant', () => {
   const inputs: SendEmailInput[] = [
     { to: 'user@example.com', text: 'hello' },
     { to: 'user@example.com', html: '<p>hello</p>' },
-    { to: 'user@example.com', template: { name: 'welcome' } },
   ]
 
   for (const input of inputs) {
@@ -79,18 +67,17 @@ test('a wrapping service forwards attachments to its delegate', async () => {
 
   const wrapper: EmailService = {
     async send(input): Promise<SendEmailResult> {
-      const { template, ...rest } = input as SendTemplateEmailInput
       return delegate.send({
-        ...rest,
-        subject: `rendered:${template.name}`,
-        html: '<p>rendered</p>',
+        ...(input as SendHTMLEmailInput),
+        headers: { 'x-wrapped': 'yes' },
       })
     },
   }
 
   const result = await wrapper.send({
     to: 'user@example.com',
-    template: { name: 'receipt' },
+    subject: 'Receipt',
+    html: '<p>Receipt</p>',
     attachments: [receipt],
   })
 
