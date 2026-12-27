@@ -78,7 +78,7 @@ function droppedField(given: unknown, kept: unknown): string | undefined {
     if (value === undefined) continue
     if (!Object.hasOwn(kept, field)) return field
     const inside = droppedField(value, (kept as Record<string, unknown>)[field])
-    if (inside) return inside
+    if (inside !== undefined) return inside
   }
 }
 
@@ -247,7 +247,7 @@ export class KeyCalls {
     }
     // Otherwise a new title could go out as an empty one, and look like a success.
     const dropped = droppedField(call.input, input)
-    if (dropped)
+    if (dropped !== undefined)
       throw new BadRequestError(
         `This action cannot send ${JSON.stringify(dropped.slice(0, 50))}.`
       )

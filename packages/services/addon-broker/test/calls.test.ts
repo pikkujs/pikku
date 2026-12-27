@@ -313,6 +313,18 @@ test('refuses what a connector would leave out', async () => {
       'priority',
     ],
     [notion, 'getSelf', { extra: 1 }, 'extra'],
+    [
+      '@pikku/addon-freshdesk',
+      'ticketCreate',
+      { subject: 'x', '': 1, priority: 4 },
+      '',
+    ],
+    [
+      notion,
+      'patchPage',
+      { page_id: 'p1', properties: { Done: { checkbox: true, '': 1 } } },
+      '',
+    ],
     [notion, 'getSelf', { ['x\n'.repeat(99)]: 1 }, '(x\\\\n){25}'],
   ] as const)
     await assert.rejects(
