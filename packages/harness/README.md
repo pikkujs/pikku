@@ -55,8 +55,7 @@ npm install --save-dev @pikku/harness
 ```
 
 An app that runs them needs it at runtime, with `@pikku/core` and `zod`. The
-package is AGPL-3.0-only, so an app that runs the engine takes on that licence's
-terms, including those for users who reach it over a network.
+package is MIT, so a harness you write with it can have any licence you choose.
 
 ## Declaring
 

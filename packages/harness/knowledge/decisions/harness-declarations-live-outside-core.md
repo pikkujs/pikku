@@ -18,5 +18,6 @@ this package itself.
   `writes`) are typed here as `HarnessFunctionMeta`. They are read explicitly
   through that type rather than merged into core's meta type, so core's types do
   not change when this package is installed.
-- AGPL-3.0-only, like the CLI and inspectors. The declarations were MIT while
-  they were part of core; versions already published keep those terms.
+- MIT, like core. People write their own harnesses with this package, and a
+  harness must be free to have any licence, including a private one. Versions
+  published as AGPL-3.0-only keep those terms.
