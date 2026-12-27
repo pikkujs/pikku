@@ -191,8 +191,12 @@ add missing imports if it does.
 ## Stage 5 — Verify
 
 Run `pikku check` and fix every failure your change caused. The exit code is
-the source of truth, not warnings in the log. In a project that already failed
-before you started, compare with a run from before your first edit.
+the source of truth, not warnings in the log. An error in code your change does
+not reach was there before: say so, and leave it.
+
+It type-checks the functions and every frontend. If you changed another
+workspace whose own build does not run `tsc`, such as an emails package, run
+`bunx tsc --noEmit` there too.
 
 **Do not** mask errors with `as any`, `@ts-ignore`, or `--no-verify`. If
 you're stuck, surface the failure to the user; don't hand them a broken
