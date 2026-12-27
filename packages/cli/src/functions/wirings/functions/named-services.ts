@@ -27,6 +27,7 @@ const boundMethods = {
 const registryMethods = {
   ...boundMethods,
   graph: [...graphMethods, 'temporal'],
+  timeSeries: [...timeSeriesMethods, 'catalog'],
   messaging: ['send', 'catalog', 'idempotent'],
 }
 
@@ -157,7 +158,9 @@ export function serializeNamedServices(
           (method) => `      ${method}: ${service}.${method}.bind(${service}),`
         ),
         // Its own receiver, and possibly a getter a spread would not copy.
-        ...(service === 'graph' ? ['      temporal: graph.temporal,'] : [])
+        ...(service === 'graph'
+          ? ['      temporal: graph.temporal,']
+          : ['      catalog: timeSeries.catalog,'])
       )
     } else {
       values.unshift(

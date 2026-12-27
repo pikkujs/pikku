@@ -13,10 +13,12 @@ export {
 export type {
   TimeSeriesAggregateQuery,
   TimeSeriesAggregation,
+  TimeSeriesCatalog,
   TimeSeriesKey,
   TimeSeriesObservation,
   TimeSeriesRangeQuery,
   TimeSeriesReader,
+  TimeSeriesScopeKey,
   TimeSeriesService,
   TimeSeriesValue,
   TimeSeriesWindow,
