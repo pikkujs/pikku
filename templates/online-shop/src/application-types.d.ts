@@ -1,5 +1,3 @@
-import type { TypedEmailService } from '@pikku/core/services'
-import type { EmailTemplateRef } from '@pikku/example-online-shop-emails'
 import type {
   CoreServices,
   CoreSingletonServices,
@@ -43,20 +41,16 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   // CoreSingletonServices['auth'] — call it (`await services.auth()`) to get
   // better-auth's full server `api`/`handler` surface; it memoises on first call.
   auth: () => Promise<Awaited<ReturnType<typeof auth>>>
-  // Always constructed in services.ts, so declare it REQUIRED here — it is
-  // optional in CoreSingletonServices, which otherwise makes every messaging
-  // use read as possibly-undefined and forces needless `!`/guards in functions.
-  messaging: { email: TypedEmailService<EmailTemplateRef> }
   // Per-invocation audit log, ALWAYS returned from createWireServices (see
   // services.ts) so general activity logging is available in every function —
   // `await auditLog.write({ type, source: 'explicit', metadata })`. Declared
-  // REQUIRED (like messaging above) so a plain `auditLog.write(...)` doesn't
+  // REQUIRED so a plain `auditLog.write(...)` doesn't
   // read as possibly-undefined and force needless `?.`/guards. A function with
   // `audit: true` ADDITIONALLY gets a kysely wrapped to capture every table write.
   auditLog: AuditLog
   // Constructed and injected by the CLI's dev/serve commands from the `content`
   // blocks in pikku.config.json, so declare it REQUIRED for the same reason as
-  // messaging above — optional here would force a guard on every upload.
+  // auditLog above — optional here would force a guard on every upload.
   // Typed with this backend's buckets (backends.api.content.buckets), written by
   // `pikku all`: a bucket the backend does not list is a type error.
   content: ContentService<ContentBucket>
@@ -65,7 +59,7 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   // `analytics.record({ name: 'checkout_completed', ... })` is checked against
   // the props the event declares — unnarrowed it accepts any object with a
   // name, which is how a typo silently forks a series. Declared REQUIRED for
-  // the same reason as messaging above.
+  // the same reason as auditLog above.
   analytics: AnalyticsLog<AnalyticsEvent>
 }
 

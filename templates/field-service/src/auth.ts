@@ -62,12 +62,17 @@ export const auth = pikkuBetterAuth(
         // the app only supplies the message. Errors are logged, never swallowed:
         // a reset the user never receives must be visible in the logs.
         sendResetPassword: async ({ user, url }) => {
+          if (!messaging?.email) {
+            throw new Error(
+              'No email provider: the host passes messaging.email'
+            )
+          }
           await messaging.email.send({
             to: user.email,
-            template: {
-              name: 'reset-password',
-              data: { email: user.email, resetUrl: url },
-            },
+            subject: 'Reset your password',
+            text: `Choose a new password: ${url}
+
+The link expires in 1 hour. If you did not ask for it, ignore this email.`,
           })
         },
       },

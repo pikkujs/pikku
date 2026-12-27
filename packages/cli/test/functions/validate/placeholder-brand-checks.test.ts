@@ -33,23 +33,14 @@ const addApp = (
   return { slug, dir, primary }
 }
 
-const project = (opts: {
-  appName?: string
-  title?: string
-  emailName?: string
-}) => {
+const project = (opts: { appName?: string; title?: string }) => {
   const repo = mkdtempSync(join(tmpdir(), 'brand-'))
   roots.push(repo)
   const { dir } = addApp(repo, 'app', opts.appName ?? '')
   mkdirSync(join(dir, 'src', 'routes'), { recursive: true })
-  mkdirSync(join(repo, 'packages', 'emails', 'src'), { recursive: true })
   writeFileSync(
     join(dir, 'src', 'routes', '__root.tsx'),
     `export const meta = [{ title: '${opts.title}' }]`
-  )
-  writeFileSync(
-    join(repo, 'packages', 'emails', 'src', 'brand.ts'),
-    `export const appName = '${opts.emailName}'\n`
   )
   writeFileSync(join(repo, 'pikku.config.json'), '{}')
   writeFileSync(join(repo, 'package.json'), '{"name":"app"}')
@@ -59,7 +50,6 @@ const project = (opts: {
 const branded = {
   appName: 'Spoke & Sprocket',
   title: 'Spoke & Sprocket',
-  emailName: 'Spoke & Sprocket',
 }
 
 const wheres = async (repo: string) =>
@@ -70,19 +60,16 @@ describe('validate and placeholder brand', () => {
     const { repo } = project({
       appName: 'Pikku Studio Starter',
       title: 'Pikku App',
-      emailName: 'Pikku Starter',
     })
     assert.deepStrictEqual(await wheres(repo), [
       'apps/app/messages/en.json',
       'apps/app/src/routes/__root.tsx',
-      'packages/emails/src/brand.ts',
     ])
     assert.deepStrictEqual(
       (await runCheckIn(repo)).map((f) => [f.id, f.severity]),
       [
         ['placeholder-brand-name', 'warn'],
         ['placeholder-brand-title', 'warn'],
-        ['placeholder-brand-email', 'warn'],
       ]
     )
   })
@@ -105,7 +92,7 @@ describe('validate and placeholder brand', () => {
     assert.deepStrictEqual(await wheres(repo), ['apps/portal/messages/en.json'])
   })
 
-  test('a project with no emails or routes reports only what it has', async () => {
+  test('a project with no routes reports only what it has', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'brand-'))
     roots.push(repo)
     addApp(repo, 'app', 'Pikku Studio Starter')
@@ -124,7 +111,6 @@ describe('validate and placeholder brand', () => {
     const { repo, dir } = project({
       appName: 'Ledgerly',
       title: 'Ledgerly',
-      emailName: 'Ledgerly',
     })
     writeFileSync(
       join(dir, 'src', 'app-meta.ts'),
@@ -139,7 +125,7 @@ describe('validate and placeholder brand', () => {
     assert.ok(planned.includes('placeholder-brand'))
   })
 
-  test('a project with no frontend and no emails is not planned', async () => {
+  test('a project with no frontend is not planned', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'brand-'))
     roots.push(repo)
     writeFileSync(join(repo, 'pikku.config.json'), '{}')

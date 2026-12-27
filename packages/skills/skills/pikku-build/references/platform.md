@@ -161,8 +161,7 @@ the language of `description`/`title`/`template` is `metaLocale` in
 
 ### Emails — `pikku-emails`, `pikku-react-email`
 
-React components in `packages/emails`, rendered and sent through the injected `email`
-service, localised like every other string. The base workflow asks for one; **a showcase
+Rendered first, then sent through `messaging.email`, localised like every other string. The base workflow asks for one; **a showcase
 sends three** — a welcome, a transactional confirmation, and one sent from a
 schedule or queue rather than a request, because that is the interesting path.
 

@@ -1603,9 +1603,7 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
 
 **What:** `pikku emails` (`generate`, `init`, `catalog`, `add`) and `pikku meta emails` are removed, as are `renderEmail` and the email metadata accessors in `@pikku/core`, the catalogue in `@pikku/code-edit/emails`, and the re-branding of `emails/theme.json` by `pikku ui theme apply`. A config that sets `emailTemplatesDir` is refused.
 
-**Write instead:** a `packages/emails` workspace package of React components built with `react-email` and `@pikku/react-email`, which inlines `className` styles from the project theme at build. Your email service calls the package's render function when it sends, and wraps the transport the runtime passes in: `new TemplateEmailService(existingServices?.emailService ?? new Resend())`, with `"allowShadowedServices": ["emailService"]` in `pikku.config.json`. Written the other way round (`existingServices?.emailService ?? new TemplateEmailService()`), `pikku dev` renders nothing. The `pikku-emails` skill has the whole package.
-
-The CLI no longer ships the ready-made emails of `pikku emails add` (invitation, magic link, password reset, receipt, welcome). A Pikku starter template that has a `packages/emails` holds React versions of them: copy the ones you used. A copy of the template with an `emails/` directory predates this change and still holds HTML.
+**Write instead:** render the email first and send the result. See [Emails are rendered before they are sent](#emails-are-rendered-before-they-are-sent). `@pikku/react-email` inlines `className` styles for emails you write in React.
 
 **To find affected code:** search for `emailTemplatesDir`, `pikku-emails.gen` and `renderEmailTemplate`.
 
@@ -2114,4 +2112,60 @@ Each webhook source's `events` also records, for an event whose schema is an exp
 
 ## Move email to messaging
 
-Replace the singleton `emailService` with `messaging: { email: ... }` in host and project services. Change the project type to `messaging: { email: TypedEmailService<EmailTemplateRef> }`, pass `existingServices?.messaging?.email` as the template delegate and send with `messaging.email.send(input)`. Change the shadowed service key to `messaging`. Run code generation again. Existing transports and React Email templates still implement the same email contract. The local scenario spy records `email.send`.
+Replace the singleton `emailService` with `messaging: { email: ... }` in host services, and send with `messaging.email.send(input)`. The project type is `messaging: { email: EmailService }`. Run code generation again. The local scenario spy records `email.send`.
+
+## Emails are rendered before they are sent
+
+**What:** `messaging.email.send` takes a text or an HTML email and nothing else. Removed with no alias:
+
+| Removed                                                                                                                                                              | From                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `template` on a send, `SendTemplateEmailInput`                                                                                                                       | `@pikku/core/services`  |
+| `TemplateEmailService`, `TypedEmailService`, `TemplateEmailInput`, `TemplateEmailServiceOptions`, `TemplateRender`, `TemplateRenderingEmailService`, `RenderedEmail` | `@pikku/core/services`  |
+| `renderTemplate` on `LocalEmailService`                                                                                                                              | `@pikku/core/services`  |
+| the type parameter of `createEmailProvider` and `EmailContent`                                                                                                       | `@pikku/core/messaging` |
+| the `Emails` step of `pikku all`, `.pikku/email/pikku-emails-meta.gen.json`, and the emails watch and re-render of `pikku dev`                                       | `@pikku/cli`            |
+| `@pikku/react-email/dev`                                                                                                                                             | `@pikku/react-email`    |
+
+`@pikku/react-email` itself stays, as an optional build tool for emails written in React. Neither core nor the CLI knows about it.
+
+**Before:**
+
+```ts
+// services.ts
+const emailService = new TemplateEmailService({
+  emails,
+  delegate: existingServices?.messaging?.email,
+})
+
+// a function
+await messaging.email.send({
+  to: user.email,
+  template: { name: 'welcome', data: { firstName: user.name } },
+})
+```
+
+**After:**
+
+```ts
+import { renderEmail } from '@project/emails'
+
+await messaging.email.send({
+  to: user.email,
+  ...renderEmail({ name: 'welcome', data: { firstName: user.name } }),
+})
+```
+
+1. Render at each send, as above. Any renderer that returns `{ subject, html, text }` works: an email published in Appi, a `packages/emails` you keep, or plain `subject` and `text`. The `x-pikku-email-template` header is no longer added: pass it in `headers` if something reads it.
+2. Delete the `TemplateEmailService` from `services.ts`, hand `existingServices.messaging` on, and type it `messaging: { email: EmailService }`. Remove `messaging` from `allowShadowedServices`. A language you passed as `defaultLocale` is now chosen at the render.
+3. If you keep a `packages/emails`, build it yourself. `pikku all` and `pikku dev` import the built module and no longer build it: put its own `build` before them in the project's scripts, and in CI. To see an edit under `pikku dev`, build the package and restart.
+4. A sign-in method turned on by an older `@pikku/code-edit` sends a template from `auth.ts`: change those sends too. Newly added ones send a short plain-text email, which you can replace with a rendered one.
+5. The online-shop and field-service starters have no `packages/emails` any more, and `pikku validate` no longer checks its `brand.ts`. A project created from an older starter keeps its own.
+
+**Compiler:** a project that pins emails published in Appi builds them with Appi's artifact compiler, installed in that project. Pikku needs no compiler for a rendered email.
+
+**Order:** a project that publishes its emails from Appi moves its sends to the rendered form first, which already works with the previous release, and updates Pikku second. Update `@pikku/core`, `@pikku/cli`, `@pikku/code-edit` and `@pikku/react-email` together.
+
+**Rolling back:** pin the last set that renders templates: `@pikku/core@0.12.180`, `@pikku/cli@0.12.238` and `@pikku/react-email@0.12.4`. Rendered sends work with it unchanged, so only step 2 has to be undone, and only if templates are still sent.
+
+**Find:** `rg -n "TemplateEmailService|TypedEmailService|SendTemplateEmailInput|template: \{|pikku-emails-meta|react-email/dev"`

@@ -1,7 +1,7 @@
 ---
 type: decision
 title: One package, @pikku/react-email, owns react-email and everything an email needs
-description: a project's emails package lists @pikku/react-email as a dev dependency, which owns react-email, html-to-text, the build plugin and the dev loader; the build bundles the components in, so the only runtime dependencies are react and react-dom
+description: a project's emails package lists @pikku/react-email as a dev dependency, which owns react-email, html-to-text, and the build plugin; the build bundles the components in, so the only runtime dependencies are react and react-dom
 tags: emails, dependencies, react-email, vite
 ---
 
@@ -60,5 +60,18 @@ runtime dependency of a project, a second React, and making `oxc-parser` or `mag
 **Build only, and the helpers that follow from it.** Nothing from this package runs where the emails run: the project lists it as a
 dev dependency, and the build bundles the components in. What every project used to copy lives here or in core instead: the
 Vite config (`emailsViteConfig({ theme })` from `/vite`, which a project can add to), the build, message compile and watch
-(`pikku-react-email build | compile | watch`), and the dev reload (`/dev`). The runtime service lives in `@pikku/core`
-(`TemplateEmailService`), so the project owns only its brand, its wording, its emails and its samples.
+(`pikku-react-email build | compile | watch`). The project owns its brand, its wording, its emails and its samples.
+
+**Kept as a tool, not as a contract (2026-12-27, DEV-950).** Pikku no longer has templates: `messaging.email` takes a
+rendered email, and neither core nor the CLI builds, watches, lists or renders a project's emails. This package stays
+because standalone projects still write emails in React and Studio's design server previews them with `/vite` and
+`/messages`. Retiring it, or moving it into Appi, would leave a project without Appi no way to inline its theme. The dev
+reload (`/dev`) went: only `pikku dev` used it, through a hook that no longer exists.
+
+```decision
+chosen: Keep @pikku/react-email as an optional build tool with no link to core or the CLI.
+rules-out:
+  - Moving the React tooling into Appi
+  - Discovering or building packages/emails from pikku all or pikku dev
+because: Standalone projects must stay usable without Appi, and a rendered email needs nothing from Pikku.
+```
