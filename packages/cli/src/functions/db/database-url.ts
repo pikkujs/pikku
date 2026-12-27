@@ -38,10 +38,12 @@ export async function applyDatabaseUrl(
 ): Promise<RunningDbConfig> {
   const url = await variables.get('DATABASE_URL')
   if (!url) return userConfig
+  const { sqliteDb: _sqliteDb, postgresUrl, ...rest } = userConfig
   const fromUrl = parseDatabaseUrl(url)
   return {
+    ...rest,
     ...fromUrl,
     fromEnvironment:
-      !!fromUrl.postgresUrl && fromUrl.postgresUrl !== userConfig.postgresUrl,
+      !!fromUrl.postgresUrl && fromUrl.postgresUrl !== postgresUrl,
   }
 }

@@ -77,42 +77,58 @@ func (s *Context) reexportsUnwritten(module *ast.Symbol, name string, seen map[*
 		return false
 	}
 	seen[module] = true
+	var wildcards []*ast.Node
 	for _, declaration := range module.Declarations {
 		if declaration.Kind != ast.KindSourceFile {
 			continue
 		}
 		for _, stmt := range declaration.AsSourceFile().Statements.Nodes {
-			if !ast.IsExportDeclaration(stmt) || stmt.ModuleSpecifier() == nil {
+			if !ast.IsExportDeclaration(stmt) {
 				continue
 			}
-			original, ok := reexportedName(stmt.AsExportDeclaration().ExportClause, name)
+			clause, specifier := stmt.AsExportDeclaration().ExportClause, stmt.ModuleSpecifier()
+			if clause == nil {
+				wildcards = append(wildcards, specifier)
+				continue
+			}
+			original, ok := reexportedName(clause, name)
 			if !ok {
 				continue
 			}
-			specifier := stmt.ModuleSpecifier()
+			// A name exported by name is that one, whatever `export *` brings.
+			if specifier == nil {
+				return false
+			}
 			target := s.Checker.GetSymbolAtLocation(specifier)
 			if target == nil {
-				if isGeneratedImport(strings.Trim(tsutil.NodeText(specifier), `'"`)) {
-					return true
-				}
-				continue
+				return isGeneratedImport(unquoted(specifier))
 			}
-			if s.reexportsUnwritten(target, original, seen) {
-				return true
-			}
+			return original != "" && s.reexportsUnwritten(target, original, seen)
+		}
+	}
+	// `export *` leaves the default export behind.
+	if name == "default" {
+		return false
+	}
+	for _, specifier := range wildcards {
+		target := s.Checker.GetSymbolAtLocation(specifier)
+		if target == nil && isGeneratedImport(unquoted(specifier)) || s.reexportsUnwritten(target, name, seen) {
+			return true
 		}
 	}
 	return false
 }
 
-// reexportedName is what `name` is called in the file an export clause reads
-// from. No clause is `export *`, which passes every name on.
+func unquoted(specifier *ast.Node) string {
+	return strings.Trim(tsutil.NodeText(specifier), `'"`)
+}
+
+// reexportedName tells whether an export clause exports `name`, and what it is
+// called in the file the clause reads from. `export * as name` is that whole
+// file, so it has no name there.
 func reexportedName(clause *ast.Node, name string) (string, bool) {
-	if clause == nil {
-		return name, true
-	}
 	if !ast.IsNamedExports(clause) {
-		return "", false
+		return "", clause.Name().Text() == name
 	}
 	for _, element := range clause.AsNamedExports().Elements.Nodes {
 		if element.Name().Text() != name {
@@ -153,7 +169,7 @@ func (s *Context) checkImport(sf *ast.SourceFile, node *ast.ImportDeclaration, r
 		return
 	}
 	specifier := node.ModuleSpecifier
-	from := strings.Trim(tsutil.NodeText(specifier), `'"`)
+	from := unquoted(specifier)
 	// `#pikku` files are what codegen writes, and may not be complete yet.
 	if !strings.HasPrefix(from, ".") && !strings.HasPrefix(from, "#") || strings.HasPrefix(from, "#pikku") {
 		return

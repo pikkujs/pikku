@@ -5,7 +5,7 @@ import type { FlatScope, ScopeDefinitionsMeta } from '@pikku/core/scope'
 import { flattenScopeDefinitions } from '@pikku/core/scope'
 import { KyselyScopeService } from '@pikku/kysely'
 import type { KyselyPikkuDB } from '@pikku/kysely'
-import { createKysely, resolveDb } from '../db/local-db.js'
+import { assertLocalDatabase, createKysely, resolveDb } from '../db/local-db.js'
 import { loadRunningDbConfig } from './db-shared.js'
 
 type Logger = {
@@ -122,6 +122,12 @@ export const openScopeService = async (
       `${command}: no database configured — set sqliteDb or postgresUrl in your createConfig.`
     )
     throw new Error('no database configured')
+  }
+
+  // Opening the service already writes the declared scopes, so even an audit
+  // must not reach a shared database that only the shell names.
+  if (userConfig.fromEnvironment) {
+    assertLocalDatabase(resolved, 'change the scopes of')
   }
 
   const db = await createKysely<KyselyPikkuDB>(resolved)

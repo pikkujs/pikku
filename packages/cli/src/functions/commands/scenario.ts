@@ -627,8 +627,7 @@ export const scenarioRun = pikkuSessionlessFunc<
       // pulls in kysely and better-auth, which a project running scenarios
       // without this feature has no reason to have installed.
       const { loadRunningDbConfig } = await import('./db-shared.js')
-      const { assertLocalDatabase, resolveDb } =
-        await import('../db/local-db.js')
+      const { resolveDb } = await import('../db/local-db.js')
       const { captureScenarioBaseline } =
         await import('../db/scenario-baseline.js')
       const userConfig = await loadRunningDbConfig({
@@ -650,7 +649,6 @@ export const scenarioRun = pikkuSessionlessFunc<
           `scenarios.reset is on but no database is configured — set sqliteDb or postgresUrl in your createConfig.`
         )
       }
-      if (userConfig?.fromEnvironment) assertLocalDatabase(resolved, 'reset')
       databaseBaseline = await captureScenarioBaseline(
         resolved,
         config.scenarios.reset

@@ -52,6 +52,7 @@ test('the later jobs get generated migrations and a PGlite folder that opens', (
   execFileSync('git', ['init', '-q'], { cwd: repo })
   execFileSync('git', ['add', '.'], { cwd: repo })
   write(join(repo, '.pikku/meta.gen.json'))
+  write(join(repo, '-odd "name"\ttab.txt'))
   write(join(repo, 'db/postgres/0001-auth.sql'))
   write(join(repo, '.pikku-runtime/pglite/PG_VERSION'))
   mkdirSync(join(repo, '.pikku-runtime/pglite/pg_notify'))
@@ -66,6 +67,7 @@ test('the later jobs get generated migrations and a PGlite folder that opens', (
 
   const has = (path: string) => existsSync(join(unpacked, path))
   assert.ok(has('.pikku/meta.gen.json'))
+  assert.ok(has('-odd "name"\ttab.txt'))
   assert.ok(has('db/postgres/0001-auth.sql'))
   assert.ok(has('.pikku-runtime/pglite/PG_VERSION'))
   assert.ok(has('.pikku-runtime/pglite/pg_notify'))

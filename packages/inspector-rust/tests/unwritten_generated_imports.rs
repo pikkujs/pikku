@@ -16,7 +16,7 @@ fn fixture() -> PathBuf {
 #[test]
 fn an_import_no_generator_has_written_yet_is_not_reported() {
     let root = fixture();
-    let files: Vec<String> = ["src/i18n/messages.ts", "src/shared/contract.ts", "src/shared/local.ts", "src/shared/more.ts", "src/uses-contract.ts"]
+    let files: Vec<String> = ["src/i18n/messages.ts", "src/shared/barrel.ts", "src/shared/contract.ts", "src/shared/local.ts", "src/shared/more.ts", "src/uses-barrel.ts", "src/uses-contract.ts"]
         .iter()
         .map(|f| root.join(f).to_string_lossy().into_owned())
         .collect();
@@ -42,6 +42,8 @@ fn an_import_no_generator_has_written_yet_is_not_reported() {
     assert_eq!(
         got,
         [
+            "'./shared/barrel.js' has no export 'Shadowed'",
+            "'./shared/barrel.js' has no export 'fallback'",
             "'./shared/contract.js' has no export 'Lost'",
             "'./shared/contract.js' has no export 'Nowhere'",
             "Cannot resolve the import './missing.js'",

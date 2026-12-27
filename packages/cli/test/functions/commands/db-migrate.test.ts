@@ -88,17 +88,26 @@ describe('db migrate with DATABASE_URL', () => {
 
   test('migrates the database pikku dev opens', async () => {
     setUp()
-    await migrate({}, { DATABASE_URL: url() })
+    await migrate({ localOnly: false }, { DATABASE_URL: url() })
     assert.equal(hasOld(url()), true)
     assert.equal(existsSync(join(worktree, 'dev.db')), false)
   })
 
-  test('--localOnly refuses a DATABASE_URL on another machine', async () => {
+  test('--localOnly keeps to the database in createConfig', async () => {
     setUp()
-    await assert.rejects(
-      migrate({}, { DATABASE_URL: 'postgres://app:secret@db.example.com/app' }),
-      /not local \(host: db\.example\.com\)/
-    )
+    await migrate({}, { DATABASE_URL: url() })
+    assert.equal(hasOld(join(worktree, 'dev.db')), true)
+    assert.equal(existsSync(url()), false)
+  })
+
+  test('refuses an address it cannot open, rather than pick another database', async () => {
+    setUp()
+    for (const address of ['https://db.example.com', 'libsql://db.example.com'])
+      await assert.rejects(
+        migrate({ localOnly: false }, { DATABASE_URL: address }),
+        /remote database this command cannot open/
+      )
+    assert.equal(existsSync(join(worktree, '.pikku-runtime')), false)
   })
 })
 

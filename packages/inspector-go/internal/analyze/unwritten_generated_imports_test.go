@@ -30,6 +30,8 @@ func TestAnImportNoGeneratorHasWrittenYetIsNotReported(t *testing.T) {
 	}
 	sort.Strings(got)
 	want := []string{
+		"'./shared/barrel.js' has no export 'Shadowed'",
+		"'./shared/barrel.js' has no export 'fallback'",
 		"'./shared/contract.js' has no export 'Lost'",
 		"'./shared/contract.js' has no export 'Nowhere'",
 		"Cannot resolve the import './missing.js'",

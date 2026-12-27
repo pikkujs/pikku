@@ -77,6 +77,16 @@ describe('applyDatabaseUrl', () => {
     )
   })
 
+  test('the rest of the project config stays', async () => {
+    const content = { localFileUploadPath: 'pictures' }
+    const applied = await applyDatabaseUrl(
+      { sqliteDb: 'dev.db', content },
+      withUrl(remote)
+    )
+    assert.deepEqual(applied.content, content)
+    assert.equal(applied.sqliteDb, undefined)
+  })
+
   test("a Postgres the project config names too is the project's own", async () => {
     const applied = await applyDatabaseUrl(
       { postgresUrl: remote },

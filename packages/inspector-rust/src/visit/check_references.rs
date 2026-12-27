@@ -35,15 +35,15 @@ fn unquoted(specifier: P<Node>) -> &'static str {
     tsutil::node_text(specifier).trim_matches(['\'', '"'])
 }
 
-/// What `name` is called in the file an export clause reads from. No clause is
-/// `export *`, which passes every name on.
-fn reexported_name(clause: Option<P<Node>>, name: &str) -> Option<String> {
-    let Some(clause) = clause else { return Some(name.to_string()) };
+/// Whether an export clause exports `name`, and what it is called in the file
+/// the clause reads from. `export * as name` is that whole file, so it has no
+/// name there.
+fn reexported_name(clause: P<Node>, name: &str) -> Option<Option<String>> {
     if clause.kind() != Kind::NamedExports {
-        return None;
+        return clause.name().is_some_and(|n| n.text() == name).then_some(None);
     }
     let element = clause.elements().iter().copied().find(|e| e.name().is_some_and(|n| n.text() == name))?;
-    Some(element.property_name().map_or_else(|| name.to_string(), |original| original.text().to_string()))
+    Some(Some(element.property_name().map_or_else(|| name.to_string(), |original| original.text().to_string())))
 }
 
 /// Whether a relative import names a file on disk.
@@ -99,6 +99,7 @@ impl Context<'_> {
         if !seen.insert(module) {
             return false;
         }
+        let mut wildcards = Vec::new();
         for declaration in module.declarations() {
             if declaration.kind() != Kind::SourceFile {
                 continue;
@@ -107,20 +108,28 @@ impl Context<'_> {
                 if !ast::is_export_declaration(stmt) {
                     continue;
                 }
-                let Some(specifier) = stmt.module_specifier() else { continue };
-                let Some(original) = reexported_name(stmt.as_export_declaration().export_clause(), name) else { continue };
-                match self.checker.get_symbol_at_location_exported(specifier) {
-                    None if is_generated_import(unquoted(specifier)) => return true,
-                    None => {}
-                    Some(target) => {
-                        if self.reexports_unwritten(target, &original, seen) {
-                            return true;
-                        }
-                    }
-                }
+                let specifier = stmt.module_specifier();
+                let Some(clause) = stmt.as_export_declaration().export_clause() else {
+                    wildcards.extend(specifier);
+                    continue;
+                };
+                let Some(original) = reexported_name(clause, name) else { continue };
+                // A name exported by name is that one, whatever `export *` brings.
+                let Some(specifier) = specifier else { return false };
+                let Some(target) = self.checker.get_symbol_at_location_exported(specifier) else {
+                    return is_generated_import(unquoted(specifier));
+                };
+                return original.is_some_and(|original| self.reexports_unwritten(target, &original, seen));
             }
         }
-        false
+        // `export *` leaves the default export behind.
+        if name == "default" {
+            return false;
+        }
+        wildcards.into_iter().any(|specifier| match self.checker.get_symbol_at_location_exported(specifier) {
+            None => is_generated_import(unquoted(specifier)),
+            Some(target) => self.reexports_unwritten(target, name, seen),
+        })
     }
 
     fn report_reference(&mut self, sf: P<SourceFile>, node: P<Node>, message: String) {

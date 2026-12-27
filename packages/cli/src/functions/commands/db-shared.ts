@@ -98,5 +98,18 @@ export async function loadRunningDbConfig({
   variables: Pick<VariablesService, 'get'>
 }): Promise<RunningDbConfig | null> {
   const userConfig = await loadUserConfigForDb(options)
-  return userConfig && applyDatabaseUrl(userConfig, variables)
+  if (!userConfig) return null
+  const running = await applyDatabaseUrl(userConfig, variables)
+  // `pikku dev` leaves a libsql or https address to the app. A command has
+  // nothing to open there, and must not fall back to a database nobody named.
+  if (
+    (await variables.get('DATABASE_URL')) &&
+    !running.postgresUrl &&
+    !running.sqliteDb
+  ) {
+    throw new Error(
+      'DATABASE_URL names a remote database this command cannot open. Use a postgres:// URL or a path to a SQLite file, or unset it to work on the database in createConfig.'
+    )
+  }
+  return running
 }

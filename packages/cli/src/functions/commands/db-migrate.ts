@@ -9,7 +9,7 @@ import {
 } from '../db/local-db.js'
 import { wiredAddons } from '../db/addon-declarations.js'
 import { worktreeOwnsDatabase } from '../ci/ownership.js'
-import { loadRunningDbConfig } from './db-shared.js'
+import { loadRunningDbConfig, loadUserConfigForDb } from './db-shared.js'
 import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 export const dbMigrate = pikkuSessionlessFunc<
@@ -22,11 +22,11 @@ export const dbMigrate = pikkuSessionlessFunc<
 >({
   remote: true,
   func: async ({ logger, config, getInspectorState, variables }, data) => {
-    const userConfig = await loadRunningDbConfig({
-      config,
-      logger,
-      variables,
-    })
+    // CI unsets DATABASE_URL, but bun reads it back from `.env`. `--localOnly` is
+    // the project's own database either way.
+    const userConfig = data?.localOnly
+      ? await loadUserConfigForDb({ config, logger })
+      : await loadRunningDbConfig({ config, logger, variables })
     if (!userConfig) return
 
     const resolved = resolveDb(
