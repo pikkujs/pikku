@@ -217,6 +217,9 @@ func (s *Context) registerHTTPRouteMeta(route *exportedRoute, sourceFile string,
 		s.Log.Critical(diag.FunctionMetadataNotFound, fmt.Sprintf("No function metadata found for '%s'.", funcName))
 		return
 	}
+	if !route.SSE && !s.checkSubscribeWiring(funcName, fmt.Sprintf("Route '%s %s'", strings.ToUpper(method), fullRoute)) {
+		return
+	}
 	params, err := tsutil.PathParams(fullRoute)
 	if err != nil {
 		s.Log.Error(fmt.Sprintf("Failed to parse route '%s': %s", fullRoute, err))

@@ -6,7 +6,8 @@ import { writeCustomTypesFile } from '../../../utils/custom-types-file.js'
 
 export const pikkuHTTPMap = pikkuSessionlessFunc<void, void>({
   func: async ({ logger, config, getInspectorState }) => {
-    const { http, functions, resolvedIOTypes, rpc } = await getInspectorState()
+    const { http, functions, addonFunctions, resolvedIOTypes, rpc } =
+      await getInspectorState()
     const {
       httpMapDeclarationFile,
       rpcInternalMapDeclarationFile,
@@ -23,7 +24,8 @@ export const pikkuHTTPMap = pikkuSessionlessFunc<void, void>({
       resolvedIOTypes,
       rpcInternalMapDeclarationFile,
       config.customTypesDeclarationFile,
-      rpc?.wireAddonDeclarations
+      rpc?.wireAddonDeclarations,
+      addonFunctions
     )
     await writeCustomTypesFile(
       logger,
