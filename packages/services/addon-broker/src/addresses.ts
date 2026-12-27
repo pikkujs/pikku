@@ -14,8 +14,9 @@ const blockList = (v4: readonly Range[], v6: readonly Range[]) => {
   return list
 }
 
-// Machine credentials are served here. No configuration may open these.
-const metadata = blockList(
+// Machine credentials are served here, or an IPv4 address is wrapped in an IPv6
+// one and could be such an address. No configuration may open these.
+const closed = blockList(
   [
     ['169.254.0.0', 16],
     ['100.100.100.200', 32],
@@ -24,6 +25,9 @@ const metadata = blockList(
   ],
   [
     ['fe80::', 10],
+    ['64:ff9b::', 16],
+    ['2002::', 16],
+    ['2001::', 32],
     ['fd00:ec2::254', 128],
     ['fd20:ce::254', 128],
   ]
@@ -48,23 +52,19 @@ const reserved = blockList(
   [
     ['2001::', 23],
     ['2001:db8::', 32],
-    ['2002::', 16],
     ['3fff::', 20],
   ]
 )
 // Everything public in IPv6 is in here. Addresses that wrap an IPv4 one are not.
 const global = blockList([], [['2000::', 3]])
 
-export function addressKind(
-  address: string
-): 'public' | 'private' | 'metadata' {
+export function addressKind(address: string): 'public' | 'private' | 'closed' {
   const family = isIP(address)
   if (!family) return 'private'
   const type = family === 4 ? 'ipv4' : 'ipv6'
-  // An IPv4 address written as IPv6 could hide a metadata address.
   if (type === 'ipv6' && address.startsWith('::') && address !== '::1')
-    return 'metadata'
-  if (metadata.check(address, type)) return 'metadata'
+    return 'closed'
+  if (closed.check(address, type)) return 'closed'
   if (reserved.check(address, type)) return 'private'
   return type === 'ipv4' || global.check(address, type) ? 'public' : 'private'
 }
@@ -76,6 +76,23 @@ export type PublicFetchOptions = {
   maxBytes?: number
   resolve?: (host: string) => Promise<readonly string[]>
   connect?: typeof httpsRequest
+}
+
+/** A slow name lookup must not outlast the caller's time limit. */
+async function beforeAbort<T>(work: Promise<T>, signal?: AbortSignal) {
+  if (!signal) return work
+  const cancelled = new NotSent('The request was cancelled.')
+  let stop!: () => void
+  const aborted = new Promise<never>((_, fail) => {
+    stop = () => fail(cancelled)
+  })
+  signal.addEventListener('abort', stop)
+  try {
+    if (signal.aborted) stop()
+    return await Promise.race([aborted, work])
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
 }
 
 const resolveHost = async (host: string) =>
@@ -103,7 +120,7 @@ export function publicFetch(options: PublicFetchOptions = {}): ConnectorFetch {
     const mayBePrivate = allowed.has(url.hostname + ':' + (url.port || '443'))
     for (const address of addresses) {
       const kind = addressKind(address)
-      if (kind === 'metadata' || (kind === 'private' && !mayBePrivate))
+      if (kind === 'closed' || (kind === 'private' && !mayBePrivate))
         throw new NotSent('This address is not on the public internet.')
     }
     const [address] = addresses
@@ -126,8 +143,7 @@ export function publicFetch(options: PublicFetchOptions = {}): ConnectorFetch {
     headers.set('host', url.host)
     headers.set('accept-encoding', 'identity')
     if (bytes) headers.set('content-length', String(bytes.length))
-    const { address, servername } = await addressOf(url)
-    if (signal?.aborted) throw new NotSent('The request was cancelled.')
+    const { address, servername } = await beforeAbort(addressOf(url), signal)
 
     return new Promise<Response>((done, fail) => {
       const request = connect(

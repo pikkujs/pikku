@@ -27,8 +27,6 @@ test('only public addresses count as public', () => {
     'fc00::1',
     'ff02::1',
     '2001:db8::1',
-    '2002:7f00:1::',
-    '64:ff9b::7f00:1',
     'not an address',
   ])
     assert.equal(addressKind(address), 'private', address)
@@ -38,10 +36,12 @@ test('only public addresses count as public', () => {
     '168.63.129.16',
     'fe80::1',
     'fd00:ec2::254',
+    '64:ff9b::a9fe:a9fe',
+    '2002:a9fe:a9fe::',
     '::ffff:169.254.169.254',
     '::ffff:a9fe:a9fe',
   ])
-    assert.equal(addressKind(address), 'metadata', address)
+    assert.equal(addressKind(address), 'closed', address)
 })
 
 let server: Server
@@ -142,6 +142,14 @@ test('never follows a redirect and bounds the answer', async () => {
   await assert.rejects(send('https://a.example.com/large', {}), /too large/)
   assert.equal((await send('https://a.example.com/empty', {})).status, 204)
   assert.equal(connections.length, 3)
+})
+
+test('a slow name lookup does not outlast the time limit', async () => {
+  const send = publicFetch({ resolve: () => new Promise(() => {}) })
+  await assert.rejects(
+    send('https://a.example.com/', { signal: AbortSignal.timeout(20) }),
+    NotSent
+  )
 })
 
 test('a cancelled request is not sent', async () => {

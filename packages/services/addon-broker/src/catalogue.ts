@@ -1,3 +1,4 @@
+import type { ZodType } from 'zod'
 import { loaders, pinned, releases as inventory } from './connectors.js'
 
 const installed = new Map<string, string>(Object.entries(pinned))
@@ -21,10 +22,10 @@ export function versionOf(name: string, requested?: string) {
   return version
 }
 
-type Schema = { parseAsync: (data: unknown) => Promise<unknown> }
 type Forwarder = {
-  input?: Schema
-  output?: Schema
+  description?: string
+  input?: ZodType
+  output?: ZodType
   func: (services: Record<string, unknown>, input: unknown) => Promise<unknown>
 }
 

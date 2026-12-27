@@ -270,16 +270,31 @@ test('a failure never repeats the answer or the key', async () => {
 test("passes on the host's own error when the key cannot be read", async () => {
   const { calls: broker, sent } = calls(json({}))
   const gone = new Error('Please reconnect the account.')
-  await assert.rejects(
-    broker.call({
-      packageName: airtable,
-      action: 'listRecords',
-      key: () => Promise.reject(gone),
-      input: record,
-    }),
-    gone
-  )
+  const thrown = () => {
+    throw gone
+  }
+  for (const key of [() => Promise.reject(gone), thrown])
+    await assert.rejects(
+      broker.call({
+        packageName: airtable,
+        action: 'listRecords',
+        key,
+        input: record,
+      }),
+      gone
+    )
   assert.equal(sent.length, 0)
+})
+
+test('describes what an action does and takes', async () => {
+  const broker = new KeyCalls()
+  const actions = await broker.describe(airtable)
+  const read = actions.find((a) => a.name === 'getRecord')!
+  assert.equal(read.effect, 'read')
+  assert.match(read.description!, /single record/)
+  assert.deepEqual(read.input!.required, ['baseId', 'tableId', 'recordId'])
+  const notion = await broker.describe('@pikku/addon-notion')
+  assert.doesNotMatch(JSON.stringify(notion), /Notion-Version/)
 })
 
 test('tests a key with one read', async () => {
@@ -287,7 +302,7 @@ test('tests a key with one read', async () => {
   for (const [status, expected] of [
     [200, 'accepted'],
     [401, 'rejected'],
-    [403, 'accepted'],
+    [403, 'untested'],
     [500, 'untested'],
   ] as const) {
     const { calls: broker, sent } = calls(json({ results: [] }, status))

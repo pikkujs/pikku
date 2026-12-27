@@ -65,7 +65,7 @@ Five services have a profile: Airtable, Freshdesk, HubSpot, Notion and Shopify. 
 
 ## Addresses people choose
 
-`publicFetch()` is the default transport of `KeyCalls`. It refuses private and reserved addresses, connects to exactly the address it checked, and never follows a redirect. Pass it to `OAuthConnections` or `localConnections` as `send` to cover sign-in requests as well. A server's own configuration can open an exact private host and port with `privateHosts: ['search.home:9200']`. Cloud metadata addresses stay closed.
+`publicFetch()` is the default transport of `KeyCalls`. It refuses private and reserved addresses, connects to exactly the address it checked, and never follows a redirect. Pass it to `OAuthConnections` or `localConnections` as `send` to cover sign-in requests as well. Try sign-in, refresh and disconnect with a provider before you switch its existing connections: an address or answer it refuses can leave an account that has to be connected again. A server's own configuration can open an exact private host and port with `privateHosts: ['search.home:9200']`. Cloud metadata addresses stay closed.
 
 ## Lower-level grants
 

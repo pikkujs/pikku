@@ -5,6 +5,7 @@
  */
 export type Profile = {
   packageName: string
+  title: string
   /** The name the connector asks for. It only ever receives a placeholder. */
   credential: string
   /** `*` stands for the one part of the name that belongs to the customer. */
@@ -36,6 +37,7 @@ const notionVersion = '2026-03-11'
 export const profiles: readonly Profile[] = [
   {
     packageName: '@pikku/addon-airtable',
+    title: 'Airtable',
     credential: 'AIRTABLE_API_KEY',
     origin: 'https://api.airtable.com',
     authenticate: bearer,
@@ -52,6 +54,7 @@ export const profiles: readonly Profile[] = [
   },
   {
     packageName: '@pikku/addon-freshdesk',
+    title: 'Freshdesk',
     credential: 'freshdesk',
     origin: 'https://*.freshdesk.com',
     configure: (host) => ({
@@ -81,6 +84,7 @@ export const profiles: readonly Profile[] = [
   {
     // Forms are left out: they are submitted to a different address.
     packageName: '@pikku/addon-hubspot',
+    title: 'HubSpot',
     credential: 'HUBSPOT_API_KEY',
     origin: 'https://api.hubapi.com',
     authenticate: bearer,
@@ -123,6 +127,7 @@ export const profiles: readonly Profile[] = [
     // Left out: token management, uploads, and the actions whose published
     // input drops everything the caller sends, such as postPage.
     packageName: '@pikku/addon-notion',
+    title: 'Notion',
     credential: 'notion',
     origin: 'https://api.notion.com',
     authenticate: bearer,
@@ -155,6 +160,7 @@ export const profiles: readonly Profile[] = [
   {
     // Webhook actions are left out: one call makes several requests.
     packageName: '@pikku/addon-shopify',
+    title: 'Shopify',
     credential: 'SHOPIFY_CREDENTIALS',
     origin: 'https://*.myshopify.com',
     configure: (host) => ({ publicFields: { shopDomain: host } }),

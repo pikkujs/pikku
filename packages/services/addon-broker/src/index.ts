@@ -247,6 +247,7 @@ export class AddonBroker {
 export { localConnections } from './local.js'
 export {
   KeyCalls,
+  type ActionDetails,
   type CallResult,
   type KeyService,
   type ServiceAction,

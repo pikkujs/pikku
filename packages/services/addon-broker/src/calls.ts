@@ -4,10 +4,17 @@ import { loadConnector, versionOf } from './catalogue.js'
 import type { ConnectorFetch } from './oauth.js'
 import { profiles, type Profile } from './profiles.js'
 import { withTransport } from './transport.js'
+import { z } from 'zod'
 
 export type ServiceAction = { name: string; effect: 'read' | 'write' }
+export type ActionDetails = ServiceAction & {
+  description?: string
+  /** JSON Schema of the input a caller supplies. Absent when it takes none. */
+  input?: z.core.JSONSchema.JSONSchema
+}
 export type KeyService = {
   packageName: string
+  title: string
   version: string
   /** What a customer's own address looks like, when the service needs one. */
   address?: string
@@ -57,6 +64,26 @@ function hostOf(profile: Profile, address: string | undefined) {
   return url.host
 }
 
+const actionsOf = ({ reads, writes }: Profile): ServiceAction[] => [
+  ...Object.keys(reads).map((name) => ({ name, effect: 'read' as const })),
+  ...Object.keys(writes).map((name) => ({ name, effect: 'write' as const })),
+]
+
+/** Without the parts the profile fills in for everyone. */
+function inputSchema(input: z.ZodType, profile: Profile) {
+  const schema = z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' })
+  const fixed = Object.keys(profile.input ?? {})
+  return {
+    ...schema,
+    properties: Object.fromEntries(
+      Object.entries(schema.properties ?? {}).filter(
+        ([name]) => !fixed.includes(name)
+      )
+    ),
+    required: schema.required?.filter((name) => !fixed.includes(name)),
+  }
+}
+
 function matches(request: string, method: string, path: string) {
   const [expected, template] = request.split(' ') as [string, string]
   return (
@@ -82,22 +109,30 @@ export class KeyCalls {
   }
 
   services(): KeyService[] {
-    return profiles.map(({ packageName, origin, check, reads, writes }) => ({
-      packageName,
-      version: versionOf(packageName),
-      address: origin.includes('*') ? new URL(origin).host : undefined,
-      testable: check !== undefined,
-      actions: [
-        ...Object.keys(reads).map((name) => ({
-          name,
-          effect: 'read' as const,
-        })),
-        ...Object.keys(writes).map((name) => ({
-          name,
-          effect: 'write' as const,
-        })),
-      ],
+    return profiles.map((profile) => ({
+      packageName: profile.packageName,
+      title: profile.title,
+      version: versionOf(profile.packageName),
+      address: profile.origin.includes('*')
+        ? new URL(profile.origin).host
+        : undefined,
+      testable: profile.check !== undefined,
+      actions: actionsOf(profile),
     }))
+  }
+
+  /** What each action does and takes. Loads the connector's code. */
+  async describe(packageName: string): Promise<ActionDetails[]> {
+    const profile = this.profile(packageName)
+    const connector = await loadConnector(packageName)
+    return actionsOf(profile).map((action) => {
+      const handler = connector.get(action.name)?.handler
+      return {
+        ...action,
+        description: handler?.description,
+        input: handler?.input && inputSchema(handler.input, profile),
+      }
+    })
   }
 
   /** The host to store for a customer's own address. Throws if it does not fit. */
@@ -113,9 +148,8 @@ export class KeyCalls {
     if (!check) return 'untested'
     const result = await this.call({ ...account, ...check })
     if (result.state === 'done') return 'accepted'
-    if (result.status === 401) return 'rejected'
-    // The service knows the key, it just may not do this.
-    return result.status === 403 ? 'accepted' : 'untested'
+    // A 403 may come from something in front of the service, so it proves nothing.
+    return result.status === 401 ? 'rejected' : 'untested'
   }
 
   async call(call: ServiceCall): Promise<CallResult> {
@@ -155,6 +189,13 @@ export class KeyCalls {
       stopped = { error }
       throw error
     }
+    const readKey = async () => {
+      try {
+        return await call.key()
+      } catch (error) {
+        return stop(error)
+      }
+    }
     try {
       const output = await withTransport(
         async (target, init) => {
@@ -174,7 +215,7 @@ export class KeyCalls {
           headers.set('user-agent', 'pikku-broker')
           const contentType = new Headers(init.headers).get('content-type')
           if (contentType && init.body) headers.set('content-type', contentType)
-          const key = await call.key().catch(stop)
+          const key = await readKey()
           if (!/^[\x21-\x7e]+$/.test(key))
             stop(new BadRequestError('This key has characters no key has.'))
           headers.set(...profile.authenticate(key))
