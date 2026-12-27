@@ -16,6 +16,11 @@ export type {
   GraphRelationKey,
   GraphNodeKey,
   GraphMoment,
+  GraphEdge,
+  GraphPage,
+  GraphCatalog,
+  TemporalGraphCatalog,
+  TemporalGraphEdge,
   TemporalGraphStore,
 } from './graph-service.js'
 export { InMemoryGraphService } from './in-memory-graph-service.js'

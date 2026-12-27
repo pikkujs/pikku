@@ -60,5 +60,6 @@ export const createSingletonServices = pikkuAddonServices(
     agentRunner,
     content,
     timeSeries: ifPresent.timeSeries,
+    graph: ifPresent.graph,
   })
 )

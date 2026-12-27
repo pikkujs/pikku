@@ -1,19 +1,8 @@
 import { BadRequestError } from '@pikku/core/errors'
+import { wholeNumber } from './page-size.js'
 
-const DEFAULT_PAGE = 50
-const MAX_PAGE = 200
 const DEFAULT_POINTS = 24
 const MAX_POINTS = 500
-
-const wholeNumber = (value: number, field: string, max: number) => {
-  if (!Number.isSafeInteger(value) || value < 1) {
-    throw new BadRequestError(`${field} must be a whole number above 0`)
-  }
-  return Math.min(value, max)
-}
-
-export const pageSize = (limit = DEFAULT_PAGE) =>
-  wholeNumber(limit, 'limit', MAX_PAGE)
 
 /** Core checks these for a declared series; a raw provider trusts its caller. */
 export const readWindow = ({ from, to }: { from: number; to: number }) => {

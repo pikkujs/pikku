@@ -222,6 +222,24 @@ for (const temporal of [false, true]) {
   }
 }
 
+for (const temporal of [false, true]) {
+  test(`an unanalyzed sqlite listing seeks and never sorts (temporal: ${temporal})`, async () => {
+    const { db, queries, plan } = await unanalyzed()
+    const service = new KyselyGraphService(db)
+    const { catalog } = temporal ? service.temporal : service
+    const after = { from: 'a', to: 'b' }
+    for (const read of [
+      () => catalog!.relations({ after: key, limit: 1 }),
+      () => catalog!.edges(key, { after, limit: 5 }, {}),
+    ]) {
+      await read()
+      const steps = plan(queries.at(-1)!).join('\n')
+      assert.match(steps, /^SEARCH (record|pikku_graph_\w+) /)
+      assert.doesNotMatch(steps, /SCAN|TEMP B-TREE/)
+    }
+  })
+}
+
 test('has breaks a tie on the valid time by the record time', async () => {
   const { db, queries } = await unanalyzed()
   await new KyselyGraphService(db).temporal.has(key, 'a', 'b', {})
