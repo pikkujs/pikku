@@ -22,8 +22,9 @@ middleware is the application's code, so nothing is gained by limiting it.
 A call made from inside an addon carries that addon's services, so the
 application's are read from its package state rather than from the caller.
 
-Tag, HTTP-group and wiring middleware are unchanged: they get the services of
-the function they wrap.
+The application's HTTP groups get the application's services too; see
+`an-http-pattern-is-always-the-apps.md`. Tag and wiring middleware are
+unchanged: they get the services of the function they wrap.
 
 **What this rules out:** granting a variable or secret to an addon so that the
 application's middleware can read it. That lends the value to the addon's code,

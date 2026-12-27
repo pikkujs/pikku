@@ -10,6 +10,7 @@ import {
   clearMiddlewareCache,
 } from '../../../src/middleware-runner.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { ForbiddenError } from '../../../src/errors/errors.js'
 import { addSchema } from '../../../src/schema/index.js'
 import { addFunction } from '../../../src/function/function-runner.js'
 import { addGlobalRateLimiter } from '../../../src/rate-limit/rate-limit-runner.js'
@@ -280,8 +281,6 @@ describe('http routes wired with ref() to an addon function', () => {
       httpRouter.initialize()
     }
 
-    // A route that names the package resolves its HTTP middleware there, so
-    // the stand-in session bridge is registered on both sides.
     const signIn = (scopes: string[]) => {
       const bridge = [
         async (_services: never, wire: any, next: () => Promise<void>) => {
@@ -290,7 +289,6 @@ describe('http routes wired with ref() to an addon function', () => {
         },
       ] as never
       addHTTPMiddleware('*', bridge)
-      addHTTPMiddleware('*', bridge, ADDON_PACKAGE)
     }
 
     for (const [label, extra, route] of [
@@ -354,6 +352,57 @@ describe('http routes wired with ref() to an addon function', () => {
 
     assert.strictEqual(response.status, 200)
     assert.deepStrictEqual(ran, ['audited'])
+  })
+
+  // See `an-http-pattern-is-always-the-apps.md`. A route mounted with refHTTP
+  // carries the addon's package, unlike a `ref()` route.
+  test("a mounted route goes through the app's HTTP middleware, with the app's services", async () => {
+    registerAddon()
+    const app = pikkuState(null, 'package', 'singletonServices')
+    pikkuState(ADDON_PACKAGE, 'package', 'factories', {
+      createSingletonServices: async (_config: unknown, parent: object) => ({
+        ...parent,
+      }),
+    } as never)
+    setRouteMeta('/ext/greet', 'get', {
+      auth: false,
+      packageName: ADDON_PACKAGE,
+      middleware: [{ type: 'http', route: '*' }],
+    })
+    let calls = 0
+    const greet = {
+      func: async () => {
+        calls++
+        return { message: 'hello' }
+      },
+    }
+    addFunction('greet', greet as never, ADDON_PACKAGE)
+    let blocked = true
+    let handed: unknown
+    addHTTPMiddleware('*', [
+      async (services, _wire, next) => {
+        handed = services
+        if (blocked) throw new ForbiddenError()
+        await next()
+      },
+    ])
+    wireHTTP({
+      route: '/ext/greet',
+      method: 'get',
+      auth: false,
+      func: greet,
+    } as CoreHTTPFunctionWiring<unknown, unknown, string>)
+    httpRouter.initialize()
+    const status = async () =>
+      (await fetch(new ParamsRequest('/ext/greet', 'get'))).status
+
+    assert.strictEqual(await status(), 403)
+    assert.strictEqual(calls, 0)
+    assert.strictEqual(handed, app)
+
+    blocked = false
+    assert.strictEqual(await status(), 200)
+    assert.strictEqual(calls, 1)
   })
 
   describe('rate limits', () => {
