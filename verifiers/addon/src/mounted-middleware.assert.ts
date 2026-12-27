@@ -21,9 +21,9 @@ const hello = async (headers: Record<string, string> = {}) =>
     )
   ).status
 
-const open = await hello()
-const blocked = await hello({ 'x-blocked': '1' })
-if (open === 403 || blocked !== 403) {
+const open = await hello({ 'x-user': 'ada' })
+const blocked = await hello({ 'x-user': 'ada', 'x-blocked': '1' })
+if (open !== 200 || blocked !== 403) {
   console.log(
     `✗ the app's gate did not decide the route — open: ${open}, blocked: ${blocked}`
   )

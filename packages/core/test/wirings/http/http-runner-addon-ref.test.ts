@@ -412,25 +412,24 @@ describe('http routes wired with ref() to an addon function', () => {
       middleware: [{ type: 'http', route: '*' }],
     })
     let ran = false
-    addFunction(
-      'greet',
-      {
-        func: async () => {
-          ran = true
-        },
-      } as never,
-      ADDON_PACKAGE
-    )
+    const greet = {
+      func: async () => {
+        ran = true
+      },
+    }
+    addFunction('greet', greet as never, ADDON_PACKAGE)
+    let blocked = true
     addHTTPMiddleware('*', [
-      async () => {
-        throw new ForbiddenError()
+      async (_services, _wire, next) => {
+        if (blocked) throw new ForbiddenError()
+        await next()
       },
     ])
     wireHTTP({
       route: '/ext/greet',
       method: 'get',
       auth: false,
-      func: { func: async () => {} },
+      func: greet,
     } as CoreHTTPFunctionWiring<unknown, unknown, string>)
     httpRouter.initialize()
 
@@ -438,6 +437,10 @@ describe('http routes wired with ref() to an addon function', () => {
 
     assert.strictEqual(response.status, 403)
     assert.strictEqual(ran, false)
+
+    blocked = false
+    await fetch(new ParamsRequest('/ext/greet', 'get'))
+    assert.strictEqual(ran, true)
   })
 
   describe('rate limits', () => {
