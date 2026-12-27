@@ -3,7 +3,8 @@ import { serializeImportMap } from '../../../utils/serialize-import-map.js'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
 import type { MetaInputTypes, TypesMap } from '@pikku/inspector'
 import { serializeCustomTypesImport } from '../../../utils/custom-types-file.js'
-import type { Logger } from '@pikku/core/services'
+import type { FunctionsMeta, Logger } from '@pikku/core/services'
+import { isAddonSubscribe } from '../../../utils/addon-subscribe.js'
 
 type WireAddonDeclarations = Map<string, { package: string }>
 
@@ -17,7 +18,8 @@ export const serializeTypedHTTPWiringsMap = (
   resolvedIOTypes: Record<string, { inputType: string; outputType: string }>,
   rpcInternalMapDeclarationFile: string,
   customTypesFile: string,
-  wireAddonDeclarations?: WireAddonDeclarations
+  wireAddonDeclarations?: WireAddonDeclarations,
+  addonFunctions?: Record<string, FunctionsMeta>
 ) => {
   const requiredTypes = new Set<string>()
   const serializedMetaTypes = generateMetaTypes(
@@ -29,7 +31,8 @@ export const serializeTypedHTTPWiringsMap = (
     wiringsMeta,
     resolvedIOTypes,
     requiredTypes,
-    wireAddonDeclarations
+    wireAddonDeclarations,
+    addonFunctions
   )
 
   const needsFlattenedRPCMap = Array.from(requiredTypes).some((t) =>
@@ -93,7 +96,8 @@ function generateHTTPWirings(
   routesMeta: HTTPWiringsMeta,
   resolvedIOTypes: Record<string, { inputType: string; outputType: string }>,
   requiredTypes: Set<string>,
-  wireAddonDeclarations?: WireAddonDeclarations
+  wireAddonDeclarations?: WireAddonDeclarations,
+  addonFunctions?: Record<string, FunctionsMeta>
 ) {
   const routesObj: Record<
     string,
@@ -110,6 +114,15 @@ function generateHTTPWirings(
 
       const resolved = resolvedIOTypes[pikkuFuncId]
       if (!resolved) {
+        if (isAddonSubscribe(addonFunctions, pikkuFuncId)) {
+          // The addon publishes no type for it, and the topic it answers with
+          // never reaches the client.
+          routesObj[route][method] = {
+            inputType: 'unknown',
+            outputType: 'string',
+          }
+          continue
+        }
         const namespace = pikkuFuncId.slice(0, pikkuFuncId.indexOf(':'))
         if (namespace && wireAddonDeclarations?.has(namespace)) {
           // Addon functions aren't in the consumer's local resolvedIOTypes, but
