@@ -4,7 +4,6 @@ import { RPCNotFoundError, rpcService } from '@pikku/core/rpc'
 import { RecordingTracer } from '@pikku/test'
 import { createTrace } from '@pikku/core/trace'
 import { fetch, httpRouter } from '@pikku/core/http'
-import { addGlobalMiddleware } from '@pikku/core/middleware'
 import { pikkuState } from '@pikku/core/state'
 import {
   createEventHubDistributor,
@@ -208,15 +207,10 @@ hub.registerDelivery(createLocalDeliveryBackend())
 setEventHubDistributor(hub)
 pikkuState(null, 'package', 'singletonServices', appServices)
 httpRouter.initialize()
-let signedIn = false
-addGlobalMiddleware([
-  async (_services: any, { setSession }: any, next: () => Promise<void>) => {
-    if (signedIn) await setSession({ userId: 'ada' })
-    await next()
-  },
-])
-const events = () =>
-  fetch(new Request('http://localhost/api/ext/hello/events?name=Ada'))
+const events = (headers: Record<string, string> = {}) =>
+  fetch(
+    new Request('http://localhost/api/ext/hello/events?name=Ada', { headers })
+  )
 const refused = await events()
 if (refused.status === 401) {
   console.log('✓ a route the addon subscribes to needs a session')
@@ -224,8 +218,7 @@ if (refused.status === 401) {
   console.log(`✗ the addon's stream opened with no session: ${refused.status}`)
   passed = false
 }
-signedIn = true
-const stream = await events()
+const stream = await events({ 'x-user': 'ada' })
 const reader = stream.body?.getReader()
 await hub.publish('hello:Ada', { greeted: true })
 // Keep-alive comments come first; the event is the first line of data.
