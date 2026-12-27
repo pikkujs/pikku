@@ -49,6 +49,22 @@ test('fixed bindings retain identity and the schema validates without starting t
   )
 })
 
+test('a mapped title or description may be left out of a declaration', () => {
+  type Config = { title?: string; about?: string }
+  const defineStep = definePrimitive({
+    kind: 'step',
+    schema: { parse: (config: unknown) => config as Config },
+    extends: defineSystem,
+    defaults: { func: () => {}, requires: [], produces: [] },
+    map: { title: { from: 'title' }, description: { from: 'about' } },
+  })
+  const step = defineStep({ about: 'Adds up what is needed.' })
+  assert.equal(step.description, 'Adds up what is needed.')
+  assert.ok(!('title' in step))
+  // @ts-expect-error words are text
+  defineSystem({ requires: [], produces: [], func: () => {}, title: 1 })
+})
+
 test('world membership is a fixed snapshot and never starts the handler', () => {
   const watch = defineSystem({
     requires: [],

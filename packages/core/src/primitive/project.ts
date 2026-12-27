@@ -7,6 +7,9 @@ export type Projected<C, M> = {
       : never
 }
 
+/** Words for people. A mapped one may be left out of a declaration. */
+const OPTIONAL = new Set(['title', 'description'])
+
 /** Apply exactly the same bindings to runtime values and to inspector references. */
 export function projectSystem<
   C extends object,
@@ -21,8 +24,9 @@ export function projectSystem<
     const source = 'from' in field ? field.from : field.wrap
     if (Object.hasOwn(values, key))
       throw new Error(`Duplicate system binding: ${key}`)
-    if (!Object.hasOwn(config, source))
-      throw new Error(`Missing primitive field: ${source}`)
+    const absent = !Object.hasOwn(config, source)
+    if (absent && OPTIONAL.has(key)) continue
+    if (absent) throw new Error(`Missing primitive field: ${source}`)
     values[key] = 'from' in field ? config[source] : [config[source]]
   }
   if (

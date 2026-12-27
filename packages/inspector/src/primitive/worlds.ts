@@ -107,9 +107,12 @@ export function worldInspector() {
     return {
       system(ref: Ref, system: Declaration['system']) {
         const id = key(ref)
+        const { title, description } = system
         leaves.set(id, {
           '': {
             id,
+            ...(title && { title }),
+            ...(description && { description }),
             requires: bindings(system.requires),
             produces: bindings(system.produces),
           },
