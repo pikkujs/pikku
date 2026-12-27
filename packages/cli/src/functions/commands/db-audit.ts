@@ -1,12 +1,16 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { resolveDb } from '../db/local-db.js'
-import { loadUserConfigForDb } from './db-shared.js'
+import { loadRunningDbConfig } from './db-shared.js'
 import type { ClassificationManifest } from '@pikku/core/classification'
 
 export const dbAudit = pikkuSessionlessFunc<{}, void>({
   remote: true,
-  func: async ({ logger, config }) => {
-    const userConfig = await loadUserConfigForDb({ config, logger })
+  func: async ({ logger, config, variables }) => {
+    const userConfig = await loadRunningDbConfig({
+      config,
+      logger,
+      variables,
+    })
     if (!userConfig) return
 
     const resolved = resolveDb(

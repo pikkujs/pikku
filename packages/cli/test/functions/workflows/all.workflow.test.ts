@@ -51,3 +51,19 @@ test('every function allWorkflow calls is exported by the CLI', () => {
   )
   assert.deepEqual(missing, [])
 })
+
+test('allWorkflow writes every scaffold it can find missing before it inspects again', () => {
+  const allSteps = readFileSync(join(workflowsDir, 'all.steps.ts'), 'utf8')
+  const generators = new Set(
+    [...allSteps.matchAll(/generator: '(\w+)'/g)].map((m) => m[1]!)
+  )
+  assert.ok(generators.size > 5)
+  const written = new Set(
+    steps.filter((s) => s.name.startsWith('Scaffold ')).map((s) => s.rpc!)
+  )
+  assert.deepEqual(
+    [...generators].filter((generator) => !written.has(generator)),
+    [],
+    'a scaffold written late is missing from what the first run generates'
+  )
+})

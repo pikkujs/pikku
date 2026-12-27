@@ -62,8 +62,68 @@ func isGenerated(file string) bool {
 	return strings.Contains(file, "/.pikku/") || strings.Contains(file, ".gen.")
 }
 
+// isGeneratedImport tells an import of a file some generator writes, which a
+// fresh checkout does not have yet: Pikku's own output, or the translations
+// Paraglide compiles when the app is first built.
 func isGeneratedImport(from string) bool {
-	return strings.Contains(from, ".pikku/") || strings.Contains(from, ".gen")
+	return strings.HasPrefix(from, "#pikku") || strings.Contains(from, ".pikku/") ||
+		strings.Contains(from, ".gen") || strings.Contains(from, "/paraglide/")
+}
+
+// reexportsUnwritten tells whether a module takes `name` from a generated file
+// that has not been written yet, so that it only looks as if nothing exports it.
+func (s *Context) reexportsUnwritten(module *ast.Symbol, name string, seen map[*ast.Symbol]bool) bool {
+	if module == nil || seen[module] {
+		return false
+	}
+	seen[module] = true
+	for _, declaration := range module.Declarations {
+		if declaration.Kind != ast.KindSourceFile {
+			continue
+		}
+		for _, stmt := range declaration.AsSourceFile().Statements.Nodes {
+			if !ast.IsExportDeclaration(stmt) || stmt.ModuleSpecifier() == nil {
+				continue
+			}
+			original, ok := reexportedName(stmt.AsExportDeclaration().ExportClause, name)
+			if !ok {
+				continue
+			}
+			specifier := stmt.ModuleSpecifier()
+			target := s.Checker.GetSymbolAtLocation(specifier)
+			if target == nil {
+				if isGeneratedImport(strings.Trim(tsutil.NodeText(specifier), `'"`)) {
+					return true
+				}
+				continue
+			}
+			if s.reexportsUnwritten(target, original, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reexportedName is what `name` is called in the file an export clause reads
+// from. No clause is `export *`, which passes every name on.
+func reexportedName(clause *ast.Node, name string) (string, bool) {
+	if clause == nil {
+		return name, true
+	}
+	if !ast.IsNamedExports(clause) {
+		return "", false
+	}
+	for _, element := range clause.AsNamedExports().Elements.Nodes {
+		if element.Name().Text() != name {
+			continue
+		}
+		if original := element.AsExportSpecifier().PropertyName; original != nil {
+			return original.Text(), true
+		}
+		return name, true
+	}
+	return "", false
 }
 
 // targetExists tells whether a relative import names a file on disk.
@@ -98,7 +158,8 @@ func (s *Context) checkImport(sf *ast.SourceFile, node *ast.ImportDeclaration, r
 	if !strings.HasPrefix(from, ".") && !strings.HasPrefix(from, "#") || strings.HasPrefix(from, "#pikku") {
 		return
 	}
-	if s.Checker.GetSymbolAtLocation(specifier) == nil {
+	module := s.Checker.GetSymbolAtLocation(specifier)
+	if module == nil {
 		// A file that is there but that this tsconfig cannot read, such as
 		// `.tsx` without `jsx`, is for the type-check to say.
 		// Nor is a file codegen has yet to write, or one that another tsconfig
@@ -114,7 +175,11 @@ func (s *Context) checkImport(sf *ast.SourceFile, node *ast.ImportDeclaration, r
 	}
 	for _, element := range bindings.AsNamedImports().Elements.Nodes {
 		name := element.Name()
-		if !s.declared(name) {
+		imported := name
+		if original := element.AsImportSpecifier().PropertyName; original != nil {
+			imported = original
+		}
+		if !s.declared(name) && !s.reexportsUnwritten(module, imported.Text(), map[*ast.Symbol]bool{}) {
 			report(name, fmt.Sprintf("'%s' has no export '%s'", from, tsutil.NodeText(name)))
 		}
 	}

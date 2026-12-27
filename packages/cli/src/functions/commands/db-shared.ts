@@ -1,9 +1,13 @@
 import { existsSync } from 'fs'
 import { join } from 'path'
-import { LocalVariablesService } from '@pikku/core/services'
+import {
+  LocalVariablesService,
+  type VariablesService,
+} from '@pikku/core/services'
 import { callUserCreateConfig } from '../../utils/call-user-create-config.js'
 import { loadUserModule } from './load-user-project.js'
 import { findConfigFactoryFile } from '../../utils/project-packages.js'
+import { applyDatabaseUrl, type RunningDbConfig } from '../db/database-url.js'
 
 export interface UserConfigShape {
   sqliteDb?: string
@@ -84,4 +88,15 @@ export async function loadUserConfigForDb(
     userCreateConfig,
     new LocalVariablesService()
   )) as UserConfigShape
+}
+
+/** The database a command works on: `DATABASE_URL`, then the project's config. */
+export async function loadRunningDbConfig({
+  variables,
+  ...options
+}: LoadOptions & {
+  variables: Pick<VariablesService, 'get'>
+}): Promise<RunningDbConfig | null> {
+  const userConfig = await loadUserConfigForDb(options)
+  return userConfig && applyDatabaseUrl(userConfig, variables)
 }

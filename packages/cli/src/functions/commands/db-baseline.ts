@@ -1,6 +1,6 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { resolveDb, baseline } from '../db/local-db.js'
-import { loadUserConfigForDb } from './db-shared.js'
+import { loadRunningDbConfig } from './db-shared.js'
 
 /**
  * Record the pending migrations as applied, without running them.
@@ -16,8 +16,12 @@ import { loadUserConfigForDb } from './db-shared.js'
  */
 export const dbBaseline = pikkuSessionlessFunc<{}, void>({
   remote: true,
-  func: async ({ logger, config }) => {
-    const userConfig = await loadUserConfigForDb({ config, logger })
+  func: async ({ logger, config, variables }) => {
+    const userConfig = await loadRunningDbConfig({
+      config,
+      logger,
+      variables,
+    })
     if (!userConfig) return
 
     const resolved = resolveDb(

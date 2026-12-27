@@ -1699,6 +1699,8 @@ The generated local services (`pikku serve`, `pikku dev`, a generated local CLI)
 
   `createConfig` lives in its own `config.ts`, which is where `pikku db` looks for it (cli 0.12.111 `274cab3`).
 
+- **`DATABASE_URL` picks the database for every command that opens one**, as it already did for `pikku dev` and `pikku serve`: `pikku db`, `pikku scopes`, `pikku roles` and `scenarios.reset`. They used to read `createConfig` alone, so a migration could land in a different database from the one the app opened. `pikku db reset`, `pikku db seed` and `scenarios.reset` refuse a `DATABASE_URL` on another machine unless `createConfig` names the same `postgresUrl`. To keep a command on the configured database, run it with `env -u DATABASE_URL`.
+
 - **Generated files renamed:** `db/schema.d.ts` → `db/schema.gen.ts`, `versions.json` → `versions.pikku.json` next to `pikku.config.json`, and `pikku-nodes-meta.gen.json` → `pikku-addon-meta.gen.json`.
 - **Scenario codegen moved to `.pikku/scenarios/`**, with its own `pikku-bootstrap-scenarios.gen.ts`. Production bootstraps no longer import step bodies (core 0.12.70 `dc3e11e`).
 - **The generated `#pikku` leaves no longer export** `createScenarioRunner`, `flattenAnalyticsEvent` or the feature flag values. Import those from `pikku-flags-manifest.gen.js`, where they are named `declaredFeatureFlags`, `featureFlagsMeta` and `featureFlagsFallback` (cli 0.12.180 `62680bf`).

@@ -381,6 +381,19 @@ describe('Functions Test Suite', () => {
     assert.deepEqual(JSON.parse(fs.readFileSync(pkgPath, 'utf-8')), pkg)
   })
 
+  test('updatePackageJSONScripts: pins the bun this repository is tested with', () => {
+    const testDir = path.join(tempRoot, 'testBunVersion')
+    fs.mkdirSync(testDir, { recursive: true })
+    const file = path.join(testDir, 'package.json')
+    fs.writeFileSync(file, JSON.stringify({ name: 'oldName', scripts: {} }))
+
+    updatePackageJSONScripts(testDir, 'newApp', 'bun', ['http'])
+
+    const root = path.join(import.meta.dirname, '../../../package.json')
+    const read = (p: string) => JSON.parse(fs.readFileSync(p, 'utf-8'))
+    assert.equal(read(file).packageManager, read(root).packageManager)
+  })
+
   test('updatePackageJSONScripts: updates package.json content', () => {
     const testDir = path.join(tempRoot, 'pkgjsonTest')
     fs.mkdirSync(testDir, { recursive: true })

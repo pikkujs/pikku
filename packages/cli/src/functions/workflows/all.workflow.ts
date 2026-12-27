@@ -182,6 +182,13 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
             null
           )
           break
+        case 'pikkuAdminFunctions':
+          await workflow.do(
+            'Scaffold pikkuAdminFunctions',
+            'pikkuAdminFunctions',
+            null
+          )
+          break
         case 'pikkuVirtualUserFunctions':
           await workflow.do(
             'Scaffold pikkuVirtualUserFunctions',

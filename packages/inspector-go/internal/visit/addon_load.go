@@ -322,7 +322,7 @@ func (s *Context) loadAddon(ns string, decl *addonDecl) error {
 	s.Log.Debugf("Loaded %d addon functions for '%s' from %s", fns.Len(), ns, decl.pkg)
 	s.registerAddonTypes(metaPath, fns)
 
-	s.loadAddonMCPTools(ns, decl, meta)
+	s.loadAddonMCPTools(ns, decl, meta, metaPath)
 	if names, ok := decl.expose.([]string); ok {
 		for _, fn := range names {
 			if !meta.has(fn) {
@@ -431,7 +431,7 @@ func (s *Context) registerAddonTypes(metaPath string, fns *state.Record[*Functio
 	})
 }
 
-func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson) {
+func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson, metaPath string) {
 	if decl.mcp == nil || decl.mcp == false {
 		return
 	}
@@ -453,6 +453,7 @@ func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson) {
 			s.State.MCPEndpoints.Surfaces.Set(ns, "/mcp/"+ns)
 		}
 	}
+	undescribed := 0
 	if meta.isObject() {
 		meta.obj.Each(func(fn string, fm *ojson) {
 			if isList && !inSelected[fn] || !isList && !fm.get("mcp").truthy() {
@@ -464,6 +465,8 @@ func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson) {
 				description = d
 			} else if t := fm.get("title"); t.truthy() {
 				description = t
+			} else {
+				undescribed++
 			}
 			nullish := func(v *ojson) *ojson {
 				if v == nil {
@@ -494,6 +497,15 @@ func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson) {
 			tool.FromAddon = true
 			s.State.MCPEndpoints.ToolsMeta.Set(toolName, tool)
 		})
+	}
+	// The descriptions live in the verbose copy alone, which `tsc` does not
+	// carry into a package's dist.
+	if undescribed > 0 && !strings.HasSuffix(metaPath, "-verbose.gen.json") {
+		s.Log.Warn(fmt.Sprintf(
+			"wireAddon('%s'): %d MCP tool(s) have no description, so clients see only their names. "+
+				"%s has no function/pikku-functions-meta-verbose.gen.json, the file descriptions are read from. "+
+				"Build it with `pikku all && tsc && pikku dist`.",
+			ns, undescribed, decl.pkg))
 	}
 	for _, fn := range selected {
 		if !meta.has(fn) {

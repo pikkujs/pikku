@@ -7,14 +7,14 @@ import {
 
 export const rolesAudit = pikkuSessionlessFunc<{}, void>({
   remote: true,
-  func: async ({ logger, config }) => {
+  func: async ({ logger, config, variables }) => {
     const declared = await loadDeclaredRoles(config.rolesMetaJsonFile, logger)
     if (!declared) {
       throw new Error('role metadata not found')
     }
 
     const opened = await openScopeServiceForRoles(
-      { config, logger },
+      { config, logger, variables },
       declared,
       'pikku roles audit'
     )

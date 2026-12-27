@@ -11,7 +11,7 @@ import type { DestructiveChange } from '../db/table-declaration.js'
 import { SQLITE_UNENFORCED_RULE } from '../db/sqlite-constraint-notice.js'
 import { askYesNo } from './addon-grants.js'
 import { wiredAddons } from '../db/addon-declarations.js'
-import { loadUserConfigForDb } from './db-shared.js'
+import { loadRunningDbConfig } from './db-shared.js'
 import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 /**
@@ -59,8 +59,12 @@ export const dbGenerate = pikkuSessionlessFunc<
   void
 >({
   remote: true,
-  func: async ({ logger, config, getInspectorState }, data) => {
-    const userConfig = await loadUserConfigForDb({ config, logger })
+  func: async ({ logger, config, getInspectorState, variables }, data) => {
+    const userConfig = await loadRunningDbConfig({
+      config,
+      logger,
+      variables,
+    })
     if (!userConfig) return
 
     const resolved = resolveDb(

@@ -49,12 +49,8 @@ import {
   vaultConnectionFromEnv,
 } from '../../utils/vault-secret-service.js'
 import { InMemorySchedulerService } from '@pikku/schedule'
-import {
-  resolveDb,
-  createKysely,
-  parseDatabaseUrl,
-  type ResolvedDb,
-} from '../db/local-db.js'
+import { resolveDb, createKysely, type ResolvedDb } from '../db/local-db.js'
+import { applyDatabaseUrl } from '../db/database-url.js'
 import {
   loadCreateLocalServices,
   loadUserBootstrap,
@@ -550,12 +546,8 @@ export const dev = pikkuSessionlessFunc<
 
     const userConfig = await callUserCreateConfig(userCreateConfig, variables)
 
-    const envDatabaseUrl = await variables.get('DATABASE_URL')
-    const effectiveDbConfig = envDatabaseUrl
-      ? parseDatabaseUrl(envDatabaseUrl)
-      : userConfig
     const resolvedDb = resolveDb(
-      effectiveDbConfig,
+      await applyDatabaseUrl(userConfig, variables),
       config.rootDir,
       config.outDir,
       config.runtimeDir,

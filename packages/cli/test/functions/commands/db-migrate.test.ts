@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, test } from 'bun:test'
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -10,6 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { LocalVariablesService } from '@pikku/core/services'
 import { dbMigrate } from '../../../src/functions/commands/db-migrate.js'
 
 let root: string
@@ -40,7 +42,10 @@ const project = async (createConfig: string) => {
   )
 }
 
-const migrate = (data: Record<string, unknown>) =>
+const migrate = (
+  data: Record<string, unknown>,
+  env: Record<string, string> = {}
+) =>
   (dbMigrate as any).func(
     {
       logger: { info() {}, warn() {}, error() {}, debug() {}, diagnostic() {} },
@@ -53,6 +58,7 @@ const migrate = (data: Record<string, unknown>) =>
       getInspectorState: async () => ({
         rpc: { wireAddonDeclarations: new Map() },
       }),
+      variables: new LocalVariablesService(env),
     },
     { localOnly: true, ...data },
     {}
@@ -66,6 +72,35 @@ const hasOld = (file: string) => {
     db.close()
   }
 }
+
+describe('db migrate with DATABASE_URL', () => {
+  const url = () => join(root, 'from-env.db')
+  const setUp = () => {
+    write(
+      join(worktree, 'src', 'config.ts'),
+      `export const createConfig = async () => ({ sqliteDb: 'dev.db' })\n`
+    )
+    write(
+      join(worktree, 'db', 'sqlite', '0001-old.sql'),
+      `create table old (id text primary key);\n`
+    )
+  }
+
+  test('migrates the database pikku dev opens', async () => {
+    setUp()
+    await migrate({}, { DATABASE_URL: url() })
+    assert.equal(hasOld(url()), true)
+    assert.equal(existsSync(join(worktree, 'dev.db')), false)
+  })
+
+  test('--localOnly refuses a DATABASE_URL on another machine', async () => {
+    setUp()
+    await assert.rejects(
+      migrate({}, { DATABASE_URL: 'postgres://app:secret@db.example.com/app' }),
+      /not local \(host: db\.example\.com\)/
+    )
+  })
+})
 
 describe('db migrate --allowDestructiveInside', () => {
   test('applies a marked migration to a database inside the directory', async () => {

@@ -8,7 +8,7 @@ import {
 } from '../db/local-db.js'
 import { SQLITE_UNENFORCED_RULE } from '../db/sqlite-constraint-notice.js'
 import { wiredAddons } from '../db/addon-declarations.js'
-import { loadUserConfigForDb } from './db-shared.js'
+import { loadRunningDbConfig } from './db-shared.js'
 import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 /**
@@ -24,8 +24,12 @@ import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
  */
 export const dbCheck = pikkuSessionlessFunc<{}, void>({
   remote: true,
-  func: async ({ logger, config, getInspectorState }) => {
-    const userConfig = await loadUserConfigForDb({ config, logger })
+  func: async ({ logger, config, getInspectorState, variables }) => {
+    const userConfig = await loadRunningDbConfig({
+      config,
+      logger,
+      variables,
+    })
     if (!userConfig) return
 
     const resolved = resolveDb(

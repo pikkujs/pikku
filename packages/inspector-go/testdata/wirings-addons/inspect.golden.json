@@ -2016,6 +2016,10 @@
     },
     {
       "level": "warn",
+      "message": "wireAddon('bare'): 1 MCP tool(s) have no description, so clients see only their names. @fixture/bare-addon has no function/pikku-functions-meta-verbose.gen.json, the file descriptions are read from. Build it with `pikku all && tsc && pikku dist`."
+    },
+    {
+      "level": "warn",
       "message": "wireAddon('unbuilt') (declared in src/addons.ts): @fixture/unbuilt is installed at <fixture>/node_modules/@fixture/unbuilt but has not been built — its dist/.pikku/addon/function/pikku-functions-meta.gen.json does not exist. Run the addon's build (pikku all && tsc && pikku dist) in <fixture>/node_modules/@fixture/unbuilt."
     },
     {
@@ -2385,7 +2389,7 @@
     }
   ],
   "validationPass": {
-    "start": 78,
-    "end": 105
+    "start": 79,
+    "end": 106
   }
 }

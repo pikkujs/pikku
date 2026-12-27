@@ -1,3 +1,4 @@
+import { LocalVariablesService } from '@pikku/core/services'
 import assert from 'node:assert/strict'
 import { describe, test, beforeEach, afterEach } from 'node:test'
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -68,7 +69,15 @@ const roleNames = async (db: Kysely<KyselyPikkuDB>) =>
     .sort()
 
 const run = async (fn: any, data: any = {}) =>
-  fn.func({ logger, config: config() } as any, data, {} as any)
+  fn.func(
+    {
+      logger,
+      config: config(),
+      variables: new LocalVariablesService({}),
+    } as any,
+    data,
+    {} as any
+  )
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'pikku-roles-cmd-'))
