@@ -14,7 +14,7 @@
 ## Discover what workflows exist
 
 ```bash
-yarn pikku meta clients --json | jq '.workflows'
+pikku meta clients --json | jq '.workflows'
 ```
 
 Each entry has `name`, `description`, `mode` (inline | distributed), plus

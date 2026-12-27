@@ -7,7 +7,7 @@
 - [`AWSSecrets` — SecretService](#awssecrets-secretservice)
 
 ```bash
-yarn add @pikku/aws-services
+bun add @pikku/aws-services
 ```
 
 AWS-backed implementations of the content, queue, and secret interfaces.

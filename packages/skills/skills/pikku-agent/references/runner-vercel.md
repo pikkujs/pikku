@@ -3,7 +3,7 @@
 ## Installation
 
 ```bash
-yarn add @pikku/ai-vercel ai @ai-sdk/openai  # or any AI SDK provider
+bun add @pikku/ai-vercel ai @ai-sdk/openai  # or any AI SDK provider
 ```
 
 ## API Reference

@@ -1,6 +1,6 @@
 # Phase 5 — Prove it, make it look designed, ship it (§7-§9)
 
-Part of the app workflow (`app.md` is the index and the rules that hold throughout). Building a changeset is §6-§6b, in `phase-4-build.md`.
+Part of the app workflow (`app.md` is the index and the rules that hold throughout). Building a changeset is §6, in `phase-4-build.md`.
 
 ## 7. Prove it — scenarios
 
@@ -12,7 +12,7 @@ A scenario is a user journey run as one of your virtual users, over the real
 transport, with that virtual user's session. It is the only kind of test worth writing
 here, because a passing one proves the app works the way a signed-in person
 experiences it. Three ship in `packages/functions/test/scenarios/` — keep them
-green — and every scenario a changeset's plan names becomes one more.
+green — and each feature adds more.
 
 **Read the scenarios reference (see SKILL.md) before writing the changeset's scenarios,
 and again whenever one of these describes what you are doing.** It is the file
@@ -31,8 +31,8 @@ proves nothing:
 Run them:
 
 ```sh
-bunx --bun pikku scenario run local --spawn                  # server-side, the fast path
-bunx --bun pikku scenario run local --spawn --run browser    # the same journeys, driven as a human
+pikku scenario run local --spawn                  # server-side, the fast path
+pikku scenario run local --spawn --run browser    # the same journeys, driven as a human
 ```
 
 In a multi-app project that one run covers both frontends: each virtual user carries
@@ -90,8 +90,7 @@ spacing.
 
 The look lives in `packages/theme` as data. **Read the theming reference (see SKILL.md)**: the file layout, what
 each field changes, turning a direction in words into a theme, setting the theme once instead of hardcoding
-colours, sharing it across apps (vary the register, not the palette), and writing the direction into
-`knowledge/decisions/design/`.
+colours, sharing it across apps (vary the register, not the palette).
 
 ### 8b. Compose real components, then critique
 
@@ -137,7 +136,7 @@ about.
 
 ## 9. Ship it, and stay deploy-ready
 
-When the queue is empty, `pikku knowledge gaps` lists nothing and the scenarios are green, read
+When every feature is built and the scenarios are green, read
 the ship reference (see SKILL.md). It carries the open-source deploy paths (`--provider
 standalone`, `cloudflare`, `aws`), how to serve several frontends behind one
 API, the pre-release gate to run, and the contract that keeps the project

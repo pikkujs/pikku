@@ -8,7 +8,7 @@
 - [Full setup](#full-setup)
 
 ```bash
-yarn add @pikku/mongodb
+bun add @pikku/mongodb
 ```
 
 ## `PikkuMongoDB` — connection wrapper

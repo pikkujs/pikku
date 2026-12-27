@@ -5,8 +5,8 @@ one is wired to validate function inputs and outputs against the schemas codegen
 derives from your function definitions.
 
 ```bash
-yarn add @pikku/schema-ajv       # default for Node.js
-yarn add @pikku/schema-cfworker  # Cloudflare Workers
+bun add @pikku/schema-ajv       # default for Node.js
+bun add @pikku/schema-cfworker  # Cloudflare Workers
 ```
 
 Both expose the same four methods:

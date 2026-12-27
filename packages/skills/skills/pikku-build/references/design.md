@@ -34,7 +34,7 @@ standing at an open fridge door, closer to a recipe card than to a dashboard, an
 never clinical" is a direction. "Clean and modern" is not — it rules nothing out,
 so it cannot be departed from.
 
-Write it to `knowledge/decisions/design/`, then build the theme from it
+Then build the theme from it
 (the theming reference, see SKILL.md). **From that point you are accountable to your own
 direction, not to this file.** That is the whole mechanism: the freedom is real,
 and so is the commitment.
@@ -128,18 +128,17 @@ nothing works. The page opens with a banner that stays in view: "A picture of
 the planned screens. Nothing is built yet." The message that shows it says the
 same, then says what happens next: "Once you're happy with it, I'll build it."
 
-Write it to `knowledge/decisions/design/screens.html` and treat it as **source of
+Write it to `design/screens.html` and treat it as **source of
 truth for the screens** once they approve it. That has consequences worth
 stating:
 
-- The changes are read off it. A screen in the mock that no change builds
+- The screens to build are read off it. A screen in the mock that is never built
   is a gap in the plan, not a spare drawing.
 - A screen the build turns out to need that the mock does not have means the
   mock was wrong. Update it, and say you did. Do not let the app and the mock
   drift and then quietly prefer the app.
-- The knowledge graph still owns the domain — objects, roles, rules. The mock
-  owns what the screens look like. When they disagree about a _fact_, knowledge
-  wins; when they disagree about a _layout_, the mock wins.
+- The mock owns what the screens look like. Where it and the app disagree about a
+  layout, the mock wins.
 
 **Building it is then a transcription, not a translation.** Because the theme
 already exists and the mock was drawn from it, the screen is shadcn components
@@ -271,7 +270,7 @@ looked at**, in the same sense that it is not built until its scenario passes:
   in place.
 - Look at the images. Not the JSX.
 - Fix what they show, in this changeset, while it is one screen and not eight.
-- Say in the `changes done --note` what you looked at and what you changed.
+- Say in your reply what you looked at and what you changed.
 
 A changeset closed without that is closed on a claim, not on evidence. The cost
 of being honest about it now is minutes; the cost at §8 is a repaint of the whole
