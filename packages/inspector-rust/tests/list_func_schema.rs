@@ -25,6 +25,10 @@ fn ts_files(dir: &Path, out: &mut Vec<String>) {
 }
 
 fn run() -> pikku_inspect::protocol::Response {
+    run_with(Options::default())
+}
+
+fn run_with(options: Options) -> pikku_inspect::protocol::Response {
     let root = fixture();
     let mut files = Vec::new();
     ts_files(&root.join("src"), &mut files);
@@ -36,7 +40,7 @@ fn run() -> pikku_inspect::protocol::Response {
             root_dir: root.to_string_lossy().into_owned(),
             tsconfig: tsconfig.clone(),
             schema_config: Some(SchemaConfig { tsconfig, ..Default::default() }),
-            ..Default::default()
+            ..options
         },
         changed_files: vec![],
     };
@@ -105,4 +109,36 @@ fn golden_pku492(name: &str) -> Vec<Value> {
 fn pku492_matches_go_goldens() {
     assert_eq!(golden_pku492("classification").len(), 1);
     assert_eq!(golden_pku492("wirings-addons").len(), 1);
+}
+
+/// Go asserts the same in `list_func_schema_test.go`.
+#[test]
+fn list_func_needs_a_session() {
+    let res = run();
+    let st = res.state.as_ref().unwrap();
+    for (id, want) in [
+        ("ownItems", false),
+        ("signedInItems", false),
+        ("guardedItems", false),
+        ("publicItems", true),
+        ("builtItems", false),
+        ("builtPublicItems", true),
+        ("queue:inline", false),
+        ("queue:inline-public", true),
+    ] {
+        let m = st.functions.meta.get(id).unwrap_or_else(|| panic!("no meta for {id}"));
+        assert_eq!(m.sessionless, Some(want), "{id}");
+    }
+    let got: Vec<_> =
+        res.diagnostics.iter().filter(|d| d.message.contains("has auth disabled but function")).map(|d| &d.message).collect();
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].contains("'guardedItems'") && got[0].contains("`auth: false` on a pikkuListFunc"), "{}", got[0]);
+}
+
+#[test]
+fn public_list_func_may_not_return_private_fields() {
+    let res = run_with(Options { classification_check: true, ..Default::default() });
+    let got: Vec<_> = res.diagnostics.iter().filter(|d| d.message.contains("private-classified")).map(|d| &d.message).collect();
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].contains("'publicPrivate'"), "{}", got[0]);
 }

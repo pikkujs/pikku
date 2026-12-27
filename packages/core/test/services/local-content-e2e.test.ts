@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { createHash } from 'node:crypto'
-import type { JWTService, Logger } from '../../src/services/index.js'
+import type { Logger } from '../../src/services/index.js'
 import { LocalContent } from '../../src/services/local-content.js'
 import { createLocalContentRequestHandler } from '../../src/services/local-content-request-handler.js'
 
@@ -24,12 +24,7 @@ const noopLogger = {
   setLevel: () => {},
 } as unknown as Logger
 
-const fakeJWT = {
-  encode: async (_expiry: string, payload: unknown) =>
-    Buffer.from(JSON.stringify(payload)).toString('base64url'),
-  decode: async (token: string) =>
-    JSON.parse(Buffer.from(token, 'base64url').toString()),
-} as unknown as JWTService
+const signingKey = 'test-content-signing-key-0123456789abcdef'
 
 const CHUNK = Buffer.alloc(1024 * 1024, 7)
 
@@ -93,11 +88,11 @@ describe('local content over real HTTP', () => {
       server: origin,
       sizeLimit: '1gb',
     }
-    content = new LocalContent(config, noopLogger, fakeJWT)
+    content = new LocalContent(config, noopLogger, signingKey)
     handler = createLocalContentRequestHandler({
       content: config,
       logger: noopLogger,
-      getJWT: () => fakeJWT,
+      getVerifier: () => content,
     })
   })
 
@@ -217,11 +212,11 @@ describe('local content over real HTTP', () => {
       server: origin,
       sizeLimit: '2mb',
     }
-    const small = new LocalContent(config, noopLogger, fakeJWT)
+    const small = new LocalContent(config, noopLogger, signingKey)
     const smallHandler = createLocalContentRequestHandler({
       content: config,
       logger: noopLogger,
-      getJWT: () => fakeJWT,
+      getVerifier: () => small,
     })
     const target = await small.getUploadURL({
       bucket: 'lib',

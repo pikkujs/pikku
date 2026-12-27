@@ -19,7 +19,16 @@ Spreading the enclosing statement's count across its whole range would paint tha
 `throw` as covered — the uncovered branch disappears into the covered one, which
 is precisely the case coverage exists to surface.
 
-**What this rules out:** filling in `start.line`..`end.line` from a single
+Several statements can start on one line, and the same rule decides between
+them: a statement wrapped around another on that line is left out, and the
+least-run of the rest is the line's count. In `if (!item) throw new Error()` the
+`throw` decides, so the line is missed until it runs. In
+`export const f = pikkuFunc(async () => 1)` the function body decides. The
+statement around it runs once, at load, and reads zero after every reset.
+
+**What this rules out:** taking the highest count on a line, which hides the
+`throw`, or the lowest of all of them, which reports that one-line function as
+never run. Also filling in `start.line`..`end.line` from a single
 statement's count, or merging a nested statement's zero into its parent's total.
 Any change here has to keep the innermost statement's own count as the authority
 for its line.

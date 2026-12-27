@@ -27,6 +27,8 @@ export type CoreSecret<T = unknown> = {
   optional?: boolean
   /** Where a user goes to obtain this value, surfaced beside a missing one. */
   docsUrl?: string
+  /** The host (a managed platform) supplies this value; whoever deploys the app is never asked for it. */
+  hostProvided?: boolean
   /**
    * Rotation cadence as a duration string, e.g. `'1d'`, `'30day'`, `'1w'`.
    * With `generate` it is required, and `'never'` opts out of rotation.
@@ -75,6 +77,7 @@ export type SecretDefinitionMeta = {
   schema?: Record<string, unknown> | string
   optional?: boolean
   docsUrl?: string
+  hostProvided?: boolean
   oauth2?: OAuth2CredentialConfig
   rotationPeriod?: string
   generate?: SecretGenerate

@@ -25,7 +25,7 @@ import { readTgz, writeSdkEntries } from './extract-tgz.js'
 import type { FlattenedRPCMap } from '../../.pikku/rpc/pikku-rpc-wirings-map.internal.gen.d.js'
 
 /** Where versioned `wireRemoteAddon` packages resolve when `pikku.config.json` sets no `registry`. */
-export const DEFAULT_ADDON_REGISTRY = 'https://api.pikkustudio.app'
+export const DEFAULT_ADDON_REGISTRY = 'https://api.appi.studio'
 
 /**
  * `registry:resolveSdk`'s contract while the registry's SDK is not synced: a
@@ -90,6 +90,7 @@ export const resolveRegistryToken = async (): Promise<string | null> => {
   } catch {
     // No login, or an api url the cloud client refuses: fall through.
   }
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   return process.env.PIKKU_REGISTRY_TOKEN?.trim() || null
 }
 
@@ -163,7 +164,7 @@ export const collectRemoteAddonSdkSpecs = async (config: {
   }
   if (candidates.length === 0) return []
   // The scan runs in the pikku-inspect binary; only spawn it when a file mentions the wiring.
-  const { findWireRemoteAddonSpecs } = await import('@pikku/inspector-go')
+  const { findWireRemoteAddonSpecs } = await import('@pikku/inspector/native')
   const byName = new Map<string, RemoteAddonSdkSpec>()
   for (const { file, text } of candidates.sort((a, b) =>
     a.file.localeCompare(b.file)

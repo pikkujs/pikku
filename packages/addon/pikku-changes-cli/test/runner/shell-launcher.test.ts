@@ -65,12 +65,14 @@ describe('shellLauncher', () => {
     const run = await shellLauncher('sleep 30 & echo $! > child.pid; wait', {
       killGraceMs: 200,
     }).start({ cwd, env: {}, prompt: '', change: null, kind: 'repair' })
-    for (
-      const end = Date.now() + 5000;
-      !existsSync(join(cwd, 'child.pid')) && Date.now() < end;
-    )
+    const pidFile = join(cwd, 'child.pid')
+    // The file exists, empty, before the pid is in it.
+    let child = 0
+    for (const end = Date.now() + 5000; !child && Date.now() < end;) {
       await new Promise((r) => setTimeout(r, 20))
-    const child = Number(readFileSync(join(cwd, 'child.pid'), 'utf8'))
+      if (existsSync(pidFile)) child = Number(readFileSync(pidFile, 'utf8'))
+    }
+    expect(child).toBeGreaterThan(0)
     expect(alive(child)).toBe(true)
     const exited = new Promise<AgentExit>((done) => run.onExit(done))
     run.stop()

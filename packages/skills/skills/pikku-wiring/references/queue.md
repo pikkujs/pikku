@@ -116,9 +116,9 @@ A custom `QueueService` must carry `pikkuUserId` next to the payload and set it 
 ```typescript
 const processReminder = pikkuSessionlessFunc({
   title: 'Process Reminder',
-  func: async ({ db, emailService }, { todoId, userId }) => {
+  func: async ({ db, messaging }, { todoId, userId }) => {
     const todo = await db.getTodo(todoId)
-    await emailService.sendReminder(userId, todo)
+    await messaging.email.sendReminder(userId, todo)
     return { sent: true }
   },
 })
@@ -230,7 +230,7 @@ const queueService = new PgBossQueueService({
 // functions/email.functions.ts
 export const sendWelcomeEmail = pikkuSessionlessFunc({
   title: 'Send Welcome Email',
-  func: async ({ emailService, db }, { userId }, wire) => {
+  func: async ({ messaging, db }, { userId }, wire) => {
     await wire.queue.updateProgress(10)
 
     const user = await db.getUser(userId)
@@ -240,7 +240,7 @@ export const sendWelcomeEmail = pikkuSessionlessFunc({
     }
 
     await wire.queue.updateProgress(50)
-    await emailService.send({
+    await messaging.email.send({
       to: user.email,
       subject: 'Welcome!',
       template: 'welcome',

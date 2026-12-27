@@ -1,5 +1,6 @@
 import type {
   BucketKeyArgs,
+  ContentFileInfo,
   ContentService,
   ContentVisibility,
   CopyFileArgs,
@@ -11,6 +12,7 @@ import type {
   UploadURLResult,
   WriteFileArgs,
 } from '@pikku/core/services'
+import { guessContentType } from '@pikku/core/services'
 import { createHash } from 'crypto'
 import { readFile } from 'fs/promises'
 
@@ -335,6 +337,22 @@ export class B2Content implements ContentService {
     return (await this.listFiles(bucket, prefix, visibility)).map((f) => f.key)
   }
 
+  async listFileInfoByPrefix(
+    bucket: string,
+    prefix: string,
+    visibility?: ContentVisibility
+  ): Promise<ContentFileInfo[]> {
+    return (await this.listFiles(bucket, prefix, visibility)).map((f) => {
+      const contentType = guessContentType(f.key)
+      return {
+        key: f.key,
+        size: f.size,
+        lastModified: new Date(f.uploadTimestamp).toISOString(),
+        ...(contentType ? { contentType } : {}),
+      }
+    })
+  }
+
   async deleteByPrefix(
     bucket: string,
     prefix: string,
@@ -354,9 +372,16 @@ export class B2Content implements ContentService {
     bucket: string,
     prefix: string,
     visibility?: ContentVisibility
-  ): Promise<{ key: string; fileId: string }[]> {
+  ): Promise<
+    { key: string; fileId: string; size: number; uploadTimestamp: number }[]
+  > {
     const root = `${bucket}/`
-    const files: { key: string; fileId: string }[] = []
+    const files: {
+      key: string
+      fileId: string
+      size: number
+      uploadTimestamp: number
+    }[] = []
     let startFileName: string | null = null
     do {
       const data: any = await this.b2Post('b2_list_file_names', {
@@ -366,7 +391,12 @@ export class B2Content implements ContentService {
         ...(startFileName ? { startFileName } : {}),
       })
       for (const f of data.files) {
-        files.push({ key: f.fileName.slice(root.length), fileId: f.fileId })
+        files.push({
+          key: f.fileName.slice(root.length),
+          fileId: f.fileId,
+          size: f.contentLength ?? 0,
+          uploadTimestamp: f.uploadTimestamp ?? 0,
+        })
       }
       startFileName = data.nextFileName ?? null
     } while (startFileName)

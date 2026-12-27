@@ -23,7 +23,7 @@ fn s(v: &V) -> String {
 }
 
 pub fn validate_workflow_graph_addons(log: &mut Logger, st: &State) {
-    let wired = st.rpc.wire_addon_declarations.iter().any(|(_, r)| jv(r).get("package").is_str("@pikku/addon-graph"));
+    let wired = st.rpc.wire_addon_declarations.iter().any(|(_, r)| jv(r).get("package").is_str("@pikku/addon-flow"));
     if wired {
         return;
     }
@@ -31,7 +31,7 @@ pub fn validate_workflow_graph_addons(log: &mut Logger, st: &State) {
         for n in graph_nodes(&jv(r)) {
             let rpc = n.get("rpcName");
             let Some(rpc_name) = rpc.as_str() else { continue };
-            if !rpc_name.starts_with("graph:") {
+            if !rpc_name.starts_with("flow:") {
                 continue;
             }
             if st.functions.meta.get(rpc_name).is_some() {
@@ -40,23 +40,54 @@ pub fn validate_workflow_graph_addons(log: &mut Logger, st: &State) {
             log.critical(
                 codes::WORKFLOW_GRAPH_ADDON_NOT_WIRED,
                 format!(
-                    "Workflow graph '{name}' references '{rpc_name}' but @pikku/addon-graph is not wired. Enable \"scaffold\": {{ \"graph\": true }} in pikku.config.json (and install @pikku/addon-graph), or wire it manually with wireAddon({{ name: 'graph', package: '@pikku/addon-graph' }})."
+                    "Workflow graph '{name}' references '{rpc_name}' but @pikku/addon-flow is not wired. Enable \"scaffold\": {{ \"flow\": true }} in pikku.config.json (and install @pikku/addon-flow), or wire it manually with wireAddon({{ name: 'flow', package: '@pikku/addon-flow' }})."
                 ),
             );
         }
     }
 }
 
+/// Refuses a DSL workflow whose graph would hold two steps under one node id;
+/// the later node replaces the earlier and its links are lost.
+pub fn validate_dsl_node_ids(log: &mut Logger, st: &State) {
+    for (name, r) in st.workflows.meta.iter() {
+        let meta = jv(r);
+        if !meta.is_obj() {
+            continue;
+        }
+        let scenario = meta.get("scenario").truthy();
+        // Only a scenario has a run extension whose wire methods a graph may call.
+        if !scenario && !calls_only_harness(&meta) && contains_wire_call(&super::convert_dsl_to_graph::steps_of(&meta.get("steps"))) {
+            log.critical(
+                codes::INVALID_DSL_WORKFLOW,
+                format!("Workflow '{name}' does not conform to DSL workflow rules:\n- a workflow cannot call wire methods; only a scenario can"),
+            );
+        }
+        for id in super::convert_dsl_to_graph::duplicate_node_ids(&meta) {
+            // A scenario runs from its graph like a DSL workflow, so a second step under one id loses its links too.
+            if scenario {
+                log.critical(
+                    codes::SCENARIO_NOT_EXTRACTABLE,
+                    format!("Scenario '{name}' could not be compiled to a graph, so it cannot run:\n- graph node id '{id}' is produced by more than one step; every step needs its own id"),
+                );
+                continue;
+            }
+            log.critical(
+                codes::INVALID_DSL_WORKFLOW,
+                format!("Workflow '{name}' does not conform to DSL workflow rules:\n- graph node id '{id}' is produced by more than one step; every step needs its own id"),
+            );
+        }
+    }
+}
+
 fn is_durable_flow(f: &str) -> bool {
-    matches!(f, "sleep" | "suspend" | "approval" | "parallel" | "fanout")
+    matches!(f, "sleep" | "suspend" | "approval" | "parallel" | "fanout" | "waitFor" | "wireCall")
 }
 
 pub fn validate_single_step_workflows(log: &mut Logger, st: &State) {
     for (name, r) in st.workflows.graph_meta.iter() {
         let g = jv(r);
-        // A complex workflow's inline steps are not in its graph (a harness run records every gate
-        // and agent turn as one), so its nodes say nothing about what it buys.
-        if g.get("source").is_str("scenario") || g.get("source").is_str("complex") {
+        if g.get("source").is_str("scenario") {
             continue;
         }
         let mut file = String::new();
@@ -130,12 +161,12 @@ mod tests {
     use super::*;
     use crate::state::{FileExport, Raw};
 
-    /// A DSL workflow of one RPC step is told it buys nothing; a complex workflow, whose inline
-    /// steps (a harness run's gates and agent turns) are not in its graph, is not.
+    /// A DSL workflow of one RPC step is told it buys nothing; a scenario, whose steps are the
+    /// thing under test, is not.
     #[test]
-    fn single_step_skips_complex_workflows() {
+    fn single_step_skips_scenarios() {
         let mut st = State::new("/r");
-        for (name, source) in [("oneStep", "dsl"), ("harnessRun", "complex")] {
+        for (name, source) in [("oneStep", "dsl"), ("oneStepScenario", "scenario")] {
             let graph = serde_json::json!({
                 "name": name, "pikkuFuncId": name, "source": source,
                 "nodes": { "a": { "rpcName": "doIt" } }
@@ -154,4 +185,21 @@ mod tests {
         assert_eq!(flagged.len(), 1, "{flagged:?}");
         assert!(flagged[0].starts_with("Workflow 'oneStep'"), "{flagged:?}");
     }
+}
+
+/// The workflow is a harness workflow, whose one wire call is `runHarness`. Only
+/// the harness API compiles to a wire call besides a scenario.
+fn calls_only_harness(meta: &V) -> bool {
+    let methods = meta.get("wireMethods").items();
+    methods.len() == 1 && methods[0].is_str("runHarness")
+}
+
+/// A step, at any depth, carries a wireCall.
+fn contains_wire_call(steps: &[V]) -> bool {
+    use super::convert_dsl_to_graph::steps_of;
+    steps.iter().any(|s| {
+        s.get("wireCall").truthy()
+            || ["branches", "cases"].iter().any(|k| steps_of(&s.get(k)).iter().any(|b| contains_wire_call(&steps_of(&b.get("steps")))))
+            || ["elseSteps", "defaultSteps", "trySteps", "catchSteps", "body", "children"].iter().any(|k| contains_wire_call(&steps_of(&s.get(k))))
+    })
 }

@@ -4,28 +4,12 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
 
 const registerChildWorkflow = (name: string) => {
-  pikkuState(null, 'workflows', 'meta', {
-    [name]: { name, pikkuFuncId: name, source: 'dsl', graphHash: 'h' },
-  } as any)
-  pikkuState(null, 'workflows', 'registrations').set(name, {
-    name,
-    func: async () => undefined,
-  } as any)
-  pikkuState(null, 'function', 'meta', {
-    [name]: {
-      pikkuFuncId: name,
-      inputSchemaName: null,
-      outputSchemaName: null,
-      sessionless: true,
-    },
-  } as any)
-  pikkuState(null, 'function', 'functions').set(name, {
-    func: async () => undefined,
-  } as any)
+  defineBodyWorkflow(name, async () => undefined)
 }
 
 /**
@@ -138,12 +122,12 @@ describe('a queued child workflow hands its output back to the parent step', () 
 
     // The step worker that picked the queued job off runs this; it starts the
     // child and unwinds the parent rather than waiting on it.
-    await (ws as any).executeWorkflowStepInner(
+    await ws.executeWorkflowStep(
       parentRunId,
       'callChild',
       'childFlow',
       {},
-      {}
+      {} as never
     )
 
     const childRunId = await childRunIdOf(ws)

@@ -81,6 +81,10 @@ export type WireAddonConfig = {
   secretGrants?: string[]
   /** Credentials this instance may read on top of the ones it declared. */
   credentialGrants?: string[]
+  /** Variables this instance may read on top of the ones it declared. */
+  variableGrants?: string[]
+  /** Hands over the whole `VariablesService` unscoped. The value is the reason, recorded in the deploy manifest. */
+  globalVariables?: string
   /** Hands over the whole `SecretService` unscoped. The value is the reason, recorded in the deploy manifest. */
   globalSecrets?: string
   /**
@@ -136,6 +140,12 @@ export const wireAddon = (config: WireAddonConfig): void => {
     ...(config.secretGrants ? { secretGrants: config.secretGrants } : {}),
     ...(config.credentialGrants
       ? { credentialGrants: config.credentialGrants }
+      : {}),
+    ...(config.variableGrants
+      ? { variableGrants: config.variableGrants }
+      : {}),
+    ...(config.globalVariables
+      ? { globalVariables: config.globalVariables }
       : {}),
     ...(config.globalSecrets ? { globalSecrets: config.globalSecrets } : {}),
     ...(config.globalCredentials

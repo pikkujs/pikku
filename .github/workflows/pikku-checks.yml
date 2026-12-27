@@ -4,7 +4,7 @@ name: Pikku checks
 # same order, but as parallel jobs:
 #
 #   prepare    install, project pre-step, `pikku bootstrap`, `pikku db migrate --localOnly` (when db/<engine> exists),
-#              `pikku emails generate` (when the config names an emailTemplatesDir that exists), `pikku all --failOnError`,
+#              `pikku all --failOnError`,
 #              the post-codegen command when given, and `pikku app build`. Everything git ignores except node_modules (.pikku, *.gen.*, dist, frontend build
 #              output) is uploaded as one tarball: upload-artifact drops file modes and skips hidden folders such as .pikku.
 #   validate   `pikku validate`
@@ -117,21 +117,10 @@ jobs:
           CI: '1'
         run: |
           # Same rule as pikku ci: only when db/<engine> exists, and never against a DATABASE_URL.
-          if [ -d db/sqlite ] || [ -d db/postgres ] || [ -d db/mysql ]; then
+          if [ -d db/sqlite ] || [ -d db/postgres ]; then
             env -u DATABASE_URL bunx --bun pikku db migrate --localOnly
           else
-            echo "No db/sqlite, db/postgres or db/mysql: skipping"
-          fi
-      - name: Emails generate
-        working-directory: ${{ inputs.working-directory }}
-        env:
-          CI: '1'
-        run: |
-          dir=$(jq -r '.emailTemplatesDir // empty' pikku.config.json 2>/dev/null || true)
-          if [ -n "$dir" ] && [ -d "$dir" ]; then
-            bunx --bun pikku emails generate
-          else
-            echo "No emailTemplatesDir: skipping"
+            echo "No db/sqlite or db/postgres: skipping"
           fi
       - name: All
         working-directory: ${{ inputs.working-directory }}
@@ -193,6 +182,13 @@ jobs:
           CI: '1'
           SKIP_DEPLOY_CHECKS: ${{ inputs.skip-deploy-checks && '1' || '' }}
         run: bunx --bun pikku validate ${SKIP_DEPLOY_CHECKS:+--skipDeployChecks}
+      # Validate lints only when it guards a release.
+      - name: Lint
+        if: ${{ !cancelled() }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CI: '1'
+        run: bunx --bun pikku lint
 
   audit:
     needs: prepare

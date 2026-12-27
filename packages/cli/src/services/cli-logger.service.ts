@@ -285,6 +285,11 @@ export class CLILogger implements Logger {
     this.inValidationPass = false
   }
 
+  /** Whether what still describes the source graph includes this code. */
+  hasTrackedDiagnostic(code: ErrorCode) {
+    return this.trackedDiagnostics().some((entry) => entry.code === code)
+  }
+
   /**
    * Everything recorded outside a validation pass, plus the newest pass — which
    * is the only one that still describes the source graph as it now stands.
@@ -298,6 +303,7 @@ export class CLILogger implements Logger {
    * whole list each time, because a new validation pass replaces the last one.
    */
   private persistDiagnostics() {
+    // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     const file = process.env.PIKKU_DIAGNOSTICS_FILE
     if (!file) return
     writeFileSync(
@@ -311,6 +317,7 @@ export class CLILogger implements Logger {
    * nothing tells apart from a warning once they are on stderr.
    */
   private recordLoggedError(message: unknown) {
+    // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     if (!process.env.PIKKU_DIAGNOSTICS_FILE) return
     this.loggedErrors.push({
       severity: 'error',
@@ -343,6 +350,7 @@ export class CLILogger implements Logger {
 
   logLogo() {
     if (this.silent || this.outputMode === 'json') return
+    // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
     if (process.env.PIKKU_NO_LOGO) return
     console.error(`\n${logo}\n`)
   }

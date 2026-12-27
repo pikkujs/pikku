@@ -1,3 +1,5 @@
+import { flowPackageMove } from '../../codemods/declarative-flow.js'
+import { slackPackageMove } from '../../codemods/messaging.js'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -6,6 +8,8 @@ import semver from 'semver'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { checkLockedSdk, readAddonsLock } from '@pikku/inspector'
 import { findSourceFiles } from '../../utils/find-source-files.js'
+import { runCodemods, type CodemodChange } from '../../codemods/run-codemods.js'
+import { strictObjectChanges } from '../../utils/strict-object-changes.js'
 import type {
   RegistryInvoke,
   ResolveSdk,
@@ -69,7 +73,9 @@ export type UpdateResult = {
   entries: UpdateEntry[]
   peers: PeerFinding[]
   applied: boolean
-  /** package.json files rewritten by `--update`, relative to the project root. Source files are never written. */
+  /** Source files the codemods rewrite (or would, until `--update`), relative to the project root. */
+  codemods: CodemodChange[]
+  /** package.json files rewritten by `--update`, relative to the project root. */
   written: string[]
   installed: boolean
   summary: {
@@ -84,6 +90,7 @@ export type UpdateResult = {
 }
 
 export type UpdateInput = {
+  codemods?: boolean
   update?: boolean
   updatePeers?: boolean
   install?: boolean
@@ -325,13 +332,21 @@ type ManifestRecord = {
  */
 const writeManifest = (
   path: string,
-  edits: Array<{ field: DependencyField; package: string; range: string }>
+  edits: Array<{
+    field: DependencyField
+    package: string
+    range: string
+    renameTo?: string
+  }>,
+  drops: Array<{ field: DependencyField; package: string }>
 ): void => {
   const raw = readFileSync(path, 'utf-8')
   const json = JSON.parse(raw)
+  for (const drop of drops) delete json[drop.field]?.[drop.package]
   for (const edit of edits) {
     if (json[edit.field]?.[edit.package] !== undefined) {
-      json[edit.field][edit.package] = edit.range
+      if (edit.renameTo) delete json[edit.field][edit.package]
+      json[edit.field][edit.renameTo ?? edit.package] = edit.range
     }
   }
   const indentMatch = raw.match(/\n(\s+)"/)
@@ -371,7 +386,7 @@ const collectRemoteAddonEntries = async (
   for (const path of files.sort()) {
     const text = readFileSync(path, 'utf-8')
     if (!text.includes('wireRemoteAddon')) continue
-    const { findWireRemoteAddonSpecs } = await import('@pikku/inspector-go')
+    const { findWireRemoteAddonSpecs } = await import('@pikku/inspector/native')
     for (const spec of findWireRemoteAddonSpecs(path, text)) {
       if (!spec.range) continue
       found.push({
@@ -462,6 +477,7 @@ export const runUpdate = async ({
   tag,
   registry,
   fetchPackument,
+  codemods = true,
   remoteAddons,
 }: {
   rootDir: string
@@ -470,6 +486,7 @@ export const runUpdate = async ({
   install: boolean
   tag: string
   registry: string
+  codemods?: boolean
   fetchPackument?: FetchPackument
   remoteAddons?: RemoteAddonUpdateOptions
 }): Promise<UpdateResult> => {
@@ -490,12 +507,25 @@ export const runUpdate = async ({
     }
   }
 
+  const targetPackage = (name: string) =>
+    codemods
+      ? ([slackPackageMove, flowPackageMove].find((move) => move.from === name)
+          ?.to ?? name)
+      : name
+  /** A renamed package whose new name the same field already declares: `--update` only removes it. */
+  const isDropped = (
+    manifest: ManifestRecord,
+    field: DependencyField,
+    name: string
+  ) =>
+    targetPackage(name) !== name &&
+    targetPackage(name) in (manifest.json[field] ?? {})
   const names = new Set<string>()
   for (const manifest of manifests) {
     for (const field of VERSIONED_FIELDS) {
       for (const [name, range] of Object.entries(manifest.json[field] ?? {})) {
         if (isPikkuPackage(name) && typeof range === 'string') {
-          names.add(name)
+          names.add(targetPackage(name))
         }
       }
     }
@@ -517,7 +547,8 @@ export const runUpdate = async ({
           continue
         }
         const installedVersion = resolveInstalled(manifest.dir, name)
-        const latest = packuments.get(name)?.['dist-tags']?.[tag] ?? null
+        const latest =
+          packuments.get(targetPackage(name))?.['dist-tags']?.[tag] ?? null
         const entry: UpdateEntry = {
           package: name,
           manifest: manifest.relative,
@@ -530,6 +561,9 @@ export const runUpdate = async ({
         }
         if (LINK_PROTOCOL.test(range.trim())) {
           entry.status = 'linked'
+        } else if (isDropped(manifest, field, name)) {
+          entry.status = 'outdated'
+          entry.reason = `replaced by ${targetPackage(name)}, which is already declared; \`--update\` removes it`
         } else if (!latest) {
           entry.status = 'unresolved'
           entry.reason = `no '${tag}' release found on ${registry}`
@@ -538,7 +572,9 @@ export const runUpdate = async ({
           if (rewritten === null) {
             entry.status = 'manual'
             entry.reason = `'${range}' is not a plain caret, tilde, >= or exact range`
-          } else if (rewritten !== range) {
+          } else if (rewritten !== range || targetPackage(name) !== name) {
+            if (targetPackage(name) !== name)
+              entry.reason = `renamed to ${targetPackage(name)}`
             entry.status = 'outdated'
             entry.target = rewritten
           } else if (installedVersion && semver.lt(installedVersion, latest)) {
@@ -594,13 +630,13 @@ export const runUpdate = async ({
       }
     }
 
-    for (const [name] of declared) {
-      if (!isPikkuPackage(name)) {
+    for (const [name, { field }] of declared) {
+      if (!isPikkuPackage(name) || isDropped(manifest, field, name)) {
         continue
       }
       const version = pikkuTargets.get(name)
       const versionMeta = version
-        ? packuments.get(name)?.versions?.[version]
+        ? packuments.get(targetPackage(name))?.versions?.[version]
         : undefined
       for (const [peer, required] of Object.entries(
         versionMeta?.peerDependencies ?? {}
@@ -669,12 +705,21 @@ export const runUpdate = async ({
   const written: string[] = []
   if (apply) {
     for (const manifest of manifests) {
+      const drops = entries.filter(
+        (entry) =>
+          entry.manifest === manifest.relative &&
+          entry.status === 'outdated' &&
+          isDropped(manifest, entry.field, entry.package)
+      )
       const edits = entries
         .filter((entry) => entry.manifest === manifest.relative && entry.target)
         .map((entry) => ({
           field: entry.field,
           package: entry.package,
           range: entry.target!,
+          ...(targetPackage(entry.package) !== entry.package
+            ? { renameTo: targetPackage(entry.package) }
+            : {}),
         }))
       if (updatePeers) {
         for (const peer of peers) {
@@ -689,8 +734,8 @@ export const runUpdate = async ({
           }
         }
       }
-      if (edits.length > 0) {
-        writeManifest(manifest.path, edits)
+      if (edits.length > 0 || drops.length > 0) {
+        writeManifest(manifest.path, edits, drops)
         written.push(manifest.relative)
       }
     }
@@ -722,6 +767,7 @@ export const runUpdate = async ({
     entries,
     peers,
     applied: apply,
+    codemods: [],
     written,
     installed: ranInstall,
     summary: {
@@ -737,17 +783,19 @@ export const runUpdate = async ({
 }
 
 export const pikkuUpdate = pikkuSessionlessFunc<UpdateInput, UpdateResult>({
-  func: async ({ config }, input, { rpc }) => {
+  func: async ({ config, getInspectorState, variables }, input, { rpc }) => {
     const updatePeers = input?.updatePeers === true
-    return runUpdate({
+    const apply = input?.update === true || updatePeers
+    const result = await runUpdate({
       rootDir: config.rootDir,
-      apply: input?.update === true || updatePeers,
+      apply,
       updatePeers,
       install: input?.install !== false,
+      codemods: input?.codemods,
       tag: input?.tag || 'latest',
       registry:
         input?.registry ||
-        process.env.npm_config_registry ||
+        (await variables.get('npm_config_registry')) ||
         'https://registry.npmjs.org',
       remoteAddons: {
         rootDir: config.rootDir,
@@ -757,5 +805,26 @@ export const pikkuUpdate = pikkuSessionlessFunc<UpdateInput, UpdateResult>({
           (rpc.invoke as RegistryInvoke)('registry:resolveSdk', request),
       },
     })
+    const codemods =
+      input?.codemods === false
+        ? []
+        : await runCodemods({
+            rootDir: config.rootDir,
+            sourceDirs: config.sourceDirs,
+            ignoreFiles: config.ignoreFiles,
+            write: apply,
+          })
+    // Needs what the inspector found, so it is not in the list that runs on
+    // text alone; it is on when the project asks for strict objects.
+    if (input?.codemods !== false && config.strictObjects) {
+      codemods.push(
+        ...(await strictObjectChanges({
+          rootDir: config.rootDir,
+          getInspectorState,
+          write: apply,
+        }))
+      )
+    }
+    return { ...result, codemods }
   },
 })

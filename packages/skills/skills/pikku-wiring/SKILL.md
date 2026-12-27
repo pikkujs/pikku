@@ -1,17 +1,19 @@
 ---
 name: pikku-wiring
 description: >-
-  Expose a Pikku function: wireHTTP, SSE, channels, pub/sub, RPC, queue workers, cron, triggers, MCP, CLI, Slack gateway. Outgoing webhooks are pikku-webhook; live views are pikku-realtime.
+  Expose a Pikku function: wireHTTP, SSE, channels, pub/sub, RPC, queue workers, cron, triggers, MCP, CLI, Slack messaging. Outgoing webhooks are pikku-webhook; live views are pikku-realtime.
 installGroups: [core]
 ---
 
 # Pikku Wiring
 
-What to reach for and why. For how to call it, run this once, with the doors you need: `pikku doc http channel queue scheduler trigger mcp cli gateway wireHTTP`. Depth: the references named under Pick a wiring.
+What to reach for and why. For how to call it, run this once, with the doors you need: `pikku doc http channel queue scheduler trigger mcp cli messaging wireHTTP`. Depth: the references named under Pick a wiring.
 
 Discover first with `pikku meta ... --json`. Find the source that owns the behaviour; do not start from generated output, `.pikku`, `node_modules`, vendored packages or build artifacts. Make the smallest source change, never hand-edit SDKs, schema output or typegen, validate narrowly first, then `pikku all` when functions, wirings, schemas or clients may have changed. If validation fails, fix the source cause and rerun.
 
 Every `wire*` call (wireHTTP, wireChannel, wireAddon, ...) goes at the top level of a file. Inside a function, arrow function or method it is a critical build error (PKU367).
+
+To discover asset handling, run `pikku graph asset image/png --json` with the concrete media type. Its `accepts` and `produces` lists are candidate harness names. Confirm scope and suitability before using one.
 
 Before changing a function, run `pikku graph <functionId> --json`: it joins the function to its routes, channels, schedulers, queues, MCP and CLI wirings, workflow steps, agent tools and callers, its callees, and the permissions and middleware that gate it. The build refuses what would hide a caller or callee: computed rpc and workflow names (PKU941, PKU943), a wire passed to any other function (PKU942), and an `invokes` or `startsWorkflows` name that does not exist (PKU944). Callers outside the project (other deployments, clients) are the one thing the meta cannot hold.
 
@@ -59,24 +61,33 @@ subpath it exempts — the service implementations bootstrap picks.
 
 `pikku doc <export>` names each one's `#pikku` leaf on its first line.
 
+## Worker-friendly code
+
+A serverless target stops after the event that woke it, so `setTimeout` and
+`setInterval` in app code never fire or keep state alive across requests.
+`pikku validate` reports them as PKU731 (`lint.timers`, an error by default):
+delay with a queue job or `workflow.sleep`, repeat with a scheduled task, or declare the function `deploy: 'server'` if it must run timers. A
+`wireTriggerSource` does not run on serverless targets at all; see
+`references/trigger.md`.
+
 ## Pick a wiring
 
-| Reach for     | When                                                                                                                                             | Reference                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| **HTTP**      | REST endpoints, web APIs, and SSE streams (`sse: true`, `get` only)                                                                              | `references/http.md`; every field in `references/http-options.md`                   |
-| **Channel**   | A hand-designed WebSocket protocol with your own action routing                                                                                  | `references/channel.md`                                                             |
-| **Realtime**  | Typed pub/sub push — the scaffolded `/events` channel and SSE topics, plus subscribing to any other `sse: true` route or channel from the client | `references/realtime.md`                                                            |
-| **RPC**       | One function calling another, or dispatching a name from outside                                                                                 | `references/rpc.md`                                                                 |
-| **Queue**     | Reliable background work that must survive a crash and retry                                                                                     | `references/queue.md`                                                               |
-| **Scheduler** | Recurring work on a cron expression                                                                                                              | `references/scheduler.md`                                                           |
-| **Trigger**   | Reacting in-process to an external event source                                                                       | `references/trigger.md`                                                             |
-| **MCP**       | Exposing functions to an AI assistant as tools, resources or prompts                                                                             | `references/mcp.md`                                                                 |
-| **CLI**       | A terminal program with commands, subcommands and options                                                                                        | `references/cli.md`; end-to-end walkthrough in `references/cli-complete-example.md` |
-| **Gateway**   | An inbound integration from a third-party product — Slack is the shipped adapter                                                                 | `references/gateway-slack.md`                                                       |
+| Reach for     | When                                                                                                                                               | Reference                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **HTTP**      | REST endpoints, web APIs, and SSE streams (`sse: true`, `get` only)                                                                                | `references/http.md`; every field in `references/http-options.md`                   |
+| **Channel**   | A hand-designed WebSocket protocol with your own action routing                                                                                    | `references/channel.md`                                                             |
+| **Realtime**  | Typed pub/sub push — the scaffolded `/events` channel and SSE topics, plus subscribing to any other `sse: true` route or channel from the client   | `references/realtime.md`                                                            |
+| **RPC**       | One function calling another, or dispatching a name from outside                                                                                   | `references/rpc.md`                                                                 |
+| **Queue**     | Reliable background work that must survive a crash and retry                                                                                       | `references/queue.md`                                                               |
+| **Scheduler** | Recurring work on a cron expression                                                                                                                | `references/scheduler.md`                                                           |
+| **Trigger**   | Reacting in-process to an external event source (`wireTriggerSource` does not run on serverless targets: use a webhook source or a scheduled poll) | `references/trigger.md`                                                             |
+| **MCP**       | Exposing functions to an AI assistant as tools, resources or prompts                                                                               | `references/mcp.md`                                                                 |
+| **CLI**       | A terminal program with commands, subcommands and options                                                                                          | `references/cli.md`; end-to-end walkthrough in `references/cli-complete-example.md` |
+| **Messaging** | Register an outbound provider or handle incoming conversations and replies with `wireMessaging`                                                    | `references/messaging-slack.md`                                                     |
 
 Realtime and Channel are the pair most often confused. If the shape is "server
-pushes typed events to subscribers", use Realtime — `pikku enable events`
-generates the channel, the SSE route and the cleanup for you. Reach for Channel
+pushes typed events to subscribers", use Realtime. Wire a `pikkuSubscribeFunc`
+on an SSE route as shown in `references/realtime.md`. Reach for Channel
 only when the client also sends structured messages you need to route on.
 
 ## What differs, and where it bites
@@ -99,11 +110,13 @@ because the listener outlives every event it emits.
 An HTTP or channel caller arrives with credentials and middleware mints a
 session. Nothing else does.
 
-- **A cron runs with no session at all.** It cannot invoke a permission- or
-  scope-gated RPC, and nothing it writes can be attributed. A scheduled task is a
-  machine principal — give it one in the task's own `middleware`, exactly as a
-  bearer-authenticated caller gets one. See the machine-auth section of
-  `pikku-middleware`.
+- **An unbound cron has no implicit session.** Bind a declared service account
+  to a schedule that calls protected functions. Every run resolves the account's
+  current grants in the target stage. Code generation checks the combined
+  calls of all schedules using the account. Missing grants fail generation.
+  Excess grants warn and fail under `pikku validate --strict --codegen`.
+  Keep the existing middleware flow for
+  unbound tasks with a caller. See [scheduled tasks](references/scheduler.md).
 - **A queue worker and a trigger handler are the same case.** Whatever identity
   they need is minted in middleware, not inherited.
 - **A channel authenticates per action.** `setSession` is on the wire, and an
@@ -139,11 +152,11 @@ cron expression can decide which tasks fire. `pikku-deploy` has the comparison.
 
 ### Codegen owns several wirings — do not hand-write them
 
-| Turn it on            | Codegen writes                                                   | Never hand-write                                  |
-| --------------------- | ---------------------------------------------------------------- | ------------------------------------------------- |
-| `pikku enable rpc`    | `rpc-public.gen.ts` — the `POST /rpc/:rpcName` route             | A second route on the same path collides          |
-| `pikku enable events` | `events.gen.ts` — the `/events` channel and `GET /events/:topic` | A hand-rolled `/events` misses disconnect cleanup |
-| `wireCLI`             | `<program>-channel.gen.ts` — the same commands over a channel    | It is regenerated on every build                  |
+| Turn it on            | Codegen writes                                                | Never hand-write                                |
+| --------------------- | ------------------------------------------------------------- | ----------------------------------------------- |
+| `pikku enable rpc`    | `rpc-public.gen.ts` — the `POST /rpc/:rpcName` route          | A second route on the same path collides        |
+| `pikku enable events` | `events.gen.ts` for compatibility, with no route              | Never accept arbitrary topic names from clients |
+| `wireCLI`             | `<program>-channel.gen.ts` — the same commands over a channel | It is regenerated on every build                |
 
 Enabling the RPC endpoint says the endpoint exists, not who may call it — each
 `expose: true` function is still gated by its own `auth`, permissions and scopes.

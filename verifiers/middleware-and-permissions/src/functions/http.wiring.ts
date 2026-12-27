@@ -1,5 +1,5 @@
 // Ensure HTTP metadata is loaded before calling wireHTTP
-import '../../.pikku/http/pikku-http-wirings-meta.gen.js'
+import '#pikku/http/pikku-http-wirings-meta.gen.js'
 
 import { wireMiddleware } from '../middleware/wire.js'
 import { noOpFunction } from './no-op.function.js'

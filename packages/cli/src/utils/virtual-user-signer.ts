@@ -172,8 +172,3 @@ export const resolveStatementMint = async (
       kid,
     })
 }
-
-export const runtimeDirOf = (config: {
-  rootDir: string
-  runtimeDir?: string
-}): string => config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')

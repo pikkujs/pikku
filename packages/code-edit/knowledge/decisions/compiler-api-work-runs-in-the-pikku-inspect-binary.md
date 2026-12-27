@@ -12,7 +12,7 @@ checked TypeScript calls a helper exported by `@pikku/inspector-go`, which runs
 it in the `pikku-inspect` binary:
 
 - `scanMessageUsage` for `i18n-usage.ts`
-- `readJsxProps`, `writeJsxProp`, `writeJsxStyle` for `jsx-props.ts`
+- `readJsxProps`, `writeJsxProp` for `jsx-props.ts`
 - `findPikkuCall`, `readImports` for `code-edit.service.ts`
 - `scanAsI18nArguments`, `scanAsI18nStubs`, `scanSepArguments`,
   `scanJsxLiteralText`, `scanJsxLiteralProps`, `scanStringLiteralCopy` for

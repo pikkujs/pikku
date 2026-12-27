@@ -2,6 +2,7 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { resolveDb, migrateAndCodegen } from '../db/local-db.js'
 import { wiredAddons } from '../db/addon-declarations.js'
 import { loadUserConfigForDb } from './db-shared.js'
+import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 /**
  * Regenerate the database types from the migration files alone, without
@@ -28,11 +29,12 @@ export const dbCodegen = pikkuSessionlessFunc<{}, void>({
     )
     if (!resolved) {
       logger.error(
-        'pikku db codegen: no database configured — set sqliteDb, postgresUrl or mysqlUrl in your createConfig.'
+        'pikku db codegen: no database configured — set sqliteDb or postgresUrl in your createConfig.'
       )
       throw new Error('no database configured')
     }
 
+    await repairStubScenarioBarrel(logger, config)
     const { migrate, codegen, zod } = await migrateAndCodegen(resolved, {
       scratch: true,
       addons: wiredAddons(await getInspectorState()),

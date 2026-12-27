@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { PikkuCiFailedError } from './errors.js'
+import { byName } from '../../utils/by-name.js'
 
 /**
  * Cloudflare's adapter neither applies migrations nor uploads secrets, so
@@ -32,9 +33,11 @@ export const assertCloudflareDeployReady = (
       ? []
       : readdirSync(dbDir, { withFileTypes: true })
           .filter((entry) => entry.isDirectory())
+          .sort(byName)
           .flatMap((engine) =>
             readdirSync(join(dbDir, engine.name))
               .filter((file) => file.endsWith('.sql'))
+              .sort()
               .map((file) => `${engine.name}/${file}`)
           )
 

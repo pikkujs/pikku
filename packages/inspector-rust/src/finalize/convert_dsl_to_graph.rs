@@ -14,7 +14,7 @@ fn make_node_id(step: &V, index: usize, prefix: &str) -> String {
 }
 
 fn is_terminal_flow(node: &V) -> bool {
-    node.has("flow") && (node.get("flow").is_str("cancel") || node.get("flow").is_str("return"))
+    node.has("flow") && (node.get("flow").is_str("cancel") || node.get("flow").is_str("return") || node.get("flow").is_str("fail"))
 }
 
 fn convert_input_source(source: &V) -> V {
@@ -57,6 +57,13 @@ fn convert_inputs(node: &V, step: &V) {
     node.set("input", input);
 }
 
+fn convert_input_expr(node: &V, step: &V) {
+    let e = step.get("inputExpr");
+    if !e.is_undef() {
+        node.set("inputExpr", e);
+    }
+}
+
 fn node_id(n: &V) -> String {
     n.get("nodeId").template_string()
 }
@@ -66,34 +73,115 @@ pub fn steps_of(v: &V) -> Vec<V> {
     v.items().into_iter().map(|x| if x.is_obj() { x } else { V::obj() }).collect()
 }
 
-/// Sets `next` on the last node of a sub-sequence, unless it has one or is
-/// terminal.
+/// Continues a sub-sequence to `next`. The sub-sequence's top-level nodes are
+/// the chain of `next` links from the first node; a loop's or branch's own
+/// children follow it in the slice but are not on that chain.
 fn link_to_next(nodes: &[V], next: &V) {
     if !next.truthy() || nodes.is_empty() {
         return;
     }
-    let last = &nodes[nodes.len() - 1];
-    if !last.get("next").truthy() && !is_terminal_flow(last) {
-        last.set("next", next.clone());
+    let mut by_id: std::collections::HashMap<String, &V> = std::collections::HashMap::new();
+    for n in nodes {
+        by_id.insert(node_id(n), n);
+    }
+    link_chain(&by_id, &nodes[0], next);
+}
+
+/// Sets `next` on the tail of the chain starting at `start`, unless the tail
+/// has one or is terminal. A tail that is a branch or switch ends the chain at
+/// the construct, so each of its arms continues to `next` as well. A try is not
+/// followed: the interpreter runs its blocks as nested chains and then takes
+/// the try node's own `next`. Loops and parallel bodies end per item.
+fn link_chain(by_id: &std::collections::HashMap<String, &V>, start: &V, next: &V) {
+    let mut tail = start;
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(node_id(tail));
+    loop {
+        let nx = tail.get("next");
+        let Some(id) = nx.as_str() else { break };
+        let Some(n) = by_id.get(id) else { break };
+        if seen.contains(id) {
+            break;
+        }
+        seen.insert(id.to_string());
+        tail = n;
+    }
+    if tail.get("next").truthy() || is_terminal_flow(tail) {
+        return;
+    }
+    tail.set("next", next.clone());
+    let mut entries: Vec<V> = Vec::new();
+    let flow = tail.get("flow");
+    if flow.is_str("branch") {
+        for b in tail.get("branches").items() {
+            entries.push(b.get("entry"));
+        }
+        entries.push(tail.get("elseEntry"));
+    } else if flow.is_str("switch") {
+        for c in tail.get("cases").items() {
+            entries.push(c.get("entry"));
+        }
+        entries.push(tail.get("defaultEntry"));
+    }
+    for e in entries {
+        if let Some(id) = e.as_str() {
+            if let Some(n) = by_id.get(id) {
+                link_chain(by_id, n, next);
+            }
+        }
     }
 }
 
+/// The node of a step, carrying where its result goes: `outputState` when the
+/// step assigns a workflow variable.
 fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Vec<V> {
+    let mut nodes = convert_step_to_node_inner(step, index, steps, prefix);
+    let os = step.get("outputState");
+    if os.truthy() {
+        if let Some(first) = nodes.first_mut() {
+            first.set("outputState", os);
+        }
+    }
+    nodes
+}
+
+fn convert_step_to_node_inner(step: &V, index: usize, steps: &[V], prefix: &str) -> Vec<V> {
     let node_id_s = make_node_id(step, index, prefix);
     let nid = V::str(&node_id_s);
     let next = if index + 1 < steps.len() { V::str(make_node_id(&steps[index + 1], index + 1, prefix)) } else { V::Undef };
     let g = |k: &str| step.get(k);
 
+    // A scenario's call of its wire's extension: the interpreter calls the
+    // method by name, with the arguments evaluated, and knows nothing else.
+    let wire_call = g("wireCall");
+    if wire_call.is_obj() {
+        return vec![V::of(vec![
+            ("nodeId", nid),
+            ("flow", V::str("wireCall")),
+            ("method", wire_call.get("method")),
+            ("stepName", g("stepName")),
+            ("args", wire_call.get("args")),
+            ("options", wire_call.get("options")),
+            ("outputVar", g("outputVar")),
+            ("returns", if g("returns").truthy() { V::Bool(true) } else { V::Undef }),
+            ("next", next),
+        ])];
+    }
+
     match g("type").as_str().unwrap_or("") {
         "rpc" => {
-            let node = V::of(vec![("nodeId", nid), ("rpcName", g("rpcName")), ("stepName", g("stepName")), ("next", next)]);
-            if g("virtualUser").truthy() {
-                node.set("virtualUser", g("virtualUser"));
-            }
-            if g("expectEventually").truthy() {
-                node.set("expectEventually", V::Bool(true));
+            let node = V::of(vec![
+                ("nodeId", nid),
+                ("rpcName", g("rpcName")),
+                ("stepName", g("stepName")),
+                ("stepNameExpr", g("stepNameExpr")),
+                ("next", next),
+            ]);
+            if g("returns").truthy() {
+                node.set("returns", V::Bool(true));
             }
             convert_inputs(&node, step);
+            convert_input_expr(&node, step);
             if g("outputVar").truthy() {
                 node.set("outputVar", g("outputVar"));
             }
@@ -106,56 +194,68 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             }
             vec![node]
         }
-        "scenarioStep" => {
-            let node = V::of(vec![
-                ("nodeId", nid),
-                ("rpcName", g("stepFunc")),
-                ("stepName", g("stepName")),
-                ("scenarioStepPhase", g("phase")),
-                ("next", next),
-            ]);
-            if g("virtualUser").truthy() {
-                node.set("virtualUser", g("virtualUser"));
-            }
-            convert_inputs(&node, step);
-            if g("outputVar").truthy() {
-                node.set("outputVar", g("outputVar"));
-            }
-            let opts = g("options");
-            if opts.truthy() {
-                node.set("options", V::of(vec![("retries", opts.get("retries")), ("retryDelay", opts.get("retryDelay"))]));
-            }
-            vec![node]
-        }
+        "waitFor" => vec![V::of(vec![
+            ("nodeId", nid),
+            ("flow", V::str("waitFor")),
+            ("stepName", g("stepName")),
+            ("stepNameExpr", g("stepNameExpr")),
+            ("checkRpc", g("checkRpc")),
+            ("inputExpr", g("inputExpr")),
+            ("untilExpr", g("untilExpr")),
+            ("everyExpr", g("everyExpr")),
+            ("timeoutExpr", g("timeoutExpr")),
+            ("outputVar", g("outputVar")),
+            ("next", next),
+        ])],
         "sleep" => vec![V::of(vec![
             ("nodeId", nid),
             ("flow", V::str("sleep")),
             ("stepName", g("stepName")),
             ("duration", g("duration")),
             ("expression", g("expression")),
+            ("durationExpr", g("durationExpr")),
+            ("stepNameExpr", g("stepNameExpr")),
             ("next", next),
         ])],
-        "suspend" => vec![V::of(vec![("nodeId", nid), ("flow", V::str("suspend")), ("reason", g("reason")), ("next", next)])],
-        "milestone" => vec![V::of(vec![("nodeId", nid), ("flow", V::str("milestone")), ("reason", g("name")), ("next", next)])],
+        "suspend" => vec![V::of(vec![
+            ("nodeId", nid),
+            ("flow", V::str("suspend")),
+            ("reason", g("reason")),
+            ("stepNameExpr", g("stepNameExpr")),
+            ("next", next),
+        ])],
+        "milestone" => vec![V::of(vec![
+            ("nodeId", nid),
+            ("flow", V::str("milestone")),
+            ("reason", g("name")),
+            ("stepNameExpr", g("stepNameExpr")),
+            ("next", next),
+        ])],
         "approval" => vec![V::of(vec![
             ("nodeId", nid),
             ("flow", V::str("approval")),
             ("reason", g("reason")),
             ("outputVar", g("outputVar")),
             ("expiry", g("expiry")),
+            ("stepNameExpr", g("stepNameExpr")),
+            ("approversExpr", g("approversExpr")),
+            ("expiryExpr", g("expiryExpr")),
+            ("approverScopeExpr", g("approverScopeExpr")),
+            ("schemaKey", g("schemaKey")),
             ("next", next),
         ])],
-        "inline" => vec![V::of(vec![("nodeId", nid), ("flow", V::str("inline")), ("description", g("description")), ("next", next)])],
         "branch" => {
             let mut branch_nodes: Vec<V> = Vec::new();
             let branches = V::arr(vec![]);
             for (i, b) in steps_of(&g("branches")).iter().enumerate() {
                 let bs = convert_steps_to_nodes(&steps_of(&b.get("steps")), &format!("{node_id_s}_branch{i}"));
+                let mut entry = V::Undef;
                 if !bs.is_empty() {
-                    branches.push(V::of(vec![("condition", b.get("condition")), ("entry", bs[0].get("nodeId"))]));
+                    entry = bs[0].get("nodeId");
                     link_to_next(&bs, &next);
                     branch_nodes.extend(bs);
                 }
+                branches.push(V::of(vec![("condition", b.get("condition")), ("conditionExpr", b.get("conditionExpr")), ("entry", entry)]));
             }
             let mut else_nodes: Vec<V> = Vec::new();
             if g("elseSteps").truthy() {
@@ -169,6 +269,24 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             out.extend(else_nodes);
             out
         }
+        "try" => {
+            let try_nodes = convert_steps_to_nodes(&steps_of(&g("trySteps")), &format!("{node_id_s}_try"));
+            let catch_nodes = convert_steps_to_nodes(&steps_of(&g("catchSteps")), &format!("{node_id_s}_catch"));
+            let try_entry = if try_nodes.is_empty() { V::Undef } else { try_nodes[0].get("nodeId") };
+            let catch_entry = if catch_nodes.is_empty() { V::Undef } else { catch_nodes[0].get("nodeId") };
+            let node = V::of(vec![
+                ("nodeId", nid),
+                ("flow", V::str("try")),
+                ("tryEntry", try_entry),
+                ("catchEntry", catch_entry),
+                ("errorVar", g("errorVar")),
+                ("next", next),
+            ]);
+            let mut out = vec![node];
+            out.extend(try_nodes);
+            out.extend(catch_nodes);
+            out
+        }
         "switch" => {
             let mut case_nodes: Vec<V> = Vec::new();
             let cases = V::arr(vec![]);
@@ -176,7 +294,15 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             for (i, c) in steps_of(&g("cases")).iter().enumerate() {
                 let cs = convert_steps_to_nodes(&steps_of(&c.get("steps")), &format!("{node_id_s}_case{i}"));
                 if cs.is_empty() {
-                    falling.push(V::of(vec![("value", c.get("value")), ("expression", c.get("expression"))]));
+                    let label = V::of(vec![("value", c.get("value")), ("expression", c.get("expression"))]);
+                    if c.get("breaks").truthy() {
+                        for f in falling.drain(..) {
+                            cases.push(f);
+                        }
+                        cases.push(label);
+                    } else {
+                        falling.push(label);
+                    }
                     continue;
                 }
                 let entry = cs[0].get("nodeId");
@@ -206,6 +332,7 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
                 ("nodeId", nid),
                 ("flow", V::str("switch")),
                 ("expression", g("expression")),
+                ("expr", g("expr")),
                 ("cases", cases),
                 ("defaultEntry", default_entry),
                 ("next", next),
@@ -225,7 +352,7 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
                     child_nodes.extend(cs);
                 }
             }
-            let node = V::of(vec![("nodeId", nid), ("flow", V::str("parallel")), ("children", entries), ("next", next)]);
+            let node = V::of(vec![("nodeId", nid), ("flow", V::str("parallel")), ("children", entries), ("outputVar", g("outputVar")), ("next", next)]);
             let mut out = vec![node];
             out.extend(child_nodes);
             out
@@ -245,6 +372,12 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
                 ("mode", g("mode")),
                 ("childEntry", child_entry),
                 ("timeBetween", g("timeBetween")),
+                ("sourceExpr", g("sourceExpr")),
+                ("indexVar", g("indexVar")),
+                ("outputVar", g("outputVar")),
+                ("resultVar", g("resultVar")),
+                ("itemResultExpr", g("itemResultExpr")),
+                ("after", convert_after(step, &node_id_s)),
                 ("next", next),
             ]);
             let mut out = vec![node];
@@ -258,6 +391,7 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             ("itemVar", g("itemVar")),
             ("condition", g("condition")),
             ("outputVar", g("outputVar")),
+            ("expr", g("expr")),
             ("next", next),
         ])],
         "arrayPredicate" => vec![V::of(vec![
@@ -268,16 +402,30 @@ fn convert_step_to_node(step: &V, index: usize, steps: &[V], prefix: &str) -> Ve
             ("itemVar", g("itemVar")),
             ("condition", g("condition")),
             ("outputVar", g("outputVar")),
+            ("expr", g("expr")),
             ("next", next),
         ])],
-        "return" => vec![V::of(vec![("nodeId", nid), ("flow", V::str("return")), ("outputs", g("outputs")), ("spread", g("spread"))])],
-        "cancel" => vec![V::of(vec![("nodeId", nid), ("flow", V::str("cancel")), ("reason", g("reason"))])],
+        "return" => vec![V::of(vec![
+            ("nodeId", nid),
+            ("flow", V::str("return")),
+            ("outputs", g("outputs")),
+            ("spread", g("spread")),
+            ("outputExpr", g("outputExpr")),
+        ])],
+        "fail" => vec![V::of(vec![
+            ("nodeId", nid),
+            ("flow", V::str("fail")),
+            ("errorName", g("errorName")),
+            ("messageExpr", g("messageExpr")),
+        ])],
+        "cancel" => vec![V::of(vec![("nodeId", nid), ("flow", V::str("cancel")), ("reason", g("reason")), ("cancelArgs", g("cancelArgs"))])],
         "set" => vec![V::of(vec![
             ("nodeId", nid),
             ("flow", V::str("set")),
             ("variable", g("variable")),
             ("value", g("value")),
             ("expression", g("expression")),
+            ("expr", g("expr")),
             ("next", next),
         ])],
         _ => vec![],
@@ -290,6 +438,23 @@ fn convert_steps_to_nodes(steps: &[V], prefix: &str) -> Vec<V> {
         all.extend(convert_step_to_node(s, i, steps, prefix));
     }
     all
+}
+
+/// Each node id the converter emits for more than one node, in order: the graph
+/// keeps one and the other's links are lost.
+pub fn duplicate_node_ids(meta: &V) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut dup = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for n in convert_steps_to_nodes(&steps_of(&meta.get("steps")), "step") {
+        let id = node_id(&n);
+        if seen.contains(&id) && !dup.contains(&id) {
+            dup.insert(id.clone());
+            out.push(id.clone());
+        }
+        seen.insert(id);
+    }
+    out
 }
 
 /// `convertDslToGraph`.
@@ -314,8 +479,6 @@ pub fn convert_dsl_to_graph(name: &str, meta: &V) -> V {
     }
     let source = if meta.get("scenario").truthy() {
         "scenario"
-    } else if matches!(meta.get("dsl"), V::Bool(false)) {
-        "complex"
     } else {
         "dsl"
     };
@@ -331,7 +494,9 @@ pub fn convert_dsl_to_graph(name: &str, meta: &V) -> V {
         ("expose", declared_flag(meta.get("expose"))),
         ("auth", declared_flag(meta.get("auth"))),
         ("skip", meta.get("skip")),
+        ("queue", meta.get("queue")),
         ("virtualUsers", meta.get("virtualUsers")),
+        ("wireMethods", meta.get("wireMethods")),
         ("context", meta.get("context")),
         ("nodes", record),
         ("entryNodeIds", V::arr(entry)),
@@ -351,12 +516,17 @@ pub fn derive_workflow_plan(steps: &[V]) -> (bool, Vec<V>) {
 fn contains_loop(steps: &[V]) -> bool {
     for s in steps {
         match s.get("type").as_str().unwrap_or("") {
-            "fanout" => return true,
+            "fanout" | "waitFor" => return true,
             "branch" => {
                 if steps_of(&s.get("branches")).iter().any(|b| contains_loop(&steps_of(&b.get("steps")))) {
                     return true;
                 }
                 if s.get("elseSteps").truthy() && contains_loop(&steps_of(&s.get("elseSteps"))) {
+                    return true;
+                }
+            }
+            "try" => {
+                if contains_loop(&steps_of(&s.get("trySteps"))) || contains_loop(&steps_of(&s.get("catchSteps"))) {
                     return true;
                 }
             }
@@ -375,7 +545,7 @@ fn contains_loop(steps: &[V]) -> bool {
 }
 
 fn contains_conditional(steps: &[V]) -> bool {
-    steps.iter().any(|s| matches!(s.get("type").as_str(), Some("branch") | Some("switch")))
+    steps.iter().any(|s| matches!(s.get("type").as_str(), Some("branch") | Some("switch") | Some("try")))
 }
 
 fn reason_to_label(reason: &str) -> String {
@@ -396,7 +566,7 @@ fn collect_named_steps(steps: &[V]) -> Vec<V> {
     let mut planned = Vec::new();
     for s in steps {
         match s.get("type").as_str().unwrap_or("") {
-            "rpc" | "inline" | "sleep" => planned.push(V::of(vec![("stepName", s.get("stepName"))])),
+            "rpc" | "sleep" | "waitFor" => planned.push(V::of(vec![("stepName", s.get("stepName"))])),
             "suspend" => {
                 let r = s.get("reason").template_string();
                 planned.push(V::of(vec![("stepName", V::str(format!("__workflow_suspend:{r}"))), ("displayName", V::str(reason_to_label(&r)))]));
@@ -422,6 +592,10 @@ fn collect_named_steps(steps: &[V]) -> Vec<V> {
                     planned.extend(collect_named_steps(&steps_of(&s.get("elseSteps"))));
                 }
             }
+            "try" => {
+                planned.extend(collect_named_steps(&steps_of(&s.get("trySteps"))));
+                planned.extend(collect_named_steps(&steps_of(&s.get("catchSteps"))));
+            }
             "switch" => {
                 for c in steps_of(&s.get("cases")) {
                     planned.extend(collect_named_steps(&steps_of(&c.get("steps"))));
@@ -434,4 +608,27 @@ fn collect_named_steps(steps: &[V]) -> Vec<V> {
         }
     }
     planned
+}
+
+/// Turns the set statements that follow a parallel body's step into set nodes
+/// without links: the runtime applies them once per item.
+fn convert_after(step: &V, node_id: &str) -> V {
+    let after = steps_of(&step.get("after"));
+    if after.is_empty() {
+        return V::Undef;
+    }
+    V::arr(
+        after
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                V::of(vec![
+                    ("nodeId", V::str(format!("{node_id}_after{i}"))),
+                    ("flow", V::str("set")),
+                    ("variable", a.get("variable")),
+                    ("expr", a.get("expr")),
+                ])
+            })
+            .collect(),
+    )
 }

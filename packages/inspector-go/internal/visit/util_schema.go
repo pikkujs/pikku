@@ -14,6 +14,13 @@ import (
 // variable's declaring file (through an import) and its vendor, or nil after
 // logging when the vendor cannot be determined.
 func (s *Context) resolveSchemaRef(ident *ast.Node, context string) *state.SchemaRef {
+	return s.resolveSchemaRefOpt(ident, context, false)
+}
+
+// resolveSchemaRefOpt is resolveSchemaRef, which with quiet set returns nil for
+// a schema whose vendor cannot be traced without logging, so the caller can
+// decide how loud that is.
+func (s *Context) resolveSchemaRefOpt(ident *ast.Node, context string, quiet bool) *state.SchemaRef {
 	sym := s.Checker.GetSymbolAtLocation(ident)
 	if sym == nil {
 		return nil
@@ -32,7 +39,12 @@ func (s *Context) resolveSchemaRef(ident *ast.Node, context string) *state.Schem
 		}
 	}
 	sourceFile := ast.GetSourceFileOfNode(decl).FileName()
-	vendor := s.detectSchemaVendorOrError(ident, context, sourceFile)
+	var vendor string
+	if quiet {
+		vendor = s.detectSchemaVendor(ident)
+	} else {
+		vendor = s.detectSchemaVendorOrError(ident, context, sourceFile)
+	}
 	if vendor == "" {
 		return nil
 	}

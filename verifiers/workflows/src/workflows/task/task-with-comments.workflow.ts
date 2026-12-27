@@ -3,7 +3,7 @@
  * Demonstrates task creation with comment management
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Task with comments workflow: create task, add comments, list, remove

@@ -4,7 +4,7 @@ import { join } from 'path'
 /**
  * Structural diff of the generated `.pikku` meta between two points in time —
  * used by `pikku all --diff` to report what a codegen run added/removed/changed
- * (functions, wirings, workflows, emails, …). The snapshot is a plain in-memory
+ * (functions, wirings, workflows, …). The snapshot is a plain in-memory
  * copy of the meta files, so diffing is a couple of small JSON reads, not a
  * second inspection pass. Only user-visible buildable surfaces are included;
  * plumbing (secrets/variables/middleware/permissions) is intentionally omitted.
@@ -14,7 +14,6 @@ export type MetaDiffCategoryName =
   | 'functions'
   | 'http'
   | 'workflow'
-  | 'email'
   | 'scheduler'
   | 'queue'
   | 'channel'
@@ -28,7 +27,6 @@ export type MetaDiffCategoryName =
 const SINGLE_FILE: Record<Exclude<MetaDiffCategoryName, 'workflow'>, string> = {
   functions: 'function/pikku-functions-meta.gen.json',
   http: 'http/pikku-http-wirings-meta.gen.json',
-  email: 'email/pikku-emails-meta.gen.json',
   scheduler: 'scheduler/pikku-schedulers-wirings-meta.gen.json',
   queue: 'queue/pikku-queue-workers-wirings-meta.gen.json',
   channel: 'channel/pikku-channels-meta.gen.json',
@@ -41,7 +39,6 @@ const SINGLE_FILE: Record<Exclude<MetaDiffCategoryName, 'workflow'>, string> = {
 // A few meta files wrap their real entities under a single key rather than
 // keying them at the top level — unwrap to that map so ids are the entities.
 const UNWRAP: Partial<Record<MetaDiffCategoryName, string>> = {
-  email: 'templates',
   agent: 'agentsMeta',
   scorer: 'scorersMeta',
 }

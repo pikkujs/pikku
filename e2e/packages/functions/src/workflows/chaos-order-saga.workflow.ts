@@ -1,14 +1,14 @@
 import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
- * Order fulfilment as a saga: every step that touches the world names the
- * compensation that undoes it, so a failure late in the flow unwinds the
- * earlier effects rather than leaving a half-shipped order.
+ * Order fulfilment as a saga: every step that touches the world runs a
+ * function that declares the `compensate` which undoes it, so a failure late in
+ * the flow unwinds the earlier effects rather than leaving a half-shipped order.
  *
- * `onError` is compensation, not recovery — the original error still
- * propagates and the run fails. The assertion this workflow supports is
- * therefore about the *ledger*: when payment fails for good, the inventory
- * reservation must have a matching `compensate:` entry.
+ * Compensation is not recovery — the original error still propagates and the
+ * run fails. The assertion this workflow supports is therefore about the
+ * *ledger*: when payment fails for good, the inventory reservation must have a
+ * matching `undo:` entry.
  */
 export const chaosOrderSagaWorkflow = pikkuWorkflowFunc<
   {
@@ -27,12 +27,10 @@ export const chaosOrderSagaWorkflow = pikkuWorkflowFunc<
   auth: false,
   expose: true,
   func: async ({}, data, { workflow }) => {
-    const reserved = await workflow.do(
-      'Reserve inventory',
-      'chaosStep',
-      { key: `reserve:${data.orderId}`, echo: data.orderId },
-      { onError: 'chaosCompensate' }
-    )
+    const reserved = await workflow.do('Reserve inventory', 'chaosStep', {
+      key: `reserve:${data.orderId}`,
+      echo: data.orderId,
+    })
 
     const charged = await workflow.do(
       'Charge payment',
@@ -44,7 +42,7 @@ export const chaosOrderSagaWorkflow = pikkuWorkflowFunc<
         failAlways: data.paymentFatal,
         echo: data.orderId,
       },
-      { retries: 3, retryDelay: '1s', onError: 'chaosCompensate' }
+      { retries: 3, retryDelay: '1s' }
     )
 
     await workflow.do('Allocate courier', 'chaosStep', {

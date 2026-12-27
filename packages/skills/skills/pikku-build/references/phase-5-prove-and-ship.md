@@ -4,6 +4,10 @@ Part of the app workflow (`app.md` is the index and the rules that hold througho
 
 ## 7. Prove it — scenarios
 
+For an app with no backend, run the frontend build and exercise the real user
+journey in a browser. Check reload and the relevant failure or cancellation
+path. Record the results and continue to §8. Retain all project checks.
+
 A scenario is a user journey run as one of your virtual users, over the real
 transport, with that virtual user's session. It is the only kind of test worth writing
 here, because a passing one proves the app works the way a signed-in person

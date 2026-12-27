@@ -37,7 +37,7 @@ export const SCAFFOLD_OUTPUTS: ReadonlyArray<{
   ['rpc', 'publicRpcSchemasFile', 'rpc', 'rpc-public.schemas.gen.ts', false],
   ['meshRpc', 'meshRpcWorkersFile', 'rpc', 'rpc-mesh.gen.ts', true],
   ['meshRpc', 'meshRpcSchemasFile', 'rpc', 'rpc-mesh.schemas.gen.ts', false],
-  ['graph', 'graphWiringsFile', 'graph', 'graph.wirings.gen.ts', true],
+  ['flow', 'flowWiringsFile', 'flow', 'flow.wirings.gen.ts', true],
   ['webhook', 'webhookWorkersFile', 'webhook', 'webhook.gen.ts', true],
   ['webhook', 'webhookSchemasFile', 'webhook', 'webhook.schemas.gen.ts', false],
   ['remoteJobs', 'remoteJobsFile', 'remote-jobs', 'remote-jobs.gen.ts', true],
@@ -72,6 +72,22 @@ export const SCAFFOLD_OUTPUTS: ReadonlyArray<{
     'feature-flags.gen.ts',
     true,
   ],
+  [
+    'attention',
+    'attentionFunctionsFile',
+    'attention',
+    'attention.gen.ts',
+    true,
+  ],
+  [
+    'attention',
+    'attentionSchemasFile',
+    'attention',
+    'attention.schemas.gen.ts',
+    false,
+  ],
+  ['incidents', 'incidentsFile', 'incidents', 'incidents.gen.ts', true],
+  ['messaging', 'messagingFile', 'messaging', 'messaging.gen.ts', true],
   ['otlpRuns', 'otlpRunsFile', 'otlp', 'otlp-runs.gen.ts', true],
   ['agent', 'publicAgentFile', 'agent', 'agent.gen.ts', true],
   ['agent', 'publicAgentSchemasFile', 'agent', 'agent.schemas.gen.ts', false],
@@ -109,7 +125,7 @@ export const SCAFFOLD_OUTPUTS: ReadonlyArray<{
  */
 const SCAFFOLD_ADDONS: Record<string, { name: string; package: string }> = {
   admin: { name: 'admin', package: '@pikku/addon-admin' },
-  graph: { name: 'graph', package: '@pikku/addon-graph' },
+  flow: { name: 'flow', package: '@pikku/addon-flow' },
 }
 
 type ScaffoldCheckConfig = {

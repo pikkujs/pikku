@@ -81,7 +81,9 @@ export class WorkspaceFilesService {
   }
 
   /** Every file path in the workspace, for a quick-open picker; uses git's view when the root is a repo so ignored output stays out. */
-  async paths(limit = 50_000): Promise<{ paths: string[]; truncated: boolean }> {
+  async paths(
+    limit = 50_000
+  ): Promise<{ paths: string[]; truncated: boolean }> {
     const fromGit = await promisify(execFile)(
       'git',
       ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
@@ -142,7 +144,10 @@ export class WorkspaceFilesService {
   }
 
   /** Writes a text file, creating it and its folders if needed; secrets and ignored folders are refused. */
-  async write(path: string, content: string): Promise<{ path: string; size: number }> {
+  async write(
+    path: string,
+    content: string
+  ): Promise<{ path: string; size: number }> {
     const { abs, rel, realRel } = resolveWorkspacePath(this.root, path)
     if (
       !rel ||

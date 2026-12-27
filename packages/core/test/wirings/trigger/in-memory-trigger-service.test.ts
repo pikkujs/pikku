@@ -1,11 +1,14 @@
 import { describe, test, beforeEach } from 'node:test'
 import assert from 'node:assert'
+import { RecordingTracer } from '../../support/recording-tracer.js'
 import { resetPikkuState, pikkuState } from '../../../src/pikku-state.js'
 import {
   wireTrigger,
   wireTriggerSource,
 } from '../../../src/wirings/trigger/trigger-runner.js'
 import { InMemoryTriggerService } from '../../../src/wirings/trigger/in-memory-trigger-service.js'
+import { addFunction } from '../../../src/function/function-runner.js'
+import { InMemoryTriggerSourceStore } from '../../../src/services/trigger-source-store.js'
 import type { TriggerInvokeOptions } from '../../../src/wirings/trigger/trigger.types.js'
 
 type Invoke = (data: unknown, options?: TriggerInvokeOptions) => void
@@ -69,6 +72,7 @@ const setup = (targetMeta: Record<string, unknown> = { sessionless: true }) => {
     name: 'onMessage',
     func: {
       func: async (_services, _input, { trigger }) => {
+        assert.equal(trigger.name, 'onMessage')
         invoke = trigger.invoke
         return () => {}
       },
@@ -102,6 +106,21 @@ describe('a trigger event that names its user', () => {
         clear: async () => {},
       },
     } as any)
+  })
+
+  test('records the subscription on its RPC delivery', async () => {
+    const tracer = new RecordingTracer()
+    pikkuState(null, 'package', 'singletonServices')!.tracer = tracer
+    const { fire } = setup()
+    const service = new InMemoryTriggerService()
+    await service.start()
+    await fire({ id: 1 })
+    await service.stop()
+    const delivery = tracer.spans.find(
+      (s) => s.attributes['pikku.function.id'] === 'handleMessage'
+    )
+    assert.equal(delivery?.attributes['pikku.trigger.name'], 'onMessage')
+    assert.equal(delivery?.attributes['pikku.wire.type'], 'rpc')
   })
 
   test("runs the target as that user, resolving that user's wire credential", async () => {
@@ -160,5 +179,83 @@ describe('a trigger event that names its user', () => {
     assert.deepStrictEqual(seen, [])
     assert.strictEqual(errors.length, 2)
     assert.match(errors[0]!, /invalid pikkuUserId/)
+  })
+})
+
+describe('listener status', () => {
+  const store = () => new InMemoryTriggerSourceStore()
+
+  beforeEach(() => {
+    resetPikkuState()
+    errors.length = 0
+  })
+
+  const boot = (triggerSourceStore?: InMemoryTriggerSourceStore) =>
+    pikkuState(null, 'package', 'singletonServices', {
+      logger,
+      ...(triggerSourceStore ? { triggerSourceStore } : {}),
+    } as any)
+
+  test('a started, fired and stopped listener is recorded', async () => {
+    const triggerSourceStore = store()
+    boot(triggerSourceStore)
+    const { fire } = setup()
+    const service = new InMemoryTriggerService()
+    await service.start()
+    await fire({ id: 1 })
+    await service.stop()
+
+    const [row] = await triggerSourceStore.listListenerStatuses()
+    assert.strictEqual(row!.name, 'onMessage')
+    assert.strictEqual(row!.state, 'stopped')
+    assert.ok(row!.startedAt)
+    assert.ok(row!.lastFiredAt)
+    assert.strictEqual(row!.error, null)
+  })
+
+  test('a source that throws while starting is failed with its message', async () => {
+    const triggerSourceStore = store()
+    boot(triggerSourceStore)
+    setup()
+    addFunction('onMessageSource', {
+      func: async () => {
+        throw new Error('cannot connect')
+      },
+    } as any)
+    await new InMemoryTriggerService().start()
+
+    const [row] = await triggerSourceStore.listListenerStatuses()
+    assert.strictEqual(row!.state, 'failed')
+    assert.strictEqual(row!.error!.message, 'cannot connect')
+    assert.strictEqual(row!.startedAt, null)
+  })
+
+  test('a teardown that throws is failed with its message', async () => {
+    const triggerSourceStore = store()
+    boot(triggerSourceStore)
+    setup()
+    addFunction('onMessageSource', {
+      func: async () => async () => {
+        throw new Error('teardown refused')
+      },
+    } as any)
+    const service = new InMemoryTriggerService()
+    await service.start()
+    await service.stop()
+
+    const [row] = await triggerSourceStore.listListenerStatuses()
+    assert.strictEqual(row!.state, 'failed')
+    assert.strictEqual(row!.error!.message, 'teardown refused')
+  })
+
+  test('an app with no store starts, fires and stops exactly as before', async () => {
+    boot()
+    const { seen, fire } = setup()
+    const service = new InMemoryTriggerService()
+    await service.start()
+    await fire({ id: 1 })
+    await service.stop()
+    assert.strictEqual(seen.length, 1)
+    assert.deepStrictEqual(errors, [])
   })
 })

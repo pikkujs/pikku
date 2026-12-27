@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   existsSync,
@@ -12,16 +12,19 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { projectInput } from '../../packages/inspector-go/src/test-project-input.ts'
-import { toAnalysisOptions } from '../../packages/inspector-go/src/protocol.ts'
-import { withOpenAPIErrors } from '../../packages/inspector-go/src/openapi-errors.ts'
+import { projectInput } from '../../packages/inspector/src/native/test-project-input.ts'
+import { toAnalysisOptions } from '../../packages/inspector/src/native/protocol.ts'
+import { withOpenAPIErrors } from '../../packages/inspector/src/native/openapi-errors.ts'
 
 export const REPO_ROOT = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../..'
 )
 export const DEFAULT_OUT = join(tmpdir(), 'inspector-parity')
-export const DEFAULT_GO = join(REPO_ROOT, 'packages/inspector-go/bin/pikku-inspect')
+export const DEFAULT_GO = join(
+  REPO_ROOT,
+  'packages/inspector-go/bin/pikku-inspect'
+)
 export const ROOTS = ['templates', 'recipes', 'verifiers']
 
 export type Mode = 'inspect' | 'finalize'
@@ -53,9 +56,14 @@ export const discoverProjects = (): string[] => {
 
 /** Every tracked pikku.config.json in the repo (the full corpus: packages, e2e, ... as well as the 64). */
 export const discoverTracked = (): string[] =>
-  spawnSync('git', ['-C', REPO_ROOT, 'ls-files', '*pikku.config.json'], { encoding: 'utf8' })
+  spawnSync('git', ['-C', REPO_ROOT, 'ls-files', '*pikku.config.json'], {
+    encoding: 'utf8',
+  })
     .stdout.split('\n')
-    .filter((f) => f && (f === 'pikku.config.json' || f.endsWith('/pikku.config.json')))
+    .filter(
+      (f) =>
+        f && (f === 'pikku.config.json' || f.endsWith('/pikku.config.json'))
+    )
     .map((f) => resolve(REPO_ROOT, dirname(f)))
     .sort()
 
@@ -71,7 +79,7 @@ export const filterProjects = (all: string[], spec?: string): string[] => {
   return all.filter((d) => patterns.some((re) => re.test(projectName(d))))
 }
 
-/** The Request `pikku all` would send (see inspector-go/src/inspect.ts). */
+/** The Request `pikku all` would send (see inspector/src/native/inspect.ts). */
 export const buildRequest = async (
   projectDir: string,
   withSchemas: boolean
@@ -110,71 +118,71 @@ export interface RunResult {
   peakRssKb: number | null
 }
 
-const TIME = '/usr/bin/time'
-
-export const runBinary = (
+/**
+ * Wall time and peak RSS are measured here, not by an external `time` binary:
+ * wall by the clock around the child, peak RSS from the child's rusage
+ * (`maxRSS` is bytes on macOS and KB on Linux; normalised to KB).
+ */
+export const runBinary = async (
   bin: string,
   args: string[],
   stdin: string,
   timeoutMs: number
-): Promise<RunResult> =>
-  new Promise((done) => {
-    const timeFile = join(
-      tmpdir(),
-      `parity-time-${process.pid}-${Math.random().toString(36).slice(2)}`
-    )
-    const started = performance.now()
-    const child = spawn(TIME, ['-f', '%M', '-o', timeFile, bin, ...args], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      detached: true,
+): Promise<RunResult> => {
+  const started = performance.now()
+  let timedOut = false
+  let child: ReturnType<typeof Bun.spawn>
+  try {
+    child = Bun.spawn([bin, ...args], {
+      stdin: 'pipe',
+      stdout: 'pipe',
+      stderr: 'pipe',
     })
-    const out: Buffer[] = []
-    const err: Buffer[] = []
-    let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
-      try {
-        process.kill(-child.pid!, 'SIGKILL')
-      } catch {}
-    }, timeoutMs)
-    child.stdout.on('data', (c: Buffer) => out.push(c))
-    child.stderr.on('data', (c: Buffer) => err.push(c))
-    child.stdin.on('error', () => {})
-    child.stdin.end(stdin)
-    child.on('error', (e) => {
-      clearTimeout(timer)
-      done({
-        stdout: '',
-        stderr: `spawn failed: ${e.message}`,
-        exitCode: null,
-        signal: null,
-        timedOut,
-        wallMs: 0,
-        peakRssKb: null,
-      })
-    })
-    child.on('close', (code, signal) => {
-      clearTimeout(timer)
-      let peak: number | null = null
-      let stderr = Buffer.concat(err).toString('utf8')
-      if (existsSync(timeFile)) {
-        // /usr/bin/time writes "Command exited with non-zero status N" before the %M line.
-        const lines = readFileSync(timeFile, 'utf8').trim().split('\n')
-        const last = Number(lines[lines.length - 1])
-        if (Number.isFinite(last)) peak = last
-        rmSync(timeFile, { force: true })
-      }
-      done({
-        stdout: Buffer.concat(out).toString('utf8'),
-        stderr,
-        exitCode: code,
-        signal,
-        timedOut,
-        wallMs: Math.round(performance.now() - started),
-        peakRssKb: peak,
-      })
-    })
-  })
+  } catch (e) {
+    return {
+      stdout: '',
+      stderr: `spawn failed: ${(e as Error).message}`,
+      exitCode: null,
+      signal: null,
+      timedOut,
+      wallMs: 0,
+      peakRssKb: null,
+    }
+  }
+  const timer = setTimeout(() => {
+    timedOut = true
+    child.kill('SIGKILL')
+  }, timeoutMs)
+  try {
+    child.stdin!.write(stdin)
+    await child.stdin!.end()
+  } catch {
+    // the child may exit without reading its input
+  }
+  const [stdout, stderr] = await Promise.all([
+    new Response(child.stdout as ReadableStream).text(),
+    new Response(child.stderr as ReadableStream).text(),
+  ])
+  const exitCode = await child.exited
+  clearTimeout(timer)
+  const wallMs = Math.round(performance.now() - started)
+  const maxRss = child.resourceUsage()?.maxRSS
+  const peakRssKb =
+    typeof maxRss === 'number' && maxRss > 0
+      ? process.platform === 'darwin'
+        ? Math.round(maxRss / 1024)
+        : maxRss
+      : null
+  return {
+    stdout,
+    stderr,
+    exitCode: child.signalCode ? null : exitCode,
+    signal: child.signalCode ?? null,
+    timedOut,
+    wallMs,
+    peakRssKb,
+  }
+}
 
 /** Run `items` through `fn`, at most `jobs` at a time, results in input order. */
 export const pool = async <T, R>(
@@ -350,7 +358,8 @@ export const leafDiffs = (
   return { count, first }
 }
 
-export type KeyStatus = 'identical' | 'different' | 'missing-in-rust' | 'extra-in-rust'
+export type KeyStatus =
+  'identical' | 'different' | 'missing-in-rust' | 'extra-in-rust'
 
 export interface KeyReport {
   status: KeyStatus
@@ -389,7 +398,12 @@ export const structuralDiff = (
     } else if (JSON.stringify(g.get(key)) === JSON.stringify(r.get(key))) {
       report[key] = { status: 'identical', leafDiffs: 0, first: [] }
     } else {
-      const d = leafDiffs(g.get(key), r.get(key), '/' + key.replace('.', '/'), cap)
+      const d = leafDiffs(
+        g.get(key),
+        r.get(key),
+        '/' + key.replace('.', '/'),
+        cap
+      )
       report[key] = {
         status: 'different',
         leafDiffs: d.count,

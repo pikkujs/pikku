@@ -22,18 +22,13 @@ export {
   setEventHubDistributor,
   subscribeChannelToTopic,
 } from './runtime.js'
-export { matchesTopicPattern, topicPatternsOverlap } from './topic-pattern.js'
+export { matchesTopicPattern } from './topic-pattern.js'
 export type {
   EventHubDeliveryBackend,
   EventHubDistributorOptions,
-  EventHubInbound,
-  EventHubInboundEvent,
   EventHubMessage,
   EventHubPublishOptions,
   EventHubPublisher,
-  EventHubRegistry,
-  EventHubRelayBackend,
-  EventHubRelayMap,
   EventHubSubscription,
   StoredSubscription,
 } from './event-hub.types.js'

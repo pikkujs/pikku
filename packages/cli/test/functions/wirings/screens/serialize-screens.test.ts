@@ -9,6 +9,7 @@ import {
   serializeInstalledAddons,
   serializePluginTypes,
   catalogMessageKeys,
+  wiredTriggerNames,
 } from '../../../../src/functions/wirings/screens/serialize-screens.js'
 
 const manifest = {
@@ -245,6 +246,152 @@ describe('widgets, things and arranged screens', () => {
   })
 })
 
+describe('messaging setups', () => {
+  const messaging = [
+    {
+      platform: 'slack',
+      title: 'slack_messaging__title',
+      setup: [
+        { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
+        {
+          kind: 'address',
+          text: 'slack_address',
+          values: { field: 'Request URL' },
+        },
+        { kind: 'check', expect: 'verified', text: 'slack_check' },
+      ],
+    },
+  ]
+  const declared = { ...manifest, file: 'src/studio.ts', messaging }
+
+  test('the published meta keeps them as declared', () => {
+    const meta = JSON.parse(serializeScreensMeta(declared as any, '/', []))
+    assert.deepEqual(meta.messaging, messaging)
+  })
+
+  test('the host gets them as a record keyed by platform', () => {
+    const out = serializeInstalledAddons([
+      { name: 'slack', package: '@acme/addon-slack', manifest: declared },
+    ] as any)
+    const [addon] = JSON.parse(
+      JSON.stringify(
+        runInNewContext(
+          out
+            .replace('export const installedAddons =', '')
+            .replace(/\(\) => import\(("[^"]+")\) as never/g, '$1')
+        )
+      )
+    )
+    const { platform: _, ...slack } = messaging[0]!
+    assert.deepEqual(addon.messaging, { slack })
+  })
+
+  test('an addon without them has none in the host emit', () => {
+    const out = serializeInstalledAddons([
+      { name: 'invoices', package: '@acme/addon-invoices', manifest },
+    ] as any)
+    assert.doesNotMatch(out, /messaging:/)
+  })
+})
+
+describe('trigger source setups', () => {
+  const triggerSources = [
+    {
+      source: 'bank',
+      title: 'bank_source__title',
+      setup: [
+        { kind: 'keys', secret: 'bankWebhookSecret', text: 'bank_keys' },
+        { kind: 'manual', text: 'bank_manual', values: { menu: 'Developers' } },
+      ],
+    },
+  ]
+  const declared = {
+    ...manifest,
+    file: 'src/studio.ts',
+    triggerSources,
+  }
+
+  test('the published meta keeps them as declared', () => {
+    const meta = JSON.parse(serializeScreensMeta(declared as any, '/', []))
+    assert.equal(meta.triggers, undefined)
+    assert.deepEqual(meta.triggerSources, triggerSources)
+  })
+
+  test('the host gets them as records keyed by source name', () => {
+    const out = serializeInstalledAddons([
+      { name: 'bank', package: '@acme/addon-bank', manifest: declared },
+    ] as any)
+    const [addon] = JSON.parse(
+      JSON.stringify(
+        runInNewContext(
+          out
+            .replace('export const installedAddons =', '')
+            .replace(/\(\) => import\(("[^"]+")\) as never/g, '$1')
+        )
+      )
+    )
+    const { source: _, ...bank } = triggerSources[0]!
+    assert.equal(addon.triggers, undefined)
+    assert.deepEqual(addon.triggerSources, { bank })
+  })
+
+  test('an addon without them has none in the host emit', () => {
+    const out = serializeInstalledAddons([
+      { name: 'invoices', package: '@acme/addon-invoices', manifest },
+    ] as any)
+    assert.doesNotMatch(out, /triggers:|triggerSources:/)
+  })
+})
+
+describe('the names a package wires', () => {
+  const wired = wiredTriggerNames({
+    webhookSourceMeta: {
+      bank: { credential: 'bankWebhookSecret' },
+      open: {},
+      other: { credential: 'bankWebhookSecret' },
+    },
+  })
+
+  test('are the webhook sources and the credentials they read', () => {
+    assert.deepEqual(wired, {
+      webhookSources: ['bank', 'open', 'other'],
+      webhookCredentials: ['bankWebhookSecret'],
+    })
+  })
+
+  test('key triggerSources and a trigger source keys step in #pikku/screens', () => {
+    const out = serializePluginTypes('./m.js', undefined, [], wired)
+    assert.doesNotMatch(out, /StudioTriggerName/)
+    assert.match(
+      out,
+      /export type StudioWebhookSourceName =\n {2}\| "bank"\n {2}\| "open"\n {2}\| "other"/
+    )
+    assert.match(
+      out,
+      /export type StudioCredentialName =\n {2}\| "bankWebhookSecret"/
+    )
+  })
+
+  test('a trigger source keys step may also name a declared secret', () => {
+    const out = serializePluginTypes(
+      './m.js',
+      undefined,
+      ['BANK_API_KEY'],
+      wired
+    )
+    assert.match(
+      out,
+      /export type StudioCredentialName =\n {2}\| "BANK_API_KEY"\n {2}\| "bankWebhookSecret"/
+    )
+  })
+
+  test('are any string when the package wires none', () => {
+    const out = serializePluginTypes('./m.js', undefined)
+    assert.match(out, /export type StudioWebhookSourceName =\n {2}string/)
+    assert.match(out, /export type StudioCredentialName =\n {2}string/)
+  })
+})
+
 describe('#pikku/screens', () => {
   test('types definePlugin against the addon functions and catalog keys', () => {
     const out = serializePluginTypes('../rpc/map.d.js', [
@@ -256,7 +403,24 @@ describe('#pikku/screens', () => {
       out,
       /export type StudioMessageKey =\n {2}\| "a__title"\n {2}\| "b__title"/
     )
-    assert.match(out, /DefinePlugin<\s*RPCMap,\s*StudioMessageKey\s*>/)
+    assert.match(
+      out,
+      /DefinePlugin<\s*RPCMap,\s*StudioMessageKey,\s*StudioSecretName,\s*StudioWebhookSourceName,\s*StudioCredentialName\s*>/
+    )
+  })
+
+  test('a messaging keys step names one of the declared secrets', () => {
+    assert.match(
+      serializePluginTypes('./m.js', undefined, ['SLACK_CREDENTIALS', 'B']),
+      /export type StudioSecretName =\n {2}\| "SLACK_CREDENTIALS"\n {2}\| "B"/
+    )
+  })
+
+  test('secrets are any string when none are declared', () => {
+    assert.match(
+      serializePluginTypes('./m.js', undefined),
+      /export type StudioSecretName =\n {2}string/
+    )
   })
 
   test('keys are any string without a catalog', () => {

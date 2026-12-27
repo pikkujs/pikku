@@ -8,44 +8,44 @@ Read this when the survey finds `composer.json` with `laravel/framework` and an 
 
 ## Where intent hides
 
-| Location                                                                  | Blueprint concept                                                       |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `database/migrations/*` (replay in order), `database/schema/*.sql`        | entities, attributes, DB-enforced invariants                            |
-| `app/Models/*`: `$fillable`/`$guarded`, `$casts`, relations, scopes, `booted()` | entities, relationships, tenancy scopes                           |
-| `app/Observers/*`, model `$dispatchesEvents`, `boot()` hooks              | **implicit events** (`created`, `updated`, `deleted`)                   |
-| `app/Events` + `app/Listeners` + `EventServiceProvider`                   | explicit events and their consumers (`explicit: true`)                  |
-| `routes/web.php`, `api.php`, `channels.php`, `console.php`                | api surfaces, realtime, CLI                                             |
-| `app/Http/Controllers/**`                                                 | commands/queries; invokable controllers are one command each            |
-| `app/Http/Requests/*` (FormRequest): `rules()`, `authorize()`             | input shape + validation and authorization policies                     |
-| `app/Policies/*`, `Gate::define` in `AuthServiceProvider`                 | policies (authorization)                                                |
-| `app/Http/Middleware/*` + middleware groups                               | cross-cutting policies (auth, tenancy, throttling, locale)              |
-| `app/Jobs/*`, `config/queue.php`, `app/Console/Kernel.php` / `routes/console.php` `schedule()` | system workflows, async effects      |
-| `app/Console/Commands/*`                                                  | operator workflows and CLI interface                                    |
-| `app/Notifications/*`, `app/Mail/*`                                       | event consumers + integrations (channels: mail, Slack, SMS)             |
-| `app/Providers/*`                                                         | bindings, global scopes, gates, macros: read for hidden wiring          |
-| `config/*.php` + `.env.example`                                           | integrations, feature toggles, tenancy mode                             |
-| `tests/Feature`, `tests/Unit` (Pest/PHPUnit)                              | scenarios; rules that exist only in tests                               |
-| `app/Filament/**`, `app/Nova/**`, Livewire `app/Livewire/**`              | admin workflows; Livewire components are UI **and** commands            |
+| Location                                                                                       | Blueprint concept                                              |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `database/migrations/*` (replay in order), `database/schema/*.sql`                             | entities, attributes, DB-enforced invariants                   |
+| `app/Models/*`: `$fillable`/`$guarded`, `$casts`, relations, scopes, `booted()`                | entities, relationships, tenancy scopes                        |
+| `app/Observers/*`, model `$dispatchesEvents`, `boot()` hooks                                   | **implicit events** (`created`, `updated`, `deleted`)          |
+| `app/Events` + `app/Listeners` + `EventServiceProvider`                                        | explicit events and their consumers (`explicit: true`)         |
+| `routes/web.php`, `api.php`, `channels.php`, `console.php`                                     | api surfaces, realtime, CLI                                    |
+| `app/Http/Controllers/**`                                                                      | commands/queries; invokable controllers are one command each   |
+| `app/Http/Requests/*` (FormRequest): `rules()`, `authorize()`                                  | input shape + validation and authorization policies            |
+| `app/Policies/*`, `Gate::define` in `AuthServiceProvider`                                      | policies (authorization)                                       |
+| `app/Http/Middleware/*` + middleware groups                                                    | cross-cutting policies (auth, tenancy, throttling, locale)     |
+| `app/Jobs/*`, `config/queue.php`, `app/Console/Kernel.php` / `routes/console.php` `schedule()` | system workflows, async effects                                |
+| `app/Console/Commands/*`                                                                       | operator workflows and CLI interface                           |
+| `app/Notifications/*`, `app/Mail/*`                                                            | event consumers + integrations (channels: mail, Slack, SMS)    |
+| `app/Providers/*`                                                                              | bindings, global scopes, gates, macros: read for hidden wiring |
+| `config/*.php` + `.env.example`                                                                | integrations, feature toggles, tenancy mode                    |
+| `tests/Feature`, `tests/Unit` (Pest/PHPUnit)                                                   | scenarios; rules that exist only in tests                      |
+| `app/Filament/**`, `app/Nova/**`, Livewire `app/Livewire/**`                                   | admin workflows; Livewire components are UI **and** commands   |
 
 ## Idiom -> blueprint -> Pikku
 
-| Laravel idiom                                          | Blueprint concept                                  | Pikku shortcut                                           |
-| ------------------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------- |
-| `Model::created` observer / `$dispatchesEvents`        | implicit event, consumers = observer body          | emit event; consumer = `wireQueueWorker`                 |
-| `event(new X)` + `Listener` (`ShouldQueue`)            | explicit event + async consumer                    | EventHub topic + queue worker                            |
-| `FormRequest::rules()`                                 | validation policy + command `input[]`              | Zod schema on `input`                                    |
-| `FormRequest::authorize()`, `$this->authorize()`, `Gate::allows`, `->can()` | authorization policy             | one named permission function                            |
-| `Route::middleware('auth:sanctum', 'can:...')`         | auth policy `enforcedAt` the route group           | auth middleware + permission                             |
-| `Policy` class methods (`view`, `update`, `delete`)    | per-entity authorization policies                  | permission functions per action                          |
-| `dispatch(new Job)` / `Bus::chain` / `Bus::batch`      | command effect: async step / multi-step workflow   | `wireQueueWorker` / `pikkuWorkflowFunc`                  |
-| `$schedule->command(...)->dailyAt(...)`                | system workflow with `schedule`                    | `wireScheduler`                                          |
-| `Notification::send` (mail/database/slack)             | event consumer + integration                       | service call in consumer                                 |
-| `Gate::before`, super-admin bypass                     | invariant exception: **record it**                 | explicit permission, never a global bypass               |
-| global scope (`addGlobalScope`, `SoftDeletes`, tenant trait) | tenancy scoping / soft-delete state            | session filter on reads; `archived` state                |
-| Eloquent accessors/mutators, `$casts`                  | derived/normalized attributes                      | Zod transforms or query mapping                          |
-| Sanctum / Passport / Fortify / Breeze                  | `LogInUser` etc. + token issuance                  | auth middleware / `better-auth`                          |
-| Livewire component (`wire:click`, public props)        | UI route + commands in one class: split them      | TanStack route + funcs                                   |
-| Blade + Alpine/Inertia pages                           | frontend (see SKILL.md server-rendered note)       | TanStack route; Alpine behaviors = `custom-logic` candidates |
+| Laravel idiom                                                               | Blueprint concept                                | Pikku shortcut                                               |
+| --------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------ |
+| `Model::created` observer / `$dispatchesEvents`                             | implicit event, consumers = observer body        | emit event; consumer = `wireQueueWorker`                     |
+| `event(new X)` + `Listener` (`ShouldQueue`)                                 | explicit event + async consumer                  | EventHub topic + queue worker                                |
+| `FormRequest::rules()`                                                      | validation policy + command `input[]`            | Zod schema on `input`                                        |
+| `FormRequest::authorize()`, `$this->authorize()`, `Gate::allows`, `->can()` | authorization policy                             | one named permission function                                |
+| `Route::middleware('auth:sanctum', 'can:...')`                              | auth policy `enforcedAt` the route group         | auth middleware + permission                                 |
+| `Policy` class methods (`view`, `update`, `delete`)                         | per-entity authorization policies                | permission functions per action                              |
+| `dispatch(new Job)` / `Bus::chain` / `Bus::batch`                           | command effect: async step / multi-step workflow | `wireQueueWorker` / `pikkuWorkflowFunc`                      |
+| `$schedule->command(...)->dailyAt(...)`                                     | system workflow with `schedule`                  | `wireScheduler`                                              |
+| `Notification::send` (mail/database/slack)                                  | event consumer + integration                     | service call in consumer                                     |
+| `Gate::before`, super-admin bypass                                          | invariant exception: **record it**               | explicit permission, never a global bypass                   |
+| global scope (`addGlobalScope`, `SoftDeletes`, tenant trait)                | tenancy scoping / soft-delete state              | session filter on reads; `archived` state                    |
+| Eloquent accessors/mutators, `$casts`                                       | derived/normalized attributes                    | Zod transforms or query mapping                              |
+| Sanctum / Passport / Fortify / Breeze                                       | `LogInUser` etc. + token issuance                | auth middleware / `better-auth`                              |
+| Livewire component (`wire:click`, public props)                             | UI route + commands in one class: split them     | TanStack route + funcs                                       |
+| Blade + Alpine/Inertia pages                                                | frontend (see SKILL.md server-rendered note)     | TanStack route; Alpine behaviors = `custom-logic` candidates |
 
 ## Traps
 

@@ -99,7 +99,8 @@ export async function uploadDamagePhoto(
   photo: File,
   contentType: 'image/jpeg' | 'image/png' | 'image/webp'
 ) {
-  pikkuFetch.setServerUrl('http://localhost:4000')
+  const serverUrl = 'http://localhost:4000'
+  pikkuFetch.setServerUrl(serverUrl)
   pikkuFetch.setAuthorizationJWT('user-jwt-token')
 
   const upload = await pikkuFetch.post('/orders/:orderId/damage-photo/upload', {

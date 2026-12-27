@@ -1,6 +1,6 @@
 {
   "name": "@pikku/ai-vercel",
-  "version": "0.12.17",
+  "version": "0.12.18",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -31,12 +31,12 @@
     "!dist/**/*.tsbuildinfo"
   ],
   "peerDependencies": {
-    "@pikku/core": "^0.12.159",
+    "@pikku/core": "^0.12.171",
     "ai": "^7.0.0"
   },
   "devDependencies": {
-    "@ai-sdk/provider": "^4.0.29",
-    "ai": "^7.0.143",
+    "@ai-sdk/provider": "^4.0.42",
+    "ai": "^7.1.10",
     "zod": "^4.6.7"
   }
 }

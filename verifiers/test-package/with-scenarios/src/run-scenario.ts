@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict'
 import { createScenarioRunner } from '@pikku/test/scenario'
 import { rpcService } from '@pikku/core/rpc'
 import '../.pikku/pikku-bootstrap.gen.js'
-import '../.pikku/pikku-bootstrap-scenarios.gen.js'
+import '#pikku/pikku-bootstrap-scenarios.gen.js'
 import { createConfig, createSingletonServices } from './services.js'
 
 test('createScenarioRunner from @pikku/test/scenario runs a generated scenario to green', async () => {

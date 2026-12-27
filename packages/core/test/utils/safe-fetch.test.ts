@@ -6,6 +6,7 @@ import {
   assertFetchableUrl,
   isPrivateHost,
   safeFetch,
+  setDefaultHostResolver,
 } from '../../src/utils/safe-fetch.js'
 
 describe('isPrivateHost', () => {
@@ -833,5 +834,19 @@ describe('safeFetch network rules', () => {
     assert.equal(seen[0]!.headers.get('authorization'), 'Bearer secret')
     assert.equal(seen[1]!.headers.get('authorization'), null)
     assert.equal(seen[1]!.headers.get('cookie'), null)
+  })
+})
+
+describe('setDefaultHostResolver', () => {
+  test('is reachable from the safe-fetch entry point and swaps the resolver safeFetch uses', async () => {
+    setDefaultHostResolver(async () => ['10.0.0.5'])
+    try {
+      await assert.rejects(
+        safeFetch('http://rebinding.example/', {}, { allowHosts: [] }),
+        NetworkHostNotAllowedError
+      )
+    } finally {
+      setDefaultHostResolver(undefined)
+    }
   })
 })

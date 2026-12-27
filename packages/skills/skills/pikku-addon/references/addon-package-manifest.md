@@ -47,6 +47,13 @@ package that declared them, and the extra segment is what stops a linked addon's
 Generated files go to `./.pikku`; the `addon` block (or `"addon": true`) is what
 appends the `addon` segment. An addon declares no `backends`.
 
+**An addon is a connection unless it says `"extension": true`.** A connection
+passes calls to an outside service: functions, secrets, variables, contracts,
+triggers and webhooks. An addon that ships tables, agents, workflows, harnesses
+or Studio screens is an extension, and fails codegen with PKU923 until its
+`addon` block says so. Set it too on an addon whose functions do their work
+inside the app and call no outside service, which the build cannot tell.
+
 ## package.json (key fields)
 
 ```json

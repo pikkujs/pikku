@@ -28,6 +28,37 @@ afterEach(() => {
 })
 
 describe('workflow run state in redis', () => {
+  test('a step failure retains the fields a workflow catch reads on replay', async () => {
+    const runId = await newRun()
+    const step = await ws.insertStepState(runId, 'step-1', 'rpc.fn', {})
+    await ws.setStepError(
+      step.stepId,
+      Object.assign(new Error('busy'), {
+        name: 'Conflict',
+        code: 'BUSY',
+        status: 409,
+      })
+    )
+    const { error } = await ws.getStepState(runId, 'step-1')
+    assert.equal(error?.name, 'Conflict')
+    assert.equal(error?.message, 'busy')
+    assert.equal(error?.code, 'BUSY')
+    assert.equal(error?.status, 409)
+  })
+
+  test('scheduling moves a pending step, and never one that already finished', async () => {
+    const runId = await newRun()
+    const step = await ws.insertStepState(runId, 'step-1', 'rpc.fn', {})
+    await ws.setStepScheduled(step.stepId)
+    assert.equal((await ws.getStepState(runId, 'step-1')).status, 'scheduled')
+
+    await ws.setStepResult(step.stepId, { ok: true })
+    await ws.setStepScheduled(step.stepId)
+    assert.equal((await ws.getStepState(runId, 'step-1')).status, 'succeeded')
+    const [attempt] = await ws.getRunHistory(runId)
+    assert.equal(attempt!.status, 'succeeded')
+  })
+
   test('two branches setting different keys both survive', async () => {
     const runId = await newRun()
 
@@ -153,5 +184,37 @@ describe('RedisWorkflowService locks on the lease service it is given', () => {
 
     assert.equal(claimed, null)
     assert.equal((await ws.getStepState(runId, 'charge')).status, 'pending')
+  })
+})
+
+describe('a run created under a caller-chosen id in redis', () => {
+  test('a second create leaves the existing run untouched', async () => {
+    const id = await ws.createRun(
+      'flow',
+      { first: true },
+      false,
+      'hash',
+      { type: 'test' } as any,
+      { runId: 'chosen-id' }
+    )
+    assert.equal(id, 'chosen-id')
+    await ws.updateRunStatus('chosen-id', 'completed', 'done')
+
+    await assert.rejects(
+      ws.createRun(
+        'flow',
+        { second: true },
+        false,
+        'hash',
+        { type: 'test' } as any,
+        {
+          runId: 'chosen-id',
+        }
+      )
+    )
+
+    const run = await ws.getRun('chosen-id')
+    assert.equal(run?.status, 'completed')
+    assert.deepEqual(run?.input, { first: true })
   })
 })

@@ -2,7 +2,11 @@ import { afterEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
 import type { CoreSingletonServices } from '@pikku/core/types'
-import { clearPikkuRuntimeState } from '../src/runtime-state.js'
+import { createMessaging, createTextProvider } from '@pikku/core/messaging'
+import {
+  clearPikkuRuntimeState,
+  setTestMessagingProviders,
+} from '../src/runtime-state.js'
 import { addFeature, getFeatures } from '../src/scenario/feature.js'
 
 const services = { marker: true } as unknown as CoreSingletonServices
@@ -52,4 +56,23 @@ describe('clearPikkuRuntimeState', () => {
     assert.equal(pikkuState(null, 'package', 'singletonServices'), services)
     assert.equal(errors.length, 1)
   })
+})
+
+test('messaging fixtures replace the provider map and restore it after the test', async (t) => {
+  const prior = pikkuState(null, 'messaging', 'providers')
+  const sender = createMessaging()
+  const chat = createTextProvider({
+    destination: String,
+    send: async () => ({ reference: 'test' }),
+  })
+  await t.test(
+    'a previously constructed sender sees only the fixture',
+    (fixture) => {
+      setTestMessagingProviders(fixture, { chat })
+      assert.deepEqual([...sender.catalog().providers], [['chat', chat]])
+      assert.notEqual(pikkuState(null, 'messaging', 'providers'), prior)
+    }
+  )
+  assert.equal(pikkuState(null, 'messaging', 'providers'), prior)
+  assert.deepEqual(sender.catalog().providers, prior)
 })

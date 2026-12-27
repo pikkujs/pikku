@@ -2594,7 +2594,7 @@
   },
   { "s": "addAgent('{…}', {…}{…})", "l": true, "e": false, "a": true },
   { "s": "InMemoryAgentRunStateService", "l": true, "e": false, "a": true },
-  { "s": "GatewaysMeta", "l": true, "e": false, "a": true },
+  { "s": "MessagingMeta", "l": true, "e": false, "a": true },
   { "s": "remote jobs", "l": true, "e": false, "a": true },
   { "s": "input: WebhookDelivery", "l": true, "e": false, "a": true },
   { "s": "[server] {…}", "l": true, "e": false, "a": true },
@@ -3324,7 +3324,7 @@
     "a": true
   },
   {
-    "s": "websocket gateway registers, so route resolution finds no handler and falls back",
+    "s": "websocket messaging registers, so route resolution finds no handler and falls back",
     "l": true,
     "e": false,
     "a": true
@@ -5801,7 +5801,7 @@
     "a": false
   },
   {
-    "s": "export class LocalGatewayService implements GatewayService {",
+    "s": "export class LocalMessagingService implements MessagingService {",
     "l": false,
     "e": false,
     "a": false
@@ -5971,7 +5971,7 @@
     "a": false
   },
   {
-    "s": "  (`slack-gateway-adapter.ts:143-147`).",
+    "s": "  (`slack-messaging-adapter.ts:143-147`).",
     "l": false,
     "e": false,
     "a": false
@@ -6046,7 +6046,7 @@
   },
   { "s": "  it is non-empty.", "l": false, "e": false, "a": false },
   {
-    "s": "It invokes the handler through `runPikkuFunc('gateway', name, handlerFuncId, { ..., auth: config.auth, ...",
+    "s": "It invokes the handler through `runPikkuFunc('messaging', name, handlerFuncId, { ..., auth: config.auth, ...",
     "l": false,
     "e": false,
     "a": false

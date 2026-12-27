@@ -63,10 +63,8 @@ export const getJob = pikkuFunc({
       ])
       .where('job.jobId', '=', jobId)
       .where('job.companyId', '=', companyId)
-      .executeTakeFirst()
-
-    // Not found and not yours are the same answer on purpose.
-    if (!job) throw new WrongCompanyError()
+      // Not found and not yours are the same answer on purpose.
+      .executeTakeFirstOrThrow(() => new WrongCompanyError())
 
     const [visits, notes] = await Promise.all([
       kysely

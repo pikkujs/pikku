@@ -23,7 +23,7 @@ export const processJob = pikkuSessionlessFunc<{ id: string }, void>({
   },
 })
 
-type ServicesSeen = {
+export type ServicesSeen = {
   queue?: string
   scheduler?: string
   hostTag?: string

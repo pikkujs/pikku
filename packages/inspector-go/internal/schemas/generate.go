@@ -39,6 +39,18 @@ type Config struct {
 	// DeclaredUnknowns maps a schema name to the paths its source wrote as
 	// unknown/any. GenerateAll adds the Zod schemas' paths to it.
 	DeclaredUnknowns map[string]map[string]bool
+	// Findings collects what the Zod converter found in each schema, by name.
+	// GenerateAll fills it; CheckGenerated turns it into diagnostics.
+	Findings map[string]VendorFindings
+	// StrictObjects makes every object in a function's input a diagnostic
+	// unless it is z.strictObject.
+	StrictObjects bool
+}
+
+// VendorFindings is what a converted schema holds that matters by its role.
+type VendorFindings struct {
+	Dates       []string
+	OpenObjects []string
 }
 
 // GenerateAll is generateAllSchemas. Like the TS it adds each converted Zod
@@ -64,6 +76,9 @@ func GenerateAll(log *diag.Logger, cfg Config, st *state.State, cache *program.C
 	covered := map[string]bool{}
 	for _, s := range vendorSchemas {
 		covered[s.Name] = true
+		if cfg.Findings != nil {
+			cfg.Findings[s.Name] = VendorFindings{Dates: s.Dates, OpenObjects: s.OpenObjects}
+		}
 	}
 
 	tsSchemas := generateTSSchemas(log, cfg, st, covered, cache)
@@ -158,7 +173,7 @@ func generatorConfig(additionalProperties bool) *config.Config {
 func generateTSSchemas(log *diag.Logger, cfg Config, st *state.State, covered map[string]bool, cache *program.Cache) state.Record[state.Raw] {
 	var schemas state.Record[state.Raw]
 	tm := st.Functions.TypesMap
-	content, _ := GenerateCustomTypes(tm)
+	content, imported := GenerateCustomTypes(tm)
 
 	names := SchemaNames(st, cfg.SchemasFromTypes)
 	var uncovered []string
@@ -170,6 +185,7 @@ func generateTSSchemas(log *diag.Logger, cfg Config, st *state.State, covered ma
 	if len(uncovered) == 0 {
 		return schemas
 	}
+	content = NamedTypeImports(tm, uncovered, imported) + content
 	sample := uncovered[:min(3, len(uncovered))]
 	more := ""
 	if len(uncovered) > 3 {

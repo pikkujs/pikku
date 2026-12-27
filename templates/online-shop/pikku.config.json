@@ -2,7 +2,14 @@
   "$schema": "https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json",
   "rootDir": ".",
   "tsconfig": "./tsconfig.json",
-  "emailTemplatesDir": "./emails",
+  "ignoreFiles": [
+    "**/*.test.ts",
+    "**/*.spec.ts",
+    "**/node_modules/**",
+    "**/dist/**",
+    "snippets/**"
+  ],
+  "allowShadowedServices": ["messaging"],
   "packageMappings": {
     ".": "@pikku/example-online-shop"
   },
@@ -56,9 +63,6 @@
         }
       }
     }
-  },
-  "allow": {
-    "complexWorkflows": true
   },
   "backends": {
     "api": {

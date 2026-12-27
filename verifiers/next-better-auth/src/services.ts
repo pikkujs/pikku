@@ -1,10 +1,5 @@
 import { pikkuConfig, pikkuServices } from '#pikku/setup'
-import {
-  ConsoleLogger,
-  LocalSecretService,
-  LocalVariablesService,
-} from '@pikku/core/services'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
+import { LocalVariablesService } from '@pikku/core/services'
 import Database from 'better-sqlite3'
 import { Kysely, SqliteDialect } from 'kysely'
 import type { KyselyPikkuDB } from '@pikku/kysely'
@@ -23,9 +18,7 @@ export const createConfig = pikkuConfig(async () => ({}))
 
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const secrets = existingServices?.secrets ?? new LocalSecretService()
-    const logger = new ConsoleLogger()
-    const schema = new CFWorkerSchemaService(logger)
+    const { secrets, logger, schema } = existingServices
 
     await secrets.setSecret(
       'BETTER_AUTH_SECRET',

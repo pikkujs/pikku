@@ -137,7 +137,8 @@ function extractAllServices(state: InspectorState): void {
  * Marks the functions that never read a wire service, so the runner can skip
  * `createWireServices` for them. Only called once the `Services` type has
  * resolved: an unresolved type yields no wire services, which would otherwise
- * mark every function.
+ * mark every function. An audited function is never marked: the factory may wrap
+ * a singleton, such as kysely, to record its writes.
  */
 function markSingletonServicesOnly(
   state: InspectorState,
@@ -146,6 +147,7 @@ function markSingletonServicesOnly(
   for (const meta of Object.values(state.functions.meta)) {
     if (
       meta.services?.optimized &&
+      !meta.audit &&
       !meta.services.services.some((name) => wireServices.has(name))
     ) {
       meta.singletonServicesOnly = true
@@ -378,6 +380,7 @@ export function aggregateRequiredServices(state: InspectorState): void {
     requiredServices.add('agentRunState')
     requiredServices.add('agentRunService')
     requiredServices.add('agentRunner')
+    if (state.agents.models) requiredServices.add('agentModelResolver')
   }
 
   // Channels need eventHub for pub/sub, and so does a subscribe function (an
@@ -1113,7 +1116,7 @@ export function validateSchemaReferences(
   if (unresolved.length === 0) return
 
   logger.diagnostic({
-    severity: 'error',
+    severity: 'critical',
     code: ErrorCode.SCHEMA_REFERENCE_UNRESOLVED,
     message:
       `${unresolved.length} function contract${unresolved.length === 1 ? '' : 's'} ` +
@@ -1126,8 +1129,7 @@ export function validateSchemaReferences(
 }
 
 /**
- * A model is either concrete (`provider/model`) or an alias, which must appear
- * in the `models` table from pikku.config.json.
+ * Declared models constrain every agent in their package. Other packages use config aliases or provider IDs.
  */
 export function validateAgentModels(
   logger: InspectorLogger,
@@ -1141,6 +1143,33 @@ export function validateAgentModels(
         ErrorCode.MISSING_MODEL,
         `AI agent '${meta.name}' is missing the 'model' property.`
       )
+      continue
+    }
+    const models = state.agents.models
+    if (models) {
+      if (!Object.hasOwn(models, model)) {
+        logger.critical(
+          ErrorCode.INVALID_MODEL,
+          `AI agent '${meta.name}' uses undeclared model '${model}'.`
+        )
+        continue
+      }
+      const capabilities = models[model]!.capabilities ?? []
+      if (
+        (meta.tools?.length || meta.agents?.length || meta.workflows?.length) &&
+        !capabilities.includes('tools')
+      ) {
+        logger.critical(
+          ErrorCode.INVALID_MODEL,
+          `AI agent '${meta.name}' requires model '${model}' to declare 'tools'.`
+        )
+      }
+      if (meta.outputSchema && !capabilities.includes('json_schema')) {
+        logger.critical(
+          ErrorCode.INVALID_MODEL,
+          `AI agent '${meta.name}' requires model '${model}' to declare 'json_schema'.`
+        )
+      }
       continue
     }
     // `hasOwn`, not a truthy lookup: every object literal inherits `toString`,
@@ -1461,19 +1490,19 @@ export function validateScenarioFeatures(
 }
 
 /**
- * A `pikkuWorkflowGraph` node that references the `graph:` namespace (e.g.
- * `graph:editFields`) needs @pikku/addon-graph wired — otherwise the RPC never
+ * A `pikkuFlow` node that references the `flow:` namespace (e.g.
+ * `flow:editFields`) needs @pikku/addon-flow wired — otherwise the RPC never
  * registers and codegen fails deep in type-checking with an opaque error. Fail
- * early with an actionable message pointing at `scaffold: { graph: true }`.
+ * early with an actionable message pointing at `scaffold: { flow: true }`.
  */
 export function validateWorkflowGraphAddons(
   logger: InspectorLogger,
   state: InspectorState
 ): void {
-  const addonGraphWired = Array.from(
+  const flowAddonWired = Array.from(
     state.rpc.wireAddonDeclarations.values()
-  ).some((decl) => decl.package === '@pikku/addon-graph')
-  if (addonGraphWired) {
+  ).some((decl) => decl.package === '@pikku/addon-flow')
+  if (flowAddonWired) {
     return
   }
 
@@ -1482,7 +1511,7 @@ export function validateWorkflowGraphAddons(
       if (!('rpcName' in node) || typeof node.rpcName !== 'string') {
         continue
       }
-      if (!node.rpcName.startsWith('graph:')) {
+      if (!node.rpcName.startsWith('flow:')) {
         continue
       }
       if (state.functions.meta[node.rpcName]) {
@@ -1490,9 +1519,9 @@ export function validateWorkflowGraphAddons(
       }
       logger.critical(
         ErrorCode.WORKFLOW_GRAPH_ADDON_NOT_WIRED,
-        `Workflow graph '${name}' references '${node.rpcName}' but @pikku/addon-graph is not wired. ` +
-          `Enable "scaffold": { "graph": true } in pikku.config.json (and install @pikku/addon-graph), ` +
-          `or wire it manually with wireAddon({ name: 'graph', package: '@pikku/addon-graph' }).`
+        `Workflow graph '${name}' references '${node.rpcName}' but @pikku/addon-flow is not wired. ` +
+          `Enable "scaffold": { "flow": true } in pikku.config.json (and install @pikku/addon-flow), ` +
+          `or wire it manually with wireAddon({ name: 'flow', package: '@pikku/addon-flow' }).`
       )
     }
   }
@@ -1632,7 +1661,7 @@ export function validateSecretUsage(
       logger.diagnostic({
         severity: 'warn',
         code: ErrorCode.SECRET_NOT_DECLARED,
-        message: `${relativeFile} reads ${undeclared.map((k) => `'${k}'`).join(', ')}, which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it.`,
+        message: `${relativeFile} reads ${undeclared.map((k) => `'${k}'`).join(', ')}, which no defineSecret declares. Declare it so it is validated at deploy time and shown to whoever has to provision it. An addon cannot read a secret it has not declared; the app has to lend it with secretGrants.`,
       })
     }
     if (usage.dynamic.length > 0) {

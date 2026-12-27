@@ -21,11 +21,11 @@ export const serializePackageFactories = (
   packageMappings: Record<string, string> = {},
   credentialsMeta?: Record<string, CredentialMetaForPackage>,
   requiredParentServices?: string[],
-  declaredSecrets?: string[]
+  declaredSecrets?: string[],
+  declaredVariables?: string[],
+  bindNamedServices?: string
 ) => {
-  const imports: string[] = [
-    `import { pikkuState } from '@pikku/core/state'`,
-  ]
+  const imports: string[] = [`import { pikkuState } from '@pikku/core/state'`]
 
   const factoryEntries: string[] = []
 
@@ -65,10 +65,21 @@ export const serializePackageFactories = (
     factoryEntries.push(`  createWireServices,`)
   }
 
-  // Only generate if at least one factory is defined
-  if (factoryEntries.length === 0) {
+  if (factoryEntries.length === 0 && !bindNamedServices) {
     return null
   }
+
+  const factoriesLine = factoryEntries.length
+    ? `
+pikkuState('${packageName}', 'package', 'factories', {
+${factoryEntries.join('\n')}
+})
+`
+    : ''
+
+  const bindNamedServicesLine = bindNamedServices
+    ? `\npikkuState('${packageName}', 'package', 'bindNamedServices', ${bindNamedServices})\n`
+    : ''
 
   const credentialsLine =
     credentialsMeta && Object.keys(credentialsMeta).length > 0
@@ -84,10 +95,10 @@ export const serializePackageFactories = (
     ? `\npikkuState('${packageName}', 'package', 'declaredSecrets', ${JSON.stringify(declaredSecrets)})\n`
     : ''
 
-  return `${imports.join('\n')}
+  const declaredVariablesLine = declaredVariables
+    ? `\npikkuState('${packageName}', 'package', 'declaredVariables', ${JSON.stringify(declaredVariables)})\n`
+    : ''
 
-pikkuState('${packageName}', 'package', 'factories', {
-${factoryEntries.join('\n')}
-})
-${credentialsLine}${requiredParentServicesLine}${declaredSecretsLine}`
+  return `${imports.join('\n')}
+${factoriesLine}${bindNamedServicesLine}${credentialsLine}${requiredParentServicesLine}${declaredSecretsLine}${declaredVariablesLine}`
 }

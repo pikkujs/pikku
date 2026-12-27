@@ -6,6 +6,7 @@ export const listItemRows = pikkuListFunc<
   { itemId: string; name: string; priceCents: number; stock: number }
 >({
   expose: true,
+  auth: false,
   description: 'Catalogue rows in the standard list shape (rows + cursor).',
   func: async ({ kysely }, { limit, cursor, search }) => {
     // `limit` comes from the caller, so cap it.

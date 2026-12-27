@@ -1,10 +1,4 @@
 import { pikkuConfig, pikkuServices } from '#pikku/setup'
-import {
-  ConsoleLogger,
-  LocalSecretService,
-  LocalVariablesService,
-} from '@pikku/core/services'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import Database from 'better-sqlite3'
 import { Kysely, SqliteDialect } from 'kysely'
 import type { KyselyPikkuDB } from '@pikku/kysely'
@@ -22,11 +16,7 @@ const VARIABLE_VALUES: Record<string, string> = {
 
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const variables = existingServices?.variables ?? new LocalVariablesService()
-    const secrets =
-      existingServices?.secrets ?? new LocalSecretService(variables)
-    const logger = new ConsoleLogger()
-    const schema = new CFWorkerSchemaService(logger)
+    const { variables, secrets, logger, schema } = existingServices
 
     // Dedicated in-memory Kysely for Better Auth. Better Auth owns its own
     // user/session/account/verification tables and runs its migrations against

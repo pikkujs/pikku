@@ -28,4 +28,38 @@ describe('definePlugin', () => {
     }
     assert.equal(definePlugin(manifest), manifest)
   })
+
+  test('keeps a messaging setup as declared', () => {
+    const manifest = {
+      title: 't',
+      screens: [],
+      messaging: {
+        slack: {
+          title: 'slack_messaging__title',
+          setup: [
+            { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
+            { kind: 'check', expect: 'verified', text: 'slack_check' },
+          ],
+        },
+      },
+    } as const
+    assert.equal(definePlugin(manifest as any), manifest)
+  })
+
+  test('keeps trigger source setups as declared', () => {
+    const manifest = {
+      title: 't',
+      screens: [],
+      triggerSources: {
+        bank: {
+          title: 'bank_source__title',
+          setup: [
+            { kind: 'keys', secret: 'bankWebhookSecret', text: 'bank_keys' },
+            { kind: 'manual', text: 'bank_manual', values: { menu: 'Dev' } },
+          ],
+        },
+      },
+    } as const
+    assert.equal(definePlugin(manifest as any), manifest)
+  })
 })

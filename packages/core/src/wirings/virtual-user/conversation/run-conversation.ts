@@ -219,6 +219,8 @@ async function converseWithTarget(
  * with a target agent (driven via the injected transport), answers the target's
  * tool-approval requests in-virtual-user, then evaluates whether the task was met.
  * Deterministic checks are the caller's responsibility.
+ *
+ * @example snippet: runConversation
  */
 export async function runConversation(
   params: RunConversationParams

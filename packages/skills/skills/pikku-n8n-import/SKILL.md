@@ -34,7 +34,7 @@ fact you need comes from the step's own output or `pikku meta`.
    workflow is un-importable; stop and report it.
 2. **Install what it names.** For each package in `<slug>.addons.gen.ts` or
    `<slug>.integrations.json`: `pikku addons search <service words>` then
-   `pikku addons add <name>`. A `graph:*` step needs `pikku addons add graph`.
+   `pikku addons add <name>`. A `flow:*` step needs `pikku addons add flow`.
    The importer's package names are guesses. Recovery: if no addon exists, delete
    that instance from `<slug>.addons.gen.ts` (otherwise `pikku all` fails on the
    missing package), keep the node as a stub, and report it as a missing
@@ -42,7 +42,7 @@ fact you need comes from the step's own output or `pikku meta`.
    when `pikku addons add` has wired the same package (a second `wireAddon` for
    it is redundant).
 3. **Read the result.** `pikku meta workflows get "<workflow name>"` shows every
-   node: its `rpcName` (`<addon>:<fn>`, `graph:<fn>`, or a local stub function)
+   node: its `rpcName` (`<addon>:<fn>`, `flow:<fn>`, or a local stub function)
    and `input`. For each addon node compare its `input` with
    `pikku meta functions get <addon>:<fn>` (fields, required ones have no `?`):
    the import maps by name and can drop a required field that n8n spelled
@@ -76,7 +76,7 @@ fact you need comes from the step's own output or `pikku meta`.
    model choice, TODOs.
 
 A credential-free workflow with only built-in nodes takes about 6 calls
-(import, `addons add graph`, start wiring, `pikku all --tsc-summary`, stub
+(import, `addons add flow`, start wiring, `pikku all --tsc-summary`, stub
 grep, report); every addon or stub adds one to three.
 
 ## Agent Operating Procedure
@@ -108,7 +108,7 @@ it — and either form may hold a single workflow object, a bare array (`n8n
 export:workflow --all`), or a `{ workflows: [...] }` wrapper. All of those are
 flattened into one import per workflow, so there is no need to loop yourself.
 
-It writes `<slug>.graph.ts` (+ `.agent.ts` for AI workflows), `<slug>.addons.gen.ts`,
+It writes `<slug>.flow.ts` (+ `.agent.ts` for AI workflows), `<slug>.addons.gen.ts`,
 a `<slug>.integrations.json` manifest, and one stub function per node it could not
 map. An un-importable workflow (a cross-workflow sub-workflow reference, a dynamic
 workflow target, a mid-flow `respondToWebhook`) is reported as `[reason] message`

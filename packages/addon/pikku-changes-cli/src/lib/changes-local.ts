@@ -11,8 +11,12 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { git } from '@pikku/cli/addon-support'
 import { CloudPreconditionError } from '@pikku/cli/addon-support'
 import type {
+  AnswerQuestionInput,
+  AnswerQuestionOutput,
   AskChangeQuestionInput,
   AskChangeQuestionOutput,
+  AskQuestionInput,
+  AskQuestionOutput,
   AttachChangeShotInput,
   AttachChangeShotOutput,
   ClaimChangesInput,
@@ -25,12 +29,23 @@ import type {
   GetChangeOutput,
   ListChangesInput,
   ListChangesOutput,
+  ListQuestionsInput,
+  ListQuestionsOutput,
+  Question,
   ReplyToChangeInput,
   ReplyToChangeOutput,
   ChangesRPC,
 } from './types.js'
 import { assertDependencies } from './change-order.js'
 import { pickableStatus, type BoardStatus } from './changes-board.js'
+import {
+  blockedChangeIds,
+  blockingQuestions,
+  isPersonSession,
+  isSlug,
+  nearDuplicate,
+  slugOf,
+} from './questions.js'
 import {
   inferSpecialist,
   isSpecialist,
@@ -44,6 +59,8 @@ const STORE_FILE = 'pikku-changes.json'
 export type Routing = {
   specialist?: Specialist
   dependsOn?: string[]
+  /** Ids of project questions; see `blocks` in questions.ts for when one holds the change back. */
+  waitsOn?: string[]
 }
 
 type Filing = { backlog?: boolean }
@@ -74,6 +91,8 @@ export type Store = {
   changes: Change[]
   groups: Group[]
   messages: Message[]
+  /** Absent in stores written before questions existed; `read` fills it in. */
+  questions: Question[]
 }
 
 type LocalMap = {
@@ -90,6 +109,9 @@ type LocalMap = {
     ReplyToChangeOutput,
   ]
   attachChangeShot: [AttachChangeShotInput, AttachChangeShotOutput]
+  askQuestion: [AskQuestionInput, AskQuestionOutput]
+  listQuestions: [ListQuestionsInput, ListQuestionsOutput]
+  answerQuestion: [AnswerQuestionInput, AnswerQuestionOutput]
 }
 
 export type { ChangesRPC }
@@ -101,6 +123,7 @@ const DATES = new Set([
   'acknowledgedAt',
   'heldUntil',
   'askedAt',
+  'answeredAt',
 ])
 
 class LocalChangesError extends Error {
@@ -129,6 +152,7 @@ export async function localStorePath(cwd = process.cwd()): Promise<string> {
  * The status is now the board column and a claim lives on the group alone.
  */
 export function migrate(store: Store): Store {
+  store.questions ??= []
   for (const change of store.changes) {
     const old = change as { status: string; backlog?: boolean; ask?: Ask }
     if (old.status === 'open' || old.status === 'claimed') old.status = 'ready'
@@ -149,7 +173,13 @@ async function read(path: string): Promise<Store> {
     )
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    return { nextShortId: 1, changes: [], groups: [], messages: [] }
+    return {
+      nextShortId: 1,
+      changes: [],
+      groups: [],
+      messages: [],
+      questions: [],
+    }
   }
 }
 
@@ -224,6 +254,28 @@ function dependencies(
   return ids
 }
 
+function questionIds(store: Store, refs: string[] | undefined): string[] {
+  const ids = [...new Set(refs ?? [])]
+  const unknown = ids.filter((id) => !store.questions.some((q) => q.id === id))
+  if (unknown.length)
+    throw new LocalChangesError(
+      `waits_on names ${unknown.join(', ')}, which is not a question in this project; ask it first with \`pikku changes question add\`.`,
+      400
+    )
+  return ids
+}
+
+/** Why these changes cannot be claimed yet, or null. */
+function heldBack(store: Store, changes: Change[]): string | null {
+  const lines = changes.flatMap((c) =>
+    blockingQuestions(c.waitsOn, store.questions).map(
+      (q) =>
+        `#${c.shortId} waits on the open question “${q.id}” (${q.text}), which has no recommended answer; a person answers it in Studio.`
+    )
+  )
+  return lines.length ? lines.join('\n') : null
+}
+
 function leaseLive(store: Store, change: Change, now: Date): boolean {
   if (!change.groupId) return false
   const group = store.groups.find((g) => g.groupId === change.groupId)
@@ -277,6 +329,13 @@ function park(change: Change, kind: AskKind, askedBy: string): void {
   change.ask = { kind, askedBy, askedAt: new Date() }
 }
 
+function uniqueId(store: Store, base: string): string {
+  let id = base
+  for (let n = 2; store.questions.some((q) => q.id === id); n++)
+    id = `${base.slice(0, 36)}-${n}`
+  return id
+}
+
 const handlers: {
   [N in keyof LocalMap]: (store: Store, data: LocalMap[N][0]) => unknown
 } = {
@@ -312,8 +371,10 @@ const handlers: {
   createChange: (store, input) => {
     const changeId = randomUUID()
     const dependsOn = dependencies(store, changeId, input.dependsOn)
+    const waitsOn = questionIds(store, input.waitsOn)
     const change: Change = {
       changeId,
+      ...(waitsOn.length ? { waitsOn } : {}),
       specialist: tag(input.specialist, input.title, input.body),
       dependsOn,
       shortId: String(store.nextShortId++),
@@ -353,6 +414,8 @@ const handlers: {
       change.specialist = tag(input.specialist, change.title, change.body)
     if (input.dependsOn !== undefined)
       change.dependsOn = dependencies(store, change.changeId, input.dependsOn)
+    if (input.waitsOn !== undefined)
+      change.waitsOn = questionIds(store, input.waitsOn)
     return { change }
   },
 
@@ -383,15 +446,21 @@ const handlers: {
     const now = new Date()
     // naming a group and no changes picks up that group's own changes only;
     // naming neither takes every change nobody holds
+    // changes held back by an open question with no recommendation are left
+    // out of an unnamed claim and refused when named
+    const blocked = blockedChangeIds(store.changes, store.questions)
     const wanted = input.changeIds?.length
       ? input.changeIds.map((ref) => find(store, ref))
       : store.changes.filter(
           (c) =>
             pickableStatus(c.status) &&
+            !blocked.has(c.changeId) &&
             (input.groupId
               ? c.groupId === input.groupId
               : !leaseLive(store, c, now))
         )
+    const held = input.changeIds?.length ? heldBack(store, wanted) : null
+    if (held) throw new LocalChangesError(held, 409)
     const shelved = wanted.filter((c) => c.status === 'backlog')
     if (shelved.length)
       throw new LocalChangesError(
@@ -481,6 +550,79 @@ const handlers: {
         input.body
       ),
     }
+  },
+
+  askQuestion: (store, input) => {
+    const text = input.text?.trim()
+    if (!text) throw new LocalChangesError('The question is empty.', 400)
+    const id = input.id?.trim() ?? uniqueId(store, slugOf(text))
+    if (!isSlug(id))
+      throw new LocalChangesError(
+        `“${id}” is not a question id; use a short kebab slug such as payment-provider.`,
+        400
+      )
+    if (store.questions.some((q) => q.id === id))
+      throw new LocalChangesError(`There is already a question “${id}”.`, 409)
+    const twin = store.questions.find((q) => nearDuplicate(q.text, text))
+    if (twin)
+      throw new LocalChangesError(
+        `Near-duplicate of “${twin.id}” (${twin.text})${twin.answer ? `, already answered: ${twin.answer}` : ''}. Wait on that one instead.`,
+        409
+      )
+    const changes = (input.waitsOn ?? []).map((ref) => find(store, ref))
+    const options = input.options?.map((o) => o.trim()).filter(Boolean)
+    const question: Question = {
+      id,
+      text,
+      ...(input.recommended?.trim()
+        ? { recommended: input.recommended.trim() }
+        : {}),
+      ...(options?.length ? { options } : {}),
+      createdAt: new Date(),
+    }
+    store.questions.push(question)
+    for (const change of changes)
+      change.waitsOn = [...new Set([...(change.waitsOn ?? []), id])]
+    return {
+      question,
+      open: store.questions.filter((q) => !q.answer),
+    }
+  },
+
+  listQuestions: (store, input) => {
+    const status = input.status ?? 'all'
+    const wanted = input.changeId
+      ? new Set(find(store, input.changeId).waitsOn ?? [])
+      : null
+    return {
+      questions: store.questions.filter(
+        (q) =>
+          (status === 'all' || (status === 'open') === !q.answer) &&
+          (!wanted || wanted.has(q.id))
+      ),
+    }
+  },
+
+  answerQuestion: (store, input) => {
+    if (!isPersonSession(input.answeredBy))
+      throw new LocalChangesError(
+        'Answers come from a person in Studio; an agent cannot answer a question.',
+        403
+      )
+    const question = store.questions.find((q) => q.id === input.id)
+    if (!question)
+      throw new LocalChangesError(`No question “${input.id}”.`, 404)
+    const answer = input.answer?.trim()
+    if (!answer) throw new LocalChangesError('The answer is empty.', 400)
+    if (question.answer && !input.replace)
+      throw new LocalChangesError(
+        `“${question.id}” is already answered (${question.answer}); pass replace to change it.`,
+        409
+      )
+    question.answer = answer
+    question.answeredBy = input.answeredBy
+    question.answeredAt = new Date()
+    return { question }
   },
 
   attachChangeShot: (store, input) => {

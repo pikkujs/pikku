@@ -8,6 +8,7 @@
      {
       "type": "rpc",
       "stepName": "s1",
+      "stepNameExpr": "s1",
       "rpcName": "rpcOne",
       "outputVar": "r1",
       "inputs": {
@@ -75,8 +76,8 @@
           "path": "y"
          },
          {
-          "from": "input",
-          "path": "count"
+          "from": "stateVar",
+          "name": "count"
          }
         ]
        },
@@ -84,20 +85,119 @@
         "from": "literal",
         "value": "p"
        }
-      }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "a"
+        ]
+       ],
+       [
+        "list",
+        [
+         "arr",
+         "a",
+         "b"
+        ]
+       ],
+       [
+        "obj",
+        [
+         "obj",
+         [
+          "x",
+          1
+         ],
+         [
+          "y",
+          "two"
+         ],
+         [
+          "z",
+          [
+           "arr",
+           1,
+           2,
+           null,
+           true
+          ]
+         ]
+        ]
+       ],
+       [
+        "n",
+        16
+       ],
+       [
+        "lit",
+        "z"
+       ],
+       [
+        "arr",
+        [
+         "arr",
+         [
+          "data",
+          "q"
+         ],
+         3
+        ]
+       ],
+       [
+        "nested",
+        [
+         "obj",
+         [
+          "k",
+          [
+           "data",
+           "k"
+          ]
+         ]
+        ]
+       ],
+       [
+        "tpl",
+        [
+         "tpl",
+         "x",
+         [
+          "data",
+          "y"
+         ],
+         "z",
+         [
+          "state",
+          "count"
+         ],
+         ""
+        ]
+       ],
+       [
+        "plain",
+        "p"
+       ]
+      ]
      },
      {
       "type": "rpc",
       "stepName": "s2",
+      "stepNameExpr": "s2",
       "rpcName": "rpcTwo",
       "outputVar": "r2",
       "inputs": "passthrough",
+      "inputExpr": [
+       "step",
+       "r1"
+      ],
       "options": {
        "retries": 2,
        "retryDelay": "5s",
        "description": "hello"
-      },
-      "virtualUser": "bob"
+      }
      },
      {
       "type": "filter",
@@ -116,7 +216,37 @@
         }
        ]
       },
-      "outputVar": "active"
+      "outputVar": "active",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "&&",
+         [
+          "item",
+          "u",
+          "active"
+         ],
+         [
+          "!",
+          [
+           "item",
+           "u",
+           "gone"
+          ]
+         ]
+        ]
+       ]
+      ]
      },
      {
       "type": "arrayPredicate",
@@ -127,7 +257,26 @@
        "type": "simple",
        "expression": "u.ok"
       },
-      "outputVar": "any1"
+      "outputVar": "any1",
+      "expr": [
+       "call",
+       "some",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "item",
+         "u",
+         "ok"
+        ]
+       ]
+      ]
      },
      {
       "type": "arrayPredicate",
@@ -147,11 +296,42 @@
         }
        ]
       },
-      "outputVar": "all1"
+      "outputVar": "all1",
+      "expr": [
+       "call",
+       "every",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "||",
+         [
+          "item",
+          "u",
+          "ok"
+         ],
+         [
+          "item",
+          "u",
+          "fine"
+         ]
+        ]
+       ]
+      ]
      },
      {
       "type": "switch",
       "expression": "data.kind",
+      "expr": [
+       "data",
+       "kind"
+      ],
       "cases": [
        {
         "value": "a",
@@ -159,6 +339,7 @@
          {
           "type": "rpc",
           "stepName": "sa",
+          "stepNameExpr": "sa",
           "rpcName": "rpcA",
           "inputs": {
            "v": {
@@ -166,7 +347,18 @@
             "name": "r1",
             "path": "id"
            }
-          }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "v",
+            [
+             "step",
+             "r1",
+             "id"
+            ]
+           ]
+          ]
          }
         ]
        },
@@ -176,17 +368,8 @@
          {
           "type": "set",
           "variable": "count",
-          "value": 1
-         }
-        ]
-       },
-       {
-        "expression": "data.other",
-        "steps": [
-         {
-          "type": "sleep",
-          "stepName": "sl",
-          "duration": 100
+          "value": 1,
+          "expr": 1
          }
         ]
        }
@@ -195,7 +378,11 @@
        {
         "type": "rpc",
         "stepName": "sd",
-        "rpcName": "rpcD"
+        "stepNameExpr": "sd",
+        "rpcName": "rpcD",
+        "inputExpr": [
+         "obj"
+        ]
        }
       ]
      },
@@ -207,10 +394,15 @@
          "type": "simple",
          "expression": "data.x"
         },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
         "steps": [
          {
           "type": "suspend",
-          "reason": "wait here"
+          "reason": "wait here",
+          "stepNameExpr": "wait here"
          }
         ]
        },
@@ -219,10 +411,15 @@
          "type": "simple",
          "expression": "data.y"
         },
+        "conditionExpr": [
+         "data",
+         "y"
+        ],
         "steps": [
          {
           "type": "milestone",
-          "name": "m1"
+          "name": "m1",
+          "stepNameExpr": "m1"
          }
         ]
        }
@@ -231,7 +428,8 @@
        {
         "type": "sleep",
         "stepName": "z",
-        "duration": "2m"
+        "duration": "2m",
+        "stepNameExpr": "z"
        }
       ]
      },
@@ -241,7 +439,16 @@
       "outputVar": "approval",
       "expiry": "1d",
       "approvers": "admin",
-      "approverScope": "ops"
+      "approverScope": "ops",
+      "schemaKey": "wf#EdgeDecision",
+      "schemaImport": {
+       "file": "wf.ts",
+       "name": "EdgeDecision"
+      },
+      "stepNameExpr": "ok?",
+      "approversExpr": "admin",
+      "expiryExpr": "1d",
+      "approverScopeExpr": "ops"
      },
      {
       "type": "fanout",
@@ -252,6 +459,7 @@
        {
         "type": "rpc",
         "stepName": "each",
+        "stepNameExpr": "each",
         "rpcName": "rpcEach",
         "outputVar": "q",
         "inputs": {
@@ -260,17 +468,35 @@
           "path": "id"
          },
          "c": {
-          "from": "input",
-          "path": "count"
+          "from": "stateVar",
+          "name": "count"
          }
-        }
-       },
-       {
-        "type": "sleep",
-        "stepName": "pause",
-        "duration": 10
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "id",
+          [
+           "item",
+           "it",
+           "id"
+          ]
+         ],
+         [
+          "c",
+          [
+           "state",
+           "count"
+          ]
+         ]
+        ]
        }
-      ]
+      ],
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "resultVar": "q"
      },
      {
       "type": "fanout",
@@ -281,31 +507,79 @@
        {
         "type": "rpc",
         "stepName": "seq",
+        "stepNameExpr": "seq",
         "rpcName": "rpcSeq",
         "inputs": {
          "u": {
           "from": "item",
           "path": "u"
          }
-        }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "u",
+          [
+           "item",
+           "u"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "branch",
+        "branches": [
+         {
+          "condition": {
+           "type": "simple",
+           "expression": "u.ok"
+          },
+          "conditionExpr": [
+           "item",
+           "u",
+           "ok"
+          ],
+          "steps": [
+           {
+            "type": "sleep",
+            "stepName": "g",
+            "duration": 7,
+            "stepNameExpr": "g"
+           }
+          ]
+         }
+        ]
        }
       ],
-      "timeBetween": "7ms"
+      "timeBetween": "7ms",
+      "sourceExpr": [
+       "data",
+       "users"
+      ]
      },
      {
       "type": "set",
       "variable": "name",
-      "value": "y"
+      "value": "y",
+      "expr": "y"
      },
      {
       "type": "set",
       "variable": "flag",
-      "expression": "data.f"
+      "expression": "data.f",
+      "expr": [
+       "data",
+       "f"
+      ]
      },
      {
       "type": "set",
       "variable": "count",
-      "expression": "data.cnt"
+      "expression": "data.cnt",
+      "expr": [
+       "data",
+       "cnt"
+      ]
      },
      {
       "type": "branch",
@@ -315,10 +589,16 @@
          "type": "simple",
          "expression": "data.cancel"
         },
+        "conditionExpr": [
+         "data",
+         "cancel"
+        ],
         "steps": [
          {
           "type": "cancel",
-          "reason": "stop"
+          "cancelArgs": [
+           "stop"
+          ]
          }
         ]
        }
@@ -361,6 +641,71 @@
         "expression": "data.a + 1"
        }
       },
+      "outputExpr": [
+       "obj",
+       [
+        "r1",
+        [
+         "step",
+         "r1"
+        ]
+       ],
+       [
+        "n",
+        [
+         "step",
+         "r2",
+         "name"
+        ]
+       ],
+       [
+        "count",
+        [
+         "state",
+         "count"
+        ]
+       ],
+       [
+        "name",
+        [
+         "state",
+         "name"
+        ]
+       ],
+       [
+        "lit",
+        5
+       ],
+       [
+        "d",
+        [
+         "data",
+         "zzz"
+        ]
+       ],
+       [
+        "tpl",
+        "a"
+       ],
+       [
+        "ex",
+        [
+         "+",
+         [
+          "data",
+          "a"
+         ],
+         1
+        ]
+       ],
+       [
+        "...",
+        [
+         "step",
+         "r1"
+        ]
+       ]
+      ],
       "spread": [
        "r1"
       ]
@@ -393,7 +738,6 @@
       }
      }
     },
-    "dsl": true,
     "title": "A",
     "summary": "sum",
     "tags": [
@@ -401,10 +745,7 @@
     ],
     "expose": true,
     "auth": null,
-    "skip": "no",
-    "virtualUsers": [
-     "bob"
-    ]
+    "skip": "no"
    },
    "wfB": {
     "pikkuFuncId": "wfB",
@@ -416,16 +757,24 @@
        {
         "type": "rpc",
         "stepName": "a",
+        "stepNameExpr": "a",
         "rpcName": "ra",
         "outputVar": "a",
-        "inputs": "passthrough"
+        "inputs": "passthrough",
+        "inputExpr": [
+         "data"
+        ]
        },
        {
         "type": "rpc",
         "stepName": "b",
+        "stepNameExpr": "b",
         "rpcName": "rb",
         "outputVar": "b",
-        "inputs": "passthrough"
+        "inputs": "passthrough",
+        "inputExpr": [
+         "data"
+        ]
        }
       ]
      },
@@ -434,45 +783,13 @@
       "outputs": {},
       "spread": [
        "a"
+      ],
+      "outputExpr": [
+       "step",
+       "a"
       ]
      }
-    ],
-    "dsl": true
-   },
-   "wfD": {
-    "pikkuFuncId": "wfD",
-    "name": "wfD",
-    "steps": [
-     {
-      "type": "rpc",
-      "stepName": "s",
-      "rpcName": "rr",
-      "outputVar": "r"
-     },
-     {
-      "type": "inline",
-      "stepName": "inl",
-      "options": {
-       "description": "desc",
-       "retries": 1
-      }
-     },
-     {
-      "type": "inline",
-      "stepName": "dyn${data.x}"
-     },
-     {
-      "type": "sleep",
-      "stepName": "z${data.x}",
-      "duration": 0
-     },
-     {
-      "type": "sleep",
-      "stepName": "y",
-      "duration": "abc"
-     }
-    ],
-    "dsl": false
+    ]
    },
    "scn": {
     "pikkuFuncId": "scn",
@@ -481,6 +798,7 @@
      {
       "type": "scenarioStep",
       "stepName": "g1",
+      "stepNameExpr": "g1",
       "stepFunc": "giveFn",
       "phase": "given",
       "outputVar": "g",
@@ -490,30 +808,130 @@
         "value": 1
        }
       },
-      "virtualUser": "alice"
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        1
+       ]
+      ],
+      "virtualUser": "alice",
+      "wireCall": {
+       "method": "given",
+       "args": [
+        "g1",
+        "giveFn",
+        [
+         "obj",
+         [
+          "a",
+          1
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "alice"
+        ]
+       ]
+      }
      },
      {
       "type": "scenarioStep",
       "stepName": "w1",
+      "stepNameExpr": "w1",
       "stepFunc": "whenFn",
       "phase": "when",
-      "inputs": "passthrough"
+      "inputs": "passthrough",
+      "inputExpr": [
+       "step",
+       "g"
+      ],
+      "wireCall": {
+       "method": "when",
+       "args": [
+        "w1",
+        "whenFn",
+        [
+         "step",
+         "g"
+        ]
+       ]
+      }
      },
      {
       "type": "scenarioStep",
       "stepName": "t1",
+      "stepNameExpr": "t1",
       "stepFunc": "thenFn",
-      "phase": "then"
+      "phase": "then",
+      "inputExpr": [
+       "obj"
+      ],
+      "wireCall": {
+       "method": "then",
+       "args": [
+        "t1",
+        "thenFn",
+        [
+         "obj"
+        ]
+       ]
+      }
      },
      {
       "type": "rpc",
       "stepName": "ee",
+      "stepNameExpr": "ee",
       "rpcName": "eeFn",
+      "inputExpr": [
+       "obj"
+      ],
       "virtualUser": "carol",
-      "expectEventually": true
+      "expectEventually": true,
+      "wireCall": {
+       "method": "expectEventually",
+       "args": [
+        "ee",
+        "eeFn",
+        [
+         "obj"
+        ],
+        [
+         "lambda",
+         [
+          "o"
+         ],
+         [
+          "item",
+          "o",
+          "ok"
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "carol"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "expectService",
+      "stepName": "svc",
+      "wireCall": {
+       "method": "expectService",
+       "args": [
+        "svc",
+        "emailService.send"
+       ]
+      }
      }
     ],
-    "dsl": false,
     "expose": null,
     "auth": null,
     "scenario": true,
@@ -521,7 +939,1399 @@
     "virtualUsers": [
      "alice",
      "carol"
+    ],
+    "wireMethods": [
+     "expectEventually",
+     "expectService",
+     "given",
+     "then",
+     "when"
     ]
+   },
+   "wfE": {
+    "pikkuFuncId": "wfE",
+    "name": "wfE",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "d",
+      "stepNameExpr": "d",
+      "rpcName": "dd",
+      "outputVar": "result_2",
+      "inputExpr": [
+       "obj"
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'a' of '(intermediate value)' as it is ",
+           [
+            "step",
+            "result_2"
+           ],
+           "."
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "wfF": {
+    "pikkuFuncId": "wfF",
+    "name": "wfF",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.x"
+        },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "i",
+          "stepNameExpr": "i",
+          "rpcName": "ii",
+          "outputVar": "inner",
+          "inputExpr": [
+           "obj"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "wfSameSiteInLoop": {
+    "pikkuFuncId": "wfSameSiteInLoop",
+    "name": "wfSameSiteInLoop",
+    "steps": [
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "Per ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "Per ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "ra",
+        "inputs": {
+         "id": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "id",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     }
+    ]
+   },
+   "wfConstLiteralTypes": {
+    "pikkuFuncId": "wfConstLiteralTypes",
+    "name": "wfConstLiteralTypes",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "rpcName": "ra",
+      "inputs": {
+       "role": {
+        "from": "stateVar",
+        "name": "role"
+       },
+       "limit": {
+        "from": "stateVar",
+        "name": "limit"
+       },
+       "on": {
+        "from": "stateVar",
+        "name": "on"
+       },
+       "n": {
+        "from": "stateVar",
+        "name": "n"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "state",
+         "role"
+        ]
+       ],
+       [
+        "limit",
+        [
+         "state",
+         "limit"
+        ]
+       ],
+       [
+        "on",
+        [
+         "state",
+         "on"
+        ]
+       ],
+       [
+        "n",
+        [
+         "state",
+         "n"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "role": {
+      "type": "string",
+      "default": "member"
+     },
+     "limit": {
+      "type": "number",
+      "default": 5
+     },
+     "on": {
+      "type": "boolean",
+      "default": true
+     },
+     "n": {
+      "type": "number",
+      "default": 5
+     }
+    }
+   },
+   "wfStepResultReassigned": {
+    "pikkuFuncId": "wfStepResultReassigned",
+    "name": "wfStepResultReassigned",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "rpcName": "ra",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "x"
+     },
+     {
+      "type": "set",
+      "variable": "x",
+      "expression": "x + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "x"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "rpcName": "rb",
+      "inputs": {
+       "x": {
+        "from": "stateVar",
+        "name": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "wfStepInDefaultedName": {
+    "pikkuFuncId": "wfStepInDefaultedName",
+    "name": "wfStepInDefaultedName",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a",
+          "stepNameExpr": "a",
+          "rpcName": "ra",
+          "inputExpr": [
+           "obj"
+          ],
+          "outputState": "x"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "x",
+      "expression": "x + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "x"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "rpcName": "rb",
+      "inputs": {
+       "x": {
+        "from": "stateVar",
+        "name": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    }
+   },
+   "wfShadowsAWorkflowVariable": {
+    "pikkuFuncId": "wfShadowsAWorkflowVariable",
+    "name": "wfShadowsAWorkflowVariable",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.x"
+        },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
+        "steps": [
+         {
+          "type": "rpc",
+          "stepName": "a",
+          "stepNameExpr": "a",
+          "rpcName": "ra",
+          "outputVar": "role_2",
+          "inputExpr": [
+           "obj"
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "a2",
+          "stepNameExpr": "a2",
+          "rpcName": "ra",
+          "inputs": {
+           "role": {
+            "from": "outputVar",
+            "name": "role_2"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "role",
+            [
+             "step",
+             "role_2"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "rows",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "b",
+        "stepNameExpr": "b",
+        "rpcName": "rb",
+        "inputs": {
+         "rows": {
+          "from": "item",
+          "path": "rows"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "rows",
+          [
+           "item",
+           "rows"
+          ]
+         ]
+        ]
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "items"
+      ]
+     },
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "c",
+        "stepNameExpr": "c",
+        "rpcName": "rc",
+        "inputExpr": [
+         "obj"
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "rpc",
+        "stepName": "d",
+        "stepNameExpr": "d",
+        "rpcName": "rd",
+        "inputs": {
+         "err": {
+          "from": "item",
+          "path": "err"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "err",
+          [
+           "item",
+           "err"
+          ]
+         ]
+        ]
+       }
+      ],
+      "errorVar": "err"
+     },
+     {
+      "type": "filter",
+      "sourceVar": "data.items",
+      "itemVar": "role",
+      "condition": {
+       "type": "simple",
+       "expression": "role.on"
+      },
+      "outputVar": "names",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "role"
+        ],
+        [
+         "item",
+         "role",
+         "on"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "e",
+      "stepNameExpr": "e",
+      "rpcName": "re",
+      "inputs": {
+       "role": {
+        "from": "stateVar",
+        "name": "role"
+       },
+       "rows": {
+        "from": "stateVar",
+        "name": "rows"
+       },
+       "err": {
+        "from": "stateVar",
+        "name": "err"
+       },
+       "names": {
+        "from": "outputVar",
+        "name": "names"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "state",
+         "role"
+        ]
+       ],
+       [
+        "rows",
+        [
+         "state",
+         "rows"
+        ]
+       ],
+       [
+        "err",
+        [
+         "state",
+         "err"
+        ]
+       ],
+       [
+        "names",
+        [
+         "step",
+         "names"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "role": {
+      "type": "string",
+      "default": "member"
+     },
+     "rows": {
+      "type": "number",
+      "default": 0
+     },
+     "err": {
+      "type": "number",
+      "default": 0
+     }
+    }
+   },
+   "wfLetStepResults": {
+    "pikkuFuncId": "wfLetStepResults",
+    "name": "wfLetStepResults",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "first",
+      "stepNameExpr": "first",
+      "rpcName": "ra",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "n"
+     },
+     {
+      "type": "set",
+      "variable": "n",
+      "expr": [
+       "+",
+       [
+        "state",
+        "n"
+       ],
+       1
+      ]
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "rpc",
+        "stepName": "use ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "use ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "rb",
+        "inputs": {
+         "seen": {
+          "from": "stateVar",
+          "name": "seen"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "seen",
+          [
+           "state",
+           "seen"
+          ]
+         ]
+        ]
+       },
+       {
+        "type": "rpc",
+        "stepName": "get ${id}",
+        "stepNameExpr": [
+         "tpl",
+         "get ",
+         [
+          "item",
+          "id"
+         ],
+         ""
+        ],
+        "rpcName": "rc",
+        "inputs": {
+         "id": {
+          "from": "item",
+          "path": "id"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "id",
+          [
+           "item",
+           "id"
+          ]
+         ]
+        ],
+        "outputState": "seen"
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.on"
+        },
+        "conditionExpr": [
+         "data",
+         "on"
+        ],
+        "steps": [
+         {
+          "type": "set",
+          "variable": "inner",
+          "value": 0,
+          "expr": 0
+         },
+         {
+          "type": "branch",
+          "branches": [
+           {
+            "condition": {
+             "type": "simple",
+             "expression": "data.go"
+            },
+            "conditionExpr": [
+             "data",
+             "go"
+            ],
+            "steps": [
+             {
+              "type": "rpc",
+              "stepName": "inner",
+              "stepNameExpr": "inner",
+              "rpcName": "rd",
+              "inputExpr": [
+               "obj"
+              ],
+              "outputState": "inner"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "rpc",
+          "stepName": "use inner",
+          "stepNameExpr": "use inner",
+          "rpcName": "re",
+          "inputs": {
+           "inner": {
+            "from": "stateVar",
+            "name": "inner"
+           },
+           "n": {
+            "from": "stateVar",
+            "name": "n"
+           }
+          },
+          "inputExpr": [
+           "obj",
+           [
+            "inner",
+            [
+             "state",
+             "inner"
+            ]
+           ],
+           [
+            "n",
+            [
+             "state",
+             "n"
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "wfDestructNested": {
+    "pikkuFuncId": "wfDestructNested",
+    "name": "wfDestructNested",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'a' of 'data' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.b == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "b"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot read properties of ",
+           [
+            "data",
+            "b"
+           ],
+           " (reading 'c')"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "get",
+      "stepNameExpr": "get",
+      "rpcName": "ra",
+      "outputVar": "result_2",
+      "inputs": {
+       "a": {
+        "from": "input",
+        "path": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "a"
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'x' of '(intermediate value)' as it is ",
+           [
+            "step",
+            "result_2"
+           ],
+           "."
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2.y == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2",
+          "y"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot read properties of ",
+           [
+            "step",
+            "result_2",
+            "y"
+           ],
+           " (reading 'z')"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "use",
+      "stepNameExpr": "use",
+      "rpcName": "rb",
+      "inputs": {
+       "x": {
+        "from": "outputVar",
+        "name": "result_2",
+        "path": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "renamed",
+        [
+         "data",
+         "b",
+         "c"
+        ]
+       ],
+       [
+        "x",
+        [
+         "step",
+         "result_2",
+         "x"
+        ]
+       ],
+       [
+        "z",
+        [
+         "step",
+         "result_2",
+         "y",
+         "z"
+        ]
+       ],
+       [
+        "id",
+        [
+         "wire",
+         "runId"
+        ]
+       ],
+       [
+        "name",
+        [
+         "wire",
+         "name"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "wfDestructOddKeys": {
+    "pikkuFuncId": "wfDestructOddKeys",
+    "name": "wfDestructOddKeys",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'it's' of '",
+           [
+            "?:",
+            [
+             "===",
+             [
+              "data"
+             ],
+             null
+            ],
+            "object null",
+            "undefined"
+           ],
+           "' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data['line\\nbreak'] == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "line\nbreak"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot read properties of ",
+           [
+            "data",
+            "line\nbreak"
+           ],
+           " (reading 'b')"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "s",
+      "stepNameExpr": "s",
+      "rpcName": "rb",
+      "inputs": {
+       "a": {
+        "from": "input",
+        "path": "it's"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "it's"
+        ]
+       ],
+       [
+        "b",
+        [
+         "data",
+         "line\nbreak",
+         "b"
+        ]
+       ]
+      ]
+     }
+    ]
+   },
+   "wfApprovalShorthand": {
+    "pikkuFuncId": "wfApprovalShorthand",
+    "name": "wfApprovalShorthand",
+    "steps": [
+     {
+      "type": "set",
+      "variable": "approvers",
+      "expression": "data.who",
+      "expr": [
+       "data",
+       "who"
+      ]
+     },
+     {
+      "type": "set",
+      "variable": "expiry",
+      "expression": "data.expiry",
+      "expr": [
+       "data",
+       "expiry"
+      ]
+     },
+     {
+      "type": "approval",
+      "reason": "ok",
+      "outputVar": "r",
+      "schemaKey": "wf#EdgeDecision",
+      "schemaImport": {
+       "file": "wf.ts",
+       "name": "EdgeDecision"
+      },
+      "stepNameExpr": "ok",
+      "approversExpr": [
+       "state",
+       "approvers"
+      ],
+      "expiryExpr": [
+       "state",
+       "expiry"
+      ]
+     },
+     {
+      "type": "return",
+      "outputs": {},
+      "spread": [
+       "r"
+      ],
+      "outputExpr": [
+       "step",
+       "r"
+      ]
+     }
+    ]
+   },
+   "wfSleepComputed": {
+    "pikkuFuncId": "wfSleepComputed",
+    "name": "wfSleepComputed",
+    "steps": [
+     {
+      "type": "set",
+      "variable": "d",
+      "expression": "`${data.a}s`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "a"
+       ],
+       "s"
+      ]
+     },
+     {
+      "type": "sleep",
+      "stepName": "z1",
+      "duration": "",
+      "expression": "`${data.a}s`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "a"
+       ],
+       "s"
+      ],
+      "stepNameExpr": "z1"
+     },
+     {
+      "type": "sleep",
+      "stepName": "z2",
+      "duration": "",
+      "expression": "d",
+      "durationExpr": [
+       "state",
+       "d"
+      ],
+      "stepNameExpr": "z2"
+     },
+     {
+      "type": "sleep",
+      "stepName": "z3",
+      "duration": "",
+      "expression": "'1' + data.a",
+      "durationExpr": [
+       "+",
+       "1",
+       [
+        "data",
+        "a"
+       ]
+      ],
+      "stepNameExpr": "z3"
+     },
+     {
+      "type": "sleep",
+      "stepName": "z4",
+      "duration": "",
+      "expression": "`${workflow.runId}`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "wire",
+        "runId"
+       ],
+       ""
+      ],
+      "stepNameExpr": "z4"
+     }
+    ]
+   },
+   "wfInheritedTyped": {
+    "pikkuFuncId": "wfInheritedTyped",
+    "name": "wfInheritedTyped",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'filter' of 'data' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "t",
+      "stepNameExpr": "t",
+      "rpcName": "rb",
+      "inputs": {
+       "filter": {
+        "from": "input",
+        "path": "filter"
+       },
+       "values": {
+        "from": "input",
+        "path": "values"
+       },
+       "f": {
+        "from": "input",
+        "path": "filter"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "filter",
+        [
+         "data",
+         "filter"
+        ]
+       ],
+       [
+        "values",
+        [
+         "data",
+         "values"
+        ]
+       ],
+       [
+        "f",
+        [
+         "data",
+         "filter"
+        ]
+       ],
+       [
+        "n",
+        [
+         "data",
+         "values",
+         "length"
+        ]
+       ],
+       [
+        "u",
+        [
+         "call",
+         "toUpperCase",
+         [
+          "data",
+          "name"
+         ]
+        ]
+       ],
+       [
+        "ids",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "items"
+         ],
+         [
+          "lambda",
+          [
+           "x"
+          ],
+          [
+           "item",
+           "x",
+           "id"
+          ]
+         ]
+        ]
+       ]
+      ]
+     },
+     {
+      "type": "sleep",
+      "stepName": "z",
+      "duration": "1s",
+      "stepNameExpr": "z"
+     }
+    ]
+   },
+   "wfExactOptionSpellings": {
+    "pikkuFuncId": "wfExactOptionSpellings",
+    "name": "wfExactOptionSpellings",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "s",
+      "stepNameExpr": "s",
+      "rpcName": "ra",
+      "inputExpr": [
+       "obj"
+      ],
+      "options": {
+       "retries": 2,
+       "retryDelay": "1s",
+       "compensate": false
+      }
+     },
+     {
+      "type": "rpc",
+      "stepName": "s2",
+      "stepNameExpr": "s2",
+      "rpcName": "rb",
+      "outputVar": "data",
+      "inputExpr": [
+       "obj"
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "s3",
+      "stepNameExpr": "s3",
+      "rpcName": "rb",
+      "inputs": {
+       "a": {
+        "from": "input",
+        "path": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "step",
+         "data",
+         "a"
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "retries": {
+      "type": "number",
+      "default": 2
+     }
+    }
    }
   },
   "files": [
@@ -544,13 +2354,6 @@
     {
      "path": "<root>/wf.ts",
      "exportedName": "wfC"
-    }
-   ],
-   [
-    "wfD",
-    {
-     "path": "<root>/wf.ts",
-     "exportedName": "wfD"
     }
    ],
    [
@@ -594,6 +2397,419 @@
      "path": "<root>/wf.ts",
      "exportedName": "wfI"
     }
+   ],
+   [
+    "wfDuplicateArms",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDuplicateArms"
+    }
+   ],
+   [
+    "wfDuplicateSequential",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDuplicateSequential"
+    }
+   ],
+   [
+    "wfSameSiteInLoop",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfSameSiteInLoop"
+    }
+   ],
+   [
+    "wfSwitchFallsThrough",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfSwitchFallsThrough"
+    }
+   ],
+   [
+    "wfSwitchDefaultFirst",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfSwitchDefaultFirst"
+    }
+   ],
+   [
+    "wfStepNamedLikeANodeId",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepNamedLikeANodeId"
+    }
+   ],
+   [
+    "wfConstLiteralTypes",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfConstLiteralTypes"
+    }
+   ],
+   [
+    "wfVirtualUserOnPlainStep",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfVirtualUserOnPlainStep"
+    }
+   ],
+   [
+    "wfStepResultReassigned",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepResultReassigned"
+    }
+   ],
+   [
+    "wfStepInDefaultedName",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepInDefaultedName"
+    }
+   ],
+   [
+    "wfShadowsAWorkflowVariable",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfShadowsAWorkflowVariable"
+    }
+   ],
+   [
+    "wfLetStepResults",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfLetStepResults"
+    }
+   ],
+   [
+    "wfStepOutputReassigned",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepOutputReassigned"
+    }
+   ],
+   [
+    "wfDestructNested",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructNested"
+    }
+   ],
+   [
+    "wfDestructDefault",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructDefault"
+    }
+   ],
+   [
+    "wfDestructRest",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructRest"
+    }
+   ],
+   [
+    "wfDestructArray",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructArray"
+    }
+   ],
+   [
+    "wfDestructNestedArray",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructNestedArray"
+    }
+   ],
+   [
+    "wfDestructLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructLet"
+    }
+   ],
+   [
+    "wfDestructComputed",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructComputed"
+    }
+   ],
+   [
+    "wfDestructComputedKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructComputedKey"
+    }
+   ],
+   [
+    "wfDestructWire",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructWire"
+    }
+   ],
+   [
+    "wfDestructWaitFor",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructWaitFor"
+    }
+   ],
+   [
+    "wfDestructParallel",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructParallel"
+    }
+   ],
+   [
+    "wfDestructAssign",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructAssign"
+    }
+   ],
+   [
+    "wfDestructParamDefault",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructParamDefault"
+    }
+   ],
+   [
+    "wfRunIdCall",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfRunIdCall"
+    }
+   ],
+   [
+    "wfRunIdAssign",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfRunIdAssign"
+    }
+   ],
+   [
+    "wfWireOtherProp",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfWireOtherProp"
+    }
+   ],
+   [
+    "wfDestructReassignedInput",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructReassignedInput"
+    }
+   ],
+   [
+    "wfDestructReassignedInputInIf",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructReassignedInputInIf"
+    }
+   ],
+   [
+    "wfDestructPrototype",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructPrototype"
+    }
+   ],
+   [
+    "wfDestructProtoNested",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructProtoNested"
+    }
+   ],
+   [
+    "wfDestructParamPrototype",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructParamPrototype"
+    }
+   ],
+   [
+    "wfDestructOddKeys",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfDestructOddKeys"
+    }
+   ],
+   [
+    "wfApprovalShorthand",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfApprovalShorthand"
+    }
+   ],
+   [
+    "wfApprovalSpread",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfApprovalSpread"
+    }
+   ],
+   [
+    "wfInputReassignedInIf",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputReassignedInIf"
+    }
+   ],
+   [
+    "wfInputReassignedInLoop",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputReassignedInLoop"
+    }
+   ],
+   [
+    "wfInputReassignedInTry",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputReassignedInTry"
+    }
+   ],
+   [
+    "wfRpcNameTemplate",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfRpcNameTemplate"
+    }
+   ],
+   [
+    "wfRpcNameLet",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfRpcNameLet"
+    }
+   ],
+   [
+    "wfOptionsFromInput",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfOptionsFromInput"
+    }
+   ],
+   [
+    "wfOptionsShapes",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfOptionsShapes"
+    }
+   ],
+   [
+    "wfSleepComputed",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfSleepComputed"
+    }
+   ],
+   [
+    "wfInheritedReads",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedReads"
+    }
+   ],
+   [
+    "wfInheritedDestructure",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedDestructure"
+    }
+   ],
+   [
+    "wfInheritedTyped",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedTyped"
+    }
+   ],
+   [
+    "wfInheritedTypedRefused",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedTypedRefused"
+    }
+   ],
+   [
+    "wfStepIntoInputProperty",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepIntoInputProperty"
+    }
+   ],
+   [
+    "wfStepIntoLetProperty",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfStepIntoLetProperty"
+    }
+   ],
+   [
+    "wfInputDefault",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputDefault"
+    }
+   ],
+   [
+    "wfInputPatternDefault",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInputPatternDefault"
+    }
+   ],
+   [
+    "wfInheritedConstKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedConstKey"
+    }
+   ],
+   [
+    "wfInheritedOnAny",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfInheritedOnAny"
+    }
+   ],
+   [
+    "wfComputedOptionKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfComputedOptionKey"
+    }
+   ],
+   [
+    "wfComputedApprovalKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfComputedApprovalKey"
+    }
+   ],
+   [
+    "wfExactOptionSpellings",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfExactOptionSpellings"
+    }
+   ],
+   [
+    "wfNegativeOptions",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "wfNegativeOptions"
+    }
    ]
   ],
   "graphMeta": {
@@ -621,7 +2837,8 @@
         "d-e"
        ]
       },
-      "onError": "c",
+      "recover": "c",
+      "compensate": false,
       "retries": 3,
       "retryDelay": "1s",
       "notes": "hi",
@@ -655,7 +2872,6 @@
          "parts": [
           "",
           "-",
-          "-",
           ""
          ],
          "expressions": [
@@ -666,9 +2882,6 @@
           {
            "$ref": "a",
            "path": "x"
-          },
-          {
-           "$ref": "unknown"
           }
          ]
         }
@@ -703,7 +2916,7 @@
     "entryNodeIds": [
      "a"
     ],
-    "graphHash": "0ef06ac8e81b"
+    "graphHash": "96e7b4329b88"
    },
    "wfA": {
     "name": "wfA",
@@ -715,9 +2928,6 @@
     ],
     "expose": true,
     "skip": "no",
-    "virtualUsers": [
-     "bob"
-    ],
     "context": {
      "count": {
       "type": "number",
@@ -750,6 +2960,7 @@
       "nodeId": "s1",
       "rpcName": "rpcOne",
       "stepName": "s1",
+      "stepNameExpr": "s1",
       "next": "s2",
       "input": {
        "a": {
@@ -798,14 +3009,108 @@
            "path": "y"
           },
           {
-           "$ref": "trigger",
-           "path": "count"
+           "$state": "count"
           }
          ]
         }
        },
        "plain": "p"
       },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "a"
+        ]
+       ],
+       [
+        "list",
+        [
+         "arr",
+         "a",
+         "b"
+        ]
+       ],
+       [
+        "obj",
+        [
+         "obj",
+         [
+          "x",
+          1
+         ],
+         [
+          "y",
+          "two"
+         ],
+         [
+          "z",
+          [
+           "arr",
+           1,
+           2,
+           null,
+           true
+          ]
+         ]
+        ]
+       ],
+       [
+        "n",
+        16
+       ],
+       [
+        "lit",
+        "z"
+       ],
+       [
+        "arr",
+        [
+         "arr",
+         [
+          "data",
+          "q"
+         ],
+         3
+        ]
+       ],
+       [
+        "nested",
+        [
+         "obj",
+         [
+          "k",
+          [
+           "data",
+           "k"
+          ]
+         ]
+        ]
+       ],
+       [
+        "tpl",
+        [
+         "tpl",
+         "x",
+         [
+          "data",
+          "y"
+         ],
+         "z",
+         [
+          "state",
+          "count"
+         ],
+         ""
+        ]
+       ],
+       [
+        "plain",
+        "p"
+       ]
+      ],
       "outputVar": "r1",
       "stepHash": "ab13d3d4ad38"
      },
@@ -813,13 +3118,17 @@
       "nodeId": "s2",
       "rpcName": "rpcTwo",
       "stepName": "s2",
+      "stepNameExpr": "s2",
       "next": "step_2",
-      "virtualUser": "bob",
       "input": {
        "$passthrough": {
         "$ref": "trigger"
        }
       },
+      "inputExpr": [
+       "step",
+       "r1"
+      ],
       "outputVar": "r2",
       "options": {
        "retries": 2,
@@ -846,6 +3155,36 @@
        ]
       },
       "outputVar": "active",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "&&",
+         [
+          "item",
+          "u",
+          "active"
+         ],
+         [
+          "!",
+          [
+           "item",
+           "u",
+           "gone"
+          ]
+         ]
+        ]
+       ]
+      ],
       "next": "step_3"
      },
      "step_3": {
@@ -859,6 +3198,25 @@
        "expression": "u.ok"
       },
       "outputVar": "any1",
+      "expr": [
+       "call",
+       "some",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "item",
+         "u",
+         "ok"
+        ]
+       ]
+      ],
       "next": "step_4"
      },
      "step_4": {
@@ -881,12 +3239,43 @@
        ]
       },
       "outputVar": "all1",
+      "expr": [
+       "call",
+       "every",
+       [
+        "data",
+        "users"
+       ],
+       [
+        "lambda",
+        [
+         "u"
+        ],
+        [
+         "||",
+         [
+          "item",
+          "u",
+          "ok"
+         ],
+         [
+          "item",
+          "u",
+          "fine"
+         ]
+        ]
+       ]
+      ],
       "next": "step_5"
      },
      "step_5": {
       "nodeId": "step_5",
       "flow": "switch",
       "expression": "data.kind",
+      "expr": [
+       "data",
+       "kind"
+      ],
       "cases": [
        {
         "value": "a",
@@ -895,10 +3284,6 @@
        {
         "value": 1,
         "entry": "step_5_case1_0"
-       },
-       {
-        "expression": "data.other",
-        "entry": "sl"
        }
       ],
       "defaultEntry": "sd",
@@ -908,6 +3293,7 @@
       "nodeId": "sa",
       "rpcName": "rpcA",
       "stepName": "sa",
+      "stepNameExpr": "sa",
       "next": "step_6",
       "input": {
        "v": {
@@ -915,6 +3301,17 @@
         "path": "id"
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "v",
+        [
+         "step",
+         "r1",
+         "id"
+        ]
+       ]
+      ],
       "stepHash": "32f867df4c1c"
      },
      "step_5_case1_0": {
@@ -922,20 +3319,18 @@
       "flow": "set",
       "variable": "count",
       "value": 1,
-      "next": "step_6"
-     },
-     "sl": {
-      "nodeId": "sl",
-      "flow": "sleep",
-      "stepName": "sl",
-      "duration": 100,
+      "expr": 1,
       "next": "step_6"
      },
      "sd": {
       "nodeId": "sd",
       "rpcName": "rpcD",
       "stepName": "sd",
+      "stepNameExpr": "sd",
       "next": "step_6",
+      "inputExpr": [
+       "obj"
+      ],
       "stepHash": "a064619ec37e"
      },
      "step_6": {
@@ -947,6 +3342,10 @@
          "type": "simple",
          "expression": "data.x"
         },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
         "entry": "step_6_branch0_0"
        },
        {
@@ -954,6 +3353,10 @@
          "type": "simple",
          "expression": "data.y"
         },
+        "conditionExpr": [
+         "data",
+         "y"
+        ],
         "entry": "step_6_branch1_0"
        }
       ],
@@ -964,12 +3367,14 @@
       "nodeId": "step_6_branch0_0",
       "flow": "suspend",
       "reason": "wait here",
+      "stepNameExpr": "wait here",
       "next": "step_7"
      },
      "step_6_branch1_0": {
       "nodeId": "step_6_branch1_0",
       "flow": "milestone",
       "reason": "m1",
+      "stepNameExpr": "m1",
       "next": "step_7"
      },
      "z": {
@@ -977,6 +3382,7 @@
       "flow": "sleep",
       "stepName": "z",
       "duration": "2m",
+      "stepNameExpr": "z",
       "next": "step_7"
      },
      "step_7": {
@@ -985,6 +3391,11 @@
       "reason": "ok?",
       "outputVar": "approval",
       "expiry": "1d",
+      "stepNameExpr": "ok?",
+      "approversExpr": "admin",
+      "expiryExpr": "1d",
+      "approverScopeExpr": "ops",
+      "schemaKey": "wf#EdgeDecision",
       "next": "step_8"
      },
      "step_8": {
@@ -994,31 +3405,47 @@
       "itemVar": "it",
       "mode": "parallel",
       "childEntry": "each",
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "resultVar": "q",
       "next": "step_9"
      },
      "each": {
       "nodeId": "each",
       "rpcName": "rpcEach",
       "stepName": "each",
-      "next": "pause",
+      "stepNameExpr": "each",
       "input": {
        "id": {
         "$ref": "$item",
         "path": "id"
        },
        "c": {
-        "$ref": "trigger",
-        "path": "count"
+        "$state": "count"
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "item",
+         "it",
+         "id"
+        ]
+       ],
+       [
+        "c",
+        [
+         "state",
+         "count"
+        ]
+       ]
+      ],
       "outputVar": "q",
       "stepHash": "02d88dc3ab0d"
-     },
-     "pause": {
-      "nodeId": "pause",
-      "flow": "sleep",
-      "stepName": "pause",
-      "duration": 10
      },
      "step_9": {
       "nodeId": "step_9",
@@ -1028,25 +3455,67 @@
       "mode": "sequential",
       "childEntry": "seq",
       "timeBetween": "7ms",
+      "sourceExpr": [
+       "data",
+       "users"
+      ],
       "next": "step_10"
      },
      "seq": {
       "nodeId": "seq",
       "rpcName": "rpcSeq",
       "stepName": "seq",
+      "stepNameExpr": "seq",
+      "next": "step_9_item_1",
       "input": {
        "u": {
         "$ref": "$item",
         "path": "u"
        }
       },
+      "inputExpr": [
+       "obj",
+       [
+        "u",
+        [
+         "item",
+         "u"
+        ]
+       ]
+      ],
       "stepHash": "532ee976ed0a"
+     },
+     "step_9_item_1": {
+      "nodeId": "step_9_item_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "u.ok"
+        },
+        "conditionExpr": [
+         "item",
+         "u",
+         "ok"
+        ],
+        "entry": "g"
+       }
+      ]
+     },
+     "g": {
+      "nodeId": "g",
+      "flow": "sleep",
+      "stepName": "g",
+      "duration": 7,
+      "stepNameExpr": "g"
      },
      "step_10": {
       "nodeId": "step_10",
       "flow": "set",
       "variable": "name",
       "value": "y",
+      "expr": "y",
       "next": "step_11"
      },
      "step_11": {
@@ -1054,6 +3523,10 @@
       "flow": "set",
       "variable": "flag",
       "expression": "data.f",
+      "expr": [
+       "data",
+       "f"
+      ],
       "next": "step_12"
      },
      "step_12": {
@@ -1061,6 +3534,10 @@
       "flow": "set",
       "variable": "count",
       "expression": "data.cnt",
+      "expr": [
+       "data",
+       "cnt"
+      ],
       "next": "step_13"
      },
      "step_13": {
@@ -1072,6 +3549,10 @@
          "type": "simple",
          "expression": "data.cancel"
         },
+        "conditionExpr": [
+         "data",
+         "cancel"
+        ],
         "entry": "step_13_branch0_0"
        }
       ],
@@ -1080,7 +3561,9 @@
      "step_13_branch0_0": {
       "nodeId": "step_13_branch0_0",
       "flow": "cancel",
-      "reason": "stop"
+      "cancelArgs": [
+       "stop"
+      ]
      },
      "step_14": {
       "nodeId": "step_14",
@@ -1122,13 +3605,78 @@
       },
       "spread": [
        "r1"
+      ],
+      "outputExpr": [
+       "obj",
+       [
+        "r1",
+        [
+         "step",
+         "r1"
+        ]
+       ],
+       [
+        "n",
+        [
+         "step",
+         "r2",
+         "name"
+        ]
+       ],
+       [
+        "count",
+        [
+         "state",
+         "count"
+        ]
+       ],
+       [
+        "name",
+        [
+         "state",
+         "name"
+        ]
+       ],
+       [
+        "lit",
+        5
+       ],
+       [
+        "d",
+        [
+         "data",
+         "zzz"
+        ]
+       ],
+       [
+        "tpl",
+        "a"
+       ],
+       [
+        "ex",
+        [
+         "+",
+         [
+          "data",
+          "a"
+         ],
+         1
+        ]
+       ],
+       [
+        "...",
+        [
+         "step",
+         "r1"
+        ]
+       ]
       ]
      }
     },
     "entryNodeIds": [
      "s1"
     ],
-    "graphHash": "e62591c7d4cd",
+    "graphHash": "9648f2919e7a",
     "deterministic": false
    },
    "wfB": {
@@ -1149,12 +3697,16 @@
       "nodeId": "a",
       "rpcName": "ra",
       "stepName": "a",
+      "stepNameExpr": "a",
       "next": "b",
       "input": {
        "$passthrough": {
         "$ref": "trigger"
        }
       },
+      "inputExpr": [
+       "data"
+      ],
       "outputVar": "a",
       "stepHash": "bfc622d4a6d4"
      },
@@ -1162,11 +3714,15 @@
       "nodeId": "b",
       "rpcName": "rb",
       "stepName": "b",
+      "stepNameExpr": "b",
       "input": {
        "$passthrough": {
         "$ref": "trigger"
        }
       },
+      "inputExpr": [
+       "data"
+      ],
       "outputVar": "b",
       "stepHash": "1f867faa1c89"
      },
@@ -1176,13 +3732,17 @@
       "outputs": {},
       "spread": [
        "a"
+      ],
+      "outputExpr": [
+       "step",
+       "a"
       ]
      }
     },
     "entryNodeIds": [
      "step_0"
     ],
-    "graphHash": "f9f1df8cd2e8",
+    "graphHash": "3bfda9dac1cb",
     "deterministic": true,
     "plannedSteps": [
      {
@@ -1193,48 +3753,6 @@
      }
     ]
    },
-   "wfD": {
-    "name": "wfD",
-    "pikkuFuncId": "wfD",
-    "source": "complex",
-    "nodes": {
-     "s": {
-      "nodeId": "s",
-      "rpcName": "rr",
-      "stepName": "s",
-      "next": "inl",
-      "outputVar": "r",
-      "stepHash": "05d8bd490f04"
-     },
-     "inl": {
-      "nodeId": "inl",
-      "flow": "inline",
-      "next": "dyn${data.x}"
-     },
-     "dyn${data.x}": {
-      "nodeId": "dyn${data.x}",
-      "flow": "inline",
-      "next": "z${data.x}"
-     },
-     "z${data.x}": {
-      "nodeId": "z${data.x}",
-      "flow": "sleep",
-      "stepName": "z${data.x}",
-      "duration": 0,
-      "next": "y"
-     },
-     "y": {
-      "nodeId": "y",
-      "flow": "sleep",
-      "stepName": "y",
-      "duration": "abc"
-     }
-    },
-    "entryNodeIds": [
-     "s"
-    ],
-    "graphHash": "94db543edcbb"
-   },
    "scn": {
     "name": "scn",
     "pikkuFuncId": "scn",
@@ -1244,54 +3762,1728 @@
      "alice",
      "carol"
     ],
+    "wireMethods": [
+     "expectEventually",
+     "expectService",
+     "given",
+     "then",
+     "when"
+    ],
     "nodes": {
      "g1": {
       "nodeId": "g1",
-      "rpcName": "giveFn",
+      "flow": "wireCall",
+      "method": "given",
       "stepName": "g1",
-      "scenarioStepPhase": "given",
-      "next": "w1",
-      "virtualUser": "alice",
-      "input": {
-       "a": 1
-      },
+      "args": [
+       "g1",
+       "giveFn",
+       [
+        "obj",
+        [
+         "a",
+         1
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "alice"
+       ]
+      ],
       "outputVar": "g",
-      "stepHash": "5d3b23b7d7bc"
+      "next": "w1"
      },
      "w1": {
       "nodeId": "w1",
-      "rpcName": "whenFn",
+      "flow": "wireCall",
+      "method": "when",
       "stepName": "w1",
-      "scenarioStepPhase": "when",
-      "next": "t1",
-      "input": {
-       "$passthrough": {
-        "$ref": "trigger"
-       }
-      },
-      "stepHash": "d2a9f6068a76"
+      "args": [
+       "w1",
+       "whenFn",
+       [
+        "step",
+        "g"
+       ]
+      ],
+      "next": "t1"
      },
      "t1": {
       "nodeId": "t1",
-      "rpcName": "thenFn",
+      "flow": "wireCall",
+      "method": "then",
       "stepName": "t1",
-      "scenarioStepPhase": "then",
-      "next": "ee",
-      "stepHash": "fc2637b32d53"
+      "args": [
+       "t1",
+       "thenFn",
+       [
+        "obj"
+       ]
+      ],
+      "next": "ee"
      },
      "ee": {
       "nodeId": "ee",
-      "rpcName": "eeFn",
+      "flow": "wireCall",
+      "method": "expectEventually",
       "stepName": "ee",
-      "virtualUser": "carol",
-      "expectEventually": true,
-      "stepHash": "9aeb6a4710e0"
+      "args": [
+       "ee",
+       "eeFn",
+       [
+        "obj"
+       ],
+       [
+        "lambda",
+        [
+         "o"
+        ],
+        [
+         "item",
+         "o",
+         "ok"
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "carol"
+       ]
+      ],
+      "next": "svc"
+     },
+     "svc": {
+      "nodeId": "svc",
+      "flow": "wireCall",
+      "method": "expectService",
+      "stepName": "svc",
+      "args": [
+       "svc",
+       "emailService.send"
+      ]
      }
     },
     "entryNodeIds": [
      "g1"
     ],
-    "graphHash": "52166c9478bc"
+    "graphHash": "d6fcd62c5aa9"
+   },
+   "wfE": {
+    "name": "wfE",
+    "pikkuFuncId": "wfE",
+    "source": "dsl",
+    "nodes": {
+     "d": {
+      "nodeId": "d",
+      "rpcName": "dd",
+      "stepName": "d",
+      "stepNameExpr": "d",
+      "next": "step_1",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputVar": "result_2",
+      "stepHash": "394e0f7e2f80"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "entry": "step_1_branch0_0"
+       }
+      ]
+     },
+     "step_1_branch0_0": {
+      "nodeId": "step_1_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'a' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result_2"
+       ],
+       "."
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "d"
+    ],
+    "graphHash": "e76ef6944f37",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "d"
+     }
+    ]
+   },
+   "wfF": {
+    "name": "wfF",
+    "pikkuFuncId": "wfF",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.x"
+        },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
+        "entry": "i"
+       }
+      ]
+     },
+     "i": {
+      "nodeId": "i",
+      "rpcName": "ii",
+      "stepName": "i",
+      "stepNameExpr": "i",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputVar": "inner",
+      "stepHash": "70b011eefbea"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "9ad6295dccdb",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "i"
+     }
+    ]
+   },
+   "wfSameSiteInLoop": {
+    "name": "wfSameSiteInLoop",
+    "pikkuFuncId": "wfSameSiteInLoop",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "Per ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ]
+     },
+     "Per ${id}": {
+      "nodeId": "Per ${id}",
+      "rpcName": "ra",
+      "stepName": "Per ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "Per ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "id": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "stepHash": "ae6f0a48e35a"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "b7e677fc28d3",
+    "deterministic": false
+   },
+   "wfConstLiteralTypes": {
+    "name": "wfConstLiteralTypes",
+    "pikkuFuncId": "wfConstLiteralTypes",
+    "source": "dsl",
+    "context": {
+     "role": {
+      "type": "string",
+      "default": "member"
+     },
+     "limit": {
+      "type": "number",
+      "default": 5
+     },
+     "on": {
+      "type": "boolean",
+      "default": true
+     },
+     "n": {
+      "type": "number",
+      "default": 5
+     }
+    },
+    "nodes": {
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "input": {
+       "role": {
+        "$state": "role"
+       },
+       "limit": {
+        "$state": "limit"
+       },
+       "on": {
+        "$state": "on"
+       },
+       "n": {
+        "$state": "n"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "state",
+         "role"
+        ]
+       ],
+       [
+        "limit",
+        [
+         "state",
+         "limit"
+        ]
+       ],
+       [
+        "on",
+        [
+         "state",
+         "on"
+        ]
+       ],
+       [
+        "n",
+        [
+         "state",
+         "n"
+        ]
+       ]
+      ],
+      "stepHash": "bfc622d4a6d4"
+     }
+    },
+    "entryNodeIds": [
+     "a"
+    ],
+    "graphHash": "e209a3f9f9ea",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     }
+    ]
+   },
+   "wfStepResultReassigned": {
+    "name": "wfStepResultReassigned",
+    "pikkuFuncId": "wfStepResultReassigned",
+    "source": "dsl",
+    "nodes": {
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "step_1",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "x",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "x",
+      "expression": "x + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "x"
+       ],
+       1
+      ],
+      "next": "b"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "rb",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "input": {
+       "x": {
+        "$state": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "1f867faa1c89"
+     }
+    },
+    "entryNodeIds": [
+     "a"
+    ],
+    "graphHash": "dbbf1370b958",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "b"
+     }
+    ]
+   },
+   "wfStepInDefaultedName": {
+    "name": "wfStepInDefaultedName",
+    "pikkuFuncId": "wfStepInDefaultedName",
+    "source": "dsl",
+    "context": {
+     "x": {
+      "type": "object",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "a"
+       }
+      ],
+      "next": "step_1"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "step_1",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "x",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "x",
+      "expression": "x + 1",
+      "expr": [
+       "+",
+       [
+        "state",
+        "x"
+       ],
+       1
+      ],
+      "next": "b"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "rb",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "input": {
+       "x": {
+        "$state": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "x",
+        [
+         "state",
+         "x"
+        ]
+       ]
+      ],
+      "stepHash": "1f867faa1c89"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "785dde36cad7",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "a"
+     },
+     {
+      "stepName": "b"
+     }
+    ]
+   },
+   "wfShadowsAWorkflowVariable": {
+    "name": "wfShadowsAWorkflowVariable",
+    "pikkuFuncId": "wfShadowsAWorkflowVariable",
+    "source": "dsl",
+    "context": {
+     "role": {
+      "type": "string",
+      "default": "member"
+     },
+     "rows": {
+      "type": "number",
+      "default": 0
+     },
+     "err": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.x"
+        },
+        "conditionExpr": [
+         "data",
+         "x"
+        ],
+        "entry": "a"
+       }
+      ],
+      "next": "step_1"
+     },
+     "a": {
+      "nodeId": "a",
+      "rpcName": "ra",
+      "stepName": "a",
+      "stepNameExpr": "a",
+      "next": "a2",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputVar": "role_2",
+      "stepHash": "bfc622d4a6d4"
+     },
+     "a2": {
+      "nodeId": "a2",
+      "rpcName": "ra",
+      "stepName": "a2",
+      "stepNameExpr": "a2",
+      "next": "step_1",
+      "input": {
+       "role": {
+        "$ref": "role_2"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "step",
+         "role_2"
+        ]
+       ]
+      ],
+      "stepHash": "1102642d2701"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "fanout",
+      "sourceVar": "data.items",
+      "itemVar": "rows",
+      "mode": "sequential",
+      "childEntry": "b",
+      "sourceExpr": [
+       "data",
+       "items"
+      ],
+      "next": "step_2"
+     },
+     "b": {
+      "nodeId": "b",
+      "rpcName": "rb",
+      "stepName": "b",
+      "stepNameExpr": "b",
+      "input": {
+       "rows": {
+        "$ref": "$item",
+        "path": "rows"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "rows",
+        [
+         "item",
+         "rows"
+        ]
+       ]
+      ],
+      "stepHash": "1f867faa1c89"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "try",
+      "tryEntry": "c",
+      "catchEntry": "d",
+      "errorVar": "err",
+      "next": "step_3"
+     },
+     "c": {
+      "nodeId": "c",
+      "rpcName": "rc",
+      "stepName": "c",
+      "stepNameExpr": "c",
+      "inputExpr": [
+       "obj"
+      ],
+      "stepHash": "826c0d7d3c42"
+     },
+     "d": {
+      "nodeId": "d",
+      "rpcName": "rd",
+      "stepName": "d",
+      "stepNameExpr": "d",
+      "input": {
+       "err": {
+        "$ref": "$item",
+        "path": "err"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "err",
+        [
+         "item",
+         "err"
+        ]
+       ]
+      ],
+      "stepHash": "394e0f7e2f80"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "filter",
+      "sourceVar": "data.items",
+      "itemVar": "role",
+      "condition": {
+       "type": "simple",
+       "expression": "role.on"
+      },
+      "outputVar": "names",
+      "expr": [
+       "call",
+       "filter",
+       [
+        "data",
+        "items"
+       ],
+       [
+        "lambda",
+        [
+         "role"
+        ],
+        [
+         "item",
+         "role",
+         "on"
+        ]
+       ]
+      ],
+      "next": "e"
+     },
+     "e": {
+      "nodeId": "e",
+      "rpcName": "re",
+      "stepName": "e",
+      "stepNameExpr": "e",
+      "input": {
+       "role": {
+        "$state": "role"
+       },
+       "rows": {
+        "$state": "rows"
+       },
+       "err": {
+        "$state": "err"
+       },
+       "names": {
+        "$ref": "names"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "role",
+        [
+         "state",
+         "role"
+        ]
+       ],
+       [
+        "rows",
+        [
+         "state",
+         "rows"
+        ]
+       ],
+       [
+        "err",
+        [
+         "state",
+         "err"
+        ]
+       ],
+       [
+        "names",
+        [
+         "step",
+         "names"
+        ]
+       ]
+      ],
+      "stepHash": "09fb54410c67"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "6c91a1817aa9",
+    "deterministic": false
+   },
+   "wfLetStepResults": {
+    "name": "wfLetStepResults",
+    "pikkuFuncId": "wfLetStepResults",
+    "source": "dsl",
+    "nodes": {
+     "first": {
+      "nodeId": "first",
+      "rpcName": "ra",
+      "stepName": "first",
+      "stepNameExpr": "first",
+      "next": "step_1",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "n",
+      "stepHash": "d7dd8d895538"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "n",
+      "expr": [
+       "+",
+       [
+        "state",
+        "n"
+       ],
+       1
+      ],
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "fanout",
+      "sourceVar": "data.ids",
+      "itemVar": "id",
+      "mode": "sequential",
+      "childEntry": "use ${id}",
+      "sourceExpr": [
+       "data",
+       "ids"
+      ],
+      "next": "step_3"
+     },
+     "use ${id}": {
+      "nodeId": "use ${id}",
+      "rpcName": "rb",
+      "stepName": "use ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "use ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "next": "get ${id}",
+      "input": {
+       "seen": {
+        "$state": "seen"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "seen",
+        [
+         "state",
+         "seen"
+        ]
+       ]
+      ],
+      "stepHash": "f5765d08839a"
+     },
+     "get ${id}": {
+      "nodeId": "get ${id}",
+      "rpcName": "rc",
+      "stepName": "get ${id}",
+      "stepNameExpr": [
+       "tpl",
+       "get ",
+       [
+        "item",
+        "id"
+       ],
+       ""
+      ],
+      "input": {
+       "id": {
+        "$ref": "$item",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "item",
+         "id"
+        ]
+       ]
+      ],
+      "outputState": "seen",
+      "stepHash": "38d5f483676f"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.on"
+        },
+        "conditionExpr": [
+         "data",
+         "on"
+        ],
+        "entry": "step_3_branch0_0"
+       }
+      ]
+     },
+     "step_3_branch0_0": {
+      "nodeId": "step_3_branch0_0",
+      "flow": "set",
+      "variable": "inner",
+      "value": 0,
+      "expr": 0,
+      "next": "step_3_branch0_1"
+     },
+     "step_3_branch0_1": {
+      "nodeId": "step_3_branch0_1",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.go"
+        },
+        "conditionExpr": [
+         "data",
+         "go"
+        ],
+        "entry": "inner"
+       }
+      ],
+      "next": "use inner"
+     },
+     "inner": {
+      "nodeId": "inner",
+      "rpcName": "rd",
+      "stepName": "inner",
+      "stepNameExpr": "inner",
+      "next": "use inner",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputState": "inner",
+      "stepHash": "9d07ab3f6977"
+     },
+     "use inner": {
+      "nodeId": "use inner",
+      "rpcName": "re",
+      "stepName": "use inner",
+      "stepNameExpr": "use inner",
+      "input": {
+       "inner": {
+        "$state": "inner"
+       },
+       "n": {
+        "$state": "n"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "inner",
+        [
+         "state",
+         "inner"
+        ]
+       ],
+       [
+        "n",
+        [
+         "state",
+         "n"
+        ]
+       ]
+      ],
+      "stepHash": "b7b14600f76b"
+     }
+    },
+    "entryNodeIds": [
+     "first"
+    ],
+    "graphHash": "e3c24cec5166",
+    "deterministic": false
+   },
+   "wfDestructNested": {
+    "name": "wfDestructNested",
+    "pikkuFuncId": "wfDestructNested",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.b == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "b"
+         ],
+         null
+        ],
+        "entry": "step_0_branch1_0"
+       }
+      ],
+      "next": "get"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'a' of 'data' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "step_0_branch1_0": {
+      "nodeId": "step_0_branch1_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot read properties of ",
+       [
+        "data",
+        "b"
+       ],
+       " (reading 'c')"
+      ]
+     },
+     "get": {
+      "nodeId": "get",
+      "rpcName": "ra",
+      "stepName": "get",
+      "stepNameExpr": "get",
+      "next": "step_2",
+      "input": {
+       "a": {
+        "$ref": "trigger",
+        "path": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "a"
+        ]
+       ]
+      ],
+      "outputVar": "result_2",
+      "stepHash": "0a03a8473c76"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2 == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2"
+         ],
+         null
+        ],
+        "entry": "step_2_branch0_0"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result_2.y == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result_2",
+          "y"
+         ],
+         null
+        ],
+        "entry": "step_2_branch1_0"
+       }
+      ],
+      "next": "use"
+     },
+     "step_2_branch0_0": {
+      "nodeId": "step_2_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'x' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result_2"
+       ],
+       "."
+      ]
+     },
+     "step_2_branch1_0": {
+      "nodeId": "step_2_branch1_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot read properties of ",
+       [
+        "step",
+        "result_2",
+        "y"
+       ],
+       " (reading 'z')"
+      ]
+     },
+     "use": {
+      "nodeId": "use",
+      "rpcName": "rb",
+      "stepName": "use",
+      "stepNameExpr": "use",
+      "input": {
+       "x": {
+        "$ref": "result_2",
+        "path": "x"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "renamed",
+        [
+         "data",
+         "b",
+         "c"
+        ]
+       ],
+       [
+        "x",
+        [
+         "step",
+         "result_2",
+         "x"
+        ]
+       ],
+       [
+        "z",
+        [
+         "step",
+         "result_2",
+         "y",
+         "z"
+        ]
+       ],
+       [
+        "id",
+        [
+         "wire",
+         "runId"
+        ]
+       ],
+       [
+        "name",
+        [
+         "wire",
+         "name"
+        ]
+       ]
+      ],
+      "stepHash": "d7d685be653f"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "5951a347d181",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "get"
+     },
+     {
+      "stepName": "use"
+     }
+    ]
+   },
+   "wfDestructOddKeys": {
+    "name": "wfDestructOddKeys",
+    "pikkuFuncId": "wfDestructOddKeys",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data['line\\nbreak'] == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "line\nbreak"
+         ],
+         null
+        ],
+        "entry": "step_0_branch1_0"
+       }
+      ],
+      "next": "s"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'it's' of '",
+       [
+        "?:",
+        [
+         "===",
+         [
+          "data"
+         ],
+         null
+        ],
+        "object null",
+        "undefined"
+       ],
+       "' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "step_0_branch1_0": {
+      "nodeId": "step_0_branch1_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot read properties of ",
+       [
+        "data",
+        "line\nbreak"
+       ],
+       " (reading 'b')"
+      ]
+     },
+     "s": {
+      "nodeId": "s",
+      "rpcName": "rb",
+      "stepName": "s",
+      "stepNameExpr": "s",
+      "input": {
+       "a": {
+        "$ref": "trigger",
+        "path": "it's"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "data",
+         "it's"
+        ]
+       ],
+       [
+        "b",
+        [
+         "data",
+         "line\nbreak",
+         "b"
+        ]
+       ]
+      ],
+      "stepHash": "05d8bd490f04"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "2302b914c877",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "s"
+     }
+    ]
+   },
+   "wfApprovalShorthand": {
+    "name": "wfApprovalShorthand",
+    "pikkuFuncId": "wfApprovalShorthand",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "set",
+      "variable": "approvers",
+      "expression": "data.who",
+      "expr": [
+       "data",
+       "who"
+      ],
+      "next": "step_1"
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "set",
+      "variable": "expiry",
+      "expression": "data.expiry",
+      "expr": [
+       "data",
+       "expiry"
+      ],
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "approval",
+      "reason": "ok",
+      "outputVar": "r",
+      "stepNameExpr": "ok",
+      "approversExpr": [
+       "state",
+       "approvers"
+      ],
+      "expiryExpr": [
+       "state",
+       "expiry"
+      ],
+      "schemaKey": "wf#EdgeDecision",
+      "next": "step_3"
+     },
+     "step_3": {
+      "nodeId": "step_3",
+      "flow": "return",
+      "outputs": {},
+      "spread": [
+       "r"
+      ],
+      "outputExpr": [
+       "step",
+       "r"
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "c94fcc5fcfc0",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "__workflow_approval:ok",
+      "displayName": "Ok"
+     }
+    ]
+   },
+   "wfSleepComputed": {
+    "name": "wfSleepComputed",
+    "pikkuFuncId": "wfSleepComputed",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "set",
+      "variable": "d",
+      "expression": "`${data.a}s`",
+      "expr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "a"
+       ],
+       "s"
+      ],
+      "next": "z1"
+     },
+     "z1": {
+      "nodeId": "z1",
+      "flow": "sleep",
+      "stepName": "z1",
+      "duration": "",
+      "expression": "`${data.a}s`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "data",
+        "a"
+       ],
+       "s"
+      ],
+      "stepNameExpr": "z1",
+      "next": "z2"
+     },
+     "z2": {
+      "nodeId": "z2",
+      "flow": "sleep",
+      "stepName": "z2",
+      "duration": "",
+      "expression": "d",
+      "durationExpr": [
+       "state",
+       "d"
+      ],
+      "stepNameExpr": "z2",
+      "next": "z3"
+     },
+     "z3": {
+      "nodeId": "z3",
+      "flow": "sleep",
+      "stepName": "z3",
+      "duration": "",
+      "expression": "'1' + data.a",
+      "durationExpr": [
+       "+",
+       "1",
+       [
+        "data",
+        "a"
+       ]
+      ],
+      "stepNameExpr": "z3",
+      "next": "z4"
+     },
+     "z4": {
+      "nodeId": "z4",
+      "flow": "sleep",
+      "stepName": "z4",
+      "duration": "",
+      "expression": "`${workflow.runId}`",
+      "durationExpr": [
+       "tpl",
+       "",
+       [
+        "wire",
+        "runId"
+       ],
+       ""
+      ],
+      "stepNameExpr": "z4"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "0218878f5354",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "z1"
+     },
+     {
+      "stepName": "z2"
+     },
+     {
+      "stepName": "z3"
+     },
+     {
+      "stepName": "z4"
+     }
+    ]
+   },
+   "wfInheritedTyped": {
+    "name": "wfInheritedTyped",
+    "pikkuFuncId": "wfInheritedTyped",
+    "source": "dsl",
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       }
+      ],
+      "next": "t"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'filter' of 'data' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "t": {
+      "nodeId": "t",
+      "rpcName": "rb",
+      "stepName": "t",
+      "stepNameExpr": "t",
+      "next": "z",
+      "input": {
+       "filter": {
+        "$ref": "trigger",
+        "path": "filter"
+       },
+       "values": {
+        "$ref": "trigger",
+        "path": "values"
+       },
+       "f": {
+        "$ref": "trigger",
+        "path": "filter"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "filter",
+        [
+         "data",
+         "filter"
+        ]
+       ],
+       [
+        "values",
+        [
+         "data",
+         "values"
+        ]
+       ],
+       [
+        "f",
+        [
+         "data",
+         "filter"
+        ]
+       ],
+       [
+        "n",
+        [
+         "data",
+         "values",
+         "length"
+        ]
+       ],
+       [
+        "u",
+        [
+         "call",
+         "toUpperCase",
+         [
+          "data",
+          "name"
+         ]
+        ]
+       ],
+       [
+        "ids",
+        [
+         "call",
+         "map",
+         [
+          "data",
+          "items"
+         ],
+         [
+          "lambda",
+          [
+           "x"
+          ],
+          [
+           "item",
+           "x",
+           "id"
+          ]
+         ]
+        ]
+       ]
+      ],
+      "stepHash": "a63a022d4134"
+     },
+     "z": {
+      "nodeId": "z",
+      "flow": "sleep",
+      "stepName": "z",
+      "duration": "1s",
+      "stepNameExpr": "z"
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "9d96f822edd9",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "t"
+     },
+     {
+      "stepName": "z"
+     }
+    ]
+   },
+   "wfExactOptionSpellings": {
+    "name": "wfExactOptionSpellings",
+    "pikkuFuncId": "wfExactOptionSpellings",
+    "source": "dsl",
+    "context": {
+     "retries": {
+      "type": "number",
+      "default": 2
+     }
+    },
+    "nodes": {
+     "s": {
+      "nodeId": "s",
+      "rpcName": "ra",
+      "stepName": "s",
+      "stepNameExpr": "s",
+      "next": "s2",
+      "inputExpr": [
+       "obj"
+      ],
+      "options": {
+       "retries": 2,
+       "retryDelay": "1s"
+      },
+      "compensate": false,
+      "stepHash": "05d8bd490f04"
+     },
+     "s2": {
+      "nodeId": "s2",
+      "rpcName": "rb",
+      "stepName": "s2",
+      "stepNameExpr": "s2",
+      "next": "s3",
+      "inputExpr": [
+       "obj"
+      ],
+      "outputVar": "data",
+      "stepHash": "a6bd630c6857"
+     },
+     "s3": {
+      "nodeId": "s3",
+      "rpcName": "rb",
+      "stepName": "s3",
+      "stepNameExpr": "s3",
+      "input": {
+       "a": {
+        "$ref": "trigger",
+        "path": "a"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "a",
+        [
+         "step",
+         "data",
+         "a"
+        ]
+       ]
+      ],
+      "stepHash": "9bb00b388aa7"
+     }
+    },
+    "entryNodeIds": [
+     "s"
+    ],
+    "graphHash": "d09a0b3ffb75",
+    "deterministic": true,
+    "plannedSteps": [
+     {
+      "stepName": "s"
+     },
+     {
+      "stepName": "s2"
+     },
+     {
+      "stepName": "s3"
+     }
+    ]
    }
   },
   "graphFiles": [
@@ -1318,35 +5510,27 @@
   "y",
   "dd",
   "ii",
-  "rr",
   "giveFn",
   "whenFn",
   "thenFn",
   "eeFn",
   "kk",
+  "rx",
   "rc",
-  "rd"
+  "rd",
+  "re",
+  "rpc${data.kind}"
  ],
  "diagnostics": [
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfC' does not conform to DSL workflow rules:\n- The for-of loop 'for (const i of [1,2,3]) { await workflow.do('x', 'y', {}) }' can't be expressed in a DSL workflow — its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, or iterate over a real input array.\n- Destructuring a step result is not supported in DSL workflows. Assign it to a variable first (e.g. `const result = await workflow.do(...)`) and read its properties.\n- Variable declaration 'inner' inside block is not supported in DSL workflows. Move all let/const declarations to the top level.\n- A single declaration statement may only declare one variable in DSL workflows. Split 'let a1 = 1, b1 = 2' into separate statements."
+   "message": "Workflow 'wfC' does not conform to DSL workflow rules:\n- The for-of loop 'for (const i of [1,2,3]) { await workflow.do('x', 'y', {}) }' can't be expressed in a DSL workflow \u2014 its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline iterable such as '[...Array(n).keys()]'. Iterate over a real input array, or compute the list in a pikku function and iterate over its result.\n- A single declaration statement may only declare one variable in DSL workflows. Split 'let a1 = 1, b1 = 2' into separate statements."
   },
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfE' does not conform to DSL workflow rules:\n- Destructuring a step result is not supported in DSL workflows. Assign it to a variable first (e.g. `const result = await workflow.do(...)`) and read its properties."
-  },
-  {
-   "level": "critical",
-   "code": "PKU641",
-   "message": "Workflow 'wfF' does not conform to DSL workflow rules:\n- Variable declaration 'inner' inside block is not supported in DSL workflows. Move all let/const declarations to the top level."
-  },
-  {
-   "level": "critical",
-   "code": "PKU641",
-   "message": "Workflow 'wfG' does not conform to DSL workflow rules:\n- Statement type 'TryStatement' is not allowed in DSL workflows. Allowed: const/let, if/else, switch/case, for..of, return, throw, and workflow calls. If this should be supported, please report the node type: TryStatement"
+   "message": "Workflow 'wfG' does not conform to DSL workflow rules:\n- Statement type 'LastStatement' is not allowed in DSL workflows. Allowed: const/let, if/else, switch/case, for..of, return, throw, and workflow calls. If this should be supported, please report the node type: LastStatement\n- The statement 'console.log(u)' is not a workflow step, an assignment, ++/--, push or Promise.all, so it is not part of the graph. Move it into a step function.\n- The name 'dyn' is not defined in this DSL workflow: it would be read as an input field of the same name. Declare it in the workflow with const/let, or read it from the input or a step result."
   },
   {
    "level": "critical",
@@ -1356,7 +5540,242 @@
   {
    "level": "critical",
    "code": "PKU641",
-   "message": "Workflow 'wfI' does not conform to DSL workflow rules:\nCould not determine input parameter name"
+   "message": "Workflow 'wfI' does not conform to DSL workflow rules:\n- The destructuring '{ workflow }: any' binds 'workflow', the name a DSL body calls its steps on. Bind the field to another name (`{ workflow: other }`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDuplicateArms' does not conform to DSL workflow rules:\n- step name 'Leaf subpath entries' is used by more than one step (line 91 and line 93); step names must be unique"
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDuplicateSequential' does not conform to DSL workflow rules:\n- step name 'Twice' is used by more than one step (line 97 and line 98); step names must be unique"
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfSwitchFallsThrough' does not conform to DSL workflow rules:\n- The switch clause 'case 'a'' falls through into the next clause, which DSL workflows do not run. End it with break, return or throw, or stack the labels with no statements between them."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfSwitchDefaultFirst' does not conform to DSL workflow rules:\n- The switch default clause must be the last clause of 'switch (data.k) {\n    case 'a':\n    default:\n      await wor'. Move it to the end."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfStepNamedLikeANodeId' does not conform to DSL workflow rules:\n- step name 'step_1' looks like a node id the compiler generates (step_<n>, step_<n>_branch<n>_<n>, ...); choose another name"
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfVirtualUserOnPlainStep' does not conform to DSL workflow rules:\n- The step option 'virtualUser' can't be expressed in a DSL workflow: virtual users belong to pikkuScenario, and a graph step would run without it. Move the call into a pikkuScenario."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfStepOutputReassigned' does not conform to DSL workflow rules:\n- The assignment 'kept = data.items' reassigns 'kept', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let kept = 0) before the step, or bind the new value to a new name."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructDefault' does not conform to DSL workflow rules:\n- The destructuring 'const { a = 1 } = data' gives 'a' a default value. A default applies only when the field is undefined, which the workflow graph has no exact expression for. Destructure without the default and handle the missing value where it is read (e.g. `a === undefined ? 1 : a`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructRest' does not conform to DSL workflow rules:\n- The destructuring 'const { a, ...rest } = data' collects the remaining fields with '...rest', which the workflow graph cannot express. Destructure the fields you need by name, or read the whole value instead."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructArray' does not conform to DSL workflow rules:\n- The destructuring 'const [first] = data.items' uses an array pattern, which DSL workflows only allow as `const [a, b] = await Promise.all([...])`. Read the elements by index instead, e.g. `const first = data.items[0]`."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructNestedArray' does not conform to DSL workflow rules:\n- The destructuring 'const { items: [first] } = data' nests an array pattern, which DSL workflows do not support. Read the elements by index instead, e.g. `const first = data.items[0]`."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructLet' does not conform to DSL workflow rules:\n- The destructuring 'let { a } = await workflow.do('get', 'ra', {})' declares its names with let or var. A destructured name is a read-only alias of the field it names: destructure with const, or declare a let per value (`let a = data.a`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructComputed' does not conform to DSL workflow rules:\n- The destructuring 'const { a } = data.nested' reads from 'data.nested'. A DSL workflow destructures only its input parameter (`const { a } = data`) or an awaited step result (`const { a } = await workflow.do(...)`). Reach a nested field with a nested pattern (`const { customer: { id } } = data`), or bind the value to a const and read its fields."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructComputedKey' does not conform to DSL workflow rules:\n- The destructuring 'const { [data.k]: v } = data' uses the computed key '[data.k]'. Destructure by a fixed property name, or read the value by index (e.g. `data[key]`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructWire' does not conform to DSL workflow rules:\n- The destructuring 'const { runId } = workflow' reads from 'workflow'. A DSL workflow destructures only its input parameter (`const { a } = data`) or an awaited step result (`const { a } = await workflow.do(...)`). Reach a nested field with a nested pattern (`const { customer: { id } } = data`), or bind the value to a const and read its fields."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructWaitFor' does not conform to DSL workflow rules:\n- Destructuring a step result is not supported for workflow.waitFor(...): only an awaited workflow.do result can be destructured. Assign it to a variable first (e.g. `const result = await workflow.waitFor(...)`) and read its properties."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructParallel' does not conform to DSL workflow rules:\n- The parallel loop body '{\n    const { ok } = await workflow.do(`get ${i}`, 'ra', {})' destructures '{ ok } = await workflow.do(`get ${i}`, 'ra', {})'. A parallel body binds its one step result to a name: write `const result = await workflow.do(...)` and read `result.x`."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructAssign' does not conform to DSL workflow rules:\n- The assignment 'a = 2' writes to 'a', a destructured name. A destructured name is a read-only alias of the field it names: bind the new value to a new name."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructParamDefault' does not conform to DSL workflow rules:\n- The destructuring '{ a = 1 }: any' gives 'a' a default value. A default applies only when the field is undefined, which the workflow graph has no exact expression for. Destructure without the default and handle the missing value where it is read (e.g. `a === undefined ? 1 : a`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfRunIdCall' does not conform to DSL workflow rules:\n- The call 'workflow.runId()' calls workflow.runId, which is a value, not a function. Read it without calling it: workflow.runId."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfRunIdAssign' does not conform to DSL workflow rules:\n- The statement 'workflow.runId = 'x'' is not represented in the workflow graph, so it would be silently dropped. Move it into a step function, or express it as a step, an assignment, a loop or a branch."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfWireOtherProp' does not conform to DSL workflow rules:\n- The expression 'workflow' cannot be represented in the workflow graph: it is not a workflow variable, step result, loop item, the input parameter or a literal constant."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructReassignedInput' does not conform to DSL workflow rules:\n- The destructuring 'const { a } = data' reads the input parameter 'data', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const { a } = await workflow.do(...)`), or stop reassigning 'data'."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructReassignedInputInIf' does not conform to DSL workflow rules:\n- The destructuring 'const { a } = data' reads the input parameter 'data', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const { a } = await workflow.do(...)`), or stop reassigning 'data'.\n- The assignment 'data = await workflow.do('s0', 'ra', {})' reassigns the input parameter 'data' inside an if, a loop, a try or a callback. Whether a later read of 'data' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = data`) and reassign that."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructPrototype' does not conform to DSL workflow rules:\n- The destructuring 'const { constructor } = data' reads 'constructor', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructProtoNested' does not conform to DSL workflow rules:\n- The destructuring 'const { a: { __proto__: p, prototype: q } } = data' reads '__proto__', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfDestructParamPrototype' does not conform to DSL workflow rules:\n- The destructuring '{ constructor: c }: any' reads 'constructor', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfApprovalSpread' does not conform to DSL workflow rules:\n- The approval option '...data.opts' is not a 'key: value' or shorthand member, so the graph would ask for the approval without it. Write each option as key: value."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputReassignedInIf' does not conform to DSL workflow rules:\n- The assignment 'data = await workflow.do('s0', 'ra', {})' reassigns the input parameter 'data' inside an if, a loop, a try or a callback. Whether a later read of 'data' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = data`) and reassign that."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputReassignedInLoop' does not conform to DSL workflow rules:\n- The assignment 'data = await workflow.do('s0', 'ra', {})' reassigns the input parameter 'data' inside an if, a loop, a try or a callback. Whether a later read of 'data' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = data`) and reassign that."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputReassignedInTry' does not conform to DSL workflow rules:\n- The assignment 'data = await workflow.do('s0', 'ra', {})' reassigns the input parameter 'data' inside an if, a loop, a try or a callback. Whether a later read of 'data' means the input or the new value is fixed when the workflow compiles, so the graph would read the new value even when this assignment did not run. Bind the new value to its own name (`const result = await workflow.do(...)`), or copy the input into a let first (`let current = data`) and reassign that."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfRpcNameTemplate' does not conform to DSL workflow rules:\n- The function name '`rpc${data.kind}`' of step 's' is not a string literal, so the graph would call the function named by its text rather than by its value. Name the function as a literal (workflow.do('s', 'myFunction', ...)), and branch with if/switch to call a different one."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfRpcNameLet' does not conform to DSL workflow rules:\n- The function name 'rpc' of step 's' is not a string literal, so the graph would call the function named by its text rather than by its value. Name the function as a literal (workflow.do('s', 'myFunction', ...)), and branch with if/switch to call a different one."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfOptionsFromInput' does not conform to DSL workflow rules:\n- The step option 'retries: data.n' is not a number literal, so the graph would run the step without it. Write the count as a literal, as in retries: 3.\n- The step option 'retryDelay: `${data.d}s`' is not a string or number literal, so the graph would run the step without it. Write the delay as a literal, as in retryDelay: '5s'.\n- The step option 'description: `d${data.e}`' is not a string literal, so the graph would hold its text rather than its value. Write the description as a literal."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfOptionsShapes' does not conform to DSL workflow rules:\n- The step option 'timeout: 5' is not a step option, so the graph would run the step without it. The options are retries, retryDelay, description and compensate.\n- The step option '...data.o' is not a 'key: value' member, so the graph would run the step without it. Write each option as key: literal, as in { retries: 3 }.\n- The step options 'data.opts' of step 's2' are not an object literal, so the graph would run the step without them. Write them inline, as in { retries: 3, retryDelay: '1s' }."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedReads' does not conform to DSL workflow rules:\n- The read 'data.toString' reaches 'toString', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'r['valueOf']' reaches 'valueOf', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedDestructure' does not conform to DSL workflow rules:\n- The destructuring 'const { hasOwnProperty: h } = data' reads 'hasOwnProperty', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Destructure fields the value's type declares, and call a supported method where it is needed (`s.toUpperCase()`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedTypedRefused' does not conform to DSL workflow rules:\n- The read 'data.values.filter' reaches 'filter', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares.\n- The read 'data.name['toUpperCase']' reaches 'toUpperCase', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfStepIntoInputProperty' does not conform to DSL workflow rules:\n- The assignment 'data.x = await workflow.do('s1', 'ra', {})' writes a step result into 'data.x', which the workflow graph cannot hold: the step would run and the property keep its old value. Bind the result to its own name first (`const result = await workflow.do(...)`) and read that, or assign the name to the property of a let (`cur.x = result`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfStepIntoLetProperty' does not conform to DSL workflow rules:\n- The assignment 'cur.x = await workflow.do('s1', 'ra', {})' writes a step result into 'cur.x', which the workflow graph cannot hold: the step would run and the property keep its old value. Bind the result to its own name first (`const result = await workflow.do(...)`) and read that, or assign the name to the property of a let (`cur.x = result`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputDefault' does not conform to DSL workflow rules:\n- The input parameter 'data' has a default value. A default applies only when the input is undefined, which the workflow graph has no exact expression for. Remove the default and handle a missing input where it is read (e.g. `data === undefined ? fallback : data.a`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInputPatternDefault' does not conform to DSL workflow rules:\n- The input parameter '{ a }' has a default value. A default applies only when the input is undefined, which the workflow graph has no exact expression for. Remove the default and handle a missing input where it is read (e.g. `data === undefined ? fallback : data.a`)."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedConstKey' does not conform to DSL workflow rules:\n- The read 'data.s[k]' reaches 'padEnd', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfInheritedOnAny' does not conform to DSL workflow rules:\n- The read 'data.valueOf' reaches 'valueOf', a member the value inherits rather than one of its own fields, which the workflow graph does not read. Call a supported method (`s.toUpperCase()`), or read a field the value's type declares."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfComputedOptionKey' does not conform to DSL workflow rules:\n- The step option '[OPTION_KEY]: 3' has a computed key, which the workflow graph cannot read. Write the option's name, as in { retries: 3 }.\n- The computed object key '[OPTION_KEY]' is not allowed in DSL workflows. Use a fixed key."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfComputedApprovalKey' does not conform to DSL workflow rules:\n- The approval option '['expiry']: '1h'' has a computed key, which the workflow graph cannot read. Write the option's name, as in { expiry: '48h' }."
+  },
+  {
+   "level": "critical",
+   "code": "PKU641",
+   "message": "Workflow 'wfNegativeOptions' does not conform to DSL workflow rules:\n- The step option 'retries: -1' is negative. Retries are a count: write zero or more, as in retries: 3.\n- The step option 'retryDelay: -5' is negative. Write a delay of zero or more, as in retryDelay: '5s'."
   }
  ]
 }

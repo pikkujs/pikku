@@ -2,7 +2,7 @@
  * Multi-tier switch workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const multiTierSwitchWorkflow = pikkuWorkflowFunc<
   { tier: 'free' | 'basic' | 'pro' | 'enterprise'; action: string },

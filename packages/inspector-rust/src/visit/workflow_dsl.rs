@@ -6,9 +6,13 @@ use std::collections::HashSet;
 
 use tsrs_ast::{self as ast, Kind, Node, NodeFlags};
 use tsrs_core::P;
+use tsrs_checker::TypeFlags;
 
 use super::Context;
+use super::workflow_dsl_expr::describe_statement;
 use super::workflow_dsl_patterns::*;
+use super::workflow_dsl_scenario::{is_const_list, is_scenario_expect_step, is_scenario_run_scheduled_task};
+use super::workflow_dsl_spec::{spec_is_promise_all_shape, spec_step_call, strip, validate_dsl_spec};
 use super::workflow_jsobj::{Js, JsObj, jo, js_number, utf16_prefix};
 use crate::state::Map;
 use crate::tsutil::{self, node_text};
@@ -17,29 +21,224 @@ use crate::tsutil::{self, node_text};
 /// DSL failure reasons.
 const ERR_STRING_LITERAL_MESSAGE: &str = "Unable to extract string literal from node";
 
-struct ContextVar {
+pub(super) struct ContextVar {
     typ: String,
     def: Js,
 }
 
-/// What a fanout body copies: `{ ...context, outputVars: new Map(...), loopVars: ... }`.
-#[derive(Clone)]
-struct Scope {
-    output_vars: HashSet<String>,
-    /// `None`: no input parameter is declared.
-    input_param_name: Option<String>,
-    loop_vars: HashSet<String>,
-    depth: usize,
+/// Gives every variable declaration of the body its own key, so no two
+/// declarations share a slot, however their scopes relate. The first
+/// declaration of a name keeps it; another is `name_2`, `name_3`, ..., skipping
+/// any identifier the source already uses (Go `dslBindings`).
+#[derive(Default)]
+pub(super) struct Bindings {
+    keys: std::collections::HashMap<P<Node>, String>,
+    taken: HashSet<String>,
+    used: HashSet<String>,
 }
 
-struct Dsl<'c, 'a> {
-    s: &'c mut Context<'a>,
-    /// Shared with every fanout body.
-    errors: Vec<String>,
-    context_vars: Map<ContextVar>,
-    scope: Scope,
+impl Bindings {
+    /// Makes `decl` share an existing key.
+    pub(super) fn alias(&mut self, decl: P<Node>, key: &str) {
+        self.keys.insert(decl, key.to_string());
+    }
+}
+
+/// Every identifier written in the file.
+fn source_identifiers(n: P<Node>) -> HashSet<String> {
+    fn visit(x: P<Node>, out: &mut HashSet<String>) {
+        if ast::is_identifier(x) {
+            out.insert(x.text().to_string());
+        }
+        x.for_each_child(&mut |ch| {
+            visit(ch, out);
+            false
+        });
+    }
+    let mut out = HashSet::new();
+    if let Some(sf) = ast::get_source_file_of_node(n) {
+        visit(sf.as_node(), &mut out);
+    }
+    out
+}
+
+/// A name a destructuring declared: every read of it is a read of the path it
+/// names in the input (root "data") or in a step result (root "step", under
+/// `key`) (Go `dslAlias`).
+#[derive(Clone)]
+pub(super) struct Alias {
+    pub(super) root: &'static str,
+    pub(super) key: String,
+    pub(super) path: Vec<Js>,
+}
+
+impl Alias {
+    /// The expression a read of the alias compiles to.
+    pub(super) fn tree(&self) -> Js {
+        let mut out = vec![Js::from(self.root)];
+        if self.root == "step" {
+            out.push(Js::from(self.key.as_str()));
+        }
+        out.extend(self.path.iter().cloned());
+        Js::Arr(out)
+    }
+
+    /// The legacy input source of the alias, as `extract_input_source` reads
+    /// the path it stands for: one field of the input or of a step result, and
+    /// nothing for a deeper path.
+    fn input_source(&self) -> Option<JsObj> {
+        if self.path.len() != 1 {
+            return None;
+        }
+        if self.root == "step" {
+            return Some(jo!("from" => "outputVar", "name" => self.key.as_str(), "path" => self.path[0].clone()));
+        }
+        Some(jo!("from" => "input", "path" => self.path[0].clone()))
+    }
+}
+
+/// Marks the key of a destructured name, which is no variable: no lookup of a
+/// workflow variable or step result can match it.
+const ALIAS_KEY_PREFIX: &str = "\0alias:";
+
+fn is_identifier_name(k: &str) -> bool {
+    !k.is_empty()
+        && k.chars().enumerate().all(|(i, ch)| ch.is_ascii_alphabetic() || ch == '_' || ch == '$' || (i > 0 && ch.is_ascii_digit()))
+}
+
+/// The property a binding element reads, or "" for a computed key (Go
+/// `patternKey`).
+pub(super) fn pattern_key(el: P<Node>) -> String {
+    let key = el.as_binding_element().property_name().unwrap_or_else(|| el.name().unwrap());
+    if ast::is_identifier(key) || ast::is_string_literal(key) { key.text().to_string() } else { String::new() }
+}
+
+/// `s` escaped for a single-quoted JavaScript string (Go `escapeSingleQuoted`).
+fn escape_single_quoted(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn first_pattern_prop(pattern: P<Node>) -> Option<String> {
+    let first = *pattern.elements().first()?;
+    let prop = first.as_binding_element().property_name().unwrap_or_else(|| first.name().unwrap());
+    Some(prop.text().to_string())
+}
+
+/// The legacy source text of an alias path: the input's label or the step
+/// result's key, and the path it reads (Go `getSourceTextOfTree`).
+fn source_text_of_tree(obj: &Alias, label: &str) -> String {
+    let mut text = if obj.root == "step" {
+        obj.key.clone()
+    } else if label.is_empty() {
+        "data".to_string()
+    } else {
+        label.to_string()
+    };
+    for p in &obj.path {
+        let Js::Str(k) = p else { continue };
+        if is_identifier_name(k) {
+            text.push('.');
+            text.push_str(k);
+        } else {
+            text.push_str(&format!("['{}']", escape_single_quoted(k)));
+        }
+    }
+    text
+}
+
+/// `if (obj == null) throw new TypeError(...)`: a destructuring throws on a
+/// null or undefined object, at the statement, before anything after it runs,
+/// and a read of an alias would only throw later. The message is the one V8
+/// gives; `prop` is the key obj was read by, "" at the top (Go
+/// `destructureGuardArm`).
+fn destructure_guard_arm(pattern: P<Node>, obj: &Alias, label: &str, prop: &str) -> JsObj {
+    let first = first_pattern_prop(pattern);
+    let s = |t: String| Js::from(t.as_str());
+    // `of` names the object: the source's name for it, or, for the input
+    // parameter's own pattern (label ""), V8's description of the value.
+    let of = |head: String| -> Vec<Js> {
+        if !label.is_empty() {
+            return vec![Js::from(format!("{head}{label}' as it is ").as_str()), obj.tree(), Js::from(".")];
+        }
+        let describe = Js::Arr(vec![
+            Js::from("?:"),
+            Js::Arr(vec![Js::from("==="), obj.tree(), Js::Null]),
+            Js::from("object null"),
+            Js::from("undefined"),
+        ]);
+        vec![Js::from(head.as_str()), describe, Js::from("' as it is "), obj.tree(), Js::from(".")]
+    };
+    let mut parts = vec![Js::from("tpl")];
+    match (prop.is_empty(), first) {
+        (true, Some(first)) => parts.extend(of(format!("Cannot destructure property '{first}' of '"))),
+        (true, None) => parts.extend(of("Cannot destructure '".to_string())),
+        (false, Some(first)) => parts.extend([Js::from("Cannot read properties of "), obj.tree(), s(format!(" (reading '{first}')"))]),
+        (false, None) if obj.path.len() == 1 => parts.extend(of(format!("Cannot destructure property '{prop}' of '"))),
+        (false, None) => parts.extend([Js::from("Cannot read properties of "), obj.tree(), Js::from("")]),
+    }
+    let fail = jo!("type" => "fail", "errorName" => "TypeError", "messageExpr" => Js::Arr(parts));
+    jo!(
+        "condition" => jo!("type" => "simple", "expression" => format!("{} == null", source_text_of_tree(obj, label))),
+        "conditionExpr" => Js::Arr(vec![Js::from("=="), obj.tree(), Js::Null]),
+        "steps" => vec![fail],
+    )
+}
+
+fn is_let_declaration(decl: P<Node>) -> bool {
+    decl.parent().is_some_and(|l| l.flags().intersects(ast::NodeFlags::Let))
+}
+
+/// What a fanout body copies: `{ ...context, outputVars: new Map(...), loopVars: ... }`.
+#[derive(Clone)]
+pub(super) struct Scope {
+    pub(super) output_vars: HashSet<String>,
+    /// `None`: no input parameter is declared.
+    pub(super) input_param_name: Option<String>,
+    pub(super) loop_vars: HashSet<String>,
+    pub(super) depth: usize,
+}
+
+pub(super) struct Dsl<'c, 'a> {
+    pub(super) consumed: HashSet<P<Node>>,
+    pub(super) s: &'c mut Context<'a>,
+    /// Shared with every fanout body: the message, and whether it is `derived`
+    /// (about something the validators already refuse).
+    pub(super) errors: Vec<(String, bool)>,
+    pub(super) context_vars: Map<ContextVar>,
+    /// The workflow variables; shared with every fanout body.
+    pub(super) state_vars: HashSet<String>,
+    /// How many declarations were taken as workflow variables.
+    pub(super) declared: usize,
+    pub(super) scope: Scope,
     /// pikkuWorkflowFunc: unrecognized constructs are errors, not dropped.
-    strict: bool,
+    pub(super) strict: bool,
+    /// Where each step name was first used: a name is its graph node id.
+    pub(super) step_sites: std::collections::HashMap<String, (u32, usize)>,
+    /// Where each variable declaration lives.
+    pub(super) bindings: Bindings,
+    /// While a parallel body's arms extract: the key each bound name shares.
+    pub(super) arm_keys: Option<std::collections::HashMap<String, String>>,
+    /// Each destructured name, by its binding element.
+    pub(super) aliases: std::collections::HashMap<P<Node>, Alias>,
+    /// Steps the statement being extracted adds after its own.
+    pub(super) trailing: Vec<JsObj>,
+
+    /// pikkuScenario: the body is compiled under the DSL rules, plus the scenario calls.
+    pub(super) scenario: bool,
+    /// The workflow function itself.
+    pub(super) arrow: P<Node>,
 }
 
 /// Go `dslResult`.
@@ -130,46 +329,87 @@ fn find_workflow_function(n: P<Node>) -> Option<P<Node>> {
 
 impl Context<'_> {
     /// `extractDSLWorkflow`.
-    pub fn extract_dsl_workflow(&mut self, func_node: P<Node>, allow_inline: bool) -> DslResult {
+    pub fn extract_dsl_workflow(&mut self, func_node: P<Node>, scenario: bool) -> DslResult {
         let Some(arrow) = find_workflow_function(func_node) else {
             return DslResult::failed("Could not find async arrow function in workflow definition");
         };
         let mut input_param_name = None;
+        let mut input_pattern = None;
         let params = arrow.parameters();
         if params.len() >= 2 {
             let name = params[1].name().unwrap();
-            if !ast::is_identifier(name) {
+            if params[1].initializer().is_some() {
+                return DslResult::failed(format_validation_errors(&[super::workflow_dsl_exact::input_default_message(params[1])]));
+            }
+            if ast::is_identifier(name) {
+                input_param_name = Some(name.text().to_string());
+            } else if ast::is_object_binding_pattern(name) && params[1].initializer().is_none() {
+                input_pattern = Some(name);
+            } else {
                 return DslResult::failed("Could not determine input parameter name");
             }
-            input_param_name = Some(name.text().to_string());
         }
         let body = arrow.body().unwrap();
         let mut ctx = Dsl {
+            consumed: HashSet::new(),
             s: self,
             errors: vec![],
             context_vars: Map::new(),
+            state_vars: HashSet::new(),
+            declared: 0,
             scope: Scope {
                 output_vars: HashSet::new(),
                 input_param_name,
                 loop_vars: HashSet::new(),
                 depth: 0,
             },
-            strict: !allow_inline,
+            strict: true,
+            step_sites: Default::default(),
+            bindings: Bindings { used: source_identifiers(arrow), ..Default::default() },
+            arm_keys: None,
+            aliases: Default::default(),
+            trailing: vec![],
+
+            scenario,
+            arrow,
         };
-        let mut pe = validate_no_disallowed_patterns(body, allow_inline);
-        if !allow_inline {
-            pe.extend(validate_strict_constructs(body));
-        }
+        let input_guard = input_pattern.and_then(|pattern| {
+            ctx.bind_pattern(params[1], pattern, Alias { root: "data", key: String::new(), path: vec![] }, "")
+        });
+        let mut pe = validate_no_disallowed_patterns(body);
+        pe.extend(validate_strict_constructs(body));
+        let spec = validate_dsl_spec(arrow, scenario);
         if !pe.is_empty() {
+            pe.extend(spec);
             return DslResult::failed(format_validation_errors(&pe));
         }
-        let ae = validate_awaited_calls(body);
+        let mut ae = validate_awaited_calls(body);
         if !ae.is_empty() {
+            ae.extend(spec);
             return DslResult::failed(format_validation_errors(&ae));
         }
-        let steps = ctx.extract_steps(body, false);
-        if !ctx.errors.is_empty() {
-            return DslResult::failed(format_validation_errors(&ctx.errors));
+        let mut steps = ctx.extract_steps(body, false);
+        ctx.validate_input_assignments(body);
+        ctx.validate_builtin_member_reads(body);
+        if let Some(guard) = input_guard {
+            steps.insert(0, guard);
+        }
+        if !spec.is_empty() {
+            ctx.errors.retain(|(_, derived)| !derived);
+        }
+        let mut errs: Vec<String> = ctx.errors.iter().map(|(m, _)| m.clone()).collect();
+        errs.extend(spec);
+        if !errs.is_empty() {
+            return DslResult::failed(format_validation_errors(&errs));
+        }
+        if let Some(n) = ctx.unconsumed_source() {
+            let text = utf16_prefix(node_text(n), 60);
+            let (line, column) = super::util_channel_cli::line_and_character(n);
+            let message = format!(
+                "The graph has no translation for `{text}` at line {}, column {}. Remove the unsupported syntax or move it into a step function.",
+                line + 1, column + 1
+            );
+            return DslResult::failed(format_validation_errors(&[message]));
         }
         let mut res = DslResult { ok: true, steps, context: Js::Undef, asserts: Js::Undef, reason: String::new() };
         if ctx.context_vars.len() > 0 {
@@ -186,7 +426,7 @@ impl Context<'_> {
     }
 }
 
-fn awaited_call(n: Option<P<Node>>) -> Option<P<Node>> {
+pub(super) fn awaited_call(n: Option<P<Node>>) -> Option<P<Node>> {
     let n = n?;
     if ast::is_await_expression(n) && ast::is_call_expression(n.expression().unwrap()) {
         return n.expression();
@@ -194,27 +434,29 @@ fn awaited_call(n: Option<P<Node>>) -> Option<P<Node>> {
     None
 }
 
-fn declarations(stmt: P<Node>) -> &'static [P<Node>] {
+pub(super) fn declarations(stmt: P<Node>) -> &'static [P<Node>] {
     stmt.as_variable_statement().declaration_list().as_variable_declaration_list().declarations().nodes()
 }
 
-fn is_inline_do_call(call: P<Node>) -> bool {
-    let args = call.arguments();
-    args.len() > 1 && tsutil::is_function_like(args[1])
-}
-
-fn extract_number_literal(n: P<Node>) -> Option<f64> {
+pub(super) fn extract_number_literal(n: P<Node>) -> Option<f64> {
     if ast::is_numeric_literal(n) { Some(js_number(n.text())) } else { None }
 }
 
-fn extract_throw_cancel(stmt: P<Node>) -> Option<JsObj> {
+fn extract_throw_cancel(d: &mut Dsl<'_, '_>, stmt: P<Node>) -> Option<JsObj> {
     if !is_throw_cancel_exception(stmt) {
         return None;
     }
-    Some(jo!("type" => "cancel", "reason" => extract_cancel_reason(stmt)))
+    let expr = stmt.expression()?;
+    let args = if ast::is_new_expression(expr) {
+        expr.as_new_expression().arguments().map_or(&[][..], |l| l.nodes())
+    } else {
+        expr.arguments()
+    };
+    let args = Js::Arr(args.iter().take(2).map(|arg| d.expr_tree(*arg)).collect());
+    Some(jo!("type" => "cancel", "cancelArgs" => args))
 }
 
-fn parse_condition(expr: P<Node>) -> JsObj {
+pub(super) fn parse_condition(expr: P<Node>) -> JsObj {
     if ast::is_binary_expression(expr) {
         let be = expr.as_binary_expression();
         match be.operator_token().kind() {
@@ -250,7 +492,7 @@ pub fn literal_scalar(expr: P<Node>) -> Option<Js> {
 }
 
 /// `(value, expression)`, each possibly undefined.
-fn extract_case_value(expr: P<Node>) -> (Js, Js) {
+pub(super) fn extract_case_value(expr: P<Node>) -> (Js, Js) {
     match literal_scalar(expr) {
         Some(v) => (v, Js::Undef),
         None => (Js::Undef, Js::from(get_source_text(expr))),
@@ -283,7 +525,7 @@ fn arrow_item_predicate(call: P<Node>) -> Option<(String, String, JsObj)> {
 }
 
 /// `await call` or `call`.
-fn call_of(expr: P<Node>) -> Option<P<Node>> {
+pub(super) fn call_of(expr: P<Node>) -> Option<P<Node>> {
     if ast::is_await_expression(expr) {
         let e = expr.expression().unwrap();
         return if ast::is_call_expression(e) { Some(e) } else { None };
@@ -293,15 +535,10 @@ fn call_of(expr: P<Node>) -> Option<P<Node>> {
 
 /// Rejects constructs the DSL graph cannot express but which would still run
 /// when the workflow body replays. Only the pikkuWorkflowFunc (DSL) wrapper is
-/// checked: complex workflows and scenarios run the body as written.
+/// checked: a scenario's body is held to its own rules.
 fn validate_strict_constructs(root: P<Node>) -> Vec<String> {
     fn visit(n: P<Node>, errs: &mut Vec<String>) {
-        if ast::is_conditional_expression(n) {
-            errs.push(format!(
-                "The ternary expression '{}' is not allowed in DSL workflows: it is not part of the workflow graph, so it would be silently ignored. Use if/else, which becomes a branch step, or compute the value inside a step function.",
-                utf16_prefix(&node_text(n), 60)
-            ));
-        } else if ast::is_call_expression(n) {
+        if ast::is_call_expression(n) {
             if let Some(msg) = strict_call_message(n) {
                 errs.push(msg);
             }
@@ -331,7 +568,7 @@ fn validate_strict_constructs(root: P<Node>) -> Vec<String> {
 /// Promise.all is the parallel fanout and is checked where it is extracted.
 /// Outside that, the call is rejected when it contains workflow calls or stands
 /// alone as a statement.
-fn strict_call_message(call: P<Node>) -> Option<String> {
+pub(super) fn strict_call_message(call: P<Node>) -> Option<String> {
     let name = property_call_name(call);
     if !matches!(name, "forEach" | "reduce" | "reduceRight" | "map") {
         return None;
@@ -354,11 +591,11 @@ fn strict_call_message(call: P<Node>) -> Option<String> {
     })
 }
 
-const REPLAY_HINT: &str = " The body runs again on every replay, so the value would differ each time. Do it inside a step function and pass the result on.";
+pub(super) const REPLAY_HINT: &str = " The body runs again on every replay, so the value would differ each time. Do it inside a step function and pass the result on.";
 
 /// Date.now(), new Date(), Math.random() and crypto.randomUUID() (also a bare
 /// randomUUID()) return a different value each time the body replays.
-fn nondeterministic_message(n: P<Node>) -> Option<String> {
+pub(super) fn nondeterministic_message(n: P<Node>) -> Option<String> {
     let what = if ast::is_new_expression(n) {
         let e = n.expression()?;
         if ast::is_identifier(e) && e.text() == "Date" && n.arguments().is_empty() {
@@ -387,7 +624,7 @@ fn nondeterministic_message(n: P<Node>) -> Option<String> {
 
 /// `await f()` where f is not a workflow call or Promise.all: not a step, so
 /// not in the graph, but it still runs on every replay.
-fn awaited_non_workflow_message(n: P<Node>) -> Option<String> {
+pub(super) fn awaited_non_workflow_message(n: P<Node>) -> Option<String> {
     let mut e = n.expression()?;
     while ast::is_parenthesized_expression(e) {
         e = e.expression()?;
@@ -415,7 +652,7 @@ fn is_statement_expression(n: P<Node>) -> bool {
     p.is_some_and(ast::is_expression_statement)
 }
 
-fn contains_workflow_call(n: P<Node>) -> bool {
+pub(super) fn contains_workflow_call(n: P<Node>) -> bool {
     fn visit(x: P<Node>, found: &mut bool) {
         if *found {
             return;
@@ -482,21 +719,197 @@ pub fn extract_literal_value(expr: P<Node>) -> Option<Js> {
     None
 }
 
+/// Every id shape convertStepToNode makes for a step with no name: step_<n>,
+/// then a nested prefix and index per level, and the after-sets of a loop body.
+fn generated_node_id() -> &'static regex::Regex {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| regex::Regex::new(r"^step_[0-9]+(_(branch[0-9]+|else|try|catch|case[0-9]+|default|child|item|after[0-9]+|[0-9]+))*$").unwrap())
+}
+
 impl Dsl<'_, '_> {
-    fn add_error(&mut self, msg: impl Into<String>) {
-        self.errors.push(msg.into());
+    /// Refuses a second call site using a step name the graph already holds a
+    /// node for. The same call site extracted again, or run once per item of a
+    /// loop, keeps its one node.
+    pub(super) fn claim_step_name(&mut self, call: P<Node>, step_name: &str) {
+        if !self.strict || step_name.is_empty() {
+            return;
+        }
+        let start = tsutil::node_start(call) as u32;
+        let Some(sf) = ast::get_source_file_of_node(call) else { return };
+        let line = tsrs_scanner::get_ecma_line_of_position(sf.get(), start) + 1;
+        if generated_node_id().is_match(step_name) {
+            self.add_error(format!(
+                "step name '{step_name}' looks like a node id the compiler generates (step_<n>, step_<n>_branch<n>_<n>, ...); choose another name"
+            ));
+            return;
+        }
+        match self.step_sites.get(step_name) {
+            None => {
+                self.step_sites.insert(step_name.to_string(), (start, line));
+            }
+            Some(&(first_start, first_line)) if first_start != start => {
+                self.add_error(format!(
+                    "step name '{step_name}' is used by more than one step (line {first_line} and line {line}); step names must be unique"
+                ));
+            }
+            Some(_) => {}
+        }
     }
 
-    fn is_input_param(&self, name: &str) -> bool {
+    pub(super) fn mark_output(&mut self, name: String) {
+        self.scope.output_vars.insert(name);
+    }
+
+    /// Port of Go `declKey`: the key of the variable a declaration creates.
+    pub(super) fn decl_key(&mut self, decl: P<Node>) -> String {
+        if let Some(k) = self.bindings.keys.get(&decl) {
+            return k.clone();
+        }
+        let name = decl.name().unwrap().text().to_string();
+        let mut key = name.clone();
+        let mut n = 2;
+        while self.bindings.taken.contains(&key) {
+            key = format!("{name}_{n}");
+            while self.bindings.used.contains(&key) && !self.bindings.taken.contains(&key) {
+                n += 1;
+                key = format!("{name}_{n}");
+            }
+            n += 1;
+        }
+        self.bindings.taken.insert(key.clone());
+        self.bindings.keys.insert(decl, key.clone());
+        key
+    }
+
+    /// Port of Go `keyOf`: the key of the variable an identifier names.
+    pub(super) fn key_of(&mut self, id: P<Node>) -> String {
+        if let Some(vd) = self.decl_of(id) {
+            if let Some(k) = self.bindings.keys.get(&vd) {
+                return k.clone();
+            }
+            if self.aliases.contains_key(&vd) {
+                return format!("{ALIAS_KEY_PREFIX}{}", id.text());
+            }
+        }
+        id.text().to_string()
+    }
+
+    /// The declaration an identifier resolves to (Go `declOf`).
+    pub(super) fn decl_of(&mut self, id: P<Node>) -> Option<P<Node>> {
+        let parent = id.parent();
+        let sym = if parent.is_some_and(|p| ast::is_shorthand_property_assignment(p) && p.name() == Some(id)) {
+            self.s.checker.get_shorthand_assignment_value_symbol(parent)
+        } else {
+            self.s.checker.get_symbol_at_location_exported(id)
+        };
+        sym.and_then(|s| s.value_declaration())
+    }
+
+    /// The destructured name an identifier reads, if it is one (Go `aliasOf`).
+    pub(super) fn alias_of(&mut self, id: P<Node>) -> Option<Alias> {
+        if !ast::is_identifier(id) {
+            return None;
+        }
+        let decl = self.decl_of(id)?;
+        self.aliases.get(&decl).cloned()
+    }
+
+    /// A key for a variable the source does not name: base, or base_2,
+    /// base_3, ..., never an identifier the source uses or a taken key.
+    fn fresh_key(&mut self, base: &str) -> String {
+        let mut key = base.to_string();
+        let mut n = 2;
+        while self.bindings.taken.contains(&key) || self.bindings.used.contains(&key) {
+            key = format!("{base}_{n}");
+            n += 1;
+        }
+        self.bindings.taken.insert(key.clone());
+        key
+    }
+
+    /// A variable that lives in the workflow's state.
+    pub(super) fn is_state_bound(&self, key: &str) -> bool {
+        self.state_vars.contains(key) && !self.scope.output_vars.contains(key)
+    }
+
+    /// Port of Go `bindStepOutput`: `outputState` for a variable in state,
+    /// otherwise the step map under `key`.
+    pub(super) fn bind_step_output(&mut self, step: &mut JsObj, key: &str, state_bound: bool) {
+        if state_bound {
+            self.state_vars.insert(key.to_string());
+            step.set("outputState", key);
+        } else {
+            self.mark_output(key.to_string());
+        }
+    }
+
+    pub(super) fn add_error(&mut self, msg: impl Into<String>) {
+        self.errors.push((msg.into(), false));
+    }
+
+    pub(super) fn add_derived_error(&mut self, msg: impl Into<String>) {
+        self.errors.push((msg.into(), true));
+    }
+
+    pub(super) fn is_input_param(&self, name: &str) -> bool {
         self.scope.input_param_name.as_deref() == Some(name)
     }
 
-    fn string_literal(&mut self, n: P<Node>) -> Result<String, &'static str> {
+    pub(super) fn string_literal(&mut self, n: P<Node>) -> Result<String, &'static str> {
+        self.consumed.insert(strip(n));
         self.s.extract_string_literal(n).ok_or(ERR_STRING_LITERAL_MESSAGE)
     }
 
+    /// A string fixed when the workflow compiles: a string literal, or a const
+    /// whose initializer is one (Go `exactString`). `string_literal` also reads
+    /// a template, a concatenation or a let as text.
+    pub(super) fn exact_string(&mut self, n: P<Node>) -> Option<String> {
+        let v = self.resolve_string(n)?;
+        self.consumed.insert(strip(n));
+        Some(v)
+    }
+
+    pub(super) fn resolve_string(&mut self, n: P<Node>) -> Option<String> {
+        let n = strip(n);
+        if ast::is_string_literal(n) || ast::is_no_substitution_template_literal(n) {
+            return Some(n.text().to_string());
+        }
+        if ast::is_identifier(n) {
+            let decl = self.decl_of(n)?;
+            if ast::is_variable_declaration(decl) && is_const_list(decl.parent()) {
+                return self.resolve_string(decl.initializer()?);
+            }
+        }
+        None
+    }
+
+    /// A number fixed when the workflow compiles: a numeric literal, or a const
+    /// whose initializer is one (Go `exactNumber`).
+    pub(super) fn exact_number(&mut self, n: P<Node>) -> Option<f64> {
+        self.consumed.insert(strip(n));
+        let n = strip(n);
+        if ast::is_numeric_literal(n) {
+            return Some(js_number(n.text()));
+        }
+        if ast::is_prefix_unary_expression(n) {
+            let pu = n.as_prefix_unary_expression();
+            let operand = strip(pu.operand());
+            if pu.operator() == Kind::MinusToken && ast::is_numeric_literal(operand) {
+                self.consumed.insert(operand);
+                return Some(-js_number(operand.text()));
+            }
+        }
+        if ast::is_identifier(n) {
+            let decl = self.decl_of(n)?;
+            if ast::is_variable_declaration(decl) && is_const_list(decl.parent()) {
+                return self.exact_number(decl.initializer()?);
+            }
+        }
+        None
+    }
+
     /// Runs `f` with the copy of the scope a fanout body extracts with.
-    fn in_child<R>(&mut self, item_var: &str, f: impl FnOnce(&mut Self) -> R) -> R {
+    pub(super) fn in_child<R>(&mut self, item_var: &str, f: impl FnOnce(&mut Self) -> R) -> R {
         let mut child = self.scope.clone();
         child.loop_vars.insert(item_var.to_string());
         let saved = std::mem::replace(&mut self.scope, child);
@@ -510,12 +923,21 @@ impl Dsl<'_, '_> {
     /// the lookup decides when the checker first creates the literal types in
     /// it, and union members print, and so become schema enums, in that
     /// creation order.
-    fn touch_type(&mut self, n: P<Node>) {
+    pub(super) fn touch_type(&mut self, n: P<Node>) {
         self.s.checker.get_type_at_location(n);
     }
 
-    fn infer_simple_type(&mut self, n: P<Node>) -> String {
+    pub(super) fn infer_simple_type(&mut self, n: P<Node>) -> String {
         let t = self.s.checker.get_type_at_location(n);
+        if t.flags().intersects(TypeFlags::StringLiteral) {
+            return "string".to_string();
+        }
+        if t.flags().intersects(TypeFlags::NumberLiteral) {
+            return "number".to_string();
+        }
+        if t.flags().intersects(TypeFlags::BooleanLiteral) {
+            return "boolean".to_string();
+        }
         let type_str = self.s.type_to_string(t);
         if type_str == "string" || type_str == "number" || type_str == "boolean" {
             return type_str;
@@ -526,7 +948,7 @@ impl Dsl<'_, '_> {
         "object".to_string()
     }
 
-    fn extract_steps(&mut self, body: P<Node>, increment_depth: bool) -> Vec<JsObj> {
+    pub(super) fn extract_steps(&mut self, body: P<Node>, increment_depth: bool) -> Vec<JsObj> {
         let mut steps = vec![];
         if !ast::is_block(body) {
             return steps;
@@ -535,9 +957,8 @@ impl Dsl<'_, '_> {
             self.scope.depth += 1;
         }
         for stmt in body.statements() {
-            if let Some(st) = self.extract_step(*stmt) {
-                steps.push(st);
-            }
+            let all = self.extract_checked_all(*stmt);
+            steps.extend(all);
         }
         if increment_depth {
             self.scope.depth -= 1;
@@ -545,7 +966,35 @@ impl Dsl<'_, '_> {
         steps
     }
 
+    /// `extract_checked` plus the steps the statement left to run after its
+    /// own: the guard of a destructured step result (Go `extractCheckedAll`).
+    pub(super) fn extract_checked_all(&mut self, stmt: P<Node>) -> Vec<JsObj> {
+        let mut steps: Vec<JsObj> = self.extract_checked(stmt).into_iter().collect();
+        steps.append(&mut self.trailing);
+        steps
+    }
+
+    /// `extractChecked` is `extract_step` for a DSL workflow, where a statement
+    /// that is neither a step nor a literal declaration is an error rather than
+    /// dropped.
+    pub(super) fn extract_checked(&mut self, stmt: P<Node>) -> Option<JsObj> {
+        let (errs_before, declared_before) = (self.errors.len(), self.declared);
+        let st = self.extract_step(stmt);
+        if st.is_none()
+            && self.strict
+            && self.errors.len() == errs_before
+            && self.declared == declared_before
+        {
+            self.add_derived_error(format!(
+                "The statement '{}' is not represented in the workflow graph, so it would be silently dropped. Move it into a step function, or express it as a step, an assignment, a loop or a branch.",
+                describe_statement(stmt)
+            ));
+        }
+        st
+    }
+
     fn extract_step(&mut self, stmt: P<Node>) -> Option<JsObj> {
+        self.consumed.insert(stmt);
         if ast::is_variable_statement(stmt) {
             return self.extract_variable_declaration(stmt);
         }
@@ -558,14 +1007,17 @@ impl Dsl<'_, '_> {
         if ast::is_switch_statement(stmt) {
             return Some(self.extract_switch(stmt));
         }
+        if ast::is_try_statement(stmt) {
+            return self.extract_try(stmt);
+        }
         if ast::is_for_of_statement(stmt) {
             let mut reason = String::new();
             let fanout = self.extract_sequential_fanout(stmt, &mut reason);
             if fanout.is_none() && contains_workflow_call(stmt.as_for_in_or_of_statement().statement()) {
                 let msg = if reason.is_empty() {
                     "its iterable must be a data array (an identifier or field like 'data.items'), not a computed/inline \
-                     iterable such as '[...Array(n).keys()]'. Use pikkuWorkflowComplexFunc for a control-flow/counting loop, \
-                     or iterate over a real input array."
+                     iterable such as '[...Array(n).keys()]'. Iterate over a real input array, or compute the list in \
+                     a pikku function and iterate over its result."
                         .to_string()
                 } else {
                     reason
@@ -581,7 +1033,13 @@ impl Dsl<'_, '_> {
             return self.extract_return(stmt);
         }
         if ast::is_throw_statement(stmt) {
-            return extract_throw_cancel(stmt);
+            let expr = strip(stmt.expression()?);
+            self.consumed.insert(expr);
+            let st = extract_throw_cancel(self, stmt);
+            if st.is_some() || !self.strict {
+                return st;
+            }
+            return self.extract_fail(stmt);
         }
         None
     }
@@ -596,44 +1054,78 @@ impl Dsl<'_, '_> {
             return None;
         }
         let decl = decls[0];
+        if self.scenario && self.is_virtual_user_name(decl) {
+            if let Some(init) = decl.initializer() { self.consume_path(init); }
+            // A name for a virtual user: `{ virtualUser: x }` resolves it to its id.
+            self.declared += 1;
+            return None;
+        }
         if !ast::is_identifier(decl.name().unwrap()) {
             return self.extract_destructured_declaration(decl);
         }
-        let var_name = decl.name().unwrap().text().to_string();
-        let init = decl.initializer();
-        if self.scope.depth > 0 {
-            self.add_error(format!(
-                "Variable declaration '{var_name}' inside block is not supported in DSL workflows. Move all let/const declarations to the top level."
-            ));
+        let var_name = self.decl_key(decl);
+        let Some(init) = decl.initializer() else {
+            self.state_vars.insert(var_name.clone());
+            if self.scope.depth > 0 {
+                // A fresh `let x` in a body that runs again starts from undefined.
+                return Some(jo!("type" => "set", "variable" => var_name));
+            }
+            self.declared += 1;
             return None;
-        }
-        let init = init?;
+        };
         if let Some(lit) = extract_literal_value(init) {
+            if self.scope.depth > 0 {
+                self.state_vars.insert(var_name.clone());
+                let expr = self.expr_tree(init);
+                return Some(jo!("type" => "set", "variable" => var_name, "value" => lit, "expr" => expr));
+            }
+            self.consume_literal(init);
             let typ = self.infer_simple_type(decl);
-            self.context_vars.set(var_name, ContextVar { typ, def: lit });
+            self.context_vars.set(var_name.clone(), ContextVar { typ, def: lit });
+            self.state_vars.insert(var_name);
+            self.declared += 1;
             return None;
         }
         if let Some(call) = awaited_call(Some(init)) {
+            // A `let` holding a step result is a variable in state, so it can be
+            // reassigned; a `const` stays a step output.
+            let state_bound = is_let_declaration(decl);
+            let ov = if state_bound { Js::Undef } else { Js::from(var_name.as_str()) };
+            let approval_var = if state_bound { "" } else { var_name.as_str() };
+            if self.scenario && !is_scenario_expect_step(call).is_empty() {
+                let step = self.extract_scenario_expect(call, ov.clone());
+                if let Some(mut step) = step {
+                    self.touch_type(decl);
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    return Some(step);
+                }
+            }
             if is_workflow_do_call(call) || is_scenario_step_call(call) {
                 let step = if is_scenario_step_call(call) {
-                    self.extract_scenario_step(call, Js::from(var_name.as_str()))
-                } else if is_inline_do_call(call) {
-                    self.extract_inline_step(call)
+                    self.extract_scenario_step(call, ov.clone())
                 } else {
-                    self.extract_rpc_step(call, Js::from(var_name.as_str()))
+                    self.extract_rpc_step(call, ov.clone())
                 };
-                if step.is_some() {
+                if let Some(mut step) = step {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
-                    return step;
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    return Some(step);
                 }
             }
             if is_workflow_approval_call(call) {
-                let step = self.extract_approval_step(call, var_name.as_str());
-                if step.is_some() {
+                let step = self.extract_approval_step(call, approval_var);
+                if let Some(mut step) = step {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
-                    return step;
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    return Some(step);
+                }
+            }
+            if is_workflow_wait_for_call(call) {
+                let step = self.extract_wait_for_step(call, ov.clone());
+                if let Some(mut step) = step {
+                    self.touch_type(decl);
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    return Some(step);
                 }
             }
             if is_parallel_fanout(call) || is_parallel_group(call) {
@@ -642,10 +1134,13 @@ impl Dsl<'_, '_> {
                 } else {
                     self.extract_parallel_group(call)
                 };
-                if step.is_some() {
+                if let Some(mut step) = step {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
-                    return step;
+                    self.bind_step_output(&mut step, &var_name, state_bound);
+                    if !state_bound {
+                        step.set("outputVar", var_name.as_str());
+                    }
+                    return Some(step);
                 }
             }
         }
@@ -654,17 +1149,20 @@ impl Dsl<'_, '_> {
             if m == "filter" {
                 if let Some(st) = self.extract_array_filter(init, &var_name) {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
+                    self.mark_output(var_name);
                     return Some(st);
                 }
             }
             if m == "some" || m == "every" {
                 if let Some(st) = self.extract_array_predicate(init, &var_name) {
                     self.touch_type(decl);
-                    self.scope.output_vars.insert(var_name);
+                    self.mark_output(var_name);
                     return Some(st);
                 }
             }
+        }
+        if self.strict {
+            return self.extract_state_declaration(&var_name, init);
         }
         None
     }
@@ -699,55 +1197,322 @@ impl Dsl<'_, '_> {
                                 }
                             }
                             self.touch_type(n);
-                            self.scope.output_vars.insert(n.text().to_string());
+                            self.mark_output(n.text().to_string());
                         }
                         return Some(step);
                     }
                 }
             }
         }
-        let call = awaited_call(init)?;
-        if !(is_workflow_do_call(call) || is_workflow_approval_call(call) || is_scenario_step_call(call) || is_parallel_group(call) || is_parallel_fanout(call)) {
+        let text = utf16_prefix(node_text(decl.parent().unwrap()), 60);
+        if ast::is_array_binding_pattern(name) {
+            self.refuse_pattern(name);
+            self.add_error(format!("The destructuring '{text}' uses an array pattern, which DSL workflows only allow as `const [a, b] = await Promise.all([...])`. Read the elements by index instead, e.g. `const first = data.items[0]`."));
             return None;
         }
-        self.add_error("Destructuring a step result is not supported in DSL workflows. Assign it to a variable first (e.g. `const result = await workflow.do(...)`) and read its properties.");
+        if !is_const_list(decl.parent()) {
+            self.refuse_pattern(name);
+            self.add_error(format!("The destructuring '{text}' declares its names with let or var. A destructured name is a read-only alias of the field it names: destructure with const, or declare a let per value (`let a = data.a`)."));
+            return None;
+        }
+        let init = init.map(strip);
+        let call = awaited_call(init);
+        if let Some(i) = init.filter(|i| ast::is_identifier(*i)) {
+            if self.is_input_param_node(i) && self.input_reassigned() {
+                self.refuse_pattern(name);
+                let param = i.text();
+                self.add_error(format!("The destructuring '{text}' reads the input parameter '{param}', which this workflow also assigns to. A destructured name reads the field wherever it is used, so it would not follow the new value. Destructure the value you assign instead (`const {{ a }} = await workflow.do(...)`), or stop reassigning '{param}'."));
+                return None;
+            }
+            if self.is_input_param_node(i) {
+                self.consumed.insert(i);
+                return self.bind_pattern(decl, name, Alias { root: "data", key: String::new(), path: vec![] }, i.text());
+            }
+        }
+        if let Some(call) = call.filter(|c| is_workflow_do_call(*c) || is_scenario_step_call(*c)) {
+            if !self.check_pattern(decl, name) {
+                self.refuse_pattern(name);
+                return None;
+            }
+            let key = self.fresh_key("result");
+            let step = if is_scenario_step_call(call) {
+                self.extract_scenario_step(call, Js::from(key.as_str()))
+            } else {
+                self.extract_rpc_step(call, Js::from(key.as_str()))
+            };
+            let Some(mut step) = step else {
+                self.refuse_pattern(name);
+                return None;
+            };
+            self.touch_type(decl);
+            self.bind_step_output(&mut step, &key, false);
+            if let Some(guard) = self.bind_pattern(decl, name, Alias { root: "step", key, path: vec![] }, "(intermediate value)") {
+                self.trailing.push(guard);
+            }
+            return Some(step);
+        }
+        if let Some(call) = call.filter(|c| {
+            is_workflow_wait_for_call(*c)
+                || is_workflow_approval_call(*c)
+                || is_parallel_group(*c)
+                || is_parallel_fanout(*c)
+                || !is_scenario_expect_step(*c).is_empty()
+        }) {
+            self.refuse_pattern(name);
+            let callee = node_text(call.expression().unwrap());
+            self.add_error(format!("Destructuring a step result is not supported for {callee}(...): only an awaited workflow.do result can be destructured. Assign it to a variable first (e.g. `const result = await {callee}(...)`) and read its properties."));
+            return None;
+        }
+        self.refuse_pattern(name);
+        let source = init.map(get_source_text).unwrap_or_default();
+        self.add_error(format!("The destructuring '{text}' reads from '{}'. A DSL workflow destructures only its input parameter (`const {{ a }} = data`) or an awaited step result (`const {{ a }} = await workflow.do(...)`). Reach a nested field with a nested pattern (`const {{ customer: {{ id }} }} = data`), or bind the value to a const and read its fields.", utf16_prefix(&source, 60)));
         None
+    }
+
+    /// `id` is the workflow's input parameter itself, not a name that shadows
+    /// it (Go `isInputParamNode`).
+    /// The body assigns to the input parameter somewhere, with =, a compound
+    /// assignment, ++ or -- (Go `inputReassigned`).
+    fn input_reassigned(&mut self) -> bool {
+        let params = self.arrow.parameters();
+        if params.len() < 2 || !params[1].name().is_some_and(ast::is_identifier) {
+            return false;
+        }
+        let param = params[1];
+        fn visit(d: &mut Dsl<'_, '_>, n: P<Node>, param: P<Node>, found: &mut bool) {
+            if *found {
+                return;
+            }
+            let mut is_input = |x: P<Node>| {
+                let x = strip(x);
+                ast::is_identifier(x) && d.decl_of(x) == Some(param)
+            };
+            let hit = if ast::is_binary_expression(n) {
+                let be = n.as_binary_expression();
+                ast::is_assignment_operator(be.operator_token().kind()) && is_input(be.left())
+            } else if ast::is_prefix_unary_expression(n) {
+                let pu = n.as_prefix_unary_expression();
+                matches!(pu.operator(), Kind::PlusPlusToken | Kind::MinusMinusToken) && is_input(pu.operand())
+            } else if ast::is_postfix_unary_expression(n) {
+                let pu = n.as_postfix_unary_expression();
+                matches!(pu.operator(), Kind::PlusPlusToken | Kind::MinusMinusToken) && is_input(pu.operand())
+            } else {
+                false
+            };
+            if hit {
+                *found = true;
+                return;
+            }
+            n.for_each_child(&mut |ch| {
+                visit(d, ch, param, found);
+                false
+            });
+        }
+        let mut found = false;
+        let body = self.arrow.body().unwrap();
+        visit(self, body, param, &mut found);
+        found
+    }
+
+    fn is_input_param_node(&mut self, id: P<Node>) -> bool {
+        let params = self.arrow.parameters();
+        params.len() >= 2 && self.decl_of(id) == Some(params[1])
+    }
+
+    /// Refuses what a destructuring would do that a path read does not: a
+    /// default, a rest element, an array pattern or a computed key (Go
+    /// `checkPattern`).
+    fn check_pattern(&mut self, owner: P<Node>, pattern: P<Node>) -> bool {
+        let owner = if ast::is_variable_declaration(owner) { owner.parent().unwrap() } else { owner };
+        let text = utf16_prefix(node_text(owner), 60);
+        if ast::is_array_binding_pattern(pattern) {
+            self.add_error(format!("The destructuring '{text}' nests an array pattern, which DSL workflows do not support. Read the elements by index instead, e.g. `const first = data.items[0]`."));
+            return false;
+        }
+        for el in pattern.elements() {
+            let el = *el;
+            let b = el.as_binding_element();
+            let el_name = el.name().unwrap();
+            if b.dot_dot_dot_token().is_some() {
+                self.add_error(format!("The destructuring '{text}' collects the remaining fields with '...{}', which the workflow graph cannot express. Destructure the fields you need by name, or read the whole value instead.", node_text(el_name)));
+                return false;
+            }
+            if el.initializer().is_some() {
+                self.add_error(format!("The destructuring '{text}' gives '{}' a default value. A default applies only when the field is undefined, which the workflow graph has no exact expression for. Destructure without the default and handle the missing value where it is read (e.g. `a === undefined ? 1 : a`).", node_text(el_name)));
+                return false;
+            }
+            if let Some(prop) = b.property_name() {
+                if !ast::is_identifier(prop) && !ast::is_string_literal(prop) {
+                    self.add_error(format!("The destructuring '{text}' uses the computed key '{}'. Destructure by a fixed property name, or read the value by index (e.g. `data[key]`).", node_text(prop)));
+                    return false;
+                }
+            }
+            let key = pattern_key(el);
+            if matches!(key.as_str(), "__proto__" | "constructor" | "prototype") {
+                self.add_error(format!("The destructuring '{text}' reads '{key}', which reaches the prototype and is not allowed in DSL workflows. Destructure the value's own fields."));
+                return false;
+            }
+            if is_workflow_wire_identifier(el_name) {
+                self.add_error(format!("The destructuring '{text}' binds '{0}', the name a DSL body calls its steps on. Bind the field to another name (`{{ {0}: other }}`).", el_name.text()));
+                return false;
+            }
+            if !ast::is_identifier(el_name) && !self.check_pattern(owner, el_name) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Binds every name of a refused destructuring, so a read of one adds no
+    /// second error to the refusal (Go `refusePattern`).
+    fn refuse_pattern(&mut self, pattern: P<Node>) {
+        for el in pattern.elements() {
+            let el = *el;
+            if !ast::is_binding_element(el) {
+                continue;
+            }
+            let n = el.name().unwrap();
+            if ast::is_identifier(n) {
+                self.aliases.insert(el, Alias { root: "data", key: String::new(), path: vec![Js::from(n.text())] });
+            } else {
+                self.refuse_pattern(n);
+            }
+        }
+    }
+
+    /// Makes every name of an object pattern an alias of the path it names
+    /// under `base`, and returns the guard that throws where the destructuring
+    /// would; `None` when the pattern is refused. `label` names `base` in the
+    /// message (Go `bindPattern`).
+    fn bind_pattern(&mut self, owner: P<Node>, pattern: P<Node>, base: Alias, label: &str) -> Option<JsObj> {
+        if !self.check_pattern(owner, pattern) {
+            self.refuse_pattern(pattern);
+            return None;
+        }
+        fn bind(d: &mut Dsl<'_, '_>, p: P<Node>, path: &[Js], prop: &str, base: &Alias, label: &str, branches: &mut Vec<JsObj>) {
+            branches.push(destructure_guard_arm(p, &Alias { root: base.root, key: base.key.clone(), path: path.to_vec() }, label, prop));
+            for el in p.elements() {
+                let el = *el;
+                let b = el.as_binding_element();
+                let name = el.name().unwrap();
+                let key = b.property_name().unwrap_or(name);
+                let mut at = path.to_vec();
+                at.push(Js::from(key.text()));
+                if ast::is_identifier(name) {
+                    d.aliases.insert(el, Alias { root: base.root, key: base.key.clone(), path: at });
+                } else {
+                    bind(d, name, &at, key.text(), base, label, branches);
+                }
+            }
+        }
+        let mut branches = vec![];
+        bind(self, pattern, &[], "", &base, label, &mut branches);
+        Some(jo!("type" => "branch", "branches" => branches, "elseSteps" => Js::Undef))
     }
 
     fn extract_expression_statement(&mut self, stmt: P<Node>) -> Option<JsObj> {
         let mut expr = stmt.expression().unwrap();
+        while ast::is_parenthesized_expression(expr) {
+            expr = expr.expression().unwrap();
+        }
+        if self.strict && ast::is_binary_expression(expr) && ast::is_assignment_operator(expr.as_binary_expression().operator_token().kind()) {
+            let be = expr.as_binary_expression();
+            if !ast::is_identifier(strip(be.left())) && (!spec_step_call(be.right()).is_empty() || spec_is_promise_all_shape(be.right())) {
+                self.add_error(format!(
+                    "The assignment '{}' writes a step result into '{}', which the workflow graph cannot hold: the step would run and the property keep its old value. Bind the result to its own name first (`const result = await workflow.do(...)`) and read that, or assign the name to the property of a let (`cur.x = result`).",
+                    utf16_prefix(node_text(stmt), 60),
+                    utf16_prefix(node_text(be.left()), 40)
+                ));
+                return None;
+            }
+        }
+        if let Some(st) = self.extract_scenario_context_write(expr) {
+            return Some(st);
+        }
+        if self.strict {
+            if let Some(st) = self.extract_state_update(expr) {
+                return Some(st);
+            }
+        }
         let mut output_var = String::new();
         let mut has_output = false;
+        // An assignment to a variable in state writes the step result there.
+        let mut state_bound = false;
         if ast::is_binary_expression(expr) && expr.as_binary_expression().operator_token().kind() == Kind::EqualsToken {
             let be = expr.as_binary_expression();
+            if self.alias_of(be.left()).is_some() {
+                self.add_error(format!(
+                    "The assignment '{}' writes to '{}', a destructured name. A destructured name is a read-only alias of the field it names: bind the new value to a new name.",
+                    utf16_prefix(node_text(stmt), 60),
+                    be.left().text()
+                ));
+                return None;
+            }
             if ast::is_identifier(be.left()) {
-                output_var = be.left().text().to_string();
+                self.consumed.extend([expr, be.left()]);
+                output_var = self.key_of(be.left());
                 has_output = true;
+                state_bound = self.is_state_bound(&output_var);
                 if self.context_vars.has(&output_var) {
                     let rhs_call = awaited_call(Some(be.right()));
-                    if rhs_call.is_none_or(|c| !(is_workflow_do_call(c) || is_workflow_approval_call(c))) {
+                    if rhs_call.is_none_or(|c| !(is_workflow_do_call(c) || is_workflow_wait_for_call(c) || is_workflow_approval_call(c))) {
                         if let Some(lit) = extract_literal_value(be.right()) {
-                            return Some(jo!("type" => "set", "variable" => output_var, "value" => lit));
+                            let e = self.expr_tree(be.right());
+                            return Some(jo!("type" => "set", "variable" => output_var, "value" => lit, "expr" => e));
                         }
-                        return Some(jo!("type" => "set", "variable" => output_var, "expression" => get_source_text(be.right())));
+                        let e = self.expr_tree(be.right());
+                        return Some(jo!("type" => "set", "variable" => output_var, "expression" => get_source_text(be.right()), "expr" => e));
                     }
                 }
             }
             expr = be.right();
         }
-        let call = awaited_call(Some(expr))?;
-        let ov = if has_output { Js::from(output_var.as_str()) } else { Js::Undef };
+        let Some(call) = awaited_call(Some(expr)) else {
+            if self.strict && has_output && self.scope.output_vars.contains(&output_var) {
+                self.add_error(format!(
+                    "The assignment '{}' reassigns '{}', which holds a step result: later reads of it would still see the step result, not the new value. Declare it with a default (let {} = 0) before the step, or bind the new value to a new name.",
+                    utf16_prefix(node_text(stmt), 60),
+                    output_var,
+                    output_var
+                ));
+            }
+            return None;
+        };
+        let ov = if has_output && !state_bound { Js::from(output_var.as_str()) } else { Js::Undef };
+        if self.scenario && is_scenario_run_scheduled_task(call) {
+            return self.extract_run_scheduled_task(call);
+        }
+        if self.scenario && !is_scenario_expect_step(call).is_empty() {
+            let mut step = self.extract_scenario_expect(call, ov);
+            if has_output && !output_var.is_empty() {
+                if let Some(st) = step.as_mut() {
+                    self.touch_type(expr);
+                    self.bind_step_output(st, &output_var, state_bound);
+                }
+            }
+            return step;
+        }
         if is_workflow_do_call(call) || is_scenario_step_call(call) {
-            let step = if is_scenario_step_call(call) {
+            let mut step = if is_scenario_step_call(call) {
                 self.extract_scenario_step(call, ov)
-            } else if is_inline_do_call(call) {
-                self.extract_inline_step(call)
             } else {
                 self.extract_rpc_step(call, ov)
             };
-            if has_output && !output_var.is_empty() && step.is_some() {
-                self.touch_type(expr);
-                self.scope.output_vars.insert(output_var);
+            if has_output && !output_var.is_empty() {
+                if let Some(st) = step.as_mut() {
+                    self.touch_type(expr);
+                    self.bind_step_output(st, &output_var, state_bound);
+                }
+            }
+            return step;
+        }
+        if is_workflow_wait_for_call(call) {
+            let mut step = self.extract_wait_for_step(call, ov);
+            if has_output && !output_var.is_empty() {
+                if let Some(st) = step.as_mut() {
+                    self.touch_type(expr);
+                    self.bind_step_output(st, &output_var, state_bound);
+                }
             }
             return step;
         }
@@ -761,245 +1526,35 @@ impl Dsl<'_, '_> {
             return self.extract_milestone_step(call);
         }
         if is_workflow_approval_call(call) {
-            let step = self.extract_approval_step(call, &output_var);
-            if !output_var.is_empty() && step.is_some() {
-                self.touch_type(expr);
-                self.scope.output_vars.insert(output_var);
+            let approval_var = if state_bound { "" } else { output_var.as_str() };
+            let mut step = self.extract_approval_step(call, approval_var);
+            if !output_var.is_empty() {
+                if let Some(st) = step.as_mut() {
+                    self.touch_type(expr);
+                    self.bind_step_output(st, &output_var, state_bound);
+                }
             }
             return step;
         }
-        if is_parallel_fanout(call) {
-            return self.extract_parallel_fanout(call);
-        }
-        if is_parallel_group(call) {
-            return self.extract_parallel_group(call);
+        if is_parallel_fanout(call) || is_parallel_group(call) {
+            let step = if is_parallel_fanout(call) {
+                self.extract_parallel_fanout(call)
+            } else {
+                self.extract_parallel_group(call)
+            };
+            return match step {
+                Some(mut st) if has_output && !output_var.is_empty() => {
+                    self.touch_type(expr);
+                    self.bind_step_output(&mut st, &output_var, state_bound);
+                    if !state_bound {
+                        st.set("outputVar", output_var.as_str());
+                    }
+                    Some(st)
+                }
+                other => other,
+            };
         }
         None
-    }
-
-    /// `outputVar` is a string or undefined.
-    fn extract_rpc_step(&mut self, call: P<Node>, output_var: Js) -> Option<JsObj> {
-        let args = call.arguments();
-        if args.len() < 2 {
-            return None;
-        }
-        let r = (|| -> Result<JsObj, &'static str> {
-            let step_name = self.string_literal(args[0])?;
-            let rpc_name = self.string_literal(args[1])?;
-            let inputs = if args.len() >= 3 { self.extract_input_sources(args[2]) } else { Js::Undef };
-            let expect_eventually = is_workflow_expect_eventually_call(call);
-            let options_index = if expect_eventually { 4 } else { 3 };
-            let options_arg = args.get(options_index).copied();
-            let options = match options_arg {
-                Some(o) if ast::is_object_literal_expression(o) => self.extract_step_options(o),
-                _ => Js::Undef,
-            };
-            Ok(jo!(
-                "type" => "rpc",
-                "stepName" => step_name,
-                "rpcName" => rpc_name,
-                "outputVar" => output_var,
-                "inputs" => inputs,
-                "options" => options,
-                "virtualUser" => extract_virtual_user_from_options(options_arg),
-                "expectEventually" => if expect_eventually { Js::Bool(true) } else { Js::Undef },
-            ))
-        })();
-        match r {
-            Ok(o) => Some(o),
-            Err(e) => {
-                self.add_error(format!("Failed to extract RPC step: {e}"));
-                None
-            }
-        }
-    }
-
-    fn extract_scenario_step(&mut self, call: P<Node>, output_var: Js) -> Option<JsObj> {
-        let phase = scenario_step_phase(call);
-        if phase.is_empty() {
-            return None;
-        }
-        let args = call.arguments();
-        if args.len() < 2 {
-            return None;
-        }
-        let step_name = match self.string_literal(args[0]) {
-            Ok(v) => v,
-            Err(e) => {
-                self.add_error(format!("Failed to extract scenario step: {e}"));
-                return None;
-            }
-        };
-        let step_func = self.string_literal(args[1]).unwrap_or_else(|_| DYNAMIC_SCENARIO_STEP_TARGET.to_string());
-        let inputs = if args.len() >= 3 { self.extract_input_sources(args[2]) } else { Js::Undef };
-        let options_arg = args.get(3).copied();
-        let options = match options_arg {
-            Some(o) if ast::is_object_literal_expression(o) => self.extract_step_options(o),
-            _ => Js::Undef,
-        };
-        Some(jo!(
-            "type" => "scenarioStep",
-            "stepName" => step_name,
-            "stepFunc" => step_func,
-            "phase" => phase,
-            "outputVar" => output_var,
-            "inputs" => inputs,
-            "options" => options,
-            "virtualUser" => extract_virtual_user_from_options(options_arg),
-        ))
-    }
-
-    fn extract_inline_step(&mut self, call: P<Node>) -> Option<JsObj> {
-        let args = call.arguments();
-        if args.len() < 2 {
-            return None;
-        }
-        let step_name = match self.string_literal(args[0]) {
-            Ok(v) => v,
-            Err(e) => {
-                self.add_error(format!("Failed to extract inline step: {e}"));
-                return None;
-            }
-        };
-        let mut options = Js::Undef;
-        if args.len() >= 3 {
-            let opt = args[args.len() - 1];
-            if ast::is_object_literal_expression(opt) {
-                options = self.extract_step_options(opt);
-            }
-        }
-        Some(jo!("type" => "inline", "stepName" => step_name, "options" => options))
-    }
-
-    fn extract_step_options(&mut self, obj: P<Node>) -> Js {
-        let mut options = JsObj::new();
-        for p in obj.properties() {
-            if !ast::is_property_assignment(*p) || !p.name().is_some_and(ast::is_identifier) {
-                continue;
-            }
-            let init = p.initializer().unwrap();
-            match p.name().unwrap().text() {
-                "retries" => {
-                    if let Some(v) = extract_number_literal(init) {
-                        options.set("retries", v);
-                    }
-                }
-                "retryDelay" => {
-                    if ast::is_string_literal(init) {
-                        options.set("retryDelay", init.text());
-                    } else if let Some(v) = extract_number_literal(init) {
-                        options.set("retryDelay", v);
-                    }
-                }
-                "compensate" => {
-                    if init.kind() == Kind::FalseKeyword {
-                        options.set("compensate", false);
-                    } else {
-                        self.add_error("compensate on a call site can only be `false`: a step's compensation is declared on the function itself.");
-                    }
-                }
-                "description" => {
-                    if let Ok(v) = self.string_literal(init) {
-                        options.set("description", v);
-                    }
-                }
-                _ => {}
-            }
-        }
-        if options.defined_len() == 0 { Js::Undef } else { Js::Obj(options) }
-    }
-
-    fn extract_sleep_step(&mut self, call: P<Node>) -> Option<JsObj> {
-        let args = call.arguments();
-        if args.len() < 2 {
-            return None;
-        }
-        let step_name = match self.string_literal(args[0]) {
-            Ok(v) => v,
-            Err(e) => {
-                self.add_error(format!("Failed to extract sleep step: {e}"));
-                return None;
-            }
-        };
-        let duration = if let Some(v) = extract_number_literal(args[1]) {
-            Js::Num(v)
-        } else if let Ok(v) = self.string_literal(args[1]) {
-            Js::Str(v)
-        } else {
-            return Some(jo!("type" => "sleep", "stepName" => step_name, "duration" => "", "expression" => node_text(args[1])));
-        };
-        Some(jo!("type" => "sleep", "stepName" => step_name, "duration" => duration))
-    }
-
-    fn extract_suspend_step(&mut self, call: P<Node>) -> Option<JsObj> {
-        let args = call.arguments();
-        if args.is_empty() {
-            return None;
-        }
-        match self.string_literal(args[0]) {
-            Ok(reason) => Some(jo!("type" => "suspend", "reason" => reason)),
-            Err(e) => {
-                self.add_error(format!("Failed to extract suspend step: {e}"));
-                None
-            }
-        }
-    }
-
-    fn extract_milestone_step(&mut self, call: P<Node>) -> Option<JsObj> {
-        let args = call.arguments();
-        if args.is_empty() {
-            return None;
-        }
-        match self.string_literal(args[0]) {
-            Ok(name) => Some(jo!("type" => "milestone", "name" => name)),
-            Err(e) => {
-                self.add_error(format!("Failed to extract milestone step: {e}"));
-                None
-            }
-        }
-    }
-
-    /// The approval policy (expiry, approvers, approverScope) is read from the
-    /// literal options; `schema` is a runtime value and is left out.
-    fn extract_approval_step(&mut self, call: P<Node>, output_var: &str) -> Option<JsObj> {
-        let args = call.arguments();
-        if args.is_empty() {
-            return None;
-        }
-        let reason = match self.string_literal(args[0]) {
-            Ok(v) => v,
-            Err(e) => {
-                self.add_error(format!("Failed to extract approval step: {e}"));
-                return None;
-            }
-        };
-        let mut step = jo!("type" => "approval", "reason" => reason);
-        if !output_var.is_empty() {
-            step.set("outputVar", output_var);
-        }
-        if args.len() > 1 && ast::is_object_literal_expression(args[1]) {
-            for p in args[1].properties() {
-                if !ast::is_property_assignment(*p) {
-                    continue;
-                }
-                let name = node_text(p.name().unwrap());
-                let init = p.initializer().unwrap();
-                if name == "expiry" {
-                    if ast::is_numeric_literal(init) {
-                        step.set("expiry", js_number(init.text()));
-                    } else if ast::is_string_literal(init) {
-                        step.set("expiry", init.text());
-                    }
-                }
-                if name == "approvers" && ast::is_string_literal(init) {
-                    step.set("approvers", init.text());
-                }
-                if name == "approverScope" && ast::is_string_literal(init) {
-                    step.set("approverScope", init.text());
-                }
-            }
-        }
-        Some(step)
     }
 
     fn extract_branch(&mut self, stmt: P<Node>) -> JsObj {
@@ -1007,15 +1562,17 @@ impl Dsl<'_, '_> {
         let mut else_steps = Js::Undef;
         let mut current = Some(stmt);
         while let Some(cur) = current {
+            self.consumed.insert(cur);
             let is = cur.as_if_statement();
             let cond = parse_condition(is.expression());
+            let cond_expr = self.expr_tree(is.expression());
             let then = is.then_statement();
             let steps = if ast::is_block(then) {
                 self.extract_steps(then, true)
             } else {
                 self.extract_steps_from_statement(then)
             };
-            branches.push(jo!("condition" => cond, "steps" => steps));
+            branches.push(jo!("condition" => cond, "conditionExpr" => cond_expr, "steps" => steps));
             match is.else_statement() {
                 None => current = None,
                 Some(e) if ast::is_if_statement(e) => current = Some(e),
@@ -1035,14 +1592,15 @@ impl Dsl<'_, '_> {
 
     fn extract_steps_from_statement(&mut self, stmt: P<Node>) -> Vec<JsObj> {
         self.scope.depth += 1;
-        let st = self.extract_step(stmt);
+        let steps = self.extract_checked_all(stmt);
         self.scope.depth -= 1;
-        st.into_iter().collect()
+        steps
     }
 
     fn extract_switch(&mut self, stmt: P<Node>) -> JsObj {
         let ss = stmt.as_switch_statement();
         let expression = get_source_text(ss.expression());
+        let expr_tree = self.expr_tree(ss.expression());
         let mut cases = vec![];
         let mut default_steps = Js::Undef;
         for clause in ss.case_block().as_case_block().clauses().nodes() {
@@ -1050,12 +1608,17 @@ impl Dsl<'_, '_> {
             if clause.kind() == Kind::CaseClause {
                 let (value, expr) = extract_case_value(cl.expression().unwrap());
                 let steps = self.extract_case_steps(cl.statements().nodes());
-                cases.push(jo!("value" => value, "expression" => expr, "steps" => steps));
+                let breaks = steps.is_empty() && !cl.statements().nodes().is_empty();
+                let mut entry = jo!("value" => value, "expression" => expr, "steps" => steps);
+                if breaks {
+                    entry.set("breaks", true);
+                }
+                cases.push(entry);
             } else {
                 default_steps = Js::from(self.extract_case_steps(cl.statements().nodes()));
             }
         }
-        jo!("type" => "switch", "expression" => expression, "cases" => cases, "defaultSteps" => default_steps)
+        jo!("type" => "switch", "expression" => expression, "expr" => expr_tree, "cases" => cases, "defaultSteps" => default_steps)
     }
 
     fn extract_case_steps(&mut self, stmts: &[P<Node>]) -> Vec<JsObj> {
@@ -1065,9 +1628,8 @@ impl Dsl<'_, '_> {
             if stmt.kind() == Kind::BreakStatement {
                 break;
             }
-            if let Some(st) = self.extract_step(*stmt) {
-                steps.push(st);
-            }
+            let all = self.extract_checked_all(*stmt);
+            steps.extend(all);
         }
         self.scope.depth -= 1;
         steps
@@ -1075,213 +1637,25 @@ impl Dsl<'_, '_> {
 
     fn extract_array_filter(&mut self, call: P<Node>, output_var: &str) -> Option<JsObj> {
         let (source_var, item_var, cond) = arrow_item_predicate(call)?;
-        Some(jo!("type" => "filter", "sourceVar" => source_var, "itemVar" => item_var, "condition" => cond, "outputVar" => output_var))
+        Some(jo!("type" => "filter", "sourceVar" => source_var, "itemVar" => item_var, "condition" => cond, "outputVar" => output_var, "expr" => self.expr_tree(call)))
     }
 
     fn extract_array_predicate(&mut self, call: P<Node>, output_var: &str) -> Option<JsObj> {
         let mode = property_call_name(call);
         let (source_var, item_var, cond) = arrow_item_predicate(call)?;
-        Some(jo!("type" => "arrayPredicate", "mode" => mode, "sourceVar" => source_var, "itemVar" => item_var, "condition" => cond, "outputVar" => output_var))
-    }
-
-    fn extract_fanout_body_step(&mut self, stmt: P<Node>, body: &mut Vec<JsObj>) {
-        if ast::is_variable_statement(stmt) {
-            let decls = declarations(stmt);
-            if decls.len() != 1 {
-                return;
-            }
-            let decl = decls[0];
-            let Some(call) = awaited_call(decl.initializer()) else { return };
-            if !is_workflow_do_call(call) && !is_scenario_step_call(call) {
-                return;
-            }
-            let name = decl.name().unwrap();
-            let var_name = if ast::is_identifier(name) { Js::from(name.text()) } else { Js::Undef };
-            let step = if is_scenario_step_call(call) {
-                self.extract_scenario_step(call, var_name.clone())
-            } else {
-                self.extract_rpc_step(call, var_name.clone())
-            };
-            let Some(step) = step else { return };
-            if let Js::Str(n) = var_name {
-                self.touch_type(decl);
-                self.scope.output_vars.insert(n);
-            }
-            body.push(step);
-            return;
-        }
-        if !ast::is_expression_statement(stmt) && !ast::is_return_statement(stmt) {
-            return;
-        }
-        let Some(expr) = stmt.expression() else { return };
-        let Some(call) = call_of(expr) else { return };
-        let st = if is_workflow_sleep_call(call) {
-            self.extract_sleep_step(call)
-        } else if is_workflow_suspend_call(call) {
-            self.extract_suspend_step(call)
-        } else if is_workflow_milestone_call(call) {
-            self.extract_milestone_step(call)
-        } else if is_scenario_step_call(call) {
-            self.extract_scenario_step(call, Js::Undef)
-        } else if is_workflow_do_call(call) {
-            self.extract_rpc_step(call, Js::Undef)
-        } else {
-            None
-        };
-        if let Some(st) = st {
-            body.push(st);
-        }
-    }
-
-    fn extract_parallel_fanout(&mut self, call: P<Node>) -> Option<JsObj> {
-        match self.match_parallel_fanout(call) {
-            Ok(step) => Some(step),
-            Err(why) => {
-                if self.strict {
-                    self.add_error(format!(
-                        "The parallel fanout '{}' could not be expressed in a DSL workflow, so it would be silently dropped from the graph: {why}",
-                        utf16_prefix(&node_text(call), 60)
-                    ));
-                }
-                None
-            }
-        }
-    }
-
-    fn match_parallel_fanout(&mut self, call: P<Node>) -> Result<JsObj, &'static str> {
-        let map_call = call.arguments()[0];
-        if !ast::is_call_expression(map_call) || !ast::is_property_access_expression(map_call.expression().unwrap()) {
-            return Err("Promise.all needs 'items.map(...)' as its argument.");
-        }
-        let Some(source_var) = extract_source_path(map_call.expression().unwrap().expression().unwrap()) else {
-            return Err("the array being mapped must be a data array (an identifier or field like 'data.items'), not a computed expression or a call such as 'items.filter(...).map(...)'. Compute it in a step first.");
-        };
-        let margs = map_call.arguments();
-        if margs.is_empty() || !ast::is_arrow_function(margs[0]) {
-            return Err("the map callback must be an inline arrow function.");
-        }
-        let map_fn = margs[0];
-        let params = map_fn.parameters();
-        if params.is_empty() || !params[0].name().is_some_and(ast::is_identifier) {
-            return Err("the map callback must take the item as a plain identifier parameter (no destructuring).");
-        }
-        let item_var = params[0].name().unwrap().text().to_string();
-        let body = self.in_child(&item_var, |c| {
-            let mut body = vec![];
-            let fb = map_fn.body().unwrap();
-            if ast::is_block(fb) {
-                for stmt in fb.statements() {
-                    c.extract_fanout_body_step(*stmt, &mut body);
-                }
-            } else if let Some(do_call) = call_of(fb) {
-                if is_scenario_step_call(do_call) {
-                    if let Some(st) = c.extract_scenario_step(do_call, Js::Undef) {
-                        body.push(st);
-                    }
-                } else if is_workflow_do_call(do_call) {
-                    if let Some(st) = c.extract_rpc_step(do_call, Js::Undef) {
-                        body.push(st);
-                    }
-                }
-            }
-            body
-        });
-        if body.is_empty() {
-            return Err("the map callback contains no 'workflow.do' call the DSL can model. Use pikkuWorkflowComplexFunc for work that is not a flat list of steps.");
-        }
-        Ok(jo!("type" => "fanout", "sourceVar" => source_var, "itemVar" => item_var, "mode" => "parallel", "body" => body))
-    }
-
-    fn extract_parallel_group(&mut self, call: P<Node>) -> Option<JsObj> {
-        let args = call.arguments();
-        if args.is_empty() || !ast::is_array_literal_expression(args[0]) {
-            return None;
-        }
-        let mut children = vec![];
-        for el in args[0].elements() {
-            if !ast::is_call_expression(*el) {
-                continue;
-            }
-            let st = if is_scenario_step_call(*el) {
-                self.extract_scenario_step(*el, Js::Undef)
-            } else if is_workflow_do_call(*el) {
-                self.extract_rpc_step(*el, Js::Undef)
-            } else {
-                None
-            };
-            if let Some(st) = st {
-                children.push(st);
-            }
-        }
-        if children.is_empty() {
-            return None;
-        }
-        Some(jo!("type" => "parallel", "children" => children))
-    }
-
-    /// Reads a `timeBetween` from an `await workflow.sleep(...)` expression
-    /// statement; `None` when the statement is not one or its duration does not
-    /// resolve.
-    fn sleep_time_between(&mut self, stmt: P<Node>) -> Option<String> {
-        if !ast::is_expression_statement(stmt) {
-            return None;
-        }
-        let call = awaited_call(stmt.expression())?;
-        if !is_workflow_sleep_call(call) {
-            return None;
-        }
-        let args = call.arguments();
-        if args.len() < 2 {
-            return None;
-        }
-        if let Some(v) = extract_number_literal(args[1]) {
-            return Some(format!("{}ms", crate::jsjson::format_number(v)));
-        }
-        self.string_literal(args[1]).ok()
-    }
-
-    fn extract_sequential_fanout(&mut self, stmt: P<Node>, reason: &mut String) -> Option<JsObj> {
-        if !is_sequential_fanout(stmt) {
-            return None;
-        }
-        let (item_var, source_var) = extract_for_of_variable(stmt)?;
-        let loop_body = stmt.as_for_in_or_of_statement().statement();
-        let body_statements: Vec<P<Node>> =
-            if ast::is_block(loop_body) { loop_body.statements().to_vec() } else { vec![loop_body] };
-        let (body, time_between) = self.in_child(&item_var, |c| {
-            let mut body = vec![];
-            let mut time_between = Js::Undef;
-            for st in &body_statements {
-                c.extract_fanout_body_step(*st, &mut body);
-                if let Some(v) = c.sleep_time_between(*st) {
-                    time_between = Js::Str(v);
-                }
-                if ast::is_if_statement(*st) {
-                    let then = st.as_if_statement().then_statement();
-                    if ast::is_block(then) {
-                        for ts in then.statements() {
-                            if let Some(v) = c.sleep_time_between(*ts) {
-                                time_between = Js::Str(v);
-                            }
-                        }
-                    }
-                }
-            }
-            (body, time_between)
-        });
-        if body.is_empty() {
-            let branching = body_statements.iter().any(|s| ast::is_if_statement(*s) || ast::is_switch_statement(*s));
-            *reason = if branching {
-                "its body only calls 'workflow.do' inside an if/switch, and a DSL fanout body is a flat list of steps with no branch member — the DSL cannot express a per-item condition. Use pikkuWorkflowComplexFunc, or lift the condition out of the loop.".to_string()
-            } else {
-                "its body contains no 'workflow.do' call the DSL can model. Use pikkuWorkflowComplexFunc for a loop that does other work.".to_string()
-            };
-            return None;
-        }
-        Some(jo!("type" => "fanout", "sourceVar" => source_var, "itemVar" => item_var, "mode" => "sequential", "body" => body, "timeBetween" => time_between))
+        Some(jo!("type" => "arrayPredicate", "mode" => mode, "sourceVar" => source_var, "itemVar" => item_var, "condition" => cond, "outputVar" => output_var, "expr" => self.expr_tree(call)))
     }
 
     fn extract_output_binding(&mut self, expr: P<Node>) -> JsObj {
+        if let Some(a) = self.alias_of(expr) {
+            if let Some(src) = a.input_source() {
+                return src;
+            }
+            return jo!("from" => "expression", "expression" => get_source_text(expr));
+        }
+        if ast::is_property_access_expression(expr) && self.alias_of(expr.expression().unwrap()).is_some() {
+            return jo!("from" => "expression", "expression" => get_source_text(expr));
+        }
         if ast::is_property_access_expression(expr) {
             let prop_path = expr.name().unwrap().text();
             let recv = expr.expression().unwrap();
@@ -1291,11 +1665,12 @@ impl Dsl<'_, '_> {
                 return jo!("from" => "input", "path" => prop_path);
             }
             if ast::is_identifier(recv) {
-                let obj_name = recv.text();
+                let obj_name = self.key_of(recv);
+                let obj_name = obj_name.as_str();
                 if self.scope.output_vars.contains(obj_name) {
                     return jo!("from" => "outputVar", "name" => obj_name, "path" => prop_path);
                 }
-                if self.context_vars.has(obj_name) {
+                if self.is_state_var(obj_name) {
                     return jo!("from" => "stateVar", "name" => obj_name, "path" => prop_path);
                 }
                 if self.is_input_param(obj_name) {
@@ -1304,11 +1679,12 @@ impl Dsl<'_, '_> {
             }
         }
         if ast::is_identifier(expr) {
-            let name = expr.text();
+            let name = self.key_of(expr);
+            let name = name.as_str();
             if self.scope.output_vars.contains(name) {
                 return jo!("from" => "outputVar", "name" => name);
             }
-            if self.context_vars.has(name) {
+            if self.is_state_var(name) {
                 return jo!("from" => "stateVar", "name" => name);
             }
             if self.is_input_param(name) {
@@ -1325,24 +1701,25 @@ impl Dsl<'_, '_> {
         let expr = stmt.expression()?;
         if let Some(call) = call_of(expr) {
             if is_workflow_do_call(call) {
-                if is_inline_do_call(call) {
-                    return self.extract_inline_step(call);
-                }
-                return self.extract_rpc_step(call, Js::Undef);
+                let mut step = self.extract_rpc_step(call, Js::Undef)?;
+                step.set("returns", Js::Bool(true));
+                return Some(step);
             }
             if is_workflow_sleep_call(call) {
                 return self.extract_sleep_step(call);
             }
         }
+        let output_expr = self.expr_tree(expr);
         if ast::is_identifier(expr) {
-            let name = expr.text();
-            if self.scope.output_vars.contains(name) || self.context_vars.has(name) {
-                return Some(jo!("type" => "return", "outputs" => JsObj::new(), "spread" => vec![name.to_string()]));
+            let name = self.key_of(expr);
+            let name = name.as_str();
+            if self.scope.output_vars.contains(name) || self.is_state_var(name) {
+                return Some(jo!("type" => "return", "outputs" => JsObj::new(), "spread" => vec![name.to_string()], "outputExpr" => output_expr));
             }
-            return None;
+            return Some(jo!("type" => "return", "outputs" => JsObj::new(), "outputExpr" => output_expr));
         }
         if !ast::is_object_literal_expression(expr) {
-            return None;
+            return Some(jo!("type" => "return", "outputs" => JsObj::new(), "outputExpr" => output_expr));
         }
         let mut outputs = JsObj::new();
         let mut spread: Vec<String> = vec![];
@@ -1352,11 +1729,14 @@ impl Dsl<'_, '_> {
                     continue;
                 }
                 let prop_name = p.name().unwrap().text();
-                let binding = if ast::is_shorthand_property_assignment(*p) {
-                    if self.scope.output_vars.contains(prop_name) {
-                        jo!("from" => "outputVar", "name" => prop_name)
-                    } else if self.context_vars.has(prop_name) {
-                        jo!("from" => "stateVar", "name" => prop_name)
+                let binding = if ast::is_shorthand_property_assignment(*p) && self.alias_of(p.name().unwrap()).is_some() {
+                    self.extract_output_binding(p.name().unwrap())
+                } else if ast::is_shorthand_property_assignment(*p) {
+                    let key = self.key_of(p.name().unwrap());
+                    if self.scope.output_vars.contains(&key) {
+                        jo!("from" => "outputVar", "name" => key.as_str())
+                    } else if self.is_state_var(&key) {
+                        jo!("from" => "stateVar", "name" => key.as_str())
                     } else {
                         jo!("from" => "input", "path" => prop_name)
                     }
@@ -1368,10 +1748,7 @@ impl Dsl<'_, '_> {
                 spread.push(p.expression().unwrap().text().to_string());
             }
         }
-        if outputs.defined_len() == 0 && spread.is_empty() {
-            return None;
-        }
-        let mut ret = jo!("type" => "return", "outputs" => outputs);
+        let mut ret = jo!("type" => "return", "outputs" => outputs, "outputExpr" => output_expr);
         if !spread.is_empty() {
             ret.set("spread", spread);
         }
@@ -1379,8 +1756,8 @@ impl Dsl<'_, '_> {
     }
 
     /// An object of input sources, "passthrough" or undefined.
-    fn extract_input_sources(&mut self, n: P<Node>) -> Js {
-        if ast::is_identifier(n) && (self.is_input_param(n.text()) || self.scope.output_vars.contains(n.text())) {
+    pub(super) fn extract_input_sources(&mut self, n: P<Node>) -> Js {
+        if ast::is_identifier(n) && (self.is_input_param(n.text()) || { let k = self.key_of(n); self.scope.output_vars.contains(&k) }) {
             return Js::from("passthrough");
         }
         if !ast::is_object_literal_expression(n) {
@@ -1395,11 +1772,17 @@ impl Dsl<'_, '_> {
                 continue;
             }
             let prop_name = p.name().unwrap().text();
-            let source = if ast::is_shorthand_property_assignment(*p) {
+            let alias = if ast::is_shorthand_property_assignment(*p) { self.alias_of(p.name().unwrap()) } else { None };
+            let source = if let Some(a) = alias {
+                a.input_source()
+            } else if ast::is_shorthand_property_assignment(*p) {
+                let key = self.key_of(p.name().unwrap());
                 Some(if self.scope.loop_vars.contains(prop_name) {
                     jo!("from" => "item", "path" => prop_name)
-                } else if self.scope.output_vars.contains(prop_name) {
-                    jo!("from" => "outputVar", "name" => prop_name)
+                } else if self.scope.output_vars.contains(&key) {
+                    jo!("from" => "outputVar", "name" => key.as_str())
+                } else if self.is_state_var(&key) {
+                    jo!("from" => "stateVar", "name" => key.as_str())
                 } else if let Some(v) = self.resolve_constant_value(p.name().unwrap()) {
                     jo!("from" => "literal", "value" => v)
                 } else {
@@ -1416,8 +1799,15 @@ impl Dsl<'_, '_> {
     }
 
     fn extract_input_source(&mut self, n: P<Node>) -> Option<JsObj> {
+        if let Some(a) = self.alias_of(n) {
+            return a.input_source();
+        }
+        if ast::is_property_access_expression(n) && self.alias_of(n.expression().unwrap()).is_some() {
+            return None;
+        }
         if ast::is_property_access_expression(n) && n.expression().is_some_and(ast::is_identifier) {
             let obj_name = n.expression().unwrap().text();
+            let obj_key = self.key_of(n.expression().unwrap());
             let prop_name = n.name().unwrap().text();
             if self.is_input_param(obj_name) {
                 return Some(jo!("from" => "input", "path" => prop_name));
@@ -1425,17 +1815,24 @@ impl Dsl<'_, '_> {
             if self.scope.loop_vars.contains(obj_name) {
                 return Some(jo!("from" => "item", "path" => prop_name));
             }
-            if self.scope.output_vars.contains(obj_name) {
-                return Some(jo!("from" => "outputVar", "name" => obj_name, "path" => prop_name));
+            if self.scope.output_vars.contains(&obj_key) {
+                return Some(jo!("from" => "outputVar", "name" => obj_key.as_str(), "path" => prop_name));
+            }
+            if self.is_state_var(&obj_key) {
+                return Some(jo!("from" => "stateVar", "name" => obj_key.as_str(), "path" => prop_name));
             }
         }
         if ast::is_identifier(n) {
             let name = n.text();
+            let key = self.key_of(n);
             if self.scope.loop_vars.contains(name) {
                 return Some(jo!("from" => "item", "path" => name));
             }
-            if self.scope.output_vars.contains(name) {
-                return Some(jo!("from" => "outputVar", "name" => name));
+            if self.scope.output_vars.contains(&key) {
+                return Some(jo!("from" => "outputVar", "name" => key.as_str()));
+            }
+            if self.is_state_var(&key) {
+                return Some(jo!("from" => "stateVar", "name" => key.as_str()));
             }
             if let Some(v) = self.resolve_constant_value(n) {
                 return Some(jo!("from" => "literal", "value" => v));

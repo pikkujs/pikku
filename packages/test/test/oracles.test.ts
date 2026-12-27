@@ -2,7 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createTrace } from '@pikku/core/trace'
 import type { FinishedSpan, Tracer } from '@pikku/core/trace'
-import { OtlpTracer } from '@pikku/core/otlp'
+import { createRuntimeTelemetry } from '@pikku/otel'
 import { createSecretValue } from '@pikku/core/classification'
 import { SignedQueueService, type QueueService } from '@pikku/core/queue'
 import type { Logger, SecretService } from '@pikku/core/services'
@@ -23,12 +23,12 @@ describe('the span oracle matches core’s tracer', () => {
   const drive = (tracer: Tracer) => {
     const context = createTrace()
     const attributes: Record<string, string | number> = {
-      ['k'.repeat(SPAN_LIMITS.keyLength)]: 'kept at the key limit',
+      ['db.' + 'k'.repeat(SPAN_LIMITS.keyLength - 3)]: 'kept at the key limit',
       ['k'.repeat(SPAN_LIMITS.keyLength + 1)]: 'dropped: key too long',
-      long: 'x'.repeat(SPAN_LIMITS.stringLength + 500),
+      'db.long': 'x'.repeat(SPAN_LIMITS.stringLength + 500),
     }
     for (let i = 0; i < SPAN_LIMITS.attributes + 10; i++) {
-      attributes[`attr.${i}`] = i
+      attributes[`db.attr.${i}`] = i
     }
     const span = tracer.startSpan('fn', context, {
       kind: 'server',
@@ -50,14 +50,32 @@ describe('the span oracle matches core’s tracer', () => {
     drive(recording)
 
     const exported: FinishedSpan[] = []
-    const otlp = new OtlpTracer({
-      exportSpans: (spans: FinishedSpan[]) => void exported.push(...spans),
-      exportLogs() {},
-      exportMetrics() {},
-      flush: async () => {},
-      close: async () => {},
-    })
-    drive(otlp)
+    const telemetry = createRuntimeTelemetry(
+      {},
+      {
+        logger: { info() {}, warn() {}, error() {}, debug() {}, setLevel() {} },
+        serviceName: 'test',
+        spanProcessors: [
+          {
+            onStart() {},
+            async shutdown() {},
+            async forceFlush() {},
+            onEnd(span) {
+              exported.push({
+                attributes: span.attributes,
+                events: span.events,
+                status: {
+                  code: span.status.code === 2 ? 'error' : 'unset',
+                  message: span.status.message,
+                },
+              } as FinishedSpan)
+            },
+          },
+        ],
+      }
+    )
+    drive(telemetry.tracer)
+    await telemetry.close()
     return [recording.spans[0]!, exported[0]!]
   }
 

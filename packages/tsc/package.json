@@ -10,6 +10,6 @@
   },
   "dependencies": {
     "@typescript/native": "npm:typescript@^7.0.2",
-    "tsrs": "0.23.0-ts7.1.0-beta"
+    "tsrs": "7.1.0-beta.tsrs9"
   }
 }

@@ -8,10 +8,16 @@ import {
   computeDeclaredTablesDrift,
 } from '../db/local-db.js'
 import { wiredAddons } from '../db/addon-declarations.js'
+import { worktreeOwnsDatabase } from '../ci/ownership.js'
 import { loadUserConfigForDb } from './db-shared.js'
+import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 export const dbMigrate = pikkuSessionlessFunc<
-  { localOnly?: boolean; allowDestructive?: boolean },
+  {
+    localOnly?: boolean
+    allowDestructive?: boolean
+    allowDestructiveInside?: string
+  },
   void
 >({
   remote: true,
@@ -28,16 +34,20 @@ export const dbMigrate = pikkuSessionlessFunc<
     )
     if (!resolved) {
       logger.error(
-        'pikku db migrate: no database configured — set sqliteDb, postgresUrl or mysqlUrl in your createConfig.'
+        'pikku db migrate: no database configured — set sqliteDb or postgresUrl in your createConfig.'
       )
       throw new Error('no database configured')
     }
 
     if (data?.localOnly) assertLocalDatabase(resolved)
 
+    await repairStubScenarioBarrel(logger, config)
     const addons = wiredAddons(await getInspectorState())
     const { migrate, codegen, zod } = await migrateAndCodegen(resolved, {
-      allowDestructive: data?.allowDestructive,
+      allowDestructive:
+        data?.allowDestructive ||
+        (!!data?.allowDestructiveInside &&
+          worktreeOwnsDatabase(resolved, data.allowDestructiveInside)),
       addons,
     })
 

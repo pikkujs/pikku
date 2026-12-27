@@ -7,7 +7,10 @@ import {
   PikkuSessionService,
   createMiddlewareSessionWireProps,
 } from '../../src/services/user-session-service.js'
-import { InvalidSessionError } from '../../src/errors/errors.js'
+import {
+  InvalidSessionError,
+  ServiceUnavailableError,
+} from '../../src/errors/errors.js'
 import { createSecretValue } from '../../src/classification/secret-value.js'
 
 beforeEach(() => {
@@ -662,6 +665,23 @@ describe('authBearer custom verifier', () => {
       { logger }
     ).catch(() => {})
     assert(!JSON.stringify(logged).includes('opaque-secret-token'))
+  })
+
+  test('an unavailable token store answers 503 and does not leak the token', async () => {
+    await assert.rejects(
+      () =>
+        run({
+          verify: async (token) => {
+            throw new ServiceUnavailableError(`down while checking ${token}`)
+          },
+        }),
+      (e: any) => {
+        assert(e instanceof ServiceUnavailableError)
+        assert.equal(e.cause, undefined)
+        assert(!String(e.stack).includes('opaque-secret-token'))
+        return true
+      }
+    )
   })
 
   test('without an Authorization header the verifier is not called', async () => {

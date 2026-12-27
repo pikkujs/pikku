@@ -1,7 +1,6 @@
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
-import { ConsoleLogger, LocalVariablesService } from '@pikku/core/services'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
+import type { LocalVariablesService } from '@pikku/core/services'
 import type { QueueService } from '@pikku/core/queue'
 import type {
   KyselyVirtualUserRunStore,
@@ -24,7 +23,6 @@ export interface VerifierStores {
  */
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const logger = new ConsoleLogger()
     let metaService = existingServices?.metaService
     if (requiredSingletonServices.metaService && !metaService) {
       const { PikkuMetaService } =
@@ -34,9 +32,9 @@ export const createSingletonServices = pikkuServices(
     return {
       metaService,
       config,
-      logger,
-      variables: existingServices?.variables ?? new LocalVariablesService(),
-      schema: new CFWorkerSchemaService(logger),
+      logger: existingServices.logger,
+      variables: existingServices.variables,
+      schema: existingServices.schema,
       virtualUserRunStore: existingServices?.virtualUserRunStore,
       virtualUserScheduleStore: existingServices?.virtualUserScheduleStore,
       queueService: existingServices?.queueService,

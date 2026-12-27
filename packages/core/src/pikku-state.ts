@@ -13,7 +13,7 @@ import type {
 import type { AgentsMeta } from './wirings/agent/agent.types.js'
 import type { ScorerMeta } from './wirings/agent-scorer/agent-scorer.types.js'
 import type { AttentionFuncMeta } from './wirings/attention-func/attention-func.types.js'
-import type { GatewaysMeta } from './wirings/gateway/gateway.types.js'
+import type { MessagingMeta } from './wirings/messaging/messaging.types.js'
 import type { ScheduledTasksMeta } from './wirings/scheduler/scheduler.types.js'
 import type { TriggerMeta } from './wirings/trigger/trigger.types.js'
 
@@ -126,6 +126,7 @@ const createEmptyPackageState = (): PikkuPackageState => ({
   workflows: {
     registrations: new Map(),
     meta: {},
+    approvalSchemas: new Map(),
   },
   trigger: {
     functions: new Map(),
@@ -142,6 +143,7 @@ const createEmptyPackageState = (): PikkuPackageState => ({
     toolsMeta: {} as MCPToolMeta,
     prompts: new Map(),
     promptsMeta: {} as MCPPromptMeta,
+    wireNames: undefined,
   },
   agent: {
     agents: new Map(),
@@ -154,9 +156,10 @@ const createEmptyPackageState = (): PikkuPackageState => ({
     funcs: new Map(),
     meta: {} as AttentionFuncMeta,
   },
-  gateway: {
-    gateways: new Map(),
-    meta: {} as GatewaysMeta,
+  messaging: {
+    wirings: new Map(),
+    providers: new Map(),
+    meta: {} as MessagingMeta,
   },
   cli: {
     meta: { programs: {}, renderers: {} },
@@ -192,8 +195,10 @@ const createEmptyPackageState = (): PikkuPackageState => ({
     authFactory: null,
     credentialsMeta: null,
     requiredParentServices: null,
+    bindNamedServices: null,
     declaredSecrets: null,
-    eventHubDistributor: null,
+    declaredVariables: null,
+    eventHubs: null,
   },
 })
 

@@ -1,6 +1,6 @@
 {
   "name": "@pikku/lambda",
-  "version": "0.12.17",
+  "version": "0.12.21",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -39,17 +39,17 @@
     "@aws-sdk/client-apigatewaymanagementapi": "^3.713.0",
     "@aws-sdk/client-lambda": "^3.713.0",
     "@aws-sdk/client-sqs": "^3.713.0",
-    "@pikku/core": "^0.12.165",
+    "@pikku/core": "^0.12.176",
     "@types/aws-lambda": "^8.10.161"
   },
   "devDependencies": {
-    "@aws-sdk/client-apigatewaymanagementapi": "^3.1152.0",
-    "@aws-sdk/client-lambda": "^3.1152.0",
-    "@aws-sdk/client-sqs": "^3.1152.0",
-    "@pikku/test": "^0.12.1",
-    "@types/aws-lambda": "^8.10.164"
+    "@aws-sdk/client-apigatewaymanagementapi": "^3.1192.0",
+    "@aws-sdk/client-lambda": "^3.1192.0",
+    "@aws-sdk/client-sqs": "^3.1192.0",
+    "@pikku/test": "^0.12.7",
+    "@types/aws-lambda": "^8.10.165"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   }
 }

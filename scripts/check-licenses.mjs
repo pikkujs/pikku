@@ -4,7 +4,7 @@
 // on or imports an AGPL package.
 //
 // Why this is a gate and not a convention: the repo is deliberately mixed —
-// @pikku/cli, @pikku/inspector, @pikku/inspector-go and the Rust inspector are
+// @pikku/cli, @pikku/inspector, @pikku/inspector-go and @pikku/inspector-rs are
 // AGPL-3.0-only, and so is every package that depends on or imports them
 // (@pikku/code-edit, @pikku/addon-changes-cli,
 // @pikku/addon-cloud-cli). Everything else (core, runtimes, services, clients, addons,

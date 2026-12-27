@@ -17,7 +17,7 @@ import { z } from 'zod'
 
 export const MeshRPCCall = z.object({
   rpcName: z.string(),
-  data: z.unknown().optional(),
+  data: z.json().optional(),
 })
 `
 

@@ -1,4 +1,4 @@
-import { describe, test, beforeEach, afterEach } from 'node:test'
+import { describe, test, beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   CamelCasePlugin,
@@ -19,6 +19,7 @@ import {
   KyselyLeaseService,
   leaseSchema,
   workflowSchema,
+  workflowStorageSchema,
 } from '@pikku/kysely'
 import { pikkuState } from '@pikku/core/state'
 import { RPCNotFoundError } from '@pikku/core/rpc'
@@ -27,6 +28,7 @@ import { InMemoryLeaseService } from '@pikku/core/services'
 import type { WorkflowServiceOptions } from '@pikku/core/workflow'
 
 import { PgKyselyWorkflowService } from '../src/pg-kysely-workflow-service.js'
+import { PgKyselyWorkflowRunService } from '../src/pg-kysely-workflow-run-service.js'
 import { pgNowMs } from '../src/pg-now-ms.js'
 
 /**
@@ -628,9 +630,163 @@ describe('a step lease on Postgres', () => {
   })
 })
 
+const summaryHarness = async (
+  schemas = [workflowSchema, workflowStorageSchema]
+) => {
+  const summarised = createDb()
+  await applyPikkuSchemas(summarised, schemas)
+  const workflowService = new PgKyselyWorkflowService(summarised, {
+    wireQueues: false,
+    leaseService: new InMemoryLeaseService(),
+  } as WorkflowServiceOptions)
+  await workflowService.init()
+  return {
+    workflowService,
+    runService: new PgKyselyWorkflowRunService(summarised),
+    backdate: async (runId: string, createdAt: Date, updatedAt?: Date) => {
+      await summarised
+        .updateTable('workflowRuns')
+        .set({ createdAt, ...(updatedAt ? { updatedAt } : {}) })
+        .where('workflowRunId', '=', runId)
+        .execute()
+    },
+  }
+}
+
+describe('workflow summary before the storage table is migrated', () => {
+  test('the service runs, and the summary has no storage', async () => {
+    const { workflowService, runService } = await summaryHarness([
+      workflowSchema,
+    ])
+    const runId = await workflowService.createRun(
+      'unmigrated',
+      { order: 'synthetic-2' },
+      false,
+      'hash',
+      { type: 'test' }
+    )
+    await workflowService.updateRunStatus(runId, 'completed', { ok: true })
+
+    const [summary] = await runService.getWorkflowSummary({
+      since: new Date(Date.now() - 60_000),
+    })
+    assert.equal(summary?.workflow, 'unmigrated')
+    assert.equal(summary?.counts.completed, 1)
+    assert.equal(summary?.storage, undefined)
+    assert.equal(
+      await runService.clearRuns({
+        workflowName: 'unmigrated',
+        olderThan: new Date(Date.now() + 60_000),
+      }),
+      1
+    )
+    await assert.rejects(runService.recountStorage(), /workflow-storage/)
+  })
+})
+
+describe('deleting runs when Postgres refuses the counter write', () => {
+  test('the savepoint keeps the delete, and the transaction stays usable', async () => {
+    const { workflowService, runService } = await summaryHarness()
+    const first = await workflowService.createRun('refused', {}, false, 'h', {
+      type: 'test',
+    })
+    const second = await workflowService.createRun('refused', {}, false, 'h', {
+      type: 'test',
+    })
+    await workflowService.updateRunStatus(first, 'completed', {})
+    await workflowService.updateRunStatus(second, 'completed', {})
+    const conn = (runService as any).db as Kysely<KyselyPikkuDB>
+    await sql`create function refuse_counter() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`.execute(
+      conn
+    )
+    await sql`create trigger refuse_counter before insert on workflow_storage for each row execute function refuse_counter()`.execute(
+      conn
+    )
+    const warn = mock.method(console, 'warn', () => {})
+    try {
+      assert.equal(await runService.deleteRun(first), true)
+      assert.equal(
+        await runService.clearRuns({
+          workflowName: 'refused',
+          olderThan: new Date(Date.now() + 60_000),
+        }),
+        1
+      )
+      assert.equal(warn.mock.callCount(), 2)
+    } finally {
+      warn.mock.restore()
+    }
+    assert.equal(await runService.getRun(first), null)
+    assert.equal(await runService.getRun(second), null)
+  })
+})
+
+describe('cleanup comparisons in a session that is not UTC', () => {
+  test('a just-cancelled run survives and an old one is cleared', async () => {
+    const { workflowService, runService, backdate } = await summaryHarness()
+    const conn = (runService as any).db as Kysely<KyselyPikkuDB>
+    await sql`set time zone 'America/New_York'`.execute(conn)
+    const recent = await workflowService.createRun('zoned', {}, false, 'h', {
+      type: 'test',
+    })
+    await workflowService.updateRunStatus(recent, 'cancelled')
+    const options = {
+      workflowName: 'zoned',
+      olderThan: new Date(Date.now() + 60_000),
+    }
+    assert.equal(await runService.clearRuns(options), 0, 'inside the grace')
+
+    const old = await workflowService.createRun('zoned', {}, false, 'h', {
+      type: 'test',
+    })
+    await workflowService.updateRunStatus(old, 'cancelled')
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60_000)
+    await backdate(old, tenMinutesAgo, tenMinutesAgo)
+    assert.equal(await runService.clearRuns(options), 1, 'past the grace')
+    assert.ok(await runService.getRun(recent))
+  })
+})
+
+describe('run paging in a session with other date and interval styles', () => {
+  test('follows its own cursors, to the microsecond', async () => {
+    const { workflowService, runService } = await summaryHarness()
+    const conn = (runService as any).db as Kysely<KyselyPikkuDB>
+    const ids: string[] = []
+    for (let i = 0; i < 4; i++) {
+      const id = await workflowService.createRun('styled', {}, false, 'h', {
+        type: 'test',
+      })
+      ids.push(id)
+      // Apart by one microsecond, in start and in duration (over a day).
+      await sql`update workflow_runs set
+        created_at = timestamp '2026-03-01 10:00:00.000001' + ${sql.lit(i)} * interval '1 microsecond',
+        updated_at = timestamp '2026-03-02 11:00:00.000001' + ${sql.lit(i * 2)} * interval '1 microsecond'
+        where workflow_run_id = ${id}`.execute(conn)
+    }
+    await sql`set datestyle = 'SQL, DMY'`.execute(conn)
+    await sql`set intervalstyle = 'sql_standard'`.execute(conn)
+    for (const column of ['createdAt', 'updatedAt', 'duration'] as const) {
+      const seen: string[] = []
+      let cursor: string | undefined
+      do {
+        const page = await runService.listRunPage({
+          workflowName: 'styled',
+          limit: 1,
+          sort: { column, direction: 'asc' },
+          cursor,
+        })
+        seen.push(...page.rows.map((row) => row.id))
+        cursor = page.nextCursor ?? undefined
+      } while (cursor && seen.length < 10)
+      assert.deepEqual(seen, ids, column)
+    }
+  })
+})
+
 defineServiceTests({
   name: 'PGlite',
   services: {
+    workflowSummary: () => summaryHarness(),
     workflowCompensationQueued: async () => {
       const compensated = createDb()
       await applyPikkuSchemas(compensated, [workflowSchema])

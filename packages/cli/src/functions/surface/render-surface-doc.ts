@@ -387,13 +387,14 @@ export const renderSurfaceDoc = (
   if (error) {
     return renderError(error)
   }
+  const guide = SURFACE_GUIDES.find(({ names }) => names.includes(target))
   const leaf = leaves.find(
     (candidate) => candidate.name === target || candidate.specifier === target
   )
-  if (leaf) {
+  // a topic the index advertises wins over a door of the same name
+  if (leaf && guide?.names[0] !== target) {
     return renderLeaf(leaf, ai)
   }
-  const guide = SURFACE_GUIDES.find(({ names }) => names.includes(target))
   if (guide) {
     return renderGuide(guide, doc)
   }

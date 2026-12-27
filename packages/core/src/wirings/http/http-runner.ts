@@ -66,7 +66,7 @@ import {
   subscribeChannelToTopic,
 } from '../channel/event-hub/runtime.js'
 import { DEFAULT_SSE_HEARTBEAT_MS } from '../channel/event-hub/event-hub-distributor.js'
-import { validateSchema } from '../../schema.js'
+import { validateSchema } from '../../schema/index.js'
 import { runMiddleware } from '../../middleware-runner.js'
 
 function extractHeadersFromRequest(
@@ -574,6 +574,8 @@ const openSubscribedStream = async ({
  *   bytes (default {@link DEFAULT_MAX_BODY_SIZE}); a larger body is answered with 413.
  * @param params - Options for this request; see {@link RunHTTPWiringOptions}.
  * @returns The response, including a 404 for an unmatched route and a 204 for an unmatched `OPTIONS`.
+ *
+ * @example snippet: dispatchShopRequest
  */
 export const fetch = async <In, Out>(
   request: Request,

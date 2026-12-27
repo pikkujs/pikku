@@ -4,7 +4,7 @@ Kysely-backed implementations of the Pikku service interfaces — workflow state
 secrets, credentials, sessions, scopes, channel/event-hub stores and audit.
 
 Dialect-neutral. Pair it with a dialect package (`@pikku/kysely-postgres`,
-`@pikku/kysely-mysql`, `@pikku/kysely-sqlite`) where the SQL differs.
+`@pikku/kysely-sqlite`) where the SQL differs.
 
 ## Install
 

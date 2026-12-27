@@ -10,7 +10,7 @@ use super::util_wire_meta::num_value;
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::{Level, codes};
 use crate::jsjson::format_number;
-use crate::state::{AgentMeta, FileExport, Raw, Record, ScorerMeta};
+use crate::state::{AgentMeta, FileExport, ModelDefinition, Raw, Record, ScorerMeta};
 use crate::tsutil::{self, PropValue, file_name_of, func_id_to_type_name, node_text, unwrap_as};
 
 pub fn register(r: &mut Registry) {
@@ -70,7 +70,7 @@ fn literal_property(obj: P<Node>, name: &str) -> Option<P<Node>> {
 
 /// literal-properties.ts readJsonValue: the JSON of a JSON-shaped literal, all
 /// or nothing.
-fn read_json_literal(node: P<Node>) -> Option<Value> {
+pub(super) fn read_json_literal(node: P<Node>) -> Option<Value> {
     let value = unwrap_as(node);
     if ast::is_string_literal_like(value) {
         return Some(Value::from(value.text()));
@@ -146,11 +146,49 @@ fn string_call_arg(node: P<Node>, callees: &[&str]) -> Option<(String, Option<St
 }
 
 impl Context<'_> {
+    fn add_model(&mut self, node: P<Node>) {
+        let decl = node.parent().unwrap();
+        let exported_const = decl.parent().is_some_and(|list| {
+            ast::is_variable_declaration_list(list) && list.flags().intersects(ast::NodeFlags::Const)
+                && list.parent().is_some_and(|stmt| ast::is_variable_statement(stmt) && tsutil::has_export_modifier(stmt))
+        });
+        if !exported_const || !ast::is_variable_declaration(decl)
+            || !decl.name().is_some_and(ast::is_identifier) || node.arguments().len() != 1
+        {
+            self.log.critical(codes::INVALID_MODEL, "Declare a model with export const alias = defineModel({...}).");
+            return;
+        }
+        let alias = decl.name().unwrap().text().to_string();
+        let model = read_json_literal(node.arguments()[0])
+            .and_then(|v| serde_json::from_value::<ModelDefinition>(v).ok())
+            .filter(|m| !m.name.trim().is_empty() && !m.description.trim().is_empty());
+        let Some(model) = model else {
+            self.log.critical(codes::INVALID_MODEL, format!("Model '{alias}' requires a literal name, description and optional capabilities array."));
+            return;
+        };
+        for capability in &model.capabilities {
+            if !matches!(capability.as_str(), "tools" | "stream" | "json_schema") {
+                self.log.critical(codes::INVALID_MODEL, format!("Model '{alias}' has unknown capability '{capability}'."));
+                return;
+            }
+        }
+        let models = self.state.agents.models.get_or_insert_with(Record::default);
+        if models.has(&alias) {
+            self.log.critical(codes::INVALID_MODEL, format!("Duplicate model alias '{alias}'."));
+            return;
+        }
+        models.set(alias, model);
+    }
+
     pub fn add_agent(&mut self, node: P<Node>) {
         if !ast::is_call_expression(node) {
             return;
         }
         let expression = node.expression().unwrap();
+        if self.calls_imported_definer(expression, "defineModel") {
+            self.add_model(node);
+            return;
+        }
         if !ast::is_identifier(expression) || expression.text() != "pikkuAgent" {
             return;
         }
@@ -226,7 +264,10 @@ impl Context<'_> {
                 cap.push_str(&prop_name[1..]);
                 let schema_name = format!("{capitalized}{cap}");
                 if ast::is_identifier(init) {
-                    let Some(r) = self.resolve_schema_ref(init, &format!("AI agent '{name_value}' {prop_name}")) else { continue };
+                    let Some(mut r) = self.resolve_schema_ref(init, &format!("AI agent '{name_value}' {prop_name}")) else { continue };
+                    if prop_name == "output" {
+                        r.role = "output".into();
+                    }
                     self.state.schema_lookup.set(schema_name.clone(), r);
                     self.types_map().add_custom_type(&schema_name, "unknown", vec![]);
                     if prop_name == "input" {
@@ -412,7 +453,7 @@ impl Context<'_> {
                 self.log.critical(
                     codes::INVALID_VALUE,
                     format!(
-                        "AI agent '{agent_name}' workflows array contains a string literal '{}'. Use a workflow reference instead (e.g., ref('<workflowName>') or import the pikkuWorkflowGraph variable).",
+                        "AI agent '{agent_name}' workflows array contains a string literal '{}'. Use a workflow reference instead (e.g., ref('<workflowName>') or import the pikkuFlow variable).",
                         el.text()
                     ),
                 );
@@ -430,7 +471,7 @@ impl Context<'_> {
                 }
                 self.log.critical(
                     codes::INVALID_VALUE,
-                    format!("AI agent '{agent_name}' workflows array contains identifier '{}' that could not be resolved to a pikkuWorkflowGraph.", el.text()),
+                    format!("AI agent '{agent_name}' workflows array contains identifier '{}' that could not be resolved to a pikkuFlow.", el.text()),
                 );
             }
         }
@@ -439,7 +480,7 @@ impl Context<'_> {
 
     /// Resolves an identifier (through an import) to its `const x = <callee>(...)`
     /// declaration when callee is one of callees.
-    fn pikku_call_declaration(&mut self, ident: P<Node>, callees: &[&str]) -> Option<P<Node>> {
+    pub(super) fn pikku_call_declaration(&mut self, ident: P<Node>, callees: &[&str]) -> Option<P<Node>> {
         let s = self.symbol_at(ident);
         let sym = self.resolve_alias(s)?;
         let decl = symbol_decl(sym)?;
@@ -466,7 +507,7 @@ impl Context<'_> {
     }
 
     fn resolve_identifier_to_workflow_name(&mut self, ident: P<Node>) -> String {
-        let Some(decl) = self.pikku_call_declaration(ident, &["pikkuWorkflowGraph", "pikkuWorkflow", "pikkuWorkflowComplex"]) else { return String::new() };
+        let Some(decl) = self.pikku_call_declaration(ident, &["pikkuFlow", "pikkuWorkflow"]) else { return String::new() };
         if let Some(v) = string_property_of_first_arg(decl, "name") {
             return v;
         }
@@ -569,7 +610,7 @@ impl Context<'_> {
 
 /// The string-literal `<name>` of the declaration initializer's first
 /// object-literal argument.
-fn string_property_of_first_arg(decl: P<Node>, name: &str) -> Option<String> {
+pub(super) fn string_property_of_first_arg(decl: P<Node>, name: &str) -> Option<String> {
     let args = decl.initializer().unwrap().arguments();
     if args.is_empty() || !ast::is_object_literal_expression(args[0]) {
         return None;

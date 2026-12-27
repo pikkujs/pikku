@@ -16,7 +16,7 @@ Browser bindings have their own file: **`references/browser.md`**.
 
 ## What a step is
 
-`scenario.do` can only name an RPC. A **step** is a named, typed unit of scenario behaviour whose body is an ordinary pikku function — so it can call several RPCs as its virtual user, assert, or drive a browser.
+`scenario.do` can only name an RPC. If the runner reports that the target is a registered scenario step, keep the same target and call `scenario.given`, `scenario.when` or `scenario.then` for the intended phase. A **step** is a named, typed unit of scenario behaviour whose body is an ordinary pikku function — so it can call several RPCs as its virtual user, assert, or drive a browser.
 
 ```typescript
 import { pikkuScenarioStep } from '#pikku/scenarios'
@@ -87,6 +87,13 @@ not.
 The same guard covers `rpc.agent.run/stream/resume/approve/interrupt` and
 `startWorkflow`.
 
+If every scenario fails at its first `given` with that message, the step itself
+is fine: the scenario's compiled graph is from an older inspector, and holds the
+step as a plain RPC node. `pikku scenario run` now skips such a scenario with
+"its compiled graph is from an older inspector". Regenerate with `pikku all`; in
+a pikku checkout with `PIKKU_INSPECTOR=go`, delete a stale
+`packages/inspector-go/prebuilt/<platform>` or set `PIKKU_INSPECTOR_GO_BIN`.
+
 This is the design, not a gap: **everything a step touches of the application
 goes over the wire as somebody.** A test that could reach into the database
 would be testing a different program from the one a person uses. So there are
@@ -110,7 +117,9 @@ Two consequences follow, and both shape how steps get written:
   (`OPENAI_BASE_URL` + `OPENAI_API_KEY`, or the LiteLLM pair). With a key alone
   it returns nothing and `agentRunner` is `undefined`, so `virtualUser.converse`
   fails before the virtual user says anything. A suite that would rather own its own
-  model can pass an `llm` to `runConversation` instead of relying on this one.
+  model can pass an `llm` to `runConversation` instead of relying on this one;
+  `#pikku/scenarios` carries it, with its `TargetAgentDriver` and
+  `VirtualUserLLM` types.
 
 ---
 

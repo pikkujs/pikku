@@ -1,11 +1,11 @@
 /**
- * CYCLIC graph: a node that loops back to itself until it converges.
+ * CYCLIC flow: a node that loops back to itself until it converges.
  *
  *   begin → attempt --again--> attempt --…--> attempt --done--> finish
  *
  * `attempt` has a self-edge (`again`) so the engine must create a fresh ordinal
  * instance each pass (attempt, attempt#1, attempt#2 …), each recording the
- * predecessor it was reached from (fromStepName). Termination is the graph's
+ * predecessor it was reached from (fromStepName). Termination is the flow's
  * own responsibility: `attempt` counts passes in run state and branches `done`
  * once it hits the target, so the cycle converges instead of looping forever.
  */
@@ -27,13 +27,13 @@ export const cyclicAttempt = pikkuSessionlessFunc<
   { target: number },
   { count: number; target: number }
 >({
-  func: async ({ logger }, data, { graph }) => {
-    const state = await graph!.getState()
+  func: async ({ logger }, data, { flow }) => {
+    const state = await flow!.getState()
     const count = ((state.count as number) ?? 0) + 1
-    await graph!.setState('count', count)
+    await flow!.setState('count', count)
     const branch = count >= data.target ? 'done' : 'again'
     logger.info(`[cyclic] attempt #${count}/${data.target} → ${branch}`)
-    graph!.branch(branch)
+    flow!.branch(branch)
     return { count, target: data.target }
   },
 })
@@ -43,8 +43,8 @@ export const cyclicFinish = pikkuSessionlessFunc<
   { target: number },
   { ok: boolean; loops: number }
 >({
-  func: async ({ logger }, _data, { graph }) => {
-    const state = await graph!.getState()
+  func: async ({ logger }, _data, { flow }) => {
+    const state = await flow!.getState()
     const loops = (state.count as number) ?? 0
     logger.info(`[cyclic] finish — converged after ${loops} pass(es)`)
     return { ok: true, loops }

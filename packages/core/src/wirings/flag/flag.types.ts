@@ -53,8 +53,11 @@ export type FeatureFlagDefinitionsMeta = Record<
 
 /** A declared flag, ready to sync into a flag store. */
 export type DeclaredFlag = {
+  /** The name the flag was declared under. */
   name: string
+  /** What the flag turns on. */
   description?: string
+  /** Scopes that may see the feature: holding any one of them is enough. */
   anyOf?: string[]
 }
 

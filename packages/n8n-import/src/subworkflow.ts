@@ -5,7 +5,7 @@
  * `workflowId` is `$workflow.id` (a self-reference). The tool body is a separate
  * branch of the *same* file, rooted at an `executeWorkflowTrigger` ("When
  * Executed by Another Workflow"). Pikku has no self-invocation-as-tool concept,
- * so that branch is lifted out into its own `pikkuWorkflowGraph` and the agent
+ * so that branch is lifted out into its own `pikkuFlow` and the agent
  * references it through its `workflows: [ref(...)]` capability (agents invoke
  * workflows as tools, added in core alongside `tools`/`agents`).
  *
@@ -20,7 +20,7 @@ import { toCamelCase } from './naming.js'
 export interface SubWorkflow {
   /** Registered graph name — the agent refs this in `workflows: [ref(name)]`. */
   name: string
-  /** File/const slug (`<slug>.graph.ts`, `<slug>Workflow`). */
+  /** File/const slug (`<slug>.flow.ts`, `<slug>Workflow`). */
   slug: string
   /** The `executeWorkflowTrigger` nodeId — becomes the sub-graph's input. */
   triggerNodeId: string

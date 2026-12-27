@@ -20,13 +20,13 @@
     "@pikku/bun-server": "workspace:*"
   },
   "devDependencies": {
-    "@nats-io/jetstream": "^3.4.0",
-    "@nats-io/transport-node": "^3.4.0",
+    "@nats-io/jetstream": "^3.5.0",
+    "@nats-io/transport-node": "^3.5.0",
     "@pikku/cli": "workspace:*",
     "@pikku/deploy-standalone": "workspace:*",
     "@pikku/fetch": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }

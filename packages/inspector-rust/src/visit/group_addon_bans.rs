@@ -13,7 +13,7 @@ pub fn register(r: &mut Registry) {
 }
 
 const BANNED_ADDON_WIRINGS: [&str; 13] = [
-    "wireAddon", "wireRemoteAddon", "wireChannel", "wireCLI", "wireGateway", "wireHTTP", "wireHTTPRoutes",
+    "wireAddon", "wireRemoteAddon", "wireChannel", "wireCLI", "wireMessaging", "wireHTTP", "wireHTTPRoutes",
     "wireMCPPrompt", "wireMCPResource", "wireQueueWorker", "wireScheduler", "wireTrigger", "wireTriggerSource",
 ];
 

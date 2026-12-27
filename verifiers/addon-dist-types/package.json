@@ -1,0 +1,12 @@
+{
+  "name": "@pikku/verifiers-addon-dist-types",
+  "type": "module",
+  "private": true,
+  "description": "Checks every relative import in a built addon's published .d.ts files resolves to a file the dist ships",
+  "scripts": {
+    "pikku": "echo 'skip'",
+    "tsc": "echo 'skip'",
+    "build": "echo 'skip'",
+    "test": "node check-dist-types.mjs"
+  }
+}

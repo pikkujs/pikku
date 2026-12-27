@@ -19,7 +19,7 @@ import type {
 export interface WorkflowStepOptions {
   /** Display name for logs/UI (optional, doesn't affect execution) */
   description?: string
-  /** Number of retry attempts for failed steps (only applies to local execution) */
+  /** Number of retries after the first attempt, for both inline and queued steps. */
   retries?: number
   /** Delay between retry attempts (e.g., '1s', '2s', '2min') */
   retryDelay?: string | number
@@ -87,15 +87,6 @@ export type WorkflowWireDoRPC = <TOutput = any, TInput = any>(
   data: TInput,
   options?: WorkflowStepOptions
 ) => Promise<TOutput>
-
-/**
- * Type signature for workflow.do() inline form - used by inspector
- */
-export type WorkflowWireDoInline = <T>(
-  stepName: string,
-  fn: () => Promise<T> | T,
-  options?: WorkflowStepOptions
-) => Promise<T>
 
 /**
  * Type signature for workflow.sleep() - used by inspector
@@ -221,6 +212,40 @@ export type WorkflowWireApproval = <TSchema extends StandardSchemaV1>(
   reason: string,
   options: WorkflowApprovalOptions<TSchema>
 ) => Promise<ApprovalOutcome<StandardSchemaV1.InferOutput<TSchema>>>
+
+/**
+ * Options for workflow.waitFor(): call `check` every `every` until `until`
+ * holds for its result, for at most `timeout`.
+ */
+export interface WorkflowWaitForOptions<TResult = any, TInput = any> {
+  /** The RPC called on each attempt. */
+  check: string
+  input?: TInput
+  /** Whether the wait is over, judged on one attempt's result. */
+  until: (result: TResult) => boolean
+  /** Time between attempts, e.g. '15s'. */
+  every: string | number
+  /** Longest wait, e.g. '20m'. Attempts are made at 0, every, 2 x every, ... up to it. */
+  timeout: string | number
+}
+
+/** How a wait ended. A timeout is a result, not an error, so the caller decides what it means. */
+export interface WorkflowWaitForResult<TResult = any> {
+  timedOut: boolean
+  /** The last attempt's result (the one that satisfied `until`, unless timed out). */
+  result: TResult
+  attempts: number
+}
+
+/**
+ * Type signature for workflow.waitFor(). Each attempt is a step named
+ * `<name> #<n>` and each pause a durable sleep `<name> #<n> wait`, so nothing
+ * holds a worker and a crash resumes at the attempt it reached.
+ */
+export type WorkflowWireWaitFor = <TResult = any, TInput = any>(
+  name: string,
+  options: WorkflowWaitForOptions<TResult, TInput>
+) => Promise<WorkflowWaitForResult<TResult>>
 
 /**
  * Input source for step arguments in DSL workflows
@@ -377,20 +402,6 @@ export interface ReturnStepMeta {
 }
 
 /**
- * Inline step metadata
- */
-export interface InlineStepMeta {
-  /** Inline form - local execution */
-  type: 'inline'
-  /** Cache key (stepName from workflow.do) */
-  stepName: string
-  /** Display name */
-  description?: string
-  /** Step options */
-  options?: WorkflowStepOptions
-}
-
-/**
  * Sleep step metadata
  */
 export interface SleepStepMeta {
@@ -399,7 +410,7 @@ export interface SleepStepMeta {
   /** Cache key (stepName from workflow.sleep) */
   stepName: string
   /** Sleep duration */
-  duration: string | number
+  duration: string
   /**
    * Source text of a duration only known at runtime (e.g. a loop variable).
    * The closure evaluates it, so it is legal DSL; it is kept separate from
@@ -415,6 +426,8 @@ export interface SleepStepMeta {
 export interface CancelStepMeta {
   /** Cancel step */
   type: 'cancel'
+  /** Constructor arguments as compiled expressions, in source order. */
+  cancelArgs?: unknown[]
   /** Optional cancellation reason */
   reason?: string
 }
@@ -539,7 +552,6 @@ export type WorkflowStepMeta =
   | ParallelGroupStepMeta
   | FanoutStepMeta
   | ReturnStepMeta
-  | InlineStepMeta
   | SleepStepMeta
   | CancelStepMeta
   | SuspendStepMeta
@@ -605,8 +617,8 @@ export interface PikkuWorkflowWire {
   /** Get the current workflow run */
   getRun: () => Promise<WorkflowRun>
 
-  /** Execute a workflow step (overloaded - RPC or inline form) */
-  do: WorkflowWireDoRPC & WorkflowWireDoInline
+  /** Execute a workflow step: call a function by RPC name */
+  do: WorkflowWireDoRPC
 
   /** Sleep for a duration */
   sleep: WorkflowWireSleep
@@ -622,4 +634,5 @@ export interface PikkuWorkflowWire {
 
   /** Suspend workflow until a human records a decision against this gate */
   approval: WorkflowWireApproval
+  waitFor: WorkflowWireWaitFor
 }

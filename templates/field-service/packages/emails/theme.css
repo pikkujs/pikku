@@ -1,0 +1,18 @@
+:root {
+  --background: #07090d;
+  --foreground: #e8e8e8;
+  --muted-foreground: #888888;
+  --accent: #60a5fa;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --font-sans: Inter, Arial, sans-serif;
+}

@@ -1,7 +1,11 @@
 import type { TraceContext } from './trace.js'
 
 /** The workflow run and step a span belongs to. */
-export type WorkflowStepTrace = { runId: string; stepId: string }
+export type WorkflowStepTrace = {
+  runId: string
+  stepId: string
+  workflowName?: string
+}
 
 const stepTraces = new WeakMap<TraceContext, WorkflowStepTrace>()
 

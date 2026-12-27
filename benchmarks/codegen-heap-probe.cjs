@@ -1,6 +1,6 @@
 /**
  * Heap probe preloaded into the `pikku all` child by bench-codegen-perf.ts
- * (via `NODE_OPTIONS=--expose-gc --require`). Writes, on exit, a JSON report
+ * (via `BUN_OPTIONS=--expose-gc --preload`). Writes, on exit, a JSON report
  * to $PIKKU_HEAP_PROBE_OUT:
  *
  *   {

@@ -93,6 +93,39 @@ describe('InMemorySchedulerService scheduleRPC', () => {
   })
 })
 
+describe('InMemorySchedulerService start', () => {
+  test('starting twice keeps one job per task', async () => {
+    const logger = {
+      info: () => {},
+      warn: () => {},
+      debug: () => {},
+      error: () => {},
+    }
+    pikkuState(null, 'package', 'singletonServices', { logger } as any)
+    pikkuState(null, 'scheduler', 'tasks').set('nightly', {
+      name: 'nightly',
+      schedule: '0 0 * * *',
+      func: { func: async () => {}, auth: false },
+    } as any)
+
+    const scheduler = new InMemorySchedulerService()
+    try {
+      await scheduler.start()
+      const first = (scheduler as any).cronJobs.get('nightly')
+      assert.ok(first)
+
+      // `pikku dev` starts the scheduler, and an app lifecycle may as well.
+      await scheduler.start()
+      const jobs = (scheduler as any).cronJobs as Map<string, unknown>
+      assert.equal(jobs.size, 1)
+      assert.equal(jobs.get('nightly'), first, 'the running job is kept')
+    } finally {
+      await scheduler.close()
+      pikkuState(null, 'scheduler', 'tasks').clear()
+    }
+  })
+})
+
 describe('InMemorySchedulerService getTaskRuns', () => {
   test('records each cron run with its outcome, and the next run', async () => {
     const logger = {

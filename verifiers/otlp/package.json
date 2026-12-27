@@ -3,12 +3,13 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "@pikku/core": "workspace:*"
+    "@pikku/core": "workspace:*",
+    "@pikku/otel": "workspace:*"
   },
   "devDependencies": {
     "@pikku/test": "workspace:*",
     "@types/node": "^26",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "scripts": {
     "tsc": "tsc --noEmit",

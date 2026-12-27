@@ -120,6 +120,10 @@ export class CLILoggerForwarder implements Logger {
     ;(this.logger as any).endValidationPass?.()
   }
 
+  hasTrackedDiagnostic(code: string): boolean {
+    return (this.logger as any).hasTrackedDiagnostic?.(code) ?? false
+  }
+
   hasCriticalErrors(): boolean {
     // The underlying logger (CLILogger) tracks critical errors
     return (this.logger as any).hasCriticalErrors?.() ?? false

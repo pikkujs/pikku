@@ -19,7 +19,7 @@ const newRun = (ws: any, inline = false) =>
 
 const trackDetaches = (ws: any): string[] => {
   const detached: string[] = []
-  ws.setRunExtension(() => ({
+  ws.addRunExtension(() => ({
     attachRunContext: async () => {},
     detachRunContext: (runId: string) => detached.push(runId),
     decorateRunWire: () => {},

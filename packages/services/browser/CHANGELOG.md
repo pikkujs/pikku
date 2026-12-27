@@ -1,5 +1,17 @@
 # @pikku/browser
 
+## 0.12.51
+
+### Patch Changes
+
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+
+## 0.12.50
+
+### Patch Changes
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+
 ## 0.12.49
 
 ### Patch Changes

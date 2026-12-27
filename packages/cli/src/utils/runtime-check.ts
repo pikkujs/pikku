@@ -1,13 +1,11 @@
 /**
  * Whether this process can run the CLI, or has to hand over to bun.
  *
- * The CLI opens SQLite through `node:sqlite`, which node ships unflagged only
- * from 24. The bin keeps its node shebang so a project needs nothing but
- * `pikku …`; on an older node the bin re-runs itself under bun, which has the
- * module, instead of failing on the first database it opens.
+ * The CLI runs on bun only. The bin keeps its node shebang so `npx pikku` and a
+ * plain `pikku` script still work: started on node, it re-runs itself on bun.
  */
 
-export const MIN_NODE_MAJOR = 24
+export const MIN_BUN = [1, 5] as const
 
 /** Set on the re-executed child, so a `bun` that is not really bun cannot loop. */
 export const RUNTIME_REEXEC_ENV = 'PIKKU_RUNTIME_REEXEC'
@@ -20,26 +18,30 @@ export type RuntimeDecision =
 export interface RuntimeFacts {
   /** `process.versions.bun`, undefined under node. */
   bunVersion?: string
-  /** `process.versions.node`. */
-  nodeVersion: string
   /** Whether this process is already the re-executed child. */
   reexecuted: boolean
 }
 
-export const nodeTooOldMessage = (nodeVersion: string): string =>
-  `pikku needs Node ${MIN_NODE_MAJOR} or later, or bun — this is Node ${nodeVersion}, ` +
-  `which has no node:sqlite. Upgrade Node, or install bun (https://bun.sh) ` +
-  `and pikku will run itself on it.`
+export const bunMissingMessage = (): string =>
+  `pikku runs on Bun ${MIN_BUN.join('.')} or later, and no bun was found on PATH. ` +
+  `Install it from https://bun.sh and run the same command again.`
+
+export const bunTooOldMessage = (bunVersion: string): string =>
+  `pikku runs on Bun ${MIN_BUN.join('.')} or later, and this is Bun ${bunVersion}. ` +
+  `Run \`bun upgrade\`, then run the same command again.`
 
 export const decideRuntime = ({
   bunVersion,
-  nodeVersion,
   reexecuted,
 }: RuntimeFacts): RuntimeDecision => {
-  if (bunVersion) return { action: 'run' }
-  const major = Number.parseInt(nodeVersion.split('.')[0] ?? '', 10)
-  if (major >= MIN_NODE_MAJOR) return { action: 'run' }
-  if (reexecuted)
-    return { action: 'refuse', message: nodeTooOldMessage(nodeVersion) }
-  return { action: 'reexec-bun' }
+  if (!bunVersion) {
+    return reexecuted
+      ? { action: 'refuse', message: bunMissingMessage() }
+      : { action: 'reexec-bun' }
+  }
+  const [major = 0, minor = 0] = bunVersion.split('.').map(Number)
+  const [minMajor, minMinor] = MIN_BUN
+  return major > minMajor || (major === minMajor && minor >= minMinor)
+    ? { action: 'run' }
+    : { action: 'refuse', message: bunTooOldMessage(bunVersion) }
 }

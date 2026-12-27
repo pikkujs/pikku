@@ -160,6 +160,36 @@ describe('ContextAwareRPCService.rpc', () => {
     assert.deepEqual(result, { source: '@addon/pkg' })
   })
 
+  test('a pinned workflow RPC never falls back to a newer version', async () => {
+    pikkuState(null, 'rpc', 'meta').echo = 'echo@v2'
+    registerFunction('echo@v2', async () => 'wrong version')
+    const forwarded: string[] = []
+    const service = new ContextAwareRPCService(
+      createServices({
+        deploymentService: {
+          invoke: async (name: string) => {
+            forwarded.push(name)
+            return 'remote'
+          },
+        },
+      }),
+      {} as never,
+      {}
+    )
+    for (const wire of [{ workflowStep: {} }, { flow: {} }]) {
+      await assert.rejects(
+        service.rpcWithWire('echo@v1', {}, wire as never),
+        RPCNotFoundError
+      )
+    }
+    assert.deepEqual(forwarded, [])
+    assert.equal(
+      await service.rpcWithWire('other', {}, { workflowStep: {} } as never),
+      'remote'
+    )
+    assert.deepEqual(forwarded, ['other'])
+  })
+
   test('falls back from versioned rpc names to the base metadata entry', async () => {
     pikkuState(null, 'rpc', 'meta').echo = 'echoFunc'
     registerFunction('echoFunc', async (_services, data) => data)
@@ -941,6 +971,52 @@ describe('ContextAwareRPCService.startWorkflow', () => {
         pikkuUserId: 'user-3',
       },
     ])
+  })
+
+  describe('an explicit options.wire', () => {
+    const startFromStep = async (options?: {
+      wire: { type: string; id?: string; parentRunId?: string }
+    }) => {
+      const calls: unknown[][] = []
+      const service = new ContextAwareRPCService(
+        createServices({
+          workflowService: {
+            startWorkflow: async (...args: unknown[]) => {
+              calls.push(args)
+              return { runId: 'run-1' }
+            },
+          },
+        }),
+        {
+          wireType: 'rpc',
+          wireId: 'rpc-1',
+          workflowStep: { runId: 'parent-run-1' },
+        } as never,
+        {}
+      )
+      await service.startWorkflow('workflowA', {}, options)
+      return calls[0]?.[2]
+    }
+
+    test("still names the calling step's run as the parent", async () => {
+      const wire = await startFromStep({
+        wire: { type: 'owner', id: 'owner-1' },
+      })
+
+      assert.deepEqual(wire, {
+        type: 'owner',
+        id: 'owner-1',
+        parentRunId: 'parent-run-1',
+      })
+    })
+
+    test('keeps a parentRunId it names itself', async () => {
+      const wire = await startFromStep({
+        wire: { type: 'owner', parentRunId: 'chosen-run' },
+      })
+
+      assert.deepEqual(wire, { type: 'owner', parentRunId: 'chosen-run' })
+    })
   })
 })
 

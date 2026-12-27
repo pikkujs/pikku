@@ -43,9 +43,8 @@ export interface Surface {
   wirings: Partial<Record<WiringCategory, Record<string, unknown>>>
   /**
    * `functionKey → published version numbers`, lifted from
-   * `versions.pikku.json`. Published versions are immutable, so a version the
-   * manifest still records is still being served even when the source has
-   * moved on — that is what stops a `@v2` bump reading as a removal.
+   * `versions.pikku.json`. A record of what was published, not of what still
+   * runs: a version is only served while its function is in `functions`.
    */
   publishedVersions: Record<string, number[]>
 }
@@ -233,6 +232,17 @@ function assertSurface(value: unknown, source: string): Surface {
   }
 }
 
+/** A snapshot's text as a surface; `source` names it in what is thrown. */
+export function parseSurface(text: string, source: string): Surface {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error(`Baseline at ${source} is not valid JSON.`)
+  }
+  return assertSurface(parsed, source)
+}
+
 export type FetchLike = (url: string) => Promise<{
   ok: boolean
   status: number
@@ -257,13 +267,7 @@ export async function loadSurface(
         `Could not fetch baseline surface from ${source}: ${response.status} ${response.statusText}`
       )
     }
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(await response.text())
-    } catch {
-      throw new Error(`Baseline at ${source} is not valid JSON.`)
-    }
-    return assertSurface(parsed, source)
+    return parseSurface(await response.text(), source)
   }
 
   if (!existsSync(source)) {

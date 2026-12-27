@@ -4,7 +4,7 @@ import {
   createConfig,
   createSingletonServices,
 } from './packages/app/src/services.js'
-import './.pikku/pikku-bootstrap.gen.js'
+import './packages/app/.pikku/pikku-bootstrap.gen.js'
 
 const config = await createConfig()
 setSingletonServices(await createSingletonServices(config))

@@ -38,7 +38,10 @@ import { traceWire, tracedLogger } from '../../trace.js'
  * response body to send back to the MCP client.
  */
 export class MCPError extends Error {
-  constructor(public readonly error: JsonRpcErrorResponse) {
+  constructor(
+    /** The JSON-RPC error body to send back to the MCP client. */
+    public readonly error: JsonRpcErrorResponse
+  ) {
     super(error?.message || 'MCP Error')
     this.name = 'MCPError'
     this.stack = new Error().stack
@@ -216,6 +219,8 @@ export async function runMCPResource(
  * @param name - The registered tool name (resolve a wire name with `mcpResolveWireName` first).
  * @returns The JSON-RPC response holding the tool result.
  * @throws MCPError as `runMCPResource` does; an unknown tool is a not-found error.
+ *
+ * @example snippet: mcpToolInProcess
  */
 export async function runMCPTool(
   request: JsonRpcRequest,
@@ -405,7 +410,11 @@ export const getMCPResourcesMeta = () => {
   return pikkuState(null, 'mcp', 'resourcesMeta')
 }
 
-/** The inspector-generated metadata for every MCP tool, keyed by name. */
+/**
+ * The inspector-generated metadata for every MCP tool, keyed by name.
+ *
+ * @example snippet: mcpToolInProcess
+ */
 export const getMCPToolsMeta = () => {
   return pikkuState(null, 'mcp', 'toolsMeta')
 }
@@ -500,12 +509,16 @@ const mcpMetaFor = (type: McpTargetType) =>
 const WIRE_LEGAL = /^[A-Za-z0-9_-]+$/
 
 /**
- * Registered name -> wire name for every target of one type.
+ * Registered name -> wire name for every target of one type, given all of that
+ * type's registered names. Codegen records the result in the MCP metadata; the
+ * runtime only calls this for metadata generated before it did.
  *
  * See `mcp-wire-names-are-assigned-over-the-whole-registry.md`.
  */
-const mcpWireNames = (type: McpTargetType): Map<string, string> => {
-  const names = Object.keys(mcpMetaFor(type)).sort()
+export const assignMcpWireNames = (
+  registeredNames: Iterable<string>
+): Map<string, string> => {
+  const names = [...registeredNames].sort()
   const assigned = new Map<string, string>()
   const taken = new Set<string>()
 
@@ -534,15 +547,38 @@ const mcpWireNames = (type: McpTargetType): Map<string, string> => {
 }
 
 /** How a registered target's name is spelled on the wire. */
-export const mcpWireName = (type: McpTargetType, name: string): string =>
-  mcpWireNames(type).get(name) ?? name
+export const mcpWireName = (type: McpTargetType, name: string): string => {
+  const meta = mcpMetaFor(type)
+  if (!Object.hasOwn(meta, name)) {
+    return name
+  }
+  return (
+    meta[name]!.wireName ??
+    assignMcpWireNames(Object.keys(meta)).get(name) ??
+    name
+  )
+}
 
-/** The registered name a client's wire name refers to. */
+/**
+ * The registered name a client's wire name refers to.
+ *
+ * A registered name answers for itself: a legal one claims its own spelling,
+ * and an illegal one is never assigned to anything, so only a renamed target
+ * needs the reverse lookup.
+ */
 export const mcpResolveWireName = (
   type: McpTargetType,
   wireName: string
 ): string => {
-  for (const [name, wire] of mcpWireNames(type)) {
+  const meta = mcpMetaFor(type)
+  if (Object.hasOwn(meta, wireName)) {
+    return wireName
+  }
+  const emitted = pikkuState(null, 'mcp', 'wireNames')?.[type]
+  if (emitted) {
+    return Object.hasOwn(emitted, wireName) ? emitted[wireName]! : wireName
+  }
+  for (const [name, wire] of assignMcpWireNames(Object.keys(meta))) {
     if (wire === wireName) {
       return name
     }

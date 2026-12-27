@@ -1,4 +1,4 @@
-[submodule "recipes/starter-template"]
-	path = recipes/starter-template
+[submodule "templates/starter"]
+	path = templates/starter
 	url = https://github.com/pikkujs/starter-template.git
 	branch = develop

@@ -16,7 +16,12 @@
 import type { Kysely } from 'kysely'
 import { runPikkuFunc } from '@pikku/core/function'
 import { LocalVariablesService } from '@pikku/core/services'
-import { requirePikkuSchema, pikkuSchemas } from '@pikku/kysely'
+import {
+  CamelCasePlugin,
+  KyselyAIGatewayService,
+  requirePikkuSchema,
+  pikkuSchemas,
+} from '@pikku/kysely'
 import { createConfig } from './config.js'
 import { createSingletonServices, createWireServices } from './services.js'
 
@@ -33,9 +38,13 @@ const MIGRATED = new Set([
   'secret',
   'deployment',
   'workflow',
+  'workflow-storage',
   'lease',
   'agent',
+  'ai-gateway',
   'scope',
+  'graph',
+  'time-series',
 ])
 
 const check = (ok: boolean, message: string): boolean => {
@@ -70,6 +79,24 @@ async function main(): Promise<void> {
   )
 
   const before = await tableNames()
+  const gateway = new KyselyAIGatewayService(
+    singletonServices.kysely.withPlugin(new CamelCasePlugin()),
+    'verifier'
+  )
+  await gateway.init()
+  await gateway.seedModelAssignments(new Map([['reasoning', 'provider/one']]))
+  const saved = await gateway.updateModelAssignment(
+    { alias: 'reasoning', target: 'provider/two', revision: 0 },
+    'operator'
+  )
+  passed =
+    check(
+      saved?.revision === 1 &&
+        (await gateway.getModelAssignment('reasoning'))?.target ===
+          'provider/two',
+      'the gateway can change a model assignment in the migrated table'
+    ) && passed
+
   for (const schema of pikkuSchemas) {
     let error: string | undefined
     try {

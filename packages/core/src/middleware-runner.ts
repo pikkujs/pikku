@@ -1,4 +1,7 @@
-import type { PikkuWiringTypes } from './types/core.types.js'
+import type {
+  CoreSingletonServices,
+  PikkuWiringTypes,
+} from './types/core.types.js'
 import type {
   CorePikkuMiddleware,
   CorePikkuMiddlewareGroup,
@@ -36,7 +39,8 @@ const sortByPriority = (
  * Runs `middlewares` as an onion around `main`, ordered by priority (stable
  * within a priority), and returns `main`'s result. A middleware that does not
  * call `next` stops the chain: `main` is never run and the result is
- * `undefined`.
+ * `undefined`. `servicesFor` picks the services one middleware is handed;
+ * without it every middleware gets `services`.
  * @internal
  */
 export const runMiddleware = async <
@@ -45,7 +49,8 @@ export const runMiddleware = async <
   services: Parameters<Middleware>[0],
   wire: Parameters<Middleware>[1],
   middlewares: readonly Middleware[],
-  main?: () => Promise<unknown>
+  main?: () => Promise<unknown>,
+  servicesFor?: (middleware: Middleware) => Parameters<Middleware>[0]
 ): Promise<unknown> => {
   const sorted = isSortedByPriority(middlewares)
     ? middlewares
@@ -55,8 +60,9 @@ export const runMiddleware = async <
   let result: any
   const dispatch = async (index: number): Promise<any> => {
     if (sorted && index < sorted.length) {
-      return await sorted[index]!(
-        services as Parameters<Middleware>[0],
+      const middleware = sorted[index]!
+      return await middleware(
+        servicesFor ? servicesFor(middleware) : services,
         wire,
         () => dispatch(index + 1)
       )
@@ -118,6 +124,26 @@ export const addGlobalMiddleware = <
     ...(middleware as CorePikkuMiddleware[])
   )
   return middleware
+}
+
+/**
+ * The services each middleware around an addon's function is handed. The
+ * application's own globals get the application's services; everything else gets
+ * the addon's. `callerServices` stand in until the application's are registered.
+ * See `app-global-middleware-gets-the-app-services.md`.
+ * @internal
+ */
+export const servicesForAddonMiddleware = (
+  addonServices: CoreSingletonServices,
+  callerServices: CoreSingletonServices
+): ((middleware: CorePikkuMiddleware) => CoreSingletonServices) => {
+  const appGlobals = new Set<unknown>(pikkuState(null, 'middleware', 'global'))
+  // A call made from inside an addon carries that addon's services, so the
+  // application's are read from its own state.
+  const appServices =
+    pikkuState(null, 'package', 'singletonServices') ?? callerServices
+  return (middleware) =>
+    appGlobals.has(middleware) ? appServices : addonServices
 }
 
 /**

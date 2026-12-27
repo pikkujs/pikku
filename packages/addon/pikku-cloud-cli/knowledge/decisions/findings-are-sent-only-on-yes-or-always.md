@@ -29,7 +29,7 @@ Findings are not anonymous. The token tells cloud who sent them, and the questio
 The test is logged in, not linked. `cloudChangesBackend` needs a linked project because a change
 belongs to one, and a finding does not: `submitFinding` takes no project id, and the command runs
 outside any project. `SandboxFiling` in `changes-backend.ts` does not apply either: it files a
-change into the sandbox's project over `createSandboxChange`, which has no fields for a finding.
+change into the sandbox's project over `createWorkspaceChange`, which has no fields for a finding.
 
 Every local failure, whether the findings folder, the consent file or the login, is a warning
 returned in `warnings`, and the command exits 0. A finding must not fail a build. Only a malformed

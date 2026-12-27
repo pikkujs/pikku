@@ -3,7 +3,7 @@
  * Demonstrates creating a multi-level task hierarchy
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Nested task hierarchy workflow

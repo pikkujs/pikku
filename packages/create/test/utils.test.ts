@@ -1,6 +1,7 @@
 // test.js
 import { strict as assert } from 'assert'
 import { describe, test, before, after } from 'node:test'
+import { parse as parseToml } from 'smol-toml'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -16,7 +17,7 @@ import {
   wranglerChanges,
   serverlessChanges,
   updatePackageJSONScripts,
-  ensureOxlintSetup,
+  ensureLintSetup,
   deepMerge,
   filterFilesByFeatures,
   withNetworkRetry,
@@ -345,35 +346,38 @@ describe('Functions Test Suite', () => {
     )
   })
 
-  test('ensureOxlintSetup: adds deps, config and lint script, keeps existing ones', () => {
-    const testDir = path.join(tempRoot, 'oxlintSetup')
+  test('ensureLintSetup: adds config and lint script, keeps existing ones', () => {
+    const testDir = path.join(tempRoot, 'lintSetup')
     fs.mkdirSync(testDir, { recursive: true })
     const pkgPath = path.join(testDir, 'package.json')
     fs.writeFileSync(
       pkgPath,
       JSON.stringify({ scripts: { build: 'tsc' }, devDependencies: { x: '1' } })
     )
+    const configPath = path.join(testDir, 'bunfig.toml')
+    fs.writeFileSync(configPath, '[install]\nexact = true\n')
 
-    ensureOxlintSetup(testDir)
+    ensureLintSetup(testDir)
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'))
-    assert.equal(pkg.scripts.lint, 'oxlint --type-aware')
+    assert.equal(pkg.scripts.lint, 'bun lint')
     assert.equal(pkg.scripts.build, 'tsc')
-    assert.equal(pkg.devDependencies.x, '1')
-    assert.ok(pkg.devDependencies.oxlint)
-    assert.ok(pkg.devDependencies['oxlint-tsgolint'])
-    const configPath = path.join(testDir, '.oxlintrc.json')
-    const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'))
-    assert.equal(config.options.typeAware, true)
-    assert.equal(config.rules['typescript/no-misused-promises'], 'error')
-    assert.equal(config.rules['typescript/no-floating-promises'], 'error')
-    assert.ok(config.rules['no-restricted-imports'])
-    assert.ok(config.rules['no-restricted-properties'])
-    assert.ok(config.overrides[0].files.includes('**/start.ts'))
+    assert.deepEqual(pkg.devDependencies, { x: '1' })
+    const config = parseToml(fs.readFileSync(configPath, 'utf-8')) as any
+    assert.equal(config.install.exact, true)
+    assert.equal(config.lint.typeAware, true)
+    assert.equal(config.lint.rules['typescript/no-misused-promises'], 'error')
+    assert.equal(config.lint.rules['typescript/no-floating-promises'], 'error')
+    assert.ok(config.lint.rules['no-restricted-imports'])
+    assert.ok(config.lint.rules['no-restricted-properties'])
+    assert.ok(config.lint.overrides[0].files.includes('**/start.ts'))
 
-    // second run, and a user-owned file: nothing is overwritten
-    fs.writeFileSync(configPath, '{"mine":true}')
-    ensureOxlintSetup(testDir)
-    assert.equal(fs.readFileSync(configPath, 'utf-8'), '{"mine":true}')
+    // second run, and a user-owned section: nothing is overwritten
+    fs.writeFileSync(configPath, '[lint]\ntypeAware = false\n')
+    ensureLintSetup(testDir)
+    assert.equal(
+      fs.readFileSync(configPath, 'utf-8'),
+      '[lint]\ntypeAware = false\n'
+    )
     assert.deepEqual(JSON.parse(fs.readFileSync(pkgPath, 'utf-8')), pkg)
   })
 
@@ -419,6 +423,20 @@ describe('Functions Test Suite', () => {
       'bash run-tests.sh --http',
       'test script should be bash run-tests.sh for http-only template'
     )
+  })
+
+  test('filterFilesByFeatures: drops workflow wirings from templates without workflows', () => {
+    const testDir = path.join(tempRoot, 'filterFlowTest')
+    const wiringsDir = path.join(testDir, 'src', 'wirings')
+    fs.mkdirSync(wiringsDir, { recursive: true })
+    const flow = path.join(wiringsDir, 'todo-review.flow.ts')
+
+    fs.writeFileSync(flow, '// flow')
+    filterFilesByFeatures(testDir, ['workflows'])
+    assert.ok(fs.existsSync(flow), 'kept for a workflows template')
+
+    filterFilesByFeatures(testDir, ['http'])
+    assert.ok(!fs.existsSync(flow), 'removed without workflows')
   })
 
   test('filterFilesByFeatures: removes files not supported by template features', () => {

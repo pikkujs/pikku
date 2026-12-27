@@ -14,57 +14,13 @@ yarn add @pikku/lambda
 
 ## Cold start pattern
 
-Cache singleton services across Lambda invocations:
+The generated Lambda handlers cache singleton services across warm invocations.
 
-```typescript
-// cold-start.ts
-import './.pikku/pikku-bootstrap.gen.js'
-import { createConfig, createSingletonServices } from './services.js'
-
-let singletonServices: SingletonServices | undefined
-
-export const coldStart = async () => {
-  if (!singletonServices) {
-    const config = await createConfig()
-    singletonServices = await createSingletonServices(config)
-  }
-  return singletonServices
-}
-```
-
-If the deploy codegen generated your handlers, this caching is already done for
-you by the factories in `@pikku/lambda` — `createLambdaHandler(factories,
-handlerTypes)`, `createLambdaWorkerHandler(factories)` and
-`createLambdaWebSocketHandler(factories)`. They build `variables`/`secrets` from
-`process.env`, cache the singleton services in module scope, and return the
-named exports (`handler`, `queue`, `scheduled`, or `connect`/`disconnect`/
-`default`) that `serverless.yml` references. Hand-written handlers are for cases
-the codegen does not cover.
+The generated bundle exposes the handler names used in `serverless.yml`, including `handler`, `queue`, `scheduled` and the WebSocket handlers.
 
 ## HTTP handler
 
-Pick the entry point that matches the API Gateway payload version — they take
-different event types and are not interchangeable:
-
-```typescript
-import type { APIGatewayEvent } from 'aws-lambda'
-import { runFetch } from '@pikku/lambda/http' // REST API / payload v1
-
-export const httpRoute = async (event: APIGatewayEvent) => {
-  await coldStart()
-  return await runFetch(event)
-}
-```
-
-```typescript
-import type { APIGatewayProxyEventV2 } from 'aws-lambda'
-import { runFetchV2 } from '@pikku/lambda/http' // HTTP API / payload v2
-
-export const httpRoute = async (event: APIGatewayProxyEventV2) => {
-  await coldStart()
-  return await runFetchV2(event)
-}
-```
+The `aws-lambda` recipe uses the HTTP adapter. REST API payload v1 uses `runFetch` and HTTP API payload v2 uses `runFetchV2`.
 
 Both answer `OPTIONS` themselves before Pikku's wirings run, so a preflight
 never reaches your middleware. Only `runFetchV2` echoes the request `Origin`
@@ -81,16 +37,6 @@ Neither takes `RunHTTPWiringOptions` — there is no `maxBodySize` or
 
 ## Scheduled tasks
 
-```typescript
-import type { ScheduledHandler } from 'aws-lambda'
-import { runLambdaScheduled } from '@pikku/lambda/scheduled'
-
-export const scheduled: ScheduledHandler = async (event) => {
-  await coldStart()
-  await runLambdaScheduled(event)
-}
-```
-
 `runLambdaScheduled` runs **every** scheduled task registered in the bundle,
 each on its own new trace, and logs rather than rethrows a task
 failure — so one bad task cannot fail the invocation or stop the others. The
@@ -102,16 +48,6 @@ only when one Lambda genuinely bundles several tasks that must fire on separate
 schedules.
 
 ## SQS queue worker
-
-```typescript
-import type { SQSHandler } from 'aws-lambda'
-import { runSQSQueueWorker } from '@pikku/lambda/queue'
-
-export const mySQSWorker: SQSHandler = async (event) => {
-  const { logger } = await coldStart()
-  return runSQSQueueWorker(logger, event)
-}
-```
 
 The worker returns an `SQSBatchResponse` listing the failed messages in
 `batchItemFailures`, which SQS only honours when the event source mapping has
@@ -134,27 +70,7 @@ whole seconds and capped at SQS's 900s ceiling.
 
 ## WebSocket (API Gateway v2)
 
-```typescript
-import {
-  connectWebsocket,
-  disconnectWebsocket,
-  processWebsocketMessage,
-} from '@pikku/lambda/websocket'
-
-const params = async (event) => {
-  const { channelStore } = await coldStart()
-  return { channelStore }
-}
-
-export const connectHandler = async (event) =>
-  await connectWebsocket(event, await params(event))
-
-export const disconnectHandler = async (event) =>
-  await disconnectWebsocket(event, await params(event))
-
-export const defaultHandler = async (event) =>
-  await processWebsocketMessage(event, await params(event))
-```
+The `aws-lambda-websocket` recipe connects the three API Gateway routes.
 
 All three take the same `{ channelStore }` and **return a complete
 `APIGatewayProxyResult`** — return it. Discarding `connectWebsocket`'s result

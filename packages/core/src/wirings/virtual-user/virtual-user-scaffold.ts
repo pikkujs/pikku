@@ -3,6 +3,7 @@ import {
   type InProcessAuth,
 } from '../../services/virtual-user-sign-in.js'
 import type { Logger } from '../../services/logger.js'
+import type { JSONValue } from '../../utils.js'
 import type { MetaService } from '../../services/meta-service.js'
 import type { VariablesService } from '../../services/variables-service.js'
 import type { AgentRunnerService } from '../../services/agent-runner-service.js'
@@ -343,7 +344,7 @@ export const serializeVirtualUserRun = (run: VirtualUserRunRecord) => ({
     suspensions: intent.suspensions,
     summary: intent.summary,
   })),
-  tally: (run.tally ?? null) as Record<string, unknown> | null,
+  tally: (run.tally ?? null) as Record<string, JSONValue> | null,
   stoppedBy: run.stoppedBy,
   error: run.error,
   createdAt: run.createdAt.toISOString(),
@@ -355,7 +356,7 @@ export const serializeVirtualUserSteps = (steps: readonly StepRecord[]) =>
   steps.map((step) => ({
     index: step.index,
     intentId: step.intentId,
-    action: step.action as unknown as Record<string, unknown>,
+    action: step.action as unknown as Record<string, JSONValue>,
     status: step.status,
     ok: step.ok,
     response: step.response,

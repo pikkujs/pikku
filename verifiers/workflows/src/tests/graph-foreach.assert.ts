@@ -82,6 +82,14 @@ async function runGraph(name: string, input: unknown) {
   return { run, steps, workflowService, runId, resultOf }
 }
 
+test('pikkuFlow executes a loop with flow state and branches', async () => {
+  const { graphCyclicRetry } = await import('../workflows/cyclic-retry.flow.js')
+  assert.equal(graphCyclicRetry.__type, 'pikkuFlow')
+  const { run, resultOf } = await runGraph('graphCyclicRetry', { attempts: 3 })
+  assert.equal(run?.status, 'completed', run?.error?.message)
+  assert.deepEqual(await resultOf('finish'), { ok: true, loops: 3 })
+})
+
 describe('graph forEach fan-out', () => {
   test('meta: the fanned node carries its forEach source and $item input', async () => {
     const meta = await loadMeta('graphShipmentFanout')

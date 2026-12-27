@@ -45,7 +45,7 @@ export const processExport = pikkuSessionlessFunc({
 
     if (rows.length === 0) {
       // No work — remove from the queue, no retry
-      queue?.discard('No orders to export')
+      await queue?.discard('No orders to export')
       return
     }
 

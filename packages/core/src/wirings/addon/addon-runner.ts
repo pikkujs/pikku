@@ -5,8 +5,14 @@ import type {
 } from '../../types/core.types.js'
 import type { SecretService } from '../../services/secret-service.js'
 import { ScopedSecretService } from '../../services/scoped-secret-service.js'
+import { ScopedVariablesService } from '../../services/scoped-variables-service.js'
 import { ScopedCredentialService } from '../../services/scoped-credential-service.js'
 import { ScopedContentService } from '../../services/scoped-content-service.js'
+import { ScopedCacheService } from '../../services/scoped-cache-service.js'
+import {
+  bindAddonNamedServices,
+  namedProvidersFor,
+} from './addon-named-services.js'
 import type { CredentialOverrides } from '../credential/credential-overrides.js'
 import type { VariablesService } from '../../services/variables-service.js'
 import type { SendWebhookInput } from '../../services/webhook-service.js'
@@ -20,8 +26,12 @@ export type AddonInstance = {
   secretGrants?: string[]
   /** Set by the consuming app: credentials it lends this instance, as the addon names them. */
   credentialGrants?: string[]
+  /** Set by the consuming app: variables it lends this instance, as the addon names them. */
+  variableGrants?: string[]
   /** Set by the consuming app to opt this instance out of secret scoping. */
   globalSecrets?: string
+  /** Set by the consuming app to opt this instance out of variable scoping. */
+  globalVariables?: string
   /** Set by the consuming app to opt this instance out of credential scoping. */
   globalCredentials?: string
   /** Set by the consuming app: the folder of the content store this instance owns. */
@@ -100,7 +110,9 @@ const aliasVariablesService = (
   }
 }
 
-const findAddonNamespaceForPackage = (packageName: string): string | null => {
+export const findAddonNamespaceForPackage = (
+  packageName: string
+): string | null => {
   const addons = pikkuState(null, 'addons', 'packages')
   if (!addons) return null
   for (const [namespace, cfg] of addons.entries()) {
@@ -170,6 +182,34 @@ const authFromAppServices = () => {
   return auth()
 }
 
+/** A package name as one path or key segment, for an addon wired without a namespace. */
+const addonFolder = (packageName: string): string =>
+  packageName.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '')
+
+// Addons can publish application events. Only the host controls the relay.
+export function withoutRelayAccess(
+  services: CoreSingletonServices,
+  host: CoreSingletonServices = services
+): CoreSingletonServices {
+  if (!('clusterRelay' in services) && !host.clusterRelay) return services
+  const { clusterRelay: _relay, ...rest } = services
+  // A host can also expose a singleton under an application-specific key.
+  for (const [key, value] of Object.entries(rest)) {
+    if (value && value === host.clusterRelay) Reflect.deleteProperty(rest, key)
+  }
+  return rest
+}
+
+/**
+ * What a factory built while a named service had no provider, per registration,
+ * so a later call only does the binding again. Concurrent first calls can each
+ * run the factory.
+ */
+const awaitingProvider = new WeakMap<
+  object,
+  Map<string, CoreSingletonServices>
+>()
+
 export const getOrCreatePackageSingletonServices = async (
   packageName: string,
   parentServices: CoreSingletonServices,
@@ -183,12 +223,21 @@ export const getOrCreatePackageSingletonServices = async (
 
   const cachedServices = pikkuState(cacheKey, 'package', 'singletonServices')
   if (cachedServices) {
-    return cachedServices
+    return withoutRelayAccess(cachedServices)
   }
 
   const factories = pikkuState(packageName, 'package', 'factories')
+  const bindNamedServices = pikkuState(
+    packageName,
+    'package',
+    'bindNamedServices'
+  )
 
-  let existingServices = parentServices
+  let existingServices = namedProvidersFor(
+    withoutRelayAccess(parentServices),
+    bindNamedServices,
+    pikkuState(null, 'package', 'singletonServices')
+  )
   if (
     typeof existingServices.auth !== 'function' &&
     pikkuState(null, 'package', 'authFactory')
@@ -226,6 +275,19 @@ export const getOrCreatePackageSingletonServices = async (
       ),
     }
   }
+  if (!addonInstance?.globalVariables && existingServices.variables) {
+    existingServices = {
+      ...existingServices,
+      variables: new ScopedVariablesService(
+        existingServices.variables,
+        allowedNames(
+          pikkuState(packageName, 'package', 'declaredVariables'),
+          addonInstance?.variableGrants,
+          addonInstance?.variableOverrides
+        )
+      ),
+    }
+  }
   if (!addonInstance?.globalCredentials && existingServices.credentialService) {
     existingServices = {
       ...existingServices,
@@ -249,10 +311,22 @@ export const getOrCreatePackageSingletonServices = async (
       ...existingServices,
       content: new ScopedContentService(
         existingServices.content,
-        addonInstance?.contentBucket ??
-          namespace ??
-          packageName.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, ''),
+        addonInstance?.contentBucket ?? namespace ?? addonFolder(packageName),
         addonInstance?.contentGrants
+      ),
+    }
+  }
+  if (
+    existingServices.cache &&
+    pikkuState(packageName, 'package', 'requiredParentServices')?.includes(
+      'cache'
+    )
+  ) {
+    existingServices = {
+      ...existingServices,
+      cache: new ScopedCacheService(
+        existingServices.cache,
+        namespace ?? addonFolder(packageName)
       ),
     }
   }
@@ -266,43 +340,59 @@ export const getOrCreatePackageSingletonServices = async (
     }
   }
 
-  if (!factories || !factories.createSingletonServices) {
-    return existingServices
-  }
+  const factory = factories?.createSingletonServices
+  if (!factory && !bindNamedServices) return existingServices
 
-  let config: CoreConfig = existingServices.config
-  if (factories.createConfig) {
-    config = await factories.createConfig(existingServices.variables)
-  }
+  let built = factories && awaitingProvider.get(factories)?.get(cacheKey)
+  if (factory && !built) {
+    let config: CoreConfig = existingServices.config
+    if (factories.createConfig) {
+      config = await factories.createConfig(existingServices.variables)
+    }
 
-  const packageServices = await factories.createSingletonServices(
-    config,
-    existingServices
-  )
-
-  if (
-    packageServices.workflowService &&
-    typeof packageServices.workflowService === 'object'
-  ) {
-    packageServices.workflowService = wrapWorkflowServiceForPackage(
-      packageServices.workflowService as object,
-      packageName,
-      addonInstance?.namespace ?? null
-    ) as typeof packageServices.workflowService
-  }
-
-  // knowledge: decisions/internals/an-addon-always-runs-under-the-app-tracer.md
-  if (existingServices.tracer) {
-    packageServices.tracer = existingServices.tracer
-  } else {
-    delete packageServices.tracer
-  }
-
-  if (namespace && packageServices.webhookService) {
-    packageServices.webhookService = scopeWebhookService(
-      packageServices.webhookService,
-      namespace
+    built = withoutRelayAccess(
+      await factory(config, existingServices),
+      parentServices
     )
+
+    if (built.workflowService && typeof built.workflowService === 'object') {
+      built.workflowService = wrapWorkflowServiceForPackage(
+        built.workflowService as object,
+        packageName,
+        addonInstance?.namespace ?? null
+      ) as typeof built.workflowService
+    }
+
+    // knowledge: decisions/internals/an-addon-always-runs-under-the-app-tracer.md
+    if (existingServices.tracer) {
+      built.tracer = existingServices.tracer
+    } else {
+      delete built.tracer
+    }
+
+    if (namespace && built.webhookService) {
+      built.webhookService = scopeWebhookService(
+        built.webhookService,
+        namespace
+      )
+    }
+  }
+
+  let packageServices = built ?? existingServices
+  if (bindNamedServices) {
+    const { bound, complete } = await bindAddonNamedServices(
+      packageServices,
+      existingServices,
+      bindNamedServices
+    )
+    if (!complete) {
+      if (factories && built) {
+        const waiting = awaitingProvider.get(factories) ?? new Map()
+        awaitingProvider.set(factories, waiting.set(cacheKey, built))
+      }
+      return bound
+    }
+    packageServices = bound
   }
 
   pikkuState(cacheKey, 'package', 'singletonServices', packageServices)
@@ -324,7 +414,9 @@ export const addonInstanceForNamespace = (
     credentialOverrides: cfg.credentialOverrides,
     secretGrants: cfg.secretGrants,
     credentialGrants: cfg.credentialGrants,
+    variableGrants: cfg.variableGrants,
     globalSecrets: cfg.globalSecrets,
+    globalVariables: cfg.globalVariables,
     globalCredentials: cfg.globalCredentials,
     contentBucket: cfg.contentBucket,
     contentGrants: cfg.contentGrants,

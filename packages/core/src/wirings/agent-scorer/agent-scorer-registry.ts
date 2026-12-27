@@ -58,10 +58,10 @@ export const resolveAgentScorer = (
 export const scorersForAgent = (
   agentName: string,
   logger?: { warn: (message: string) => void }
-): PikkuAgentScorer<any>[] => {
+): { key: string; scorer: PikkuAgentScorer<any> }[] => {
   const agent = pikkuState(null, 'agent', 'agents').get(agentName)
   const names = agent?.scorers ?? []
-  const scorers: PikkuAgentScorer<any>[] = []
+  const scorers: { key: string; scorer: PikkuAgentScorer<any> }[] = []
   for (const name of names) {
     const scorer = pikkuState(null, 'agent', 'scorers').get(name)
     if (!scorer) {
@@ -70,7 +70,8 @@ export const scorersForAgent = (
       )
       continue
     }
-    scorers.push(scorer)
+    // The worker resolves the export key. The declared display name may differ.
+    scorers.push({ key: name, scorer })
   }
   return scorers
 }

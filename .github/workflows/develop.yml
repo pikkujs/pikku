@@ -1,7 +1,7 @@
 name: CI
 
-# Pull requests only, and not drafts: a branch uses no runners until it is up
-# for review. `ready_for_review` starts the run a draft skipped.
+# Pull requests only, drafts included: a draft gets the full suite on every
+# push, so it is already green when it is marked ready for review.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -16,18 +16,18 @@ concurrency:
 # spawned bundles via process.env. Build-only dummy, ≥32 chars — never a real secret.
 env:
   BETTER_AUTH_SECRET: ci-build-only-better-auth-secret-not-real
+  PIKKU_CONTENT_SIGNING_KEY: ci-build-only-content-signing-key-not-real
 
 jobs:
   validate-deps:
     name: Validate Package Deps
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Check licences (LICENSE files match, MIT never reaches AGPL)
         run: node scripts/check-licenses.mjs
       - name: Check test-only code stays out of core's production source
@@ -52,6 +52,8 @@ jobs:
         run: node --test scripts/native-gate.test.mjs
       - name: Test the Go gate
         run: node --test scripts/inspector-go-gate.test.mjs
+      - name: Test the Rust inspector release check
+        run: node --test scripts/inspector-rust-binaries.test.mjs
       - name: Check peer dependency ranges agree across the monorepo
         run: node scripts/check-peer-dependency-consistency.mjs
       - name: Check every verifier runs in the full suite
@@ -66,7 +68,6 @@ jobs:
   # says which those are. Full Suite runs it on every push to main.
   inspector-go-gate:
     name: Go gate
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -114,7 +115,7 @@ jobs:
           du -sh "$(go env GOCACHE)" "$(go env GOMODCACHE)" /tmp 2>/dev/null || true
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Cross-compile every target
         run: node scripts/build-go.mjs --all
       - name: Disk usage after the build
@@ -147,7 +148,6 @@ jobs:
   # (build-go.mjs --all).
   inspector-go-build:
     name: Go build (pikku-inspect)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -158,7 +158,7 @@ jobs:
           cache-dependency-path: packages/inspector-go/**/go.sum
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Build pikku-inspect
         run: node packages/inspector-go/scripts/build-go.mjs --target linux-x64 --target darwin-arm64
       - name: Smoke-test the linux-x64 binary
@@ -182,7 +182,6 @@ jobs:
   # Publish builds the same three itself.
   inspector-rs-build:
     name: Rust build (pikku-inspect-rs, ${{ matrix.target }})
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -193,37 +192,15 @@ jobs:
             os: ubuntu-24.04
           - target: linux-arm64
             os: ubuntu-24.04-arm
-          - target: darwin-arm64
-            os: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/inspector-rs-build
         with:
-          cache-key: ${{ matrix.target }}
-      - name: Build pikku-inspect-rs
-        run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
-      - name: Place the binary where the TypeScript wrapper looks
-        run: |
-          mkdir -p packages/inspector-go/prebuilt/${{ matrix.target }}
-          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-go/prebuilt/${{ matrix.target }}/
-      - name: Smoke-test the binary
-        run: |
-          out=$(printf '%s' '{"fileName":"a.ts","content":"export * from \"./b.js\""}' \
-            | packages/inspector-go/prebuilt/${{ matrix.target }}/pikku-inspect-rs helper readModuleSpecifiers)
-          echo "$out"
-          [ "$out" = '{"result":["./b.js"]}' ]
-      - name: Pack
-        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-go/prebuilt/${{ matrix.target }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pikku-inspect-rs-${{ matrix.target }}
-          path: pikku-inspect-rs-${{ matrix.target }}.tar
-          retention-days: 1
+          target: ${{ matrix.target }}
 
   # The Rust crate's own tests. Not blocking yet: the crate is new beside Go.
   inspector-rust:
     name: Rust (inspector-rust)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     continue-on-error: true
@@ -242,7 +219,6 @@ jobs:
   # is not the default; drop continue-on-error from both jobs when it is.
   inspector-parity:
     name: Inspector parity (Go vs Rust)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
@@ -254,8 +230,14 @@ jobs:
         run: |
           bun inspector-parity/scripts/parity.ts \
             "$PWD/packages/inspector-go/bin/pikku-inspect" \
-            "$PWD/packages/inspector-go/bin/pikku-inspect-rs" \
+            "$PWD/packages/inspector-rust/bin/pikku-inspect-rs" \
             --out "$RUNNER_TEMP/parity"
+      - name: Schema generation parity cases (Go vs Rust)
+        if: ${{ !cancelled() }}
+        env:
+          PIKKU_PARITY_GO_BIN: ${{ github.workspace }}/packages/inspector-go/bin/pikku-inspect
+          PIKKU_PARITY_RS_BIN: ${{ github.workspace }}/packages/inspector-rust/bin/pikku-inspect-rs
+        run: bun test inspector-parity/schema-cases
       - name: Check the committed Go goldens against Go
         if: ${{ !cancelled() }}
         run: bun inspector-parity/scripts/golden-check.ts "$PWD/packages/inspector-go/bin/pikku-inspect"
@@ -272,7 +254,6 @@ jobs:
   # Separate and non-blocking: it is the part of the Rust port least proven.
   inspector-parity-schemas:
     name: Inspector parity with schemas (Go vs Rust)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     continue-on-error: true
@@ -284,7 +265,7 @@ jobs:
         run: |
           bun inspector-parity/scripts/parity.ts \
             "$PWD/packages/inspector-go/bin/pikku-inspect" \
-            "$PWD/packages/inspector-go/bin/pikku-inspect-rs" \
+            "$PWD/packages/inspector-rust/bin/pikku-inspect-rs" \
             --schemas --out "$RUNNER_TEMP/parity-schemas"
       - name: Upload the scoreboard
         if: always()
@@ -298,7 +279,6 @@ jobs:
   # The Zod converter's tests and the install smoke test.
   inspector-go-zod-smoke:
     name: Inspector-go (Zod, install smoke)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [build, inspector-go-build, inspector-rs-build]
@@ -324,7 +304,6 @@ jobs:
 
   lint:
     name: Lint & Format
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Type-aware lint (typescript/no-floating-promises, no-misused-promises)
@@ -336,6 +315,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      - name: Check OpenTelemetry registry and export policy
+        run: bun run otel:check
       - name: Check formatting
         run: bun run prettier
       - name: Lint
@@ -355,7 +336,6 @@ jobs:
   # their generated .pikku output first.
   typecheck:
     name: Typecheck
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Project references resolve to the built .d.ts of each dependency.
@@ -370,7 +350,6 @@ jobs:
 
   build:
     name: Build
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # One compile keeps a CLI that no longer bundles out of main; the Full Suite
@@ -393,24 +372,22 @@ jobs:
           templates: 'false'
       - name: Check the compiled pikku runs scenario mutate
         env:
-          PIKKU_INSPECTOR_RS_BIN: ${{ github.workspace }}/packages/inspector-go/bin/pikku-inspect-rs
+          PIKKU_INSPECTOR_RS_BIN: ${{ github.workspace }}/packages/inspector-rust/bin/pikku-inspect-rs
         run: node scripts/check-cli-binary-mutants.mjs
 
   # The real-engine half of the column-constraint work: check names that must
-  # not collide on a server that keeps them schema-wide, a rename that must not
-  # leave a stale check behind, MySQL's own CHECK text read back. Only a real
-  # server settles these, so they run on every pull request (the Full Suite runs
-  # the same two jobs on main). Each gets a database of its own: the run drops
-  # every table in it.
+  # not collide, a rename that must not
+  # leave a stale check behind. Only a real server settles these, so they run on
+  # every pull request (the Full Suite runs the same job on main). It gets a
+  # database of its own: the run drops every table in it.
   verifiers-db-schema-db:
     name: Verifiers (db-schema, postgres)
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: build
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:17
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: password
@@ -426,53 +403,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: cd verifiers/db-schema && bun run test:db
+      - run: cd packages/services/kysely && PIKKU_TEST_POSTGRES_URL=postgres://postgres:password@localhost:5432/postgres node --import tsx --test test/kysely-temporal-graph-service.test.ts
       - run: cd packages/cli && bun test test/functions/db/postgres/scratch-server.test.ts
+        env:
+          PIKKU_TEST_POSTGRES_URL: postgres://postgres:password@localhost:5432/postgres
+      - run: cd packages/services/kysely && node --import tsx --test test/kysely-time-series-service.test.ts
         env:
           PIKKU_TEST_POSTGRES_URL: postgres://postgres:password@localhost:5432/postgres
     env:
       DATABASE_URL: postgres://postgres:password@localhost:5432/pikku_db_schema
       PIKKU_SCRATCH_DATABASE_URL: postgres://postgres:password@localhost:5432/postgres
-
-  verifiers-db-schema-mysql:
-    name: Verifiers (db-schema, mysql)
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    needs: build
-    services:
-      mysql:
-        image: mirror.gcr.io/library/mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: password
-          MYSQL_DATABASE: pikku_db_schema
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -ppassword"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-      # Only a real MariaDB settles that it is refused, and refused before
-      # anything is written: the verifier fails, not skips, without it.
-      mariadb:
-        image: mirror.gcr.io/library/mariadb:11
-        env:
-          MARIADB_ROOT_PASSWORD: password
-          MARIADB_DATABASE: pikku_db_schema
-        ports:
-          - 3307:3306
-        options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - run: cd verifiers/db-schema && bun run test:mysql
-    env:
-      MYSQL_URL: mysql://root:password@127.0.0.1:3306/pikku_db_schema
-      MARIADB_URL: mysql://root:password@127.0.0.1:3307/pikku_db_schema
 
   cli-bunx-smoke:
     name: CLI bunx smoke
@@ -484,14 +424,26 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bash scripts/cli-bunx-smoke.sh
 
-  # Two runners. The sequential one holds what cannot share a machine: the CLI
-  # suite spawns subprocesses with 120s timeouts and writes fixtures inside
-  # packages/cli that the core suite walks, and the database suites. The rest
-  # run package-parallel on the other.
+  # Three runners. The CLI suite spawns subprocesses with 120s timeouts and
+  # writes fixtures inside packages/cli that the core suite walks, so it gets a
+  # machine to itself (about 5 min). The addon and database suites need
+  # exclusive databases and run one after another on a second (about 5 min).
+  # Everything else runs package-parallel on the third. One job holding all of
+  # it took 11-13 min against a 15 min limit, and a slow runner tipped it over.
   unit-tests:
     name: Unit Tests (sequential)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
+    needs: build
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: bun run --filter @pikku/cli --sequential test
+
+  unit-tests-database:
+    name: Unit Tests (database)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     needs: build
     steps:
       - uses: actions/checkout@v7
@@ -515,7 +467,7 @@ jobs:
           echo "NATS did not become ready" >&2
           docker logs pikku-nats >&2 || true
           exit 1
-      - run: bun run --filter @pikku/cli --filter @pikku/addon-changes-cli --filter @pikku/addon-cloud-cli --filter @pikku/kysely-postgres --filter @pikku/kysely --filter @pikku/mongodb --filter @pikku/queue-nats --filter @pikku/deploy-standalone --sequential test
+      - run: bun run --filter @pikku/addon-changes-cli --filter @pikku/addon-cloud-cli --filter @pikku/kysely-postgres --filter @pikku/kysely --filter @pikku/mongodb --filter @pikku/queue-nats --filter @pikku/deploy-standalone --sequential test
         env:
           NATS_TEST_URL: nats://127.0.0.1:4222
 
@@ -644,7 +596,6 @@ jobs:
   # Gradle, an emulator and a simulator are half an hour of runners.
   native-gate:
     name: Native apps gate
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -708,10 +659,6 @@ jobs:
             os: ubuntu-24.04
             bundles: deb,appimage
             smoke: true
-          - name: macos
-            os: macos-latest
-            bundles: app,dmg
-            smoke: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -729,7 +676,7 @@ jobs:
           workspaces: e2e/packages/web/src-tauri -> target
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Package the app
         working-directory: e2e/packages/web
         shell: bash
@@ -740,8 +687,6 @@ jobs:
           path: e2e/packages/web/src-tauri/target/release/bundle
           if-no-files-found: error
           retention-days: 7
-      # The macOS row runs the e2e server there, so it needs the darwin-arm64 build, not the
-      # Linux one the build artifact carries.
       - if: ${{ matrix.smoke }}
         uses: ./.github/actions/setup
         with:
@@ -784,7 +729,7 @@ jobs:
           workspaces: e2e/packages/web/src-tauri -> target
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       # gen/android is generated here rather than committed: the e2e app has no
       # manifest, signing or icon changes of its own, and a fresh `init` on every
       # run is what proves the generated project still initialises. A debug
@@ -826,57 +771,3 @@ jobs:
             adb install -r "$APK"
             adb shell monkey -p dev.pikku.e2e -c android.intent.category.LAUNCHER 1
             node scripts/native-smoke.mjs http://localhost:4077 180 || (adb logcat -d | tail -200; exit 1)
-
-  # Unsigned, for the simulator only: a build that installs on a phone needs an
-  # Apple Developer team, which this repository does not have. What it proves is
-  # that the generated project initialises, compiles and runs on iOS.
-  native-ios:
-    name: Native iOS (simulator)
-    runs-on: macos-latest
-    timeout-minutes: 60
-    needs:
-      [build, native-gate, native-web, inspector-go-build, inspector-rs-build]
-    if: ${{ needs.native-gate.outputs.run == 'true' }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: native-web-dist
-          path: e2e/packages/web
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios-sim
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: e2e/packages/web/src-tauri -> target
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - name: Build for the simulator
-        working-directory: e2e/packages/web
-        run: |
-          npx --yes @tauri-apps/cli@2 ios init --ci
-          npx --yes @tauri-apps/cli@2 ios build --debug --target aarch64-sim --no-sign
-          app=$(find src-tauri/gen/apple -name '*.app' -type d -path '*iphonesimulator*' | head -1)
-          [ -n "$app" ] || app=$(find src-tauri/gen/apple -name '*.app' -type d | head -1)
-          echo "IOS_APP=$PWD/$app" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: native-ios-simulator
-          path: ${{ env.IOS_APP }}
-          if-no-files-found: error
-          retention-days: 7
-      - uses: ./.github/actions/setup
-        with:
-          download-inspector-go: 'true'
-          download-inspector-rs: 'true'
-      - uses: ./.github/actions/e2e-backend
-      # The simulator shares the Mac's network, so localhost:4077 is the server.
-      - name: Install, launch and wait for it to call home
-        run: |
-          udid=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          xcrun simctl install "$udid" "$IOS_APP"
-          xcrun simctl launch "$udid" dev.pikku.e2e
-          node scripts/native-smoke.mjs http://localhost:4077 180

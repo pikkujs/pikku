@@ -84,13 +84,12 @@ import { pikkuScenario } from '#pikku/scenarios'
 export const coreJourneyScenario = pikkuScenario<void, { todoId: string }>({
   title: 'Core journey (scenario)',
   tags: ['scenario'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
+  func: async (_services, _input, { scenario, virtualUsers }) => {
     if (!virtualUsers?.visitor) {
       throw new Error(
         'coreJourneyScenario needs run virtual users (visitor) — run via `pikku scenario run <environment>`',
       )
     }
-    logger.debug('core journey starting')
     const created = await scenario.do(
       'visitor creates a todo',
       'createTodo',

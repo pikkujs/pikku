@@ -1,5 +1,6 @@
+import { namedServicePlan } from '../functions/named-services.js'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { flattenScopeDefinitions } from '@pikku/core/scope'
 import { flattenSystemRoleDefinitions } from '@pikku/core/role'
 import type { InspectorState } from '@pikku/inspector'
@@ -30,9 +31,9 @@ export const hasLocalCLIEntrypoint = (config: Pick<Config, 'cli'>): boolean =>
 
 /**
  * Whether the project has a database, by the same signs `pikku serve` resolves
- * one from — a `db` config, or a `db/sqlite`, `db/postgres` or `db/mysql` directory — plus
+ * one from — a `db` config, or a `db/sqlite` or `db/postgres` directory — plus
  * the project declaring kysely itself. That last one covers an app whose
- * database comes from its own config's `postgresUrl`, `mysqlUrl` or `sqliteDb`, which
+ * database comes from its own config's `postgresUrl` or `sqliteDb`, which
  * codegen cannot evaluate; without it the dev server would find a database the
  * file has no services for.
  */
@@ -43,7 +44,6 @@ export const projectHasDatabase = (
   config.db !== undefined ||
   existsSync(join(config.rootDir, 'db', 'sqlite')) ||
   existsSync(join(config.rootDir, 'db', 'postgres')) ||
-  existsSync(join(config.rootDir, 'db', 'mysql')) ||
   declared.has('@pikku/kysely') ||
   declared.has('kysely')
 
@@ -57,7 +57,15 @@ export const projectDatabaseEngine = async (
   logger: CLILogger,
   config: Pick<Config, 'db' | 'rootDir' | 'sourceDirs'>
 ): Promise<DatabaseEngine | undefined> => {
-  if (config.db?.engine) return config.db.engine
+  const engine: string | undefined = config.db?.engine
+  if (engine) {
+    if (engine !== 'sqlite' && engine !== 'postgres') {
+      throw new Error(
+        `db.engine is '${engine}' in the pikku config. Use 'sqlite' or 'postgres'.`
+      )
+    }
+    return engine
+  }
   try {
     return await detectDatabaseDialect(
       config.rootDir,
@@ -67,6 +75,17 @@ export const projectDatabaseEngine = async (
   } catch {
     return undefined
   }
+}
+
+const conventionalSqliteFile = (
+  rootDir: string,
+  runtimeDir: string
+): string => {
+  const file = join(runtimeDir, 'dev.db')
+  const rel = relative(rootDir, file)
+  return rel.startsWith('..') || isAbsolute(rel)
+    ? file
+    : rel.split(sep).join('/')
 }
 
 /**
@@ -91,15 +110,17 @@ export const writeLocalServices = async (
   const localCLI = hasLocalCLIEntrypoint(config)
     ? {
         coercionFile: existsSync(coercionFile) ? coercionFile : undefined,
+        // The conventional sqlite file lives in the runtime directory, as
+        // `pikku db` resolves it. Kept relative to the project root when it is
+        // inside it, so the generated file does not name this machine's path.
         conventionalSqliteDb: existsSync(join(config.rootDir, 'db', 'sqlite'))
-          ? '.pikku-runtime/dev.db'
+          ? conventionalSqliteFile(config.rootDir, config.runtimeDir)
           : undefined,
         drivers: {
           nodeSqlite: declared.has('@pikku/kysely-node-sqlite'),
           bunSqlite: declared.has('@pikku/kysely-bun-sqlite'),
           pg: declared.has('pg'),
           pgTypes: declared.has('@types/pg'),
-          mysql: declared.has('mysql2'),
         },
       }
     : undefined
@@ -107,6 +128,7 @@ export const writeLocalServices = async (
     localServicesFile: file,
     packageMappings: config.packageMappings,
     requiredServices: visitState.serviceAggregation.requiredServices,
+    localEmail: namedServicePlan(visitState).localEmail,
     scopes: flattenScopeDefinitions(
       projectScopeDefinitions(visitState, config)
     ),

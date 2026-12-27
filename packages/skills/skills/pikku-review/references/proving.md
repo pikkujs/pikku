@@ -12,9 +12,9 @@ A finding you ran is worth more than one you traced. Run it safely, and run it t
 
 **Use a direct call for logic.** It is fine for what happens inside a function, such as the second run or a crash between two writes. Say so in the finding.
 
-**Check your run survived.** Note the server's start time, and compare it with your results. If it restarted, rerun what depended on it.
+**Check your run survived.** Record the target and process before and after the run. Rerun anything affected by an unexpected restart. For deliberate recovery tests follow the [scenario checks](scenarios.md).
 
-**A server that will not boot is setup, not a limit.** A diff inherits the app's boot problems. In your copy, create missing tables from the error, stub a broken addon's metadata and switch off what you cannot run, listing each bypass. Report the boot failure as a floor finding, then carry on. Mark an access finding `read` only after those attempts fail, and say which you tried.
+**Keep startup failures visible.** Compare with the base revision in the same environment. Use the project's normal generation, migrations and fixtures. If you have to substitute metadata, auth, storage or startup to isolate a fault, document the substitution and limit the result to that diagnostic. The original boot failure and missing integration evidence stay in the report.
 
 **A diff gets the same treatment.** Apply it in your copy and run its access findings over HTTP. If a finding cannot be run, say why rather than dropping to reading alone.
 

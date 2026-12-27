@@ -83,6 +83,7 @@ describe('which files count', () => {
       '/home/me/.studio/app/apps/web/node_modules/x/y.ts',
       '/home/me/.studio/app/apps/web/.tanstack/x.ts',
       '/home/me/.studio/app/src/routes.gen.ts',
+      '/home/me/.studio/app/src/packages/directory/project-directory-0.0.1.sdk.tgz',
     ]) {
       assert.equal(isIgnoredByWatcher(path, dirs), true, path)
       assert.equal(classifyChange(path, dirs), null, path)
@@ -333,6 +334,43 @@ const fileWith = (status: object) => {
   writeFileSync(file, JSON.stringify(status))
   return file
 }
+
+test('an add-on SDK tarball packed by the last run is not a change: the result stands and the watcher is not woken', async () => {
+  // Every run repacks it after the run's own sourcesAt; counted, each result
+  // woke the watcher for the next and \`pikku check\` never settled.
+  const root = scratch()
+  mkdirSync(join(root, 'packages', 'directory'), { recursive: true })
+  const source = join(root, 'packages', 'directory', 'index.ts')
+  const tarball = join(
+    root,
+    'packages',
+    'directory',
+    'project-directory-0.0.1.sdk.tgz'
+  )
+  writeFileSync(source, '')
+  writeFileSync(tarball, '')
+  utimesSync(source, 100, 100)
+  utimesSync(tarball, 300, 300)
+  const watched = { codegenDirs: [root], typecheckDirs: [] }
+  assert.equal(findChangeSince(watched, 200_000), null)
+  const file = fileWith({
+    ...idle,
+    wakes: true,
+    sourcesAt: 200_000,
+    codegenDirs: [root],
+    typecheckDirs: [],
+  })
+  const woken: number[] = []
+  const result = await waitForWatcher({
+    statusFile: file,
+    timeoutMs: 1000,
+    isAlive: () => true,
+    sleep: async () => {},
+    wake: (pid) => woken.push(pid),
+  })
+  assert.equal(result.kind, 'settled')
+  assert.deepEqual(woken, [])
+})
 
 test('an idle watcher behind its files is woken once per result', async () => {
   const file = fileWith({ ...idle, wakes: true })

@@ -77,7 +77,7 @@ const response = await binding.fetch(request) // env.FUNC_WORKER.fetch() — fre
 per-function Cloudflare (or Lambda, or Azure) deploy is the mesh with the
 transport swapped from a public URL to a service binding. `deploymentService` is
 implemented by the `cloudflare`, `aws-lambda`, and `azure-functions` runtimes and
-by the `redis`, `mongodb`, and `kysely-mysql` services (queue-backed variants).
+by the `redis` and `mongodb` services (queue-backed variants).
 
 **Consequence:** the mesh is the backbone of serverless split deploys, not dead
 code. `wireRemoteAddon` does not replace it — it targets a _published package at a
@@ -113,13 +113,13 @@ read without running the file, so it has to be written inline:
 wireRemoteAddon({
   name: 'cloudapi',
   package: '@pikkustudio/addon-cloud-api@^1.4.0',
-  serverUrl: 'https://api.pikkustudio.app',
+  serverUrl: 'https://api.appi.studio',
 })
 ```
 
 The first step of `pikku all` resolves the range
 against the registry (`registry` in `pikku.config.json`, default
-`https://api.pikkustudio.app`), downloads the addon's SDK, checks its
+`https://api.appi.studio`), downloads the addon's SDK, checks its
 sha512, and extracts it to `.pikku/remote/<name>@<version>/`. The version and
 integrity go in `pikku-addons.lock`, which is committed; `.pikku/remote` is not.
 With the lock and the files in agreement, a sync makes no network call. Codegen

@@ -1,8 +1,12 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import {
   declaresScenarios,
+  needsFullScenarioBarrel,
   partitionScenarioFunctions,
   partitionScenarioFunctionsMeta,
   partitionScenarioWorkflows,
@@ -171,5 +175,49 @@ describe('deciding whether a project needs the scenario runtime', () => {
       } as any),
       false
     )
+  })
+})
+
+describe('needsFullScenarioBarrel', () => {
+  const project = (installed: boolean) => {
+    const dir = mkdtempSync(join(tmpdir(), 'scenario-barrel-'))
+    mkdirSync(join(dir, 'node_modules'))
+    if (installed) {
+      const testPackage = join(dir, 'node_modules', '@pikku', 'test')
+      mkdirSync(testPackage, { recursive: true })
+      writeFileSync(
+        join(testPackage, 'package.json'),
+        JSON.stringify({ name: '@pikku/test' })
+      )
+    }
+    return dir
+  }
+  const check = (declared: boolean, bootstrap: boolean, installed: boolean) => {
+    const dir = project(installed)
+    try {
+      return needsFullScenarioBarrel(
+        declared,
+        bootstrap,
+        join(dir, '.pikku', 'scenarios')
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  test('bootstrap cannot see the declarations, so an installed test package gets the full barrel', () => {
+    assert.equal(check(false, true, true), true)
+  })
+
+  test('bootstrap without the test package keeps the barrel that imports nothing from it', () => {
+    assert.equal(check(false, true, false), false)
+  })
+
+  test('an inspected project that declares nothing gets the stub, installed or not', () => {
+    assert.equal(check(false, false, true), false)
+  })
+
+  test('an inspected project that declares something gets the full barrel', () => {
+    assert.equal(check(true, false, false), true)
   })
 })

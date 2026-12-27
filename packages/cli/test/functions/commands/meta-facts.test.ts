@@ -271,6 +271,18 @@ describe('formatProjectFacts', () => {
     ])
   })
 
+  test('shows declared requirements without suggesting a config override', () => {
+    const lines = formatProjectFacts({
+      ...nothing,
+      modelDefinitions: {
+        fast: { name: 'Fast', description: 'Chat', capabilities: ['stream'] },
+      },
+    })
+    assert.deepEqual(lines.slice(1), [
+      'defineModel fast — Fast — Chat — stream',
+    ])
+  })
+
   test('prints declared agents and aliases', () => {
     const lines = formatProjectFacts({
       ...nothing,

@@ -1,17 +1,18 @@
-import { pikkuWorkflowFunc, pikkuWorkflowGraph } from './pikku.js'
+import { pikkuWorkflowFunc, pikkuFlow } from './pikku.js'
 
 export const restockWorkflow = pikkuWorkflowFunc<
   { itemId: string; ids: string[]; urgent: boolean; mode: 'a' | 'b' },
   { done: boolean }
 >({
   expose: true,
+  queue: { batchSize: 2 },
   description: 'Restock an item',
   func: async (_s, data, { workflow }) => {
     const check = await workflow.do('Check price', 'priceCheck', {
       itemId: data.itemId,
     })
     if (!check.ok) {
-      await workflow.cancel('price not ok')
+      throw new WorkflowCancelledException('price not ok')
     }
     if (data.urgent) {
       await workflow.sleep('Wait a bit', '5s')
@@ -43,7 +44,7 @@ export const restockWorkflow = pikkuWorkflowFunc<
   },
 })
 
-export const reviewGraph = pikkuWorkflowGraph({
+export const reviewGraph = pikkuFlow({
   description: 'Review items',
   tags: ['review'],
   nodes: {

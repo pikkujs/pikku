@@ -22,6 +22,10 @@ screen, though — see below).
 
 ## Agent Operating Procedure
 
+For frontend-only projects, use the frontend's build and browser checks.
+Apply the server-specific steps below only when a backend exists or a change
+calls for one. Keep all existing checks in place.
+
 1. Discover before editing. Run `pikku info functions --verbose --silent` and
    read `AGENTS.md` before your first change. Read `metaLocale` in
    `pikku.config.json` too: it is the language every `description`, `title` and

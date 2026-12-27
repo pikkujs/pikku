@@ -151,7 +151,7 @@ describe('graphChecks', () => {
     const out = graphChecks(
       {
         nodes: {
-          a: { rpcName: 'graph:sort', input: { items: { $ref: 'x' } } },
+          a: { rpcName: 'flow:sort', input: { items: { $ref: 'x' } } },
         },
       },
       () => ['items'],

@@ -48,7 +48,7 @@ type Options struct {
 	// OpenAPI is InspectorOptions.openAPI ({ additionalInfo }); Manifest is
 	// the versions.pikku.json contents; ModelAliases is pikku.config.json's
 	// "models" table; StrictMeta turns on the agent tool description check
-	// and makes PKU586 a critical.
+	// and makes PKU586, PKU372, PKU374, PKU376, PKU377 and PKU378 criticals.
 	OpenAPI      json.RawMessage   `json:"openAPI,omitempty"`
 	Manifest     json.RawMessage   `json:"manifest,omitempty"`
 	ModelAliases map[string]string `json:"modelAliases,omitempty"`
@@ -57,7 +57,6 @@ type Options struct {
 
 // Allow mirrors the `allow` block of pikku.config.json.
 type Allow struct {
-	ComplexWorkflows  bool `json:"complexWorkflows,omitempty"`
 	PermissionsInBody bool `json:"permissionsInBody,omitempty"`
 }
 
@@ -67,6 +66,9 @@ type SchemaConfig struct {
 	SchemasFromTypes []string        `json:"schemasFromTypes,omitempty"`
 	Schema           json.RawMessage `json:"schema,omitempty"`
 	CacheDir         string          `json:"cacheDir,omitempty"`
+	// StrictObjects makes a function input that holds a Zod object other than
+	// z.strictObject an error (PKU494).
+	StrictObjects bool `json:"strictObjects,omitempty"`
 	// VendorScript is the Node script that converts the Zod (vendor) schemas
 	// QuickJS cannot, scripts/vendor-schemas.mjs or its published copy.
 	// Without it those schemas are errors.

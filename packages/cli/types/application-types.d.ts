@@ -8,6 +8,7 @@ import type { WorkflowService } from '@pikku/core/workflow'
 import type { CLILogger } from '../src/services/cli-logger.service.js'
 import type { PikkuCLIConfig } from '../types/config.d.ts'
 import type { InspectorState } from '@pikku/inspector'
+import type { ValidateRuns } from '../src/services/validate-runs.service.js'
 import type { Bundler } from '../src/deploy/bundler/bundler.interface.js'
 import type { DevServerRunner } from '../src/server/dev-server-runner.interface.js'
 
@@ -50,6 +51,8 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   bundler: Bundler
   /** Runtime-specific dev server runner (node http+ws, or bun-server). */
   devServerRunner: DevServerRunner
+  /** The validations under way, which the steps of `validateWorkflow` share. */
+  validateRuns: ValidateRuns
 }
 
 export interface Services extends CoreServices<SingletonServices> {}

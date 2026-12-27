@@ -151,3 +151,18 @@ test('getColumns reads each single-column CHECK by name', async () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('generated expressions in stored SQLite DDL stop before trailing checks', async () => {
+  const db = (await loadSqliteRuntime()).open(':memory:')
+  try {
+    db.exec(`CREATE TABLE t(a integer, b integer AS (a*2) VIRTUAL CHECK(b>0),
+    [c] text AS (printf('(%d),)', abs(a))) STORED, "d" integer GENERATED ALWAYS AS (abs(a)) CHECK(d > 0))`)
+    const columns = await new SqliteIntrospector(db).getColumns('t')
+    assert.deepEqual(
+      columns.slice(1).map((c) => c.generationExpression),
+      ['a*2', "printf('(%d),)', abs(a))", 'abs(a)']
+    )
+  } finally {
+    db.close()
+  }
+})

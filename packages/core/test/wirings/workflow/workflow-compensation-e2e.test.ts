@@ -5,8 +5,7 @@ import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { addFunction } from '../../../src/function/function-runner.js'
 import { ContextAwareRPCService } from '../../../src/wirings/rpc/rpc-runner.js'
-import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
-import { runWorkflowGraph } from '../../../src/wirings/workflow/graph/graph-runner.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 /**
  * No fake rpc here: steps go through the real RPC service into the real
@@ -78,28 +77,10 @@ describe('compensation end to end — declared on the function, run by the engin
       },
       async () => {}
     )
-    pikkuState(null, 'workflows', 'meta')['checkout'] = {
-      name: 'checkout',
-      pikkuFuncId: 'checkout',
-      source: 'dsl',
-      graphHash: 'checkout-hash',
-    } as any
-    pikkuState(null, 'function', 'meta')['checkout'] = {
-      name: 'checkout',
-      sessionless: true,
-      permissions: [],
-    } as any
-    addWorkflow('checkout', {
-      func: async (_s: any, _input: any, wire: any) => {
-        await wire.workflow.do('Reserve', 'reserve', { sku: 'a' })
-        await wire.workflow.do(
-          'Charge',
-          'charge',
-          { amount: 5 },
-          { retries: 0 }
-        )
-      },
-    } as any)
+    defineBodyWorkflow('checkout', async (workflow) => {
+      await workflow.do('Reserve', 'reserve', { sku: 'a' })
+      await workflow.do('Charge', 'charge', { amount: 5 }, { retries: 0 })
+    })
 
     const ws = new InMemoryWorkflowService()
     let runId = ''
@@ -146,12 +127,12 @@ describe('compensation end to end — declared on the function, run by the engin
     } as any
 
     const ws = new InMemoryWorkflowService()
-    const { runId } = await runWorkflowGraph(
-      ws,
+    const { runId } = await ws.startWorkflow(
       'fulfil',
       {},
+      { type: 'test' },
       realRpc() as any,
-      true
+      { inline: true }
     )
 
     assert.equal((await ws.getRun(runId))!.status, 'compensated')

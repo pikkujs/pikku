@@ -262,7 +262,7 @@ export function getAddonFiles(
             './dist/.pikku/addon/rpc/pikku-rpc-wirings-map.internal.gen.d.ts',
         },
       },
-      files: ['dist', '.mocks'],
+      files: ['dist', '.mocks', 'i18n'],
       scripts: {
         prepublishOnly: 'yarn build',
         prebuild: 'pikku all',
@@ -847,7 +847,7 @@ export function getTestFiles(vars: AddonVars): Record<string, string> {
       },
       devDependencies: {
         '@pikku/cli': '*',
-        '@types/node': '^24',
+        '@types/node': '^26',
         tsx: '^4',
         typescript: '^5.9',
         zod: '^4',

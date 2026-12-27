@@ -261,6 +261,19 @@ describe('bundled skills corpus', () => {
     )
   })
 
+  test('server startup examples belong in recipes, outside the skills', () => {
+    const manual =
+      /import[^\n]*pikku-bootstrap\.gen|new Pikku\w*Server\s*\(|await createSingletonServices\s*\(|enableExitOnSig|\b(?:appServer|server)\.(?:listen|start)\s*\(/
+    const violations: string[] = []
+    for (const [file, text] of Object.entries(SKILL_FILES)) {
+      if (!file.endsWith('.md')) continue
+      for (const [i, line] of text.split('\n').entries()) {
+        if (manual.test(line)) violations.push(`${file}:${i + 1}`)
+      }
+    }
+    assert.deepEqual(violations, [])
+  })
+
   test('relative paths referenced in a skill resolve on disk', async () => {
     for (const skill of await readSkills()) {
       const docs = [skill.body]

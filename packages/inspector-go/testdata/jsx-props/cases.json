@@ -93,7 +93,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <h1 id=\"x\" n={1e+21}>Hi</h1>"
     }
@@ -104,7 +104,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <h1 id=\"x\" n={0.000001}>Hi</h1>"
     }
@@ -118,52 +118,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <h1 id=\"x\" className=\"z\">Hi</h1>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <h1 id=\"x\">Hi</h1>",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <h1 id=\"x\" className=\"[font-size:30px]!\">Hi</h1>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <h1 id=\"x\">Hi</h1>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <h1 id=\"x\" className=\"[font-size:1_2]! [color:red]!\">Hi</h1>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <h1 id=\"x\">Hi</h1>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <h1 id=\"x\" className=\"[font-size:2px]!\">Hi</h1>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <h1 id=\"x\">Hi</h1>",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <h1 id=\"x\" className=\"[background-color:rgb(1,_2,_3)]!\">Hi</h1>"
     }
   },
   {
@@ -252,7 +206,7 @@
     "line": 1,
     "col": 11,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const 😀 = <div  id=\"é\" className=\"a [font-size:10px]! b\" hidden title='t' n={1e+21} />"
     }
@@ -263,7 +217,7 @@
     "line": 1,
     "col": 11,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const 😀 = <div  id=\"é\" className=\"a [font-size:10px]! b\" hidden title='t' n={0.000001} />"
     }
@@ -277,62 +231,6 @@
     "value": "z",
     "want": {
       "ok": "const 😀 = <div  id=\"é\" className=\"z\" hidden title='t' />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const 😀 = <div  id=\"é\" className=\"a [font-size:10px]! b\" hidden title='t' />",
-    "line": 1,
-    "col": 11,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const 😀 = <div  id=\"é\" className=\"a b [font-size:30px]!\" hidden title='t' />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const 😀 = <div  id=\"é\" className=\"a [font-size:10px]! b\" hidden title='t' />",
-    "line": 1,
-    "col": 11,
-    "styles": [["fontSize", null]],
-    "want": {
-      "ok": "const 😀 = <div  id=\"é\" className=\"a b\" hidden title='t' />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const 😀 = <div  id=\"é\" className=\"a [font-size:10px]! b\" hidden title='t' />",
-    "line": 1,
-    "col": 11,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const 😀 = <div  id=\"é\" className=\"a b [font-size:1_2]! [color:red]!\" hidden title='t' />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const 😀 = <div  id=\"é\" className=\"a [font-size:10px]! b\" hidden title='t' />",
-    "line": 1,
-    "col": 11,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const 😀 = <div  id=\"é\" className=\"a b [font-size:2px]!\" hidden title='t' />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const 😀 = <div  id=\"é\" className=\"a [font-size:10px]! b\" hidden title='t' />",
-    "line": 1,
-    "col": 11,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const 😀 = <div  id=\"é\" className=\"a [font-size:10px]! b [background-color:rgb(1,_2,_3)]!\" hidden title='t' />"
     }
   },
   {
@@ -425,7 +323,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i n={1e+21} />"
     }
@@ -436,7 +334,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i n={0.000001} />"
     }
@@ -450,52 +348,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i className=\"z\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i className=\"[font-size:30px]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i className=\"[font-size:1_2]! [color:red]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i className=\"[font-size:2px]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i />",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <Foo<string> a={1} b={0x10} c={1_000} d={1.5e3} e={`tpl`} f={true} g={false} h={x} {...rest} i className=\"[background-color:rgb(1,_2,_3)]!\" />"
     }
   },
   {
@@ -593,7 +445,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" n={1e+21} />"
     }
@@ -604,7 +456,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" n={0.000001} />"
     }
@@ -618,52 +470,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" className=\"z\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" className=\"[font-size:30px]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" className=\"[font-size:1_2]! [color:red]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" className=\"[font-size:2px]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" />",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <A id=\"1\" id=\"2\" data-x=\"q\" aria:b=\"c\" className=\"[background-color:rgb(1,_2,_3)]!\" />"
     }
   },
   {
@@ -747,7 +553,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className={cn(\"p-2\", \"[color:red]!\")} n={1e+21}>x</div>"
     }
@@ -758,7 +564,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className={cn(\"p-2\", \"[color:red]!\")} n={0.000001}>x</div>"
     }
@@ -772,52 +578,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\">x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"p-2\", \"[color:red]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"p-2\", \"[color:red]! [font-size:30px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"p-2\", \"[color:red]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"p-2\", \"[font-size:1_2]! [color:red]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"p-2\", \"[color:red]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"p-2\", \"[font-size:2px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"p-2\", \"[color:red]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"p-2\", \"[color:red]! [background-color:rgb(1,_2,_3)]!\")}>x</div>"
     }
   },
   {
@@ -901,7 +661,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className={cn(\"p-2\")} n={1e+21}>x</div>"
     }
@@ -912,7 +672,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className={cn(\"p-2\")} n={0.000001}>x</div>"
     }
@@ -926,52 +686,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\">x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"p-2\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"p-2\", \"[font-size:30px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"p-2\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"p-2\", \"[font-size:1_2]! [color:red]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"p-2\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"p-2\", \"[font-size:2px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"p-2\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"p-2\", \"[background-color:rgb(1,_2,_3)]!\")}>x</div>"
     }
   },
   {
@@ -1055,7 +769,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className={cn(\"[color:red]!\")} n={1e+21}>x</div>"
     }
@@ -1066,7 +780,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className={cn(\"[color:red]!\")} n={0.000001}>x</div>"
     }
@@ -1080,52 +794,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\">x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"[color:red]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"[color:red]! [font-size:30px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"[color:red]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"[font-size:1_2]! [color:red]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"[color:red]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"[font-size:2px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"[color:red]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"[color:red]! [background-color:rgb(1,_2,_3)]!\")}>x</div>"
     }
   },
   {
@@ -1209,7 +877,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className={cn(\"a\", \"[color:red]! [font-size:1px]!\")} n={1e+21}>x</div>"
     }
@@ -1220,7 +888,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className={cn(\"a\", \"[color:red]! [font-size:1px]!\")} n={0.000001}>x</div>"
     }
@@ -1234,62 +902,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\">x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"a\", \"[color:red]! [font-size:1px]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"a\", \"[color:red]! [font-size:30px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"a\", \"[color:red]! [font-size:1px]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", null]],
-    "want": {
-      "ok": "const a = <div className={cn(\"a\", \"[color:red]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"a\", \"[color:red]! [font-size:1px]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"a\", \"[font-size:1_2]! [color:red]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"a\", \"[color:red]! [font-size:1px]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"a\", \"[font-size:2px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(\"a\", \"[color:red]! [font-size:1px]!\")}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"a\", \"[color:red]! [font-size:1px]! [background-color:rgb(1,_2,_3)]!\")}>x</div>"
     }
   },
   {
@@ -1373,7 +985,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className={cn()} n={1e+21}>x</div>"
     }
@@ -1384,7 +996,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className={cn()} n={0.000001}>x</div>"
     }
@@ -1398,52 +1010,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\">x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn()}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"[font-size:30px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn()}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"[font-size:1_2]! [color:red]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn()}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(\"[font-size:2px]!\")}>x</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn()}>x</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div className={cn(\"[background-color:rgb(1,_2,_3)]!\")}>x</div>"
     }
   },
   {
@@ -1527,7 +1093,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className={cn(a, b)} n={1e+21} />"
     }
@@ -1538,7 +1104,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className={cn(a, b)} n={0.000001} />"
     }
@@ -1552,52 +1118,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(a, b)} />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div className={cn(a, b, \"[font-size:30px]!\")} />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(a, b)} />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(a, b, \"[font-size:1_2]! [color:red]!\")} />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(a, b)} />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div className={cn(a, b, \"[font-size:2px]!\")} />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={cn(a, b)} />",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div className={cn(a, b, \"[background-color:rgb(1,_2,_3)]!\")} />"
     }
   },
   {
@@ -1681,7 +1201,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className={foo} n={1e+21} />"
     }
@@ -1692,7 +1212,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className={foo} n={0.000001} />"
     }
@@ -1706,72 +1226,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={foo} />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={foo} />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", null]],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={foo} />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={foo} />",
-    "line": 1,
-    "col": 10,
-    "styles": [],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={foo} />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={foo} />",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
     }
   },
   {
@@ -1857,7 +1311,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className={`a b`} n={1e+21} />"
     }
@@ -1868,7 +1322,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className={`a b`} n={0.000001} />"
     }
@@ -1882,52 +1336,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={`a b`} />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div className=\"a b [font-size:30px]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={`a b`} />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div className=\"a b [font-size:1_2]! [color:red]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={`a b`} />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div className=\"a b [font-size:2px]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className={`a b`} />",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div className=\"a b [background-color:rgb(1,_2,_3)]!\" />"
     }
   },
   {
@@ -2013,7 +1421,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className n={1e+21} />"
     }
@@ -2024,7 +1432,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className n={0.000001} />"
     }
@@ -2038,72 +1446,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", null]],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className />",
-    "line": 1,
-    "col": 10,
-    "styles": [],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className />",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "err": "This element builds its className in a way that cannot be edited safely"
     }
   },
   {
@@ -2189,7 +1531,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div className=\"\" n={1e+21} />"
     }
@@ -2200,7 +1542,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div className=\"\" n={0.000001} />"
     }
@@ -2214,52 +1556,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className=\"\" />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div className=\"[font-size:30px]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className=\"\" />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div className=\"[font-size:1_2]! [color:red]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className=\"\" />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div className=\"[font-size:2px]!\" />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div className=\"\" />",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div className=\"[background-color:rgb(1,_2,_3)]!\" />"
     }
   },
   {
@@ -2343,7 +1639,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div n={1e+21}>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>"
     }
@@ -2354,7 +1650,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div n={0.000001}>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>"
     }
@@ -2368,52 +1664,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div className=\"z\">\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div className=\"[font-size:30px]!\">\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div className=\"[font-size:1_2]! [color:red]!\">\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div className=\"[font-size:2px]!\">\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div className=\"[background-color:rgb(1,_2,_3)]!\">\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>"
     }
   },
   {
@@ -2499,7 +1749,7 @@
     "line": 2,
     "col": 2,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div>\r\n  <span\r\n    className=\"x\" n={1e+21}\r\n  />\r\n</div>"
     }
@@ -2510,7 +1760,7 @@
     "line": 2,
     "col": 2,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div>\r\n  <span\r\n    className=\"x\" n={0.000001}\r\n  />\r\n</div>"
     }
@@ -2524,52 +1774,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div>\r\n  <span\r\n    className=\"z\"\r\n  />\r\n</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>",
-    "line": 2,
-    "col": 2,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div>\r\n  <span\r\n    className=\"x [font-size:30px]!\"\r\n  />\r\n</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>",
-    "line": 2,
-    "col": 2,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div>\r\n  <span\r\n    className=\"x [font-size:1_2]! [color:red]!\"\r\n  />\r\n</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>",
-    "line": 2,
-    "col": 2,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div>\r\n  <span\r\n    className=\"x [font-size:2px]!\"\r\n  />\r\n</div>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div>\r\n  <span\r\n    className=\"x\"\r\n  />\r\n</div>",
-    "line": 2,
-    "col": 2,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div>\r\n  <span\r\n    className=\"x [background-color:rgb(1,_2,_3)]!\"\r\n  />\r\n</div>"
     }
   },
   {
@@ -2653,7 +1857,7 @@
     "line": 2,
     "col": 2,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "function F(){ return (<>\n  <A n={1e+21}><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
     }
@@ -2664,7 +1868,7 @@
     "line": 2,
     "col": 2,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "function F(){ return (<>\n  <A n={0.000001}><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
     }
@@ -2678,52 +1882,6 @@
     "value": "z",
     "want": {
       "ok": "function F(){ return (<>\n  <A className=\"z\"><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 2,
-    "col": 2,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A className=\"[font-size:30px]!\"><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 2,
-    "col": 2,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A className=\"[font-size:1_2]! [color:red]!\"><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 2,
-    "col": 2,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A className=\"[font-size:2px]!\"><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 2,
-    "col": 2,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A className=\"[background-color:rgb(1,_2,_3)]!\"><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
     }
   },
   {
@@ -2807,7 +1965,7 @@
     "line": 2,
     "col": 5,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "function F(){ return (<>\n  <A><B n={1e+21}   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
     }
@@ -2818,7 +1976,7 @@
     "line": 2,
     "col": 5,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "function F(){ return (<>\n  <A><B n={0.000001}   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
     }
@@ -2832,52 +1990,6 @@
     "value": "z",
     "want": {
       "ok": "function F(){ return (<>\n  <A><B className=\"z\"   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 2,
-    "col": 5,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B className=\"[font-size:30px]!\"   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 2,
-    "col": 5,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B className=\"[font-size:1_2]! [color:red]!\"   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 2,
-    "col": 5,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B className=\"[font-size:2px]!\"   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 2,
-    "col": 5,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B className=\"[background-color:rgb(1,_2,_3)]!\"   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }"
     }
   },
   {
@@ -2963,7 +2075,7 @@
     "line": 3,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\" n={1e+21}/> : <D/>}\n</>) }"
     }
@@ -2974,7 +2086,7 @@
     "line": 3,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\" n={0.000001}/> : <D/>}\n</>) }"
     }
@@ -2988,52 +2100,6 @@
     "value": "z",
     "want": {
       "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\" className=\"z\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 3,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\" className=\"[font-size:30px]!\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 3,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\" className=\"[font-size:1_2]! [color:red]!\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 3,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\" className=\"[font-size:2px]!\"/> : <D/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 3,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\" className=\"[background-color:rgb(1,_2,_3)]!\"/> : <D/>}\n</>) }"
     }
   },
   {
@@ -3117,7 +2183,7 @@
     "line": 3,
     "col": 23,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D n={1e+21}/>}\n</>) }"
     }
@@ -3128,7 +2194,7 @@
     "line": 3,
     "col": 23,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D n={0.000001}/>}\n</>) }"
     }
@@ -3142,52 +2208,6 @@
     "value": "z",
     "want": {
       "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D className=\"z\"/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 3,
-    "col": 23,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D className=\"[font-size:30px]!\"/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 3,
-    "col": 23,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D className=\"[font-size:1_2]! [color:red]!\"/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 3,
-    "col": 23,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D className=\"[font-size:2px]!\"/>}\n</>) }"
-    }
-  },
-  {
-    "op": "style",
-    "source": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D/>}\n</>) }",
-    "line": 3,
-    "col": 23,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "function F(){ return (<>\n  <A><B   /></A>\n  {cond ? <C x=\"1\"/> : <D className=\"[background-color:rgb(1,_2,_3)]!\"/>}\n</>) }"
     }
   },
   {
@@ -3285,7 +2305,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "const a = <div id=\"a\\\"b n={1e+21}\" title={'single'} />"
     }
@@ -3296,7 +2316,7 @@
     "line": 1,
     "col": 10,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "const a = <div id=\"a\\\"b n={0.000001}\" title={'single'} />"
     }
@@ -3310,52 +2330,6 @@
     "value": "z",
     "want": {
       "ok": "const a = <div id=\"a\\\"b className=\"z\"\" title={'single'} />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div id=\"a\\\"b\" title={'single'} />",
-    "line": 1,
-    "col": 10,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "const a = <div id=\"a\\\"b className=\"[font-size:30px]!\"\" title={'single'} />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div id=\"a\\\"b\" title={'single'} />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "const a = <div id=\"a\\\"b className=\"[font-size:1_2]! [color:red]!\"\" title={'single'} />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div id=\"a\\\"b\" title={'single'} />",
-    "line": 1,
-    "col": 10,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "const a = <div id=\"a\\\"b className=\"[font-size:2px]!\"\" title={'single'} />"
-    }
-  },
-  {
-    "op": "style",
-    "source": "const a = <div id=\"a\\\"b\" title={'single'} />",
-    "line": 1,
-    "col": 10,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "const a = <div id=\"a\\\"b className=\"[background-color:rgb(1,_2,_3)]!\"\" title={'single'} />"
     }
   },
   {
@@ -3439,7 +2413,7 @@
     "line": 1,
     "col": 21,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "export default () => <p n={1e+21}>😀😀 <b>x</b></p>"
     }
@@ -3450,7 +2424,7 @@
     "line": 1,
     "col": 21,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "export default () => <p n={0.000001}>😀😀 <b>x</b></p>"
     }
@@ -3464,52 +2438,6 @@
     "value": "z",
     "want": {
       "ok": "export default () => <p className=\"z\">😀😀 <b>x</b></p>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "export default () => <p>😀😀 <b>x</b></p>",
-    "line": 1,
-    "col": 21,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "export default () => <p className=\"[font-size:30px]!\">😀😀 <b>x</b></p>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "export default () => <p>😀😀 <b>x</b></p>",
-    "line": 1,
-    "col": 21,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "export default () => <p className=\"[font-size:1_2]! [color:red]!\">😀😀 <b>x</b></p>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "export default () => <p>😀😀 <b>x</b></p>",
-    "line": 1,
-    "col": 21,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "export default () => <p className=\"[font-size:2px]!\">😀😀 <b>x</b></p>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "export default () => <p>😀😀 <b>x</b></p>",
-    "line": 1,
-    "col": 21,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "export default () => <p className=\"[background-color:rgb(1,_2,_3)]!\">😀😀 <b>x</b></p>"
     }
   },
   {
@@ -3593,7 +2521,7 @@
     "line": 1,
     "col": 29,
     "name": "n",
-    "value": 1e21,
+    "value": 1e+21,
     "want": {
       "ok": "export default () => <p>😀😀 <b n={1e+21}>x</b></p>"
     }
@@ -3604,7 +2532,7 @@
     "line": 1,
     "col": 29,
     "name": "n",
-    "value": 0.000001,
+    "value": 1e-06,
     "want": {
       "ok": "export default () => <p>😀😀 <b n={0.000001}>x</b></p>"
     }
@@ -3618,52 +2546,6 @@
     "value": "z",
     "want": {
       "ok": "export default () => <p>😀😀 <b className=\"z\">x</b></p>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "export default () => <p>😀😀 <b>x</b></p>",
-    "line": 1,
-    "col": 29,
-    "styles": [["fontSize", "30px"]],
-    "want": {
-      "ok": "export default () => <p>😀😀 <b className=\"[font-size:30px]!\">x</b></p>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "export default () => <p>😀😀 <b>x</b></p>",
-    "line": 1,
-    "col": 29,
-    "styles": [
-      ["fontSize", "1  2"],
-      ["color", " red "]
-    ],
-    "want": {
-      "ok": "export default () => <p>😀😀 <b className=\"[font-size:1_2]! [color:red]!\">x</b></p>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "export default () => <p>😀😀 <b>x</b></p>",
-    "line": 1,
-    "col": 29,
-    "styles": [
-      ["color", null],
-      ["fontSize", "2px"]
-    ],
-    "want": {
-      "ok": "export default () => <p>😀😀 <b className=\"[font-size:2px]!\">x</b></p>"
-    }
-  },
-  {
-    "op": "style",
-    "source": "export default () => <p>😀😀 <b>x</b></p>",
-    "line": 1,
-    "col": 29,
-    "styles": [["backgroundColor", "rgb(1, 2, 3)"]],
-    "want": {
-      "ok": "export default () => <p>😀😀 <b className=\"[background-color:rgb(1,_2,_3)]!\">x</b></p>"
     }
   }
 ]

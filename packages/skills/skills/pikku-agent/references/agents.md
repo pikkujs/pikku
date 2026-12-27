@@ -7,7 +7,6 @@
 - Usage Patterns
 - Complete Example
 
-
 ## Before You Start
 
 ```bash
@@ -38,7 +37,7 @@ pikkuAgent({
   personality?: string,          // How it sounds: tone, verbosity
   goal: string,                  // REQUIRED — what it is for
 
-  model: string,                 // an alias from `models` in pikku.config.json, e.g. 'fast' (define it there first)
+  model: ModelAlias,             // a defineModel export name, or a config alias in a package without declarations
   temperature?: number,
   providerOptions?: {            // passed through untouched, keyed by provider
     openai?: { reasoningEffort?: 'minimal' | ... },
@@ -47,7 +46,7 @@ pikkuAgent({
                                  // and is reported as PKU156
 
   // --- capabilities: all three take ref() handles, not imported values ---
-  tools?: unknown[],             // ref('todos:addTodo'), ref('graph:sleep'), …
+  tools?: unknown[],             // ref('todos:addTodo'), ref('flow:sleep'), …
   agents?: unknown[],            // sub-agents to delegate to
   workflows?: unknown[],         // workflows callable as a tool
   agentMode?: 'delegate' | 'supervise',
@@ -86,7 +85,7 @@ legibility: prose in the "wrong" one still reaches the model.
 
 **Tools are `ref('domain:funcName')` handles, not imported function values.** The
 inspector resolves the ref against the generated function map, which is what lets
-an agent reach a function in another package (or a `graph:*` builtin) without an
+an agent reach a function in another package (or a `flow:*` builtin) without an
 import cycle.
 
 `auth` defaults to `false` because agents are usually invoked from an
@@ -134,8 +133,9 @@ asking the user for identifiers it could have been handed.
 }
 ```
 
-`runAgent` / `streamAgent` from `@pikku/core/agent` are the layer beneath
-this. Their third argument is `RunAgentParams` (`{ sessionService?,
+`runAgent` (import it from `#pikku/agent`, which also carries
+`resolveModelAlias`) and `streamAgent` (only on `@pikku/core/agent` so far) are
+the layer beneath this. Their third argument is `RunAgentParams` (`{ sessionService?,
 getCredential?, anonymousOwnerResourceId? }`) — **not** `{ singletonServices }`.
 Reach for them only outside a wired function; inside one, `rpc.agent` is the
 supported path.
@@ -169,6 +169,17 @@ than folding it into the parent's transcript.
 
 ## Usage Patterns
 
+### Filtering scraped content or third-party source
+
+Add `guardAgentMiddleware` from `@pikku/guard` to `agentMiddleware` on the agent
+that reads untrusted data. Set `scrub: { format: 'html' }` for tools returning
+scraped HTML; plain text and source code default to `'text'`. Use `filterTool`
+and `filterMessage` to select the untrusted inputs. Add `review: { model:
+'reviewer' }` to opt in to a tool-free review using the singleton runner;
+otherwise the middleware only scrubs. When review is enabled, content that is
+flagged or not reviewed is withheld. This is a filter, not protection: don't
+relax permissions, approvals, or secret boundaries based on a reviewer verdict.
+
 ### Define an Agent
 
 ```typescript
@@ -184,7 +195,7 @@ export const todoAgent = pikkuAgent({
     ref('todos:listTodos'),
     ref('todos:addTodo'),
     ref('todos:completeTodo'),
-    ref('graph:sleep'),
+    ref('flow:sleep'),
   ],
   memory: { storage: 'agentStorage', lastMessages: 20 },
   maxSteps: 10,
@@ -227,7 +238,8 @@ model. Each entry carries **either** `data` (base64, no `data:` prefix) **or**
 ```typescript
 const { object } = await rpc.agent.run('readReceipt', {
   message: 'List every line item on this receipt.',
-  threadId, resourceId,
+  threadId,
+  resourceId,
   attachments: [{ type: 'image', data: base64Jpeg, mediaType: 'image/jpeg' }],
 })
 ```

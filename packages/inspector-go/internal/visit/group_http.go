@@ -550,7 +550,12 @@ func (s *Context) populateTypesLookup(pikkuFuncId string, call *ast.Node) {
 func (s *Context) ensureInlineWiringFunction(pikkuFuncId, fallbackName string, funcInit *ast.Node, isHelper bool) {
 	s.ensureFunctionMetadata(pikkuFuncId, fallbackName, funcInit, isHelper)
 	if m := s.State.Functions.Meta.At(pikkuFuncId); m != nil && m.Sessionless == nil && ast.IsCallExpression(funcInit) && ast.IsIdentifier(funcInit.Expression()) {
-		m.Sessionless = tsutil.BoolPtr(s.resolveCalleeName(funcInit, isPikkuFunc) != "pikkuFunc")
+		callee := s.resolveCalleeName(funcInit, isPikkuOrListFunc)
+		auth := m.Auth
+		if a := funcInit.Arguments(); auth == nil && len(a) > 0 && ast.IsObjectLiteralExpression(a[0]) {
+			auth = tsutil.GetPropertyValue(a[0], "auth").Bool
+		}
+		m.Sessionless = tsutil.BoolPtr(callee != "pikkuFunc" && !isSessionedList(callee, auth))
 	}
 }
 
@@ -594,12 +599,16 @@ func (s *Context) resolveFuncConfigTypes(m *FunctionMeta, pikkuFuncId string, ca
 		return
 	}
 	if ps := sig.Parameters(); len(ps) >= 2 {
-		if n := s.resolveTypeName(s.Checker.GetTypeOfSymbolAtLocation(ps[1], call), pikkuFuncId, "Input"); n != "" {
+		input := s.Checker.GetTypeOfSymbolAtLocation(ps[1], call)
+		if n := s.resolveTypeName(input, pikkuFuncId, "Input"); n != "" {
 			m.Inputs, m.InputSchemaName = []string{n}, tsutil.StrPtr(n)
+			s.recordDeclaredUnknowns("The input of '"+pikkuFuncId+"'", m.Inputs, []*checker.Type{input}, false)
 		}
 	}
-	if n := s.resolveTypeName(s.unwrapPromiseOrVoid(s.Checker.GetReturnTypeOfSignature(sig)), pikkuFuncId, "Output"); n != "" {
+	output := s.unwrapPromiseOrVoid(s.Checker.GetReturnTypeOfSignature(sig))
+	if n := s.resolveTypeName(output, pikkuFuncId, "Output"); n != "" {
 		m.Outputs, m.OutputSchemaName = []string{n}, tsutil.StrPtr(n)
+		s.recordDeclaredUnknowns("The output of '"+pikkuFuncId+"'", m.Outputs, []*checker.Type{output}, false)
 	}
 
 	// resolveFromConfigTypeArgs
@@ -615,11 +624,14 @@ func (s *Context) resolveFuncConfigTypes(m *FunctionMeta, pikkuFuncId string, ca
 	if len(m.Inputs) == 0 {
 		if n := s.resolveTypeName(typeArgs[0], pikkuFuncId, "Input"); n != "" {
 			m.Inputs, m.InputSchemaName = []string{n}, tsutil.StrPtr(n)
+			s.recordDeclaredUnknowns("The input of '"+pikkuFuncId+"'", m.Inputs, []*checker.Type{typeArgs[0]}, false)
 		}
 	}
 	if len(m.Outputs) == 0 {
-		if n := s.resolveTypeName(s.unwrapPromiseOrVoid(typeArgs[1]), pikkuFuncId, "Output"); n != "" {
+		output := s.unwrapPromiseOrVoid(typeArgs[1])
+		if n := s.resolveTypeName(output, pikkuFuncId, "Output"); n != "" {
 			m.Outputs, m.OutputSchemaName = []string{n}, tsutil.StrPtr(n)
+			s.recordDeclaredUnknowns("The output of '"+pikkuFuncId+"'", m.Outputs, []*checker.Type{output}, false)
 		}
 	}
 }

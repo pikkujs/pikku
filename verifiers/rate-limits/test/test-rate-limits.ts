@@ -250,12 +250,12 @@ async function verifyBackend(backend: Backend): Promise<void> {
   }
 
   await runTest(
-    'with a limit set and no service, calls are refused',
+    'a configured limit without a rate-limit service returns 501',
     async () => {
       singleton.rateLimitService = undefined
       assertEqual(
         (await call('GET', '/items', ip('none'))).status,
-        500,
+        501,
         'status'
       )
     }

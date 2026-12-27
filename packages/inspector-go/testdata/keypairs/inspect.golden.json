@@ -71,7 +71,7 @@
       "files": [],
       "meta": {}
     },
-    "gateways": {
+    "messaging": {
       "meta": {},
       "files": []
     },
@@ -196,6 +196,10 @@
       "files": [
         "<fixture>/src/keys.ts"
       ]
+    },
+    "caches": {
+      "definitions": [],
+      "files": []
     },
     "scopes": {
       "definitions": [],

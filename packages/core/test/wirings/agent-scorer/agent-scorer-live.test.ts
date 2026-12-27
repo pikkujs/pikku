@@ -66,6 +66,15 @@ describe('scoreFinishedRun', () => {
     resetPikkuState()
   })
 
+  test('workers receive the registered export key even when the name differs', async () => {
+    register('assistant', [{ ...alwaysOne, name: 'shortReply' }])
+    const registry = pikkuState(null, 'agent', 'scorers')
+    registry.set('shortReply', alwaysOne)
+    const { added, services } = collectingServices()
+    await scoreFinishedRun(run(), services)
+    assert.equal(registry.get(added[0]!.data.scorerName), alwaysOne)
+  })
+
   test('sends one message per scorer, each to its own lane', async () => {
     const judge = pikkuAgentJudge({
       name: 'helpfulness',

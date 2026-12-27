@@ -4,6 +4,7 @@
 
 - [Human path — `pikku login`](#human-path-pikku-login)
 - [Machine path — API keys](#machine-path-api-keys)
+- [Scheduled service accounts](#scheduled-service-accounts)
 - [Gotchas](#gotchas)
 
 Unified authentication for humans **and** machines against a Pikku + better-auth
@@ -20,7 +21,6 @@ Both resolve to a Pikku `UserSession` through one middleware:
 > The literal OAuth `client_credentials` grant is **not** implemented in
 > better-auth's oidc-provider. The API Key plugin gives the same capability (a
 > baked secret a service presents for scoped access), not the wire protocol.
-
 
 ## Human path — `pikku login`
 
@@ -190,6 +190,43 @@ session before the channel opens. For this to work the app must register
 specific routes — so it is inherited into the channel upgrade. Browser clients
 cannot set WebSocket headers, so header-auth only covers the Node CLI path; a
 browser channel needs a query-param/subprotocol vector instead.
+
+## Scheduled service accounts
+
+For a scheduler using `serviceAccount`, add `pikkuMachineUser({ serviceAccounts: true })`
+to Better Auth. Generate and migrate the stage database. After syncing system roles,
+apply the reviewed declarations in an administrative deployment step.
+
+Import `provisionServiceAccounts` from `@pikku/better-auth` and `SERVICE_ACCOUNTS`
+from `#pikku/scopes/pikku-roles.gen.js`. Call
+`await provisionServiceAccounts(await services.auth(), services.scopeService, SERVICE_ACCOUNTS)`
+once per approved release.
+
+Reapplying the same deployment preserves revoked assignments. Removing a
+declaration disables its automation identity. Every workflow execution
+rechecks the initiating schedule, account and current grants. The scheduler
+requires neither a human login nor an API key.
+
+External credentials are opt-in. Set `apiKeys: true` or `oauth: true` on the
+account in `defineServiceAccount` only for the access paths it needs.
+Leave both off for internal tasks.
+
+For keys, install Better Auth's API key plugin and use `betterAuthSession`
+with `apiKey.mapKey` returning the verified key's `referenceId` as `userId`.
+Use the admin addon's `createUserApiKey` to issue the key. Its optional
+`scopes` cap defaults to the current grant. An empty list grants no scopes.
+The middleware intersects that cap with the mapped scopes and live role grants.
+
+For client credentials, configure the local Better Auth OAuth provider, JWT
+plugin and `betterAuthOAuthAccessToken` with the stage issuer and audience.
+Authorise a confidential client for the desired client credentials scopes.
+Use the admin addon's `bindOAuthServiceAccount` with `clientId` and the
+declared `serviceAccount` name in the same stage. Pass `serviceAccount: null`
+to remove the binding.
+
+Obtain a fresh token after binding. The client must still be enabled and
+its allowed scopes cap the token's current project authority. Client ownership
+does not confer a service account binding.
 
 ## Gotchas
 

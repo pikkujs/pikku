@@ -16,21 +16,89 @@ you swap one for another.
 behind the interface. For uploading and reading files through `content`, use
 `pikku-content`.
 
+## Where a backend is constructed
+
+A service under a `CoreSingletonServices` key (`content`, `queueService`,
+`cache`, `graph`, `timeSeries`, `workflowService`, `leaseService`, `sessionStore`, `kysely`,
+`messaging`, …) is an interface Pikku calls, and its backend comes from the
+**platform layer**: a module exporting `createPlatformServices`, built with
+`pikkuPlatformServices` from `#pikku/setup`, that the host passes
+(`--platform-services <module>` to `pikku dev`, `pikku serve`, `pikku deploy
+plan` or `pikku ci`, or a deploy provider's `platformServicesModule`).
+
+```typescript
+// platform-services.ts, named by the host
+import { pikkuPlatformServices } from '#pikku/setup'
+import { ConsoleLogger } from '@pikku/core/services'
+import { S3Content } from '@pikku/aws-services'
+
+export const createPlatformServices = pikkuPlatformServices(
+  async (env, services) => ({
+    content: new S3Content(
+      { bucketName: env.S3_BUCKET!, region: env.AWS_REGION! },
+      services.logger ?? new ConsoleLogger(),
+      { keyPairId: env.CF_KEY_PAIR_ID!, privateKey: env.CF_PRIVATE_KEY! }
+    ),
+  })
+)
+```
+
+The app's `pikkuServices` receives it as `existingServices.content` and needs
+no line for it: whatever the host passed is in the services unless the app
+replaces it. The app may also wrap the host's own service for a key
+(`cache: new TypedCacheService(existingServices.cache)`).
+
+`pikku all` reports `PKU726` (an error) for a core key the app's `pikkuServices`
+builds, and a fallback counts: `existingServices?.content ?? new S3Content(...)`
+is still the app choosing a backend. Addon factories are not checked.
+
+`logger`, `variables`, `secrets` and `schema` are core keys like the rest:
+every runtime passes them, building a console logger, `process.env` variables,
+secrets over those variables and the installed schema package's service when
+the host did not. So a secret backend (`AWSSecrets`, `RedisSecretService`,
+`MongoDBSecretService`), a logger (`PinoLogger`) and a schema service the
+project wants instead of the default go in the platform services module.
+`config` is the factory's first parameter. Only `jwt` is still built in
+`pikkuServices`: its signing keys are the app's. Stores with no core key
+(`channelStore`, a `PikkuMongoDB` handle) are the app's own and stay there too.
+
+There is no config key for choosing a backend: the host picks the module. A
+deployed build gets the host's content, queue or cache backend, or none.
+
 ## Pick a backend
 
-| Interface                                              | Backends                                                   | Package                                                 |
-| ------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------- |
-| `ContentService`                                       | `S3Content`, `B2Content`                                   | `@pikku/aws-services`, `@pikku/backblaze`               |
-| `QueueService`                                         | `SQSQueueService`                                          | `@pikku/aws-services`                                   |
-| `SecretService`                                        | `AWSSecrets`, `RedisSecretService`, `MongoDBSecretService` | `@pikku/aws-services`, `@pikku/redis`, `@pikku/mongodb` |
-| `SchemaService`                                        | `AjvSchemaService`, `CFWorkerSchemaService`                | `@pikku/schema-ajv`, `@pikku/schema-cfworker`           |
-| `ChannelStore`, `EventHubStore`                        | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
-| `PikkuWorkflowService`, `WorkflowRunService`           | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
-| `SessionStore`, `AgentRunService`, `DeploymentService` | Redis, MongoDB                                             | `@pikku/redis`, `@pikku/mongodb`                        |
-| `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                           | `@pikku/mongodb`                                        |
-| `LeaseService`                                         | `RedisLeaseService`                                        | `@pikku/redis`                                          |
+| Interface                                              | Backends                                                                         | Package                                                       |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `ContentService`                                       | `S3Content`, `B2Content`                                                         | `@pikku/aws-services`, `@pikku/backblaze`                     |
+| `QueueService`                                         | `SQSQueueService`                                                                | `@pikku/aws-services`                                         |
+| `SecretService`                                        | `AWSSecrets`, `RedisSecretService`, `MongoDBSecretService`                       | `@pikku/aws-services`, `@pikku/redis`, `@pikku/mongodb`       |
+| `SchemaService`                                        | `AjvSchemaService`, `CFWorkerSchemaService`                                      | `@pikku/schema-ajv`, `@pikku/schema-cfworker`                 |
+| `ClusterRelay`                                         | `PgClusterRelay`, `RedisClusterRelay`, `NatsClusterRelay`                        | `@pikku/kysely-postgres`, `@pikku/redis`, `@pikku/queue-nats` |
+| `ChannelStore`, `EventHubStore`                        | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/mongodb`                              |
+| `PikkuWorkflowService`, `WorkflowRunService`           | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/mongodb`                              |
+| `SessionStore`, `AgentRunService`, `DeploymentService` | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/mongodb`                              |
+| `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                                                 | `@pikku/mongodb`                                              |
+| `AtomicStoreService`                                   | `createValkeyAtomicStore` with the generated atomic functions                    | `@pikku/redis`                                                |
+| `AIGatewayCacheService`                                | `RedisAIGatewayCacheService.create` with the generated atomic functions          | `@pikku/redis`                                                |
+| `AIGatewayService`                                     | `KyselyAIGatewayService` with a host-owned database and stable gateway namespace | `@pikku/kysely`                                               |
+| `AIGatewayUsageService`                                | `KyselyAIGatewayUsageService` with a host-owned database                         | `@pikku/kysely`                                               |
+| `LeaseService`                                         | `RedisLeaseService`                                                              | `@pikku/redis`                                                |
 
-SQL is the third option for every store interface in that table —
+Keep gateway policy and `pikkuAtomicFunc` declarations in the application or addon.
+The host can supply `aiGatewayService` for persistent model assignments and
+`aiGatewayUsageService` for receipts independently. Seed aliases on startup.
+An edit uses the revision the operator read. If the update returns `undefined`,
+reload the assignment before offering another edit.
+Keep driver imports, connection creation and schema setup out of domain addons.
+For dedicated connections, import `redisAIGatewayPlatformServices` from
+`@pikku/redis` and `postgresAIGatewayPlatformServices` from
+`@pikku/kysely-postgres` in the host platform factory. Pass the host services
+and required-services context through and return all contributed singletons
+for shutdown. Use `RedisAIGatewayCacheService.create` for a borrowed transport.
+Pass a stable cache prefix. Share it across replicas of one gateway. Give independent gateways distinct prefixes on a shared database so each can only acknowledge its own receipts. Acknowledge receipts only after a successful
+write. Replaying a receipt must preserve its payload.
+
+SQL also supports several of these store interfaces.
 `KyselyChannelStore`, `KyselyWorkflowService`, `KyselySecretService` and friends
 live in `@pikku/kysely` and are covered by `pikku-kysely`, because using them
 means writing queries.

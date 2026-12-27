@@ -29,6 +29,7 @@ import {
   secretSchema,
   sessionSchema,
   workflowSchema,
+  workflowStorageSchema,
 } from '../src/schema/index.js'
 
 /**
@@ -38,6 +39,7 @@ import {
 const SERVICE_SCHEMAS = [
   channelSchema,
   workflowSchema,
+  workflowStorageSchema,
   deploymentSchema,
   agentSchema,
   secretSchema,
@@ -81,6 +83,7 @@ async function dropAllTables(db: Kysely<KyselyPikkuDB>): Promise<void> {
     'workflow_step',
     'workflow_runs',
     'workflow_versions',
+    'workflow_storage',
     'secrets_audit',
     'secret_kek_salts',
     'secrets',
@@ -101,6 +104,23 @@ async function dropAllTables(db: Kysely<KyselyPikkuDB>): Promise<void> {
  */
 const sqliteWorkflowServices = (getDb: () => Kysely<KyselyPikkuDB>) => ({
   workflowRunService: async () => new KyselyWorkflowRunService(getDb()),
+  workflowSummary: async () => {
+    const workflowService = new KyselyWorkflowService(getDb(), {
+      leaseService: new InMemoryLeaseService(),
+    })
+    await workflowService.init()
+    return {
+      workflowService,
+      runService: new KyselyWorkflowRunService(getDb()),
+      backdate: async (runId: string, createdAt: Date, updatedAt?: Date) => {
+        await getDb()
+          .updateTable('workflowRuns')
+          .set({ createdAt, ...(updatedAt ? { updatedAt } : {}) })
+          .where('workflowRunId', '=', runId)
+          .execute()
+      },
+    }
+  },
   workflowService: async () => {
     const s = new KyselyWorkflowService(getDb(), {
       leaseService: new InMemoryLeaseService(),
@@ -140,6 +160,41 @@ function registerTests(
   getDb: () => Kysely<KyselyPikkuDB>,
   workflowServices: Partial<ReturnType<typeof sqliteWorkflowServices>> = {}
 ) {
+  test(`expired channels are swept in bounded batches [${dialectName}]`, async () => {
+    const db = getDb()
+    const store = new KyselyChannelStore(db)
+    await store.init()
+    const expired = () =>
+      db
+        .selectFrom('channels')
+        .select('channelId')
+        .where('channelName', '=', 'expired')
+        .execute()
+    const live = (channelId: string) =>
+      store.addChannel({
+        channelId,
+        channelName: 'live',
+        resumeKeyHash: channelId,
+        resumeUntil: Date.now() + 60_000,
+      })
+    await db
+      .insertInto('channels')
+      .values(
+        Array.from({ length: 257 }, (_, i) => ({
+          channelId: 'stale-' + i,
+          channelName: 'expired',
+          resumeUntil: i,
+        }))
+      )
+      .execute()
+    await live('first')
+    assert.deepEqual(await expired(), [{ channelId: 'stale-256' }])
+    await live('second')
+    assert.deepEqual(await expired(), [])
+    assert.equal((await store.getChannel('first')).channelName, 'live')
+    await store.removeChannels(['first', 'second'])
+  })
+
   describe(`KyselyAgentRunStateService.resolveApproval [${dialectName}]`, () => {
     const suspend = async (
       store: KyselyAgentRunStateService,

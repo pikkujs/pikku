@@ -1,10 +1,12 @@
+import type { TypedEmailService } from '@pikku/core/services'
+import type { EmailTemplateRef } from '@pikku/example-field-service-emails'
 import type {
   CoreServices,
   CoreSingletonServices,
   CoreConfig,
   CoreUserSession,
 } from '@pikku/core/types'
-import type { AuditLog, EmailService } from '@pikku/core/services'
+import type { AuditLog } from '@pikku/core/services'
 import type { Kysely } from 'kysely'
 import type { DB } from '#pikku/db/schema.gen.js'
 import type { TypedSecretService } from '../.pikku/secrets/pikku-secrets.gen.js'
@@ -30,13 +32,13 @@ export interface SingletonServices extends CoreSingletonServices<Config> {
   // better-auth's full server `api`/`handler` surface; it memoises on first call.
   auth: () => Promise<Awaited<ReturnType<typeof auth>>>
   // Always constructed in services.ts, so declare it REQUIRED here — it is
-  // optional in CoreSingletonServices, which otherwise makes every emailService
+  // optional in CoreSingletonServices, which otherwise makes every messaging
   // use read as possibly-undefined and forces needless `!`/guards in functions.
-  emailService: EmailService
+  messaging: { email: TypedEmailService<EmailTemplateRef> }
   // Per-invocation audit log, ALWAYS returned from createWireServices (see
   // services.ts) so general activity logging is available in every function —
   // `await auditLog.write({ type, source: 'explicit', metadata })`. Declared
-  // REQUIRED (like emailService above) so a plain `auditLog.write(...)` doesn't
+  // REQUIRED (like messaging above) so a plain `auditLog.write(...)` doesn't
   // read as possibly-undefined and force needless `?.`/guards. A function with
   // `audit: true` ADDITIONALLY gets a kysely wrapped to capture every table write.
   auditLog: AuditLog

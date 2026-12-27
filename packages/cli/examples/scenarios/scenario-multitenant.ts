@@ -18,14 +18,13 @@ import { pikkuScenario } from '#pikku/scenarios'
 export const tenantIsolationScenario = pikkuScenario<void, { companyId: string }>({
   title: 'Tenant isolation (scenario)',
   tags: ['scenario'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
-    const outsider = virtualUsers?.outsider ?? virtualUsers?.member
-    if (!virtualUsers?.visitor || !outsider) {
+  func: async (_services, _input, { scenario, virtualUsers }) => {
+    if (!virtualUsers?.visitor || !virtualUsers?.outsider) {
       throw new Error(
-        'needs run virtual users (visitor + a second-org virtual user `outsider`/`member`) — run via `pikku scenario run <env>`',
+        'needs run virtual users (visitor + a second-org virtual user `outsider`) — run via `pikku scenario run <env>`',
       )
     }
-    logger.debug('tenant isolation starting')
+    const outsider = virtualUsers.outsider
     //~ ORG A's user creates a row (identity/scope comes from their SESSION, not {data}).
     const created = await scenario.do(
       'org A creates a company',

@@ -1,3 +1,56 @@
+## 0.12.21
+
+### Patch Changes
+
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- Updated dependencies [7e59d26]
+- Updated dependencies [f94d02a]
+- Updated dependencies [1ecc75b]
+- Updated dependencies [382dc58]
+- Updated dependencies [7762181]
+- Updated dependencies [3d3decf]
+- Updated dependencies [38efe5f]
+- Updated dependencies [43af444]
+- Updated dependencies [7762181]
+- Updated dependencies [7d89452]
+- Updated dependencies [1106fa4]
+- Updated dependencies [81b4e3a]
+- Updated dependencies [b7795e4]
+- Updated dependencies [bc2d77d]
+- Updated dependencies [38efe5f]
+- Updated dependencies [db3652b]
+- Updated dependencies [fe5ce90]
+- Updated dependencies [1ec5dbd]
+- Updated dependencies [1106fa4]
+- Updated dependencies [a001d76]
+- Updated dependencies [b144576]
+  - @pikku/core@0.12.176
+  - @pikku/express-middleware@0.12.15
+
+## 0.12.20
+
+### Patch Changes
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- cb15d73: Standalone servers using the built-in content store now require a dedicated `PIKKU_CONTENT_SIGNING_KEY` at startup. Generate 32 random bytes once per deployment, encode them as base64 and supply the value through platform secrets or the runtime environment. Upgrade core, CLI and the adapter together and rebuild the artifact. Request fresh upload and private download links after upgrading. Public reads and host-provided content services keep their existing behavior.
+
+  `pikku dev`, `pikku serve` and `pikku db seed` no longer make up a signing key. A project that uses built-in content must supply `PIKKU_CONTENT_SIGNING_KEY` as a secret, or the command stops.
+
+  Breaking: `LocalContent` now signs and verifies its own URLs. Its third constructor argument is a signing key instead of a `JWTService`. Servers take `localContent` instead of `contentSigningJWT`, `createLocalContentRequestHandler` takes `getVerifier` instead of `getJWT`, and `verifySignedContentRequest` is replaced by `LocalContent.verifySignedURL`. Previously issued links stop verifying.
+
+- Updated dependencies [757c808]
+- Updated dependencies [eeb87ec]
+- Updated dependencies [c4b5307]
+- Updated dependencies [d758611]
+- Updated dependencies [13806d4]
+- Updated dependencies [92388cb]
+- Updated dependencies [c338992]
+- Updated dependencies [f3e1500]
+- Updated dependencies [05597fd]
+- Updated dependencies [cb15d73]
+  - @pikku/core@0.12.171
+  - @pikku/express-middleware@0.12.14
+
 ## 0.12.19
 
 ### Patch Changes

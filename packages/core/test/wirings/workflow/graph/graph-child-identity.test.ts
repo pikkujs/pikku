@@ -4,10 +4,7 @@ import assert from 'node:assert/strict'
 import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
 import type { WorkflowRuntimeMeta } from '../../../../src/wirings/workflow/workflow.types.js'
-import {
-  executeGraphStep,
-  runWorkflowGraph,
-} from '../../../../src/wirings/workflow/graph/graph-runner.js'
+import { startInline } from './graph-test-harness.js'
 
 const meta: WorkflowRuntimeMeta = {
   name: 'parentGraph',
@@ -22,7 +19,15 @@ const meta: WorkflowRuntimeMeta = {
 const capturingService = () => {
   const ws = new InMemoryWorkflowService()
   const wires: any[] = []
-  ws.startWorkflow = (async (_name: string, _data: unknown, wire: unknown) => {
+  const start = ws.startWorkflow.bind(ws)
+  ws.startWorkflow = (async (
+    name: string,
+    data: unknown,
+    wire: unknown,
+    ...rest: unknown[]
+  ) => {
+    // Only the child is stubbed; the parent starts for real.
+    if (name !== 'childFlow') return (start as any)(name, data, wire, ...rest)
     wires.push(wire)
     const runId = await ws.createRun('childFlow', {}, true, 'hash', wire as any)
     await ws.updateRunStatus(runId, 'completed', {})
@@ -46,33 +51,32 @@ describe('a graph child run stays with the user', () => {
   test('on an inline run', async () => {
     const { ws, wires } = capturingService()
 
-    await runWorkflowGraph(ws, 'parentGraph', {}, {}, true, undefined, {
-      type: 'test',
-      pikkuUserId: 'user-1',
-    } as any)
+    await startInline(
+      ws,
+      'parentGraph',
+      {},
+      {},
+      { wire: { type: 'test', pikkuUserId: 'user-1' } as any }
+    )
 
     assert.equal(wires.length, 1)
     assert.equal(wires[0].pikkuUserId, 'user-1')
   })
 
   test('on a queued step', async () => {
+    // The finished step wakes the orchestrator, which needs a queue to wake it on.
+    pikkuState(null, 'package', 'singletonServices', {
+      logger: { info() {}, warn() {}, error() {}, debug() {} },
+      queueService: { add: async () => 'job-1' },
+    } as any)
     const { ws, wires } = capturingService()
     const runId = await ws.createRun('parentGraph', {}, false, 'hash', {
       type: 'test',
       pikkuUserId: 'user-1',
     } as any)
-    const step = await ws.insertStepState(runId, 'a', 'childFlow', {})
+    await ws.insertStepState(runId, 'a', 'childFlow', {})
 
-    await executeGraphStep(
-      ws,
-      {},
-      runId,
-      step.stepId,
-      'a',
-      'childFlow',
-      {},
-      'parentGraph'
-    )
+    await ws.executeWorkflowStep(runId, 'a', 'childFlow', {}, {} as any)
 
     assert.equal(wires.length, 1)
     assert.equal(wires[0].pikkuUserId, 'user-1')
@@ -81,9 +85,7 @@ describe('a graph child run stays with the user', () => {
   test('a run with no user starts a child with none', async () => {
     const { ws, wires } = capturingService()
 
-    await runWorkflowGraph(ws, 'parentGraph', {}, {}, true, undefined, {
-      type: 'test',
-    } as any)
+    await startInline(ws, 'parentGraph', {}, {}, { wire: { type: 'test' } })
 
     assert.equal(wires[0].pikkuUserId, undefined)
   })

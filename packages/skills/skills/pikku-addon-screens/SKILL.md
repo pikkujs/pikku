@@ -31,7 +31,7 @@ A copy-ready skeleton is in `assets/addon-template/` (files end in `.tmpl`; drop
 ```text
 <addon>/
   package.json          exports: "." , "./.pikku/*", "./screens/*"; peerDeps @pikku/core, react, zod, @pikku/react
-  pikku.config.json     "addon" block is metadata (displayName, description) only
+  pikku.config.json     "addon" block: "extension": true (an addon with screens needs it, PKU923), displayName, description
   tsconfig.json         jsx react-jsx; #pikku/* paths
   messages/en.json      every message key a title uses (required), plus the screens' own
   types/application-types.d.ts
@@ -65,6 +65,28 @@ See `assets/addon-template/src/screens.ts.tmpl`. Every field is read from the AS
 - `layout: 'bare'`: no host shell. `replaces: true`: take over a core screen (first-party addons only; the host enforces it).
 - Exactly one of `component: () => import('./screens/X.js')` (a literal lazy import) or `app` (see Heavy screens). Anything else is PKU345.
 
+## Messaging setup (`messaging`)
+
+An addon that ships a chat-app messaging adapter declares how Studio connects it in the same `definePlugin`, keyed by the
+`platform` of the `wireMessaging`: `messaging: { slack: { title: 'slack_messaging__title', setup: [ ... ] } }`. Steps are
+`{ kind: 'keys', secret, text }`, `{ kind: 'address', text, values? }`, `{ kind: 'check', expect: 'verified' | 'message', text }`
+`{ kind: 'link', text }` (a QR code, for a `listener`) and `{ kind: 'manual', text, values? }` (something only a person can do at the provider's console). `title` and `text` are message keys (PKU358 if missing); a provider's UI
+names (`values: { field: 'Request URL' }`) are interpolated, never translated. Never put setup in the adapter or messaging runtime code.
+The main app does the same in its own `src/studio.ts`, importing `definePlugin` from `#pikku/screens`. A `wireMessaging` whose `platform`
+has no entry in this app or in an addon wired with `ui: true` warns (PKU372) and fails under `--strict-meta` (an addon's `definePlugin` is only read when wired with `ui: true`); a `keys` step's `secret` must be a declared `defineSecret` id in the app's own definePlugin (PKU373); `setup: []` is PKU345; a package with two `definePlugin` calls fails (PKU371).
+
+## Trigger wording and webhook source setup (`wireTrigger`, `triggerSources`)
+
+Studio shows a trigger in words, and a webhook source with the steps to connect it. The words are on the wiring, plain English: `wireTrigger({ name, title?, description, func })`,
+a few words in `title` and one sentence in `description`. A wired trigger with no `description` warns (PKU376) and fails under `--strict-meta`; a `title` is not required.
+`definePlugin` has no `triggers` field. The setup is structure and lives in `definePlugin`, keyed by the webhook source's `name`: `triggerSources: { bank: { title, setup: [ ... ] } }`.
+A source's steps are the messaging steps without `link`: `{ kind: 'keys', secret, text }`, whose `secret` is the source's
+**credential** (`credential` on the source, `<name>WebhookSecret` by default) or a secret the app declares with `defineSecret`, `{ kind: 'address', text, values? }`,
+`{ kind: 'check', expect: 'message', text }` and `{ kind: 'manual', text, values? }`; `title` and `text` are message keys (PKU358 if missing) and `setup: []` is PKU345. Import `definePlugin` from `#pikku/screens`
+and tsc checks the keys: a `triggerSources` key must be a webhook source. A trigger no source fires warns (PKU374), a
+source with no trigger warns (PKU375, never fails), a webhook source with no `triggerSources` entry (PKU377) warns and fails under
+`--strict-meta`, and a `keys` secret that is neither declared nor the source's credential is PKU378. An addon keys `triggerSources` by the source's own name (the app knows it as `<namespace>` or `<namespace>-<source>`). A source an addon ships is the addon's to describe, and so are its triggers: PKU376 skips a trigger of an addon's source. Give each webhook `events` entry an exported schema variable, not an inline one, so the meta carries `eventSchemas`.
+
 ## Calling the addon's functions
 
 Inside the screen use the Pikku client from `@pikku/react`; the RPC name is `<name in wireAddon>:<exported function name>`:
@@ -74,7 +96,7 @@ Inside the screen use the Pikku client from `@pikku/react`; the RPC name is `<na
 - the function declares `expose: true` **and** the host's `wireAddon` sets `expose: true` (nothing in an addon is callable over `/rpc` until both opt in);
 - the call carries a session. The host's provider sends the addon name with the call; a signed-out call fails with 401 `MissingSessionError`.
 
-If the addon's *backend* calls another addon (`rpc.invoke('other:fn')`), declare it in the addon's `package.json`
+If the addon's _backend_ calls another addon (`rpc.invoke('other:fn')`), declare it in the addon's `package.json`
 `"pikku": { "uses": { "other": "<package>@^x" } }` and map it in the host's `wireAddon({ uses })` (PKU348/347/355; see `pikku-addon`).
 
 ## Scopes
@@ -125,9 +147,9 @@ export const healthAttention = pikkuAttentionFunc({
 
 - `widget` and `every` must be string literals: `pikku all` reads them from source. A `widget` that is not a slot of one of this addon's own arranged screens fails the build, naming the addon.
 - `score` is 0 to 1 (0 is fine, 1 is on fire). A score outside that range stores "failed" rather than a result.
-- Pikku runs each func as a workflow (`attention.<widget>`): a get step that is retried, then a store step. The run is stored per project and widget with `updatedAt`. After its retries the get step stores `failed`, so the host can say "couldn't check".
+- Pikku runs each func as plain function calls, not a workflow: the check, then a store. The latest run is stored per project and widget with `updatedAt`, and no run history is kept. A check that throws or times out stores `failed` (the next due tick is the retry, though a timed-out func that is still running is skipped until it settles), so the host can say "couldn't check".
 - Do not read the screen's full source in the func; use the cheap status function and keep the numbers the decision needs.
-- A host reads the stored result with the admin addon's `getAttention` and refreshes with `refreshAttention` (both take `{ projectKey, widget }`). Nothing is checked at read time.
+- The app sets `scaffold.attention: true` in its `pikku.config.json`, never the addon (an addon may not turn a scaffold on). That generates one timer, every minute, which checks what is older than its `every`; without it nothing runs. A host reads the stored result with the generated `getAttention` and refreshes with `refreshAttention` (both take `{ projectKey, widget }`). Nothing is checked at read time.
 
 ## Verify
 
@@ -139,13 +161,13 @@ pikku all          # in the host, after wireAddon: PKU346 if ui: true but no def
 Then build the host and check that the route and nav entry exist. Mechanics are host-specific:
 `references/studio-host.md` covers Pikku Studio's own repository (`pikkustudio-os`), the only host this skill was exercised against.
 
-| Code | Meaning |
-| --- | --- |
-| PKU345 | a `definePlugin` field is not a literal; `component` must be `() => import('<literal>')` |
-| PKU346 | `wireAddon({ ui: true })` but the package declares no screens |
-| PKU357 | two screens of the addon share a path |
-| PKU358 | a title key is missing from `messages/en.json` |
-| PKU359 | `nav.badge` names no function of the addon |
+| Code   | Meaning                                                                                     |
+| ------ | ------------------------------------------------------------------------------------------- |
+| PKU345 | a `definePlugin` field is not a literal; `component` must be `() => import('<literal>')`    |
+| PKU346 | `wireAddon({ ui: true })` but the package declares no screens, things, widgets or messaging |
+| PKU357 | two screens of the addon share a path                                                       |
+| PKU358 | a title key is missing from `messages/en.json`                                              |
+| PKU359 | `nav.badge` names no function of the addon                                                  |
 
 ## Hosts
 

@@ -1,6 +1,13 @@
+import { messagingSchema } from './messaging.schema.js'
+export { messagingSchema }
 import { CamelCasePlugin, sql, type Kysely } from 'kysely'
 import type { TablesDeclaration } from '@pikku/core/db'
-import { compileTables, tableRequirements } from './compile-tables.js'
+import { postgresVirtualColumnProblem } from './server-capabilities.js'
+import {
+  isPostgres,
+  compileTables,
+  tableRequirements,
+} from './compile-tables.js'
 import {
   schemaContext,
   type PikkuSchema,
@@ -10,6 +17,7 @@ import {
   type SchemaStatementFactory,
 } from './pikku-schema.types.js'
 import { agentSchema } from './agent.schema.js'
+import { aiGatewaySchema, aiGatewayUsageSchema } from './ai-gateway.schema.js'
 import { analyticsSchema } from './analytics.schema.js'
 import { auditSchema } from './audit.schema.js'
 import { channelSchema } from './channel.schema.js'
@@ -18,14 +26,22 @@ import { deploymentSchema } from './deployment.schema.js'
 import { scopeSchema } from './scope.schema.js'
 import { flagSchema } from './flag.schema.js'
 import { triggerSourceSchema } from './trigger-source.schema.js'
+import { runtimeStatusSchema } from './runtime-status.schema.js'
 import { incomingWebhookSchema } from './incoming-webhook.schema.js'
 import { keySchema } from './key.schema.js'
 import { leaseSchema } from './lease.schema.js'
 import { rateLimitSchema } from './rate-limit.schema.js'
+import { graphSchema } from './graph.schema.js'
+import { timeSeriesSchema } from './time-series.schema.js'
+import { loroSchema } from './loro.schema.js'
+import { cacheSchema } from './cache.schema.js'
+import { incidentsSchema } from './incidents.schema.js'
+import { attentionSchema } from './attention.schema.js'
 import { secretSchema } from './secret.schema.js'
 import { sessionSchema } from './session.schema.js'
 import { webhookSchema } from './webhook.schema.js'
 import { workflowSchema } from './workflow.schema.js'
+import { workflowStorageSchema } from './workflow-storage.schema.js'
 import { virtualUserSchema } from './virtual-user.schema.js'
 import { virtualUserScheduleSchema } from './virtual-user-schedule.schema.js'
 
@@ -115,21 +131,35 @@ export const pikkuSchemas: PikkuSchema[] = [
   webhookSchema,
   incomingWebhookSchema,
   workflowSchema,
+  workflowStorageSchema,
   agentSchema,
+  aiGatewaySchema,
+  aiGatewayUsageSchema,
   scopeSchema,
   flagSchema,
   triggerSourceSchema,
+  runtimeStatusSchema,
   leaseSchema,
   rateLimitSchema,
+  cacheSchema,
   auditSchema,
   analyticsSchema,
   virtualUserSchema,
   virtualUserScheduleSchema,
   keySchema,
+  incidentsSchema,
+  messagingSchema,
+  attentionSchema,
+  loroSchema,
+  graphSchema,
+  timeSeriesSchema,
 ]
 
 export { agentSchema } from './agent.schema.js'
+export { aiGatewaySchema, aiGatewayUsageSchema }
 export { analyticsSchema } from './analytics.schema.js'
+export { incidentsSchema } from './incidents.schema.js'
+export { attentionSchema } from './attention.schema.js'
 export { auditSchema } from './audit.schema.js'
 export { channelSchema } from './channel.schema.js'
 export { credentialSchema } from './credential.schema.js'
@@ -138,7 +168,11 @@ export { flagSchema } from './flag.schema.js'
 export { keySchema } from './key.schema.js'
 export { leaseSchema } from './lease.schema.js'
 export { rateLimitSchema } from './rate-limit.schema.js'
+export { graphSchema, loroSchema }
+export { timeSeriesSchema }
+export { cacheSchema } from './cache.schema.js'
 export { triggerSourceSchema } from './trigger-source.schema.js'
+export { runtimeStatusSchema } from './runtime-status.schema.js'
 export { incomingWebhookSchema } from './incoming-webhook.schema.js'
 export { scopeSchema } from './scope.schema.js'
 export { secretSchema } from './secret.schema.js'
@@ -147,6 +181,7 @@ export { virtualUserSchema } from './virtual-user.schema.js'
 export { virtualUserScheduleSchema } from './virtual-user-schedule.schema.js'
 export { webhookSchema } from './webhook.schema.js'
 export { workflowSchema } from './workflow.schema.js'
+export { workflowStorageSchema } from './workflow-storage.schema.js'
 
 /**
  * The schemas a project needs, given the services its code actually reaches.
@@ -195,32 +230,11 @@ const probe = (db: Kysely<any>): string =>
     .sql
 
 /**
- * The context for statements compiled against `db`, matching its binding and
- * its dialect — MySQL is recognised by the backtick it quotes with.
+ * The context for statements compiled against `db`, matching its
+ * binding.
  */
-const contextFor = (db: Kysely<any>): SchemaContext => {
-  const sql = probe(db)
-  return schemaContext(CREATE_TABLE.exec(sql)?.[1], {
-    mysql: sql.includes('`'),
-  })
-}
-
-/**
- * A MySQL column's full declared type — `varchar(36)`, not the `varchar` the
- * introspector reports. The length is part of the type a foreign key has to
- * match, and a bare `varchar` is not a type MySQL accepts.
- */
-const mysqlColumnType = async (
-  db: Kysely<any>,
-  table: string,
-  column: string
-): Promise<string> => {
-  const { rows } = await sql<{ type: string }>`
-    select column_type as type from information_schema.columns
-    where table_schema = database() and table_name = ${table} and column_name = ${column}
-  `.execute(db)
-  return rows[0]!.type
-}
+const contextFor = (db: Kysely<any>): SchemaContext =>
+  schemaContext(CREATE_TABLE.exec(probe(db))?.[1])
 
 export interface UnmetRequirement {
   schema: PikkuSchema
@@ -249,7 +263,6 @@ export const resolveRequirements = async (
     ])
   )
 
-  const mysql = contextFor(bind(db)).mysql
   const types: RequiredTypes = {}
   const unmet: UnmetRequirement[] = []
   for (const schema of schemas) {
@@ -260,9 +273,7 @@ export const resolveRequirements = async (
       if (!column) {
         unmet.push({ schema, requirement })
       } else {
-        types[`${requirement.table}.${requirement.column}`] = mysql
-          ? await mysqlColumnType(db, requirement.table, requirement.column)
-          : column.dataType
+        types[`${requirement.table}.${requirement.column}`] = column.dataType
       }
     }
   }
@@ -294,9 +305,8 @@ export const unsatisfiedRequirements = async (
  * ones before it with it. On an engine without transactional DDL the rollback
  * is the engine's to give, not ours.
  *
- * Every statement is built before any runs, so one its factory refuses (a
- * partial index on MySQL, say) stops the whole list with nothing applied,
- * where MySQL's implicit DDL commit would otherwise keep the tables before it.
+ * Every statement is built before any runs, so one its factory refuses
+ * stops the whole list with nothing applied.
  */
 export const applyPikkuSchemas = async (
   db: Kysely<any>,
@@ -318,6 +328,23 @@ export const applyPikkuSchemas = async (
   await db.transaction().execute(async (trx) => {
     const bound = bind(trx)
     const ctx = contextFor(bound)
+    const tables = schemas
+      .flatMap((schema) => Object.values(schema.tables))
+      .filter((table) => !table.declareOnly)
+    if (
+      tables.some((table) =>
+        Object.values(table.columns).some(
+          (c) => c.computed && c.stored === false
+        )
+      ) &&
+      isPostgres(bound)
+    ) {
+      const { rows } = await sql<{
+        v: string
+      }>`select current_setting('server_version_num') as v`.execute(trx)
+      const problem = postgresVirtualColumnProblem(rows[0]?.v ?? '')
+      if (problem) throw new Error(problem)
+    }
     const queries = schemas.flatMap((schema) =>
       statementsOf(schema).flatMap((statement) => {
         const query = statement(bound, types, ctx)
@@ -463,8 +490,8 @@ const tablesOf = async (db: Kysely<any>): Promise<ExistingTables> => {
  * Qualified declarations match on the pair — but only where that pair means
  * something.
  *
- * `TableMetadata.schema` is optional, and sqlite and mysql leave it unset:
- * sqlite has one schema to be in, and mysql calls the thing a database. A
+ * `TableMetadata.schema` is optional, and sqlite leaves it unset: it
+ * has one schema to be in. A
  * `withSchema('main')` connection there declares `main.workflow_runs` while
  * introspection can only offer `workflow_runs`, and holding out for the pair
  * would read every existing table as missing — the same false negative this
@@ -475,6 +502,19 @@ const isPresent = (existing: ExistingTables, table: DeclaredTable): boolean =>
   table.schema && existing.schemaAware
     ? existing.qualified.has(`${table.schema}.${table.name}`)
     : existing.bare.has(table.name)
+
+/**
+ * Whether every table of one schema is already there, for a service whose
+ * tables are optional: it uses them once a migration has created them, and
+ * runs without them until then.
+ */
+export const hasPikkuSchema = async (
+  db: Kysely<any>,
+  schema: PikkuSchema
+): Promise<boolean> => {
+  const existing = await tablesOf(db)
+  return declaredTables(schema, db).every((table) => isPresent(existing, table))
+}
 
 /**
  * Refuse to start unless one schema's tables are already there.

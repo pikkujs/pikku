@@ -4,8 +4,9 @@ import {
   loadUserConfigForDb,
   type UserConfigShape,
 } from '../functions/commands/db-shared.js'
+import { refuseUnsupportedDatabase } from '../functions/db/unsupported-database.js'
 
-export type DatabaseDialect = 'sqlite' | 'postgres' | 'mysql'
+export type DatabaseDialect = 'sqlite' | 'postgres'
 
 interface DebugLogger {
   debug(msg: string): void
@@ -62,7 +63,7 @@ export async function detectDatabaseDialect(
   logger: DebugLogger,
   subject = 'the build'
 ): Promise<DatabaseDialect | undefined> {
-  const present = (['sqlite', 'postgres', 'mysql'] as const).filter((engine) =>
+  const present = (['sqlite', 'postgres'] as const).filter((engine) =>
     existsSync(join(projectDir, 'db', engine))
   )
 
@@ -74,11 +75,12 @@ export async function detectDatabaseDialect(
 
   const userConfig = await loadConfiguredDb(projectDir, sourceDirs, logger)
 
+  refuseUnsupportedDatabase(userConfig)
+
   const configured = (
     [
       ['postgres', 'postgresUrl'],
       ['sqlite', 'sqliteDb'],
-      ['mysql', 'mysqlUrl'],
     ] as const
   ).filter(([, key]) => userConfig?.[key])
   if (configured.length > 1) {

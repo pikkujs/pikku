@@ -14,6 +14,18 @@ describe('serializeModelAliases', () => {
     assert.match(result, /"tool": "anthropic\/claude-sonnet-5"/)
   })
 
+  test('only declarations narrow the generated agent model type', () => {
+    const table = { legacy: 'test/old' }
+    assert.match(
+      serializeModelAliases(table, null),
+      /export type ModelAlias = string/
+    )
+    assert.match(
+      serializeModelAliases(table, null, ['reasoning', 'fast']),
+      /export type ModelAlias = "fast" \| "reasoning"\n/
+    )
+  })
+
   test('an addon registers under its own package name', () => {
     const result = serializeModelAliases(
       { cheap: 'openai/gpt-5-mini' },

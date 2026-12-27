@@ -51,7 +51,7 @@ impl Context<'_> {
             self.log.critical(
                 codes::AUTH_DISABLED_REQUIRES_SESSIONLESS,
                 format!(
-                    "{wire_description} has auth disabled but function '{func_name}' uses pikkuFunc (requires session). Use pikkuSessionlessFunc instead."
+                    "{wire_description} has auth disabled but function '{func_name}' requires a session. Use pikkuSessionlessFunc instead, or set `auth: false` on a pikkuListFunc."
                 ),
             );
             return false;

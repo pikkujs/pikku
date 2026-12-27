@@ -6,7 +6,7 @@ export type CliInvocation = { command: string; args: string[] }
 /** How to run a JavaScript file with the runtime this CLI is running on. */
 export type RuntimeInvocation = CliInvocation & { env: Record<string, string> }
 
-const isCompiled = (moduleUrl: string): boolean =>
+export const isCompiled = (moduleUrl: string): boolean =>
   moduleUrl.includes('$bunfs') || moduleUrl.includes('~BUN')
 
 /**

@@ -14,7 +14,7 @@ Classified against all three existing coverage sources at once:
 
 | Bucket               | distinct | instances |     share | how it becomes real                                             |
 | -------------------- | -------: | --------: | --------: | --------------------------------------------------------------- |
-| **NATIVE**           |       36 |    18,366 | **75.0%** | `@pikku/addon-graph` data-transforms + importer-emitted natives |
+| **NATIVE**           |       36 |    18,366 | **75.0%** | `@pikku/addon-flow` data-transforms + importer-emitted natives |
 | **HAND-ADDON**       |       31 |     2,226 |      9.1% | reuse existing hand-crafted `@pikku/*` addons                   |
 | **OPENAPI/registry** |       55 |     2,099 |      8.6% | reuse existing registry (OpenAPI-generated) addons              |
 | **MISSING (build)**  |      199 |     1,800 |  **7.3%** | genuinely uncovered — the thin tail                             |
@@ -48,11 +48,11 @@ connectors**, most low-frequency: `microsoftOutlook` (86), `wordpress` (56),
 
 ## Native handling (the 75%) — no addons, importer codegen
 
-`@pikku/addon-graph` already implements the n8n **data-transform** family:
+`@pikku/addon-flow` already implements the n8n **data-transform** family:
 Set/Edit-Fields, Aggregate, Split-Out, Merge, Sort, Limit, Remove-Duplicates,
 Rename-Keys, Pick/Omit, Summarize, Date-Time, Crypto, Math, JWT,
 String-Transform, and Sleep (≈ n8n Wait). Imported nodes of these types map
-straight to a `graph:*` RPC — no build.
+straight to a `flow:*` RPC — no build.
 
 The remaining natives are **importer-emitted**, not addons:
 
@@ -62,12 +62,12 @@ The remaining natives are **importer-emitted**, not addons:
   `next` (`{ true: [...], false: [...] }` / one key per Switch output) and a
   generated **predicate function** that evaluates the n8n condition
   (`leftValue`/`operator`/`rightValue`, same 3-tier ref lowering as `input`) and
-  calls **`graph.branch(key)`**. Filter is the predicate without the branch
+  calls **`flow.branch(key)`**. Filter is the predicate without the branch
   (drops non-matching items). These use the graph branch API — **never addons,
   never stubs**.
 - **`respondToWebhook`, `stopAndError`, `wait`, `executeWorkflow`,
   `executeCommand`, file/binary ops** → importer-emitted native bodies (or a
-  native ref where one exists, e.g. Wait → `graph:sleep`).
+  native ref where one exists, e.g. Wait → `flow:sleep`).
 
 This native codegen is importer work, tracked here but implemented in
 `@pikku/n8n-import`, not in any addon.
@@ -106,7 +106,7 @@ tail. Each: port the declarative `routing` or the programmatic
 
 ## Wire it back into the importer (what turns coverage into "runs")
 
-1. **Native map** — importer emits real bodies / `graph:*` refs for the NATIVE
+1. **Native map** — importer emits real bodies / `flow:*` refs for the NATIVE
    set (transforms, httpRequest, control-flow predicates, file ops).
 2. **Addon-map step** — for each `integrations.json` entry, resolve to an
    existing addon RPC (HAND or OPENAPI); emit `ref('<addon>:<op>')`.
@@ -126,7 +126,7 @@ tail. Each: port the declarative `routing` or the programmatic
 ## Phasing (re-ordered — wiring before building)
 
 - **Phase A — native codegen** (biggest win): importer emits real bodies for the
-  NATIVE 75% — httpRequest, control-flow branch predicates, `graph:*` transform
+  NATIVE 75% — httpRequest, control-flow branch predicates, `flow:*` transform
   refs, file/wait/respond. No addons touched.
 - **Phase B — addon-map reuse**: wire the `pikku-n8n-addon-map` step so HAND +
   OPENAPI nodes resolve to existing addon RPCs. Fix the near-miss matches
@@ -142,5 +142,5 @@ tail. Each: port the declarative `routing` or the programmatic
    register). Wire per-user credentials via the credential-linking design, or is
    "boots + returns real shape against a test credential" the bar?
 2. **Phase A scope** — is httpRequest + control-flow the right first cut of
-   native codegen, or should the transform-node `graph:*` mapping land first
+   native codegen, or should the transform-node `flow:*` mapping land first
    (it's the largest instance count and lowest-risk)?

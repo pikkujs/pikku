@@ -22,12 +22,14 @@ export const anonymousStatusRefused = pikkuScenario<void, { refused: true }>({
       userId: OWNER,
       body: input,
     })
-    const { runId } = JSON.parse(started.serialized)
+    const ran = await scenario.given('reads the run id', 'readsRunId', {
+      call: started,
+    })
     const answer = await scenario.when(
       'calls the route',
       'callsWorkflowRoute',
       {
-        path: `/workflow/${EXPOSED}/status/${runId}`,
+        path: `/workflow/${EXPOSED}/status/${ran.runId}`,
         method: 'GET',
       }
     )
@@ -48,12 +50,14 @@ export const anonymousApproveRefused = pikkuScenario<void, { refused: true }>({
       path: `/workflow/${PUBLIC}/start`,
       body: input,
     })
-    const { runId } = JSON.parse(started.serialized)
+    const ran = await scenario.given('reads the run id', 'readsRunId', {
+      call: started,
+    })
     const answer = await scenario.when(
       'calls the route',
       'callsWorkflowRoute',
       {
-        path: `/workflow/${PUBLIC}/approve/${runId}`,
+        path: `/workflow/${PUBLIC}/approve/${ran.runId}`,
         body: { reason: 'gate', decision: {} },
       }
     )
@@ -162,8 +166,10 @@ export const ownerAloneReadsARun = pikkuScenario<void, { read: true }>({
       userId: OWNER,
       body: input,
     })
-    const { runId } = JSON.parse(started.serialized)
-    const path = `/workflow/${EXPOSED}/status/${runId}`
+    const ran = await scenario.given('reads the run id', 'readsRunId', {
+      call: started,
+    })
+    const path = `/workflow/${EXPOSED}/status/${ran.runId}`
     const stranger = await scenario.when(
       'a stranger reads',
       'callsWorkflowRoute',
@@ -222,9 +228,11 @@ export const openWorkflowIsOpen = pikkuScenario<void, { read: true }>({
       call: started,
       status: 200,
     })
-    const { runId } = JSON.parse(started.serialized)
+    const ran = await scenario.given('reads the run id', 'readsRunId', {
+      call: started,
+    })
     const read = await scenario.when('someone reads', 'callsWorkflowRoute', {
-      path: `/workflow/${PUBLIC}/status/${runId}`,
+      path: `/workflow/${PUBLIC}/status/${ran.runId}`,
       method: 'GET',
     })
     await scenario.then('expects an answer', 'expectsRouteStatus', {

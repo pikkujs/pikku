@@ -45,6 +45,9 @@ export const pikkuWebsocketHandler = ({
   const decoder = new TextDecoder('utf-8')
 
   return {
+    sendPingsAutomatically: false,
+    idleTimeout: 0,
+    pong: (ws) => ws.getUserData().channelHandler.pong(),
     upgrade: async (res, req, context) => {
       const upgradeAborted = { aborted: false }
 
@@ -65,7 +68,7 @@ export const pikkuWebsocketHandler = ({
           channelId: crypto.randomUUID().toString(),
           request,
           response,
-          route: req.getUrl() as string,
+          route: url,
         })
 
         if (upgradeAborted.aborted) {
@@ -102,8 +105,9 @@ export const pikkuWebsocketHandler = ({
       channelHandler.registerOnSendBinary((data) => {
         ws.send(data, true)
       })
-      channelHandler.registerOnClose(() => {
-        ws.close()
+      channelHandler.registerPing(() => ws.ping())
+      channelHandler.registerTransportClose((code) => {
+        ws.end(code)
       })
       // Attached to the process's event hub, so a function's publish reaches
       // this socket once a subscribe function has subscribed it.
@@ -122,7 +126,7 @@ export const pikkuWebsocketHandler = ({
         const copied = new Uint8Array((message as ArrayBuffer).slice(0))
         const result = await channelHandler.binaryMessage(copied)
         if (result) {
-          channelHandler.sendBinary(result)
+          await channelHandler.sendBinary(result)
         }
       } else {
         const data = decoder.decode(message)
@@ -132,12 +136,13 @@ export const pikkuWebsocketHandler = ({
         }
       }
     },
-    close: (ws) => {
+    close: (ws, code) => {
       const { channelHandler } = ws.getUserData()
-      getEventHubDistributor()?.detach(channelHandler.channelId)
-      Promise.resolve(channelHandler.close()).catch((error: unknown) => {
-        logger?.error(`Error closing websocket channel: ${error}`)
-      })
+      Promise.resolve(channelHandler.transportClosed(code)).catch(
+        (error: unknown) => {
+          logger?.error(`Error closing websocket channel: ${error}`)
+        }
+      )
     },
   } as uWS.WebSocketBehavior<{ channelHandler: PikkuLocalChannelHandler }>
 }

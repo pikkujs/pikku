@@ -1,29 +1,24 @@
 import { existsSync, statSync } from 'fs'
 import { join, resolve } from 'path'
 import { pathToFileURL } from 'url'
-import { register } from 'tsx/esm/api'
+import { pikkuState } from '@pikku/core/state'
 
-let tsxRegistered = false
-
-function isBunRuntime(): boolean {
-  return typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined'
-}
+let cliWorkflowsEvicted = false
 
 /**
- * Globally register tsx so subsequent `import()` calls go through Node's
- * normal resolver — yielding ONE module graph (and one shared pikkuState),
- * with tsx only stepping in to compile `.ts` and rewrite `.js → .ts`.
- *
- * `tsImport` from tsx/esm/api creates a fresh, isolated loader per call, so
- * modules imported through it have a different identity than modules already
- * loaded in the CLI process — that breaks anything that relies on shared
- * module state (e.g. `pikkuState` registrations from wireHTTPRoutes).
+ * The CLI is itself a Pikku app, and its own generated wirings register into
+ * the root package state the hosted app uses. Its `allWorkflow` and
+ * `ciWorkflow` run only in `pikku all` and `pikku ci`, never in a process that
+ * hosts an app, so the first app bootstrap takes them out of the workflow meta
+ * and registrations. Left in, the app's workflow count includes them (the
+ * "no per-workflow orchestrator queues" warning) and its queues could orchestrate
+ * them. Runs once per process: a second call would drop the app's own.
  */
-function ensureTsxRegistered(): void {
-  if (isBunRuntime()) return
-  if (tsxRegistered) return
-  register()
-  tsxRegistered = true
+export function evictCliWorkflows(): void {
+  if (cliWorkflowsEvicted) return
+  cliWorkflowsEvicted = true
+  pikkuState(null, 'workflows', 'meta', {})
+  pikkuState(null, 'workflows', 'registrations').clear()
 }
 
 async function importUserPath(filePath: string): Promise<Record<string, any>> {
@@ -39,7 +34,7 @@ export async function loadUserBootstrap(pikkuDir: string): Promise<void> {
   const bootstrapTs = join(pikkuDir, 'pikku-bootstrap.gen.ts')
   const bootstrapJs = join(pikkuDir, 'pikku-bootstrap.gen.js')
   const bootstrapPath = existsSync(bootstrapTs) ? bootstrapTs : bootstrapJs
-  ensureTsxRegistered()
+  evictCliWorkflows()
   await importUserPath(bootstrapPath)
 }
 
@@ -63,7 +58,7 @@ export async function loadScenarioBootstrap(pikkuDir: string): Promise<void> {
     return
   }
 
-  ensureTsxRegistered()
+  evictCliWorkflows()
   await importUserPath(scenarioPath)
 }
 
@@ -74,7 +69,6 @@ export async function loadScenarioBootstrap(pikkuDir: string): Promise<void> {
 export async function loadUserModule(
   filePath: string
 ): Promise<Record<string, any>> {
-  ensureTsxRegistered()
   return importUserPath(filePath)
 }
 
@@ -86,13 +80,9 @@ export async function loadUserModule(
 export async function loadFreshUserModule(
   filePath: string
 ): Promise<Record<string, any>> {
-  ensureTsxRegistered()
   const mtime = statSync(filePath).mtimeMs
   // Bun keys its cache without a `file:` URL's query, and keeps a path's.
-  if (isBunRuntime()) return import(`${filePath}?mtime=${mtime}`)
-  const url = pathToFileURL(filePath)
-  url.searchParams.set('mtime', String(mtime))
-  return import(url.href)
+  return import(`${filePath}?mtime=${mtime}`)
 }
 
 /**

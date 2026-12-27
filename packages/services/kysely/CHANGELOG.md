@@ -1,3 +1,266 @@
+## 0.13.57
+
+### Patch Changes
+
+- 3ba23a8: A temporal graph can take a node out of its history: `graph.<name>.anonymise(scope, node)` replaces its ID with a random one and keeps every record, and `graph.<name>.erase(scope, node)` deletes every record to or from it. A custom `TemporalGraphStore` must now implement `anonymise` and `erase`.
+- Updated dependencies [d32fbd6]
+- Updated dependencies [e4a577e]
+- Updated dependencies [3ba23a8]
+  - @pikku/core@0.12.179
+
+## 0.13.56
+
+### Patch Changes
+
+- 27b14b2: Add `defineTimeSeries` and the injected `timeSeries` service: scoped readings of numbers and text with retry ids, range and aggregate queries, in-memory and Kysely (SQLite, PostgreSQL) providers, and support inside addons. `ColumnType` gains `double`.
+
+  Named graphs now work inside addons too, and a `double` collection column reads as a number.
+
+- Updated dependencies [ce1fd36]
+- Updated dependencies [9f8db8c]
+- Updated dependencies [5441207]
+- Updated dependencies [97ca624]
+- Updated dependencies [4c6dc68]
+- Updated dependencies [ef874cc]
+- Updated dependencies [27b14b2]
+- Updated dependencies [f299afb]
+- Updated dependencies [36550ed]
+  - @pikku/core@0.12.177
+
+## 0.13.55
+
+### Patch Changes
+
+- 1ecc75b: Enable native heartbeat on local WebSockets by default. Set heartbeat to false to opt out. Set resume to true for authenticated logins with a stable sessionId and sessionStore. Apply the migration for the existing channels table before upgrading SQL channel stores. The SDK reconnects after transport loss, retains channel state and restores subscriptions that pass authorization again.
+- 3d3decf: Hosts can supply an `AIGatewayService` for persistent model assignments. `KyselyAIGatewayService` seeds missing aliases, keeps operator edits across restarts and rejects stale revisions. `pikku db generate` includes the assignment and usage tables independently when an app reaches `aiGatewayService` or `aiGatewayUsageService`.
+- 38efe5f: Allow supervisors to assign a fresh HTTP outcome producer per boot. Recorded HTTP roots carry a completion sequence so incident recovery checks can detect dropped exports.
+
+  Allow a Kysely incident store to share its caller’s transaction so a deployment binding and the incident commit together.
+
+- 1106fa4: Persist scoped graph relationships with `KyselyGraphService` on SQLite and PostgreSQL. Local projects requesting `graph` use the open database unless the host supplies a provider. Run `pikku db generate` and `pikku db migrate` to install the edge table.
+- bd69e42: Add optional Loro document sync and a Kysely update log with ContentService snapshots.
+- 7d89452: Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached through `@pikku/addon-mysql`, like any other outside database; Pikku's own tables and the `pikku db` commands need Postgres or SQLite. `@pikku/kysely-mysql` is now an empty package. Removed: `@pikku/migrator-sql/mysql`, `mysqlUrl`, `db/mysql`, `db.engine: 'mysql'`, the `mysql` key in per-engine SQL and the MySQL exports of `@pikku/kysely`. A `DATABASE_URL` with a scheme Pikku does not know is now an error instead of being opened as a SQLite file. See "MySQL is an addon, not a database Pikku runs on" in docs/MIGRATION.md.
+- b144576: Declare a graph `temporal: true` to keep the history of its edges: write with `{ at }`, and read what was in effect at a moment, as known at a moment, with `at(validAt, { knownAt })`. Providers add it as `GraphService.temporal`; `InMemoryGraphService` and `KyselyGraphService` do. Run `pikku db generate` and `pikku db migrate` to install `pikku_graph_history`. History is stored apart from plain edges and is never erased. Graph walks on SQLite databases without `ANALYZE` no longer read every edge at each step.
+- Updated dependencies [7e59d26]
+- Updated dependencies [f94d02a]
+- Updated dependencies [1ecc75b]
+- Updated dependencies [382dc58]
+- Updated dependencies [7762181]
+- Updated dependencies [3d3decf]
+- Updated dependencies [38efe5f]
+- Updated dependencies [43af444]
+- Updated dependencies [bd69e42]
+- Updated dependencies [7762181]
+- Updated dependencies [7d89452]
+- Updated dependencies [1106fa4]
+- Updated dependencies [81b4e3a]
+- Updated dependencies [b7795e4]
+- Updated dependencies [bc2d77d]
+- Updated dependencies [38efe5f]
+- Updated dependencies [db3652b]
+- Updated dependencies [fe5ce90]
+- Updated dependencies [1ec5dbd]
+- Updated dependencies [1106fa4]
+- Updated dependencies [a001d76]
+- Updated dependencies [b144576]
+  - @pikku/core@0.12.176
+  - @pikku/loro@0.1.1
+
+## 0.13.54
+
+### Patch Changes
+
+- a3be7cb: Expose shared AI gateway storage contracts, a Redis cache adapter with a required per-gateway prefix and a Kysely usage writer that accepts deliveries directly. Compile bounded counter and lease reads, nullable field updates and multi-field audit entries in Pikku atomic functions.
+- 2674be2: Fix a workflow run that could stay `running` forever when a worker finished a queued step before the step was marked `scheduled`. Marking a step `scheduled` now only moves it from `pending`, so it no longer overwrites a step that is already running or finished.
+- Updated dependencies [ee04401]
+- Updated dependencies [252e9ba]
+- Updated dependencies [a3be7cb]
+- Updated dependencies [8b8ddcc]
+- Updated dependencies [2674be2]
+  - @pikku/core@0.12.175
+
+## 0.13.53
+
+### Patch Changes
+
+- 0ab2c07: Store scoped incident history, grouped observations and delivery leases together. Retry each configured destination independently with a stable delivery ID.
+- 2d70b8d: `KyselyIncidentStore` writes only what changed. A group's history is kept in chunks in `pikku_incident_entry`, where one row used to hold it all and was rewritten on every outcome.
+- dc5b22f: Classify stored messages and incident snapshots as personal data in generated runtime tables and retain the standard bigint handling.
+- 207562b: `KyselyCacheService` works on serverless hosts: `sweep()` is public, `sweepIntervalMs: 0` starts no timer so the host can call `sweep()` itself, and a timer without `unref` (Cloudflare Workers) no longer throws. The `maxEntries` trim is a single bounded statement with one parameter on every dialect (including D1), so a large overshoot no longer exceeds bound-variable limits, and a row a concurrent `set()` renewed is kept.
+- a8c4427: Configure scoped message routes at runtime, persist per-recipient delivery and retry state, and enqueue declared messages from incident sinks.
+- 21909d7: Runtime facts for a Triggers and Chat screen, all additive. `pikku all` now writes `trigger/pikku-trigger-declarations-meta-verbose.gen.json` (`{ disabledTriggers, listenerSources }`, names only; a verbose file that `pikku dist` ships like the others) because the runtime meta leaves out a `disabled` trigger and a `wireTriggerSource` whose function is not a named one; `LocalMetaService.getTriggerDeclarationsMeta()` reads it, and the inspector state now keeps both lists through `serializeInspectorState`. With a `triggerSourceStore`, the trigger runner records each listener's `state`, `startedAt`, `lastFiredAt` and last error, and the messaging runner each registration's `verifiedAt`, `lastMessageAt` and last refusal, through four new optional `TriggerSourceStore` methods (`recordListenerStatus`, `listListenerStatuses`, `recordMessagingStatus`, `listMessagingStatuses`); `lastFiredAt` and `lastMessageAt` are written at most once per 30 seconds, and an app with no store, or a store without the methods, records nothing. `KyselyTriggerSourceStore` keeps them in two new tables (`pikku_listener_status`, `pikku_messaging_status`, schema `runtime-status`: run `pikku db generate`), and keeps working without them until migrated. The admin addon gains `admin:triggerListenerStatus` and `admin:triggerDeclarations` (`admin:triggers:read`) and `admin:messagingStatus` under the new `admin:messaging:read` scope. `admin:triggerSourceList` is unchanged. The messaging runner records a refusal thrown from `verifyWebhook` (a forged Slack POST) as `rejected`, counts a request the adapter let through as verification evidence, debounces refusals, never records a bare GET probe, keeps one write out per source, retries a failed or unanswered one, and gives `flush()` a 2 second deadline; the newest start owns a listener's `state`, so an old process stopping during a rolling restart leaves the new one `running`; the Kysely store only moves its timestamps forward and retries the status-table check instead of switching status off for good. `ADMIN_SCOPE_TREE` in `@pikku/better-auth` now matches `@pikku/addon-admin`'s tree (adds `admin:messaging:read`, `virtualUsers.run` and `virtualUsers.schedule`).
+- f4dcde6: Register outbound providers and conversations with `wireMessaging` from `#pikku/messaging` or `@pikku/core/messaging`. Use `wire.messaging.reply` or return a message to reply in the originating Slack thread. Run `pikku update --update` to migrate legacy imports and recognized handler references, then run `pikku all`. The listener service is now `LocalMessagingService` from `@pikku/core/services/local-messaging`. Studio setup uses `definePlugin({ messaging })` and the admin status query uses `admin:messagingStatus` with `admin:messaging:read`. Review the runtime status table rename in the migration guide before applying schema changes.
+
+  Messaging adapters can specialize the shared input and reply contracts. Use `InboundMessage` and `OutboundMessage` for portable handlers, or the provider’s types for metadata and rich content. `wireMessaging` checks the handler against its adapter.
+
+- 1787069: Workflow summary for consoles: `WorkflowRunService.getWorkflowSummary({ since })` returns per-workflow run counts by status since a date, runs running now, the latest start, the top failed steps, slow running runs and approximate storage, all from indexed queries and write-time counters. `clearRuns` deletes a workflow's finished runs older than a date, `recountStorage` backfills the storage counters, and `listRunPage` pages through every run of a workflow by keyset (sorted by start, last update, status or duration). The admin addon exposes them as `getWorkflowSummary`, `clearWorkflowRuns`, `recountWorkflowStorage` and the list function `listWorkflowRuns`. Kysely stores keep the counters, and the listing's extra indexes on `workflow_runs`, in a new optional `workflow-storage` schema; run `pikku db generate` and `pikku db migrate` to create it.
+
+  The admin functions take dates as ISO 8601: a bare date (`2026-03-01`, UTC midnight) or a timestamp with `Z` or an offset. A timestamp without a zone is refused, since JavaScript would read it in the server's zone. A run filter gives each field once; an empty status list selects no runs.
+
+  Upgrading a Redis store: the summary, the run listing and `clearRuns` read indexes that only runs written after the upgrade are in. Run `recountStorage()` (or the admin `recountWorkflowStorage`) once, while workflow writes are quiet, to index the runs written before it. `clearRuns` leaves a `cancelled` run alone for `CANCELLED_CLEANUP_GRACE_MS` (5 minutes) after its last update, since compensation may not have started yet.
+
+  A `listRunPage` cursor whose sort values are not ones the store hands out (a start time that is not a time, say) is refused with `BadRequestError` instead of returning an empty page. On MongoDB, writing a step for a run that no longer exists, or that a cleanup has claimed, throws `WorkflowRunNotFoundError` and leaves no step behind.
+
+  On MongoDB, a deletion that was interrupted leaves its run claimed and hidden, with some of its steps already gone. The next `clearRuns` for that workflow finishes it once the claim's lease has lapsed, whatever that call's own cutoff, statuses or `keepFailed`, and counts it among the runs it deleted.
+
+- Updated dependencies [c4b11aa]
+- Updated dependencies [64f13c1]
+- Updated dependencies [7bbedc4]
+- Updated dependencies [2bc6cac]
+- Updated dependencies [27c278a]
+- Updated dependencies [7726ed9]
+- Updated dependencies [3441484]
+- Updated dependencies [36eb173]
+- Updated dependencies [aac5ad9]
+- Updated dependencies [a80e79d]
+- Updated dependencies [47a04c6]
+- Updated dependencies [0ab2c07]
+- Updated dependencies [5d05e5a]
+- Updated dependencies [344e6ad]
+- Updated dependencies [903fdad]
+- Updated dependencies [344f435]
+- Updated dependencies [a451499]
+- Updated dependencies [26d3590]
+- Updated dependencies [85ac3ee]
+- Updated dependencies [bccfb86]
+- Updated dependencies [3cb5bb9]
+- Updated dependencies [e279a57]
+- Updated dependencies [231b4fa]
+- Updated dependencies [8651ed6]
+- Updated dependencies [d20f288]
+- Updated dependencies [96bd3ca]
+- Updated dependencies [065b3e2]
+- Updated dependencies [25b3d31]
+- Updated dependencies [9628e5c]
+- Updated dependencies [420d61b]
+- Updated dependencies [39db7ce]
+- Updated dependencies [f6a3586]
+- Updated dependencies [8a9046a]
+- Updated dependencies [ad6757c]
+- Updated dependencies [3ab0235]
+- Updated dependencies [9628e5c]
+- Updated dependencies [14d0ce9]
+- Updated dependencies [ae38dfc]
+- Updated dependencies [a8c4427]
+- Updated dependencies [90469f4]
+- Updated dependencies [53e5999]
+- Updated dependencies [21909d7]
+- Updated dependencies [c8ecdff]
+- Updated dependencies [77ba76c]
+- Updated dependencies [9cdef78]
+- Updated dependencies [f4dcde6]
+- Updated dependencies [1787069]
+  - @pikku/core@0.12.174
+
+## 0.13.52
+
+### Patch Changes
+
+- eeb87ec: Declare read-only computed columns in app tables on SQLite, PostgreSQL and MySQL. PostgreSQL and MySQL also support column and table check predicates with generated migrations.
+
+  For complex formulas, declare `computed: true` and create the generated column in an app migration. SQL collection apps must install `@pikku/kysely` and run `pikku all` after upgrading. The collection SQL helpers moved from `@pikku/core/collections/sql` to `@pikku/kysely/collections`.
+
+- 13806d4: A step left `running` by a process that died is run again as a counted attempt (or failed once its retries are spent) instead of staying `running` for ever, and an inline step now holds a lease while it works so a live one is told apart from a dead one
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- Updated dependencies [757c808]
+- Updated dependencies [eeb87ec]
+- Updated dependencies [c4b5307]
+- Updated dependencies [d758611]
+- Updated dependencies [13806d4]
+- Updated dependencies [92388cb]
+- Updated dependencies [c338992]
+- Updated dependencies [f3e1500]
+- Updated dependencies [05597fd]
+- Updated dependencies [cb15d73]
+  - @pikku/core@0.12.171
+
+## 0.13.51
+
+### Patch Changes
+
+- cac979e: Reject untranslated workflow syntax during compilation. Preserve pinned workflow step versions across deployments and allow suspended runs to resume after restoring a missing function. Explain when a scenario step is passed to `scenario.do`.
+- fddca48: Keep queued workflows resumable through dispatch failures, preserve successful results when a wake fails, and wait for outstanding retries. Cancelled runs skip queued forward work. Compiled workflows honor `compensate: false`, distinguish literal and generated step names, and reject approvals received at or after their deadline. Step errors retain their name, message, code and status on replay.
+- Updated dependencies [f4ad4a5]
+- Updated dependencies [ecbbc3e]
+- Updated dependencies [efd1e60]
+- Updated dependencies [5c88547]
+- Updated dependencies [3129e14]
+- Updated dependencies [d654312]
+- Updated dependencies [1870ef4]
+- Updated dependencies [d53e6cd]
+- Updated dependencies [853926a]
+- Updated dependencies [88937cb]
+- Updated dependencies [a317cc1]
+- Updated dependencies [33728e3]
+- Updated dependencies [417266e]
+- Updated dependencies [cac979e]
+- Updated dependencies [fddca48]
+- Updated dependencies [79a22df]
+  - @pikku/core@0.12.170
+
+## 0.13.50
+
+### Patch Changes
+
+- 225d384: Audit records are no longer silently dropped. `KyselyAuditService` used the query id (`q-1`, `q-2`…) as the row id, which repeats on every call, so later rows were ignored as duplicates. Every event written through an audit log now gets its own `eventId`, unless the caller supplies one. Large batches are now inserted in chunks instead of failing whole. Records already dropped cannot be recovered.
+- 17f44bb: fix(kysely): a new step attempt starts with no child run, rather than the previous attempt's
+- 3e60d3d: fix(kysely): a parent whose step waits on a sub-workflow that has settled is no longer held out of the stalled-run sweep
+- 3b0bef4: fix(kysely): a step read carries the child run the step was linked to
+- 4359160: feat(workflow): a run can be started under a caller-chosen id, and starting the same id again returns that run instead of creating a second one
+- Updated dependencies [5e7a281]
+- Updated dependencies [ea76001]
+- Updated dependencies [225d384]
+- Updated dependencies [866800f]
+- Updated dependencies [0b7fd41]
+- Updated dependencies [984aa01]
+- Updated dependencies [e1951a8]
+- Updated dependencies [c341865]
+- Updated dependencies [5ae7449]
+- Updated dependencies [8100875]
+- Updated dependencies [ce936a4]
+- Updated dependencies [dbfc0f8]
+- Updated dependencies [5614852]
+- Updated dependencies [968ded4]
+- Updated dependencies [3ec904b]
+- Updated dependencies [59ccda3]
+- Updated dependencies [394ef48]
+- Updated dependencies [5988f1a]
+- Updated dependencies [40dff36]
+- Updated dependencies [cc87e19]
+- Updated dependencies [4359160]
+- Updated dependencies [dfe6dc6]
+- Updated dependencies [7e232c1]
+- Updated dependencies [0c92dea]
+  - @pikku/core@0.12.168
+
+## 0.13.49
+
+### Patch Changes
+
+- b6537c1: Attention works across instances and per-unit deploys. The generated timer and `refreshAttention` run each attention func with `rpc.invoke`, so an attention func is an unexposed RPC again, with a `{ projectKey }` input and score output the inspector declares. An app's own attention func is `remote`, so a split deploy with `scaffold.meshRpc` can route to it. A `timeout` must be a number literal. `@pikku/kysely` gains `KyselyAttentionResultStore` on a new `pikku_attention` table, provided by `pikku dev` and `pikku serve` when there is a database. With a `leaseService`, timer checks on different instances do not overlap for the same project and widget unless a check outlives its lease. A manual refresh takes no lease.
+- aaa22ea: Adds a typed cache. `defineCache({ prefix, schema, ttl })` from `@pikku/core/cache` is a declaration the inspector checks at build time; `pikku` generates a `TypedCacheService` from every declaration, so `cache.get('prefix', key)`, `cache.set('prefix', key, value)` and `cache.del('prefix', key)` are typed and use the declared ttl. There is no in-process fallback: `createSingletonServices` constructs the typed service over a backend. A `CacheService` ttl is whole seconds with a 60 second minimum on every backend; a shorter one is refused, never rounded up. `InMemoryCacheService` and `KyselyCacheService` (each taking a `maxEntries` option, which `pikku dev` fills from `config.cache.maxEntries`), `RedisCacheService` and `CloudflareKVCacheService` back it; the Kysely one sweeps expired rows every minute. `pikku dev` uses the Kysely cache when the project has a database and an in-memory one otherwise, and a Cloudflare unit that destructures `cache` gets a KV-backed one.
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- 82b3c3e: `@pikku/core/mesh` has a new `MeshDeploymentService` base class, which signs a call and reads the reply so a deployment service only implements `send`. All the built-in services use it, so they now fail the same way: the error carries the status and body of a refused call, and a reply that is not JSON throws (Lambda used to return it as a string). `buildMeshHeaders` signs only with the `jwt` and `secrets` it is passed.
+- 31f0f30: A remote `rpc.invoke` of a function that returns nothing now resolves to `undefined`. The response has no body, which the deployment services rejected as a failed call (or, on Lambda, returned as an empty string).
+- fd86157: A workflow wake-up that loses the run lease no longer requeues itself once per duplicate. Duplicates arriving before the one pending retry is due fold into it (`LeaseRetryCoalescer`, which also prunes entries whose retry never came back), so a run's retry loop stays at one job. A run that reaches a final status, by a leased pass or by cancel or recovery, has its released lease row deleted (new optional `LeaseService.forget`, `forgetReleased` and `listReleased`, implemented for in-memory and Kysely; Redis also deletes the token counter), and the workflow recovery pass sweeps released `workflow-run:` rows of finished or missing runs a batch at a time. `holdLease` takes an options object with an `afterRelease` hook (a number is still the ttl), and its closing renewal is retried when it throws, so a transient store error no longer reads as a lost lease.
+- Updated dependencies [b6537c1]
+- Updated dependencies [1f7bcb9]
+- Updated dependencies [aaa22ea]
+- Updated dependencies [59a6219]
+- Updated dependencies [e212b3e]
+- Updated dependencies [5eb6060]
+- Updated dependencies [4443455]
+- Updated dependencies [659bddc]
+- Updated dependencies [5612afc]
+- Updated dependencies [d290fa8]
+- Updated dependencies [5e8129e]
+- Updated dependencies [a1667b5]
+- Updated dependencies [82b3c3e]
+- Updated dependencies [31f0f30]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+
 ## 0.13.48
 
 ### Patch Changes

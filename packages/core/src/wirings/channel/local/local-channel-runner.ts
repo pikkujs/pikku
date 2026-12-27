@@ -1,8 +1,18 @@
+import { ResumableChannelHandler } from './resumable-channel-handler.js'
+import { heartbeatTiming } from './channel-heartbeat.js'
 import { openChannel } from '../channel-runner.js'
 import { createHTTPWire } from '../../http/http-runner.js'
 import { closeWireServices } from '../../../utils.js'
 import { processMessageHandlers } from '../channel-handler.js'
-import type { CoreChannel, RunChannelOptions } from '../channel.types.js'
+import type {
+  CoreChannel,
+  CorePikkuChannelMiddleware,
+  RunChannelOptions,
+} from '../channel.types.js'
+import {
+  combineChannelMiddleware,
+  wrapChannelWithMiddleware,
+} from '../../../channel-middleware-runner.js'
 import { PikkuLocalChannelHandler } from './local-channel-handler.js'
 import type {
   PikkuRawWire,
@@ -28,6 +38,8 @@ import {
   getCreateWireServices,
   pikkuState,
 } from '../../../pikku-state.js'
+import { roomHandler } from './room-handler.js'
+import { ROOM_FRAME } from './room-subscriptions.js'
 import { childTraceWire, createTrace, tracedLogger } from '../../../trace.js'
 
 const runUpgradeMiddleware = async (
@@ -93,8 +105,8 @@ export const runLocalChannel = async ({
   let wireServices: WireServices<typeof singletonServices> | undefined
   let closedWireServices = false
 
-  let channelHandler: PikkuLocalChannelHandler | undefined
-  const userSession = new PikkuSessionService(singletonServices.sessionStore)
+  const { sessionStore } = singletonServices
+  const userSession = new PikkuSessionService(sessionStore)
 
   let http: PikkuHTTP | undefined
   let openingData, channelConfig, meta
@@ -132,14 +144,36 @@ export const runLocalChannel = async ({
     return
   }
 
+  const timing = heartbeatTiming(channelConfig.heartbeat)
+  const store = singletonServices.channelStore
+  const resumable =
+    channelConfig.resume && store?.updateChannel && sessionStore && timing
+      ? new ResumableChannelHandler(
+          channelId,
+          channelConfig.name,
+          openingData,
+          singletonServices.logger,
+          {
+            store,
+            userSession,
+            sessionStore,
+            route,
+            timing,
+          }
+        )
+      : undefined
+  const channelHandler =
+    resumable ??
+    new PikkuLocalChannelHandler(
+      channelId,
+      channelConfig.name,
+      openingData,
+      singletonServices.logger,
+      timing
+    )
+  let failed = false
   const main = async () => {
     try {
-      channelHandler = new PikkuLocalChannelHandler(
-        channelId,
-        channelConfig.name,
-        openingData,
-        singletonServices.logger
-      )
       // knowledge: decisions/internals/a-channel-connection-is-one-trace.md
       channelHandler.trace = createTrace()
       const { traceId } = channelHandler.trace
@@ -165,7 +199,19 @@ export const runLocalChannel = async ({
 
       const services = { ...singletonServices, ...wireServices }
 
-      channelHandler.registerOnOpen(async () => {
+      // Explicit sends already use the function runner's wrapped channel.
+      // Values returned by a handler are sent here, after the runner exits.
+      const replies = wrapChannelWithMiddleware(
+        wire,
+        services,
+        combineChannelMiddleware('channel', channelConfig.name + ':replies', {
+          wireInheritedChannelMiddleware: meta.channelMiddleware,
+          wireChannelMiddleware:
+            channelConfig.channelMiddleware as CorePikkuChannelMiddleware[],
+        })
+      ).channel!
+
+      const connect = async () => {
         if (channelConfig.onConnect && meta.connect) {
           try {
             const result = await runChannelLifecycleWithMiddleware({
@@ -182,9 +228,10 @@ export const runLocalChannel = async ({
               trace: channelHandler?.trace,
             })
             if (result !== undefined) {
-              await channel.send(result)
+              await replies.send(result)
             }
           } catch (e: any) {
+            if (resumable) throw e
             logger.error(`Error handling onConnect: ${e}`)
             const errorResponse = getErrorResponse(e)
             await channel.send({
@@ -196,10 +243,15 @@ export const runLocalChannel = async ({
             })
           }
         }
-      })
+      }
+      channelHandler.registerOnOpen(connect)
 
       channelHandler.registerOnClose(async () => {
-        if (channelConfig.onDisconnect && meta.disconnect) {
+        if (
+          (!resumable || resumable.finalOwner) &&
+          channelConfig.onDisconnect &&
+          meta.disconnect
+        ) {
           try {
             await runChannelLifecycleWithMiddleware({
               channelConfig,
@@ -229,23 +281,34 @@ export const runLocalChannel = async ({
         await closeServices()
       })
 
-      const { onMessage, onBinaryMessage } = processMessageHandlers(
+      const handlers = processMessageHandlers(
         services,
         channelConfig,
         channelHandler,
         userSession,
-        wireServices
+        wireServices,
+        resumable?.subscriptionsChanged
+      )
+      const { onMessage, onBinaryMessage } = handlers
+      if (resumable) resumable.restoreSubscription = handlers.restore
+      const handleRoom = roomHandler(
+        channelConfig.name,
+        channelHandler,
+        singletonServices,
+        userSession
       )
       channelHandler.registerOnMessage(async (data) => {
+        if (typeof data === 'string' && data.startsWith(ROOM_FRAME))
+          return handleRoom(data)
         try {
           const result = await onMessage(data)
           // Guarded exactly as the connect path above is. A handler with nothing
-          // to say is normal — a gateway websocket's generated message handler
+          // to say is normal — a messaging websocket's generated message handler
           // always returns undefined — and sending that raised `send requires a
           // non-empty message`, which surfaced as a channel that accepted a
           // connection and then silently delivered nothing.
           if (result !== undefined) {
-            await channel.send(result)
+            await replies.send(result)
           }
         } catch (e: any) {
           logger.error(e)
@@ -277,6 +340,7 @@ export const runLocalChannel = async ({
         })
       }
     } catch (e: any) {
+      failed = true
       handleHTTPError(
         e,
         http,
@@ -287,7 +351,7 @@ export const runLocalChannel = async ({
         bubbleErrors
       )
     } finally {
-      if (!channelHandler && wireServices && !closedWireServices) {
+      if (failed && wireServices && !closedWireServices) {
         closedWireServices = true
         await closeWireServices(singletonServices.logger, wireServices)
       }
@@ -295,6 +359,5 @@ export const runLocalChannel = async ({
   }
 
   await main()
-
-  return channelHandler
+  if (!failed) return channelHandler
 }

@@ -116,6 +116,58 @@ afterEach(() => {
 })
 
 describe('declared tables on sqlite', () => {
+  test('a rename updates the generated expression but still detects formula drift', async () => {
+    const resolved = sqliteProject()
+    const source = (name: string, multiplier: number) => `item: {columns:{
+      ${name}:{type:'integer', ${name === 'qty' ? '' : "renamedFrom:'qty'"}},
+      amount:{type:'integer', computed:{kind:'multiply',left:{kind:'column',name:'${name}'},right:${multiplier}}}
+    }}`
+    declare(source('qty', 2))
+    await generate(resolved)
+    declare(source('quantity', 3))
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /computed expression/
+    )
+    declare(source('quantity', 2))
+    const result = await generate(resolved)
+    assert.deepEqual(result.refusals, [])
+    assert.equal(result.written.length, 1)
+    assert.match(readFileSync(result.written[0]!.file, 'utf8'), /RENAME COLUMN/)
+    assert.deepEqual((await generate(resolved)).refusals, [])
+  })
+
+  test('computed: true requires a matching generated column in migrations', async () => {
+    const resolved = sqliteProject()
+    declare(
+      "item: {columns:{price:{type:'integer'}, total:{type:'integer',computed:true}}}"
+    )
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /item.total.*no migration creates it/
+    )
+    handWritten('sqlite', 'CREATE TABLE item (price integer, total integer);')
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /item.total.*writable/
+    )
+    handWritten(
+      'sqlite',
+      'CREATE TABLE item (price integer, total text generated always as (abs(price)) virtual);'
+    )
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /item.total.*type is/i
+    )
+    handWritten(
+      'sqlite',
+      'CREATE TABLE item (price integer, total integer generated always as (abs(price)) virtual);'
+    )
+    const result = await generate(resolved)
+    assert.deepEqual(result.refusals, [])
+    assert.deepEqual(result.written, [])
+  })
+
   test('a project with no declaration generates nothing for it', async () => {
     handWritten('sqlite', 'CREATE TABLE todo (id INTEGER PRIMARY KEY);')
     const { written, refusals, upToDate } = await generate(sqliteProject())
@@ -283,7 +335,7 @@ describe('declared tables on sqlite', () => {
   test('a field a table does not have is refused, not ignored', async () => {
     declare(item('', `requires: []`))
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /item has an unknown field 'requires'/
     )
   })
@@ -291,7 +343,7 @@ describe('declared tables on sqlite', () => {
   test('a mistake in the declaration is a sentence naming the column', async () => {
     declare(item(`ownerId: { references: 'owner' },`))
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /item\.ownerId references 'owner', which is not a 'table\.column' target/
     )
   })
@@ -412,7 +464,7 @@ describe('annotations on the declaration', () => {
   test('a typo in a value is an error, not a default', async () => {
     declare(`item: { columns: { name: { type: 'text', security: 'pi' } } }`)
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /item\.name\.security is 'pi', which is not one of/
     )
   })
@@ -420,14 +472,14 @@ describe('annotations on the declaration', () => {
   test('an unknown field is an error', async () => {
     declare(`item: { columns: { name: { type: 'text', secrity: 'pii' } } }`)
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /item\.name has an unknown field 'secrity'/
     )
   })
 
   test('are read off the columns, in physical names', async () => {
     declare(ANNOTATED)
-    const declaration = await loadTableDeclaration(root)
+    const declaration = await loadTableDeclaration(root, join(root, '.pikku'))
     assert.deepEqual(declaration!.annotations, {
       item: {
         contact_email: {
@@ -447,7 +499,7 @@ describe('annotations on the declaration', () => {
       'export const classifications = {}\n'
     )
     await assert.rejects(
-      () => loadTableDeclaration(root),
+      () => loadTableDeclaration(root, join(root, '.pikku')),
       /db\/annotations\.ts is no longer read: .*docs\/MIGRATION\.md/
     )
   })
@@ -461,7 +513,7 @@ describe('annotations on the declaration', () => {
       JSON.parse(
         readFileSync(join(root, 'db', 'annotations.gen.json'), 'utf8')
       ),
-      (await loadTableDeclaration(root))!.annotations
+      (await loadTableDeclaration(root, join(root, '.pikku')))!.annotations
     )
     rmSync(join(root, TABLES_FILE))
     await migrateAndCodegen(resolved)
@@ -794,6 +846,91 @@ describe('destructive changes on postgres', () => {
 })
 
 describe('declared tables on postgres', () => {
+  test('a handwritten check with a generated-looking suffix stays in place', async () => {
+    const resolved = postgresProject()
+    handWritten(
+      'postgres',
+      'CREATE TABLE item (qty integer, CONSTRAINT item_qty_abcdef01_rule_check CHECK(qty>0));'
+    )
+    declare("item: {columns:{qty:{type:'integer'}}}")
+    const result = await generate(resolved)
+    assert.deepEqual(result.refusals, [])
+    assert.deepEqual(result.written, [])
+  })
+
+  test('a check on a new column is probed only after that column exists', async () => {
+    const resolved = postgresProject()
+    declare(item())
+    await generate(resolved)
+    declare(
+      item(
+        `qty: { type: 'integer', default: 1, check: {kind:'greaterThan',left:{kind:'column',name:'qty'},right:0} }`
+      )
+    )
+    const { written, refusals } = await generate(resolved)
+    assert.deepEqual(refusals, [])
+    assert.equal(written.length, 3)
+    const [add, check, validate] = written.map((w) =>
+      readFileSync(w.file, 'utf8')
+    )
+    assert.match(add!, /ADD COLUMN "qty"/)
+    assert.equal(probesIn(add!).length, 0)
+    assert.match(check!, /NOT VALID/)
+    assert.doesNotMatch(check!, /VALIDATE CONSTRAINT/)
+    assert.match(validate!, /VALIDATE CONSTRAINT/)
+    declare(item("qty: { type:'integer', default:1 }"))
+    const removed = await generate(resolved)
+    assert.deepEqual(removed.refusals, [])
+    assert.match(
+      readFileSync(removed.written[0]!.file, 'utf8'),
+      /DROP CONSTRAINT .*custom_check/
+    )
+
+    assert.match(probesIn(check!)[0]!.sql, /"qty" > 0/)
+  })
+
+  test('custom checks and computed columns survive migration replay', async () => {
+    const resolved = postgresProject()
+    const source = (stored: boolean) =>
+      item(
+        `price: {type: 'integer', check: {kind:'greaterThan',left:{kind:'column',name:'price'},right:0}},
+       qty: {type: 'integer'},
+       total: {type: 'integer', stored: ${stored}, computed: {kind:'multiply',left:{kind:'column',name:'price'},right:{kind:'column',name:'qty'}}}`,
+        `checks: { fits: {kind:'atMost',left:{kind:'column',name:'qty'},right:{kind:'column',name:'price'}} }`
+      )
+    declare(source(true))
+    const initial = await generate(resolved)
+    assert.deepEqual(initial.refusals, [])
+    const ddl = readFileSync(initial.written[0]!.file, 'utf8')
+    assert.match(ddl, /generated always as .* stored/i)
+    assert.match(ddl, /_rule_check/)
+    assert.match(ddl, /_custom_check/)
+    const again = await generate(resolved)
+    assert.deepEqual(again.refusals, [])
+    assert.deepEqual(again.written, [])
+    declare(source(false))
+    assert.match(
+      (await generate(resolved)).refusals.join(' '),
+      /storage mode changed/
+    )
+  })
+
+  test('declareOnly tables cannot silently discard expression callbacks', () => {
+    assert.throws(
+      () =>
+        parseDeclaration(
+          {
+            item: {
+              declareOnly: true,
+              columns: { qty: { check: () => true } },
+            },
+          },
+          TABLES_FILE
+        ),
+      /declareOnly/
+    )
+  })
+
   test('writes, adds a column and drops it once approved', async () => {
     declare(ITEM)
     const resolved = postgresProject()
@@ -1003,7 +1140,7 @@ describe('constraints on the declaration', () => {
     assert.match(notice, /item\.qty: min 5/)
     assert.match(notice, /item\.qty: CHECK \("qty" >= 5\)/)
     assert.match(notice, /item\.kind: CHECK \("kind" IN \('x', 'y'\)\)/)
-    assert.match(notice, /Postgres or MySQL/)
+    assert.match(notice, /use Postgres/)
     assert.match(notice, /db-sqlite-unenforced-constraints/)
     assert.equal(
       await declaredSqliteConstraintNotice(
@@ -1228,7 +1365,7 @@ describe('database context', () => {
     assert.deepEqual(context.tables.declareOnly, [])
     assert.equal(context.types.schema, join('.pikku', 'db', 'schema.gen.ts'))
     assert.match(context.workflow.join('\n'), /pikku db generate/)
-    assert.doesNotMatch(JSON.stringify(context), /db\/(sqlite|postgres|mysql)/)
+    assert.doesNotMatch(JSON.stringify(context), /db\/(sqlite|postgres)/)
   })
 
   test('lists declareOnly tables apart from the generated ones', async () => {
@@ -1243,7 +1380,7 @@ describe('database context', () => {
     })
     assert.deepEqual(context.tables.declared, ['item'])
     assert.deepEqual(context.tables.declareOnly, ['user_profile'])
-    assert.match(context.workflow.join('\n'), /@pikku\/core\/db/)
+    assert.match(context.workflow.join('\n'), /#pikku\/db/)
   })
 
   test('answers for a project that declares nothing', async () => {
@@ -1257,53 +1394,24 @@ describe('database context', () => {
   })
 })
 
-describe('a MySQL-protocol server that cannot take a CHECK', () => {
-  const resolved = () =>
-    resolveDb(
-      { mysqlUrl: 'mysql://u:p@127.0.0.1:1/never_reached' },
-      root,
-      join(root, '.pikku')
-    )!
-
-  test('MariaDB is refused first, before anything is run against the server', async () => {
-    declare(item(`qty: { type: 'integer', min: 0 },`))
-    const plan = await planDeclaredTables(
-      resolved(),
-      await loadTableDeclaration(root),
-      [],
-      {
-        serverVersion: async () => '11.4.2-MariaDB-ubu2404',
-      }
-    )
-    assert.deepEqual(plan!.bodies, [])
-    assert.equal(plan!.refusals.length, 1)
-    assert.match(plan!.refusals[0]!, /MariaDB is not supported/)
-    assert.match(plan!.refusals[0]!, /item\.qty: min 0/)
-  })
-
-  test('a MySQL older than 8.0.16 is refused the same way, with its own reason', async () => {
-    declare(item(`qty: { type: 'integer', min: 0 },`))
-    const plan = await planDeclaredTables(
-      resolved(),
-      await loadTableDeclaration(root),
-      [],
-      {
-        serverVersion: async () => '8.0.15',
-      }
-    )
-    assert.match(plan!.refusals.join(), /older than 8\.0\.16/)
-  })
-
-  test('a declaration with no constraints is not refused for the server', async () => {
-    declare(ITEM)
-    // The server is never reached for the version; materializing would need one,
-    // so this only proves the refusal is not raised.
-    await assert.rejects(
-      planDeclaredTables(resolved(), await loadTableDeclaration(root), [], {
-        serverVersion: async () => '11.4.2-MariaDB',
-      })
-    )
-  })
+test('virtual columns require PostgreSQL 18 on the target even with a newer scratch server', async () => {
+  declare(
+    item(`qty: { type: 'integer' },
+  total: { type: 'integer', stored: false, computed: { kind: 'multiply', left: { kind: 'column', name: 'qty' }, right: 2 } },`)
+  )
+  const resolved = resolveDb(
+    { postgresUrl: 'postgres://localhost/none' },
+    root,
+    join(root, '.pikku')
+  )!
+  const plan = await planDeclaredTables(
+    resolved,
+    await loadTableDeclaration(root, join(root, '.pikku')),
+    [],
+    { serverVersion: async () => '170000' }
+  )
+  assert.deepEqual(plan!.bodies, [])
+  assert.match(plan!.refusals[0]!, /PostgreSQL 18/)
 })
 
 describe('renamedFrom', () => {
@@ -1378,7 +1486,7 @@ describe('renamedFrom', () => {
       `note: { declareOnly: true, columns: { id: { type: 'key', primaryKey: true }, b: { type: 'text', renamedFrom: 'a' } } }`
     )
     await assert.rejects(
-      loadTableDeclaration(root),
+      loadTableDeclaration(root, join(root, '.pikku')),
       /declareOnly, so nothing generated renames/
     )
   })

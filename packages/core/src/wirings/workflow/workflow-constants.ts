@@ -5,6 +5,10 @@ import type { StepStatus } from './workflow.types.js'
  */
 export const DEFAULT_STEP_RETRIES = 5
 
+/** Attempts are counted from one. A retry budget excludes the initial attempt. */
+export const hasStepRetry = (attemptCount: number, retries?: number) =>
+  attemptCount <= (retries ?? DEFAULT_STEP_RETRIES)
+
 /** Statuses from which a run never advances again on its own. */
 export const WORKFLOW_END_STATES: ReadonlySet<string> = new Set([
   'completed',
@@ -133,6 +137,23 @@ export const isStepLeaseLive = (
   leaseExpiresAt: Date | null | undefined,
   now: number = Date.now()
 ): boolean => leaseExpiresAt == null || leaseExpiresAt.getTime() > now
+
+/**
+ * Whether anything is still working a `running` step.
+ *
+ * A lease says so while it lasts. A step with no lease is held only if it is
+ * parked on a sub-workflow, which the sub-workflow's own settling drives. Any
+ * other leaseless `running` step was marked by a pass that never leased it (an
+ * inline step before it took a lease) and died: nothing holds it, and treating
+ * it as live is what left it `running` for ever.
+ */
+export const isRunningStepHeld = (
+  step: { leaseExpiresAt?: Date | null; childRunId?: string | null },
+  now: number = Date.now()
+): boolean =>
+  step.leaseExpiresAt != null
+    ? step.leaseExpiresAt.getTime() > now
+    : step.childRunId != null
 
 /**
  * How long an orchestrator message that found its run held waits before it

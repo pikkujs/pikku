@@ -1,0 +1,175 @@
+groups:
+  - id: registry.pikku
+    type: attribute_group
+    brief: Attributes recorded by Pikku instrumentation.
+    attributes:
+      - id: pikku.wire.type
+        type: string
+        stability: development
+        brief: Type of wiring that invoked the function.
+        examples: ['http']
+      - id: pikku.wire.id
+        type: string
+        stability: development
+        brief: Identifier of the invoking wiring.
+        examples: ['/checkout']
+      - id: pikku.function.id
+        type: string
+        stability: development
+        brief: Identifier of the invoked Pikku function.
+        examples: ['checkout']
+      - id: pikku.function.version
+        type: int
+        stability: development
+        brief: Version of the invoked Pikku function.
+        examples: [2]
+      - id: pikku.package
+        type: string
+        stability: development
+        brief: Package that supplied the invoked function.
+        examples: ['@example/orders']
+      - id: pikku.addon.namespace
+        type: string
+        stability: development
+        brief: Namespace of the addon instance selected by the host.
+        examples: ['orders']
+      - id: pikku.trace.root
+        type: boolean
+        stability: development
+        brief: Whether this invocation starts a Pikku trace.
+        examples: [true]
+      - id: pikku.outcome.producer
+        type: string
+        stability: development
+        brief: Identifier assigned to the HTTP producer for its current boot.
+        examples: ['boot-1']
+      - id: pikku.outcome.sequence
+        type: int
+        stability: development
+        brief: Completion order of recorded HTTP requests within a single boot.
+        examples: [42]
+      - id: pikku.trace.unrecorded_parent_span_id
+        type: string
+        stability: development
+        brief: Identifier of the parent span omitted from the export.
+        examples: ['00f067aa0ba902b7']
+      - id: pikku.function.duration_ms
+        type: int
+        stability: development
+        brief: Duration of the function body in milliseconds, excluding middleware.
+        examples: [12]
+      - id: pikku.user.id
+        type: string
+        stability: development
+        brief: Identifier of the effective application user.
+        examples: ['user-1']
+      - id: pikku.user.virtual
+        type: boolean
+        stability: development
+        brief: Whether the session belongs to a virtual user.
+        examples: [true]
+      - id: pikku.trigger.name
+        type: string
+        stability: development
+        brief: Name of the trigger subscription that delivered an RPC.
+        examples: ['orderPlaced']
+      - id: pikku.org.id
+        type: string
+        stability: development
+        brief: Application tenant active in the session.
+        examples: ['tenant-1']
+      - id: pikku.impersonated
+        type: boolean
+        stability: development
+        brief: Whether a different user acts on behalf of the effective user.
+        examples: [true]
+      - id: pikku.impersonator.id
+        type: string
+        stability: development
+        brief: Identifier of the user performing impersonation.
+        examples: ['user-2']
+      - id: pikku.network.rule
+        type: string
+        stability: development
+        brief: Declared network rule matching the request.
+        examples: ['*.example.com']
+      - id: pikku.network.blocked
+        type: boolean
+        stability: development
+        brief: Whether the network rule blocked the request.
+        examples: [true]
+      - id: pikku.cache.operation
+        type: string
+        stability: development
+        brief: Operation on the Pikku cache service.
+        examples: ['get']
+      - id: pikku.cache.prefix
+        type: string
+        stability: development
+        brief: Declared cache prefix.
+        examples: ['orders']
+      - id: pikku.cache.ttl
+        type: int
+        stability: development
+        brief: Lifetime of the cache entry in seconds.
+        examples: [120]
+      - id: pikku.cache.hit
+        type: boolean
+        stability: development
+        brief: Whether the lookup returned an entry.
+        examples: [true]
+      - id: pikku.queue.name
+        type: string
+        stability: development
+        brief: Logical name of the Pikku queue.
+        examples: ['invoices']
+      - id: pikku.queue.job_id
+        type: string
+        stability: development
+        brief: Identifier assigned to a queued job.
+        examples: ['job-1']
+      - id: pikku.scheduler.task
+        type: string
+        stability: development
+        brief: Name of the scheduled task.
+        examples: ['dailyReport']
+      - id: pikku.workflow.name
+        type: string
+        stability: development
+        brief: Name of the workflow.
+        examples: ['orderFulfilment']
+      - id: pikku.workflow.run_id
+        type: string
+        stability: development
+        brief: Identifier of the workflow run.
+        examples: ['run-1']
+      - id: pikku.workflow.step
+        type: string
+        stability: development
+        brief: Identifier of the workflow step.
+        examples: ['checkStock']
+      - id: pikku.channel.id
+        type: string
+        stability: development
+        brief: Identifier of the channel.
+        examples: ['notifications']
+      - id: pikku.mcp.tool
+        type: string
+        stability: development
+        brief: Name of the MCP tool.
+        examples: ['listOrders']
+      - id: pikku.agent.name
+        type: string
+        stability: development
+        brief: Name of the Pikku agent.
+        examples: ['reviewer']
+      - id: pikku.agent.run_id
+        type: string
+        stability: development
+        brief: Identifier of the agent run.
+        examples: ['agent-run-1']
+      - id: pikku.ai.cost_usd
+        type: double
+        stability: development
+        brief: Cost of the model call in US dollars.
+        examples: [0.015]

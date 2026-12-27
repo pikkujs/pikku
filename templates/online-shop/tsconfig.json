@@ -1,6 +1,12 @@
 {
-  "extends": "../../tsconfig.json",
   "compilerOptions": {
+    "target": "ES2021",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "forceConsistentCasingInFileNames": true,
     "noEmit": true,
     "resolveJsonModule": true,
     "module": "Node18",
@@ -15,6 +21,5 @@
     }
   },
   "include": ["src/", "test/", "snippets/", ".pikku/*"],
-  "exclude": ["snippets/addon"],
-  "files": []
+  "exclude": ["snippets/addon"]
 }

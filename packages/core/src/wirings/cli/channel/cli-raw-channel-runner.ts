@@ -8,6 +8,7 @@ import type {
   CoreUserSession,
   CreateWireServices,
 } from '../../../types/core.types.js'
+import type { JSONValue } from '../../../utils.js'
 import type { PikkuChannel } from '../../channel/channel.types.js'
 
 /**
@@ -16,8 +17,8 @@ import type { PikkuChannel } from '../../channel/channel.types.js'
  * so the client process can exit non-zero on failure.
  */
 export type RawCLIFrame =
-  | { action: 'cli-output'; commandId?: string; data: unknown }
-  | { action: 'cli-result'; commandId?: string; result: unknown }
+  | { action: 'cli-output'; commandId?: string; data: JSONValue }
+  | { action: 'cli-result'; commandId?: string; result: JSONValue }
   | { action: 'cli-help'; help: string }
   | { action: 'cli-error'; error: string }
   | { action: 'cli-control'; event: 'complete'; exitCode: number }
@@ -25,7 +26,7 @@ export type RawCLIFrame =
 /** What the server produces for one raw CLI invocation: help text, a result, or an error, plus the exit code the client should exit with. */
 export interface RawCLIResult {
   help?: string
-  result?: unknown
+  result?: JSONValue
   error?: string
   /** 0 on success, 1 on any parse or execution failure. */
   exitCode: number
@@ -52,7 +53,7 @@ export async function handleRawCLI({
   createWireServices?: CreateWireServices
   /** Established during the upgrade; commands run as that user. */
   session?: CoreUserSession
-  onOutput?: (data: unknown, commandId: string) => Promise<void> | void
+  onOutput?: (data: JSONValue, commandId: string) => Promise<void> | void
   /**
    * The channel the command arrived on, so `channel.remote(...)` reaches the
    * calling client rather than being refused as a one-way stream.
@@ -126,7 +127,7 @@ export async function handleRawCLI({
       createWireServices,
       session,
       // Not known until parsing finishes here, so it is supplied per-frame.
-      onOutput: onOutput && ((data) => onOutput(data, commandId)),
+      onOutput: onOutput && ((data) => onOutput(data as JSONValue, commandId)),
       transport,
     })
     return { result, exitCode: 0, commandId }

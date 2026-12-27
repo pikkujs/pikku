@@ -176,7 +176,14 @@ func Translate(memberTypes []Type) Type {
 			case hasUndefined:
 				result = append(result, &UndefinedType{})
 			case len(primitives) == 1:
-				result = append(result, primitives[0])
+				// `"id" & string` is `"id"`: a literal is narrower than the
+				// primitive it belongs to (`Capitalize<K & string>` in a mapped
+				// type's `as` clause is this with K bound to a key).
+				if lit := literalOfPrimitive(combination, primitives[0]); lit != nil {
+					result = append(result, lit)
+				} else {
+					result = append(result, primitives[0])
+				}
 			case len(primitives) > 1:
 				// conflicting primitives -> drop the combination
 			case len(combination) == 1:
@@ -196,6 +203,35 @@ func Translate(memberTypes []Type) Type {
 	default:
 		return NewUnionType(result)
 	}
+}
+
+// literalOfPrimitive returns the literal of a two-member combination
+// `literal & primitive` when the literal is a value of that primitive.
+func literalOfPrimitive(combination []Type, primitive Type) *LiteralType {
+	if len(combination) != 2 {
+		return nil
+	}
+	for _, t := range combination {
+		lit, ok := t.(*LiteralType)
+		if !ok {
+			continue
+		}
+		switch lit.Value.(type) {
+		case string:
+			if _, ok := primitive.(*StringType); ok {
+				return lit
+			}
+		case float64:
+			if _, ok := primitive.(*NumberType); ok {
+				return lit
+			}
+		case bool:
+			if _, ok := primitive.(*BooleanType); ok {
+				return lit
+			}
+		}
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------

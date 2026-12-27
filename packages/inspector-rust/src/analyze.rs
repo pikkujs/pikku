@@ -84,6 +84,7 @@ fn run_inner(
     let allow = req.options.allow.clone().unwrap_or_default();
     let setup_only = req.options.setup_only;
     let files = prog.project_files.clone();
+    let ts_program = prog.program;
     let mut declared;
     {
         let mut ctx = Context::new(
@@ -92,7 +93,6 @@ fn run_inner(
             log,
             visit::Options {
                 setup_only,
-                allow_complex_workflows: allow.complex_workflows,
                 allow_permissions_in_body: allow.permissions_in_body,
                 classification_check: req.options.classification_check,
                 is_addon: req.options.is_addon,
@@ -110,10 +110,14 @@ fn run_inner(
             ctx.validate_webhook_source_triggers();
             ctx.validate_pikku_studio();
             ctx.resolve_latest_versions();
+            ctx.check_references(&files, &|sf, specifier| {
+                ts_program.get_resolved_module_from_module_specifier(sf, specifier).is_some_and(|r| r.is_resolved())
+            });
         }
 
         ctx.finish_core_type_properties();
         ctx.finish_service_types();
+        ctx.check_platform_services();
         declared = std::mem::take(&mut ctx.declared_unknowns);
     }
 
@@ -135,11 +139,12 @@ fn run_inner(
 
     if let Some(sc) = req.options.schema_config.as_ref().filter(|_| !setup_only) {
         let cfg = crate::schemas::config_from_protocol(sc, &st.root_dir);
-        match crate::schemas::generate_all(log, &cfg, &mut st, cache, Some(&mut declared)) {
+        let mut findings = std::collections::HashMap::new();
+        match crate::schemas::generate_all(log, &cfg, &mut st, cache, Some(&mut declared), Some(&mut findings)) {
             Ok(out) => st.schemas = out,
             Err(message) => return Err(RunError::Failure(Failure { message, diagnostics: log.entries() })),
         }
-        crate::schemas::check_generated(log, &st, &declared);
+        crate::schemas::check_generated(log, &mut st, &declared, &findings, sc.strict_objects);
     }
 
     Ok(Response {

@@ -190,7 +190,7 @@ Upgrading from an earlier 0.12 release? See [docs/MIGRATION.md](docs/MIGRATION.m
 
 **We are not accepting code pull requests for now.** The best way to help is a detailed issue: ask your AI assistant to write it with what you saw, what you expected, steps to reproduce, the relevant code or logs, and your suggested fix. We will pick it up and fix it ourselves. A contributor licence agreement will be introduced later.
 
-The repository is a [bun](https://bun.sh/) workspace (bun 1.4, Node.js 24 or later):
+The repository is a [bun](https://bun.sh/) workspace (bun 1.4, Node.js 26 or later):
 
 ```bash
 bun install

@@ -1,11 +1,16 @@
+import type { RowExpression, RowCheck } from './expressions.js'
+export {
+  defineTables,
+  type RowExpression,
+  type RowCheck,
+} from './expressions.js'
+
 /**
- * The plain declaration of an app's tables: data, not code.
+ * An app's table declarations.
  *
  * Nothing here knows about a database engine. A declaration says what a column
- * holds and how it relates to others; turning that into DDL for sqlite,
- * postgres or MySQL is the compiler's job (`compileTables` in `@pikku/kysely`),
- * so the same object can be serialised for the console or an agent, and read
- * back without running anything.
+ * holds and how it relates to others; turning that into DDL for sqlite
+ * or postgres is the compiler's job (`compileTables` in `@pikku/kysely`).
  *
  * Tables and columns are named the way queries name them (camelCase); the
  * compiler turns them into physical snake_case names. Raw SQL fragments — a
@@ -88,6 +93,7 @@ export type TableAnnotations = Record<
  * - `timestamptz`: a timestamp with a time zone on postgres; a plain
  *   timestamp elsewhere, where there is no such type.
  * - `integer`: a 32-bit integer, read as a `number`.
+ * - `double`: a 64-bit float. `real` is 32-bit on PostgreSQL.
  * - `bigint`: a 64-bit integer, still read as a `number`. A value above
  *   `Number.MAX_SAFE_INTEGER` throws on read instead of rounding.
  */
@@ -99,6 +105,7 @@ export type ColumnType =
   | 'integer'
   | 'bigint'
   | 'real'
+  | 'double'
   | 'boolean'
   | 'timestamp'
   | 'timestamptz'
@@ -113,7 +120,7 @@ export type ColumnType =
 export type OnDelete = 'cascade' | 'setNull' | 'restrict' | 'noAction'
 
 /** The engines a declaration compiles for. `sqlite` covers libSQL and Turso. */
-export type DbEngine = 'postgres' | 'mysql' | 'sqlite'
+export type DbEngine = 'postgres' | 'sqlite'
 
 /**
  * SQL written once per engine. Only the key for the project's configured
@@ -141,8 +148,7 @@ export type ColumnDefault =
 /**
  * What a column is set to when an `UPDATE` does not set it itself.
  *
- * The same forms as a default, minus `uuid`. Postgres and SQLite get a trigger;
- * MySQL gets `ON UPDATE CURRENT_TIMESTAMP`, which only `{ now: true }` can use.
+ * The same forms as a default, minus `uuid`. Both engines get a trigger.
  * A value the statement sets explicitly always wins.
  */
 export type ColumnOnUpdate =
@@ -152,6 +158,13 @@ export type ColumnOnUpdate =
 export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
   /** `not null`. Primary key columns are required whether or not this says so. */
   required?: boolean
+  /** A read-only expression, or true when a migration supplies the formula. */
+  computed?: RowExpression | true
+  /** Defaults to virtual on SQLite and stored on PostgreSQL. */
+  stored?: boolean
+  /** A database CHECK predicate on PostgreSQL. */
+  check?: RowCheck
+  /** The value a row gets when an insert leaves the column out. */
   default?: ColumnDefault
   /** Set when an `UPDATE` leaves the column alone. */
   onUpdate?: ColumnOnUpdate
@@ -182,7 +195,20 @@ export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
  * in which case it inherits the type of the column it points at.
  */
 export type ColumnDeclaration = ColumnFields &
-  ({ type: ColumnType } | { type?: ColumnType; references: string })
+  (
+    | (({ type: ColumnType } | { type?: ColumnType; references: string }) & {
+        computed?: never
+        stored?: never
+      })
+    | {
+        type: ColumnType
+        computed: RowExpression | true
+        default?: never
+        references?: never
+        onUpdate?: never
+        primaryKey?: never
+      }
+  )
 
 /**
  * One column of a `declareOnly` table. The type is read from the column the
@@ -193,17 +219,19 @@ export type ColumnDeclaration = ColumnFields &
  * postgres, and binary data as a `Uint8Array`.
  */
 export type DeclareOnlyColumnDeclaration = ColumnFields & {
+  /** Optional: read from the column the migrations create. */
   type?: ColumnType
 }
 
 /** An index over one or more columns. */
 export interface IndexDeclaration {
+  /** The indexed columns, in order. */
   columns: readonly string[]
+  /** Refuses two rows with the same values in these columns. */
   unique?: boolean
   /**
    * A raw SQL predicate per engine making this a partial index, in physical
-   * names. Supported on postgres and sqlite; MySQL has no partial indexes and
-   * refuses.
+   * names.
    */
   where?: EngineSql
   /** Defaults to `<table>_<columns>_idx`. */
@@ -215,12 +243,16 @@ export interface IndexDeclaration {
  * database, so declaring it does not rename it.
  */
 export interface NamedConstraint {
+  /** The constrained columns, in order. */
   columns: readonly string[]
+  /** The name it has in the database. */
   name: string
 }
 
 /** The parts of a table declaration that do not depend on who creates it. */
 interface TableFields {
+  /** Named row predicates enforced by PostgreSQL. */
+  checks?: Record<string, RowCheck>
   /**
    * A composite primary key, instead of `primaryKey` on a column. Named
    * `<table>_pk` unless given a name.
@@ -231,12 +263,15 @@ interface TableFields {
    * `<table>_<columns>_key` unless given a name.
    */
   unique?: readonly (readonly string[] | NamedConstraint)[]
+  /** Indexes over one or more columns. */
   indexes?: readonly IndexDeclaration[]
 }
 
 /** A table `pikku db generate` writes SQL for. */
 export interface ManagedTableDeclaration extends TableFields {
+  /** The table's columns, keyed by the name queries use. */
   columns: Record<string, ColumnDeclaration>
+  /** Leave out, or `false`: Pikku writes the SQL for this table. */
   declareOnly?: false
   /**
    * The name this table had in the migrations, so `pikku db generate` writes
@@ -257,7 +292,9 @@ export interface ManagedTableDeclaration extends TableFields {
  * against the table the migrations create.
  */
 export interface DeclareOnlyTableDeclaration extends TableFields {
+  /** The columns to type and annotate, keyed by the name queries use. */
   columns: Record<string, DeclareOnlyColumnDeclaration>
+  /** Marks a table something else creates. */
   declareOnly: true
 }
 
@@ -267,10 +304,3 @@ export type TableDeclaration =
 
 /** An app's tables, keyed by table name. */
 export type TablesDeclaration = Record<string, TableDeclaration>
-
-/**
- * Declare an app's tables. Returns the declaration unchanged; it exists so the
- * object is checked against the vocabulary where it is written.
- */
-export const defineTables = <const T extends TablesDeclaration>(tables: T): T =>
-  tables

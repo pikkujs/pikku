@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
@@ -11,12 +11,16 @@ import {
   resolveVirtualUserSignIn,
 } from '@pikku/better-auth'
 
+import { fillMissing } from '../../src/functions/commands/dev-env.js'
 import {
+  closeDevVirtualUserSignIn,
   disableDevVirtualUserSignIn,
   enableDevVirtualUserSignIn,
   setDevVirtualUserApiUrl,
 } from '../../src/server/virtual-user-sign-in.js'
 import {
+  devSigningKeyPath,
+  generateVirtualUserKeyPair,
   verifyKeyFor,
   readDevSigningKey,
 } from '../../src/utils/virtual-user-signer.js'
@@ -38,6 +42,7 @@ const clearEnv = () => {
   delete process.env[DEV_VIRTUAL_USER_SIGN_IN_ENV]
   delete process.env[VIRTUAL_USER_SIGN_IN_OPT_IN_ENV]
   delete process.env.VIRTUAL_USER_VERIFY_KEY
+  delete process.env.VIRTUAL_USER_SIGNING_KEY
   delete process.env.VIRTUAL_USER_API_URL
 }
 
@@ -79,6 +84,50 @@ describe('pikku dev enabling virtual user sign-in', () => {
     enableDevVirtualUserSignIn(recordingLogger() as any, runtimeDir())
 
     assert.notEqual(process.env.VIRTUAL_USER_VERIFY_KEY, first)
+  })
+
+  test('a given key is the one trusted, whatever the project folder holds', () => {
+    const dir = runtimeDir()
+    enableDevVirtualUserSignIn(recordingLogger() as any, dir)
+    const kept = readDevSigningKey(dir)
+    clearEnv()
+
+    const { signingKey, verifyKey } = generateVirtualUserKeyPair()
+    process.env.VIRTUAL_USER_SIGNING_KEY = signingKey
+    enableDevVirtualUserSignIn(recordingLogger() as any, dir)
+
+    assert.equal(process.env.VIRTUAL_USER_VERIFY_KEY, verifyKey)
+    assert.equal(readDevSigningKey(dir), kept, 'the kept key is untouched')
+  })
+
+  test('a given key is not written down, nor left where the app can read it', () => {
+    const dir = runtimeDir()
+    const { signingKey } = generateVirtualUserKeyPair()
+    process.env.VIRTUAL_USER_SIGNING_KEY = signingKey
+    enableDevVirtualUserSignIn(recordingLogger() as any, dir)
+    fillMissing(process.env, { VIRTUAL_USER_SIGNING_KEY: signingKey })
+
+    assert.equal(existsSync(devSigningKeyPath(dir)), false)
+    assert.ok(!Object.values(process.env).includes(signingKey))
+  })
+
+  test('a supervisor leaves a given key for the backends it starts', () => {
+    const { signingKey, verifyKey } = generateVirtualUserKeyPair()
+    process.env.VIRTUAL_USER_SIGNING_KEY = signingKey
+    enableDevVirtualUserSignIn(recordingLogger() as any, runtimeDir(), {
+      supervisor: true,
+    })
+
+    assert.equal(process.env.VIRTUAL_USER_SIGNING_KEY, signingKey)
+    assert.equal(process.env.VIRTUAL_USER_VERIFY_KEY, verifyKey)
+  })
+
+  test('a given key that cannot be read stops the start and names the variable', () => {
+    process.env.VIRTUAL_USER_SIGNING_KEY = 'nonsense'
+    assert.throws(
+      () => enableDevVirtualUserSignIn(recordingLogger() as any, runtimeDir()),
+      /VIRTUAL_USER_SIGNING_KEY is not a private key/
+    )
   })
 })
 
@@ -134,5 +183,17 @@ describe('pikku serve refusing virtual user sign-in', () => {
     disableDevVirtualUserSignIn(recordingLogger() as any)
 
     assert.equal(resolveVirtualUserSignIn().enabled, true)
+  })
+})
+
+describe('pikku dev reachable from other machines', () => {
+  beforeEach(clearEnv)
+  afterEach(clearEnv)
+
+  test('a .env merged later cannot reopen sign-in', () => {
+    closeDevVirtualUserSignIn()
+    fillMissing(process.env, { [DEV_VIRTUAL_USER_SIGN_IN_ENV]: 'true' })
+
+    assert.equal(resolveVirtualUserSignIn().enabled, false)
   })
 })

@@ -2,7 +2,8 @@
  * What stands in front of a generated function, and the helpers both
  * generators, over the app's tables and over an addon's handlers, share.
  */
-import { valueKind } from './collection-columns.js'
+import { filterOperators, valueKind } from './collection-columns.js'
+import { columnInput } from './build-collection-model.js'
 import type {
   CollectionCheck,
   CollectionModel,
@@ -58,3 +59,17 @@ export const upperSnake = (name: string) =>
 
 export const kinds = (collection: CollectionModel, columns: string[]) =>
   `{ ${columns.map((c) => `${c}: '${valueKind(collection.columns[c]!)}'`).join(', ')} } as const`
+
+/** What a list's filter may compare each column with: the shape of its value and the operators it allows. */
+export const filterColumns = (collection: CollectionModel) =>
+  `{ ${collection.list.filter
+    .map((c) => {
+      const column = collection.columns[c]!
+      const operators = filterOperators(
+        column,
+        columnInput(collection, c),
+        collection.basicFilters
+      )
+      return `${c}: { kind: '${valueKind(column)}', operators: ${JSON.stringify(operators)} }`
+    })
+    .join(', ')} } as const`

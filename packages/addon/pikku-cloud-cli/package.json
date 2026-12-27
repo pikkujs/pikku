@@ -40,19 +40,19 @@
   ],
   "scripts": {
     "prebuild": "pikku all",
-    "build": "tsc && pikku dist && mkdir -p dist/.pikku && cp -R .pikku/remote dist/.pikku/remote",
+    "build": "tsc && pikku dist && rm -rf dist/.pikku/remote && cp -R .pikku/remote dist/.pikku/",
     "pikku": "pikku all",
     "test": "bun test --parallel ./test"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.166",
-    "@pikku/jose": "^0.12.11",
+    "@pikku/core": "^0.12.179",
+    "@pikku/jose": "^0.12.13",
     "zod": "^4",
-    "@pikku/cli": "^0.12.221",
+    "@pikku/cli": "^0.12.237",
     "@pikku/addon-changes-cli": "^0.12.2"
   },
   "dependencies": {
-    "@pikku/fetch": "^0.12.16"
+    "@pikku/fetch": "^0.12.18"
   },
   "devDependencies": {
     "@pikku/addon-changes-cli": "workspace:*",
@@ -65,7 +65,7 @@
   "license": "AGPL-3.0-only",
   "pikku": {
     "uses": {
-      "cloud": "@pikkustudio/addon-cloud-api@^0.0.2"
+      "cloud": "@pikkustudio/addon-cloud-api@^0.0.3"
     }
   }
 }

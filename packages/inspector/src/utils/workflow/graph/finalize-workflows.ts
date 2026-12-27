@@ -20,10 +20,8 @@ export function finalizeWorkflows(state: InspectorState): void {
     computeStepHashes(graph, functionsMeta)
     graph.graphHash = computeGraphHash(graph)
     // Predictable (loopless) DSL workflows carry their full step list so a UI
-    // can render the skeleton up front without executing the run. Only DSL is
-    // gated: a complex workflow's step tree is incomplete (inline JS branches
-    // aren't captured) and flattens loops into plain steps, so its plan would
-    // lie about determinism.
+    // can render the skeleton up front without executing the run. A scenario
+    // has no plan.
     if (graph.source === 'dsl') {
       const { deterministic, plannedSteps } = deriveWorkflowPlan(meta.steps)
       graph.deterministic = deterministic

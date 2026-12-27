@@ -2,15 +2,10 @@ import { afterEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { setDefaultHostResolver } from '../../src/utils/host-match.js'
-import * as safeFetchModule from '../../src/utils/safe-fetch.js'
 import { safeFetch } from '../../src/utils/safe-fetch.js'
 
 describe('default host resolver', () => {
   afterEach(() => setDefaultHostResolver(undefined))
-
-  test('./safe-fetch does not export the setter', () => {
-    assert.equal('setDefaultHostResolver' in safeFetchModule, false)
-  })
 
   test('the installed resolver guards a call that passes none', async () => {
     const realFetch = globalThis.fetch

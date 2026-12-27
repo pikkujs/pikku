@@ -75,13 +75,13 @@ export const writeFileInDir = async (
     ignoreModifyComment = true
   }
 
-  if (content.includes('server-only')) {
-    content = content.replace(
-      "'server-only'",
-      `'server-only'\n\n${ignoreModifyComment ? '' : DO_NOT_MODIFY_COMMENT}`
-    )
-  } else {
-    content = `${ignoreModifyComment ? '' : DO_NOT_MODIFY_COMMENT}${content}`
+  if (!ignoreModifyComment) {
+    content = content.includes('server-only')
+      ? content.replace(
+          "'server-only'",
+          `'server-only'\n\n${DO_NOT_MODIFY_COMMENT}`
+        )
+      : DO_NOT_MODIFY_COMMENT + content
   }
 
   // Try to read existing file content

@@ -138,6 +138,27 @@ export const callsWorkflowRoute = pikkuScenarioStep<
     ),
 })
 
+/** Reads the run id a start route answered with, so a scenario can address the run. */
+export const readsRunId = pikkuScenarioStep<
+  { call: VirtualUserHttpResponse },
+  { runId: string }
+>({
+  name: 'readsRunId',
+  description: 'reads the run id the start route answered with',
+  template: 'reads the run id',
+  default: async (_services, { call }) => ({
+    runId: JSON.parse(call.serialized).runId as string,
+  }),
+})
+
+/** A short id no earlier run used, so a scenario scopes what it creates. */
+export const mintsUniqueId = pikkuScenarioStep<void, { id: string }>({
+  name: 'mintsUniqueId',
+  description: 'mints an id nothing else uses',
+  template: 'mints a unique id',
+  default: async () => ({ id: globalThis.crypto.randomUUID().slice(0, 8) }),
+})
+
 export const expectsRouteStatus = pikkuScenarioStep<
   { call: VirtualUserHttpResponse; status: number },
   { status: number }

@@ -10,9 +10,6 @@
   "scenarios": {
     "emailDomain": "virtualuser.local"
   },
-  "allow": {
-    "complexWorkflows": true
-  },
   "lint": {
     "enforceContentService": "off"
   },

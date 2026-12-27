@@ -49,3 +49,10 @@ test('work with files brings the content skill', () => {
 test('the verb document alone does not bring the content skill', () => {
   assert.deepEqual(predictSkills(['Document how the API works']), [])
 })
+
+test('designing an email also brings the React email skill', () => {
+  assert.deepEqual(predictSkills(['Restyle the invitation email']), [
+    'pikku-emails',
+    'pikku-react-email',
+  ])
+})

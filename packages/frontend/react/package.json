@@ -1,6 +1,6 @@
 {
   "name": "@pikku/react",
-  "version": "0.12.23",
+  "version": "0.12.24",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -51,7 +51,7 @@
     "react-dom": "^18 || ^19"
   },
   "devDependencies": {
-    "@types/react": "^19",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19",
     "react": "^19",
     "react-dom": "^19"

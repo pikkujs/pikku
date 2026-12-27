@@ -49,7 +49,7 @@ export type ForEachMode = 'parallel' | 'sequential'
 /**
  * One node of a workflow graph: the RPC it runs, its input, its outgoing edges and its failure handling.
  */
-export interface GraphNodeConfig<NodeIds extends string = string> {
+export interface FlowNodeConfig<NodeIds extends string = string> {
   func: string
   /**
    * Run this node once per element of an upstream array. The node's own result
@@ -66,7 +66,7 @@ export interface GraphNodeConfig<NodeIds extends string = string> {
   next?: NextConfig<NodeIds>
   /**
    * What happens when this node fails after its retries: run these nodes
-   * instead (the error is on `graph.recoveringFrom`), or `'ignore'` to carry
+   * instead (the error is on `flow.recoveringFrom`), or `'ignore'` to carry
    * on to `next` with a null output. A recovered failure is not compensated.
    */
   recover?: NodeIds | NodeIds[] | 'ignore'
@@ -77,23 +77,23 @@ export interface GraphNodeConfig<NodeIds extends string = string> {
   notes?: string
 }
 
-export interface PikkuGraphWire {
+export interface PikkuFlowWire {
   runId: string
-  graphName: string
+  flowName: string
   nodeId: string
   branch: (key: string) => void
   setState: (name: string, value: unknown) => Promise<void>
   getState: () => Promise<Record<string, unknown>>
   /** Set on a node that runs because another node failed and named it in `recover`. */
-  recoveringFrom?: GraphRecovery
+  recoveringFrom?: FlowRecovery
 }
 
-export interface GraphRecovery {
+export interface FlowRecovery {
   nodeId: string
   stepName: string
   error: { message: string; stack?: string; code?: string; name?: string }
 }
 
-export interface GraphWireState {
+export interface FlowWireState {
   branchKey?: string
 }

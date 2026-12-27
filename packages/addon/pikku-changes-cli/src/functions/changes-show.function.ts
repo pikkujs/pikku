@@ -8,7 +8,8 @@ import {
   safeBlock,
   statusColor,
 } from '@pikku/cli/addon-support'
-import type { GetChangeOutput } from '../lib/types.js'
+import type { GetChangeOutput, Question } from '../lib/types.js'
+import { questionsOfChange } from '../lib/question-commands.js'
 
 export const ChangesShowInput = z.object({
   apiUrl: z.string().optional(),
@@ -19,6 +20,8 @@ export const ChangesShowOutput = z.object({
   change: z.any(),
   thread: z.any(),
   stageUrl: z.string().nullable(),
+  /** The questions this change waits on; none from a backend without questions. */
+  questions: z.array(z.any()).optional(),
 })
 
 export const ChangesShow = pikkuSessionlessFunc({
@@ -27,7 +30,9 @@ export const ChangesShow = pikkuSessionlessFunc({
   output: ChangesShowOutput,
   func: async (_services, input) => {
     const { rpc, projectId } = await changesContext(input.apiUrl)
-    return await rpc.invoke('getChange', changeRef(projectId, input.changeId))
+    const ref = changeRef(projectId, input.changeId)
+    const found = await rpc.invoke('getChange', ref)
+    return { ...found, questions: await questionsOfChange(rpc, found.change) }
   },
 })
 
@@ -40,7 +45,13 @@ export const renderChangesShow = (
     change,
     thread,
     stageUrl,
-  }: { change: Change; thread: Message[]; stageUrl: string | null }
+    questions = [],
+  }: {
+    change: Change
+    thread: Message[]
+    stageUrl: string | null
+    questions?: Question[]
+  }
 ): void => {
   console.log(`#${safe(change.shortId)}  ${safe(change.title)}`)
   console.log(
@@ -92,6 +103,21 @@ export const renderChangesShow = (
         `The anchored line is where it was at ${safe(change.gitSha)} — find today's equivalent.`
       )
     )
+  }
+
+  if (questions.length) {
+    console.log('')
+    console.log('Questions')
+    for (const q of questions)
+      console.log(
+        `  ${safe(q.id)}  ${safe(q.text)}\n    ${
+          q.answer
+            ? `answer: ${safe(q.answer)}`
+            : q.recommended
+              ? `open, recommended: ${safe(q.recommended)}`
+              : 'open, no recommended answer: this change cannot be built yet'
+        }`
+      )
   }
 
   for (const message of thread) {

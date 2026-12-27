@@ -7,6 +7,7 @@ import {
   pikkuState,
 } from '../../pikku-state.js'
 import { addFunction, runPikkuFunc } from '../../function/function-runner.js'
+import { scheduledSession } from '../../services/scheduled-session.js'
 import { continueTrace } from '../../trace.js'
 import {
   PikkuSessionService,
@@ -25,7 +26,7 @@ export type RunScheduledTasksParams = {
 }
 
 /**
- * Registers a sessionless function to run on a cron schedule.
+ * Registers a function to run on a cron schedule.
  *
  * The task only runs once a scheduler service (or a platform cron trigger
  * calling {@link runScheduledTask}) drives it; wiring alone schedules nothing.
@@ -58,6 +59,7 @@ export const wireScheduler = <
   addFunction(taskMeta.pikkuFuncId, {
     func: scheduledTask.func.func,
     auth: scheduledTask.func.auth,
+    scopes: scheduledTask.func.scopes,
     permissions: scheduledTask.func.permissions,
     middleware: scheduledTask.func.middleware,
     tags: scheduledTask.func.tags,
@@ -90,11 +92,13 @@ class ScheduledTaskSkippedError extends PikkuError {
  * Runs one wired scheduled task now. Scheduler services and platform cron handlers call this on each tick.
  *
  * When `session` is given it is placed on the wire, so the function and its
- * middleware see that user; otherwise the task runs without one.
+ * middleware see that user. A bound task resolves its account instead and rejects a caller.
  *
  * @param params - See {@link RunScheduledTasksParams}. A missing or invalid `traceparent` starts a new trace.
  * @throws {ScheduledTaskNotFoundError} When the task or its metadata is missing.
  * @throws The error the function threw, including the one `scheduledTask.skip()` raises, so the caller can tell a skip from a failure.
+ *
+ * @example snippet: runScheduledTask
  */
 export async function runScheduledTask({
   name,
@@ -109,11 +113,6 @@ export async function runScheduledTask({
   const task = pikkuState(null, 'scheduler', 'tasks').get(name)
   const meta = pikkuState(null, 'scheduler', 'meta')[name]
 
-  const userSession = new PikkuSessionService(singletonServices.sessionStore)
-  if (session) {
-    await userSession.set(session)
-  }
-
   if (!task) {
     throw new ScheduledTaskNotFoundError(`Scheduled task not found: ${name}`)
   }
@@ -121,6 +120,41 @@ export async function runScheduledTask({
     throw new ScheduledTaskNotFoundError(
       `Scheduled task meta not found: ${name}`
     )
+  }
+
+  if (task.serviceAccount !== meta.serviceAccount) {
+    throw new Error(
+      `Stale service account binding for scheduled task '${name}'. Regenerate the project.`
+    )
+  }
+  const userSession = new PikkuSessionService(
+    task.serviceAccount === undefined
+      ? singletonServices.sessionStore
+      : undefined
+  )
+  if (task.serviceAccount !== undefined) {
+    if (session !== undefined) {
+      throw new Error(
+        `Scheduled task '${name}' cannot use both a caller and a service account`
+      )
+    }
+    if (!meta.serviceAccountRoles?.length)
+      throw new Error('Missing generated service account roles')
+    const principal = await scheduledSession(
+      singletonServices,
+      name,
+      task.serviceAccount
+    )
+    if (!principal) throw new Error('Missing scheduled service account')
+    userSession.setInitial(principal)
+    scopedLogger.info({
+      event: 'scheduler_service_account',
+      task: name,
+      serviceAccount: task.serviceAccount,
+      userId: principal.userId,
+    })
+  } else if (session) {
+    await userSession.set(session)
   }
 
   const wire: PikkuRawWire = {

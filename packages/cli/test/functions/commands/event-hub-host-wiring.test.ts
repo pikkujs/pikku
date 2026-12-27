@@ -22,9 +22,24 @@ for (const file of ['dev.ts', 'serve.ts']) {
       assert.ok(installed < created, 'it must come before createLocalServices')
     })
 
-    test('hands services only the publisher and the registry', () => {
+    test('hands services only the publisher', () => {
       assert.match(source, /services: eventHubServices/)
       assert.doesNotMatch(source, /createEventHub\(/)
+    })
+
+    test('connects the optional cluster relay before handing services to the runtime', () => {
+      const connected = source.indexOf(
+        'await connectClusterRelay(resolvedServices.clusterRelay)'
+      )
+      assert.ok(
+        connected > source.indexOf('await userCreateSingletonServices(')
+      )
+      assert.ok(
+        connected <
+          source.indexOf(
+            "pikkuState(null, 'package', 'singletonServices', resolvedServices)"
+          )
+      )
     })
 
     test('re-attaches the runtime hub after the app services resolve', () => {

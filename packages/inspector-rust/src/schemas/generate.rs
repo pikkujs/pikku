@@ -3,10 +3,10 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use super::customtypes::generate_custom_types;
+use super::customtypes::{generate_custom_types, named_type_imports};
 use super::names::{is_primitive, primitive_type_to_schema, schema_names};
 use super::program::{create_schema_program, virtual_file_path};
-use super::vendor::{ConvertError, VendorRef, VendorSchema, VendorSchemaConverter};
+use super::vendor::{ConvertError, VendorFindings, VendorRef, VendorSchema, VendorSchemaConverter};
 use crate::diag::Logger;
 use crate::diag::codes::SCHEMA_GENERATION_ERROR;
 use crate::program::Cache;
@@ -42,8 +42,17 @@ pub fn generate_all(
     st: &mut State,
     cache: Option<&Cache>,
     declared_unknowns: Option<&mut HashMap<String, HashSet<String>>>,
+    findings: Option<&mut HashMap<String, VendorFindings>>,
 ) -> Result<Record<Raw>, String> {
     let vendor_schemas = generate_vendor_schemas(log, cfg.vendor.as_deref(), st)?;
+    if let Some(findings) = findings {
+        for s in &vendor_schemas {
+            findings.insert(
+                s.name.clone(),
+                VendorFindings { dates: s.dates.clone(), open_objects: s.open_objects.clone() },
+            );
+        }
+    }
     if let Some(declared) = declared_unknowns {
         for s in &vendor_schemas {
             let paths = declared.entry(s.name.clone()).or_default();
@@ -171,13 +180,14 @@ fn generate_ts_schemas(
 ) -> Record<Raw> {
     let mut schemas: Record<Raw> = Record::new();
     let tm = &st.functions.types_map;
-    let (content, _) = generate_custom_types(tm);
+    let (content, imported) = generate_custom_types(tm);
 
     let names = schema_names(st, &cfg.schemas_from_types);
     let uncovered: Vec<String> = names.into_iter().filter(|n| !is_primitive(n) && !covered.contains(n)).collect();
     if uncovered.is_empty() {
         return schemas;
     }
+    let content = format!("{}{content}", named_type_imports(tm, &uncovered, &imported));
     let sample = &uncovered[..uncovered.len().min(3)];
     let more = if uncovered.len() > 3 { "..." } else { "" };
     log.debug(format!("generateTSSchemas needed for {} types: {}{more}", uncovered.len(), sample.join(", ")));

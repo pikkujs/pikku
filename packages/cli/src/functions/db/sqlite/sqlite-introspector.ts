@@ -6,7 +6,11 @@ import type {
 } from '../db-introspector.js'
 import { MIGRATION_TRACKING_TABLE } from '@pikku/migrator-sql'
 import type { SyncSqliteDatabase } from '@pikku/migrator-sql/sqlite'
-import { parseCheckEnumsFromDdl, parseSqliteChecks } from '../check-enums.js'
+import {
+  sqliteGeneratedExpressions,
+  parseCheckEnumsFromDdl,
+  parseSqliteChecks,
+} from '../check-enums.js'
 
 const SKIP_TABLES = new Set(['sqlite_sequence', MIGRATION_TRACKING_TABLE])
 
@@ -83,6 +87,11 @@ export class SqliteIntrospector implements DbIntrospector {
       .all() as unknown as SqliteColumnRow[]
     const ddl = this.tableDdl(table)
     const enumsByColumn = ddl ? parseCheckEnumsFromDdl(ddl) : new Map()
+    // SQLite retains the original generated expression in sqlite_schema.
+    const definitions =
+      ddl && rows.some((c) => c.hidden === 2 || c.hidden === 3)
+        ? sqliteGeneratedExpressions(ddl)
+        : undefined
     const visible = rows.filter((c) => c.hidden !== 1)
     const checksByColumn = ddl
       ? parseSqliteChecks(
@@ -96,6 +105,10 @@ export class SqliteIntrospector implements DbIntrospector {
       notNull: Boolean(c.notnull),
       pk: c.pk > 0,
       defaultValue: c.dflt_value != null ? String(c.dflt_value) : null,
+      ...((c.hidden === 2 || c.hidden === 3) && {
+        generationExpression: definitions?.get(c.name),
+        generationStored: c.hidden === 3,
+      }),
       generated: c.hidden === 2 || c.hidden === 3,
       enumValues: enumsByColumn.get(c.name),
       ...(checksByColumn.has(c.name) && {

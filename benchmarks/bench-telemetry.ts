@@ -129,8 +129,6 @@ const METRICS: Record<string, (r: any) => number> = {
   eventLoopLagP99Ms: (r) => r.eventLoopLagMs.p99,
   eventLoopLagMaxMs: (r) => r.eventLoopLagMs.max,
   exportedBytesPerRequest: (r) => r.exportedBytesPerRequest,
-  droppedSpans: (r) => r.dropped?.spans ?? 0,
-  droppedLogs: (r) => r.dropped?.logs ?? 0,
 }
 
 const main = async () => {

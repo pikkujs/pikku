@@ -2,37 +2,18 @@ import { beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { addFunction } from '../../../../src/function/function-runner.js'
+import { addError, PikkuError } from '../../../../src/errors/error-handler.js'
 import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
 import { formatTraceparent, type TraceContext } from '../../../../src/trace.js'
 import { httpRouter } from '../../../../src/wirings/http/routers/http-router.js'
 import { wireChannel } from '../../../../src/wirings/channel/channel-runner.js'
-import type { Channel } from '../../../../src/wirings/channel/channel-store.js'
-import { ChannelStore } from '../../../../src/wirings/channel/channel-store.js'
+import { InMemoryChannelStore } from '../../../../src/wirings/channel/in-memory-channel-store.js'
 import { PikkuAbstractChannelHandler } from '../../../../src/wirings/channel/pikku-abstract-channel-handler.js'
 import {
   runChannelConnect,
   runChannelDisconnect,
   runChannelMessage,
 } from '../../../../src/wirings/channel/serverless/serverless-channel-runner.js'
-
-class MemoryChannelStore extends ChannelStore {
-  public channels = new Map<string, Channel>()
-  addChannel(channel: Channel) {
-    this.channels.set(channel.channelId, channel)
-  }
-  removeChannels(ids: string[]) {
-    ids.forEach((id) => this.channels.delete(id))
-  }
-  setPikkuUserId() {}
-  getChannel(id: string) {
-    return this.channels.get(id)!
-  }
-  setState() {}
-  getState() {
-    return undefined
-  }
-  clearState() {}
-}
 
 class RecordingHandler extends PikkuAbstractChannelHandler {
   send() {}
@@ -42,7 +23,7 @@ class RecordingHandler extends PikkuAbstractChannelHandler {
 const logger = { info() {}, warn() {}, error() {}, debug() {} }
 
 describe('a serverless channel is one trace', () => {
-  let store: MemoryChannelStore
+  let store: InMemoryChannelStore
   let handlers: RecordingHandler[]
   let lifecycle: Array<{ hook: string; traceId?: string; parent?: string }>
 
@@ -70,7 +51,7 @@ describe('a serverless channel is one trace', () => {
   beforeEach(() => {
     resetPikkuState()
     httpRouter.reset()
-    store = new MemoryChannelStore()
+    store = new InMemoryChannelStore()
     handlers = []
     lifecycle = []
     pikkuState(null, 'package', 'singletonServices', { logger } as any)
@@ -111,7 +92,7 @@ describe('a serverless channel is one trace', () => {
   test('connect stores the trace it opened', async () => {
     await connect()
     assert.equal(
-      store.channels.get('ch-1')?.traceparent,
+      store.getChannel('ch-1').traceparent,
       formatTraceparent(handlers[0]!.trace as TraceContext)
     )
   })
@@ -148,7 +129,7 @@ describe('a serverless channel is one trace', () => {
   })
 
   test('a channel stored without a trace gets a new one per frame', async () => {
-    store.channels.set('ch-1', { channelId: 'ch-1', channelName: 'test' })
+    store.addChannel({ channelId: 'ch-1', channelName: 'test' })
 
     await runChannelMessage(params(), 'one')
     await runChannelMessage(params(), 'two')
@@ -158,7 +139,7 @@ describe('a serverless channel is one trace', () => {
   })
 
   test('a corrupt stored trace is not continued', async () => {
-    store.channels.set('ch-1', {
+    store.addChannel({
       channelId: 'ch-1',
       channelName: 'test',
       traceparent: 'not-a-traceparent',
@@ -167,5 +148,89 @@ describe('a serverless channel is one trace', () => {
     await runChannelMessage(params(), 'one')
 
     assert.match(handlers[0]!.trace!.traceId, /^[0-9a-f]{32}$/)
+  })
+})
+
+describe('a serverless channel reports a failed message like the local runner', () => {
+  class Unregistered extends Error {}
+  class Registered extends PikkuError {}
+  addError(Registered, {
+    status: 400,
+    message: 'Safe to show the caller',
+  })
+
+  const fail = (error: Error) => {
+    resetPikkuState()
+    httpRouter.reset()
+    const store = new InMemoryChannelStore()
+    store.addChannel({ channelId: 'ch-1', channelName: 'test' })
+    pikkuState(null, 'package', 'singletonServices', { logger } as any)
+    pikkuState(null, 'function', 'meta').boom = {
+      pikkuFuncId: 'boom',
+      inputSchemaName: null,
+      outputSchemaName: null,
+      sessionless: true,
+    } as any
+    const func = async () => {
+      throw error
+    }
+    addFunction('boom', func as any)
+    pikkuState(null, 'channel', 'meta', {
+      test: {
+        name: 'test',
+        route: '/test-channel',
+        message: { pikkuFuncId: 'boom' },
+      },
+    } as any)
+    wireChannel({
+      name: 'test',
+      route: '/test-channel',
+      auth: false,
+      onMessage: { auth: false, func },
+    } as any)
+    httpRouter.initialize()
+    return runChannelMessage(
+      {
+        channelId: 'ch-1',
+        channelStore: store,
+        channelHandlerFactory: (id: string, name: string, opening: unknown) =>
+          new RecordingHandler(id, name, opening),
+      },
+      'x'
+    ) as Promise<{ error?: string; errorName?: string; errorId?: string }>
+  }
+
+  const inEnv = async <T>(env: string, run: () => Promise<T>) => {
+    const before = process.env.NODE_ENV
+    process.env.NODE_ENV = env
+    try {
+      return await run()
+    } finally {
+      if (before === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = before
+    }
+  }
+
+  test('production hides an unregistered error', async () => {
+    const reply = await inEnv('production', () =>
+      fail(new Unregistered('connection string postgres://secret'))
+    )
+    assert.equal(reply.error, 'Internal server error')
+    assert.equal(reply.errorName, undefined)
+    assert.ok(reply.errorId)
+    assert.ok(!JSON.stringify(reply).includes('secret'))
+  })
+
+  test('production sends a registered error message', async () => {
+    const reply = await inEnv('production', () => fail(new Registered()))
+    assert.equal(reply.error, 'Safe to show the caller')
+  })
+
+  test('development shows the message and name', async () => {
+    const reply = await inEnv('development', () =>
+      fail(new Unregistered('detail for the developer'))
+    )
+    assert.equal(reply.error, 'detail for the developer')
+    assert.equal(reply.errorName, 'Unregistered')
   })
 })

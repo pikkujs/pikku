@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "strict": false,
+    "module": "nodenext",
+    "target": "esnext",
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src"]
+}

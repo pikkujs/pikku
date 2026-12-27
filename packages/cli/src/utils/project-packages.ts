@@ -9,6 +9,7 @@ import { readdir } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseAddonDependencies } from '@pikku/inspector'
 import { PikkuCLIConfigError } from './pikku-cli-config-error.js'
+import { byName } from './by-name.js'
 
 /**
  * Directories a project accumulates that are never its own source: installed
@@ -115,7 +116,7 @@ export const listProjectFiles = async (
     if (isNestedProject(dir, start)) return
     let entries
     try {
-      entries = await readdir(dir, { withFileTypes: true })
+      entries = (await readdir(dir, { withFileTypes: true })).sort(byName)
     } catch {
       return
     }
@@ -241,6 +242,7 @@ const expandWorkspacePattern = (rootDir: string, pattern: string): string[] => {
             !isSkippedDirectory(e.name)
         )
         .map((e) => e.name)
+        .sort()
     } catch {
       return []
     }
@@ -268,15 +270,11 @@ const expandWorkspacePattern = (rootDir: string, pattern: string): string[] => {
 }
 
 /**
- * Every workspace member of `rootDir` that has its own pikku.config.json, read
- * from the `workspaces` of `rootDir/package.json`. Dependencies, build output,
- * the generated tree and dot-directories are never matched, and a directory the
- * workspace does not list is never a member, so nested fixtures stay out.
- * Members come back sorted by path.
+ * Every directory the `workspaces` of `rootDir/package.json` lists, sorted.
+ * Dependencies, build output, the generated tree and dot-directories are never
+ * matched.
  */
-export const findWorkspaceConfigs = (
-  rootDir: string
-): { entry: string; dir: string; config: Record<string, unknown> }[] => {
+export const findWorkspaceMembers = (rootDir: string): string[] => {
   const patterns = workspacePatterns(
     readJsonSync(join(rootDir, 'package.json'))
   )
@@ -292,9 +290,21 @@ export const findWorkspaceConfigs = (
       included.delete(resolve(dir))
     }
   }
-  return [...included]
-    .filter((dir) => dir !== own && existsSync(join(dir, CONFIG_FILE)))
-    .sort()
+  included.delete(own)
+  return [...included].sort()
+}
+
+/**
+ * Every workspace member of `rootDir` that has its own pikku.config.json. A
+ * directory the workspace does not list is never a member, so nested fixtures
+ * stay out.
+ */
+export const findWorkspaceConfigs = (
+  rootDir: string
+): { entry: string; dir: string; config: Record<string, unknown> }[] => {
+  const own = resolve(rootDir)
+  return findWorkspaceMembers(rootDir)
+    .filter((dir) => existsSync(join(dir, CONFIG_FILE)))
     .map((dir) => ({
       entry: relative(own, dir),
       dir,

@@ -3,10 +3,9 @@
  *
  * A `Bundler` turns a deployment manifest's units into self-contained bundles.
  * The shared orchestration (dead-module stubbing, dependency extraction,
- * package.json + hashing) lives in `BaseBundler`; each runtime supplies only the
- * compile step via a `Bundler` implementation (esbuild for node, Bun.build for
- * bun). The runtime is resolved once in `services.ts` and injected — no
- * `typeof Bun` checks in the pipeline.
+ * package.json + hashing) lives in `BaseBundler`; `BunBundler` (Bun.build) and
+ * `NodeBundler` (esbuild) supply only the compile step. `services.ts` picks one
+ * from `deploy.bundler` and injects it.
  */
 
 import type {
@@ -42,6 +41,12 @@ export interface CompileInput {
    * `getMangleIdentifiers` on the provider adapter.
    */
   mangleIdentifiers: boolean
+  /**
+   * Write each lazily imported module to its own `bundle.chunk-*.js` beside
+   * `bundlePath`. They share its directory so that `import.meta.url` and
+   * `__dirname` mean the same in a chunk as in the entry.
+   */
+  splitting: boolean
 }
 
 export interface CompileResult {
@@ -63,6 +68,8 @@ export interface BundleUnitsOptions {
   stubModules?: string[]
   /** Defaults to true; see {@link CompileInput.mangleIdentifiers}. */
   mangleIdentifiers?: boolean
+  /** Defaults to false; see {@link CompileInput.splitting}. ESM on node only. */
+  splitting?: boolean
   resolveOutputDir?: (unit: DeploymentUnit, baseOutputDir: string) => string
 }
 

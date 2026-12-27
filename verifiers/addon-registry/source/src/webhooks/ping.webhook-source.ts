@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { wireTriggerWebhookSource } from '../../.pikku/addon/trigger/index.js'
+import { wireTriggerWebhookSource } from '#pikku/addon/trigger/index.js'
 import { pingWebhookReceive } from './ping-receive.function.js'
 
 wireTriggerWebhookSource({

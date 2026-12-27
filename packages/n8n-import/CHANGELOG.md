@@ -1,5 +1,23 @@
 # @pikku/n8n-import
 
+## 0.0.15
+
+### Patch Changes
+
+- 382dc58: Rename declarative workflows to `pikkuFlow` and expose node state and branching on `wire.flow`. Change `scaffold.graph` to `scaffold.flow`, then run `pikku update --update` and `pikku all`. The built-in functions now use `@pikku/addon-flow` and the `flow:` namespace. Drain runs that still reference `graph:*` before switching.
+
+## 0.0.14
+
+### Patch Changes
+
+- 5ce202f: `pikku all`, `db reset`, `db seed`, `update`, `dev` and `workflow` read `PIKKU_TIMING`, `NODE_ENV`, `npm_config_registry`, `PIKKU_DEPLOY_CODEGEN`, `PIKKU_ENV` and `PIKKU_FULL_SCENARIO_BARREL` through the `variables` service instead of `process.env`. Behaviour is unchanged. Three internal import cycles are broken (cli validate checks, the Lambda WebSocket handler, n8n-import credentials); nothing exported changes.
+
+## 0.0.13
+
+### Patch Changes
+
+- ef703ad: The generated graph config names a node's failure target `recover`, the key `pikkuWorkflowGraph` declares, instead of `onError`.
+
 ## 0.0.12
 
 ### Patch Changes

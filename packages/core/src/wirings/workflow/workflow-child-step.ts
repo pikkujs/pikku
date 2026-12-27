@@ -1,7 +1,12 @@
 import { getSingletonServices } from '../../pikku-state.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
-import { ChildWorkflowStartedException } from './graph/graph-runner.js'
+import { ChildWorkflowStartedException } from './workflow-errors.js'
 import { childRunFailure } from './workflow-compensation.js'
+import { isRunSettled } from './workflow-constants.js'
+import {
+  childRunIdForStep,
+  type ChildLookupApi,
+} from './workflow-child-run-id.js'
 import type { WorkflowRun, WorkflowRunWire } from './workflow.types.js'
 
 interface ChildStepApi {
@@ -10,15 +15,16 @@ interface ChildStepApi {
     input: unknown,
     wire: WorkflowRunWire,
     rpcService: PikkuRPC,
-    options?: { inline?: boolean }
+    options?: { inline?: boolean; runId?: string }
   ): Promise<{ runId: string }>
   setStepChildRunId(stepId: string, childRunId: string): Promise<void>
 }
 
 export const runInlineChildStep = async (
-  api: ChildStepApi & {
-    awaitRunEnd(childRunId: string): Promise<WorkflowRun>
-  },
+  api: ChildStepApi &
+    ChildLookupApi & {
+      awaitRunEnd(childRunId: string): Promise<WorkflowRun>
+    },
   runId: string,
   stepId: string,
   workflowName: string,
@@ -30,14 +36,14 @@ export const runInlineChildStep = async (
     workflowName,
     data,
     {
-        type: 'workflow',
-        id: workflowName,
-        parentRunId: runId,
-        pikkuUserId: parentWire?.pikkuUserId,
-        traceparent: parentWire?.traceparent,
-      },
+      type: 'workflow',
+      id: workflowName,
+      parentRunId: runId,
+      pikkuUserId: parentWire?.pikkuUserId,
+      traceparent: parentWire?.traceparent,
+    },
     rpcService,
-    { inline: true }
+    { inline: true, runId: await childRunIdForStep(api, runId, stepId) }
   )
   await api.setStepChildRunId(stepId, childRunId)
   const childRun = await api.awaitRunEnd(childRunId)
@@ -47,7 +53,7 @@ export const runInlineChildStep = async (
 }
 
 export const startQueuedChildStep = async (
-  api: ChildStepApi & { getRun(id: string): Promise<WorkflowRun | null> },
+  api: ChildStepApi & ChildLookupApi,
   runId: string,
   stepId: string,
   workflowName: string,
@@ -60,21 +66,26 @@ export const startQueuedChildStep = async (
     workflowName,
     data,
     {
-        type: 'workflow',
-        id: workflowName,
-        parentRunId: runId,
-        parentStepId: stepId,
-        pikkuUserId: parentWire?.pikkuUserId,
-        traceparent: parentWire?.traceparent,
-      },
+      type: 'workflow',
+      id: workflowName,
+      parentRunId: runId,
+      parentStepId: stepId,
+      pikkuUserId: parentWire?.pikkuUserId,
+      traceparent: parentWire?.traceparent,
+    },
     rpcService,
-    { inline: shouldInline }
+    {
+      inline: shouldInline,
+      runId: await childRunIdForStep(api, runId, stepId),
+    }
   )
   await api.setStepChildRunId(stepId, childRunId)
-  if (!shouldInline) {
+  const childRun = await api.getRun(childRunId)
+  // A sub-workflow already running tells the parent when it settles; one that
+  // settled before this start was cut off is read here, as nobody else will.
+  if (!shouldInline && !(childRun && isRunSettled(childRun.status))) {
     throw new ChildWorkflowStartedException(runId, stepId, childRunId)
   }
-  const childRun = await api.getRun(childRunId)
   const failure = childRun && childRunFailure(childRun)
   if (failure) throw failure
   return childRun?.output

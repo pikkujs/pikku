@@ -1,0 +1,113 @@
+{
+ "workflows": {
+  "meta": {},
+  "files": [],
+  "graphMeta": {
+   "graphRecover": {
+    "name": "graphRecover",
+    "pikkuFuncId": "graphRecover",
+    "source": "graph",
+    "auth": false,
+    "nodes": {
+     "charge": {
+      "nodeId": "charge",
+      "rpcName": "chargeCard",
+      "input": {},
+      "next": "ship",
+      "recover": "fallbackCharge",
+      "stepHash": "33eb8ff539a8"
+     },
+     "fallbackCharge": {
+      "nodeId": "fallbackCharge",
+      "rpcName": "chargeFallback",
+      "input": {},
+      "next": "ship",
+      "stepHash": "1165f7bfedb2"
+     },
+     "ship": {
+      "nodeId": "ship",
+      "rpcName": "shipOrder",
+      "input": {},
+      "next": "send receipt",
+      "stepHash": "997100825c6a"
+     },
+     "send receipt": {
+      "nodeId": "send receipt",
+      "rpcName": "sendReceipt",
+      "input": {},
+      "compensate": false,
+      "stepHash": "13d8cdd7f1aa"
+     }
+    },
+    "entryNodeIds": [
+     "charge"
+    ],
+    "graphHash": "ba03085e7959"
+   },
+   "graphRecoverIgnore": {
+    "name": "graphRecoverIgnore",
+    "pikkuFuncId": "graphRecoverIgnore",
+    "source": "graph",
+    "auth": false,
+    "nodes": {
+     "audit": {
+      "nodeId": "audit",
+      "rpcName": "writeAudit",
+      "input": {},
+      "next": "notify",
+      "recover": "ignore",
+      "stepHash": "2f182850522f"
+     },
+     "notify": {
+      "nodeId": "notify",
+      "rpcName": "sendNotice",
+      "input": {},
+      "next": "done",
+      "recover": [
+       "done"
+      ],
+      "stepHash": "5e83bfbfc317"
+     },
+     "done": {
+      "nodeId": "done",
+      "rpcName": "markDone",
+      "input": {},
+      "stepHash": "a7f1a12fd914"
+     }
+    },
+    "entryNodeIds": [
+     "audit"
+    ],
+    "graphHash": "cf1eb0c8d0d5"
+   }
+  },
+  "graphFiles": [
+   [
+    "graphRecover",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "graphRecover"
+    }
+   ],
+   [
+    "graphRecoverIgnore",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "graphRecoverIgnore"
+    }
+   ]
+  ],
+  "featureFiles": [],
+  "invokedWorkflows": []
+ },
+ "invokedFunctions": [
+  "chargeCard",
+  "chargeFallback",
+  "shipOrder",
+  "sendReceipt",
+  "writeAudit",
+  "sendNotice",
+  "markDone"
+ ],
+ "diagnostics": []
+}

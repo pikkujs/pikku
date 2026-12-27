@@ -158,3 +158,21 @@ describe('mockScaffoldEnabled', () => {
     assert.equal(mockScaffoldEnabled(false), false)
   })
 })
+
+test('incident RPC exposure, MCP reads and confirmed tools are independent boolean options', () => {
+  const flags = { expose: true, mcp: false, mcpCommands: true }
+  assert.deepEqual(
+    resolveScaffoldFeature('incidents', flags as never).options,
+    flags
+  )
+  for (const key of Object.keys(flags)) {
+    assert.throws(
+      () => resolveScaffoldFeature('incidents', { [key]: 'false' } as never),
+      /must be a boolean/
+    )
+  }
+  assert.throws(
+    () => resolveScaffoldFeature('messaging', { mcpCommands: true } as never),
+    /no "mcpCommands"/
+  )
+})

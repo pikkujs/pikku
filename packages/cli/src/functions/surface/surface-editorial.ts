@@ -62,11 +62,23 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       'Configuration a function reads through the variables service, declared once so a deployment can be checked for what it is missing.',
   },
+  caches: {
+    step: 'enhance it',
+    skill: 'pikku-services',
+    summary:
+      'Typed, namespaced caches declared with their schema and ttl, so the build can check them and the cache service reads each prefix back as its type.',
+  },
   secrets: {
     step: 'enhance it',
     skill: 'pikku-services',
     summary:
       'Secrets a function can use without ever holding, declared here and resolved by the secrets service at runtime.',
+  },
+  db: {
+    step: 'create a function',
+    skill: ['pikku-kysely', 'pikku-addon'],
+    summary:
+      'Declares the tables a project keeps, in `db/tables.ts`: `defineTables` and the column types it takes. `pikku db generate` writes the SQL from the declaration and `pikku db migrate` applies it and regenerates the types.',
   },
   analytics: {
     step: 'enhance it',
@@ -127,11 +139,11 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       'Wires a function to an event a source emits, rather than to a caller that asks for it.',
   },
-  gateway: {
+  messaging: {
     step: 'wire it up',
     skill: 'pikku-wiring',
     summary:
-      'Wires a function behind a gateway that receives requests on behalf of another system.',
+      'Registers outbound delivery, an inbound conversation handler or both.',
   },
   mcp: {
     step: 'wire it up',
@@ -181,6 +193,18 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     summary:
       "File storage, on services as `content`, not `contentService`: `async ({ content }) => ...`. It is optional on the core services type, so declare `content: ContentService` on your SingletonServices, and forward `existingServices` from `createSingletonServices` so the runtime's reaches your functions. A browser sends a file to the URL `content.getUploadURL` returns, never through a function; `pikku doc ContentService` shows the whole loop.",
   },
+  graph: {
+    step: 'enhance it',
+    skill: 'pikku-services',
+    summary:
+      'Declare directed relationships with `defineGraph`. Pass the injected `graph` service and an authorized scope to `use` to connect nodes and query either direction. A graph declared `temporal: true` also keeps history: write with `{ at }` and read with `at(validAt, { knownAt })`.',
+  },
+  'time-series': {
+    step: 'enhance it',
+    skill: 'pikku-services',
+    summary:
+      'Declare series of number or text readings with `defineTimeSeries`. Pass the injected `timeSeries` service and an authorized scope to `use` to record, read and aggregate them.',
+  },
   webhook: {
     step: 'wire it up',
     skill: null,
@@ -191,7 +215,7 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     step: 'wire it up',
     skill: null,
     summary:
-      'Sends mail through the `emailService` service. Templates live in `emails/`; `pikku emails generate` builds them.',
+      'Sends mail through the `messaging.email` service. Templated emails are React components in a `packages/emails` package built with `@pikku/react-email`, rendered by the service when it sends.',
   },
   eventhub: {
     step: 'wire it up',
@@ -221,13 +245,19 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     step: 'orchestrate it',
     skill: 'pikku-agent',
     summary:
-      'Defines an AI agent, the tools it may call and the scorers that judge what it did. `model` is `provider/model` or an alias from the `models` table in pikku.config.json. Threads and messages live in the `agentStorage` service, in-flight run state in `agentRunState`, and `agentRunService` reads them back. `pikku doc agents` is the whole recipe: tools, agent, how it is reached, approval, permissions, guardrails.',
+      'Defines an AI agent, the tools it may call and the scorers that judge what it did. Use a `defineModel` export name for `model`. Packages without declarations accept config aliases and `provider/model`. Threads and messages live in the `agentStorage` service, in-flight run state in `agentRunState`, and `agentRunService` reads them back. `pikku doc agents` is the whole recipe: tools, agent, how it is reached, approval, permissions, guardrails.',
   },
   attention: {
     step: 'enhance it',
     skill: 'pikku-addon-screens',
     summary:
-      "Says whether one widget of an addon's arranged screens needs a look. `pikkuAttentionFunc({ widget, every, func })` in a `*.attention.ts` file returns nothing when all is fine, or `{ score, verdict?, reason?, impact?, since? }`. Pikku runs it as a workflow on its `every` schedule and on demand, and stores each run per project and widget with `updatedAt`.",
+      "Says whether one widget of an addon's arranged screens needs a look. `pikkuAttentionFunc({ widget, every, func })` in a `*.attention.ts` file returns nothing when all is fine, or `{ score, verdict?, reason?, impact?, since? }`. An app with `scaffold.attention` runs it, on demand and from one timer when the stored run is older than `every`, and keeps the latest run per project and widget with `updatedAt`.",
+  },
+  check: {
+    step: 'test it',
+    skill: 'pikku-build',
+    summary:
+      'Says what has to make sense about the whole project, for `pikku validate` to run. `pikkuCheck({ title, func })` in a `*.check.ts` file is given `{ meta, files, config, logger }`, then `{ release }`, then `{ report }`. `meta` is everything `pikku all` generated, loaded once and frozen, and `meta.usersOf(id)` lists the routes, workflow steps, agents and functions that use a function. `report.error` fails the run, `report.warn` does not. What one file can answer is a lint rule instead.',
   },
   scenarios: {
     step: 'test it',
@@ -272,18 +302,18 @@ export type SurfaceGuide = {
 
 export const SURFACE_GUIDES: SurfaceGuide[] = [
   {
-    names: ['graph', 'graphWorkflow', 'importedWorkflow', 'n8n'],
-    title: 'editing a graph workflow (what `pikku import n8n` writes)',
+    names: ['flow', 'pikkuFlow', 'importedWorkflow', 'n8n'],
+    title: 'editing a declarative flow (what `pikku import n8n` writes)',
     points: [
-      "`pikku import n8n` writes `<slug>.graph.ts`, a `pikkuWorkflowGraph`. It is the workflow: edit it in place, do not rewrite it as `pikkuWorkflowFunc`. `nodes` maps a node id to the function it runs: an addon function (`gmail:messageSend`, `graph:sort`; `pikku meta grep <words>` finds them, `pikku meta functions get <id>` shows the fields) or one of the project's own functions. To replace a throwing stub, put the real function name in `nodes` and delete the stub file.",
+      "`pikku import n8n` writes `<slug>.flow.ts`, a `pikkuFlow`. It is the workflow: edit it in place, do not rewrite it as `pikkuWorkflowFunc`. `nodes` maps a node id to the function it runs: an addon function (`gmail:messageSend`, `flow:sort`; `pikku meta grep <words>` finds them, `pikku meta functions get <id>` shows the fields) or one of the project's own functions. To replace a throwing stub, put the real function name in `nodes` and delete the stub file.",
       "`config.<node>.input` is an object, or `(ref, template, $item) => ({ ... })`. `ref('trigger', 'body.email')` reads what started the workflow (an HTTP request body is under `body`); `ref('<node>')` is that node's whole output; `ref('<node>', '<field>')` one field of it (the field must exist in the node's output type); `template('Hello $0', [ref(...)])` builds a string from refs.",
-      "`config.<node>.next` is a node id, a list of ids, or an object keyed by the branch outcome (`graph:branch` takes the key of the first case that matches, or its `fallback`). Two nodes that name the same `next` both feed it. `forEach` (a node id, or `(ref) => ref('<node>', 'items')`) runs a node once per element and its result is the array of results; `$item('field')` reads the current element in that node's input; `mode: 'sequential'` runs them in order. `onError` names the node to take when this one fails.",
+      "`config.<node>.next` is a node id, a list of ids, or an object keyed by the branch outcome (`flow:branch` takes the key of the first case that matches, or its `fallback`). Two nodes that name the same `next` both feed it. `forEach` (a node id, or `(ref) => ref('<node>', 'items')`) runs a node once per element and its result is the array of results; `$item('field')` reads the current element in that node's input; `mode: 'sequential'` runs them in order. `onError` names the node to take when this one fails.",
       "`pikku meta workflows get '<name>'` prints every node with its input, and lists `missingRequiredInputs` (a required field the import could not map, e.g. a Gmail `to`) and `stubs` (nodes that still throw). Fix those in the graph file; `pikku all --tsc-summary` then checks it.",
     ],
-    example: `export const ageGateWorkflow = pikkuWorkflowGraph({
+    example: `export const ageGateWorkflow = pikkuFlow({
   name: 'Age Gate',
   nodes: {
-    checkAge: 'graph:branch',
+    checkAge: 'flow:branch',
     notifyAdult: 'gmail:messageSend',
     notifyMinor: 'gmail:messageSend',
   },
@@ -330,26 +360,22 @@ export const SURFACE_GUIDES: SurfaceGuide[] = [
     names: ['defineTables', 'tables', 'db/tables.ts', 'requiredType'],
     title: 'declaring tables in db/tables.ts',
     points: [
-      '`defineTables` is imported from `@pikku/kysely`, not from a `#pikku` door, which is why it is no export here. `pikku meta db` says where the project keeps `db/tables.ts` and which tables it already declares.',
-      "One declaration gives the SQL, the types and the column classification. `statements` are `db.schema` calls (tables and indexes only, camelCase); `ctx.key` and `ctx.text` are the dialect's key and text types.",
+      '`defineTables` is imported from `#pikku/db`, the leaf that forwards `@pikku/core/db`. `pikku meta db` says where the project keeps `db/tables.ts` and which tables it already declares.',
+      'One declaration gives the SQL, the types and the column classification: each table is `{ columns }`, and a column carries its `type`, constraints and annotations (`security`, `format`, `kind`).',
       '`pikku db generate` writes the SQL, and only adds: new tables, columns and indexes. `pikku db migrate` applies it and regenerates the types, so a query on the new table type-checks only after `migrate`.',
-      "A foreign key onto a table outside the file (Better Auth's `user`) is named in `requires`, and `requiredType(types, 'user', 'id')` gives the column its type.",
+      'A table your migrations create is declared `declareOnly: true`: typed and annotated from the declaration, with no SQL written for it.',
       'A column named like personal data or a credential (email, phone, token) warns on `migrate` until it has a `security` annotation (`pii`, `secret`). The `pikku-kysely` skill has the full rules.',
     ],
     example: `// db/tables.ts
-import { defineTables } from '@pikku/kysely'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
-  statements: [
-    (db, _types, ctx) =>
-      db.schema
-        .createTable('invoice')
-        .addColumn('invoiceId', ctx.key, (col) => col.primaryKey())
-        .addColumn('customerEmail', ctx.text, (col) => col.notNull())
-        .addColumn('paidAt', 'timestamp'),
-  ],
-  annotations: {
-    invoice: { customerEmail: { security: 'pii', format: 'email' } },
+  invoice: {
+    columns: {
+      invoiceId: { type: 'key', primaryKey: true },
+      customerEmail: { type: 'text', required: true, security: 'pii', format: 'email' },
+      paidAt: { type: 'timestamp' },
+    },
   },
 })
 // then: pikku db generate && pikku db migrate`,
@@ -360,7 +386,7 @@ export const tables = defineTables({
     points: [
       'Order: the tools, the agent, how it is reached, then `pikku all` and `pikku meta grep <agentName>` (it prints the model and the tools the build resolved; `pikku meta context` lists every agent). An agent is a `*.agent.ts` file anywhere under `srcDirectories`; its export name is what `rpc.agent.run` and `usePikkuAgent` take, and `name` is a kebab-case label.',
       "A tool is any function listed as `ref('exportName')` or by value. The model picks tools on their `description`, so give every tool one; `readonly: true` for lookups. `approvalRequired: true` on a tool pauses the run until a human approves (the default policy); do not also `expose` that tool.",
-      "`model` is an alias from `models` in pikku.config.json (`pikku doc models`); one that is missing fails codegen. The prompt is `goal` (required), with optional `role` and `personality`. `memory: { storage: 'agentStorage', lastMessages: 20 }` keeps history per `threadId` and `resourceId` the caller sends.",
+      "Pick a declared alias or, in a package without declarations, a config alias (`pikku doc models`). The prompt is `goal` (required), with optional `role` and `personality`. `memory: { storage: 'agentStorage', lastMessages: 20 }` keeps history per `threadId` and `resourceId` the caller sends.",
       "Reaching it. `expose: true` serves `POST /rpc/agent/<name>`. From your own function: `rpc.agent.run('agentExport', { message, threadId, resourceId })` answers `{ runId, result, usage }`. A cron or other sessionless caller needs `auth: false` on the agent, and the cron's function is `pikkuVoidFunc`, which runs the agent and returns nothing. `permissions` and `scopes` are enforced either way.",
       '`permissions: { name: guard }` takes a `pikkuPermission` that reads the input, or a `pikkuAuth(async (services, session) => ...)` when it reads only the session (PKU586 otherwise). Hooks for guardrails: `agentMiddleware: [pikkuAgentMiddleware({ beforeToolCall, modifyOutput })]` from `#pikku/middleware`; a hook that throws stops the call. `pikku doc pikkuAgentMiddleware` lists the hooks.',
       'A file that declares zod schemas must not also call `wireHTTP` or `wireScheduler` (PKU490): keep the functions in one file and the wirings in another.',
@@ -429,7 +455,7 @@ import { pikkuAgent } from '#pikku/agent'`,
     title: 'calling functions, workflows and agents from a function',
     points: [
       '`rpc` is on the third argument of `func`, beside `session`. Names are export names and are type-checked. A function does not need `expose` to be called this way.',
-      "`rpc.agent.run` also takes `attachments`, `model`, `temperature` and `context`. It answers `status: 'suspended'` with `pendingApprovals` when a tool needs approval; `rpc.agent.approve` carries on and answers the same shape.",
+      "`rpc.agent.run` also takes `attachments`, `temperature` and `context`. Only packages without model declarations allow a `model` override. It answers `status: 'suspended'` with `pendingApprovals` when a tool needs approval; `rpc.agent.approve` carries on and answers the same shape.",
     ],
     example: `func: async (_services, { itemId }, { session, rpc }) => {
   const item = await rpc.invoke('getItem', { itemId })
@@ -447,14 +473,24 @@ import { pikkuAgent } from '#pikku/agent'`,
     names: ['models', 'model', 'PIKKU_MODEL_ALIASES'],
     title: 'what `model` accepts on an agent',
     points: [
-      'A name with a `/` is used as written. A bare name is an alias from the `models` table in pikku.config.json, and one missing from the table fails codegen. An empty table is not a reason to spell `provider/model` in an agent: add an alias to the table, name it for its job, and use that, so one edit repoints every agent.',
-      '`PIKKU_MODEL_ALIASES=fast:openai/gpt-5-mini` overrides the table at runtime.',
+      'Export a literal `defineModel` from `#pikku/agent`. Run `pikku all` to generate `ModelAlias`. Every agent in that package uses an export name. Display names and descriptions can change independently.',
+      'Declare `tools` for tools, workflows or sub-agents, `json_schema` for structured output and `stream` for streaming. The host supplies `agentModelResolver`. Pikku checks the selected target on run and resume and rejects per-run model overrides.',
+      'Without declarations, use `provider/model` or an alias from the `models` table in pikku.config.json. `PIKKU_MODEL_ALIASES=fast:openai/gpt-5-mini` overrides that table at runtime.',
     ],
-    example: `// pikku.config.json
-{ "models": { "fast": "openai/gpt-5-mini" } }
+    example: `import { defineModel, pikkuAgent } from '#pikku/agent'
 
-// the agent
-model: 'fast'`,
+export const fast = defineModel({
+  name: 'Fast',
+  description: 'Short answers',
+  capabilities: ['stream'],
+})
+
+export const assistant = pikkuAgent({
+  name: 'Assistant',
+  description: 'Help customers',
+  goal: 'Answer questions',
+  model: 'fast',
+})`,
   },
   {
     names: [

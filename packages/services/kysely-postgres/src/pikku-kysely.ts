@@ -9,6 +9,7 @@ export class PikkuKysely<DB> {
   public kysely: Kysely<DB>
   private postgres: postgres.Sql<{}>
   private ownsConnection: boolean
+  private ending?: Promise<void>
 
   constructor(
     private logger: Logger,
@@ -57,7 +58,13 @@ export class PikkuKysely<DB> {
     this.kysely = new Kysely<DB>({
       dialect: traceDialect(
         new PostgresJSDialect({
-          postgres: this.postgres,
+          // The dialect calls end() on destroy once it has run a query.
+          // Route that through the same ownership check as explicit shutdown.
+          postgres: () => ({
+            options: this.postgres.options,
+            reserve: () => this.postgres.reserve(),
+            end: () => this.endPool(),
+          }),
         }),
         { ...tracing, system: 'postgresql' }
       ),
@@ -93,11 +100,18 @@ export class PikkuKysely<DB> {
     }
   }
 
+  private endPool() {
+    if (!this.ownsConnection) return Promise.resolve()
+    return (this.ending ??= this.postgres.end())
+  }
+
   public async close() {
     await this.kysely.destroy()
-    // Only end the connection if we created it
-    if (this.ownsConnection) {
-      await this.postgres.end()
-    }
+    // Kysely skips driver teardown when only the raw client was used.
+    await this.endPool()
+  }
+
+  public stop() {
+    return this.close()
   }
 }

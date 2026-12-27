@@ -1,4 +1,4 @@
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/addon/db'
 
 /**
  * The tables this addon ships. `pikku db export` publishes them as plain JSON,

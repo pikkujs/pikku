@@ -6,6 +6,7 @@ import {
   installDependencies,
   runStep,
   SetupError,
+  shopNextSteps,
   starterNextSteps,
   starterPackageManager,
   type RunCommand,
@@ -22,7 +23,8 @@ const recorder = (failing?: string) => {
 }
 
 const starter = {
-  template: 'starter-template',
+  template: 'starter',
+  bun: true,
   packageManager: 'bun',
   install: true,
 }
@@ -73,7 +75,7 @@ describe('installDependencies', () => {
   })
 
   for (const [template, packageManager, failing] of [
-    ['starter-template', 'bun', 'bun x --bun --no-install pikku --silent'],
+    ['starter', 'bun', 'bun x --bun --no-install pikku --silent'],
     ['express', 'npm', 'npm pikku --silent'],
   ] as const) {
     test(`fails when codegen fails for ${template}`, async () => {
@@ -82,7 +84,12 @@ describe('installDependencies', () => {
       await assert.rejects(
         installDependencies(
           '/project',
-          { template, packageManager, install: true },
+          {
+            template,
+            bun: template === 'starter',
+            packageManager,
+            install: true,
+          },
           run
         ),
         SetupError
@@ -173,6 +180,13 @@ describe('the starter template', () => {
     )
   })
 
+  test('names the template it refuses for', () => {
+    assert.throws(
+      () => starterPackageManager({ packageManager: 'npm' }, 'online-shop'),
+      /The online-shop template uses Bun/
+    )
+  })
+
   test('fails clearly when bun is missing or broken', () => {
     for (const result of [
       { status: null, error: new Error('spawn bun ENOENT') },
@@ -193,6 +207,18 @@ describe('the starter template', () => {
     assert.deepEqual(starterNextSteps('my-app', true), [
       'cd my-app',
       ...firstRun,
+    ])
+  })
+
+  test('the online shop migrates its shipped database, then runs dev', () => {
+    assert.deepEqual(shopNextSteps('shop', true), [
+      'cd shop',
+      'bunx --bun pikku db migrate',
+      'bun run dev',
+    ])
+    assert.deepEqual(shopNextSteps('shop', false).slice(1, 3), [
+      'bun install',
+      'bun run prebuild',
     ])
   })
 

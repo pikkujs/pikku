@@ -14,7 +14,7 @@ tags: cli, db, dev, safety
 runtime directory and throws when the file is outside it (`local-db.ts:838-844`). For PGlite it does the
 same with `pgliteDir` (`local-db.ts:863-872`).
 
-The MySQL and Postgres branches of `reset` have no path check (`local-db.ts:849-861`, `local-db.ts:879`).
+The Postgres URL branch of `reset` has no path check.
 
 **What this rules out:** a reset under `NODE_ENV=production`, and a reset of a SQLite or PGlite file
-outside the runtime directory. It does not cover a MySQL or Postgres URL.
+outside the runtime directory. It does not cover a Postgres URL.

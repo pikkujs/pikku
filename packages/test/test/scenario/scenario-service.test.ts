@@ -38,6 +38,9 @@ const setup = async (ws: InMemoryWorkflowService) => {
     type: 'test',
   } as any)
   ws.registerInlineRun(runId)
+  pikkuState(null, 'workflows', 'meta')['surfaceTest'] = {
+    source: 'scenario',
+  } as any
   return runId
 }
 

@@ -1,0 +1,17 @@
+import { pikkuFlow } from '#pikku/workflow/pikku-workflow-types.gen.js'
+
+// The graph twin of `crashReclaimWorkflow`, driven through the graph walker
+// instead of the DSL.
+export const crashReclaimGraph = pikkuFlow({
+  auth: false,
+  description: 'Graph whose only node can take its worker down with it',
+  tags: ['test', 'crash', 'graph'],
+  nodes: {
+    crash: 'crashProneStep',
+  },
+  config: {
+    crash: {
+      input: (ref) => ({ crashes: ref('trigger', 'crashes') }),
+    },
+  },
+})

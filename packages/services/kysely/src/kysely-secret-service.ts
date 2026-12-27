@@ -64,7 +64,7 @@ export class KyselySecretService implements SecretService {
         id: crypto.randomUUID(),
         secretKey: secretKey,
         action,
-        performedAt: timestampParam(this.db),
+        performedAt: timestampParam(),
       })
       .execute()
   }
@@ -82,11 +82,10 @@ export class KyselySecretService implements SecretService {
     let salt = existing?.salt
     if (!salt) {
       await insertOrIgnore(
-        this.db,
         this.db.insertInto('secretKekSalts').values({
           keyVersion: version,
           salt: generateKEKSalt(),
-          createdAt: timestampParam(this.db),
+          createdAt: timestampParam(),
         }),
         ['keyVersion']
       ).execute()
@@ -148,10 +147,9 @@ export class KyselySecretService implements SecretService {
       await this.getKEK(this.keyVersion),
       isSecretValue(value) ? value.reveal() : value
     )
-    const now = timestampParam(this.db)
+    const now = timestampParam()
 
     await upsert(
-      this.db,
       this.db.insertInto('secrets').values({
         key,
         ciphertext,
@@ -231,7 +229,7 @@ export class KyselySecretService implements SecretService {
         .set({
           wrappedDek: newWrappedDEK,
           keyVersion: this.keyVersion,
-          updatedAt: timestampParam(this.db),
+          updatedAt: timestampParam(),
         })
         .where('key', '=', row.key)
         .execute()

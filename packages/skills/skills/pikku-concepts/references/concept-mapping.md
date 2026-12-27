@@ -311,8 +311,8 @@ class TodoService {
 
 ```typescript
 // Define services once at startup
+// The runtime passes logger, variables, secrets and schema
 const createSingletonServices = pikkuServices(async (config) => ({
-  logger: new ConsoleLogger(),
   db: new KyselyService(config.database),
   todoStore: new TodoStore(),
 }))
@@ -506,18 +506,25 @@ if (!canEdit(user, todo)) {
 **Pikku:**
 
 ```typescript
-import { NotFoundError, ForbiddenError } from '#pikku/error'
+import { NotFoundError } from '#pikku/error'
+import { pikkuPermission } from '#pikku/auth'
 
-const updateTodo = pikkuFunc(async (services, { id, title }, wire) => {
-  const todo = services.todoStore.getTodo(id)
-  if (!todo) throw new NotFoundError('Todo not found')
+const isTodoOwner = pikkuPermission(
+  async ({ todoStore }, { id }: { id: string }, { session }) =>
+    todoStore.getTodo(id)?.userId === session.userId
+)
 
-  const { session } = wire
-  if (todo.userId !== session.userId) throw new ForbiddenError()
-
-  return { todo: services.todoStore.update(id, { title }) }
+const updateTodo = pikkuFunc({
+  permissions: { owner: isTodoOwner },
+  func: async ({ todoStore }, { id, title }) => {
+    const todo = todoStore.update(id, { title })
+    if (!todo) throw new NotFoundError('Todo not found')
+    return { todo }
+  },
 })
 ```
+
+A missing todo fails `isTodoOwner`, so the caller gets a 403 that does not reveal whether it exists. The `NotFoundError` covers a todo deleted after that check.
 
 Pikku catches these errors and maps them to appropriate HTTP status codes automatically.
 

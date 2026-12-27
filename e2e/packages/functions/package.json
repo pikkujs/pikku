@@ -12,12 +12,13 @@
     "tsc": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/provider": "^4.0.29",
+    "@ai-sdk/provider": "^4.0.42",
     "@pikku/better-auth": "workspace:*",
+    "@pikku/guard": "workspace:*",
     "@pikku/voice-agents": "workspace:*",
-    "ai": "^7.0.143",
-    "better-auth": "^1.7.10",
-    "zod": "*"
+    "ai": "^7.1.10",
+    "better-auth": "^1.7.30",
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "@pikku/core": "*"

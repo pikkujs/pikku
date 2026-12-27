@@ -278,6 +278,33 @@ const resolveGuideSnippets = (
  * belongs on the page.
  */
 const CORE_DOORS: Array<{ name: string; subpath: string; only: string[] }> = [
+  {
+    name: 'graph',
+    subpath: './graph',
+    only: [
+      'defineGraph',
+      'GraphNode',
+      'GraphRelation',
+      'TemporalGraphRelation',
+      'GraphNodeRemoval',
+      'GraphService',
+      'TemporalGraphStore',
+      'GraphRelationKey',
+      'GraphNodeKey',
+    ],
+  },
+  {
+    name: 'time-series',
+    subpath: './time-series',
+    only: [
+      'defineTimeSeries',
+      'Series',
+      'SeriesReader',
+      'TimeSeriesObservation',
+      'TimeSeriesReader',
+      'TimeSeriesService',
+    ],
+  },
   { name: 'wire', subpath: './types', only: ['PikkuWire'] },
   {
     name: 'telemetry',

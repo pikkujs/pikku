@@ -118,12 +118,12 @@ export const pikkuWebsocketHandler = ({
             )
           )
           if (result) {
-            channelHandler.sendBinary(result)
+            await channelHandler.sendBinary(result)
           }
         } else {
           const result = await channelHandler.message(message.toString())
           if (result) {
-            channelHandler.send(result)
+            await channelHandler.send(result)
           }
         }
       }
@@ -135,11 +135,17 @@ export const pikkuWebsocketHandler = ({
         })
       })
 
-      ws.on('close', () => {
-        distributor?.detach(channelHandler.channelId)
-        Promise.resolve(channelHandler.close()).catch((error: unknown) => {
-          logger.error(`Error closing websocket channel: ${error}`)
-        })
+      channelHandler.registerPing(() => ws.ping())
+      ws.on('pong', () => channelHandler.pong())
+      channelHandler.registerTransportClose((code) => {
+        ws.close(code)
+      })
+      ws.on('close', (code) => {
+        Promise.resolve(channelHandler.transportClosed(code)).catch(
+          (error: unknown) => {
+            logger.error(`Error closing websocket channel: ${error}`)
+          }
+        )
       })
 
       Promise.resolve(channelHandler.open()).catch((error: unknown) => {

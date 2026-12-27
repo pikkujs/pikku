@@ -43,6 +43,7 @@ export type {
 export { PikkuTriggerService } from './pikku-trigger-service.js'
 export type {
   TriggerMeta,
+  TriggerDeclarationsMeta,
   TriggerSourceMeta,
   CorePikkuTriggerFunction,
   CorePikkuTriggerFunctionConfig,

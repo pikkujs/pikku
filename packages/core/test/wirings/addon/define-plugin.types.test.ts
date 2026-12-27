@@ -664,3 +664,270 @@ const _badFigure: StudioCardHead<'fine', 'fig_asked'> = {
   figures: [{ variant: 'fig_asked', value: '120 calls' }],
 }
 void _badFigure
+
+// A messaging registration's setup, keyed by the platform; every kind has its own fields.
+definePlugin({
+  title: 'slack__title',
+  screens: [],
+  messaging: {
+    slack: {
+      title: 'slack_messaging__title',
+      setup: [
+        { kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'slack_keys' },
+        {
+          kind: 'address',
+          text: 'slack_address',
+          values: { field: 'Request URL' },
+        },
+        { kind: 'check', expect: 'verified', text: 'slack_check' },
+      ],
+    },
+    whatsapp: {
+      title: 'whatsapp_messaging__title',
+      setup: [{ kind: 'link', text: 'whatsapp_link' }],
+    },
+  },
+})
+
+definePlugin({
+  title: 't',
+  screens: [],
+  messaging: {
+    slack: {
+      title: 'g',
+      setup: [
+        // @ts-expect-error a keys step names the secret it asks for
+        { kind: 'keys', text: 'slack_keys' },
+      ],
+    },
+  },
+})
+
+definePlugin({
+  title: 't',
+  screens: [],
+  messaging: {
+    slack: {
+      title: 'g',
+      setup: [
+        // @ts-expect-error a check says what it waits for
+        { kind: 'check', text: 'slack_check' },
+        // @ts-expect-error only a check has expect
+        { kind: 'address', expect: 'verified', text: 'slack_address' },
+        // @ts-expect-error a kind that does not exist
+        { kind: 'pair', text: 'slack_pair' },
+        // @ts-expect-error values are strings, never numbers
+        { kind: 'address', text: 'a', values: { field: 1 } },
+      ],
+    },
+  },
+})
+
+// The typed definePlugin checks a messaging registration's title and every step's text
+// against the catalog.
+typedDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  messaging: {
+    slack: {
+      title: 'health__title',
+      setup: [{ kind: 'link', text: 'tag' }],
+    },
+  },
+})
+
+typedDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  messaging: {
+    slack: {
+      // @ts-expect-error not a key of the catalog
+      title: 'nowhere',
+      // @ts-expect-error not a key of the catalog
+      setup: [{ kind: 'link', text: 'nowhere' }],
+    },
+  },
+})
+
+// With the secret names of the project, a keys step's secret is one of them.
+const secretDefinePlugin = definePlugin as DefinePlugin<
+  Fns,
+  Keys,
+  'SLACK_CREDENTIALS' | 'WHATSAPP_CREDENTIALS'
+>
+
+secretDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  messaging: {
+    slack: {
+      title: 'health__title',
+      setup: [{ kind: 'keys', secret: 'SLACK_CREDENTIALS', text: 'tag' }],
+    },
+  },
+})
+
+secretDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  messaging: {
+    slack: {
+      title: 'health__title',
+      setup: [
+        // @ts-expect-error not a secret the project declares
+        { kind: 'keys', secret: 'SLACK_CREDS', text: 'tag' },
+      ],
+    },
+  },
+})
+
+// Without them (an addon whose secrets are lent by the app), any name is accepted.
+typedDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  messaging: {
+    slack: {
+      title: 'health__title',
+      setup: [{ kind: 'keys', secret: 'ANY_NAME', text: 'tag' }],
+    },
+  },
+})
+
+// A `manual` step is a person's action at the provider's console; a messaging
+// takes one too.
+definePlugin({
+  title: 't',
+  screens: [],
+  messaging: {
+    slack: {
+      title: 'g',
+      setup: [
+        {
+          kind: 'manual',
+          text: 'slack_manual',
+          values: { menu: 'Event Subscriptions' },
+        },
+      ],
+    },
+  },
+})
+
+// A trigger source's setup is steps; the wording of a trigger is on its wireTrigger, not here.
+definePlugin({
+  title: 'bank__title',
+  screens: [],
+  triggerSources: {
+    bank: {
+      title: 'bank_source__title',
+      setup: [
+        { kind: 'keys', secret: 'bankWebhookSecret', text: 'bank_keys' },
+        {
+          kind: 'address',
+          text: 'bank_address',
+          values: { field: 'Webhook URL' },
+        },
+        {
+          kind: 'manual',
+          text: 'bank_manual',
+          values: { menu: 'Developers' },
+        },
+        { kind: 'check', expect: 'message', text: 'bank_check' },
+      ],
+    },
+  },
+})
+
+definePlugin({
+  title: 't',
+  screens: [],
+  // @ts-expect-error a trigger is worded on its wireTrigger, definePlugin has no triggers field
+  triggers: { a: { title: 't', description: 'd' } },
+})
+
+definePlugin({
+  title: 't',
+  screens: [],
+  triggerSources: {
+    a: {
+      title: 't',
+      setup: [
+        // @ts-expect-error a webhook has an address, not a QR code
+        { kind: 'link', text: 'x' },
+        // @ts-expect-error a keys step names the credential it asks for
+        { kind: 'keys', text: 'x' },
+        // @ts-expect-error only a check has expect
+        { kind: 'manual', expect: 'message', text: 'x' },
+        // @ts-expect-error only a keys step has a secret
+        { kind: 'manual', secret: 'S', text: 'x' },
+        // @ts-expect-error values are strings, never numbers
+        { kind: 'manual', text: 'x', values: { menu: 1 } },
+      ],
+    },
+  },
+})
+
+// The typed definePlugin checks the message keys of trigger sources.
+typedDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  triggerSources: {
+    bank: { title: 'health__title', setup: [{ kind: 'manual', text: 'tag' }] },
+  },
+})
+
+typedDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  triggerSources: {
+    bank: {
+      // @ts-expect-error not a key of the catalog
+      title: 'nowhere',
+      // @ts-expect-error not a key of the catalog
+      setup: [{ kind: 'manual', text: 'nowhere' }],
+    },
+  },
+})
+
+// With the names the project wires, a source is keyed by them, and a keys
+// step names one of the project's credentials.
+const wiredDefinePlugin = definePlugin as DefinePlugin<
+  Fns,
+  Keys,
+  string,
+  'bank',
+  'bankWebhookSecret'
+>
+
+wiredDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  triggerSources: {
+    bank: {
+      title: 'health__title',
+      setup: [{ kind: 'keys', secret: 'bankWebhookSecret', text: 'tag' }],
+    },
+  },
+})
+
+wiredDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  triggerSources: {
+    // @ts-expect-error no webhook source is named this
+    bnak: { title: 'health__title', setup: [{ kind: 'manual', text: 'tag' }] },
+  },
+})
+
+wiredDefinePlugin({
+  title: 'problem__title',
+  screens: [],
+  triggerSources: {
+    bank: {
+      title: 'health__title',
+      setup: [
+        // @ts-expect-error not a credential the project declares
+        { kind: 'keys', secret: 'OTHER', text: 'tag' },
+      ],
+    },
+  },
+})

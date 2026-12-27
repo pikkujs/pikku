@@ -1,0 +1,5 @@
+{
+  "function": {
+    "getUser": { "title": "Benutzer holen" }
+  }
+}

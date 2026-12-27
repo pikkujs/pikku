@@ -1,7 +1,7 @@
 ---
 name: pikku-deploy
 description: >-
-  Run a Pikku app on a runtime: Express, Fastify, uWebSockets.js, ws, Next.js, Lambda, Cloudflare Workers, Azure Functions. `start.ts`, worker entries, schedules per runtime, CORS, health checks.
+  Run a Pikku application with pikku dev or pikku serve, build a standalone binary, configure host services and check provider behaviour. Find a recipe for explicit Express, Fastify or other server integrations.
 installGroups: [core]
 ---
 
@@ -21,54 +21,58 @@ Signatures and option keys come from `pikku doc` — run `pikku doc --ai` for th
 installed surface. This skill is the part the compiler cannot tell you: which
 runtime to pick, and what each one does differently once you have.
 
-## Pick a runtime
+## Run the application
 
-Two families, and the difference decides how you write the entry file.
+Use the project's Pikku CLI. Check the package scripts and follow a working sibling app.
 
-**Long-running servers** own a process. Services are built once at startup and
-live in module scope for the life of the server.
+| Goal                              | Command                                                  |
+| --------------------------------- | -------------------------------------------------------- |
+| Local development                 | `pikku dev`                                              |
+| Serve the generated application   | `pikku serve`                                            |
+| Build a self-contained executable | `pikku deploy apply --provider standalone --runtime bun` |
 
-| Runtime        | Package          | Reach for it when                                                      |
-| -------------- | ---------------- | ---------------------------------------------------------------------- |
-| Express        | `@pikku/express` | An existing Express app, or you want static assets and upload handling |
-| Fastify        | `@pikku/fastify` | An existing Fastify app, or you want its stricter defaults             |
-| uWebSockets.js | `@pikku/uws`     | Highest throughput, HTTP and WebSocket on one port                     |
-| ws             | `@pikku/ws`      | WebSocket only, attached to an `http.Server` you own                   |
+Standalone builds and `pikku binary` use Bun AOT by default. Build with Bun 1.5+
+on the target platform. For cross-compilation or an app that requires JIT, set
+`PIKKU_COMPILE_AOT=0` explicitly at build time. An AOT error fails the build.
 
-**Per-invocation runtimes** are handed a request and torn down. Services are
-cached in module scope across warm invocations, and the deploy codegen writes
-that caching for you.
+Pikku loads the generated wiring, builds services, starts the scheduler and owns server shutdown.
+Keep application construction in `pikkuServices` and application hooks in `pikkuServerLifecycle`.
+A host can supply `pikkuPlatformServices` through `--platform-services` for dev and serve,
+or `--platformServices` for the standalone build. See `pikku-services`.
+Smoke-test the requested command or packaged binary and check a real route and any scheduled work.
 
-| Runtime            | Package                  | Reach for it when                                       |
-| ------------------ | ------------------------ | ------------------------------------------------------- |
-| AWS Lambda         | `@pikku/lambda`          | API Gateway, EventBridge, SQS                           |
-| Cloudflare Workers | `@pikku/cloudflare`      | Edge, Durable Objects for channels                      |
-| Azure Functions    | `@pikku/azure-functions` | Azure hosting — note channels are not implemented       |
-| Next.js            | `@pikku/next`            | Pikku behind Next routes, or RPC from Server Components |
+## When the user explicitly wants to own the server
+
+Start from the matching [Pikku recipe](https://github.com/pikkujs/pikku/tree/main/recipes)
+at the project's version. A request for HTTP, Bun, WebSockets or a standalone executable
+alone uses the managed path above.
+
+| Requested integration                        | Recipe under `recipes/`                        |
+| -------------------------------------------- | ---------------------------------------------- |
+| Dedicated Express or Fastify server          | `express` or `fastify`                         |
+| Mount in an existing Express or Fastify app  | `express-middleware` or `fastify-plugin`       |
+| Direct Bun, uWebSockets.js or ws integration | `bun`, `uws` or `ws`                           |
+| Next.js                                      | `nextjs`                                       |
+| AWS Lambda                                   | `aws-lambda` or `aws-lambda-websocket`         |
+| Cloudflare                                   | `cloudflare-workers` or `cloudflare-websocket` |
+
+## Provider behaviour
+
+**Per-invocation runtimes cannot run everything.** On serverless targets a
+`wireTriggerSource` never starts (no trigger worker exists there, and the
+`target: 'server'` container does not start one); use `wireTriggerWebhookSource`
+or poll from a scheduled task. `setTimeout` and `setInterval` do not outlive the
+invocation either, and `pikku validate` fails on them (PKU731, `lint.timers`) unless the function is `deploy: 'server'`.
+The full table is at the top of the provider reference (`references/cloudflare.md`).
 
 Then read the reference for the one you picked: `references/express.md`,
 `references/fastify.md`, `references/uws.md`, `references/ws.md`,
 `references/nextjs.md`, `references/lambda.md`, `references/cloudflare.md`,
 `references/azure.md`.
 
-## The bootstrap every runtime shares
+## Standalone local content
 
-Importing the generated bootstrap registers your wirings; nothing routes without
-it. `createConfig` and `createSingletonServices` come from your own
-`services.ts`.
-
-```typescript
-import './.pikku/pikku-bootstrap.gen.js'
-import { createConfig, createSingletonServices } from './services.js'
-
-const config = await createConfig()
-const singletonServices = await createSingletonServices(config)
-```
-
-A long-running server takes it from there. A per-invocation runtime wraps the
-same two calls in a memoised factory, because the module may be reused across
-invocations — every `@pikku/*` serverless package ships those factories, and
-hand-written handlers are for the cases the deploy codegen does not cover.
+For a standalone build using the built-in content store, provision `PIKKU_CONTENT_SIGNING_KEY` at runtime through the platform secret service or, when absent, the environment. Generate 32 random bytes once per stage and encode them as base64. Keep the key stable across restarts and replicas. Builds, migrations and hosts supplying their own content service need no local signing key. Keep the asset route distinct from the frontend's static prefix.
 
 ## What differs, and where it bites
 
@@ -112,12 +116,8 @@ that must fire separately.
 
 ### CORS and health checks are not uniform
 
-- **Express** registers the health check in the **constructor**, so it answers
-  before any middleware and cannot be wrapped in auth. `enableCors` must be
-  called before `init()`.
-- **Fastify** registers it in `init()`, so nothing answers before that runs. Its
-  `enableCors` exists but **throws `Method not implemented.`** — register
-  `@fastify/cors` yourself.
+- **Express** registers its health check before middleware, so it bypasses middleware auth.
+- **Fastify** uses `@fastify/cors`. Its `enableCors` throws `Method not implemented.`.
 - **uWS** registers it in `init()` and has **no** `enableCors`, no static assets
   and no `content` support at all.
 - Serverless runtimes have neither; the platform in front of them owns both.

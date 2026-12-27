@@ -72,7 +72,8 @@ function generateAgents(
     agentsObj[agentName] = { outputType }
   }
 
-  let agentsStr = 'export type AgentMap = {\n'
+  let agentsStr =
+    '/** Agent names in this package and the output type of each agent. */\nexport type AgentMap = {\n'
   for (const [agentName, handler] of Object.entries(agentsObj)) {
     agentsStr += `  readonly '${agentName}': AgentHandler<${handler.outputType}>,\n`
   }

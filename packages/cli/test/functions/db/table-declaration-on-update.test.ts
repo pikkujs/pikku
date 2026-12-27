@@ -177,41 +177,24 @@ describe('declareOnlyOnUpdateProblems', () => {
     )
   })
 
-  test('mysql looks for the attribute, the others for a trigger on the column', () => {
-    const none = { triggers: [], attributes: new Set<string>() }
+  test('looks for an UPDATE trigger on the column', () => {
+    const none = { triggers: [] }
     assert.match(
-      declareOnlyOnUpdateProblems(tables, none, 'mysql')[0]!,
-      /ON UPDATE attribute/
-    )
-    assert.deepEqual(
-      declareOnlyOnUpdateProblems(
-        tables,
-        { triggers: [], attributes: new Set(['t.c']) },
-        'mysql'
-      ),
-      []
+      declareOnlyOnUpdateProblems(tables, none)[0]!,
+      /no UPDATE trigger/
     )
     const elsewhere = {
       triggers: [
         { name: 'x', table: 'other', definition: 'before update (c)' },
       ],
-      attributes: new Set<string>(),
     }
-    assert.equal(
-      declareOnlyOnUpdateProblems(tables, elsewhere, 'postgres').length,
-      1
-    )
+    assert.equal(declareOnlyOnUpdateProblems(tables, elsewhere).length, 1)
     assert.deepEqual(
-      declareOnlyOnUpdateProblems(
-        tables,
-        {
-          triggers: [
-            { name: 'x', table: 't', definition: 'BEFORE UPDATE ON t ... c' },
-          ],
-          attributes: new Set(),
-        },
-        'postgres'
-      ),
+      declareOnlyOnUpdateProblems(tables, {
+        triggers: [
+          { name: 'x', table: 't', definition: 'BEFORE UPDATE ON t ... c' },
+        ],
+      }),
       []
     )
   })

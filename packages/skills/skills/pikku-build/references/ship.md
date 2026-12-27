@@ -18,8 +18,8 @@ bunx --bun pikku deploy apply --provider standalone
 ```
 
 `standalone` comes from the installed `@pikku/deploy-standalone` adapter: it
-bundles the project into a single unit and emits either a `bundle.js` you run
-with Node, or a self-contained executable compiled with `bun build --compile`.
+bundles the project into a single unit and emits a self-contained
+executable using Bun AOT by default. See `pikku-deploy` for cross-compilation.
 `cloudflare` (the default) and `aws` are the other providers — read the
 `pikku-deploy` skill before using it, as it ships the handler
 factories the deploy codegen expects, and hand-rolling an `ExportedHandler` is
@@ -33,6 +33,14 @@ runs its `createPlatformServices` before your `createSingletonServices`, and its
 a column coercion map and that module returns a `kysely`, the build attaches the
 coercion plugin to it. See `docs/services.md`.
 
+**What serverless targets run:** HTTP and RPC, channels, MCP (known deploy bug, pikkujs/pikku#2806), agents, queues,
+scheduled tasks, workflows and `wireTriggerWebhookSource`. **`wireTriggerSource`
+is not supported**: no trigger worker exists there, so a source never
+starts and its consumers never fire. `plan` warns when it finds one. Switch the
+source to `wireTriggerWebhookSource`, or poll from a scheduled task, or deploy
+the project with `standalone`. Timers (`setTimeout`, `setInterval`) never fire
+in a serverless function and fail `pikku validate` as PKU731.
+
 Always run `plan` before `apply`, and read it. It names what will be created,
 updated and deleted — the deletions are the reason to look.
 
@@ -42,10 +50,12 @@ updated and deleted — the deletions are the reason to look.
 bunx --bun pikku ci                          # in place: codegen, validate, audit, test, app build
 bunx --bun pikku ci -p standalone            # the same in a clean worktree, plus deploy plan
 bunx --bun pikku ci -p standalone --deploy   # and apply that plan, without rebuilding
+bunx --bun pikku ci -p cloudflare --providerModules cloudflare=/opt/host/deploy-cloudflare/index.js
+                                             # a host's own provider, from outside the project
 ```
 
 It runs bootstrap, `db migrate` (local databases only, regenerating the db types),
-`emails generate`, `all --failOnError`, `validate`, `audit --failOn high`, the
+`all --failOnError`, `validate`, `audit --failOn high`, the
 root `test` script, then the app builds, and stops at the first failed step
 with a non-zero exit. It never prompts.
 
@@ -149,10 +159,27 @@ prefix, everything else under `/api/*` reaches the pikku server unprefixed. Get
 this wrong and sign-in fails on one app only, which is a miserable thing to debug.
 
 To serve one frontend from the pikku server's own origin instead — one binary,
-one hostname, first-party cookies — give its `frontends` entry `"serve": {}`
+one hostname, first-party cookies — give its `frontends` entry `"serve": true`
 (`urlPrefix` defaults to `/`, `spaFallback` to true). `pikku serve`, `pikku dev`
 and a standalone deploy then mount its built `dist`. `pikku app build` makes it, so
 build the frontend first. Only one entry may set `serve`.
+
+A `kind: "ssr"` frontend with `"serve": true` deploys through `standalone` only
+(`pikku serve` refuses it). The binary renders it in process: `dist/client/` is
+embedded, and every request no asset or wired route claims goes to the
+`fetch(request)` of the default export of `dist/server/server.js`, which is what
+TanStack Start builds. `/api` stays the backend's: `/api/*` reaches a route wired
+under `/api` as written, and any other one without the prefix. A proxy in front
+of the binary must forward `/api` untouched. Because every backend route also
+answers under `/api`, a proxy rule matching raw paths has to cover both forms. A
+method no route is wired for on a backend path is rendered by the frontend. The
+`serve.urlPrefix` of an ssr frontend must be `/`. Set `frontendIdleTimeout` in
+`createConfig` to control how many seconds a render can stay quiet. It defaults
+to `idleTimeout` when configured, otherwise to 120 seconds.
+
+Do not build the SSR origin from the `Host` header, which the client chooses. The
+generated `rpc.gen.ts` derives it from the request, so pin `Host` in a proxy
+before exposing the binary to untrusted clients.
 
 To ship an app as a desktop or Android app, read the native-app reference (see SKILL.md).
 
@@ -166,6 +193,17 @@ bunx --bun pikku scenario run local --spawn --coverage
 bunx --bun pikku scenario run local --spawn --run browser
 bun run build                     # every frontend workspace, type-checked
 ```
+
+`validate` also holds binary files to Git LFS (images, video, audio, 3D and
+print files, documents, fonts, archives, compiled code, databases and model
+weights; text such as SVG stays in git). It judges the files git holds. An
+unfetched LFS pointer warns, and is an error with `--strict` (`git lfs pull`,
+and in CI check out with `lfs: true`). A binary outside LFS, one committed as
+plain content, or a repository without `git lfs install` is a warning; missing
+`.gitattributes` rules for types the project does not hold yet are `info`.
+Nothing rewrites history. `validate.rules` in `pikku.config.json` changes any
+`git-lfs-*` severity, and `-filter` on a path in `.gitattributes` keeps that
+file in git on purpose.
 
 Keep `--coverage` on the release run even though you have been reading it per
 changeset (§7a). Each of those readings only covered the functions that

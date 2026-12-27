@@ -3,7 +3,7 @@
  * Demonstrates basic create, read, update, delete operations
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Task lifecycle workflow: create, get, update, delete

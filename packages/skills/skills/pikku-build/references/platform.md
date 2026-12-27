@@ -57,17 +57,17 @@ the documented omission because it claims to be finished.
 Most surfaces are switched on by the CLI rather than hand-wired:
 
 ```sh
-bunx --bun pikku enable workflow      # workflow workers
+bunx --bun pikku enable workflow      # HTTP routes for exposed workflows
 bunx --bun pikku enable agent         # public agent endpoints
-bunx --bun pikku enable events        # realtime events channel + SSE stream
+bunx --bun pikku enable events        # compatibility file only, see Realtime below
 bunx --bun pikku enable mesh-rpc      # mesh RPC queue worker + HTTP endpoint
 bunx --bun pikku enable webhook       # outgoing webhook delivery queue worker
 bunx --bun pikku enable scenarios     # scenario instrumentation
 bunx --bun pikku enable rpc           # public RPC endpoint
 ```
 
-Each scaffolds a `*.gen.ts` and wires it. Run the enable, then `pikku all`, then
-write the function — not the other way round.
+Check existing scaffold settings and run only the commands that the app needs.
+Regenerate with `pikku all` and exercise the resulting behaviour.
 
 ## The surfaces
 
@@ -126,8 +126,9 @@ questions over the app's own data is the showcase; a general chatbot is not.
 
 ### Realtime and events — `pikku-wiring`
 
-`pikku enable events` gives a realtime channel plus an SSE stream, and the
-generated typed client.
+Use a `pikkuSubscribeFunc` to decide which topic the caller can follow.
+Wire it to an SSE route or a channel action and regenerate the typed client.
+The events scaffold alone provides no route.
 
 - **Motivation test:** two people looking at the same thing at the same time, or
   a long operation whose progress matters.
@@ -161,10 +162,10 @@ the code to stop being English: identifiers are English in every project, and
 the language of `description`/`title`/`template` is `metaLocale` in
 `pikku.config.json`. The app workflow's §1a covers it.
 
-### Emails — `pikku-emails`
+### Emails — `pikku-emails`, `pikku-react-email`
 
-Templates in `emails/`, rendered and sent through the injected `email` service,
-localised like every other string. The base workflow asks for one; **a showcase
+React components in `packages/emails`, rendered and sent through the injected `email`
+service, localised like every other string. The base workflow asks for one; **a showcase
 sends three** — a welcome, a transactional confirmation, and one sent from a
 schedule or queue rather than a request, because that is the interesting path.
 
@@ -218,8 +219,12 @@ bunx --bun pikku scenario run local --spawn --coverage
 bunx --bun pikku scenario run local --spawn --run browser
 ```
 
-- `--strict-meta` fails an agent tool with no description, and a `pikkuPermission`
-  that never uses its data (PKU586).
+- `--strict-meta` fails an agent tool with no description, a `pikkuPermission`
+  that never uses its data (PKU586), and a `wireMessaging` whose `platform` has no
+  `messaging` setup in any `definePlugin` (PKU372), a `wireTrigger` no source
+  fires (PKU374), a wired trigger with no `description` (PKU376), a webhook
+  source with no `triggerSources` entry (PKU377), and a `keys` step naming a
+  secret that is neither declared nor the source's credential (PKU378).
 - `--security` runs the data-classification lint over function return types,
   catching a `Pii`/`Secret` field leaking through an exposed function. Expensive;
   worth it here.
@@ -239,5 +244,5 @@ built.
 
 - Base workflow: the app workflow, which this file adds to
 - Per-surface skills: `pikku-workflow`, `pikku-wiring`, `pikku-agent`,
-  `pikku-i18n`, `pikku-emails`,
+  `pikku-i18n`, `pikku-emails`, `pikku-react-email`,
   `pikku-meta`, `pikku-addon`, `pikku-auth`, `pikku-services`

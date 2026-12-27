@@ -1,3 +1,9 @@
+/** The schema package the project can resolve, which the generated `pikkuServices` builds a default `schema` from. */
+export interface DefaultSchemaService {
+  name: string
+  from: string
+}
+
 /**
  * Generates the setup surface — the factories a project declares exactly once,
  * at the point the application is brought up: config, singleton services,
@@ -11,18 +17,28 @@ export const serializeSetupTypes = (
   configTypeName: string | undefined,
   requiredServicesTypeImport: string,
   allowShadowedServices: string[] = [],
-  { addon = false }: { addon?: boolean } = {}
+  {
+    addon = false,
+    schemaService,
+    namedServicesPath,
+  }: {
+    addon?: boolean
+    schemaService?: DefaultSchemaService
+    namedServicesPath?: string
+  } = {}
 ) => {
   return `/**
  * Config and service factory definitions, declared once per application
  */
 
 import { pikkuState as __pikkuState } from '@pikku/core/state'
-import { CreateWireServices${addon ? '' : ', ServerLifecycle'} } from '@pikku/core/types'
+import { withCoreServiceDefaults as __withCoreServiceDefaults } from '@pikku/core/internal/platform-services'
+import type { CoreServiceDefaults } from '@pikku/core/internal/platform-services'
+${schemaService ? `import { ${schemaService.name} as __DefaultSchemaService } from '${schemaService.from}'\n` : ''}import { CreateWireServices${addon ? '' : ', ServerLifecycle'} } from '@pikku/core/types'
 import type { SingletonServices } from '${functionTypesImportPath}'
 ${configTypeImport}
 ${requiredServicesTypeImport}
-/**
+${namedServicesPath ? `import { wireNamedServices } from '${namedServicesPath}'\n` : ''}/**
  * This project's own config — whatever \`createConfig\` returns. Every singleton
  * service is built from it.
  */
@@ -41,9 +57,17 @@ export const pikkuConfig = (
   func: (variables?: any, ...args: any[]) => Promise<Config>
 ) => func
 
+/** Whether \`created\` holds \`host\` as one of its own fields: a wrapper of the host's service rather than a replacement. */
+const __wraps = (created: unknown, host: unknown): boolean =>
+  typeof created === 'object' && created !== null && Object.values(created).includes(host)
+
 /**
  * Creates a Pikku singleton services factory.
  * Use this to define services that are created once and shared across all requests.
+ *
+ * The runtime passes the logger, variables, secrets and (with a schema package
+ * installed) schema in \`existingServices\`, building defaults for any the host
+ * did not pass; the factory hands them on and adds the app's own services.
  *
  * @param func - Singleton services factory function
  * @returns The singleton services factory function
@@ -53,24 +77,25 @@ export const pikkuConfig = (
  * export const createSingletonServices = pikkuServices(async (config, existingServices) => {
  *   return {
  *     config,
- *     logger: new CustomLogger(),
- *     db: await createDatabaseConnection(config.dbUrl)
+ *     db: await createDatabaseConnection(config.dbUrl, existingServices.logger)
  *   }
  * })
  * \`\`\`
  */
 export const pikkuServices = (
-  func: (config: Config, existingServices: Partial<SingletonServices>) => Promise<Partial<Omit<RequiredSingletonServices, 'auth'>>>
+  func: (config: Config, existingServices: Omit<Partial<SingletonServices>, keyof CoreServiceDefaults> & CoreServiceDefaults${schemaService ? " & Required<Pick<CoreServiceDefaults, 'schema'>>" : ''}) => Promise<Partial<Omit<RequiredSingletonServices, 'auth'>>>
 ) => {
-  return async (config: Config, existingServices: Partial<SingletonServices> = {}) => {
+  return async (config: Config, hostServices: Partial<SingletonServices> = {}) => {
+    const existingServices = __withCoreServiceDefaults(hostServices${schemaService ? ', (logger) => new __DefaultSchemaService(logger)' : ''})
     const createdServices = await func(config, existingServices)
     const services = { ...existingServices, ...createdServices }
     const allowedToShadow = new Set<string>(${JSON.stringify(allowShadowedServices)})
     const shadowed = Object.keys(createdServices).filter(
       (name) =>
         !allowedToShadow.has(name) &&
-        (existingServices as any)[name] !== undefined &&
-        (existingServices as any)[name] !== (createdServices as any)[name]
+        (hostServices as any)[name] !== undefined &&
+        (hostServices as any)[name] !== (createdServices as any)[name] &&
+        !__wraps((createdServices as any)[name], (hostServices as any)[name])
     )
     if (shadowed.length > 0) {
       ;(services as any).logger?.warn?.(
@@ -90,7 +115,7 @@ export const pikkuServices = (
         return authInstance
       }
     }
-    const resolved = services as RequiredSingletonServices
+    const resolved = ${namedServicesPath ? 'await wireNamedServices(services as RequiredSingletonServices)' : 'services as RequiredSingletonServices'}
     __pikkuState(null, 'package', 'singletonServices', resolved as any)
     return resolved
   }
@@ -119,6 +144,8 @@ ${
   addon
     ? ''
     : `
+export { pikkuPlatformServices, stopSingletonServices, type PlatformServicesContext } from '@pikku/core/lifecycle'
+
 /**
  * Declares the work to run around the server's life: \`beforeStart\`,
  * \`afterStart\`, \`beforeStop\` and \`afterStop\`. Each is optional and receives
@@ -126,9 +153,9 @@ ${
  * needs a service — migrations, seeding, starting a queue consumer — belongs
  * here rather than in the services factory.
  *
- * Export exactly one, from anywhere in \`sourceDirs\`. Only \`pikku dev\` and
- * \`pikku serve\` run these hooks; a runtime that owns its own entrypoint does
- * not.
+ * Export one declaration from the inspected source when hooks are needed.
+ * The CLI runs them in \`pikku dev\` and \`pikku serve\`. The standalone provider
+ * also includes these hooks in the generated executable.
  *
  * Order is beforeStart, the server starts, afterStart; on shutdown beforeStop,
  * services stop, the server stops, afterStop. \`afterStop\` runs once the

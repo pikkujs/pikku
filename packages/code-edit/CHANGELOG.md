@@ -1,5 +1,88 @@
 # @pikku/code-edit
 
+## 0.12.19
+
+### Patch Changes
+
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- Updated dependencies [9f33cfd]
+- Updated dependencies [382dc58]
+- Updated dependencies [1106fa4]
+- Updated dependencies [81b4e3a]
+  - @pikku/inspector@0.12.136
+
+## 0.12.18
+
+### Patch Changes
+
+- 14d0ce9: Move the email singleton to messaging.email. Update service declarations, auth callbacks and allowShadowedServices to use messaging. Add typed message definitions and provider-specific renderers.
+- Updated dependencies [e8b208d]
+- Updated dependencies [21909d7]
+- Updated dependencies [f4dcde6]
+  - @pikku/inspector@0.12.134
+
+## 0.12.17
+
+### Patch Changes
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- Updated dependencies [573a1e3]
+- Updated dependencies [f3e1500]
+- Updated dependencies [ca1c168]
+  - @pikku/inspector@0.12.131
+
+## 0.12.16
+
+### Patch Changes
+
+- ecbbc3e: Admin addon: the People screens' backend. `listUsers` now says what kind of account each user is (person, bot or guest), when they last signed in and their two-step state, and takes `filter` and `includeCounts`. New: `getUser`, `revokeUserSession`, `unlockUserTwoFactor`, `resetUserTwoFactor`, `createUserApiKey`, `revokeUserApiKey`, `createMachineUser`, `setMachineUserOwner`, `getSignInSetup` and `setSignInPolicy`, with new `admin:users:twoFactor`, `admin:users:keys`, `admin:users:machine`, `admin:signin:*`, `admin:orgs:*` and `admin:apps:*` scopes.
+
+  `@pikku/better-auth` gains the `pikkuMachineUser()` and `pikkuTwoFactorPolicy()` plugins, the `PIKKU_SIGN_IN_POLICY` helpers (`parseSignInPolicy`, `validateSignInPolicy`, `mustUseTwoFactor`) and the helpers behind the new functions.
+
+  The org, team and OAuth app functions: `listOrganizations`, `getOrganization`, `createOrganization`, `deleteOrganization`, `addOrganizationMember`, `setOrganizationMemberRole`, `removeOrganizationMember`, `inviteToOrganization`, `cancelInvitation`, `resendInvitation`, `setOrganizationMemberLimit`, `createTeam`, `getTeam`, `deleteTeam`, `addTeamMember`, `removeTeamMember`, `listOAuthClients`, `rotateOAuthClientSecret`, `revokeOAuthClientTokens`, `setOAuthClientDisabled` and `setOAuthClientOwner`.
+
+  `@pikku/code-edit` gains the dependency-free `@pikku/code-edit/auth-source-edit` entry: `AUTH_PLUGIN_RECIPES`, `AUTH_PLUGIN_OPTIONS`, `CORE_AUTH_SECTIONS` and a token-scanning editor for the `pikkuBetterAuth(...)` file (`setAuthPlugin`, `authPluginsIn`, `setAuthPluginOption`, `readAuthOptions`, `setAuthOptions`) that turns a plugin or a setting on and off as a text edit.
+
+  `@pikku/core`: an addon's `variableGrants` and `globalVariables` now also hold on the RPC call path (`rpc.invoke` and the exposed RPC routes), where they were dropped.
+
+- c3307a0: Organization admin: decisions read every row instead of a capped page, hooks
+  and invitation mail run outside the per-organization queue, a failing
+  after-hook is logged instead of failing a saved change, a failed post-insert
+  check undoes its insert, `beforeAddMember` cannot move the row to another
+  person or organization, a direct add hands `membershipLimit` the person being
+  added, cascades detect real transactions, and deleting an organization or team
+  clears sessions kept in secondary storage. `variableSet` refuses an alias that
+  resolves to `PIKKU_SIGN_IN_POLICY`. The auth source editor no longer swallows a
+  bare side-effect import when it removes a template's import.
+- Updated dependencies [5c88547]
+- Updated dependencies [3129e14]
+- Updated dependencies [d53e6cd]
+- Updated dependencies [853926a]
+- Updated dependencies [539ad26]
+- Updated dependencies [88937cb]
+- Updated dependencies [33728e3]
+- Updated dependencies [417266e]
+- Updated dependencies [cac979e]
+- Updated dependencies [79a22df]
+  - @pikku/inspector@0.12.130
+
+## 0.12.15
+
+### Patch Changes
+
+- 8dc3d59: `@pikku/code-edit` depends on `@pikku/inspector` (`@pikku/inspector/native`) instead of `@pikku/inspector-go`. It runs whichever native inspector binary the host configured with `setInspectorBinary`, which the host gets from `@pikku/inspector-go` or `@pikku/inspector-rs`.
+- d290fa8: Breaking: the HTML email templates are gone. Emails are React components in a `packages/emails` package built with `@pikku/react-email`, and the project's email service renders them when it sends.
+
+  Removed: `pikku emails generate`, `init`, `catalog` and `add`, `pikku meta emails`, the `layout-emails-in-package` finding, `renderEmail` and its types, `MetaService.getEmailMeta` and `getEmailTemplateAssets`, `emailsMeta` and the email count in `WiringService.readAllMeta`, `@pikku/code-edit/emails`, `CodeEditService.updateEmailTemplate` and the re-branding of `emails/theme.json` when a theme is applied. A `pikku.config.json` that sets `emailTemplatesDir` is refused with what to do instead. The `placeholder-brand-email` check now reads `packages/emails/src/brand.ts`.
+
+- ef9ec16: Remove `writeJsxStyle` and `JsxStyleError` from `@pikku/code-edit`, and the `writeJsxStyle` helper from `@pikku/inspector-go` and the `pikku-inspect` binaries. Callers write Tailwind classes themselves, with `readJsxProps` and `writeJsxProp` still available for literal props.
+- 7b1bdd3: `pikku validate` no longer reports a fresh clone's missing `routeTree.gen.ts` and `src/paraglide` output as a dozen raw `Cannot find module` errors. Each is now one finding that says the file is generated by another tool and names the step to run: `pikku check` (it generates the route tree and compiles the messages before type-checking).
+- Updated dependencies [c85dd4f]
+- Updated dependencies [8dc3d59]
+- Updated dependencies [55134eb]
+- Updated dependencies [29ebd71]
+  - @pikku/inspector@0.12.127
+
 ## 0.12.14
 
 ### Patch Changes

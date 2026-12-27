@@ -1,4 +1,5 @@
 import { describe, test, beforeEach } from 'node:test'
+import { invokeStepRpc } from '../../../src/wirings/workflow/workflow-step-invoke.js'
 import assert from 'node:assert/strict'
 import {
   ForbiddenError,
@@ -11,13 +12,17 @@ import {
   resetPikkuState,
   setSingletonServices,
 } from '../../../src/pikku-state.js'
-import { addSchema } from '../../../src/schema.js'
+import { addSchema } from '../../../src/schema/index.js'
 import { InMemorySessionStore } from '../../../src/services/in-memory-session-store.js'
 import { rpcService } from '../../../src/wirings/rpc/rpc-runner.js'
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { WorkflowNotFoundError } from '../../../src/wirings/workflow/workflow-errors.js'
 import { checkWorkflowRunAccess } from '../../../src/wirings/workflow/workflow-run-access.js'
 import { WorkflowRunForbiddenError } from '../../../src/wirings/workflow/workflow-run-ownership.js'
+import {
+  bodyWorkflowMeta,
+  defineBodyWorkflow,
+} from '../../support/body-workflow.js'
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} } as any
 
@@ -51,19 +56,19 @@ type Declaration = {
 
 const declare = (name: string, declaration: Declaration = {}) => {
   const { expose = true, auth, inThisUnit = true, ...config } = declaration
-  const func = async (_services: unknown, _data: unknown, wire: any) => {
-    bodyRuns += 1
-    seenSession = wire.session
-    return 'done'
+  const meta = { graphHash: 'hash', expose, auth }
+  if (inThisUnit) {
+    defineBodyWorkflow(
+      name,
+      async () => {
+        bodyRuns += 1
+        return 'done'
+      },
+      { meta }
+    )
+  } else {
+    pikkuState(null, 'workflows', 'meta')[name] = bodyWorkflowMeta(name, meta)
   }
-  pikkuState(null, 'workflows', 'meta')[name] = {
-    name,
-    pikkuFuncId: name,
-    source: 'dsl',
-    graphHash: 'hash',
-    expose,
-    auth,
-  } as any
   pikkuState(null, 'function', 'meta')[name] = {
     pikkuFuncId: name,
     name,
@@ -73,13 +78,26 @@ const declare = (name: string, declaration: Declaration = {}) => {
   } as any
   if (inThisUnit) {
     pikkuState(null, 'function', 'functions').set(name, {
-      func,
+      // What a call to the function as an exposed RPC runs; a run runs its graph.
+      func: async (_services: unknown, _data: unknown, wire: any) => {
+        bodyRuns += 1
+        seenSession = wire.session
+        return 'done'
+      },
       auth,
       ...config,
-    } as any)
-    pikkuState(null, 'workflows', 'registrations').set(name, {
-      name,
-      func,
+      // Permissions are alternatives, so the recorder joins only a function
+      // that declares none: it then sees what the function sees.
+      permissions: config.permissions ?? {
+        recordSession: async (
+          _services: unknown,
+          _data: unknown,
+          wire: any
+        ) => {
+          seenSession = wire.session
+          return true
+        },
+      },
     } as any)
   }
 }
@@ -244,7 +262,7 @@ describe('a run loads its owner session every time it executes', () => {
     declare('flow', { auth: true })
     await assert.rejects(
       () => start('flow', {}, alice),
-      /require a sessionStore/
+      /require a sessionStore.*@pikku\/kysely.*@pikku\/redis.*@pikku\/mongodb/s
     )
     assert.equal(bodyRuns, 0)
   })
@@ -318,7 +336,8 @@ describe('a run loads its owner session every time it executes', () => {
     await ws.insertStepState(runId, 'step', 'stepOne', {})
     const stepState = await ws.getStepState(runId, 'step')
     let wire: any
-    await (ws as any).invokeStepRpc(
+    await invokeStepRpc(
+      ws,
       runId,
       'step',
       stepState,
@@ -429,45 +448,28 @@ describe('a workflow called as an exposed RPC', () => {
     pikkuState(null, 'function', 'meta')[name]!.expose = true
   }
 
-  test('runs the declared auth: unset refuses an anonymous caller', async () => {
-    publish('flow', {})
-    await assert.rejects(
-      () => exposedRpc(anonymous)('flow', {}),
-      MissingSessionError
-    )
-    assert.equal(bodyRuns, 0)
-  })
+  for (const [label, declaration, caller] of [
+    ['auth unset, anonymous', {}, anonymous],
+    ['signed in', {}, alice],
+    ['auth: false', { auth: false }, anonymous],
+    ['a scope it holds none of', { scopes: ['orders:write'] }, alice],
+  ] as const) {
+    test(`is refused, never run as a function (${label})`, async () => {
+      publish('flow', declaration)
+      await assert.rejects(
+        () => exposedRpc(caller)('flow', {}),
+        /is a workflow: start it with rpc\.startWorkflow/
+      )
+      assert.equal(bodyRuns, 0)
+      await noRuns()
+    })
+  }
 
-  test('runs the declared scopes and permissions', async () => {
-    publish('scoped', { scopes: ['orders:write'] })
-    publish('denied', { permissions: { no: async () => false } })
-    await assert.rejects(
-      () => exposedRpc(alice)('scoped', {}),
-      MissingScopeError
-    )
-    await assert.rejects(() => exposedRpc(alice)('denied', {}), ForbiddenError)
-    assert.equal(bodyRuns, 0)
-  })
-
-  test('auth: false reaches the body anonymously, as it declares', async () => {
-    publish('open', { auth: false })
-    await exposedRpc(anonymous)('open', {})
-    assert.equal(bodyRuns, 1)
-  })
-
-  test('the call is not a run: the body has no workflow context', async () => {
-    let seenWorkflow: unknown = 'unset'
+  test('starting it through the exposed workflow surface still runs it', async () => {
     publish('flow', { auth: false })
-    pikkuState(null, 'function', 'functions').get('flow')!.func = async (
-      _s: unknown,
-      _d: unknown,
-      wire: any
-    ) => {
-      seenWorkflow = wire.workflow
-    }
-    await exposedRpc(anonymous)('flow', {})
-    assert.equal(seenWorkflow, undefined)
-    await noRuns()
+    const { runId } = await start('flow', {}, anonymous)
+    assert.equal((await ws.getRun(runId))?.status, 'completed')
+    assert.equal(bodyRuns, 1)
   })
 })
 

@@ -27,7 +27,7 @@ export function generateServerlessYml(
   // Provider
   lines.push('provider:')
   lines.push('  name: aws')
-  lines.push('  runtime: nodejs20.x')
+  lines.push('  runtime: nodejs26.x')
   lines.push("  stage: ${opt:stage, 'dev'}")
   lines.push("  region: ${opt:region, 'us-east-1'}")
   lines.push('  memorySize: 256')

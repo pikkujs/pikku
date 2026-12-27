@@ -6,7 +6,7 @@
     "pikku": "pikku all && pikku db migrate",
     "tsc": "tsc --noEmit",
     "build": "pikku all && pikku db migrate && tsc --noEmit",
-    "test": "pikku all && pikku db migrate && tsc --noEmit && tsx test-scenario-mutate.ts"
+    "test": "pikku all && pikku db migrate && tsc --noEmit && pikku scenario run local --spawn --features compilerFeature && tsx test-scenario-mutate.ts && tsx test-scenario-local-steps.ts && tsx test-scenario-platform-services.ts"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
@@ -23,8 +23,8 @@
     "@pikku/kysely": "workspace:^",
     "@pikku/kysely-sqlite": "workspace:^",
     "@pikku/schema-cfworker": "workspace:*",
-    "better-auth": "^1.7.10",
-    "kysely": "^0.29.6"
+    "better-auth": "^1.7.30",
+    "kysely": "^0.29.10"
   },
   "imports": {
     "#pikku/scenario": "./.pikku/scenarios/pikku-scenario-types.gen.ts",

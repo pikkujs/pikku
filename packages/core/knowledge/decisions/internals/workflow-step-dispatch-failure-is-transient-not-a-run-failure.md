@@ -31,3 +31,14 @@ catch that calls `updateRunStatus(runId, 'failed', ...)`, swallowing it so the
 run silently stalls, or reordering `setStepScheduled` above `dispatchStep` /
 `scheduleSleep` to "keep the status writes together". Each strands or kills a
 run that a redelivered orchestrator tick would have recovered on its own.
+
+The same separation applies on the way back. After the worker stores a
+successful result, the only work left is waking the orchestrator. A failed
+wake can cause the queue to deliver the job again. The worker must leave
+the outcome intact and retry the wake without invoking the function. An
+unrelated redelivery must never release a manual suspension.
+
+The worker checks the run before claiming a job and again before invoking it.
+Cancellation can land during the claim. An unstarted first attempt has no
+effect to undo, while a running attempt can still produce one. The unwind
+waits for running work and permits compensation jobs to proceed.

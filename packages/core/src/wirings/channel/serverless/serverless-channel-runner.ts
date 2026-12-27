@@ -1,9 +1,12 @@
+import { bindChannelState } from '../channel-state.js'
 import type {
   CoreUserSession,
   PikkuRawWire,
   WireServices,
 } from '../../../types/core.types.js'
 import { closeWireServices } from '../../../utils.js'
+import { isProduction } from '../../../env.js'
+import { getErrorResponse } from '../../../errors/error-handler.js'
 import { processMessageHandlers } from '../channel-handler.js'
 import { openChannel } from '../channel-runner.js'
 import type {
@@ -158,10 +161,7 @@ export const runChannelConnect = async ({
       channelName: channelConfig.name,
     })
     channelHandler.trace = trace
-    channel.setState = (state) => channelStore.setState(channelId, state)
-    // knowledge: decisions/internals/channel-state-accessors-are-unsound-generics-that-every-implementation-asserts.md
-    channel.getState = () => channelStore.getState(channelId) as never
-    channel.clearState = () => channelStore.clearState(channelId)
+    bindChannelState(channel, channelStore)
 
     const wire: PikkuRawWire = {
       channel,
@@ -249,10 +249,7 @@ export const runChannelDisconnect = async ({
     openingData,
     channelName,
   })
-  channel.setState = (state) => channelStore.setState(channelId, state)
-  // knowledge: decisions/internals/channel-state-accessors-are-unsound-generics-that-every-implementation-asserts.md
-  channel.getState = () => channelStore.getState(channelId) as never
-  channel.clearState = () => channelStore.clearState(channelId)
+  bindChannelState(channel, channelStore)
 
   const userSession = new PikkuSessionService<CoreUserSession>(
     singletonServices.sessionStore
@@ -311,8 +308,9 @@ export const runChannelDisconnect = async ({
  * @param params - The connection and its store.
  * @param data - The message as received.
  * @returns The handler's reply. When the handler throws, the error is logged and
- *   `{ error, errorName }` is returned with the error's message, so the runtime
- *   can send it to the client. Throw errors whose messages are safe to show.
+ *   `{ error, errorId }` is returned for the runtime to send to the client, as
+ *   the local runner does: a registered error's message is sent, and any other
+ *   error's message and name are sent only outside production.
  * @throws Whatever the store throws for a channel it does not hold.
  */
 export const runChannelMessage = async (
@@ -336,10 +334,7 @@ export const runChannelMessage = async (
     channelName,
   })
   channelHandler.trace = storedTrace(traceparent)
-  channel.setState = (state) => channelStore.setState(channelId, state)
-  // knowledge: decisions/internals/channel-state-accessors-are-unsound-generics-that-every-implementation-asserts.md
-  channel.getState = () => channelStore.getState(channelId) as never
-  channel.clearState = () => channelStore.clearState(channelId)
+  bindChannelState(channel, channelStore)
 
   const userSession = new PikkuSessionService<CoreUserSession>(
     singletonServices.sessionStore
@@ -380,9 +375,14 @@ export const runChannelMessage = async (
     tracedLogger(singletonServices.logger, channelHandler.trace.traceId).error(
       `Error processing message: ${e.message || e}`
     )
+    const errorResponse = getErrorResponse(e)
     return {
-      error: e.message || 'Unknown error',
-      errorName: e.constructor?.name,
+      error:
+        errorResponse?.message ??
+        (isProduction()
+          ? 'Internal server error'
+          : e.message || 'Unknown error'),
+      ...(!isProduction() && { errorName: e.constructor?.name }),
       errorId: channelHandler.trace.traceId,
     }
   } finally {

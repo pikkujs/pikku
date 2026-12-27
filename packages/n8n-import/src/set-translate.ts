@@ -99,7 +99,7 @@ function setValueToJs(value: unknown): string {
 
 /**
  * A Set / Edit Fields node whose assignments are all literals, pure refs, or
- * templates stays a declarative `graph:editFields` call. If ANY assignment is a
+ * templates stays a declarative `flow:editFields` call. If ANY assignment is a
  * value the expression classifier can't lower (arithmetic, method chains,
  * `new Date()`, `$env`, …), the whole node is instead emitted as a generated
  * function that returns its computed field object — run through the same

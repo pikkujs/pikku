@@ -34,7 +34,12 @@ export type FaviconResult = {
 }
 
 const escapeMarkup = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 
 const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml',
@@ -49,7 +54,9 @@ export function contrastText(bg: string): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(bg.trim())
   if (!m) return '#ffffff'
   const n = parseInt(m[1]!, 16)
-  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+  const lum =
+    (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) /
+    255
   return lum > 0.6 ? '#111111' : '#ffffff'
 }
 
@@ -62,7 +69,12 @@ export function glyphSvg(glyph: string, background: string): string {
 }
 
 /** The page a square icon is rasterised from: the image framed on the background with `padding` (0..0.5) inset. */
-export function iconHtml(image: Uint8Array, mime: string, background: string, padding: number): string {
+export function iconHtml(
+  image: Uint8Array,
+  mime: string,
+  background: string,
+  padding: number
+): string {
   const dataUri = `data:${mime};base64,${Buffer.from(image).toString('base64')}`
   const inset = `${Math.round(Math.max(0, Math.min(0.5, padding)) * 100)}%`
   return `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -93,25 +105,51 @@ export function pngToIco(png: Uint8Array, size: number): Buffer {
 
 type Tag = Record<string, string>
 
-const htmlTag = (t: Tag) => `<link ${Object.entries(t).map(([k, v]) => `${k}="${v}"`).join(' ')}>`
-const jsxTag = (t: Tag) => `<link ${Object.entries(t).map(([k, v]) => `${k}="${v}"`).join(' ')} />`
+const htmlTag = (t: Tag) =>
+  `<link ${Object.entries(t)
+    .map(([k, v]) => `${k}="${v}"`)
+    .join(' ')}>`
+const jsxTag = (t: Tag) =>
+  `<link ${Object.entries(t)
+    .map(([k, v]) => `${k}="${v}"`)
+    .join(' ')} />`
 
-const DATA_ICON_RE = /(?:\s*\{\/\*(?:(?!\*\/)[\s\S])*\*\/\})?(?:\s*<link\s+rel="icon"[^>]*?href="data:[^"]*"[^>]*?\/?>)+/g
+const DATA_ICON_RE =
+  /(?:\s*\{\/\*(?:(?!\*\/)[\s\S])*\*\/\})?(?:\s*<link\s+rel="icon"[^>]*?href="data:[^"]*"[^>]*?\/?>)+/g
 
 /**
  * Adds the icon links to the app's document head, skipping any whose href is already there and dropping inline data-URI icons that would shadow them.
  * Handles a Vite `index.html` and a TanStack Start `src/routes/__root.tsx` rendering `<HeadContent />`.
  */
-export function injectIconTags(appDir: string, tags: Tag[]): { file: string | null; added: string[]; note: string } {
+export function injectIconTags(
+  appDir: string,
+  tags: Tag[]
+): { file: string | null; added: string[]; note: string } {
   const indexPath = join(appDir, 'index.html')
   const rootPath = join(appDir, 'src', 'routes', '__root.tsx')
   const target = existsSync(indexPath)
-    ? { file: 'index.html', path: indexPath, anchor: /<\/head>/i, render: htmlTag, before: true }
+    ? {
+        file: 'index.html',
+        path: indexPath,
+        anchor: /<\/head>/i,
+        render: htmlTag,
+        before: true,
+      }
     : existsSync(rootPath)
-      ? { file: 'src/routes/__root.tsx', path: rootPath, anchor: /<HeadContent\s*\/>/, render: jsxTag, before: false }
+      ? {
+          file: 'src/routes/__root.tsx',
+          path: rootPath,
+          anchor: /<HeadContent\s*\/>/,
+          render: jsxTag,
+          before: false,
+        }
       : null
   if (!target) {
-    return { file: null, added: [], note: 'No index.html or src/routes/__root.tsx — icons were written but no tags were injected.' }
+    return {
+      file: null,
+      added: [],
+      note: 'No index.html or src/routes/__root.tsx — icons were written but no tags were injected.',
+    }
   }
   const original = readFileSync(target.path, 'utf8')
   const match = target.anchor.exec(original)
@@ -123,9 +161,15 @@ export function injectIconTags(appDir: string, tags: Tag[]): { file: string | nu
     }
   }
   const missing = tags.filter((t) => !original.includes(`"${t.href}"`))
-  const stripped = missing.length ? original.replace(DATA_ICON_RE, '') : original
+  const stripped = missing.length
+    ? original.replace(DATA_ICON_RE, '')
+    : original
   if (!missing.length) {
-    return { file: target.file, added: [], note: `All icon tags were already in ${target.file}.` }
+    return {
+      file: target.file,
+      added: [],
+      note: `All icon tags were already in ${target.file}.`,
+    }
   }
   const at = target.anchor.exec(stripped)!
   const lineStart = stripped.lastIndexOf('\n', at.index) + 1
@@ -135,11 +179,18 @@ export function injectIconTags(appDir: string, tags: Tag[]): { file: string | nu
     ? `${stripped.slice(0, at.index)}${rendered.map((t) => `  ${t}\n${indent}`).join('')}${stripped.slice(at.index)}`
     : `${stripped.slice(0, at.index + at[0].length)}${rendered.map((t) => `\n${indent}${t}`).join('')}${stripped.slice(at.index + at[0].length)}`
   writeFileSync(target.path, html, 'utf8')
-  return { file: target.file, added: rendered, note: `Injected ${rendered.length} tag(s) into ${target.file}.` }
+  return {
+    file: target.file,
+    added: rendered,
+    note: `Injected ${rendered.length} tag(s) into ${target.file}.`,
+  }
 }
 
 /** Renders the favicon, apple-touch and PWA icon set into the app's public/, builds favicon.ico, and links them from the document head. */
-export async function writeFavicon(browser: BrandBrowser, options: FaviconOptions): Promise<FaviconResult> {
+export async function writeFavicon(
+  browser: BrandBrowser,
+  options: FaviconOptions
+): Promise<FaviconResult> {
   const background = options.background?.trim() || DEFAULT_ICON_BACKGROUND
   const publicDir = join(options.appDir, 'public')
   let html: string
@@ -149,8 +200,14 @@ export async function writeFavicon(browser: BrandBrowser, options: FaviconOption
     html = iconHtml(readFileSync(options.source), mime, background, 0.1)
     source = options.source
   } else {
-    const glyph = options.emoji || (options.letter ? options.letter.slice(0, 2) : 'A')
-    html = iconHtml(Buffer.from(glyphSvg(glyph, background)), 'image/svg+xml', background, 0)
+    const glyph =
+      options.emoji || (options.letter ? options.letter.slice(0, 2) : 'A')
+    html = iconHtml(
+      Buffer.from(glyphSvg(glyph, background)),
+      'image/svg+xml',
+      background,
+      0
+    )
     source = `synthesized (${glyph} on ${background})`
   }
   mkdirSync(publicDir, { recursive: true })
@@ -167,8 +224,15 @@ export async function writeFavicon(browser: BrandBrowser, options: FaviconOption
     generated.push('favicon.ico')
   }
   const tags: Tag[] = [
-    ...(faviconPng ? [{ rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' }] : []),
-    { rel: 'icon', type: 'image/png', sizes: '196x196', href: `/${FAVICON_PNG}` },
+    ...(faviconPng
+      ? [{ rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' }]
+      : []),
+    {
+      rel: 'icon',
+      type: 'image/png',
+      sizes: '196x196',
+      href: `/${FAVICON_PNG}`,
+    },
     { rel: 'apple-touch-icon', href: `/${APPLE_ICON_PNG}` },
   ]
   const injected = injectIconTags(options.appDir, tags)

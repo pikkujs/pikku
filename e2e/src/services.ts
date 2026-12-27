@@ -1,7 +1,4 @@
 import {
-  ConsoleLogger,
-  LocalSecretService,
-  LocalVariablesService,
   LocalCredentialService,
   InMemorySessionStore,
   isTestRun,
@@ -16,16 +13,21 @@ import { pikkuServices } from '#pikku/setup'
 import { pikkuState } from '@pikku/core/state'
 import { BetterAuthCredentialService } from '@pikku/better-auth'
 import { CREDENTIAL_OAUTH2_CONFIGS } from '#pikku/credentials/pikku-credentials.gen.js'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { VercelAgentRunner } from '@pikku/ai-vercel'
 import { createDeepInfra } from '@pikku/ai-deepinfra'
 import { JoseJWTService } from '@pikku/jose'
 import { createOpenAI } from '@ai-sdk/openai'
+import type { ChannelStore } from '@pikku/core/channel'
 import type { KyselyPikkuDB } from '@pikku/kysely'
 import {
   KyselyFeatureFlagStore,
+  KyselyGraphService,
+  graphSchema,
+  KyselyTimeSeriesService,
+  timeSeriesSchema,
   KyselyScopeService,
   agentSchema,
+  channelSchema,
   applyPikkuSchemas,
   auditSchema,
   flagSchema,
@@ -54,27 +56,24 @@ const sqliteFileExists = (path: string): Promise<boolean> =>
 export const createSingletonServices = pikkuServices(
   async (
     config,
-    { variables, secrets, metaService, emailService, analyticsSinks: hostSinks }
+    {
+      variables,
+      secrets,
+      logger,
+      schema,
+      metaService,
+      messaging,
+      analyticsSinks: hostSinks,
+      cache,
+    }
   ) => {
-    const logger = new ConsoleLogger()
-
     if (config.logLevel) {
       logger.setLevel(config.logLevel)
-    }
-
-    if (!variables) {
-      variables = new LocalVariablesService()
-    }
-
-    if (!secrets) {
-      secrets = new LocalSecretService(variables)
     }
 
     if (requiredSingletonServices.metaService && metaService === undefined) {
       metaService = new PikkuMetaService()
     }
-
-    const schema = new CFWorkerSchemaService(logger)
 
     // The deterministic agent suite replaces the provider rather than the
     // runner, so every code path under test — tool loop, streaming, memory,
@@ -102,6 +101,9 @@ export const createSingletonServices = pikkuServices(
     )
 
     const backend = String((await variables.get('DB_BACKEND')) ?? 'sqlite')
+    let graph: KyselyGraphService
+    let timeSeries: KyselyTimeSeriesService
+    let channelStore: ChannelStore | undefined
     let agentStorage: any
     let agentRunService: any
 
@@ -112,6 +114,7 @@ export const createSingletonServices = pikkuServices(
     if (backend === 'sqlite') {
       const { CamelCasePlugin, Kysely, SqliteDialect } = await import('kysely')
       const {
+        SQLiteKyselyChannelStore,
         SQLiteKyselyAgentStorageService,
         SQLiteKyselyAgentRunService,
         SQLiteKyselyWorkflowService,
@@ -140,8 +143,20 @@ export const createSingletonServices = pikkuServices(
         plugins: [new CamelCasePlugin(), new SerializePlugin()],
       })
       if (freshDb) {
-        await applyPikkuSchemas(db, [workflowSchema, agentSchema, leaseSchema])
+        await applyPikkuSchemas(db, [
+          workflowSchema,
+          agentSchema,
+          leaseSchema,
+          channelSchema,
+          graphSchema,
+          timeSeriesSchema,
+        ])
       }
+      graph = new KyselyGraphService(db)
+      timeSeries = new KyselyTimeSeriesService(db)
+      const channels = new SQLiteKyselyChannelStore(db)
+      await channels.init()
+      channelStore = channels
       agentStorage = new SQLiteKyselyAgentStorageService(db)
       await agentStorage.init()
       agentRunService = new SQLiteKyselyAgentRunService(db)
@@ -164,6 +179,8 @@ export const createSingletonServices = pikkuServices(
         (await variables.get('DATABASE_URL'))!
       )
       await pikkuKysely.init()
+      graph = new KyselyGraphService(pikkuKysely.kysely)
+      timeSeries = new KyselyTimeSeriesService(pikkuKysely.kysely)
       agentStorage = new PgKyselyAgentStorageService(pikkuKysely.kysely)
       await agentStorage.init()
       agentRunService = new PgKyselyAgentRunService(pikkuKysely.kysely)
@@ -174,30 +191,6 @@ export const createSingletonServices = pikkuServices(
       })
       await workflowService.init()
       workflowRunService = new PgKyselyWorkflowRunService(pikkuKysely.kysely)
-    } else if (backend === 'mysql') {
-      const { CamelCasePlugin, Kysely, MysqlDialect } = await import('kysely')
-      const { createPool } = await import('mysql2')
-      const {
-        MySQLKyselyAgentStorageService,
-        MySQLKyselyAgentRunService,
-        MySQLKyselyLeaseService,
-        MySQLKyselyWorkflowService,
-        MySQLKyselyWorkflowRunService,
-      } = await import('@pikku/kysely-mysql')
-      const db = new Kysely<KyselyPikkuDB>({
-        dialect: new MysqlDialect({
-          pool: createPool((await variables.get('DATABASE_URL'))!) as any,
-        }),
-        plugins: [new CamelCasePlugin()],
-      })
-      agentStorage = new MySQLKyselyAgentStorageService(db)
-      await agentStorage.init()
-      agentRunService = new MySQLKyselyAgentRunService(db)
-      leaseService = new MySQLKyselyLeaseService(db)
-      await leaseService.init()
-      workflowService = new MySQLKyselyWorkflowService(db, { leaseService })
-      await workflowService.init()
-      workflowRunService = new MySQLKyselyWorkflowRunService(db)
       // } else if (backend === 'redis') {
       // const { default: Redis } = await import('ioredis')
       // const { RedisAgentRunService, RedisAgentStorageService, RedisWorkflowService, RedisWorkflowRunService } = await import('@pikku/redis')
@@ -212,6 +205,9 @@ export const createSingletonServices = pikkuServices(
     } else {
       throw new Error(`Unknown DB_BACKEND: ${backend}`)
     }
+
+    await graph.init()
+    await timeSeries.init()
 
     // Dedicated plugin-free Kysely for Better Auth. Better Auth owns its own
     // user/session/account/verification tables and expects unmangled column
@@ -360,7 +356,7 @@ export const createSingletonServices = pikkuServices(
     // so scenarios can assert sends (expectService) and walk the error branch
     // (expectError). Outside test runs the dev-provided service is forwarded.
     const email = isTestRun()
-      ? stub<EmailService>('emailService', {
+      ? stub<EmailService>('email', {
           send: async ({ to }) => {
             if (to === 'support@virtualuser.local') {
               throw new Error('smtp relay declined for support virtual user')
@@ -368,16 +364,20 @@ export const createSingletonServices = pikkuServices(
             return { messageId: 'stubbed-message' }
           },
         })
-      : emailService
+      : messaging?.email
 
     singletonServices = {
       config,
       variables,
       secrets,
-      emailService: email,
+      messaging: { email },
       kysely,
       scopeDb,
       scopeService,
+      channelStore,
+      graph,
+      timeSeries,
+      cache,
       sessionStore: new InMemorySessionStore(),
       featureFlags,
       analyticsSinks,

@@ -92,7 +92,8 @@ PKU587, whether it is on the function or global. Pick one:
 ```typescript
 export const isNotSuspended = pikkuAuth({
   skipWithoutSession: true,
-  func: async ({ kysely }, session) => !(await isSuspended(kysely, session.userId)),
+  func: async ({ kysely }, session) =>
+    !(await isSuspended(kysely, session.userId)),
 })
 
 export const listBooks = pikkuSessionlessFunc({

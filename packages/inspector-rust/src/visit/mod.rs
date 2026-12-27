@@ -34,6 +34,8 @@ pub mod group_agent;
 pub mod group_harness;
 pub mod check_classification;
 pub mod check_disabled;
+pub mod check_platform_services;
+pub mod check_references;
 pub mod check_mock;
 pub mod check_indirect;
 pub mod group_addon_bans;
@@ -46,10 +48,12 @@ pub mod group_feature_flag;
 pub mod group_channel;
 pub mod group_cli;
 pub mod function_throws;
+mod group_atomic;
 pub mod group_functions;
 pub mod group_functions_list;
 pub mod declared_unknowns;
-pub mod group_gateway;
+pub mod group_messaging;
+pub mod named_services;
 pub mod group_mcp;
 pub mod group_functions_node;
 pub mod group_auth;
@@ -86,6 +90,13 @@ pub mod util_shared;
 pub mod util_types;
 pub mod util_wire_meta;
 pub mod workflow_dsl;
+mod workflow_dsl_consumption;
+pub mod workflow_dsl_exact;
+pub mod workflow_dsl_expr;
+pub mod workflow_dsl_fanout;
+pub mod workflow_dsl_scenario;
+pub mod workflow_dsl_spec;
+pub mod workflow_dsl_steps;
 pub mod workflow_dsl_patterns;
 pub mod workflow_jsobj;
 pub mod validate;
@@ -143,8 +154,6 @@ pub struct Types {
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub setup_only: bool,
-    /// options.allow.complexWorkflows.
-    pub allow_complex_workflows: bool,
     /// options.allow.permissionsInBody.
     pub allow_permissions_in_body: bool,
     /// options.classificationCheck (`pikku all --security`).
@@ -175,6 +184,10 @@ pub struct Context<'a> {
     /// Read by the generated-schema check once schemas exist; it is not part of
     /// the serialized state.
     pub declared_unknowns: HashMap<String, std::collections::HashSet<String>>,
+    /// What `critical_once` has said.
+    pub reported: std::collections::HashSet<String>,
+    /// Go `appServicesFactories`: the project's pikkuServices factories, for PKU726.
+    pub app_services_factories: Vec<check_platform_services::AppServicesFactory>,
 }
 
 /// Go `coreType`: a core interface's name and its symbol.
@@ -198,6 +211,8 @@ impl<'a> Context<'a> {
             core_types: Vec::new(),
             cli_config_type_warned: false,
             declared_unknowns: HashMap::new(),
+            reported: Default::default(),
+            app_services_factories: Vec::new(),
         }
     }
 
@@ -259,6 +274,7 @@ pub fn register_groups(r: &mut Registry) {
     group_approval_description::register(r);
     group_rpc_invocations::register(r);
     group_outgoing_webhook::register(r);
+    named_services::register(r);
     group_functions::register(r);
     group_schedule::register(r);
     group_http::register(r);
@@ -276,7 +292,7 @@ pub fn register_groups(r: &mut Registry) {
     group_scope::register(r);
     group_system_role::register(r);
     group_channel::register(r);
-    group_gateway::register(r);
+    group_messaging::register(r);
     group_mcp::register(r);
     group_agent::register(r);
     group_harness::register(r);

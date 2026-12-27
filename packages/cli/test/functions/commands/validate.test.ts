@@ -71,14 +71,14 @@ async function makeValidWorkspace(root: string) {
       events: true,
     },
     environments: { local: { apiUrl: 'http://localhost:4002' } },
-    // A skeleton with no toolchain; oxlint has its own tests.
+    // A skeleton with no toolchain; lint has its own tests.
     validate: {
       rules: {
-        'oxlint-not-installed': 'off',
-        'oxlint-config-missing': 'off',
-        'oxlint-rule-missing': 'off',
-        'oxlint-type-aware-off': 'off',
-        'oxlint-run': 'off',
+        'lint-config-overridden': 'off',
+        'lint-config-missing': 'off',
+        'lint-rule-missing': 'off',
+        'lint-type-aware-off': 'off',
+        'lint-run': 'off',
       },
     },
   })

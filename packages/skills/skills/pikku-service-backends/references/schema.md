@@ -54,10 +54,16 @@ uses no `eval` or `new Function` and so runs where AJV cannot.
 
 ## Wiring either one
 
+With either package installed, the generated `pikkuServices` builds its
+service as `existingServices.schema` when the host passed none
+(`@pikku/schema-cfworker` first when both are). The app does not construct one:
+that is PKU726. To pick a different one, return it from a platform services
+module:
+
 ```typescript
-const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new ConsoleLogger()
-  const schema = new AjvSchemaService(logger)
-  return { config, logger, schema }
-})
+export const createPlatformServices = pikkuPlatformServices(
+  async (env, services) => ({
+    schema: new AjvSchemaService(services.logger ?? new ConsoleLogger()),
+  })
+)
 ```

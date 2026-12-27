@@ -1,7 +1,6 @@
 import { getSingletonServices, pikkuState } from '../../pikku-state.js'
-import { assertRunSessionStore } from './workflow-graph-session.js'
 import { getDurationInMilliseconds } from '../../time-utils.js'
-import { buildWorkflowStepWire, buildWorkflowWire } from './workflow-wire.js'
+import { buildWorkflowWire } from './workflow-wire.js'
 import type { CoreUserSession } from '../../types/core.types.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
 import type {
@@ -20,6 +19,7 @@ import type {
   WorkflowRunMirror,
   WorkflowRunStatus,
   WorkflowRunWire,
+  WorkflowRuntimeMeta,
   WorkflowStatus,
   WorkflowVersionStatus,
   WorkflowQueueOptions,
@@ -27,18 +27,10 @@ import type {
   WorkflowServiceConfig,
   WorkflowStepOptions,
 } from './workflow.types.js'
-import {
-  ChildWorkflowStartedException,
-  continueGraph,
-  executeGraphStep,
-  runWorkflowGraph,
-  stripInstanceOrdinal,
-} from './graph/graph-runner.js'
 import type { WorkflowService } from '../../services/workflow-service.js'
 import type { VirtualUserClients } from '../../services/virtual-users-service.js'
 import { isExpectedError } from '../../errors/error-handler.js'
 import { PikkuMissingMetaError } from '../../errors/errors.js'
-import { RPCNotFoundError } from '../rpc/rpc-runner.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
 import { approvalDeciderFrom } from './workflow-approval-policy.js'
 import {
@@ -56,27 +48,32 @@ import {
   WORKFLOW_POLL_MIN_MS,
   WORKFLOW_TERMINAL_STATES,
   NO_COMPENSATE_STATE_PREFIX,
-  forwardStepName,
-  isCompensationStepName,
+  hasStepRetry,
   isRunSettled,
   isRunStopped,
 } from './workflow-constants.js'
 import {
   WorkflowAsyncException,
+  WorkflowSuspendedException,
   WorkflowCancelledException,
   WorkflowDispatchException,
   WorkflowNotFoundError,
   WorkflowRunNotFoundError,
   WorkflowStepNameNotString,
+  serializeStepError,
   WorkflowStepSupersededError,
 } from './workflow-errors.js'
 import type {
-  RunContext,
   WorkflowRunEngine,
   WorkflowRunExtension,
 } from './workflow-run-engine.types.js'
+import { RunContexts } from './workflow-run-contexts.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
-import { storeWorkflowVersion } from './workflow-version-store.js'
+import { declareWireExtension } from './workflow-wire-extension.js'
+import {
+  replayWorkflowRun,
+  storeWorkflowVersion,
+} from './workflow-version-store.js'
 import {
   jobGroupFor,
   orchestratorQueueName,
@@ -93,40 +90,57 @@ import {
   recordApprovalDecision,
   type ApprovalStore,
 } from './workflow-approval.js'
+import { settleStepFromChild } from './workflow-child-step-settle.js'
 import { auditApprovalDecision } from './workflow-approval-audit.js'
 import { recordSuspension, suspendStepNameFor } from './workflow-suspend.js'
 import {
   claimStepByReadThenWrite,
+  failedStepError,
+  leaseAttemptsExhausted,
+  takeBackFailedStep,
   takeBackLostInlineStep,
   warnStepAttemptsExhausted,
   warnStepRerun,
 } from './workflow-step-claim.js'
 import {
+  forgetRunLeases,
   holdWorkflowLease,
+  holdRunLease,
   isRunLeaseError,
+  LeaseRetryCoalescer,
   nullWhenStepHeld,
 } from './workflow-run-lease.js'
 import type { LeaseService } from '../../services/lease-service.js'
 import { runOutput, summarizeRunStatus } from './workflow-run-status.js'
 import { writeRunMirror } from './workflow-run-mirror.js'
-import {
-  runningStepLease,
-  startStepLeaseRefresh,
-  stepLeaseMsForQueue,
-} from './workflow-step-lease.js'
+import { runningStepLease, stepLeaseMsForQueue } from './workflow-step-lease.js'
+import { composeRunExtensions } from './workflow-run-extensions.js'
 import { runInlineRetryLoop } from './workflow-step-retry.js'
 import {
-  runInlineChildStep,
-  startQueuedChildStep,
-} from './workflow-child-step.js'
-import { runDslWorkflowPass } from './workflow-dsl-pass.js'
-import { runLogger, runTraceWire, withRunTrace } from './workflow-run-trace.js'
+  invokeStepRpc,
+  missingStepTarget,
+  runInlineStepAttempt,
+  executeQueuedStep,
+  type InternalStepRequest,
+} from './workflow-step-invoke.js'
+import type { GraphNodeRef } from './graph/graph-node-wire.js'
+import {
+  dslPassBody,
+  runWorkflowPass,
+  type PassBody,
+  type RunPassDeps,
+} from './workflow-run-pass.js'
+import {
+  GRAPH_START_NODE_STATE,
+  validateGraphStart,
+  walkGraph,
+} from './graph/graph-walker.js'
+import { runLogger, withRunTrace } from './workflow-run-trace.js'
 import {
   childRunFailure,
   settleStoppedRun,
   failRunOrUnwind,
   isUnwound,
-  compensatingForStep,
   cancelAndUnwind,
   createUnwindHost,
   driveUnwind,
@@ -134,8 +148,7 @@ import {
   isChildWorkflowRecord,
   type CompensationApi,
 } from './workflow-compensation.js'
-import type { CompensatingFor } from './dsl/workflow-dsl.types.js'
-import { runVersionMismatchFallback } from './workflow-version-fallback.js'
+import { resolveVersionFallback } from './workflow-version-fallback.js'
 import {
   WorkflowRecovery,
   type ScheduledStep,
@@ -144,47 +157,18 @@ import {
   type WorkflowRecoveryPass,
 } from './workflow-recovery.js'
 
+type CreateRunOptions = {
+  deterministic?: boolean
+  plannedSteps?: WorkflowPlannedStep[]
+  runId?: string
+}
+
 /** The workflow engine; subclasses supply storage. Leases serialise runs and step claims over a shared store. */
 export abstract class PikkuWorkflowService implements WorkflowService {
   private runExtension?: WorkflowRunExtension
+  private readonly runExtensions: WorkflowRunExtension[] = []
 
-  private runContexts = new Map<string, RunContext>()
-
-  private contextFor(runId: string): RunContext {
-    let context = this.runContexts.get(runId)
-    if (!context) {
-      context = { activeExecutions: 0, ordinals: new Map() }
-      this.runContexts.set(runId, context)
-    }
-    return context
-  }
-
-  private releaseContext(runId: string): void {
-    const context = this.runContexts.get(runId)
-    if (!context) return
-    if (context.activeExecutions > 0) return
-    this.runContexts.delete(runId)
-  }
-
-  private enterExecution(runId: string): RunContext {
-    const context = this.contextFor(runId)
-    context.activeExecutions++
-    return context
-  }
-
-  private exitExecution(runId: string): void {
-    const context = this.runContexts.get(runId)
-    if (!context) return
-    if (context.activeExecutions > 0) {
-      context.activeExecutions--
-    }
-    if (context.activeExecutions === 0) {
-      context.replay = undefined
-      context.ordinals = new Map()
-      context.lastStep = undefined
-    }
-    this.releaseContext(runId)
-  }
+  private readonly runContexts = new RunContexts()
 
   /** Undefined until singleton services exist: the constructor wires queues before they do. */
   protected get logger() {
@@ -204,6 +188,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
    * has no competitor to exclude, overrides both locks and passes none.
    */
   protected readonly leaseService?: LeaseService
+  private readonly leaseRetries = new LeaseRetryCoalescer()
 
   protected readonly queueStrategy: 'per-workflow' | 'shared-groups'
   protected readonly queueConcurrency: number
@@ -262,14 +247,14 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   }
 
   public registerInlineRun(runId: string): void {
-    this.contextFor(runId).inline = true
+    this.runContexts.contextFor(runId).inline = true
   }
 
   public unregisterInlineRun(runId: string): void {
     const context = this.runContexts.get(runId)
     if (!context) return
     context.inline = undefined
-    this.releaseContext(runId)
+    this.runContexts.release(runId)
   }
 
   public async registerWorkflowVersions(): Promise<void> {
@@ -286,24 +271,50 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     inline: boolean,
     graphHash: string,
     wire: WorkflowRunWire,
-    options?: {
-      deterministic?: boolean
-      plannedSteps?: WorkflowPlannedStep[]
-    }
+    options?: CreateRunOptions
   ): Promise<string> {
+    const result = await this.createRunIfAbsent(
+      workflowName,
+      input,
+      inline,
+      graphHash,
+      wire,
+      options
+    )
+    return typeof result === 'string' ? result : result.existing.id
+  }
+
+  private async createRunIfAbsent(
+    workflowName: string,
+    input: any,
+    inline: boolean,
+    graphHash: string,
+    wire: WorkflowRunWire,
+    options?: CreateRunOptions
+  ): Promise<string | { existing: WorkflowRun }> {
     wire = withRunTrace(wire)
     await storeWorkflowVersion(this, workflowName, graphHash)
-    return this.mirrored(
-      () =>
-        this.createRunImpl(
-          workflowName,
-          input,
-          inline,
-          graphHash,
-          wire,
-          options
-        ),
-      (mirror, runId) =>
+    let existing: WorkflowRun | undefined
+    const runId = await this.createRunImpl(
+      workflowName,
+      input,
+      inline,
+      graphHash,
+      wire,
+      options?.runId === undefined
+        ? options
+        : {
+            ...options,
+            onExistingRun: (run) => {
+              existing = run
+            },
+          }
+    )
+    if (existing) return { existing }
+    await writeRunMirror(
+      this.mirror,
+      () => this.logger,
+      (mirror) =>
         mirror.createRun(
           runId,
           workflowName,
@@ -314,6 +325,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           options
         )
     )
+    return runId
   }
 
   protected abstract createRunImpl(
@@ -322,10 +334,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     inline: boolean,
     graphHash: string,
     wire: WorkflowRunWire,
-    options?: {
-      deterministic?: boolean
-      plannedSteps?: WorkflowPlannedStep[]
-    }
+    options?: CreateRunOptions & { onExistingRun?: (run: WorkflowRun) => void }
   ): Promise<string>
 
   abstract getRun(id: string): Promise<WorkflowRun | null>
@@ -373,7 +382,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     )
     if (WORKFLOW_TERMINAL_STATES.has(status)) {
       this.runExtension?.detachRunContext(id)
-      this.releaseContext(id)
+      this.runContexts.release(id)
+      await forgetRunLeases(this.leaseService, [id])
     }
   }
 
@@ -461,6 +471,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     )
   }
 
+  /** Only from `pending`: a worker may already have claimed or finished it. */
   protected abstract setStepScheduledImpl(stepId: string): Promise<void>
 
   /** `attempt` fences it: a newer claim's step throws `WorkflowStepSupersededError`. */
@@ -503,15 +514,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   ): Promise<void> {
     await this.mirrored(
       () => this.setStepErrorImpl(stepId, error, attempt),
-      (mirror) => {
-        const serialized: SerializedError = {
-          message: error.message,
-          stack: error.stack,
-          code: (error as { code?: string }).code,
-          expected: isExpectedError(error),
-        }
-        return mirror.setStepError(stepId, serialized)
-      }
+      (mirror) => mirror.setStepError(stepId, serializeStepError(error))
     )
   }
 
@@ -525,8 +528,16 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     failedStepId: string,
     status: 'pending' | 'running'
   ): Promise<StepState> {
+    return this.nextAttempt(failedStepId, status)
+  }
+
+  private nextAttempt(
+    failedStepId: string,
+    status: 'pending' | 'running',
+    retries?: number
+  ): Promise<StepState> {
     return this.mirrored(
-      () => this.createRetryAttemptImpl(failedStepId, status),
+      () => this.createRetryAttemptImpl(failedStepId, status, retries),
       (mirror, newStep) =>
         mirror.createRetryAttempt(failedStepId, {
           ...newStep,
@@ -537,12 +548,13 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
   protected abstract createRetryAttemptImpl(
     failedStepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retries?: number
   ): Promise<StepState>
 
   /** One orchestration pass under the run's lease; never waits (see `holdWorkflowLease`). */
   async withRunLease<T>(id: string, fn: () => Promise<T>): Promise<T> {
-    return holdWorkflowLease(this, this.leaseService, `workflow-run:${id}`, fn)
+    return holdRunLease(this, this.leaseService, id, fn)
   }
 
   /** `fn` under one step's lease; never waits (see `holdWorkflowLease`). */
@@ -661,31 +673,21 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     runId: string,
     workflowName?: string
   ): Promise<void> {
-    await this.enqueueOrchestration(runId, workflowName)
-  }
-
-  private async enqueueOrchestration(
-    runId: string,
-    workflowName?: string,
-    delay?: number
-  ): Promise<void> {
-    await this.addOrchestratorJob(runId, workflowName, {
-      ...this.resolveStepJobOptions(),
-      ...(delay !== undefined ? { delay } : {}),
-    })
+    await this.addOrchestratorJob(runId, workflowName)
   }
 
   private async addOrchestratorJob(
     runId: string,
     workflowName: string | undefined,
-    options: JobOptions
+    options: JobOptions = this.resolveStepJobOptions(),
+    leaseRetry?: boolean
   ): Promise<void> {
     const queueService = requireQueueService()
     const run = await this.getRunIdentity(runId)
     workflowName ??= run?.workflow
     await queueService.add(
       this.getOrchestratorQueueName(workflowName),
-      { runId },
+      { runId, ...(leaseRetry ? { leaseRetry: true } : {}) },
       {
         ...options,
         group: this.getJobGroup(workflowName),
@@ -739,6 +741,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     leases: () => this.leaseService,
     listStepStates: (runId) => this.listStepStates(runId),
     withRunLease: (runId, fn) => this.withRunLease(runId, fn),
+    getRun: (runId) => this.getRun(runId),
     findStalledRunIds: (before, limit) => this.findStalledRunIds(before, limit),
     findUndispatchedSteps: this.findUndispatchedSteps.bind(this),
     findScheduledSteps: this.findScheduledSteps.bind(this),
@@ -810,11 +813,21 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     retryDelay?: number | string,
     workflowName?: string
   ): Promise<void> {
-    await this.addOrchestratorJob(
-      runId,
-      workflowName,
-      retryDelay ? { delay: getDurationInMilliseconds(retryDelay) } : {}
-    )
+    const delay = retryDelay ? getDurationInMilliseconds(retryDelay) : undefined
+    await this.addOrchestratorJob(runId, workflowName, delay ? { delay } : {})
+  }
+
+  /** A graph node goes to a worker whenever its run is queued; any other step by its function. */
+  private async stepTarget(
+    runId: string,
+    rpcName: string,
+    stepName: string,
+    graphNode?: GraphNodeRef
+  ): Promise<'queue' | 'inline'> {
+    if (!graphNode) {
+      return stepDispatchTarget(rpcName, stepName, () => this.isInline(runId))
+    }
+    return (await this.isInline(runId)) ? 'inline' : 'queue'
   }
 
   protected async dispatchStep(
@@ -823,11 +836,10 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     rpcName: string,
     data: unknown,
     stepOptions?: WorkflowStepOptions,
-    fromStepName?: string
+    fromStepName?: string,
+    graphNode?: GraphNodeRef
   ): Promise<boolean> {
-    const target = await stepDispatchTarget(rpcName, stepName, () =>
-      this.isInline(runId)
-    )
+    const target = await this.stepTarget(runId, rpcName, stepName, graphNode)
     if (target === 'inline') {
       return false
     }
@@ -867,7 +879,12 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     return true
   }
 
-  public setRunExtension<T extends WorkflowRunExtension>(
+  /**
+   * Adds a run extension. A service hosts as many as it is given, scenarios and
+   * harness runs among them; each hook runs on every extension in the order
+   * they were added (see `composeRunExtensions`).
+   */
+  public addRunExtension<T extends WorkflowRunExtension>(
     create: (engine: WorkflowRunEngine) => T
   ): T {
     const engine: WorkflowRunEngine = {
@@ -878,8 +895,20 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       getRunTraceparent: this.getRunTraceparent.bind(this),
     }
     const extension = create(engine)
-    this.runExtension = extension
+    this.runExtensions.push(extension)
+    // One extension is used as it is, so getRunExtension() answers with it.
+    this.runExtension =
+      this.runExtensions.length === 1
+        ? extension
+        : composeRunExtensions(this.runExtensions)
     return extension
+  }
+
+  /** @deprecated Use `addRunExtension`: this adds too, it no longer replaces. */
+  public setRunExtension<T extends WorkflowRunExtension>(
+    create: (engine: WorkflowRunEngine) => T
+  ): T {
+    return this.addRunExtension(create)
   }
 
   public getRunExtension(): WorkflowRunExtension | undefined {
@@ -896,8 +925,16 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       startNode?: string
       virtualUsers?: VirtualUserClients
       onRunCreated?: (runId: string) => void
+      /** Start the run under this id; if it already exists, that run is the answer. */
+      runId?: string
+      expectedWorkflow?: { name: string; graphHash: string }
     }
   ): Promise<{ runId: string }> {
+    const expected = options?.expectedWorkflow
+    if (options?.runId !== undefined) {
+      const existing = await this.getRun(options.runId)
+      if (existing) return replayWorkflowRun(existing, name, wire, expected)
+    }
     wire = {
       ...wire,
       traceparent: wire?.traceparent ?? rpcService?.traceparent,
@@ -905,6 +942,13 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     const resolved = resolveWorkflowMeta(name)
     const workflowMeta = resolved?.meta
     const packageName = resolved?.packageName ?? null
+    if (
+      expected &&
+      (expected.name !== name ||
+        !expected.graphHash ||
+        workflowMeta?.graphHash !== expected.graphHash)
+    )
+      throw new Error('Workflow version differs from the approved version')
 
     if (!workflowMeta) {
       throw new WorkflowNotFoundError(name)
@@ -917,7 +961,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       // without this a request could name any dependency-free node — one whose
       // input reads only `trigger` — and fire its RPC directly with
       // attacker-chosen data, skipping every upstream eligibility, validation or
-      // approval node. (Internal resume/replay drives runWorkflowGraph directly
+      // approval node. (Internal resume/replay does not enter through here
       // and is unaffected.)
       if (
         options?.startNode &&
@@ -927,22 +971,11 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           `Workflow graph '${name}': '${options.startNode}' is not a declared entry node`
         )
       }
-      const shouldInline =
-        options?.inline || !getSingletonServices()?.queueService
-      return runWorkflowGraph(
-        this,
-        name,
-        input,
-        rpcService,
-        shouldInline,
-        options?.startNode,
-        wire,
-        workflowMeta,
-        options?.onRunCreated
-      )
+      await validateGraphStart(name, workflowMeta, wire, options?.startNode)
     }
 
-    if (!workflowMeta.graphHash) {
+    const walkerGraph = workflowMeta.source === 'graph'
+    if (!walkerGraph && !workflowMeta.graphHash) {
       throw new Error(`Missing workflow graphHash for '${name}'`)
     }
 
@@ -951,25 +984,44 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
     // A queued run needs only the meta; the orchestrator's unit runs it.
     const registrations = pikkuState(packageName, 'workflows', 'registrations')
-    if (shouldInline && !registrations.get(resolved?.resolvedName ?? name)) {
+    if (
+      shouldInline &&
+      !walkerGraph &&
+      !registrations.get(resolved?.resolvedName ?? name)
+    ) {
       throw new WorkflowNotFoundError(name)
     }
 
-    const runId = await this.createRun(
+    const result = await this.createRunIfAbsent(
       name,
       input,
       shouldInline,
-      workflowMeta.graphHash,
+      workflowMeta.graphHash!,
       wire,
       {
         deterministic: workflowMeta.deterministic,
         plannedSteps: workflowMeta.plannedSteps,
+        runId: options?.runId,
       }
     )
 
+    if (typeof result !== 'string')
+      return replayWorkflowRun(result.existing, name, wire, expected)
+    const runId = result
+
+    if (walkerGraph && options?.startNode) {
+      await this.updateRunState(
+        runId,
+        GRAPH_START_NODE_STATE,
+        options.startNode
+      )
+    }
+
     options?.onRunCreated?.(runId)
 
-    await this.runExtension?.attachRunContext(runId, workflowMeta, options)
+    if (!walkerGraph) {
+      await this.runExtension?.attachRunContext(runId, workflowMeta, options)
+    }
 
     if (shouldInline) {
       this.registerInlineRun(runId)
@@ -1065,7 +1117,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   }
 
   private async beginReplay(runId: string): Promise<void> {
-    const context = this.enterExecution(runId)
+    const context = this.runContexts.enter(runId)
     context.ordinals = new Map()
     context.lastStep = undefined
     context.replay = {}
@@ -1076,7 +1128,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
   }
 
   private endReplay(runId: string): void {
-    this.exitExecution(runId)
+    this.runContexts.exit(runId)
   }
 
   private async loadOrCreateStep(
@@ -1147,41 +1199,54 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     return this.runContexts.get(runId)?.lastStep
   }
 
-  private nextStepKey(runId: string, logicalStepName: string): string {
-    const context = this.contextFor(runId)
-    const ordinal = context.ordinals.get(logicalStepName) ?? 0
-    context.ordinals.set(logicalStepName, ordinal + 1)
-    const stepName =
-      ordinal === 0 ? logicalStepName : `${logicalStepName}#${ordinal}`
-    context.lastStep = stepName
-    return stepName
-  }
-
   public async runWorkflowJob(
     runId: string,
     rpcService: PikkuRPC
   ): Promise<void> {
-    await this.beginReplay(runId)
-    try {
-      await this.runWorkflowJobInner(runId, rpcService)
-    } finally {
-      this.endReplay(runId)
-    }
+    await this.runWorkflowJobInner(runId, rpcService)
+  }
+
+  /**
+   * A pass's replay state is the run's, shared by every pass in this process,
+   * so it is begun only once the pass holds the run lease: a pass the lease
+   * turns away must not reset the numbering of the one that holds it.
+   */
+  private withReplayUnderRunLease<T>(
+    runId: string,
+    fn: () => Promise<T>
+  ): Promise<T> {
+    return this.withRunLease(runId, async () => {
+      await this.beginReplay(runId)
+      try {
+        return await fn()
+      } finally {
+        this.endReplay(runId)
+      }
+    })
   }
 
   private async runWorkflowJobInner(
     runId: string,
     rpcService: PikkuRPC
   ): Promise<void> {
-    const run = await this.getRunIdentity(runId)
+    // Read, not the replay's copy: a worker in this process may still hold the
+    // run's context with the status it saw before the run was stopped.
+    const run = await this.getRun(runId)
     if (!run) {
       throw new WorkflowRunNotFoundError(runId)
     }
-    if (isRunSettled(run.status)) return
+    if (isRunSettled(run.status)) {
+      if (run.status !== 'completed' && run.status !== 'cancelled') {
+        this.logger?.warn(
+          `Workflow run ${runId} is already ${run.status}; an orchestrator job for it was skipped`
+        )
+      }
+      return
+    }
 
     if (run.status === 'compensating') {
       const host = createUnwindHost(this.compensationApi(rpcService))
-      await this.withRunLease(runId, () => driveUnwind(host, runId))
+      await this.withReplayUnderRunLease(runId, () => driveUnwind(host, runId))
       return
     }
 
@@ -1194,63 +1259,104 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       workflowMeta?.graphHash &&
       run.graphHash !== workflowMeta.graphHash
     ) {
-      await this.withRunLease(runId, () =>
-        runVersionMismatchFallback(this, run, workflowMeta, rpcService)
-      )
-      return
-    }
-
-    if (workflowMeta?.source === 'graph') {
-      // Two passes over one graph each plan from the state they read, so both
-      // can fire the same next node; the run lease keeps them one at a time,
-      // exactly as it does for a DSL run's replay.
-      await this.withRunLease(runId, async () => {
-        await continueGraph(this, runId, run.workflow, undefined, rpcService)
-        const updatedRun = await this.getRun(runId)
-        if (updatedRun?.status === 'completed') {
-          await this.onChildWorkflowCompleted(updatedRun, updatedRun.output)
-        } else if (updatedRun?.status === 'cancelled') {
-          await this.onChildWorkflowFailed(
-            updatedRun,
-            new Error(updatedRun.error?.message || 'Child workflow failed')
-          )
-        }
+      await this.withReplayUnderRunLease(runId, async () => {
+        const started = await resolveVersionFallback(this, run, workflowMeta)
+        if (!started) return
+        await runWorkflowPass(
+          this.passDeps(run, rpcService, false),
+          run,
+          started,
+          undefined,
+          pkgName,
+          this.metaPassBody(run, started, rpcService, pkgName)
+        )
       })
       return
     }
 
-    const registrations = pikkuState(pkgName, 'workflows', 'registrations')
-    if (!workflowMeta) {
-      throw new PikkuMissingMetaError(
-        `Missing generated metadata for workflow '${run.workflow}'`
+    if (workflowMeta?.source === 'graph') {
+      await this.withReplayUnderRunLease(runId, () =>
+        runWorkflowPass(
+          this.passDeps(run, rpcService, false),
+          run,
+          workflowMeta,
+          undefined,
+          pkgName,
+          this.metaPassBody(run, workflowMeta, rpcService, pkgName)
+        )
       )
+      return
     }
 
-    const workflow = registrations.get(resolved?.resolvedName ?? run.workflow)
-    if (!workflow) {
-      throw new WorkflowNotFoundError(run.workflow)
+    // A run whose workflow is gone (removed, renamed, or of a kind that no
+    // longer exists) can never go on: it ends failed, not `running` for ever.
+    const workflow = pikkuState(pkgName, 'workflows', 'registrations').get(
+      resolved?.resolvedName ?? run.workflow
+    )
+    if (!workflowMeta || !workflow) {
+      const error = workflowMeta
+        ? new WorkflowNotFoundError(run.workflow)
+        : new PikkuMissingMetaError(
+            `Missing generated metadata for workflow '${run.workflow}'`
+          )
+      await this.updateRunStatus(runId, 'failed', undefined, {
+        message: error.message,
+        stack: '',
+        code: 'WORKFLOW_NOT_FOUND',
+      })
+      throw error
     }
 
-    await this.withRunLease(runId, () =>
-      runDslWorkflowPass(
-        {
-          workflowWire: (addonNs) =>
-            this.createWorkflowWire(run.workflow, runId, rpcService, addonNs),
-          extension: this.runExtension,
-          updateRunStatus: (status, output, error) =>
-            this.updateRunStatus(runId, status, output, error),
-          settleIfStopped: () => this.settleStoppedRun(runId, rpcService),
-          onChildCompleted: (result) =>
-            this.onChildWorkflowCompleted(run, result),
-          onChildFailed: (error) => this.onChildWorkflowFailed(run, error),
-          failOrUnwind: (error) => this.failOrUnwind(run, error, rpcService),
-        },
+    await this.withReplayUnderRunLease(runId, () =>
+      runWorkflowPass(
+        this.passDeps(run, rpcService, true),
         run,
         workflowMeta,
         workflow,
-        pkgName
+        pkgName,
+        dslPassBody(run, workflowMeta, pkgName)
       )
     )
+  }
+
+  /** What a pass runs for a definition held as meta: the graph walker, or the DSL interpreter on its compiled graph. */
+  private metaPassBody(
+    run: WorkflowRun,
+    meta: WorkflowRuntimeMeta,
+    rpcService: PikkuRPC,
+    pkgName: string | null
+  ): PassBody {
+    if (meta.source !== 'graph') return dslPassBody(run, meta, pkgName)
+    return () =>
+      walkGraph(
+        {
+          service: this,
+          rpcService,
+          settleIfStopped: () => this.settleStoppedRun(run.id, rpcService),
+          failOrUnwind: (error) => this.failOrUnwind(run, error, rpcService),
+        },
+        run,
+        meta
+      )
+  }
+
+  private passDeps(
+    run: WorkflowRun,
+    rpcService: PikkuRPC,
+    withExtension: boolean
+  ): RunPassDeps {
+    const runId = run.id
+    return {
+      workflowWire: (addonNs) =>
+        this.createWorkflowWire(run.workflow, runId, rpcService, addonNs),
+      extension: withExtension ? this.runExtension : undefined,
+      updateRunStatus: (status, output, error) =>
+        this.updateRunStatus(runId, status, output, error),
+      settleIfStopped: () => this.settleStoppedRun(runId, rpcService),
+      onChildCompleted: (result) => this.onChildWorkflowCompleted(run, result),
+      onChildFailed: (error) => this.onChildWorkflowFailed(run, error),
+      failOrUnwind: (error) => this.failOrUnwind(run, error, rpcService),
+    }
   }
 
   private async onChildWorkflowCompleted(
@@ -1295,21 +1401,22 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     data: any,
     rpcService: PikkuRPC
   ): Promise<void> {
-    this.enterExecution(runId)
+    this.runContexts.enter(runId)
     try {
-      await this.executeWorkflowStepInner(
-        runId,
-        stepName,
-        rpcName,
-        data,
-        rpcService
+      const leaseMs = stepLeaseMsForQueue(this.getStepWorkerQueueName(rpcName))
+      await executeQueuedStep(
+        this,
+        { runId, stepName, rpcName, data },
+        rpcService,
+        leaseMs,
+        () => this.claimStepForExecution(runId, stepName, rpcName, leaseMs)
       )
     } catch (error) {
       // A newer claim owns the step and its outcome; this dispatch's is dropped.
       if (!(error instanceof WorkflowStepSupersededError)) throw error
       this.logger?.warn(error.message)
     } finally {
-      this.exitExecution(runId)
+      this.runContexts.exit(runId)
     }
   }
 
@@ -1344,148 +1451,16 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     )
   }
 
-  private async executeWorkflowStepInner(
-    runId: string,
-    stepName: string,
-    rpcName: string,
-    data: any,
-    rpcService: PikkuRPC
-  ): Promise<void> {
-    const leaseMs = stepLeaseMsForQueue(this.getStepWorkerQueueName(rpcName))
-    const claimed = await this.claimStepForExecution(
-      runId,
-      stepName,
-      rpcName,
-      leaseMs
-    )
-
-    if (!claimed) {
-      return
-    }
-    const stepState = claimed
-    const attempt = stepState.attemptCount
-    const stopLeaseRefresh = startStepLeaseRefresh(
-      stepState.stepId,
-      leaseMs,
-      () => this.refreshStepLease(stepState.stepId, leaseMs, attempt)
-    )
-
-    try {
-      let result: any
-
-      const run = await this.getRun(runId)
-      if (!run) {
-        throw new Error(`Workflow run not found: ${runId}`)
-      }
-
-      const workflowMeta = resolveWorkflowMeta(run.workflow)?.meta
-
-      const isGraphWorkflow = workflowMeta?.source === 'graph'
-      let graphNodeId: string | undefined
-      if (isGraphWorkflow && workflowMeta?.nodes) {
-        if (stepName in workflowMeta.nodes) {
-          graphNodeId = stepName
-        } else {
-          const base = stripInstanceOrdinal(stepName)
-          if (base !== stepName && base in workflowMeta.nodes)
-            graphNodeId = base
-        }
-      }
-      if (graphNodeId) {
-        result = await executeGraphStep(
-          this,
-          rpcService,
-          runId,
-          stepState.stepId,
-          graphNodeId,
-          workflowMeta!.nodes![graphNodeId].rpcName,
-          data,
-          run.workflow
-        )
-      } else {
-        if (resolveWorkflowMeta(rpcName)) {
-          result = await startQueuedChildStep(
-            {
-              startWorkflow: (...args) => this.startWorkflow(...args),
-              setStepChildRunId: (...args) => this.setStepChildRunId(...args),
-              getRun: (id) => this.getRun(id),
-            },
-            runId,
-            stepState.stepId,
-            rpcName,
-            data,
-            rpcService,
-            run.wire
-          )
-        } else {
-          result = await this.invokeStepRpc(
-            runId,
-            stepName,
-            stepState,
-            rpcName,
-            data,
-            rpcService,
-            run,
-            isCompensationStepName(stepName)
-              ? compensatingForStep({
-                  ...(await this.getStepState(
-                    runId,
-                    forwardStepName(stepName)
-                  )),
-                  stepName: forwardStepName(stepName),
-                })
-              : undefined
-          )
-        }
-      }
-
-      await this.setStepResult(stepState.stepId, result, attempt)
-
-      await this.resumeWorkflow(runId)
-    } catch (error: any) {
-      if (error instanceof ChildWorkflowStartedException) {
-        // The step stays `running` with no worker on it, which is not the same
-        // as abandoned: the child run is what completes it. Releasing the lease
-        // says so, once no renewal in flight can undo it.
-        await stopLeaseRefresh()
-        await this.refreshStepLease(stepState.stepId, null, attempt)
-        this.logger?.debug(
-          `Workflow step '${stepName}': child workflow ${error.childRunId} started, waiting for completion`
-        )
-        return
-      }
-
-      if (error instanceof RPCNotFoundError) {
-        await this.setStepError(stepState.stepId, error, attempt)
-        await this.updateRunStatus(runId, 'suspended', undefined, {
-          message: `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
-          code: 'RPC_NOT_FOUND',
-        })
-        return
-      }
-
-      await this.setStepError(stepState.stepId, error, attempt)
-
-      const maxAttempts = (stepState.retries ?? DEFAULT_STEP_RETRIES) + 1
-      const retriesExhausted = stepState.attemptCount >= maxAttempts
-
-      if (retriesExhausted) {
-        await this.resumeWorkflow(runId)
-      }
-
-      throw error
-    } finally {
-      await stopLeaseRefresh()
-    }
-  }
-
   public async orchestrateWorkflow(
     runId: string,
-    rpcService: PikkuRPC
+    rpcService: PikkuRPC,
+    options: { leaseRetry?: boolean } = {}
   ): Promise<void> {
     try {
       await this.runWorkflowJob(runId, rpcService)
+      this.leaseRetries.clear(runId)
     } catch (error: any) {
+      if (!isRunLeaseError(error)) this.leaseRetries.clear(runId)
       if (
         error.name === 'WorkflowAsyncException' ||
         error.name === 'WorkflowCancelledException' ||
@@ -1494,16 +1469,21 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         return
       }
 
-      // Another orchestrator holds the run. Its pass may already have read the
-      // state this message was sent to report, so the message cannot simply be
-      // dropped — and handing it back to the queue spends the retry budget the
-      // queue keeps for real failures, which a long pass exhausts. Wake the run
-      // again once the holder has had time to finish.
+      // The holder may have missed this news: wake the run again once it is
+      // done, not via the queue's retries (see the coalescer).
       if (isRunLeaseError(error)) {
-        getSingletonServices()!.logger.info(
-          `Workflow run ${runId} is being orchestrated elsewhere; waking it again in ${RUN_LEASE_RETRY_MS}ms`
+        await this.leaseRetries.requeueOnce(
+          () =>
+            this.addOrchestratorJob(
+              runId,
+              undefined,
+              { ...this.resolveStepJobOptions(), delay: RUN_LEASE_RETRY_MS },
+              true
+            ),
+          runId,
+          undefined,
+          options.leaseRetry
         )
-        await this.enqueueOrchestration(runId, undefined, RUN_LEASE_RETRY_MS)
         return
       }
 
@@ -1525,56 +1505,27 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     }
   }
 
-  private async invokeStepRpc(
-    runId: string,
-    stepName: string,
-    stepState: StepState,
-    rpcName: string,
-    data: any,
-    rpcService: PikkuRPC,
-    knownRun?: WorkflowRun | null,
-    compensatingFor?: CompensatingFor
-  ): Promise<any> {
-    const run = knownRun ?? (await this.getRunIdentity(runId))
-    assertRunSessionStore(run?.wire?.pikkuUserId)
-    return rpcService.rpcWithWire(rpcName, data, {
-      ...runTraceWire(run?.wire?.traceparent, {
-        runId,
-        stepId: stepState.stepId,
-      }),
-      ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
-      ...(compensatingFor
-        ? {
-            workflow: {
-              ...this.createWorkflowWire(
-                run?.workflow ?? '',
-                runId,
-                rpcService
-              ),
-              compensatingFor,
-            },
-          }
-        : {}),
-      workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
-    })
-  }
-
   private async rpcStep(
     runId: string,
     logicalStepName: string,
     rpcName: string,
     data: any,
     rpcService: PikkuRPC,
-    stepOptions?: WorkflowStepOptions
+    stepOptions?: WorkflowStepOptions,
+    internal?: InternalStepRequest
   ): Promise<any> {
-    const fromStepName = this.lastStepName(runId)
-    const stepName = this.nextStepKey(runId, logicalStepName)
+    const fromStepName = internal
+      ? internal.fromStepName
+      : this.lastStepName(runId)
+    const stepName = internal
+      ? logicalStepName
+      : this.runContexts.nextStepKey(runId, logicalStepName)
     const resolvedStepOptions: WorkflowStepOptions = {
       retries: stepOptions?.retries ?? DEFAULT_STEP_RETRIES,
       retryDelay: stepOptions?.retryDelay,
       virtualUser: stepOptions?.virtualUser,
     }
-    const stepState = await this.loadOrCreateStep(runId, stepName, async () => {
+    let stepState = await this.loadOrCreateStep(runId, stepName, async () => {
       if (stepOptions?.compensate === false) {
         await this.updateRunState(
           runId,
@@ -1591,28 +1542,59 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         fromStepName
       )
     })
+    stepState = await settleStepFromChild(this, runId, stepName, stepState)
 
     if (stepState.status === 'succeeded') {
       return stepState.result
     }
 
-    if (stepState.status === 'failed') {
-      const error = new Error(
-        stepState.error?.message ||
-          `Step '${stepName}' failed after exhausting all retries`
-      )
-      if (stepState.error) {
-        Object.assign(error, stepState.error)
+    if (
+      stepState.status === 'failed' &&
+      stepState.error?.name === 'RPCNotFoundError' &&
+      stepState.error.code === 'RPC_NOT_FOUND'
+    ) {
+      const run = await this.getRun(runId)
+      if (
+        run?.status === 'suspended' &&
+        run.error?.code === 'RPC_NOT_FOUND' &&
+        stepState.rpcName === rpcName
+      ) {
+        stepState = await this.nextAttempt(
+          stepState.stepId,
+          'pending',
+          (stepState.retries ?? DEFAULT_STEP_RETRIES) + 1
+        )
       }
-      throw error
+    }
+    if (stepState.status === 'failed') {
+      if (leaseAttemptsExhausted(stepState))
+        throw failedStepError(stepState, stepName)
+      if (
+        (await this.stepTarget(
+          runId,
+          rpcName,
+          stepName,
+          internal?.graphNode
+        )) === 'queue'
+      ) {
+        if (stepState.childRunId) throw failedStepError(stepState, stepName)
+        throw new WorkflowAsyncException(runId, stepName)
+      }
     }
 
     if (stepState.status === 'scheduled') {
       throw new WorkflowAsyncException(runId, stepName)
     }
 
+    // Held by another worker, or its sub-workflow is still going and tells
+    // this run when it settles (dispatching again would start a second one).
     const lease = runningStepLease(stepState)
-    if (lease === 'held') {
+    if (
+      lease === 'held' ||
+      (stepState.status === 'running' &&
+        stepState.childRunId &&
+        !(await this.isInline(runId)))
+    ) {
       throw new WorkflowAsyncException(runId, stepName)
     }
 
@@ -1624,7 +1606,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
           rpcName,
           data,
           resolvedStepOptions,
-          fromStepName
+          fromStepName,
+          internal?.graphNode
         )
     if (dispatched) {
       if (lease !== 'lapsed') {
@@ -1633,7 +1616,10 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       throw new WorkflowAsyncException(runId, stepName)
     }
 
-    const retries = resolvedStepOptions.retries ?? this.getConfig().retries
+    const retries =
+      stepState.retries ??
+      resolvedStepOptions.retries ??
+      this.getConfig().retries
     const retryDelay = resolvedStepOptions.retryDelay
 
     return runInlineRetryLoop(
@@ -1642,45 +1628,53 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       retries,
       retryDelay,
       async (currentStepState) => {
-        if (resolvedStepOptions.virtualUser) {
-          return resolvedStepOptions.virtualUser.invoke(rpcName, data)
-        }
-        if (resolveWorkflowMeta(rpcName)) {
-          return runInlineChildStep(
-            {
-              startWorkflow: (...args) => this.startWorkflow(...args),
-              setStepChildRunId: (...args) => this.setStepChildRunId(...args),
-              awaitRunEnd: (id) =>
-                this.awaitRunEnd(id, WORKFLOW_CHILD_POLL_MAX_MS),
-            },
-            runId,
-            currentStepState.stepId,
-            rpcName,
-            data,
-            rpcService,
-            (await this.getRunIdentity(runId))?.wire
-          )
-        }
-
-        return this.invokeStepRpc(
+        return runInlineStepAttempt(
+          this,
+          (id) => this.awaitRunEnd(id, WORKFLOW_CHILD_POLL_MAX_MS),
           runId,
           stepName,
           currentStepState,
           rpcName,
           data,
-          rpcService
+          rpcService,
+          resolvedStepOptions,
+          internal?.graphNode
         )
       },
-      async (error) => {
-        if (error instanceof RPCNotFoundError) {
-          await this.updateRunStatus(runId, 'suspended', undefined, {
-            message: `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
-            code: 'RPC_NOT_FOUND',
-          })
-          throw error
+      async (error, attempt) => {
+        const missing = missingStepTarget(error, rpcName)
+        if (missing) {
+          await this.setStepError(attempt.stepId, missing)
+          throw new WorkflowSuspendedException(
+            runId,
+            `RPC '${rpcName}' not found. Deploy the missing function and resume.`,
+            'RPC_NOT_FOUND'
+          )
         }
       },
       () => this.throwIfRunStopped(runId)
+    )
+  }
+
+  /** The graph walker's way to run a node through the same step engine as `workflow.do`. */
+  public graphStep(
+    runId: string,
+    rpcService: PikkuRPC,
+    request: InternalStepRequest & {
+      stepName: string
+      rpcName: string
+      data: unknown
+      options: WorkflowStepOptions
+    }
+  ): Promise<any> {
+    return this.rpcStep(
+      runId,
+      request.stepName,
+      request.rpcName,
+      request.data,
+      rpcService,
+      request.options,
+      request
     )
   }
 
@@ -1693,7 +1687,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     rpcName: string | null = null
   ): Promise<any> {
     const fromStepName = this.lastStepName(runId)
-    const stepName = this.nextStepKey(runId, logicalStepName)
+    const stepName = this.runContexts.nextStepKey(runId, logicalStepName)
     const stepState = await this.loadOrCreateStep(runId, stepName, () =>
       this.insertStepState(
         runId,
@@ -1723,7 +1717,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
         () => this.throwIfRunStopped(runId)
       )
     } else {
-      let currentStepState = stepState
+      let currentStepState = await takeBackFailedStep(this, stepState)
       try {
         await this.setStepRunning(currentStepState.stepId)
         const result = await fn()
@@ -1732,7 +1726,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       } catch (error: any) {
         await this.setStepError(currentStepState.stepId, error)
 
-        if (currentStepState.attemptCount <= retries) {
+        if (hasStepRetry(currentStepState.attemptCount, retries)) {
           await this.createRetryAttempt(currentStepState.stepId, 'pending')
 
           await this.scheduleOrchestratorRetry(runId, retryDelay)
@@ -1751,7 +1745,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     duration: number
   ) {
     const fromStepName = this.lastStepName(runId)
-    const stepName = this.nextStepKey(runId, logicalStepName)
+    const stepName = this.runContexts.nextStepKey(runId, logicalStepName)
     const stepState = await this.loadOrCreateStep(runId, stepName, () =>
       this.insertStepState(
         runId,
@@ -1790,7 +1784,10 @@ export abstract class PikkuWorkflowService implements WorkflowService {
 
   private async suspendStep(runId: string, reason: string): Promise<void> {
     const fromStepName = this.lastStepName(runId)
-    const suspendStepName = this.nextStepKey(runId, suspendStepNameFor(reason))
+    const suspendStepName = this.runContexts.nextStepKey(
+      runId,
+      suspendStepNameFor(reason)
+    )
     await this.withStepLock(runId, suspendStepName, () =>
       recordSuspension(
         this.approvalStore,
@@ -1806,7 +1803,10 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     try {
       const run = await this.getRun(runId)
       if (!run?.workflow) return
-      await this.enqueueOrchestration(runId, run.workflow, delay)
+      await this.addOrchestratorJob(runId, run.workflow, {
+        ...this.resolveStepJobOptions(),
+        delay,
+      })
     } catch (error) {
       this.logger?.warn(
         `Failed to schedule approval expiry wake for run ${runId}; expiry will still resolve on the next replay`,
@@ -1852,7 +1852,7 @@ export abstract class PikkuWorkflowService implements WorkflowService {
     options: WorkflowApprovalOptions
   ): Promise<ApprovalOutcome<unknown>> {
     const fromStepName = this.lastStepName(runId)
-    const approvalStepName = this.nextStepKey(
+    const approvalStepName = this.runContexts.nextStepKey(
       runId,
       approvalStepNameFor(reason)
     )
@@ -1886,12 +1886,14 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       approvalStep: (reason, options) =>
         this.approvalStep(runId, reason, options),
     })
-    this.runExtension?.decorateWorkflowWire(workflowWire, {
+    const declaration = this.runExtension?.decorateWorkflowWire(workflowWire, {
       name,
       runId,
       rpcService,
       addonNamespace,
+      workflowMeta: resolveWorkflowMeta(name)?.meta,
     })
+    if (declaration) declareWireExtension(workflowWire, declaration)
     return workflowWire
   }
 
@@ -1909,7 +1911,8 @@ export abstract class PikkuWorkflowService implements WorkflowService {
       setStepError: (id, error) => this.setStepError(id, error),
       runInline: (...args) => runInlineRetryLoop(this, ...args),
       invoke: (runId, stepName, step, rpcName, data, compensatingFor) =>
-        this.invokeStepRpc(
+        invokeStepRpc(
+          this,
           runId,
           stepName,
           step,

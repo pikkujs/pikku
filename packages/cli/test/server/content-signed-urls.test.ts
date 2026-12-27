@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 
 import { LocalContent } from '@pikku/core/services/local-content'
 import { createLocalContentRequestHandler } from '@pikku/core/services/local-content-request-handler'
-import { createEphemeralContentSigningJWT } from '../../src/server/content-signing-jwt.js'
 
 const ORIGIN = 'http://localhost:4000'
 const logger = {
@@ -49,12 +48,11 @@ describe('signed content URLs with the dev signer', () => {
       server: ORIGIN,
       sizeLimit: '1kb',
     }
-    const jwt = createEphemeralContentSigningJWT()
-    content = new LocalContent(config, logger, jwt)
+    content = new LocalContent(config, logger, 'k'.repeat(32))
     handler = createLocalContentRequestHandler({
       content: config,
       logger,
-      getJWT: () => jwt,
+      getVerifier: () => content,
     })
   })
 

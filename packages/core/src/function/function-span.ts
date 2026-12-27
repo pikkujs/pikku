@@ -1,3 +1,11 @@
+import {
+  ALLOW_LIST_KINDS,
+  HTTP_METHODS,
+} from '../otlp/attribute-kinds.generated.js'
+import {
+  WorkflowAsyncException,
+  WorkflowSuspendedException,
+} from '../errors/workflow-control.js'
 import { getErrorResponse } from '../errors/error-handler.js'
 import type { Logger } from '../services/logger.js'
 import type { PikkuWire, PikkuWiringTypes } from '../types/core.types.js'
@@ -17,7 +25,7 @@ const KINDS: Partial<Record<PikkuWiringTypes, SpanKind>> = {
   channel: 'server',
   mcp: 'server',
   cli: 'server',
-  gateway: 'server',
+  messaging: 'server',
   queue: 'consumer',
   scheduler: 'consumer',
   workflow: 'consumer',
@@ -35,40 +43,29 @@ export type FunctionSpan = {
   stamped: Record<string, SpanAttributeValue>
 }
 
-/** `pikku.impersonated` (true) and `pikku.impersonator.id` only when the session carries `impersonated`; a normal session carries neither. */
-const setImpersonation = (
-  wire: PikkuWire,
-  attributes: Record<string, SpanAttributeValue>
-) => {
-  try {
-    const by = wire.session?.impersonated?.by
-    if (typeof by === 'string' && by) {
-      attributes['pikku.impersonated'] = true
-      attributes['pikku.impersonator.id'] = by
-    }
-  } catch {}
-}
-
-const readIdentity = (
-  wire: PikkuWire,
-  attributes: Record<string, SpanAttributeValue>
-) => {
-  const set = (key: string, read: () => unknown) => {
-    try {
-      const value = read()
-      if (typeof value === 'string') attributes[key] = value
-    } catch {}
-  }
-  set('pikku.user.id', () => readUserId(wire))
-  set('pikku.org.id', () => wire.session?.orgId)
-  setImpersonation(wire, attributes)
-}
-
 const identityAttributes = (
   wire: PikkuWire
 ): Record<string, SpanAttributeValue> => {
   const attributes: Record<string, SpanAttributeValue> = {}
-  readIdentity(wire, attributes)
+  const set = (key: keyof typeof ALLOW_LIST_KINDS, read: () => unknown) => {
+    try {
+      const value = read()
+      if (ALLOW_LIST_KINDS[key] === 'bool') {
+        if (value === true) attributes[key] = true
+      } else if (typeof value === 'string') attributes[key] = value
+    } catch {
+      // A throwing session accessor only omits its own attribute.
+    }
+  }
+  set('pikku.user.id', () => readUserId(wire))
+  set('pikku.org.id', () => wire.session?.orgId)
+  set('pikku.user.virtual', () => wire.session?.virtualUser)
+  set(
+    'pikku.impersonator.id',
+    () => wire.session?.impersonated?.by || undefined
+  )
+  if (attributes['pikku.impersonator.id'])
+    attributes['pikku.impersonated'] = true
   return attributes
 }
 
@@ -92,16 +89,35 @@ export const openFunctionSpan = (
     tracer.active === false ||
     isTracerDisabled(tracer)
   ) {
+    if (
+      wireType === 'http' &&
+      attributes['pikku.trace.root'] === true &&
+      tracer
+    ) {
+      try {
+        tracer.onSkippedHttpRoot?.()
+      } catch (error) {
+        disableTracer(tracer, logger, error)
+      }
+    }
     return undefined
   }
   try {
     const stamped = identityAttributes(wire)
+    // The live feed classifies a hop when its start arrives. A later update
+    // cannot tell it that this RPC belongs to a workflow.
+    const step = workflowStepOfTrace(trace)
+    const startAttributes = { ...stamped, ...attributes }
+    if (step) {
+      startAttributes['pikku.workflow.run_id'] = step.runId
+      startAttributes['pikku.workflow.step'] = step.stepId
+      if (step.workflowName)
+        startAttributes['pikku.workflow.name'] = step.workflowName
+    }
     const span = tracer.startSpan(name ?? wire.functionId ?? '', trace, {
       // A workflow step is a hop of a run, not a nested call: it consumes work.
-      kind: workflowStepOfTrace(trace)
-        ? 'consumer'
-        : (KINDS[wireType] ?? 'internal'),
-      attributes: { ...stamped, ...attributes },
+      kind: step ? 'consumer' : (KINDS[wireType] ?? 'internal'),
+      attributes: startAttributes,
       startTimeUnixNano: nowUnixNano(),
     })
     return { span, wireType, tracer, logger, wire, stamped }
@@ -144,7 +160,11 @@ const endAttributes = (
   // are only this span's own when this invocation arrived by that transport.
   if (wireType === 'http' && wire.http) {
     const http = wire.http
-    set('http.request.method', () => http.request?.method())
+    set('http.request.method', () => {
+      const method = http.request?.method().toUpperCase()
+      if (method === undefined) return
+      return HTTP_METHODS.has(method) ? method : '_OTHER'
+    })
     set('http.route', () => wire.wireId)
     // The error response is written after the runner returns, so a failure's
     // status is what the HTTP layer is about to write, not what is on the
@@ -167,13 +187,6 @@ const endAttributes = (
     set('pikku.workflow.name', () => wire.workflow?.name)
     set('pikku.workflow.run_id', () => wire.workflow?.runId)
     set('pikku.workflow.step', () => wire.workflowStep?.stepId)
-  }
-  // Only the span a workflow engine opened for a step: a call a step's function
-  // makes copies the step's wire but is not itself the step.
-  const step = wire.trace && workflowStepOfTrace(wire.trace)
-  if (step) {
-    set('pikku.workflow.run_id', () => step.runId)
-    set('pikku.workflow.step', () => step.stepId)
   }
   if (wireType === 'channel') {
     set('pikku.channel.id', () => wire.channel?.channelId)
@@ -228,6 +241,15 @@ export const endFunctionSpan = (
 ) => {
   const { span, wireType, tracer, logger, wire } = open
   if (isTracerDisabled(tracer)) return
+  // Yielding a durable tick for a timer or approval is a normal return to
+  // the orchestrator. Keep propagating the signal, but don't report a fault.
+  if (
+    wireType === 'workflow' &&
+    (failure?.error instanceof WorkflowAsyncException ||
+      failure?.error instanceof WorkflowSuspendedException)
+  ) {
+    failure = undefined
+  }
   // Gathering is guarded per read; only the tracer's own calls can disable it.
   const attributes = endAttributes(wire, wireType, durationMs, failure)
   try {

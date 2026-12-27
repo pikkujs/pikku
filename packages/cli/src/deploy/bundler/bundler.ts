@@ -5,15 +5,15 @@
  * deployment unit:
  * 1. Take a pre-generated entry point (provided by the deploy provider)
  * 2. Stub gen files / npm modules not needed by this unit
- * 3. Delegate the actual compile to a runtime backend (`compile`)
+ * 3. Delegate the actual compile to a backend (`compile`)
  * 4. Resolve external dependency versions into a minimal package.json
  * 5. Write all artifacts to `<outputDir>/<unit-name>/` and hash them
  *
- * The runtime-specific compile step lives in `NodeBundler` (esbuild) and
+ * The compile step lives in `NodeBundler` (esbuild) and
  * `BunBundler` (Bun.build); the right one is injected from `services.ts`.
  */
 
-import { writeFile, mkdir, stat, readFile } from 'node:fs/promises'
+import { writeFile, mkdir, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 
@@ -105,6 +105,9 @@ export async function getDeadGenFilePatterns(
 }
 
 const BUNDLE_FILENAME = 'bundle.js'
+/** Every file a split build writes beside the entry, sourcemaps included. */
+const isBundleChunk = (name: string): boolean =>
+  name.startsWith('bundle.chunk-')
 const METAFILE_FILENAME = 'metafile.json'
 const PACKAGE_JSON_FILENAME = 'package.json'
 const EXACT_DEPENDENCIES_FILENAME = 'exact-dependencies.json'
@@ -237,6 +240,12 @@ export abstract class BaseBundler implements Bundler {
         ? `import { createRequire as __pikkuBannerCreateRequire } from 'node:module'; import { fileURLToPath as __pikkuBannerFileURLToPath } from 'node:url'; import { dirname as __pikkuBannerDirname } from 'node:path'; const require = __pikkuBannerCreateRequire(import.meta.url); const __filename = __pikkuBannerFileURLToPath(import.meta.url); const __dirname = __pikkuBannerDirname(__filename);`
         : undefined
 
+    // Chunk names carry a content hash, so an earlier build's are never
+    // overwritten and would ship alongside this one's.
+    for (const name of await readdir(unitOutputDir)) {
+      if (isBundleChunk(name)) await rm(join(unitOutputDir, name))
+    }
+
     const compileInput: CompileInput = {
       unitName: unit.name,
       entryPath,
@@ -252,6 +261,8 @@ export abstract class BaseBundler implements Bundler {
       emitMetafile,
       deadPatterns,
       mangleIdentifiers: options.mangleIdentifiers !== false,
+      splitting:
+        options.splitting === true && platform === 'node' && format === 'esm',
     }
     const { externalPackages, metafileJson } =
       platform === 'node'
@@ -299,9 +310,17 @@ export abstract class BaseBundler implements Bundler {
     )
 
     // Get bundle size + hashes
-    const bundleStat = await stat(bundlePath)
-    const bundleContents = await readFile(bundlePath)
-    const bundleHash = createHash('sha256').update(bundleContents).digest('hex')
+    const chunks = (await readdir(unitOutputDir))
+      .filter((name) => isBundleChunk(name) && name.endsWith('.js'))
+      .sort()
+    const hash = createHash('sha256')
+    let bundleSizeBytes = 0
+    for (const name of [BUNDLE_FILENAME, ...chunks]) {
+      const contents = await readFile(join(unitOutputDir, name))
+      hash.update(contents)
+      bundleSizeBytes += contents.byteLength
+    }
+    const bundleHash = hash.digest('hex')
     const exactDependenciesHash = createHash('sha256')
       .update(
         JSON.stringify({
@@ -321,7 +340,7 @@ export abstract class BaseBundler implements Bundler {
       packageJsonPath,
       exactDependenciesPath,
       metafilePath,
-      bundleSizeBytes: bundleStat.size,
+      bundleSizeBytes,
       bundleHash,
       exactDependenciesHash,
       exactDependencies,

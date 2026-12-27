@@ -10,38 +10,38 @@ Read this when the survey finds `express` in `package.json`. Express has no conv
 
 Start at the entry file and follow `app.use`. **Order is behavior**: middleware registered before a route applies to it, middleware registered after does not.
 
-| Location                                                                  | Blueprint concept                                                 |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| entry file (`app.js`, `server.js`, `index.js`, `src/app.ts`): every `app.use` in order | global middleware chain, raw-body routes, CORS, mounts, architecture constraints |
-| `routes/`, `routers/`, `api/`: `router.get/post/...`, `app.route()`       | api surfaces; track the mount prefix (`app.use('/v1/invoices', r)`) |
-| auth middleware (`requireAuth`, `isAdmin`, `passport.authenticate`, `jwt.verify`) | authorization policies; note which routes use it and which do not |
-| handlers/controllers: inline `if (...) return res.status(4xx)`            | preconditions and policies (every guard is one)                   |
-| validation: `joi`, `zod`, `yup`, `express-validator`, `celebrate`, hand-rolled `if (!req.body.x)` | command `input[]` + validation policies          |
-| models: Mongoose schemas, Sequelize models, Prisma schema, SQL files, migrations (`knex`, `umzug`), or raw SQL strings | entities, constraints          |
-| `services/`, `lib/`, `utils/`, `helpers/`                                 | business logic; the real commands usually live here               |
-| `jobs/`, `workers/`, `cron/`, `node-cron`, `agenda`, `bull`/`bullmq`, `setInterval` at module scope | system workflows            |
-| webhook routes (`/webhooks/stripe`, signature checks, `express.raw`)      | integration ingress; command + signature policy                   |
-| `socket.io` / `ws` setup                                                  | realtime interface                                                |
-| `process.env.*`, `config/`, `dotenv`                                      | integrations, toggles, deployment constraints                     |
-| `test/`, `__tests__/`, `*.test.js` (supertest/jest/mocha)                 | scenarios; edge cases not in the code                             |
+| Location                                                                                                               | Blueprint concept                                                                |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| entry file (`app.js`, `server.js`, `index.js`, `src/app.ts`): every `app.use` in order                                 | global middleware chain, raw-body routes, CORS, mounts, architecture constraints |
+| `routes/`, `routers/`, `api/`: `router.get/post/...`, `app.route()`                                                    | api surfaces; track the mount prefix (`app.use('/v1/invoices', r)`)              |
+| auth middleware (`requireAuth`, `isAdmin`, `passport.authenticate`, `jwt.verify`)                                      | authorization policies; note which routes use it and which do not                |
+| handlers/controllers: inline `if (...) return res.status(4xx)`                                                         | preconditions and policies (every guard is one)                                  |
+| validation: `joi`, `zod`, `yup`, `express-validator`, `celebrate`, hand-rolled `if (!req.body.x)`                      | command `input[]` + validation policies                                          |
+| models: Mongoose schemas, Sequelize models, Prisma schema, SQL files, migrations (`knex`, `umzug`), or raw SQL strings | entities, constraints                                                            |
+| `services/`, `lib/`, `utils/`, `helpers/`                                                                              | business logic; the real commands usually live here                              |
+| `jobs/`, `workers/`, `cron/`, `node-cron`, `agenda`, `bull`/`bullmq`, `setInterval` at module scope                    | system workflows                                                                 |
+| webhook routes (`/webhooks/stripe`, signature checks, `express.raw`)                                                   | integration ingress; command + signature policy                                  |
+| `socket.io` / `ws` setup                                                                                               | realtime interface                                                               |
+| `process.env.*`, `config/`, `dotenv`                                                                                   | integrations, toggles, deployment constraints                                    |
+| `test/`, `__tests__/`, `*.test.js` (supertest/jest/mocha)                                                              | scenarios; edge cases not in the code                                            |
 
 ## Idiom -> blueprint -> Pikku
 
-| Express idiom                                         | Blueprint concept                                  | Pikku shortcut                                         |
-| ----------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------ |
-| `router.post('/:id/send', auth, handler)`             | command (`SendInvoice`), not "POST /:id/send"      | `pikkuFunc` + `wireHTTP` keeping path for compatibility |
-| `router.use(requireAuth)` before a set of routes      | authorization policy `enforcedAt` each route in scope | auth by default; list public routes explicitly      |
-| `if (resource.userId !== req.user.id) return 403`     | ownership policy, repeated per handler             | one named permission function, wired everywhere        |
-| `req.body` hand-checks / Joi schema                   | `input[]` + validation policy                      | Zod schema                                             |
-| `res.status(409)` on duplicate / state conflict       | precondition on entity state                       | guard clause inside the func                           |
-| `await sendEmail(...)` at the end of a handler        | **implicit event consumer**                        | emit event, consumer in `wireQueueWorker`              |
-| `setTimeout`/`setInterval`/`node-cron` in module scope | system workflow (often undocumented)              | `wireScheduler`                                        |
-| `emitter.emit/on` (`EventEmitter`)                    | in-process event (not durable)                     | EventHub / queue; note the lost-on-crash gap           |
-| Mongoose/Sequelize hooks (`pre('save')`, `beforeCreate`) | implicit events / validation                    | explicit step in command                               |
-| `express.raw()` / `bodyParser.raw` for one route      | deployment constraint (signature verification)     | raw-body config on that `wireHTTP` route               |
-| `app.use(express.static)` + SPA fallback              | frontend hosting                                   | separate deploy / TanStack Start                       |
-| `res.render` (EJS/Pug/Handlebars)                     | server-rendered frontend (see SKILL.md note)       | TanStack route + `usePikkuQuery`                       |
-| `req.session` / `req.user` set by Passport            | session model                                      | Pikku session                                          |
+| Express idiom                                            | Blueprint concept                                     | Pikku shortcut                                          |
+| -------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------- |
+| `router.post('/:id/send', auth, handler)`                | command (`SendInvoice`), not "POST /:id/send"         | `pikkuFunc` + `wireHTTP` keeping path for compatibility |
+| `router.use(requireAuth)` before a set of routes         | authorization policy `enforcedAt` each route in scope | auth by default; list public routes explicitly          |
+| `if (resource.userId !== req.user.id) return 403`        | ownership policy, repeated per handler                | one named permission function, wired everywhere         |
+| `req.body` hand-checks / Joi schema                      | `input[]` + validation policy                         | Zod schema                                              |
+| `res.status(409)` on duplicate / state conflict          | precondition on entity state                          | guard clause inside the func                            |
+| `await sendEmail(...)` at the end of a handler           | **implicit event consumer**                           | emit event, consumer in `wireQueueWorker`               |
+| `setTimeout`/`setInterval`/`node-cron` in module scope   | system workflow (often undocumented)                  | `wireScheduler`                                         |
+| `emitter.emit/on` (`EventEmitter`)                       | in-process event (not durable)                        | EventHub / queue; note the lost-on-crash gap            |
+| Mongoose/Sequelize hooks (`pre('save')`, `beforeCreate`) | implicit events / validation                          | explicit step in command                                |
+| `express.raw()` / `bodyParser.raw` for one route         | deployment constraint (signature verification)        | raw-body config on that `wireHTTP` route                |
+| `app.use(express.static)` + SPA fallback                 | frontend hosting                                      | separate deploy / TanStack Start                        |
+| `res.render` (EJS/Pug/Handlebars)                        | server-rendered frontend (see SKILL.md note)          | TanStack route + `usePikkuQuery`                        |
+| `req.session` / `req.user` set by Passport               | session model                                         | Pikku session                                           |
 
 ## Traps
 

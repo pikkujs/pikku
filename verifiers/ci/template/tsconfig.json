@@ -9,17 +9,9 @@
     "esModuleInterop": true,
     "allowImportingTsExtensions": true,
     "paths": {
-      "#pikku/*.js": [
-        "./.pikku/*.ts"
-      ],
-      "#pikku/*": [
-        "./.pikku/*/index.ts",
-        "./.pikku/*"
-      ]
+      "#pikku/*.js": ["./.pikku/*.ts"],
+      "#pikku/*": ["./.pikku/*/index.ts", "./.pikku/*"]
     }
   },
-  "include": [
-    "packages/functions/src/",
-    ".pikku/*"
-  ]
+  "include": ["packages/functions/src/", ".pikku/*"]
 }

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import type {
   ColumnAnnotation,
   ColumnConstraints,
@@ -9,10 +9,17 @@ import type {
 } from '@pikku/core/db'
 import { compileTables, type PikkuSchema } from '@pikku/kysely'
 import { loadFreshUserModule } from '../commands/load-user-project.js'
+import { collectionTableNames } from './collection-tables.js'
+import {
+  isSqliteBackfillDefault,
+  isSqliteIsoNow,
+  withCollectionTimestamps,
+} from './collection-timestamps.js'
 import type { ColumnInfo } from './db-introspector.js'
 import { APP_TABLES_SOURCE } from './migration-provenance.js'
 import { ZOD_FORMATS } from './zod-codegen.js'
 import { snakeCase } from './snake-case.js'
+import { ensureDbLeaf } from './db-leaf.js'
 import { typeFamilyOf, type TypeFamily } from './column-family.js'
 
 /** Where a project declares its own tables, relative to its root. */
@@ -44,6 +51,8 @@ export interface LoadedDeclaration {
   renamedTables: TableRename[]
   /** Who declared each table (physical name), when it was not `db/tables.ts`: what messages name. */
   owners?: Record<string, string>
+  /** The tables (physical names) that back one of the app's collections, read once with the declaration. */
+  collectionTables?: string[]
 }
 
 /** A column that is the old one under a new name. */
@@ -87,6 +96,9 @@ const CONSTRAINT_FIELDS = new Set<string>([
 /** The column fields that are not annotations. */
 const COLUMN_FIELDS = new Set([
   ...CONSTRAINT_FIELDS,
+  'computed',
+  'stored',
+  'check',
   'type',
   'required',
   'default',
@@ -100,6 +112,7 @@ const COLUMN_FIELDS = new Set([
 ])
 
 const TABLE_FIELDS = new Set([
+  'checks',
   'columns',
   'primaryKey',
   'unique',
@@ -284,13 +297,23 @@ export const annotationOf = (
  * table it declares, and every classification on them, as if it were not there.
  */
 export async function loadTableDeclaration(
-  rootDir: string
+  rootDir: string,
+  outDir: string,
+  options: { dialect?: string } = {}
 ): Promise<LoadedDeclaration | null> {
   if (existsSync(join(rootDir, RETIRED_ANNOTATIONS_FILE))) {
     throw new Error(retiredAnnotationsMessage)
   }
   const file = join(rootDir, TABLES_FILE)
   if (!existsSync(file)) return null
+
+  // `db/tables.ts` imports `defineTables` from `#pikku/db`, and this load is
+  // what writes the rest of the generated tree, so the leaf cannot wait for it.
+  ensureDbLeaf(outDir)
+  // `#pikku/*` keeps resolving into `<rootDir>/.pikku` when `--outDir` sends the
+  // output elsewhere, so the leaf has to be there too.
+  const addon = basename(outDir) === 'addon' ? 'addon' : ''
+  ensureDbLeaf(join(rootDir, '.pikku', addon))
 
   let exported: unknown
   try {
@@ -301,16 +324,30 @@ export async function loadTableDeclaration(
 
   if (isObject(exported) && Array.isArray(exported.statements)) {
     throw new Error(
-      `${TABLES_FILE} exports the old \`defineTables({ statements })\` shape, which is gone: declare each table as \`{ columns }\` with \`defineTables\` from @pikku/core/db, as docs/MIGRATION.md shows.`
+      `${TABLES_FILE} exports the old \`defineTables({ statements })\` shape, which is gone: declare each table as \`{ columns }\` with \`defineTables\` from #pikku/db, as docs/MIGRATION.md shows.`
     )
   }
   if (!isObject(exported)) {
     throw new Error(
-      `${TABLES_FILE} must export \`const ${TABLES_EXPORT} = defineTables({ ... })\`, with \`defineTables\` from @pikku/core/db.`
+      `${TABLES_FILE} must export \`const ${TABLES_EXPORT} = defineTables({ ... })\`, with \`defineTables\` from #pikku/db.`
     )
   }
 
-  return parseDeclaration(exported, TABLES_FILE)
+  // Every table that backs a collection has a created and an updated date.
+  const collectionTables = await collectionTableNames(rootDir)
+  return {
+    ...parseDeclaration(
+      withCollectionTimestamps(
+        exported as TablesDeclaration,
+        collectionTables,
+        {
+          dialect: options.dialect,
+        }
+      ) as Record<string, unknown>,
+      TABLES_FILE
+    ),
+    collectionTables: collectionTables.map(snakeCase),
+  }
 }
 
 /**
@@ -356,6 +393,18 @@ export function parseDeclaration(
       if (!TABLE_FIELDS.has(field)) {
         problems.push(`${table} has an unknown field '${field}'`)
       }
+    }
+    if (
+      declaration.declareOnly &&
+      (declaration.checks !== undefined ||
+        Object.values(declaration.columns).some(
+          (c) =>
+            isObject(c) && ('computed' in c || 'check' in c || 'stored' in c)
+        ))
+    ) {
+      problems.push(
+        `${table} is declareOnly and cannot define computed columns or checks`
+      )
     }
     const physical: TableAnnotations[string] = {}
     for (const [column, entry] of Object.entries(declaration.columns)) {
@@ -462,6 +511,9 @@ const TABLES_MARKER = '-- pikku:tables '
 export const declaredTablesMarker = (tables: Iterable<string>): string =>
   `${TABLES_MARKER}${[...tables].join(', ')}`
 
+export const rowCheckMarker = (keys: Iterable<string>) =>
+  `-- pikku:row-checks ${JSON.stringify([...keys].sort())}`
+
 /**
  * Every table a generated migration has recorded as declared.
  *
@@ -470,14 +522,26 @@ export const declaredTablesMarker = (tables: Iterable<string>): string =>
  * hand-written table, unless a migration says otherwise, and the migrations are
  * what can say so: they are the one record that travels with the project.
  */
-export function recordedDeclaredTables(migrationsDir: string): Set<string> {
+export function recordedDeclaredTables(
+  migrationsDir: string,
+  rowChecks?: Set<string>
+): Set<string> {
   const recorded = new Set<string>()
   if (!existsSync(migrationsDir)) return recorded
-  for (const file of readdirSync(migrationsDir)) {
+  for (const file of readdirSync(migrationsDir).sort()) {
     if (!file.endsWith('.sql')) continue
     for (const line of readFileSync(join(migrationsDir, file), 'utf8').split(
       '\n'
     )) {
+      if (rowChecks && line.startsWith('-- pikku:row-checks ')) {
+        const keys: unknown = JSON.parse(
+          line.slice('-- pikku:row-checks '.length)
+        )
+        if (!Array.isArray(keys) || keys.some((k) => typeof k !== 'string'))
+          throw new Error(`Invalid row check metadata in ${file}`)
+        rowChecks.clear()
+        for (const key of keys) rowChecks.add(key)
+      }
       if (!line.startsWith(TABLES_MARKER)) continue
       for (const table of line.slice(TABLES_MARKER.length).split(',')) {
         if (table.trim()) recorded.add(table.trim())
@@ -509,8 +573,20 @@ const typeOf = (column: ColumnInfo): string =>
     .toLowerCase()
 
 /** The ways one existing column differs from its declaration. */
-function columnChanges(desired: ColumnInfo, actual: ColumnInfo): string[] {
+function columnChanges(
+  desired: ColumnInfo,
+  actual: ColumnInfo,
+  dialect?: string,
+  stamped = false
+): string[] {
   const changes: string[] = []
+  if (
+    Boolean(desired.generated) !== Boolean(actual.generated) ||
+    desired.generationExpression !== actual.generationExpression ||
+    desired.generationStored !== actual.generationStored
+  ) {
+    changes.push('the computed expression or storage mode changed')
+  }
   if (typeOf(desired) !== typeOf(actual)) {
     changes.push(
       `type is ${actual.type} in the migrations and ${desired.type} in the declaration`
@@ -528,7 +604,20 @@ function columnChanges(desired: ColumnInfo, actual: ColumnInfo): string[] {
       desired.notNull ? 'it became NOT NULL' : 'it stopped being NOT NULL'
     )
   }
-  if (!sameDefault(desired.defaultValue, actual.defaultValue)) {
+  // A collection date column on sqlite takes the time as ISO text. A table
+  // created before that, or a column `generate` added to a table that exists
+  // (with the time of the migration as a literal), has the default it had then;
+  // only the system date columns are let off.
+  const backfilled =
+    dialect === 'sqlite' &&
+    stamped &&
+    desired.defaultValue !== null &&
+    (isNow(desired.defaultValue) || isSqliteIsoNow(desired.defaultValue)) &&
+    actual.defaultValue !== null &&
+    (isSqliteBackfillDefault(actual.defaultValue) ||
+      isNow(actual.defaultValue) ||
+      isSqliteIsoNow(actual.defaultValue))
+  if (!backfilled && !sameDefault(desired.defaultValue, actual.defaultValue)) {
     changes.push(
       `default is ${actual.defaultValue ?? 'none'} in the migrations and ${desired.defaultValue ?? 'none'} in the declaration`
     )
@@ -564,7 +653,9 @@ export function refuseTableChanges(
   actual: Map<string, ColumnInfo>,
   migrationsDir: string,
   rootDir: string,
-  declaredIn: string = TABLES_FILE
+  declaredIn: string = TABLES_FILE,
+  dialect?: string,
+  isStamped: (column: string) => boolean = () => false
 ): { refusals: string[]; destructive: DestructiveChange[] } {
   const refusals: string[] = []
   const destructive: DestructiveChange[] = []
@@ -593,7 +684,11 @@ export function refuseTableChanges(
           `${table}.${name} is a new primary key on a table that already exists. That rewrites ` +
             `the table, so a person writes that migration in ${where}.`
         )
-      } else if (column.notNull && column.defaultValue === null) {
+      } else if (
+        !column.generated &&
+        column.notNull &&
+        column.defaultValue === null
+      ) {
         refusals.push(
           `${table}.${name} is new and NOT NULL with no default, so there is no value for the rows ` +
             `${table} already has. Give it a default in ${declaredIn}, or make it nullable.`
@@ -601,7 +696,7 @@ export function refuseTableChanges(
       }
       continue
     }
-    const changes = columnChanges(column, existing)
+    const changes = columnChanges(column, existing, dialect, isStamped(name))
     if (changes.length > 0) {
       refusals.push(
         `${table}.${name} differs from the migrations: ${changes.join('; ')}. generate does not change ` +
@@ -615,8 +710,8 @@ export function refuseTableChanges(
 
 /**
  * The families a declared type may be found as. Loose where an engine has no
- * such type and stores it as another: sqlite keeps dates as text or numbers,
- * MySQL a uuid as `char(36)`, and both a boolean as an integer.
+ * such type and stores it as another: sqlite keeps dates as text or numbers
+ * and a boolean as an integer.
  */
 const acceptedFamilies = (type: ColumnType, dialect: string): TypeFamily[] => {
   const dates: TypeFamily[] =
@@ -631,6 +726,7 @@ const acceptedFamilies = (type: ColumnType, dialect: string): TypeFamily[] => {
     case 'bigint':
       return dialect === 'sqlite' ? ['bigint', 'integer'] : ['bigint']
     case 'real':
+    case 'double':
       return ['real']
     case 'boolean':
       return ['boolean', 'integer']
@@ -761,8 +857,6 @@ export function declareOnlyProblems(
 export interface UpdateRules {
   /** Triggers, with the table each is on and its definition as the database reports it. */
   triggers: { name: string; table: string; definition: string }[]
-  /** MySQL columns carrying `ON UPDATE`, as `table.column`. */
-  attributes: Set<string>
 }
 
 /** Whether any column of a `declareOnly` table declares an `onUpdate`. */
@@ -777,13 +871,11 @@ export const declaresOnUpdate = (declareOnly: TablesDeclaration): boolean =>
  *
  * Nothing is generated for these tables, so a declaration that promised the
  * column would be kept current would otherwise be believed and never true. The
- * author writes the migration: a trigger on Postgres and SQLite, the `ON UPDATE`
- * attribute on MySQL.
+ * author writes the migration: a trigger.
  */
 export function declareOnlyOnUpdateProblems(
   declareOnly: TablesDeclaration,
-  rules: UpdateRules,
-  dialect: string
+  rules: UpdateRules
 ): string[] {
   const problems: string[] = []
   for (const [logical, declaration] of Object.entries(declareOnly)) {
@@ -792,19 +884,16 @@ export function declareOnlyOnUpdateProblems(
       if (column.onUpdate === undefined) continue
       const physical = snakeCase(name)
       const at = `${table}.${physical}`
-      const provided =
-        dialect === 'mysql'
-          ? rules.attributes.has(at)
-          : rules.triggers.some(
-              (trigger) =>
-                trigger.table === table &&
-                new RegExp(`\\b${physical}\\b`, 'i').test(trigger.definition) &&
-                /\bupdate\b/i.test(trigger.definition)
-            )
+      const provided = rules.triggers.some(
+        (trigger) =>
+          trigger.table === table &&
+          new RegExp(`\\b${physical}\\b`, 'i').test(trigger.definition) &&
+          /\bupdate\b/i.test(trigger.definition)
+      )
       if (!provided) {
         problems.push(
           `${TABLES_FILE} declares onUpdate on ${at}, but the migrations create no ` +
-            `${dialect === 'mysql' ? 'ON UPDATE attribute' : 'UPDATE trigger'} for it. ` +
+            `UPDATE trigger for it. ` +
             `Nothing is generated for a declareOnly table, so write that migration, or drop the onUpdate.`
         )
       }

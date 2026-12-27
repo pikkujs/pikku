@@ -8,7 +8,11 @@ tags: cli, db, migrations, safety
 # An app declares its tables in db/tables.ts and generate adds, renames on request, and drops only with approval
 
 `db/tables.ts` exports `tables`, a `TablesDeclaration` written with `defineTables`
-from `@pikku/core/db`. Its presence is the opt-in. It is the same plain declaration
+imported from `#pikku/db`, the generated leaf that forwards `@pikku/core/db`
+(`#pikku/addon/db` in an addon). The forwarder depends on nothing generated and
+`loadTableDeclaration` writes it before it loads the file, because the CLI loads
+`db/tables.ts` to produce the rest of `.pikku`, on a clone with none. `@pikku/core/db`
+is not an allowed core import. Its presence is the opt-in. It is the same plain declaration
 the framework's own `PikkuSchema`s hold, so there is one vocabulary for tables, and
 it is data: the console and agents can read it without running Kysely. The
 annotations sit on the columns, so a table's shape and its classification are
@@ -52,8 +56,8 @@ generate never changes it. Nothing else would notice it drifting, so its declare
 columns are checked against the table the migrations build: a column the table
 lacks, or a `type` or `kind` the real column cannot hold, is refused
 (`declareOnlyProblems`). The type check compares families, not exact types, because
-engines store some types as others (sqlite dates as text, MySQL uuids as
-`char(36)`, booleans as integers). A table that moves from generated to
+engines store some types as others (sqlite dates as text,
+booleans as integers). A table that moves from generated to
 `declareOnly` is not treated as dropped.
 
 ## Annotations live only on the columns
@@ -110,26 +114,22 @@ re-derived: the index and trigger statements, and the table-level `primary key` 
 names. A name is only renamed when the migrations hold it under the old table's name and
 not yet under the new one, and a name the author wrote in the declaration is theirs and
 stays. Postgres renames in place (`ALTER INDEX`, `RENAME CONSTRAINT`, `ALTER TRIGGER`),
-MySQL renames indexes and unique keys (`RENAME INDEX`), and SQLite, which cannot rename
+and SQLite, which cannot rename
 an index or a trigger, drops the old one before the table moves and lets the additions
 file create it under the new name. Generated `CHECK`s hash the table and column, so
 `planConstraints` already replaces them (stale generated name dropped, new one added)
-exactly as it does after a hand rename. MySQL has no rename for a foreign key, so a
-declared one (`<table>_<column>_fk`, which the SQL carries whole) is dropped, its implicit
-index renamed, and the constraint added back under the new name. Declared tables have no
+exactly as it does after a hand rename. Declared tables have no
 sequences or autoincrement state (keys are `key`/`text` or plain integers), so there is
 none to rename. `db check` does not compare constraint or index names, which is why
 `verifiers/db-schema` compares them with what a fresh create names.
 
 One file per kind of change, in this order: renames, additions, drops. A renamed
-column's generated checks are dropped in the rename file before the `RENAME COLUMN`
-and the new checks are added in the additions file, because MySQL 8.4 refuses
-`RENAME COLUMN` while a `CHECK` uses the column (error 3959, proven on a real server
-by `verifiers/db-schema`), and the migrator's probes run before the file they sit in.
+column's generated checks are dropped in the rename file and the new ones added in the
+additions file, because the migrator's probes run before the file they sit in.
 
 ## Constraints on existing columns
 
-Adding, changing or removing a declared `CHECK` on a Postgres or MySQL column that exists is written, not refused. Postgres adds `NOT VALID` then `VALIDATE`s, but the migrator's one transaction holds the `ACCESS EXCLUSIVE` lock to the commit, so the split does not shorten the lock; the probe is the guard. MySQL needs 8.0.16 (older servers parse and ignore `CHECK`, so generate refuses up front, from the declaration); MySQL drops with `DROP CHECK`, and a changed check is added under an interim name before the old one is dropped, since DDL commits as it goes. Each added check carries a `-- pikku:check-probe {json}` line, which `checkProbeHook` (a `beforeMigration` hook of `migrate`, wired into local `db migrate` and the standalone Postgres `db migrate`) runs against the live rows before that migration. Check names stay within 63 bytes by swapping the middle for a hash while keeping the `_<kind>_check` ending.
+Adding, changing or removing a declared `CHECK` on a Postgres column that exists is written, not refused. Postgres adds `NOT VALID` then `VALIDATE`s, but the migrator's one transaction holds the `ACCESS EXCLUSIVE` lock to the commit, so the split does not shorten the lock; the probe is the guard. Each added check carries a `-- pikku:check-probe {json}` line, which `checkProbeHook` (a `beforeMigration` hook of `migrate`, wired into local `db migrate` and the standalone Postgres `db migrate`) runs against the live rows before that migration. Check names stay within 63 bytes by swapping the middle for a hash while keeping the `_<kind>_check` ending.
 
 **SQLite gets no generated CHECK, by decision.** It cannot drop or change one without rebuilding the table, and a rebuild (copy, drop, rename, put indexes/triggers/views back, foreign keys off) is a destructive migration Pikku will not write on the user's behalf. The declared constraints still drive zod, the generated unions and the console; the database just does not enforce them, and generate/check say so once with the `CHECK` SQL to add by hand. Hand-written sqlite checks are left alone and still read back as enums. `pikku:destructive` stays as a gate any migration can carry; bun:sqlite drops the error of a statement that something follows, so its `exec` runs one statement at a time using a sqlite-specific splitter (no backslash escapes, no dollar quoting), otherwise a failed hand-written copy would go on to drop its source table and be recorded as applied.
 
@@ -148,3 +148,29 @@ Without it the `-- pikku:tables` marker would read an addon's recorded tables as
 removed. `ensureDbTypes` has no inspector state and writes the sidecar app-only.
 An addon table without the wired name's prefix, `declareOnly` in an addon and the old
 SQL-per-dialect artifact are all errors.
+
+### An in-repo addon is read from its source until it is built
+
+The artifact is generated and gitignored, so a fresh copy of a project (the
+worktree `pikku ci` or Studio publishes from) has none for a workspace addon
+until `pikku all` runs, while the source it comes from is right there.
+`loadMergedDeclaration` therefore runs `ensureInRepoAddonDeclarations` first: for
+a wired, non-remote addon whose artifact does not resolve, and whose package
+(found where Node would look, links followed) is a directory inside the project
+and not under any `node_modules`, it calls `writeAddonDeclaration` with the
+directories that addon's own `pikku all` uses (its `pikku.config.json` root, and
+`.pikku/addon` as `getPikkuCLIConfig` places an addon's tree). The file is then
+read through the same resolve, size, shape, security, `declareOnly` and prefix
+checks as a built addon's, so nothing about an in-repo addon is trusted more.
+
+An installed addon (npm, a `file:` tarball, bun's store, a link to a package
+outside the project) keeps the hard error. A missing file there is a broken
+publish, and reading it as "no tables" would leave its functions querying tables
+nobody created. A missing file is never read as `{}`; `{}` is only what
+`writeAddonDeclaration` writes for an addon with no `db/tables.ts` and no legacy
+SQL.
+
+**Rejected:** relying on `pikku ci` running `all` before `dbMigrate`. The
+reorder helps that one workflow, but `pikku db migrate`, `generate` and `check`
+on a fresh checkout would still fail, and every caller would have to remember
+the order.

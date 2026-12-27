@@ -1,6 +1,6 @@
 {
   "name": "@pikku/core",
-  "version": "0.12.166",
+  "version": "0.12.179",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -55,6 +55,7 @@
     "./scheduler": "./dist/wirings/scheduler/index.js",
     "./trigger": "./dist/wirings/trigger/index.js",
     "./rpc": "./dist/wirings/rpc/index.js",
+    "./primitive": "./dist/primitive/index.js",
     "./addon": "./dist/wirings/addon/index.js",
     "./safe-fetch": "./dist/utils/safe-fetch.js",
     "./node-host-resolver": "./dist/utils/node-host-resolver.js",
@@ -62,8 +63,14 @@
     "./agent": "./dist/wirings/agent/index.js",
     "./agent-scorer": "./dist/wirings/agent-scorer/index.js",
     "./attention-func": "./dist/wirings/attention-func/index.js",
+    "./compiler": "./dist/compiler/index.js",
+    "./check": "./dist/check/index.js",
+    "./messaging": "./dist/wirings/messaging/index.js",
+    "./incidents": "./dist/incidents/index.js",
     "./analytics": "./dist/analytics/index.js",
-    "./gateway": "./dist/wirings/gateway/index.js",
+    "./graph": "./dist/graph/index.js",
+    "./time-series": "./dist/time-series/index.js",
+    "./cache": "./dist/cache/index.js",
     "./cli": "./dist/wirings/cli/index.js",
     "./cli/command-parser": "./dist/wirings/cli/command-parser.js",
     "./cli/channel": "./dist/wirings/cli/channel/index.js",
@@ -84,11 +91,13 @@
     "./otlp": "./dist/otlp/index.js",
     "./otlp/runs": "./dist/otlp/runs/index.js",
     "./flag": "./dist/wirings/flag/index.js",
+    "./internal/primitive": "./dist/primitive/project.js",
+    "./internal/i18n": "./dist/i18n/index.js",
     "./services/local-meta": "./dist/services/meta-service.js",
     "./services/in-memory-queue": "./dist/wirings/queue/in-memory-queue-service.js",
     "./services/in-memory-trigger": "./dist/wirings/trigger/in-memory-trigger-service.js",
     "./services/in-memory-workflow": "./dist/wirings/workflow/in-memory-workflow-service.js",
-    "./services/local-gateway": "./dist/wirings/gateway/local-gateway-service.js",
+    "./services/local-messaging": "./dist/wirings/messaging/local-messaging-service.js",
     "./services/v8-coverage": "./dist/services/v8-coverage-service.js",
     "./services/istanbul-coverage": "./dist/services/istanbul-coverage-service.js",
     "./services/local-content": "./dist/services/local-content.js",
@@ -102,7 +111,7 @@
     "./utils": "./dist/utils.js",
     "./telemetry-store": "./dist/telemetry-store/index.js",
     "./lifecycle": "./dist/lifecycle.js",
-    "./schema": "./dist/schema.js",
+    "./schema": "./dist/schema/index.js",
     "./db": "./dist/db/index.js",
     "./collections": "./dist/collections/index.js",
     "./dev": "./dist/dev/hot-reload.js",
@@ -114,9 +123,10 @@
   "dependencies": {
     "@standard-schema/spec": "^1.1.0",
     "@types/json-schema": "^7.0.15",
-    "cookie": "^2.0.1",
-    "path-to-regexp": "^8.4.2",
-    "picoquery": "^2.5.0"
+    "cookie": "^2.0.2",
+    "path-to-regexp": "^9.0.1",
+    "picoquery": "^3.0.2",
+    "@opentelemetry/api": "^1.10.0"
   },
   "peerDependencies": {
     "esbuild": ">=0.28.2 <1"
@@ -128,12 +138,12 @@
   },
   "devDependencies": {
     "@ag-ui/core": "0.0.59",
-    "@pikku/deploy": "^0.12.25",
-    "@types/node": "^26.6.5",
+    "@pikku/deploy": "^0.12.30",
+    "@types/node": "^26.6.12",
     "esbuild": "~0.28.2",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   }
 }

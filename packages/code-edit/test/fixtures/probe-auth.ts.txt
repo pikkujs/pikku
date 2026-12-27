@@ -1,0 +1,471 @@
+import { betterAuth } from 'better-auth'
+import { generateRandomString } from 'better-auth/crypto'
+import {
+  anonymous,
+  bearer,
+  captcha,
+  deviceAuthorization,
+  emailOTP,
+  genericOAuth,
+  haveIBeenPwned,
+  jwt,
+  lastLoginMethod,
+  magicLink,
+  multiSession,
+  oauthPopup,
+  oneTap,
+  oneTimeToken,
+  openAPI,
+  organization,
+  phoneNumber,
+  siwe,
+  twoFactor,
+  username,
+} from 'better-auth/plugins'
+import { apiKey } from '@better-auth/api-key'
+import { cimd } from '@better-auth/cimd'
+import { fetchClientMetadataResource } from '@better-auth/cimd/node'
+import { oauthProvider } from '@better-auth/oauth-provider'
+import { passkey } from '@better-auth/passkey'
+import { scim } from '@better-auth/scim'
+import { sso } from '@better-auth/sso'
+import { stripe } from '@better-auth/stripe'
+import Stripe from 'stripe'
+import { verifyMessage } from 'viem'
+import { hasScopes } from '#pikku/scopes/pikku-scope-types.gen.js'
+import {
+  VIRTUAL_USER_SIGN_IN_OPT_IN_ENV,
+  pikkuVirtualUser,
+  pikkuBan,
+  pikkuMachineUser,
+  pikkuTwoFactorPolicy,
+} from '@pikku/better-auth'
+import { pikkuBetterAuth } from '#pikku/auth'
+import { sessionCookieCacheMaxAge } from './lib/session-cookie.js'
+import { virtualUserList } from '#pikku/scenarios/pikku-virtual-users.gen.js'
+
+/**
+ * Better Auth configuration — email + password sign-in.
+ *
+ * `pikkuBetterAuth` has no side effects: the pikku CLI statically inspects this single
+ * exported `auth` const and generates the catch-all `/api/auth/**` HTTP wiring,
+ * the session-bridge middleware, and a `defineSecret` for `BETTER_AUTH_SECRET` (and
+ * one per social provider, if you add any) — so the auth routes and secret
+ * requirements flow through normal inspection into the deploy manifest.
+ *
+ * The factory runs once when singleton services are built, pulling the secret
+ * (and the database) off the injected `services`; the resolved instance is then
+ * available to every function as `services.auth`. Better Auth is given the app's
+ * own kysely: the CamelCasePlugin maps Better Auth's camelCase field names onto
+ * the snake_case columns created in db/sqlite/0001-better-auth.sql, keeping the whole DB
+ * on one naming convention. To offer Google / GitHub / ... add a `socialProviders`
+ * entry (and a button on the login page) — the CLI will wire its secret too.
+ */
+// The factory receives the FULL singleton services (emailService, logger, …) —
+// destructure whatever you need, e.g. `{ kysely, secrets, emailService }` to wire
+// sendResetPassword/verification emails. It runs lazily after all services exist,
+// so never re-construct a service here or reach for a dynamic import.
+export const auth = pikkuBetterAuth(
+  async ({ kysely, secrets, variables, emailService, logger, scopeService }) => {
+    // `.reveal()` at the sink, not earlier: getSecret hands back a nominal
+    // SecretValue that no concretely-typed parameter accepts, so every disclosure
+    // is one greppable call. Better Auth wants the raw string, and this is where
+    // it stops being a secret in the type system.
+    const BETTER_AUTH_SECRET = (await secrets.getSecret('BETTER_AUTH_SECRET')).reveal()
+    // Optional: the public half of the virtual user key pair. Unset refuses sign-in
+    // from outside the app; the gate below still decides whether the route is open.
+    const VIRTUAL_USER_VERIFY_KEY = await variables.get('VIRTUAL_USER_VERIFY_KEY')
+    // The scenario opt-in, read through `variables` rather than left to
+    // process.env: the host pushes it as a binding on every non-production stage,
+    // and a Worker has no populated environment for the plugin to find it in.
+    const ALLOW_VIRTUAL_USER_SIGN_IN = await variables.get(VIRTUAL_USER_SIGN_IN_OPT_IN_ENV)
+
+    // How long the signed session cookie is trusted, in seconds. Declared (with its
+    // default and the reasoning) in lib/session-cookie.ts, because the number is a
+    // policy decision an operator may want to change per stage.
+    const SESSION_COOKIE_CACHE_MAX_AGE = await sessionCookieCacheMaxAge(variables, logger)
+
+    // GitHub sign-in is half set up on purpose: the client id is a setting, and until GITHUB_CLIENT_SECRET is set the
+    // provider stays off rather than failing every sign-in.
+    const GITHUB_CLIENT_ID = (await variables.get('GITHUB_CLIENT_ID')) ?? ''
+    const GITHUB_CLIENT_SECRET = await secrets.getSecret('GITHUB_CLIENT_SECRET').then(
+      (secret) => secret?.reveal() ?? '',
+      () => '',
+    )
+
+    // The keys the plugins below need from outside (declared in definitions/auth-plugins.ts). Every one is optional:
+    // unset, its plugin stays on but inert, so the app starts without any of them and Studio shows them as missing.
+    // Each key is read by its literal name, so the deployment can narrow its secret scope around it.
+    const unsetIfMissing = (secret: { reveal: () => string } | undefined) => secret?.reveal() ?? ''
+    const CAPTCHA_SECRET_KEY = await secrets.getSecret('CAPTCHA_SECRET_KEY').then(unsetIfMissing, () => '')
+    const GOOGLE_CLIENT_ID = (await variables.get('GOOGLE_CLIENT_ID')) ?? ''
+    const OIDC_DISCOVERY_URL = (await variables.get('OIDC_DISCOVERY_URL')) ?? ''
+    const OIDC_CLIENT_ID = (await variables.get('OIDC_CLIENT_ID')) ?? ''
+    const OIDC_CLIENT_SECRET = await secrets.getSecret('OIDC_CLIENT_SECRET').then(unsetIfMissing, () => '')
+    const STRIPE_SECRET_KEY = await secrets.getSecret('STRIPE_SECRET_KEY').then(unsetIfMissing, () => '')
+    const STRIPE_WEBHOOK_SECRET = await secrets.getSecret('STRIPE_WEBHOOK_SECRET').then(unsetIfMissing, () => '')
+    const SCIM_CREDENTIAL_HASH_SECRET = await secrets
+      .getSecret('SCIM_CREDENTIAL_HASH_SECRET')
+      .then(unsetIfMissing, () => '')
+    // Where links in emails point: the app's own origin. APP_URL is seeded by the deployer; locally the browser that
+    // made the request says where the app is.
+    const APP_URL = (await variables.get('APP_URL')) ?? ''
+    const appOrigin = (request?: Request) => APP_URL || request?.headers.get('origin') || ''
+    // The OAuth / OpenID issuer: the URL this auth server is reached at, which goes into every token it signs. The
+    // provider needs it before the first request, and the app leaves Better Auth's baseURL unset (it follows the
+    // request), so it is spelled out: OAUTH_ISSUER_URL if set, else the deployed app's same-origin /api/auth, else
+    // the configured backend port. Under `pikku dev` the port moves on every restart, so locally the issuer is only
+    // right if OAUTH_ISSUER_URL is set to the current one.
+    const OAUTH_ISSUER_URL =
+      (await variables.get('OAUTH_ISSUER_URL')) ||
+      (APP_URL ? `${APP_URL.replace(/\/$/, '')}/api/auth` : 'http://localhost:3000/api/auth')
+
+    // The app's own scopes an OAuth client may be given, for its users or, with client credentials, for itself.
+    const MACHINE_SCOPES = ['customers:read', 'billing:read']
+
+    // emailOTP and the emailed second step of two-step sign-in send a short code, in the one-time-code email.
+    const EMAIL_OTP_EXPIRES_IN = 5 * 60
+    const TWO_FACTOR_OTP_MINUTES = 3
+
+    return betterAuth({
+      secret: BETTER_AUTH_SECRET,
+      // transaction: Better Auth runs its multi-step writes (creating an organization with its owner, SCIM
+      // provisioning ...) in one transaction. The SCIM plugin refuses to run without it.
+      database: { db: kysely, type: 'sqlite', transaction: true },
+      emailAndPassword: {
+        enabled: true,
+        // Invite-only: closes /api/auth/sign-up/email so nobody can self-register.
+        // Accounts come from admin:createUser (which writes through the internal
+        // adapter, so it is unaffected) and the magic-link invite below. Password
+        // sign-in and reset for existing users are unchanged.
+        disableSignUp: true,
+        // Without this, `requestPasswordReset` succeeds on the client and silently
+        // sends nothing — the "Forgot password?" flow looks wired and dead-ends.
+        // Better Auth builds `url` from its baseURL + the client's redirectTo, so
+        // the app only supplies the message. Errors are logged, never swallowed:
+        // a reset the user never receives must be visible in the logs.
+        sendResetPassword: async ({ user, url }) => {
+          await emailService.send({
+            to: user.email,
+            template: {
+              name: 'reset-password',
+              data: { email: user.email, resetUrl: url },
+            },
+          })
+        },
+      },
+      // Stateless session: CLI splits out betterAuthStatelessSession so non-auth
+      // units verify the signed cookie instead of bundling better-auth. pikku #737.
+      //
+      // `maxAge` is NOT optional here, whatever better-auth's own docs imply. In a
+      // normal better-auth app session_data is a cache in front of the database,
+      // rewritten on every /api/auth/get-session, so its 300s default never shows.
+      // Under the stateless middleware that cookie is the ONLY thing that
+      // authenticates a request — no database behind it — and the app calls no
+      // /api/auth/* route in normal use, so nothing rewrote it. The default
+      // therefore signed everyone out five minutes after they logged in, while
+      // their session_token was still good for a week.
+      //
+      // The value, its default of one day, and what it costs to change are all in
+      // lib/session-cookie.ts. It is not how long a user stays signed in:
+      // @pikku/better-auth/client (session-refresh) re-mints the cookie while the app is
+      // open and heals an expired one, so someone using the app is never signed
+      // out, and each refresh is the moment a ban lands.
+      session: {
+        cookieCache: { enabled: true, maxAge: SESSION_COOKIE_CACHE_MAX_AGE },
+      },
+      socialProviders: {
+        github: {
+          clientId: GITHUB_CLIENT_ID,
+          clientSecret: GITHUB_CLIENT_SECRET,
+          enabled: GITHUB_CLIENT_ID !== '' && GITHUB_CLIENT_SECRET !== '',
+        },
+      },
+      advanced: { database: { generateId: 'uuid' } },
+      // Scenario virtual users: synthetic users (user.virtualUser = true, see
+      // db/sqlite/0001-better-auth.sql) signed in by pikkuScenario via
+      // POST /api/auth/sign-in/virtual-user { email, secret }. Never signs in real users.
+      //
+      // ban(): the enforcement half of better-auth's admin() plugin — the
+      // banned/banReason/banExpires columns (see db/sqlite/0001-better-auth.sql) and the
+      // session hook that refuses a banned user a session. It makes no
+      // authorization decision: who may ban is decided by the `admin:users:ban`
+      // scope on the RPC. Listing, banning and "view as" are @pikku/addon-admin's
+      // scoped RPCs (src/addons/admin.addon.ts), which is what the console's Users
+      // tab calls — administering an app is ordinary application behaviour and
+      // must not depend on better-auth's `role` column.
+      //
+      plugins: [
+        // Email sign-in links, and — with `disableSignUp: true` — the invite
+        // flow. THE FLAG IS THE WHOLE SEMANTIC:
+        //
+        //   disableSignUp: true  (shipped)  a link only ever signs in an email
+        //                                   that ALREADY has a user row, so
+        //                                   sending one IS the invitation:
+        //                                   create the user with no password
+        //                                   (admin:createUser takes none), grant
+        //                                   their roles, mail them a link. An
+        //                                   unknown address is refused with
+        //                                   `new_user_signup_disabled`.
+        //
+        //   disableSignUp: false            a link to an unknown address CREATES
+        //                                   the user and signs them in. That is
+        //                                   passwordless public sign-up, not an
+        //                                   invite — flip it only if anyone may
+        //                                   join, and reword the magic-link email
+        //                                   accordingly.
+        //
+        // Either way the click sets emailVerified, so acceptance doubles as
+        // verification. Seven days because an invite sits in an inbox until
+        // someone gets round to it; the plugin's own default is five minutes,
+        // which is right for a sign-in link and useless for an invitation.
+        magicLink({
+          disableSignUp: true,
+          expiresIn: 60 * 60 * 24 * 7,
+          storeToken: 'hashed',
+          sendMagicLink: async ({ email, url }) => {
+            await emailService.send({
+              to: email,
+              template: {
+                name: 'magic-link',
+                data: { email, signInUrl: url },
+              },
+            })
+          },
+        }),
+        pikkuVirtualUser({
+          verifyKey: VIRTUAL_USER_VERIFY_KEY,
+          allowSignIn: ALLOW_VIRTUAL_USER_SIGN_IN,
+          // Under `pikku dev` each virtual user sign-in also grants the roles it declares; without it they sign in with none.
+          scopeService,
+          virtualUserSignIn: {
+            virtualUsers: virtualUserList,
+          },
+        }),
+        pikkuBan(),
+        // Machine users: user.machineUser marks a program (a billing job, an integration) that signs in with the API
+        // keys it owns, never a password, and user.machineOwnerId is the person responsible for it. NOT the same as
+        // `virtualUser`, which marks the synthetic users scenarios sign in as.
+        pikkuMachineUser(),
+        // Who must use two-step sign-in is the PIKKU_SIGN_IN_POLICY variable (set from Studio's Sign-in screen). After a
+        // sign-in, a person it applies to who has not set two-step up gets `twoFactorSetupRequired: true` in the
+        // response. It never blocks the sign-in.
+        pikkuTwoFactorPolicy({ variables, scopeService }),
+        // Organizations: the app's customer companies (tenants), each with members and their role in it
+        // (owner / admin / member), invitations, and teams inside it. Turned on for Studio's Users / Organizations
+        // work; the tables come from `pikku db generate`.
+        organization({
+          teams: { enabled: true },
+          // The invitation email: a link into the app, where the invited person accepts (or declines) by its id.
+          sendInvitationEmail: async ({ id, email, organization, inviter }, request) => {
+            await emailService.send({
+              to: email,
+              template: {
+                name: 'invitation',
+                data: {
+                  inviteUrl: `${appOrigin(request)}/app/auth/accept-invitation/${id}`,
+                  organizationName: organization.name,
+                  inviterName: inviter.user.name,
+                },
+              },
+            })
+          },
+        }),
+        // Two-step sign-in: an authenticator app (TOTP), one of ten single-use backup codes, or a code by email
+        // (the one-time-code email). Turned on for Studio's Users work; the column and table come from
+        // `pikku db generate`.
+        twoFactor({
+          issuer: 'Studio probe app',
+          // Too many wrong codes lock two-step sign-in for a while; the admin can unlock it from the user's page.
+          accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 900 },
+          otpOptions: {
+            period: TWO_FACTOR_OTP_MINUTES,
+            sendOTP: async ({ user, otp }) => {
+              await emailService.send({
+                to: user.email,
+                template: {
+                  name: 'one-time-code',
+                  data: {
+                    email: user.email,
+                    code: otp,
+                    purpose: 'two-factor',
+                    expiresInMinutes: TWO_FACTOR_OTP_MINUTES,
+                  },
+                },
+              })
+            },
+          },
+        }),
+
+        // ---- Everything below is the probe switching every official plugin on, so Studio's Users and Sign-in
+        // screens have each one to be built against. A real app picks the few it needs. ----
+
+        // Sign in with a username as well as an email. Adds user.username / user.displayUsername.
+        username(),
+        // Guest sessions: POST /sign-in/anonymous makes a throwaway user (user.isAnonymous) that can later be linked
+        // to a real account. NOTE: it creates users, so it bypasses the invite-only stance above.
+        anonymous(),
+        // A six-digit code by email, for sign-in, verifying an email, resetting a password or changing the email.
+        // disableSignUp keeps it invite-only like the magic link: an unknown address gets no account.
+        emailOTP({
+          disableSignUp: true,
+          expiresIn: EMAIL_OTP_EXPIRES_IN,
+          storeOTP: 'hashed',
+          sendVerificationOTP: async ({ email, otp, type }) => {
+            await emailService.send({
+              to: email,
+              template: {
+                name: 'one-time-code',
+                data: { email, code: otp, purpose: type, expiresInMinutes: EMAIL_OTP_EXPIRES_IN / 60 },
+              },
+            })
+          },
+        }),
+        // Sign in with a phone number and a code by SMS. Adds user.phoneNumber / user.phoneNumberVerified.
+        phoneNumber({
+          // DEV ONLY: the app has no SMS service, so the code is written to the log instead of sent. Replace this
+          // with a real sender (Twilio, MessageBird ...) before anyone outside the team uses phone sign-in.
+          sendOTP: ({ phoneNumber, code }) => {
+            logger.warn(`[dev-only SMS] sign-in code for ${phoneNumber}: ${code}`)
+          },
+        }),
+        // Several accounts signed in at once in one browser, with a switcher.
+        multiSession(),
+        // Remembers how each user last signed in (email, magic-link, github, passkey ...) in user.lastLoginMethod,
+        // so the sign-in screen can say "you last used ...".
+        lastLoginMethod({ storeInDatabase: true }),
+        // Refuses a new password that appears in a known breach (asks api.pwnedpasswords.com, k-anonymity).
+        haveIBeenPwned(),
+        // Signed JWTs for other services: GET /token, and the public keys at GET /jwks. The OAuth provider below signs
+        // its tokens with these keys. It does not touch the session cookie: Pikku's stateless session_data cookie
+        // keeps its own strategy (jwt's sessionCookieCache stays off).
+        jwt({ jwt: { issuer: OAUTH_ISSUER_URL } }),
+        // Lets a non-browser client send `Authorization: Bearer <session token>` to /api/auth/* instead of a cookie.
+        bearer(),
+        // A short-lived single-use token that is traded for a session (hand-off between apps or devices).
+        oneTimeToken(),
+        // The OpenAPI document of every auth route, and a reference page at /api/auth/reference.
+        openAPI(),
+        // Sign in on a device without a keyboard (a CLI, a TV): it shows a short code, the user enters it at
+        // verificationUri on their phone or laptop and approves. RFC 8628. This is first-party device sign-in (it
+        // ends in a session); the OAuth provider's own device grant, oauthDeviceAuthorization(), replaces this plugin
+        // rather than sitting next to it, so it is not on. The page is the app's, so the URL is the app's origin.
+        deviceAuthorization({
+          verificationUri: `${APP_URL.replace(/\/$/, '')}/app/auth/device`,
+          expiresIn: '30m',
+          interval: '5s',
+        }),
+        // Passkeys (WebAuthn): sign in with Face ID, Touch ID, Windows Hello or a security key. The relying party id
+        // and origin default to the request's host.
+        passkey({ rpName: 'Studio probe app' }),
+        // API keys owned by a user: a person's personal keys, or a machine user's (user.machineUser) only way in.
+        apiKey({
+          references: 'user',
+          defaultPrefix: 'probe_',
+          enableMetadata: true,
+          rateLimit: { enabled: true, timeWindow: 60 * 1000, maxRequests: 600 },
+        }),
+        // This app as an OAuth 2.1 / OpenID Connect provider: other apps sign their users in with it, and machines
+        // get a token with the client credentials grant (machine-to-machine, no user). Tokens are signed with the
+        // jwt() keys above. Clients are registered by a signed-in user through /oauth2/create-client; open dynamic
+        // registration stays off.
+        oauthProvider({
+          loginPage: '/app/auth/login',
+          consentPage: '/app/auth/consent',
+          scopes: ['openid', 'profile', 'email', 'offline_access', ...MACHINE_SCOPES],
+          grantTypes: ['authorization_code', 'client_credentials', 'refresh_token'],
+          // Who may give a client a machine-to-machine scope ceiling: only someone who holds those scopes in Pikku
+          // themselves, so nobody hands a machine more than they have. Everything else about a client (create, read,
+          // update, delete their own) stays open to any signed-in user, as it is without this hook.
+          clientPrivileges: async ({ action, user }) => {
+            if (action !== 'configure-client-credentials-scopes') return true
+            if (!scopeService || !user) return false
+            return hasScopes(MACHINE_SCOPES, await scopeService.resolveScopes(user.id))
+          },
+        }),
+        // Client ID Metadata Documents: an OAuth client may use an https URL as its client_id and publish its own
+        // metadata there instead of registering (how MCP clients identify themselves). Uses the Node fetch transport,
+        // which pins DNS and refuses private addresses.
+        cimd({ fetchClientMetadataResource }),
+        // Single sign-on: an organization connects its own identity provider (OIDC or SAML) and verifies its email
+        // domain; people with that domain then sign in through it. disableImplicitSignUp keeps it invite-only.
+        sso({
+          disableImplicitSignUp: true,
+          domainVerification: { enabled: true },
+        }),
+        // SCIM 2.0 provisioning at /api/auth/scim/v2: an identity provider (Okta, Entra) creates, updates and
+        // deactivates users. Connections and their bearer tokens are kept in the database (the managed catalog) and
+        // made through the SCIM management routes; until one exists every request is refused. The tokens are hashed
+        // with SCIM_CREDENTIAL_HASH_SECRET, or, until one of the 32 characters it must have is set, a key derived
+        // from BETTER_AUTH_SECRET.
+        scim({
+          connections: [],
+          managedConnections: {
+            credentialHashSecret:
+              SCIM_CREDENTIAL_HASH_SECRET.length >= 32
+                ? SCIM_CREDENTIAL_HASH_SECRET
+                : `scim-credential-hash:${BETTER_AUTH_SECRET}`,
+          },
+        }),
+        // Stripe billing: a Stripe customer per user, and subscriptions. Until STRIPE_SECRET_KEY is set the client
+        // holds a placeholder that Stripe refuses, and no customer is created at sign-up, so nothing else breaks.
+        stripe({
+          stripeClient: new Stripe(STRIPE_SECRET_KEY || 'sk_test_unset'),
+          stripeWebhookSecret: STRIPE_WEBHOOK_SECRET || 'whsec_unset',
+          createCustomerOnSignUp: STRIPE_SECRET_KEY !== '',
+          subscription: { enabled: true, plans: [] },
+        }),
+        // A captcha (Cloudflare Turnstile) in front of sign-in, sign-up and password reset. Until CAPTCHA_SECRET_KEY
+        // is set it guards only a path nothing calls, which leaves every real route open; an empty list would mean
+        // the defaults, and with no key those would refuse every sign-in.
+        captcha({
+          provider: 'cloudflare-turnstile',
+          secretKey: CAPTCHA_SECRET_KEY,
+          endpoints: CAPTCHA_SECRET_KEY ? undefined : ['/captcha-not-configured'],
+        }),
+        // Google One Tap: sign in from Google's prompt. Its tokens are checked against GOOGLE_CLIENT_ID; until that
+        // is set every one is refused. Invite-only: no account is made for an unknown Google user.
+        oneTap({ clientId: GOOGLE_CLIENT_ID || undefined, disableSignup: true }),
+        // Any other OAuth / OpenID Connect sign-in (Okta, Keycloak, Entra, Auth0 ...), offered once its discovery
+        // URL, client id and secret are set. better-auth/plugins also exports ready-made configs (okta, keycloak,
+        // microsoftEntraId, auth0, slack ...) to put in this list.
+        genericOAuth({
+          config:
+            OIDC_DISCOVERY_URL && OIDC_CLIENT_ID && OIDC_CLIENT_SECRET
+              ? [
+                  {
+                    providerId: 'oidc',
+                    name: 'Company sign-in',
+                    discoveryUrl: OIDC_DISCOVERY_URL,
+                    clientId: OIDC_CLIENT_ID,
+                    clientSecret: OIDC_CLIENT_SECRET,
+                    scopes: ['openid', 'email', 'profile'],
+                    disableImplicitSignUp: true,
+                  },
+                ]
+              : [],
+        }),
+        // Sign-In with Ethereum: a wallet signs a message. No key needed; viem checks the signature (EOA wallets).
+        // NOTE: by default it creates a user for an unknown wallet, so like anonymous() it bypasses invite-only.
+        siwe({
+          domain: APP_URL ? new URL(APP_URL).host : 'localhost',
+          getNonce: async () => generateRandomString(32),
+          verifyMessage: async ({ message, signature, address }) => {
+            try {
+              return await verifyMessage({
+                address: address as `0x${string}`,
+                message,
+                signature: signature as `0x${string}`,
+              })
+            } catch {
+              return false
+            }
+          },
+        }),
+        // OAuth sign-in in a popup instead of a full-page redirect (for an app embedded in another site). It hands
+        // the opener a bearer session token, which the bearer() plugin above accepts.
+        oauthPopup(),
+      ],
+    })
+  },
+)

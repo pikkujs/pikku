@@ -42,6 +42,8 @@ type stepMeta struct {
 		Steps []stepMeta `json:"steps"`
 	} `json:"cases"`
 	DefaultSteps []stepMeta `json:"defaultSteps"`
+	TrySteps     []stepMeta `json:"trySteps"`
+	CatchSteps   []stepMeta `json:"catchSteps"`
 	Body         []stepMeta `json:"body"`
 	Children     []stepMeta `json:"children"`
 }
@@ -56,18 +58,13 @@ func validateScenarioServices(log *diag.Logger, st *state.State) {
 		if !ok || fn == nil {
 			return
 		}
-		var disallowed []string
-		for _, svc := range fn.Services.Services {
-			if svc != "logger" && svc != "config" {
-				disallowed = append(disallowed, svc)
-			}
-		}
-		if len(disallowed) > 0 {
+		services := fn.Services.Services
+		if len(services) > 0 {
 			log.Critical(diag.ScenarioHasServices,
-				"Scenario '"+name+"' destructures services: "+strings.Join(disallowed, ", ")+". "+
-					"Scenarios may only use 'logger'/'config' — drive everything else through "+
-					"virtualUser steps (workflow.do(step, rpc, data, { virtualUser: virtualUsers.x })) so the flow "+
-					"runs against the target environment.")
+				"Scenario '"+name+"' destructures services: "+strings.Join(services, ", ")+". "+
+					"A scenario takes no services — not even 'logger' or 'config', because its body compiles to a graph. "+
+					"Drive everything through virtualUser steps (scenario.do(step, rpc, data, { virtualUser: virtualUsers.x })) so the flow "+
+					"runs against the target environment, and put logging or anything else in a pikkuScenarioStep.")
 		}
 	})
 }
@@ -175,6 +172,9 @@ func validateScenarioSteps(log *diag.Logger, st *state.State) {
 				if step.DefaultSteps != nil {
 					visit(workflowName, step.DefaultSteps)
 				}
+			case "try":
+				visit(workflowName, step.TrySteps)
+				visit(workflowName, step.CatchSteps)
 			case "fanout":
 				visit(workflowName, step.Body)
 			case "parallel":

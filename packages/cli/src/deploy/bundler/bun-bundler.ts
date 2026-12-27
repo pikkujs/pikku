@@ -9,24 +9,29 @@
  */
 
 import { writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 
 import { BaseBundler } from './bundler.js'
 import type { CompileInput, CompileResult } from './bundler.interface.js'
 
 /**
  * Minimal typing for the subset of Bun's bundler API used here. The CLI does not
- * depend on `@types/bun` (it also runs under Node), so the `Bun` global is
+ * depend on `@types/bun`, so the `Bun` global is
  * accessed through this structural type rather than the ambient one.
  */
 interface BunBuildArtifact {
   kind: string
+  path: string
   text(): Promise<string>
+}
+interface BunMetafile {
+  outputs: Record<string, { entryPoint?: string }>
 }
 interface BunBuildResult {
   success: boolean
   logs: unknown[]
   outputs: BunBuildArtifact[]
-  metafile?: unknown
+  metafile?: BunMetafile
 }
 interface BunPlugin {
   name: string
@@ -62,6 +67,8 @@ interface BunBuildApi {
     banner?: string
     external?: string[]
     metafile?: boolean
+    splitting?: boolean
+    naming?: { entry?: string; chunk?: string }
     plugins?: BunPlugin[]
   }): Promise<BunBuildResult>
 }
@@ -166,6 +173,28 @@ function createBunResolvePlugin(opts: {
   }
 }
 
+/**
+ * Bun names the entry's output after its source file, but the bundle is written
+ * as `bundlePath`: the metafile has to name the file that exists. A lazily
+ * imported chunk is an entry point too, and keeps the name it was written under.
+ */
+export const nameEntryOutput = (
+  metafile: BunMetafile,
+  name: string
+): BunMetafile => ({
+  ...metafile,
+  outputs: Object.fromEntries(
+    Object.entries(metafile.outputs).map(([key, output]) => [
+      output.entryPoint &&
+      key.endsWith('.js') &&
+      !basename(key).startsWith('bundle.chunk-')
+        ? name
+        : key,
+      output,
+    ])
+  ),
+})
+
 export class BunBundler extends BaseBundler {
   protected async compile(input: CompileInput): Promise<CompileResult> {
     const captured = new Set<string>()
@@ -190,6 +219,12 @@ export class BunBundler extends BaseBundler {
       banner: input.bannerJs,
       external: input.externals,
       metafile: input.emitMetafile,
+      ...(input.splitting
+        ? {
+            splitting: true,
+            naming: { entry: 'bundle.js', chunk: 'bundle.chunk-[hash].js' },
+          }
+        : {}),
       plugins: [
         createBunResolvePlugin({
           aliases: input.aliases,
@@ -209,8 +244,20 @@ export class BunBundler extends BaseBundler {
     const entryArtifact =
       result.outputs.find((o) => o.kind === 'entry-point') ?? result.outputs[0]
     await writeFile(input.bundlePath, await entryArtifact.text(), 'utf-8')
+    if (input.splitting) {
+      const outDir = dirname(input.bundlePath)
+      for (const output of result.outputs) {
+        const name = basename(output.path)
+        if (!name.startsWith('bundle.chunk-')) continue
+        await writeFile(join(outDir, name), await output.text(), 'utf-8')
+      }
+    }
     if (input.sourcemap) {
-      const mapArtifact = result.outputs.find((o) => o.kind === 'sourcemap')
+      const mapArtifact = result.outputs.find(
+        (o) =>
+          o.kind === 'sourcemap' &&
+          !basename(o.path).startsWith('bundle.chunk-')
+      )
       if (mapArtifact) {
         await writeFile(
           `${input.bundlePath}.map`,
@@ -224,7 +271,11 @@ export class BunBundler extends BaseBundler {
       externalPackages: captured,
       metafileJson:
         input.emitMetafile && result.metafile
-          ? JSON.stringify(result.metafile, null, 2)
+          ? JSON.stringify(
+              nameEntryOutput(result.metafile, basename(input.bundlePath)),
+              null,
+              2
+            )
           : undefined,
     }
   }

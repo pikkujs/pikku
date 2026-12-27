@@ -2,6 +2,7 @@ export const serializeAttentionTypes = (functionTypesImportPath: string) =>
   `import { pikkuAttentionFunc as corePikkuAttentionFunc } from '@pikku/core/attention-func'
 import type { Services } from '${functionTypesImportPath}'
 
+export { getAttention, refreshAttention } from '@pikku/core/attention-func'
 export type {
   AttentionScore,
   AttentionFuncInput,

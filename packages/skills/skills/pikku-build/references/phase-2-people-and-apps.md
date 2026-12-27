@@ -4,6 +4,10 @@ Part of the app workflow (`app.md` is the index and the rules that hold througho
 
 ## 3. Declare the people — virtual users and roles
 
+For a frontend-only app, describe the audience in the plan and go to §4.
+Keep anonymous pages public. A virtual user, role or sign-in flow needs a
+product requirement of its own.
+
 The answer to "who uses it" becomes code, in one file:
 `packages/functions/src/virtual-users.ts`. It ships with a single `visitor`; add the
 people the user named, and the roles they imply.

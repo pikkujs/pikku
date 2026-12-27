@@ -1,4 +1,8 @@
 import {
+  startBoundarySpan,
+  endBoundaryWhenSettled,
+} from '../../boundary-span.js'
+import {
   childTraceWire,
   outgoingTraceparent,
   tracedLogger,
@@ -579,7 +583,9 @@ export class ContextAwareRPCService {
         credentialOverrides: resolved.addonConfig?.credentialOverrides,
         secretGrants: resolved.addonConfig?.secretGrants,
         credentialGrants: resolved.addonConfig?.credentialGrants,
+        variableGrants: resolved.addonConfig?.variableGrants,
         globalSecrets: resolved.addonConfig?.globalSecrets,
+        globalVariables: resolved.addonConfig?.globalVariables,
         globalCredentials: resolved.addonConfig?.globalCredentials,
         contentBucket: resolved.addonConfig?.contentBucket,
         contentGrants: resolved.addonConfig?.contentGrants,
@@ -598,12 +604,33 @@ export class ContextAwareRPCService {
     wire: PikkuRawWire
   ): Promise<Out> {
     if (addonCall.kind === 'remote') {
-      return this.invokeRemoteAddonFunction<In, Out>(
-        addonCall.namespace,
-        addonCall.fnName,
-        data,
-        addonCall.addonConfig,
-        outgoingTraceparent(wire)
+      // A hosted addon has no local function runner. Measure the round trip
+      // here and forward its trace context, just like other remote RPCs.
+      const { namespace, fnName, addonConfig } = addonCall
+      const { baseName } = parseVersionedId(fnName)
+      const known =
+        (Array.isArray(addonConfig.expose) &&
+          addonConfig.expose.includes(baseName)) ||
+        Object.hasOwn(pikkuState(addonConfig.package, 'rpc', 'meta'), baseName)
+      const span = startBoundarySpan(
+        this.services,
+        wire,
+        known ? 'rpc.call ' + namespace + ':' + baseName : 'rpc.call',
+        'client',
+        {
+          'rpc.service': 'addon',
+          'pikku.addon.namespace': namespace,
+          ...(known && { 'pikku.function.id': baseName }),
+        }
+      )
+      return endBoundaryWhenSettled(span, () =>
+        this.invokeRemoteAddonFunction<In, Out>(
+          namespace,
+          fnName,
+          data,
+          addonConfig,
+          span.traceparent
+        )
       )
     }
 
@@ -751,6 +778,9 @@ export class ContextAwareRPCService {
       }
     }
 
+    if (!this.packageName && (wire.workflowStep || wire.flow)) {
+      refuseUnknownVersion(rpcName)
+    }
     let resolved: { pikkuFuncId: string; packageName: string | null }
     try {
       resolved = resolvePikkuFunction(rpcName, this.packageName)
@@ -792,6 +822,8 @@ export class ContextAwareRPCService {
     workflowName: string,
     input: In,
     options?: {
+      runId?: string
+      expectedWorkflow?: { name: string; graphHash: string }
       startNode?: string
       wire?: {
         type: string
@@ -807,17 +839,35 @@ export class ContextAwareRPCService {
     if (workflowName.includes(':')) {
       workflowName = this.mapUsedAddon(workflowName)
     }
-    const parentRunId = this.wire.workflowStep?.runId ?? this.wire.graph?.runId
+    const parentRunId = this.wire.workflowStep?.runId ?? this.wire.flow?.runId
+    const schedule = this.wire.scheduledTask?.name
+    const session =
+      schedule || parentRunId || this.wire.workflow
+        ? await resolveWireSession(this.wire)
+        : undefined
+    if (options?.wire?.type === 'scheduler' && !schedule)
+      throw new Error('Only a scheduler can start a scheduled workflow')
     const traceparent = options?.wire?.traceparent ?? this.traceparent
     const wire = {
-      ...(options?.wire ?? {
-        type: this.wire.wireType ?? 'unknown',
-        id: this.wire.wireId,
-        ...(parentRunId ? { parentRunId } : {}),
-        ...(this.wire.pikkuUserId
-          ? { pikkuUserId: this.wire.pikkuUserId }
-          : {}),
-      }),
+      ...(options?.wire
+        ? { ...(parentRunId ? { parentRunId } : {}), ...options.wire }
+        : {
+            type: this.wire.wireType ?? 'unknown',
+            id: this.wire.wireId,
+            ...(parentRunId ? { parentRunId } : {}),
+            ...(this.wire.pikkuUserId
+              ? { pikkuUserId: this.wire.pikkuUserId }
+              : {}),
+          }),
+      ...(schedule && session?.serviceAccount
+        ? { type: 'scheduler', id: schedule, pikkuUserId: session.userId }
+        : {}),
+      ...((parentRunId || this.wire.workflow?.runId) && session?.serviceAccount
+        ? {
+            parentRunId: parentRunId ?? this.wire.workflow?.runId,
+            pikkuUserId: session.userId,
+          }
+        : {}),
       ...(traceparent ? { traceparent } : {}),
     }
     return this.services.workflowService.startWorkflow(

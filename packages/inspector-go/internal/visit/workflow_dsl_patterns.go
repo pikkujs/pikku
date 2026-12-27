@@ -55,6 +55,7 @@ func isScenarioExpectationCall(call *ast.Node) bool {
 func isWorkflowExpectEventuallyCall(call *ast.Node) bool {
 	return wireMethod(call) == "expectEventually"
 }
+func isWorkflowWaitForCall(call *ast.Node) bool   { return wireMethod(call) == "waitFor" }
 func isWorkflowSleepCall(call *ast.Node) bool     { return wireMethod(call) == "sleep" }
 func isWorkflowSuspendCall(call *ast.Node) bool   { return wireMethod(call) == "suspend" }
 func isWorkflowMilestoneCall(call *ast.Node) bool { return wireMethod(call) == "milestone" }
@@ -97,28 +98,6 @@ func isThrowCancelException(stmt *ast.Node) bool {
 		return expr.Expression().Text() == "WorkflowCancelledException"
 	}
 	return false
-}
-
-func extractCancelReason(stmt *ast.Node) any {
-	expr := stmt.Expression()
-	if expr == nil {
-		return jsUndefined
-	}
-	var args []*ast.Node
-	if ast.IsNewExpression(expr) {
-		if l := expr.AsNewExpression().Arguments; l != nil {
-			args = l.Nodes
-		}
-	} else if ast.IsCallExpression(expr) {
-		args = expr.Arguments()
-	}
-	if len(args) > 0 {
-		if ast.IsStringLiteral(args[0]) {
-			return args[0].Text()
-		}
-		return tsutil.NodeText(args[0])
-	}
-	return jsUndefined
 }
 
 func propertyCallName(call *ast.Node) string {
@@ -202,6 +181,9 @@ func getSourceText(n *ast.Node) string { return strings.TrimSpace(tsutil.NodeTex
 
 type dslValidationError struct {
 	message string
+	// derived marks an error the extractor reports about something the
+	// validators already refuse; it is dropped when they have said so.
+	derived bool
 }
 
 // syntaxKindName is `ts.SyntaxKind[kind]`: the enum's reverse mapping, where
@@ -219,13 +201,13 @@ func syntaxKindName(k ast.Kind) string {
 func isDslAllowedStatement(n *ast.Node) bool {
 	switch n.Kind {
 	case ast.KindVariableStatement, ast.KindExpressionStatement, ast.KindIfStatement,
-		ast.KindSwitchStatement, ast.KindForOfStatement, ast.KindReturnStatement, ast.KindThrowStatement:
+		ast.KindSwitchStatement, ast.KindTryStatement, ast.KindForOfStatement, ast.KindReturnStatement, ast.KindThrowStatement:
 		return true
 	}
 	return false
 }
 
-func validateNoDisallowedPatterns(root *ast.Node, allowInline bool) []dslValidationError {
+func validateNoDisallowedPatterns(root *ast.Node) []dslValidationError {
 	var errs []dslValidationError
 	var visitNode func(n *ast.Node)
 	visitBlock := func(block *ast.Node) {
@@ -241,9 +223,6 @@ func validateNoDisallowedPatterns(root *ast.Node, allowInline bool) []dslValidat
 		}
 	}
 	visitNode = func(n *ast.Node) {
-		if allowInline && (ast.IsArrowFunction(n) || ast.IsFunctionExpression(n)) {
-			return
-		}
 		switch n.Kind {
 		case ast.KindWhileStatement, ast.KindDoStatement:
 			errs = append(errs, dslValidationError{message: "while and do-while loops are not allowed in DSL workflows"})
@@ -252,9 +231,9 @@ func validateNoDisallowedPatterns(root *ast.Node, allowInline bool) []dslValidat
 			errs = append(errs, dslValidationError{message: "for and for-in loops are not allowed in DSL workflows. Use for-of instead."})
 			return
 		}
-		if !allowInline && ast.IsCallExpression(n) && wireMethod(n) == "do" {
+		if ast.IsCallExpression(n) && wireMethod(n) == "do" {
 			if args := n.Arguments(); len(args) > 1 && tsutil.IsFunctionLike(args[1]) {
-				errs = append(errs, dslValidationError{message: "Inline workflow.do with function argument is not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead."})
+				errs = append(errs, dslValidationError{message: "Inline workflow.do with function argument is not allowed in DSL workflows. Move the function into a pikku function and call it by name."})
 				return
 			}
 		}
@@ -271,16 +250,12 @@ func validateNoDisallowedPatterns(root *ast.Node, allowInline bool) []dslValidat
 // validateStrictConstructs rejects constructs the DSL graph cannot express but
 // which would still run when the workflow body replays. Without it they are
 // dropped from the graph silently. Only the pikkuWorkflowFunc (DSL) wrapper is
-// checked: complex workflows and scenarios run the body as written.
+// checked: a scenario's body is held to its own rules.
 func validateStrictConstructs(root *ast.Node) []dslValidationError {
 	var errs []dslValidationError
 	var visit func(n *ast.Node)
 	visit = func(n *ast.Node) {
 		switch {
-		case ast.IsConditionalExpression(n):
-			errs = append(errs, dslValidationError{message: "The ternary expression '" + utf16Prefix(tsutil.NodeText(n), 60) +
-				"' is not allowed in DSL workflows: it is not part of the workflow graph, so it would be silently ignored. " +
-				"Use if/else, which becomes a branch step, or compute the value inside a step function."})
 		case ast.IsCallExpression(n):
 			if msg := strictCallMessage(n); msg != "" {
 				errs = append(errs, dslValidationError{message: msg})
@@ -408,7 +383,7 @@ func validateAwaitedCalls(root *ast.Node) []dslValidationError {
 			return
 		}
 		if ast.IsCallExpression(n) {
-			if m := wireMethod(n); m == "do" || m == "sleep" {
+			if m := wireMethod(n); m == "do" || m == "sleep" || m == "waitFor" {
 				if !parentIsAwait && !insidePromiseAll {
 					errs = append(errs, dslValidationError{message: "workflow." + m + "() must be awaited"})
 				}

@@ -11,16 +11,14 @@
     "@pikku/better-auth": "workspace:*",
     "@pikku/core": "workspace:*",
     "@pikku/kysely": "workspace:*",
-    "@pikku/kysely-mysql": "workspace:*",
     "@pikku/kysely-postgres": "workspace:*",
     "@pikku/kysely-sqlite": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "better-auth": "^1.7.10",
-    "better-sqlite3": "^13.0.3",
-    "kysely": "^0.29.6",
-    "kysely-postgres-js": "^5.0.1",
-    "mysql2": "^3.24.6",
-    "postgres": "^3.4.9"
+    "better-auth": "^1.7.30",
+    "better-sqlite3": "^13.2.0",
+    "kysely": "^0.29.10",
+    "kysely-postgres-js": "^5.1.0",
+    "postgres": "^4.3.0"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
@@ -29,13 +27,12 @@
     "@standard-schema/spec": "^1.1.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "zod": "^4"
   },
   "scripts": {
     "tsc": "tsc --noEmit",
     "test": "node run.mjs",
-    "test:db": "node run.mjs --postgres",
-    "test:mysql": "node run.mjs --mysql"
+    "test:db": "node run.mjs --postgres"
   }
 }

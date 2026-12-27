@@ -25,11 +25,7 @@ import {
 export const watch = pikkuSessionlessFunc<{ hmr?: boolean }, void>({
   remote: true,
   func: async ({ logger, config }, { hmr }) => {
-    const watchDirectories = [
-      ...new Set(
-        [config.emailTemplatesDir, ...config.sourceDirs].filter(Boolean)
-      ),
-    ] as string[]
+    const watchDirectories = [...new Set(config.sourceDirs.filter(Boolean))]
 
     if (hmr) {
       await pikkuDevReloader({

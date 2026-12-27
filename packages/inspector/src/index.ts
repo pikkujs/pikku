@@ -1,3 +1,5 @@
+export { PRIMITIVE_FILE } from './primitive/path.js'
+export type { PrimitiveMetadata } from './primitive/manifest.js'
 export { getInitialInspectorState } from './initial-state.js'
 export { TypesMap } from './types-map.js'
 export type {
@@ -12,6 +14,9 @@ export type {
   StudioWidgetMeta,
   StudioThingMeta,
   StudioArrangedScreenMeta,
+  StudioMessagingMeta,
+  StudioMessagingStepMeta,
+  StudioTriggerSourceMeta,
   StudioNavMeta,
   InspectorDiagnostic,
   InspectorFilters,
@@ -77,6 +82,21 @@ export {
   deserializeGraphWorkflow,
   deserializeAllDslWorkflows,
 } from './utils/workflow/dsl/deserialize-dsl-workflow.js'
+export {
+  graphToDslWorkflow,
+  GraphToDslError,
+  GraphNotStructuredError,
+} from './utils/workflow/dsl/graph-to-dsl.js'
+export type { GraphToDslOptions } from './utils/workflow/dsl/graph-to-dsl.js'
+export { graphToWorkflowCode } from './utils/workflow/dsl/graph-to-code.js'
+export type {
+  GraphToCodeOptions,
+  GraphToCodeResult,
+} from './utils/workflow/dsl/graph-to-code.js'
+export {
+  printExpression as printWorkflowExpression,
+  UnprintableExpressionError,
+} from './utils/workflow/dsl/print-workflow-expression.js'
 export { resolveFunctionMeta } from './utils/resolve-function-meta.js'
 export type {
   SerializedWorkflowGraph,

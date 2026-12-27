@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { pikkuFunc, pikkuSessionlessFunc } from '#pikku/function'
 
-export const greetInputSchema = z.object({
+export const greetInputSchema = z.strictObject({
   name: z.string().min(1).describe('The name to greet'),
   formal: z.boolean().optional().describe('Whether to use formal greeting'),
 })
@@ -13,7 +13,7 @@ export const greetOutputSchema = z.object({
     .describe('Unix timestamp of when greeting was generated'),
 })
 
-export const calculateInputSchema = z.object({
+export const calculateInputSchema = z.strictObject({
   a: z.number().describe('First operand'),
   b: z.number().describe('Second operand'),
   operation: z
@@ -81,7 +81,7 @@ export const calculateWithZod = pikkuSessionlessFunc({
   },
 })
 
-export const updateProfileInputSchema = z.object({
+export const updateProfileInputSchema = z.strictObject({
   displayName: z
     .string()
     .min(1)
@@ -90,7 +90,7 @@ export const updateProfileInputSchema = z.object({
     .describe('New display name'),
   bio: z.string().max(500).optional().describe('User bio'),
   settings: z
-    .object({
+    .strictObject({
       emailNotifications: z.boolean().optional(),
       darkMode: z.boolean().optional(),
     })

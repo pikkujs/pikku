@@ -1,0 +1,18 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "common_footer": "If you did not create this account, you can safely ignore this email.",
+  "confirm_email_subject": "Confirm your email for {appName}",
+  "confirm_email_preview": "Confirm your email address to finish setting up your account.",
+  "confirm_email_heading": "Confirm your email",
+  "confirm_email_intro": "Thanks for signing up for {appName}! Confirm {email} to finish setting up your account.",
+  "confirm_email_cta": "Confirm email",
+  "confirm_email_fallback": "If the button does not work, copy and paste this URL into your browser:",
+  "confirm_email_expiry": "This link expires in 24 hours.",
+  "reset_password_subject": "Reset your {appName} password",
+  "reset_password_preview": "Use the link inside to choose a new password.",
+  "reset_password_heading": "Reset your password",
+  "reset_password_intro": "We received a request to reset the password for {email}. Choose a new password to get back in.",
+  "reset_password_cta": "Choose a new password",
+  "reset_password_fallback": "If the button does not work, copy and paste this URL into your browser:",
+  "reset_password_expiry": "This link expires in 1 hour. If you did not ask for a reset, you can safely ignore this email."
+}

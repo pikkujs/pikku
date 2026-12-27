@@ -79,7 +79,12 @@ export interface WorkflowService {
     input: I,
     wire: WorkflowRunWire,
     rpcService: any,
-    options?: { inline?: boolean; startNode?: string }
+    options?: {
+      inline?: boolean
+      startNode?: string
+      runId?: string
+      expectedWorkflow?: { name: string; graphHash: string }
+    }
   ): Promise<{ runId: string }>
   /** `pollIntervalMs` is a CEILING on the wait between reads, not a cadence. */
   runToCompletion<I>(
@@ -89,7 +94,11 @@ export interface WorkflowService {
     options?: { pollIntervalMs?: number; wire?: WorkflowRunWire }
   ): Promise<unknown>
   runWorkflowJob(runId: string, rpcService: any): Promise<void>
-  orchestrateWorkflow(runId: string, rpcService: any): Promise<void>
+  orchestrateWorkflow(
+    runId: string,
+    rpcService: any,
+    options?: { leaseRetry?: boolean }
+  ): Promise<void>
   executeWorkflowSleepCompleted(runId: string, stepId: string): Promise<void>
 
   insertStepState(

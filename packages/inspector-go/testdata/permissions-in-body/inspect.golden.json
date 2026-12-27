@@ -71,7 +71,7 @@
       "files": [],
       "meta": {}
     },
-    "gateways": {
+    "messaging": {
       "meta": {},
       "files": []
     },
@@ -154,6 +154,10 @@
       "files": []
     },
     "keyPairs": {
+      "definitions": [],
+      "files": []
+    },
+    "caches": {
       "definitions": [],
       "files": []
     },

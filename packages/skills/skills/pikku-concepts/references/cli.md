@@ -43,14 +43,13 @@ flags; the "Read" column is the skill that teaches the thing, where one does.
 | `audit` / `update`     | Advisories; which `@pikku/*` can move and what peers that needs         | `pikku-meta`                 |
 | `scopes` / `roles`     | Declared authorization scopes; roles from `defineSystemRole`            | `pikku-auth`                 |
 | `knowledge`            | The knowledge base — what this app is, in its users' language           | `pikku-knowledge`            |
-| `emails`               | Email template generation                                               | `pikku-emails`               |
 
 **Shipping, and the CLI itself**
 
 | Command                       | What it does                                                                                                                                   | Read           |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | `deploy`                      | Deploy to cloud infrastructure                                                                                                                 | `pikku-deploy` |
-| `binary`                      | Compile an entrypoint to a native binary (`bun build --compile`)                                                                               | —              |
+| `binary`                      | Compile an entrypoint to a native binary (`bun build --compile --aot`)                                                                         | —              |
 | `dist`                        | Copy what `tsc` cannot emit — `.gen.json` meta, hand-authored `.d.ts` — into the build output. Run it after `tsc`, as a package's build script | —              |
 | `login` / `logout` / `whoami` | The CLI's session against a pikku server                                                                                                       | —              |
 | `skills`                      | Install these skills into an agent (Claude Code, opencode, pi)                                                                                 | —              |

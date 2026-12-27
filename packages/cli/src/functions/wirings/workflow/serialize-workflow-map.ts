@@ -219,7 +219,7 @@ function generateGraphs(
 }
 
 /**
- * A graph workflow (an n8n import, `pikkuWorkflowGraph`) is started by name like any workflow, but it has no typed
+ * A graph workflow (an n8n import, `pikkuFlow`) is started by name like any workflow, but it has no typed
  * function behind it, so its input and output are open. Without this entry `rpc.startWorkflow('<graph name>', ...)`
  * does not type-check. Scenarios also live in the graph meta; they are not started by name and are left out.
  */

@@ -82,6 +82,14 @@ type ApprovalRecord = {
   error?: unknown
 }
 
+const approvalDeadline = (record: ApprovalRecord): number =>
+  record.expiresAt ? Date.parse(record.expiresAt) : Infinity
+
+const hasTimelyDecision = (record: ApprovalRecord): boolean =>
+  record.decision !== undefined &&
+  (record.decidedAt ? Date.parse(record.decidedAt) : Date.now()) <
+    approvalDeadline(record)
+
 /**
  * Record a decision against an approval point and wake the run.
  *
@@ -140,10 +148,26 @@ export const recordApprovalDecision = async (
     }
   }
 
+  const decidedAt = Date.now()
+  if (decidedAt >= approvalDeadline(record)) {
+    await store.auditApproval({
+      runId,
+      reason,
+      outcome: 'denied',
+      decidedBy,
+      refusal: 'The approval deadline has passed',
+    })
+    await store.resumeWorkflow(runId)
+    throw new WorkflowApprovalResolvedError(
+      reason,
+      hasTimelyDecision(record) ? 'decided' : 'expired'
+    )
+  }
+
   await store.updateRunState(runId, stateKey, {
     ...record,
     decision,
-    decidedAt: new Date().toISOString(),
+    decidedAt: new Date(decidedAt).toISOString(),
     decidedBy,
     error: undefined,
   } satisfies ApprovalRecord)
@@ -226,7 +250,16 @@ export const evaluateApprovalStep = async (
     }
   }
 
-  if (record.decision !== undefined) {
+  const expireOrSuspend = async (): Promise<ApprovalOutcome<unknown>> => {
+    if (Date.now() < approvalDeadline(record)) {
+      throw new WorkflowSuspendedException(runId, reason)
+    }
+    const outcome: ApprovalOutcome<unknown> = { status: 'expired' }
+    await store.setStepResult(stepState.stepId, outcome)
+    return outcome
+  }
+
+  if (hasTimelyDecision(record)) {
     const refusal = approvalPolicyRefusal(
       policy,
       await store.getRunOwner(runId),
@@ -247,7 +280,7 @@ export const evaluateApprovalStep = async (
         decidedBy: record.decidedBy,
         refusal,
       })
-      throw new WorkflowSuspendedException(runId, reason)
+      return expireOrSuspend()
     }
 
     const validation = await options.schema['~standard'].validate(
@@ -266,7 +299,7 @@ export const evaluateApprovalStep = async (
           ),
         })),
       })
-      throw new WorkflowSuspendedException(runId, reason)
+      return expireOrSuspend()
     }
     // Spread rather than assigned, so a gate answered without a session keeps
     // the shape it had before there was anything to record.
@@ -280,11 +313,5 @@ export const evaluateApprovalStep = async (
     return outcome
   }
 
-  if (record.expiresAt && Date.now() >= Date.parse(record.expiresAt)) {
-    const outcome: ApprovalOutcome<unknown> = { status: 'expired' }
-    await store.setStepResult(stepState.stepId, outcome)
-    return outcome
-  }
-
-  throw new WorkflowSuspendedException(runId, reason)
+  return expireOrSuspend()
 }

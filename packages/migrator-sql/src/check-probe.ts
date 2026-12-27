@@ -14,8 +14,7 @@ import { endOfComment } from './sql-scan.js'
  *
  * It is a guard in front of an `ADD CONSTRAINT`, not a replacement for it: on
  * Postgres the migration's single transaction still holds the table's lock
- * through the validating scan (see `docs/db-tables.md`), and MySQL cannot
- * cancel a running `SELECT` from here. What the probe buys is refusing before
+ * through the validating scan (see `docs/db-tables.md`). What the probe buys is refusing before
  * any of that starts.
  */
 
@@ -31,10 +30,10 @@ export const CHECK_PROBE_MAX_ROWS = 10_000_000
 /** The comment a migration carries above each added check, followed by one JSON object. */
 export const CHECK_PROBE_MARKER = '-- pikku:check-probe '
 
-export type CheckProbeDialect = 'postgres' | 'mysql'
+export type CheckProbeDialect = 'postgres'
 
 export interface CheckProbe {
-  /** Schema (postgres) or database (mysql); omitted means the connection's own. */
+  /** Schema; omitted means the connection's own. */
   schema?: string
   table: string
   /** A `SELECT` that returns a row only if one breaks the check. */
@@ -73,39 +72,25 @@ export function probesIn(migration: string): CheckProbe[] {
 }
 
 const pgIdent = (name: string) => `"${name.replace(/"/g, '""')}"`
-const myIdent = (name: string) => `\`${name.replace(/`/g, '``')}\``
 const pgLiteral = (value: string) => `'${value.replace(/'/g, "''")}'`
-const myLiteral = (value: string) =>
-  `'${value.replace(/\\/g, '\\\\').replace(/'/g, "''")}'`
 
-const qualified = (dialect: CheckProbeDialect, probe: CheckProbe) => {
-  const ident = dialect === 'postgres' ? pgIdent : myIdent
-  return probe.schema
-    ? `${ident(probe.schema)}.${ident(probe.table)}`
-    : ident(probe.table)
-}
+const qualified = (probe: CheckProbe) =>
+  probe.schema
+    ? `${pgIdent(probe.schema)}.${pgIdent(probe.table)}`
+    : pgIdent(probe.table)
 
 /** The planner's row estimate for the table; no row at all means it does not exist. */
-export function rowEstimateSql(
-  dialect: CheckProbeDialect,
-  probe: CheckProbe
-): string {
-  return dialect === 'postgres'
-    ? `SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = to_regclass(${pgLiteral(qualified('postgres', probe))})`
-    : `SELECT table_rows AS estimate FROM information_schema.tables WHERE table_schema = ${probe.schema ? myLiteral(probe.schema) : 'DATABASE()'} AND table_name = ${myLiteral(probe.table)}`
+export function rowEstimateSql(probe: CheckProbe): string {
+  return `SELECT reltuples::bigint AS estimate FROM pg_class WHERE oid = to_regclass(${pgLiteral(qualified(probe))})`
 }
 
 /**
  * How many rows there are, counted only as far as `maxRows + 1`. For a table
  * whose estimate says nothing: Postgres reports `-1` (or `0` before 14) for one
- * never analysed, and InnoDB's `table_rows` is a guess that may be NULL.
+ * never analysed.
  */
-export function boundedCountSql(
-  dialect: CheckProbeDialect,
-  probe: CheckProbe,
-  maxRows: number
-): string {
-  return `SELECT count(*) AS estimate FROM (SELECT 1 FROM ${qualified(dialect, probe)} LIMIT ${maxRows + 1}) AS probe_rows`
+export function boundedCountSql(probe: CheckProbe, maxRows: number): string {
+  return `SELECT count(*) AS estimate FROM (SELECT 1 FROM ${qualified(probe)} LIMIT ${maxRows + 1}) AS probe_rows`
 }
 
 export interface CheckProbeOptions {
@@ -129,9 +114,7 @@ const isTimeout = (error: unknown) => {
   const e = error as { code?: unknown; message?: unknown }
   return (
     String(e?.code) === '57014' ||
-    /statement timeout|canceling statement|max_execution_time|maximum statement execution time/i.test(
-      String(e?.message)
-    )
+    /statement timeout|canceling statement/i.test(String(e?.message))
   )
 }
 
@@ -146,7 +129,6 @@ const isTimeout = (error: unknown) => {
  * just as long.
  */
 export async function runCheckProbe(
-  dialect: CheckProbeDialect,
   probe: CheckProbe,
   execute: ProbeExecutor,
   {
@@ -168,13 +150,13 @@ export async function runCheckProbe(
   }
 
   try {
-    const estimated = await run(rowEstimateSql(dialect, probe))
+    const estimated = await run(rowEstimateSql(probe))
     if (estimated === 'timeout') return { ok: false, reason: 'timeout' }
     if (estimated.length === 0) return { ok: true }
 
     let estimate = Number(estimated[0]!.estimate)
     if (!Number.isFinite(estimate) || estimate <= 0) {
-      const counted = await run(boundedCountSql(dialect, probe, maxRows))
+      const counted = await run(boundedCountSql(probe, maxRows))
       if (counted === 'timeout') return { ok: false, reason: 'timeout' }
       estimate = Number(counted[0]?.estimate ?? 0)
     }
@@ -212,7 +194,7 @@ const DATA_CHANGE = new Set(['update', 'delete', 'insert', 'truncate', 'merge'])
 
 /**
  * Statements that start with a word of their own and change data all the same:
- * MySQL's `REPLACE` and `LOAD DATA`, and `CALL` (a procedure can do anything).
+ * `REPLACE`, `LOAD`, and `CALL` (a procedure can do anything).
  */
 const DATA_CHANGE_FIRST_WORD = new Set(['replace', 'call', 'load'])
 
@@ -370,13 +352,14 @@ export function beforeDataChanges(migration: string): string {
  */
 export const checkProbeHook =
   (
-    dialect: CheckProbeDialect,
+    // Kept so a published caller that names its engine still works.
+    _dialect: CheckProbeDialect,
     execute: ProbeExecutor,
     options?: CheckProbeOptions
   ) =>
   async (name: string, sql: string): Promise<void> => {
     for (const probe of probesIn(beforeDataChanges(sql))) {
-      const result = await runCheckProbe(dialect, probe, execute, options)
+      const result = await runCheckProbe(probe, execute, options)
       if (!result.ok) throw new CheckProbeError(name, probe, result)
     }
   }
@@ -404,31 +387,5 @@ export const postgresProbeExecutor =
       return await run(client)
     } finally {
       await client.query('ROLLBACK')
-    }
-  }
-
-/**
- * A `ProbeExecutor` over a MySQL migration client. The scan runs under
- * `SET SESSION max_execution_time`, so the server cancels a `SELECT` that runs
- * past the limit instead of leaving it running after the probe has given up.
- * The session's previous value is put back afterwards: the connection is the migration's.
- */
-export const mysqlProbeExecutor =
-  (client: QueryClient): ProbeExecutor =>
-  async (sql, timeoutMs) => {
-    // Read before it is changed, so the connection ends as it began: a session
-    // that had its own limit keeps it, and one that had none (0) has none.
-    const { rows: before } = await client.query<{ previous: unknown }>(
-      'SELECT @@SESSION.max_execution_time AS previous'
-    )
-    const previous =
-      Math.max(0, Math.floor(Number(before[0]?.previous ?? 0))) || 0
-    await client.query(
-      `SET SESSION max_execution_time = ${Math.max(1, Math.floor(timeoutMs))}`
-    )
-    try {
-      return (await client.query<Record<string, unknown>>(sql)).rows
-    } finally {
-      await client.query(`SET SESSION max_execution_time = ${previous}`)
     }
   }

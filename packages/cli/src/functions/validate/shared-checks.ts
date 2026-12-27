@@ -1,7 +1,11 @@
+import { listBaseMigrations } from './migration-base.js'
 import { existsSync } from 'node:fs'
-import { readFile, readdir } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runKnowledgeValidate } from '@pikku/knowledge'
+import { readJsonSafe, readTextSafe } from './read-safe.js'
+
+export { readJsonSafe, readTextSafe }
 import { runBootstrapChecks } from './bootstrap-checks.js'
 import {
   runVirtualUserChecks,
@@ -15,9 +19,9 @@ import {
   runRequiredDepsChecks,
 } from './required-deps-checks.js'
 import {
-  projectWiresChannels,
-  runWebsocketDepsChecks,
-} from './websocket-deps-checks.js'
+  readProjectPackages,
+  runPostgresDriverChecks,
+} from './postgres-driver-checks.js'
 import {
   findViteConfigs,
   readViteConfig,
@@ -32,7 +36,10 @@ import {
 import { blankComments } from '../../utils/blank-comments.js'
 import { resolveFromProject } from '../../utils/resolve-from-project.js'
 import { SERVICE_MODULE_MAP } from '../../deploy/bundler/service-module-map.js'
-import { projectSourceDirs } from '../../utils/project-packages.js'
+import {
+  findMainEntry,
+  projectSourceDirs,
+} from '../../utils/project-packages.js'
 
 export type Finding = ValidateFinding
 
@@ -50,7 +57,7 @@ export type SharedPikkuConfig = {
     analytics?: PikkuScaffoldFeature
   }
   db?: {
-    engine?: 'sqlite' | 'postgres' | 'mysql'
+    engine?: 'sqlite' | 'postgres'
   }
   lint?: {
     customServerBootstrap?: 'off' | 'warn' | 'error'
@@ -71,117 +78,8 @@ export type SharedCheckResult = {
   pikkuConfig: SharedPikkuConfig | null
   fnPkg: SharedFnPkg | null
   fnDir: string
-  dbEngine: 'sqlite' | 'postgres' | 'mysql'
+  dbEngine: 'sqlite' | 'postgres'
   migrationsDir: string
-}
-
-/**
- * A malformed config is named, never reported as absent.
- *
- * The validator used to swallow the parse error and report
- * `pikku-config-missing` for a file that is right there — the one message
- * guaranteed to send you looking in the wrong place.
- */
-/**
- * Comments and trailing commas out, string literals untouched.
- *
- * `tsconfig.json` is JSONC by definition -- TypeScript documents comments in it
- * and real projects use them -- so a strict `JSON.parse` rejects a file the
- * compiler itself accepts, and validate fails on a config that is not wrong.
- */
-const stripJsonc = (text: string): string => {
-  const out: string[] = []
-  let inString = false
-  let quote = ''
-  // Where a comma sits that nothing but whitespace and comments have followed,
-  // so it can still turn out to be a trailing one. Cleared by the first real
-  // character after it. Tracked during the scan rather than swept up afterwards
-  // with a regular expression, which cannot tell `{"a": ",}"}` — a comma inside
-  // a string — from a comma before a brace.
-  let pendingComma: number | null = null
-
-  const push = (ch: string) => {
-    out.push(ch)
-    return out.length - 1
-  }
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!
-    const next = text[i + 1]
-    if (inString) {
-      push(ch)
-      if (ch === '\\') {
-        push(next ?? '')
-        i++
-      } else if (ch === quote) {
-        inString = false
-      }
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      inString = true
-      quote = ch
-      pendingComma = null
-      push(ch)
-      continue
-    }
-    if (ch === '/' && next === '/') {
-      while (i < text.length && text[i] !== '\n') i++
-      push('\n')
-      continue
-    }
-    if (ch === '/' && next === '*') {
-      const opened = i
-      i += 2
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++
-      if (i >= text.length) {
-        // Everything after it would otherwise be dropped in silence, so a file
-        // whose tail is missing parses as though it were complete.
-        throw new SyntaxError(
-          `Unterminated block comment at position ${opened}`
-        )
-      }
-      i++
-      // A space, not nothing: `{"value": 1/*x*/2}` is two tokens, and closing
-      // the gap makes it the number 12.
-      push(' ')
-      continue
-    }
-    if (ch === ',') {
-      pendingComma = push(ch)
-      continue
-    }
-    if ((ch === '}' || ch === ']') && pendingComma !== null) {
-      out[pendingComma] = ''
-      pendingComma = null
-      push(ch)
-      continue
-    }
-    if (!/\s/.test(ch)) {
-      pendingComma = null
-    }
-    push(ch)
-  }
-  return out.join('')
-}
-
-export async function readJsonSafe<T>(path: string): Promise<T | null> {
-  if (!existsSync(path)) return null
-  try {
-    return JSON.parse(stripJsonc(await readFile(path, 'utf8'))) as T
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    throw new Error(`Invalid JSON in ${path}: ${message}`)
-  }
-}
-
-export async function readTextSafe(path: string): Promise<string | null> {
-  if (!existsSync(path)) return null
-  try {
-    return await readFile(path, 'utf8')
-  } catch {
-    return null
-  }
 }
 
 type MiddlewareGroupsMeta = {
@@ -575,7 +473,9 @@ const REQUIRED_SCAFFOLD: Array<{
  * knowledge: decisions/internals/one-project-shape-check-two-validators.md
  */
 export async function runSharedProjectChecks(
-  root: string
+  root: string,
+  platform = false,
+  migrationsBase?: string
 ): Promise<SharedCheckResult> {
   const findings: Finding[] = []
   const lines = (...parts: string[]): string => parts.join('\n')
@@ -586,39 +486,11 @@ export async function runSharedProjectChecks(
   const w = (id: string, message: string, path: string, fixHint: string) => {
     findings.push({ id, severity: 'warn', message, path, fixHint })
   }
-  const info = (id: string, message: string, path: string, fixHint: string) => {
-    findings.push({ id, severity: 'info', message, path, fixHint })
-  }
 
-  // ── pikku.config.json ──────────────────────────────────────────────────
   const pikkuConfigPath = join(root, 'pikku.config.json')
   const pikkuConfig = await readJsonSafe<SharedPikkuConfig>(pikkuConfigPath)
-  if (!pikkuConfig) {
-    e(
-      'pikku-config-missing',
-      'pikku.config.json not found at project root',
-      pikkuConfigPath,
-      lines(
-        'Create `pikku.config.json` at the repo root.',
-        'Minimum useful shape:',
-        '{',
-        '  "backends": { "api": { "filter": {} } }',
-        '}'
-      )
-    )
-  } else {
-    if (!pikkuConfig.clientFiles) {
-      info(
-        'pikku-config-no-client-files',
-        'pikku.config.json missing "clientFiles" — frontend glue files will not be written',
-        pikkuConfigPath,
-        lines(
-          'Generated clients need no config: each backend gets its SDK at `.pikku/sdk/<backend>/exposed/`.',
-          'Add a `clientFiles` block only for frontend glue (rpcFile, nextBackendFile, tanstackStartFile).'
-        )
-      )
-    }
-    for (const s of REQUIRED_SCAFFOLD) {
+  if (pikkuConfig) {
+    for (const s of platform ? [] : REQUIRED_SCAFFOLD) {
       if (pikkuConfig.scaffold?.[s.key]) continue
       const report = s.severity === 'error' ? e : w
       report(
@@ -637,6 +509,13 @@ export async function runSharedProjectChecks(
     }
   }
   const dbEngine = pikkuConfig?.db?.engine ?? 'sqlite'
+  type RootPkg = {
+    workspaces?: unknown
+    scripts?: Record<string, string>
+    dependencies?: Record<string, string>
+    devDependencies?: Record<string, string>
+  }
+  const rootPkg = await readJsonSafe<RootPkg>(join(root, 'package.json'))
 
   // A database on disk (or in createConfig) with no `db` in the pikku config
   // builds no kysely, and a service that needs it then fails.
@@ -663,61 +542,20 @@ export async function runSharedProjectChecks(
     }
   }
 
-  // ── root package.json ──────────────────────────────────────────────────
-  type RootPkg = {
-    workspaces?: unknown
-    scripts?: Record<string, string>
-    dependencies?: Record<string, string>
-    devDependencies?: Record<string, string>
-  }
-  const rootPkgPath = join(root, 'package.json')
-  const rootPkg = await readJsonSafe<RootPkg>(rootPkgPath)
-  if (!rootPkg) {
-    e(
-      'root-package-missing',
-      'root package.json not found',
-      rootPkgPath,
-      'Create a root package.json with workspaces: {"workspaces": ["packages/*", "apps/*"]}'
+  if (rootPkg && !rootPkg.workspaces) {
+    w(
+      'root-package-no-workspaces',
+      'root package.json missing "workspaces"',
+      join(root, 'package.json'),
+      'Add "workspaces": ["packages/*", "apps/*"] to enable yarn workspaces'
     )
-  } else {
-    if (!rootPkg.workspaces) {
-      w(
-        'root-package-no-workspaces',
-        'root package.json missing "workspaces"',
-        rootPkgPath,
-        'Add "workspaces": ["packages/*", "apps/*"] to enable yarn workspaces'
-      )
-    }
-
-    const allDeps = { ...rootPkg.dependencies, ...rootPkg.devDependencies }
-    if (!allDeps['@pikku/core']) {
-      e(
-        'missing-core',
-        '@pikku/core not in dependencies',
-        rootPkgPath,
-        'Add "@pikku/core" to dependencies'
-      )
-    }
-
-    // Vendor tgz presence — only file: deps that reference a vendor/ path.
-    for (const [pkg, spec] of Object.entries(allDeps)) {
-      if (typeof spec !== 'string' || !spec.startsWith('file:')) continue
-      const relPath = spec.slice(5)
-      if (!relPath.includes('vendor')) continue
-      const absPath = join(root, relPath)
-      if (!existsSync(absPath)) {
-        w(
-          `vendor-missing-${pkg.replace(/[@/]/g, '-')}`,
-          `Vendor file missing for ${pkg}: ${relPath}`,
-          absPath,
-          `Run \`pikku pack\` in the pikku source repo and copy the output to ${relPath}`
-        )
-      }
-    }
   }
 
   // ── packages/functions/ ────────────────────────────────────────────────
-  const fnDir = join(root, 'packages', 'functions')
+  const fnDir = join(
+    root,
+    findMainEntry(root) ?? (platform ? '.' : 'packages/functions')
+  )
   const fnPkgPath = join(fnDir, 'package.json')
   let fnPkg: SharedFnPkg | null = null
 
@@ -727,6 +565,8 @@ export async function runSharedProjectChecks(
   // directory that does not exist in any project the CLI can migrate.
   const migrationsDir = join(root, 'db', dbEngine)
 
+  // The layout of a workspace app, which a single-package app does not have, so
+  // these stay with validate rather than failing its build.
   if (!existsSync(fnDir)) {
     e(
       'functions-pkg-missing',
@@ -744,37 +584,7 @@ export async function runSharedProjectChecks(
         'Create packages/functions/package.json and declare the workspace package'
       )
     } else {
-      if (fnPkg.type !== 'module') {
-        w(
-          'functions-pkg-no-esm',
-          'packages/functions/package.json is missing "type": "module"',
-          fnPkgPath,
-          'Add "type": "module" to packages/functions/package.json'
-        )
-      }
-
-      // zod v4 must be installed in the functions package: pikku's generated
-      // schemas and the auth scaffold (auth-secrets.gen.ts) both `import { z }
-      // from 'zod'`, so a missing/old zod fails codegen (PKU489) or type-checks.
       const fnDeps = { ...fnPkg.dependencies, ...fnPkg.devDependencies }
-      const zodRange = fnDeps.zod
-      const zodMajor = zodRange?.match(/(\d+)/)?.[1]
-      if (!zodRange) {
-        e(
-          'functions-missing-zod',
-          'packages/functions/package.json does not declare "zod" — pikku schemas and the generated auth scaffold import it',
-          fnPkgPath,
-          'Add "zod": "^4" to packages/functions dependencies'
-        )
-      } else if (zodMajor !== '4') {
-        e(
-          'functions-zod-not-v4',
-          `packages/functions requires zod v4 but found "${zodRange}"`,
-          fnPkgPath,
-          'Set "zod": "^4" in packages/functions dependencies'
-        )
-      }
-
       // @pikku/playwright earns its keep by declaration merging: it is what
       // puts `page`, `context` and `locate` on a step's `PikkuBrowserWire`. A
       // merge only applies if the compiler loads the module, and a tsconfig
@@ -815,7 +625,9 @@ export async function runSharedProjectChecks(
         'Create services.ts and export your service factory for the workspace'
       )
     } else {
-      for (const { module, service } of staticStubbedImports(servicesText)) {
+      for (const { module, service } of platform
+        ? []
+        : staticStubbedImports(servicesText)) {
         e(
           'services-static-stubbed-import',
           `services.ts imports '${module}' statically, but the deploy bundler stubs it in every unit that does not require '${service}'`,
@@ -825,7 +637,7 @@ export async function runSharedProjectChecks(
             'Import the type only, then load the package when you build the service:',
             `  const mod = await import('${module}')`,
             '  if (mod.SomeExport) { ... }',
-            'See recipes/starter-template/packages/functions/src/services.ts for the shape.'
+            'See templates/starter/packages/functions/src/services.ts for the shape.'
           )
         )
       }
@@ -848,7 +660,11 @@ export async function runSharedProjectChecks(
     //
     // Gated on better-auth being wired because `admin:users:*` reads and writes
     // through its adapter — an app with no auth has no directory to administer.
-    if (authEnabled && !(await wiresAdminAddon(join(fnDir, 'src')))) {
+    if (
+      !platform &&
+      authEnabled &&
+      !(await wiresAdminAddon(join(fnDir, 'src')))
+    ) {
       e(
         'admin-addon-not-wired',
         '@pikku/addon-admin is not wired — the app exposes no admin:* RPCs, so the Studio Users and Scopes pages have nothing to call',
@@ -863,6 +679,8 @@ export async function runSharedProjectChecks(
           "  package: '@pikku/addon-admin',",
           '  globalCredentials:',
           "    'administering credentials means setting and clearing any of them, for any user, so it cannot be scoped to a declared set',",
+          '  globalContent:',
+          "    'administering content means listing, linking and deleting files in every bucket the app declares, so it cannot be scoped to a folder of its own',",
           '})',
           '',
           'The functions are each gated on their own `admin:*` scope, so registering a',
@@ -884,9 +702,39 @@ export async function runSharedProjectChecks(
           const m = f.match(/^(\d+)/)
           if (m) nums.push(parseInt(m[1]!, 10))
         }
+        nums.sort((a, b) => a - b)
+        let previous: Set<number> | undefined
         for (let idx = 1; idx < nums.length; idx++) {
-          if (nums[idx] !== nums[idx - 1]! + 1) {
+          if (nums[idx]! > nums[idx - 1]! + 1) {
             const missing = `${nums[idx - 1]! + 1}..${nums[idx]! - 1}`
+            if (platform && !previous) {
+              const base = await listBaseMigrations(
+                root,
+                migrationsDir,
+                migrationsBase
+              )
+              previous = new Set(
+                base.ok
+                  ? base.listing
+                      .split('\n')
+                      .filter((f) => f.endsWith('.sql'))
+                      .map((f) => parseInt(f.split('/').pop()!, 10))
+                  : []
+              )
+            }
+            if (
+              previous?.has(nums[idx - 1]!) &&
+              previous.has(nums[idx]!) &&
+              ![...previous].some((n) => n > nums[idx - 1]! && n < nums[idx]!)
+            ) {
+              w(
+                'migration-historical-gap',
+                `The base branch already skips migration IDs ${missing}`,
+                migrationsDir,
+                'Keep applied migration filenames unchanged.'
+              )
+              continue
+            }
             e(
               'migration-gap',
               `Migration numbering gap: IDs ${missing} are missing`,
@@ -925,8 +773,7 @@ export async function runSharedProjectChecks(
     // unconditionally failed every project using the layout the CLI expects.
     const hasConventionalDbAssets =
       existsSync(join(root, 'db', 'sqlite')) ||
-      existsSync(join(root, 'db', 'postgres')) ||
-      existsSync(join(root, 'db', 'mysql'))
+      existsSync(join(root, 'db', 'postgres'))
     if (
       authEnabled &&
       dbEngine === 'sqlite' &&
@@ -999,60 +846,16 @@ export async function runSharedProjectChecks(
         )
       }
     }
-
-    // ── layout ───────────────────────────────────────────────────────────
-    if (!existsSync(join(fnDir, 'src', 'functions'))) {
-      info(
-        'functions-dir-missing',
-        'packages/functions/src/functions/ not found',
-        join(fnDir, 'src', 'functions'),
-        'Create src/functions/ to hold pikkuSessionlessFunc definitions (one function per file)'
-      )
-    }
-    if (!existsSync(join(fnDir, 'src', 'wirings'))) {
-      info(
-        'wirings-dir-missing',
-        'packages/functions/src/wirings/ not found',
-        join(fnDir, 'src', 'wirings'),
-        'Create src/wirings/ for transport bindings such as *.http.ts or *.queue.ts'
-      )
-    }
-    if (!existsSync(join(fnDir, 'src', 'config.ts'))) {
-      info(
-        'config-missing',
-        'packages/functions/src/config.ts not found',
-        join(fnDir, 'src', 'config.ts'),
-        'Create src/config.ts and export your workspace config factory'
-      )
-    }
-  }
-
-  const sdkDir = join(root, 'packages', 'functions-sdk')
-  if (!existsSync(sdkDir)) {
-    info(
-      'functions-sdk-missing',
-      'packages/functions-sdk/ not found — generated RPC client and React Query hooks will not be available',
-      sdkDir,
-      'Create packages/functions-sdk/ as a workspace with src/pikku/ as the generated output root; the generated clients are written to .pikku/sdk/<backend>/exposed/'
-    )
   }
 
   // ── server bootstrap ───────────────────────────────────────────────────
   findings.push(...(await runBootstrapChecks(root, rootPkg, pikkuConfig)))
 
+  const packages = await readProjectPackages(root)
   findings.push(
-    ...runWebsocketDepsChecks({
-      root,
-      runtime:
-        typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined'
-          ? 'bun'
-          : 'node',
-      hasChannels: await projectWiresChannels(
-        root,
-        typeof pikkuConfig?.outDir === 'string' ? pikkuConfig.outDir : '.pikku'
-      ),
-      resolve: (specifier) => resolveFromProject(root, specifier),
-    })
+    ...runPostgresDriverChecks(
+      platform ? packages.filter(({ path }) => path === fnPkgPath) : packages
+    )
   )
 
   findings.push(

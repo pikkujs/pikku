@@ -126,6 +126,64 @@ describe('runUpdate', () => {
     registry: 'https://registry.npmjs.org',
   }
 
+  for (const [from, to] of [
+    ['@pikku/gateway-slack', '@pikku/addon-slack'],
+    ['@pikku/addon-graph', '@pikku/addon-flow'],
+  ] as const) {
+    test(`moves ${from} to ${to} once`, async () => {
+      const root = scratch()
+      const file = join(root, 'package.json')
+      writeJson(file, { dependencies: { [from]: '^0.12.12' } })
+      const options = {
+        ...base,
+        rootDir: root,
+        fetchPackument: async (name: string) =>
+          name === to ? packument({ latest: '0.1.12' }) : null,
+      }
+      const report = await runUpdate(options)
+      assert.equal(report.summary.outdated, 1)
+      assert.ok(readFileSync(file, 'utf8').includes(from))
+      await runUpdate({ ...options, apply: true })
+      assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).dependencies, {
+        [to]: '^0.1.12',
+      })
+      assert.deepEqual(
+        (await runUpdate({ ...options, apply: true })).written,
+        []
+      )
+    })
+  }
+
+  test('drops the old Slack dependency when the addon is already declared', async () => {
+    const root = scratch()
+    const file = join(root, 'package.json')
+    writeJson(file, {
+      dependencies: {
+        '@pikku/addon-slack': '~0.1.10',
+        '@pikku/gateway-slack': '^0.12.12',
+      },
+    })
+    const report = await runUpdate({
+      ...base,
+      rootDir: root,
+      apply: true,
+      fetchPackument: async () => ({
+        'dist-tags': { latest: '0.1.12' },
+        versions: { '0.1.12': { peerDependencies: { zod: '^4' } } },
+      }),
+    })
+    const old = report.entries.find((e) => e.package === '@pikku/gateway-slack')
+    assert.equal(old?.target, null)
+    assert.match(old?.reason ?? '', /already declared/)
+    assert.deepEqual(
+      report.peers.map((peer) => peer.package),
+      ['@pikku/addon-slack']
+    )
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).dependencies, {
+      '@pikku/addon-slack': '~0.1.12',
+    })
+  })
+
   test('reports an outdated range without touching package.json', async () => {
     const root = scratch()
     writeJson(join(root, 'package.json'), {

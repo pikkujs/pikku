@@ -14,7 +14,7 @@ the inherited value is used (lines 18-20).
 When that resolves to `false` and the function's meta has `sessionless === false`,
 the function logs `AUTH_DISABLED_REQUIRES_SESSIONLESS` as critical and returns
 `false` (lines 21-27). The message tells the author to use `pikkuSessionlessFunc`
-instead (line 24).
+instead (line 24), or to set `auth: false` on the function when it is a `pikkuListFunc`.
 
 **What this rules out:** a wire that declares no session needed while its function
 does need one. The check runs on the wire's auth, not on the function's own `auth`

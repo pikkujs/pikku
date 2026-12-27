@@ -47,7 +47,7 @@ test('convertDslToGraph: a scenario is flagged scenario: true', () => {
 test('convertDslToGraph: a real workflow carries no scenario flag', () => {
   const graph = convertDslToGraph(
     'orderWorkflow',
-    scenarioMeta({ scenario: undefined, dsl: true })
+    scenarioMeta({ scenario: undefined })
   )
 
   assert.strictEqual(graph.source, 'dsl')

@@ -11,18 +11,20 @@ export const serializeChannelTypes = (
  * Channel-specific type definitions for tree-shaking optimization
  */
 
-import { ${addon ? '' : 'wireChannel as wireChannelCore, '}defineChannelRoutes as defineChannelRoutesCore } from '@pikku/core/channel'
+import { ${addon ? '' : 'wireChannel as wireChannelCore, defineRoom as defineRoomCore, '}defineChannelRoutes as defineChannelRoutesCore } from '@pikku/core/channel'
 ${
   addon
     ? ''
-    : `import {
-  CoreChannel,
+    : `export type { ChannelStore, Channel, RoomDefinition, RoomInput } from '@pikku/core/channel'
+import {
+  CoreChannel, RoomDefinition, RoomInput,
 } from '@pikku/core/channel'\n`
 }${addon ? '' : `import { AssertHTTPWiringParams } from '@pikku/core/http'\n`}import type { PikkuFunctionConfig, PikkuFunctionSessionless } from '${functionTypesImportPath}'
 import type { PikkuPermission } from '${authTypesImportPath}'
 import type { PikkuMiddleware } from '${middlewareTypesImportPath}'
 import type { CorePermissionGroup } from '@pikku/core/function'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
+export type { StandardSchemaV1 } from '@standard-schema/spec'
 
 /**
  * Helper type to infer the output type from a Standard Schema
@@ -33,6 +35,14 @@ ${
   addon
     ? ''
     : `/**
+ * Declare a room and check access to each instance with the project's permissions.
+ * @example snippet: sheetRoom
+ */
+export const defineRoom = <const Id extends string, Locations extends StandardSchemaV1 = StandardSchemaV1, Cursor extends StandardSchemaV1=StandardSchemaV1>(
+  definition: RoomDefinition<PikkuPermission<RoomInput>, Locations, Cursor> & { id: Id }
+) => defineRoomCore(definition)
+
+/**
  * Type definition for WebSocket channels with typed data exchange.
  * Supports connection, disconnection, and message handling.
  * Accepts both session-based (PikkuFunction) and sessionless (PikkuFunctionSessionless) functions.
@@ -46,7 +56,7 @@ type ChannelWiring<ChannelData, Channel extends string> = CoreChannel<
   PikkuFunctionConfig<void, any, 'channel' | 'session' | 'rpc'>,
   PikkuFunctionConfig<void, void, 'channel' | 'session' | 'rpc'>,
   PikkuFunctionConfig<any, any, 'channel' | 'session' | 'rpc'>,
-  PikkuPermission,
+  PikkuPermission<RoomInput>,
   PikkuMiddleware
 >
 `

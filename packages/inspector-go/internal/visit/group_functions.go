@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -34,7 +35,7 @@ func isFunctionHelper(name string) bool {
 }
 
 func isWorkflowWrapper(name string) bool {
-	return name == "pikkuWorkflowFunc" || name == "pikkuWorkflowComplexFunc"
+	return name == "pikkuWorkflowFunc" || name == harnessWorkflowWrapper
 }
 
 var validVarName = regexp.MustCompile(`^[a-zA-Z_$][a-zA-Z0-9_$]*$`)
@@ -63,13 +64,21 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 	expression := node.Expression()
 	wrapper := s.resolveCalleeName(node, isFunctionHelper)
-	if wrapper == "" {
+	if wrapper == "pikkuAtomicFunc" {
+		s.visitAtomic(node)
+		return
+	}
+	// Refused by addWorkflow (PKU643); it is not a function to register.
+	if wrapper == "" || wrapper == "pikkuWorkflowComplexFunc" {
 		return
 	}
 	scenarioStepKind, isScenarioStep := scenarioStepKinds[wrapper]
 	isScenario := wrapper == "pikkuScenario"
 	isWebhookReceive := wrapper == "pikkuWebhookReceive"
 	isSubscribe := wrapper == "pikkuSubscribeFunc"
+	// Its contract is fixed, and its types live in @pikku/core where no schema
+	// would be generated for them, so it is declared here.
+	isAttention := wrapper == "pikkuAttentionFunc"
 	if !strings.HasPrefix(wrapper, "pikku") {
 		return
 	}
@@ -135,7 +144,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 			m.Errors = cm.errors
 		}
 		expose = tsutil.GetPropertyValue(firstArg, "expose").Truthy()
-		m.Remote = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "remote").Truthy())
+		// An app's attention func is invoked by name from the timer, which a
+		// split deploy builds as another unit. An addon's is bundled with its caller.
+		m.Remote = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "remote").Truthy() || (isAttention && !s.Options.IsAddon))
 		mcp = tsutil.GetPropertyValue(firstArg, "mcp").Truthy()
 		if v := tsutil.GetPropertyValue(firstArg, "auth"); v.Bool != nil {
 			m.Auth = v.Bool
@@ -150,23 +161,20 @@ func (s *Context) addFunctions(node *ast.Node) {
 				"callable from outside.", name))
 			return
 		}
-		if p := tsutil.FindPropertyAssignment(firstArg, "audit"); p != nil {
-			init := p.Initializer()
-			if init.Kind == ast.KindTrueKeyword {
-				m.Audit = &AuditMeta{Durability: "best-effort"}
-			} else if ast.IsObjectLiteralExpression(init) {
-				d := tsutil.GetPropertyValue(init, "durability").AsString()
-				if d == "" {
-					d = "best-effort"
-				}
-				m.Audit = &AuditMeta{Durability: d}
-			}
-		}
+		m.Audit = s.readAudit(firstArg)
 		m.Telemetry = readTelemetry(firstArg)
 		m.Readonly = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "readonly").Truthy())
 		mock = s.readFunctionMock(firstArg, name)
 		m.Mock = tsutil.OrNil(mock)
 		m.Deploy = tsutil.GetPropertyValue(firstArg, "deploy").AsString()
+		if p := literalProperty(firstArg, "incidentPolicy"); p != nil {
+			policies, ok := s.incidentPolicies(p)
+			if !ok {
+				s.Log.Critical(diag.InvalidValue, "Function '"+name+"' requires incidentPolicy to be an array of exported defineIncidentPolicy constants with literal rules and unique export names.")
+				return
+			}
+			m.IncidentPolicy = policies
+		}
 		m.ApprovalRequired = tsutil.OrNil(tsutil.GetPropertyValue(firstArg, "approvalRequired").Truthy())
 		if v := tsutil.GetPropertyValue(firstArg, "workflowQueued"); v.Bool != nil && *v.Bool {
 			m.WorkflowQueued = tsutil.BoolPtr(true)
@@ -289,8 +297,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 	m.PikkuFuncId = pikkuFuncId
 	m.Name = name
 
-	if wrapper == "pikkuRemoteChannelFunc" {
-		// addRemoteChannelFunc is not ported.
+	isRemoteChannel := wrapper == "pikkuRemoteChannelFunc"
+	if isRemoteChannel && fn.exportedName == "" {
+		s.Log.Error(fmt.Sprintf("• Remote channel function '%s' is not exported, this is not allowed.", name))
 		return
 	}
 
@@ -306,16 +315,24 @@ func (s *Context) addFunctions(node *ast.Node) {
 		s.Log.Critical(diag.MissingFunc, fmt.Sprintf("Harness gate '%s' has no body the inspector can read. A gate is decided by code, so its `func` has to be an arrow function or function expression, inline or in a const, that returns its findings.", name))
 		return
 	}
-	if mock {
-		// A mocked function has no body: its types come from `input`/`output`
+	if mock || isRemoteChannel {
+		// A mock or client capability has no body: its types come from `input`/`output`
 		// or the generics, and everything read off the handler is left empty.
 		handler = nil
 	} else if !tsutil.IsFunctionLike(handler) {
-		s.State.Functions.Meta.Set(pikkuFuncId, &FunctionMeta{
+		minimal := &FunctionMeta{
 			PikkuFuncId: pikkuFuncId, FunctionType: "user", Name: name,
 			Services: ServicesMeta{Optimized: false, Services: []string{}},
 			Inputs:   []string{}, Outputs: []string{},
-		})
+		}
+		// A harness workflow has no body: like any workflow, only an explicit
+		// `auth: false` opens it.
+		// So is a list function whose handler cannot be read.
+		if wrapper == harnessWorkflowWrapper || isListFunc {
+			minimal.Auth = m.Auth
+			minimal.Sessionless = tsutil.BoolPtr(m.Auth != nil && !*m.Auth)
+		}
+		s.State.Functions.Meta.Set(pikkuFuncId, minimal)
 		return
 	}
 
@@ -345,6 +362,7 @@ func (s *Context) addFunctions(node *ast.Node) {
 	wires := WiresMeta{Optimized: true, Wires: []string{}}
 	if handler != nil {
 		addServices(handler, false)
+		s.collectNamedServices(pikkuFuncId, handler, objectNode, &services)
 		wires = extractUsedWires(handler, 2)
 	}
 
@@ -354,6 +372,7 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 	if compensateInit != nil && tsutil.IsFunctionLike(compensateInit) {
 		addServices(compensateInit, true)
+		s.collectNamedServices(pikkuFuncId, compensateInit, objectNode, &services)
 		cw := extractUsedWires(compensateInit, 2)
 		seen := map[string]bool{}
 		merged := []string{}
@@ -408,6 +427,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 		listConfig = s.resolveListConfig(node)
 	}
 	switch {
+	case isAttention:
+		inputNames = []string{capitalized + "Input"}
+		tm.AddCustomType(inputNames[0], "{ projectKey: string }", nil)
 	case inputSchemaRef != nil:
 		inputNames = []string{capitalized + "Input"}
 		s.State.SchemaLookup.Set(inputNames[0], *inputSchemaRef)
@@ -432,9 +454,15 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 
 	switch {
+	case isAttention:
+		outputNames = []string{capitalized + "Output"}
+		tm.AddCustomType(outputNames[0], "{ score: number; verdict?: unknown; reason?: string; impact?: number; since?: string } | null", nil)
+		s.declareUnknown(outputNames[0], ".verdict")
 	case outputSchemaRef != nil:
 		outputNames = []string{capitalized + "Output"}
-		s.State.SchemaLookup.Set(outputNames[0], *outputSchemaRef)
+		outputRef := *outputSchemaRef
+		outputRef.Role = "output"
+		s.State.SchemaLookup.Set(outputNames[0], outputRef)
 		tm.AddCustomType(outputNames[0], "unknown", nil)
 	case isListFunc && listConfig != nil && listConfig.output != nil:
 		outputNames = []string{capitalized + "Output"}
@@ -449,9 +477,9 @@ func (s *Context) addFunctions(node *ast.Node) {
 			outputNames, _ = s.getNamesAndTypes("Output", pikkuFuncId, ret)
 		}
 	}
-	s.recordDeclaredUnknowns(inputNames, inputTypes)
+	s.recordDeclaredUnknowns("The input of '"+pikkuFuncId+"'", inputNames, inputTypes, inputSchemaRef != nil)
 	if outputType := s.declaredOutputType(isListFunc, listConfig, generics, handler); outputType != nil {
-		s.recordDeclaredUnknowns(outputNames, []*checker.Type{outputType})
+		s.recordDeclaredUnknowns("The output of '"+pikkuFuncId+"'", outputNames, []*checker.Type{outputType}, outputSchemaRef != nil)
 	}
 
 	mcpOutputTypes := map[string]string{
@@ -504,12 +532,12 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 
 	if s.Options.ClassificationCheck && handler != nil {
-		s.checkClassification(name, handler, wrapper != "pikkuFunc")
+		s.checkClassification(name, handler, wrapper != "pikkuFunc" && !isSessionedList(wrapper, m.Auth))
 	}
 
 	// A subscribe function authorises like pikkuFunc: it wants a session until a
 	// route wires it auth: false (a public topic).
-	sessionless := wrapper != "pikkuFunc" && !isSubscribe
+	sessionless := wrapper != "pikkuFunc" && !isSubscribe && !isSessionedList(wrapper, m.Auth)
 	if isWorkflowWrapper(wrapper) {
 		// A workflow is a function, so unset auth wants a session. Only an explicit
 		// `auth: false` opens it.
@@ -528,6 +556,21 @@ func (s *Context) addFunctions(node *ast.Node) {
 	}
 	m.Inputs = filterVoid(inputNames)
 	m.Outputs = filterVoid(outputNames)
+	if isRemoteChannel {
+		// The connected peer implements this function. The internal RPC map
+		// supplies channel.remote's types and validator. Keep the throwing
+		// factory stub for accidental local calls, never expose an endpoint.
+		m.FunctionType = "remote"
+		m.SourceFile, m.ExportedName = sourceFile, fn.exportedName
+		m.Tags = tags
+		m.Remote = nil
+		file := state.FileExport{Path: sourceFile, ExportedName: fn.exportedName}
+		s.State.Functions.Meta.Set(pikkuFuncId, m)
+		s.State.Functions.Files.Set(pikkuFuncId, file)
+		s.State.RPC.InternalMeta.Set(name, pikkuFuncId)
+		s.State.RPC.InternalFiles.Set(pikkuFuncId, file)
+		return
+	}
 	m.Expose = tsutil.OrNil(expose)
 	if isWebhookReceive {
 		m.Auth = tsutil.BoolPtr(false)
@@ -923,4 +966,120 @@ func readTelemetry(config *ast.Node) *TelemetryMeta {
 		}
 	}
 	return nil
+}
+
+// readAudit reads a function's `audit` config. A value that cannot be read here
+// (a constant, shorthand, a ternary, a spread) counts as audited: the runtime
+// resolves the real value, and treating it as off would skip the factory that
+// records writes.
+func (s *Context) readAudit(obj *ast.Node) *AuditMeta {
+	var audit *AuditMeta
+	for _, p := range obj.Properties() {
+		if ast.IsSpreadAssignment(p) {
+			audit = s.spreadAudit(p.Expression(), audit)
+			continue
+		}
+		if p.Name() == nil || !ast.IsIdentifier(p.Name()) || p.Name().Text() != "audit" {
+			continue
+		}
+		if ast.IsShorthandPropertyAssignment(p) {
+			audit = &AuditMeta{Durability: "best-effort"}
+			continue
+		}
+		if !ast.IsPropertyAssignment(p) {
+			continue
+		}
+		init := tsutil.UnwrapAs(p.Initializer())
+		if init.Kind == ast.KindFalseKeyword || (ast.IsIdentifier(init) && init.Text() == "undefined") {
+			audit = nil
+			continue
+		}
+		audit = &AuditMeta{Durability: "best-effort"}
+		if ast.IsObjectLiteralExpression(init) {
+			if d := tsutil.GetPropertyValue(init, "durability").AsString(); d != "" {
+				audit.Durability = d
+			}
+		}
+	}
+	return audit
+}
+
+// spreadAudit is the `audit` config after spreading expr over `before`, read
+// from the spread value's type: on if any shape of it can switch audit on, off if
+// every shape sets it to off, otherwise unchanged.
+func (s *Context) spreadAudit(expr *ast.Node, before *AuditMeta) *AuditMeta {
+	spread := s.Checker.GetTypeAtLocation(expr)
+	if spread.Flags()&checker.TypeFlagsAny != 0 {
+		return &AuditMeta{Durability: "best-effort"}
+	}
+	alwaysSet := true
+	var durabilities []string
+	for _, shape := range unionMembers(spread) {
+		prop := s.Checker.GetPropertyOfType(shape, "audit")
+		if prop == nil {
+			alwaysSet = false
+			continue
+		}
+		if prop.Flags&ast.SymbolFlagsOptional != 0 {
+			alwaysSet = false
+		}
+		for _, value := range unionMembers(s.Checker.GetTypeOfSymbolAtLocation(prop, expr)) {
+			if name := s.Checker.TypeToString(value); name != "false" && name != "undefined" {
+				durabilities = append(durabilities, s.auditDurability(value, expr))
+			}
+		}
+	}
+	if len(durabilities) == 0 {
+		if alwaysSet {
+			return nil
+		}
+		return before
+	}
+	if !alwaysSet && before != nil {
+		durabilities = append(durabilities, before.Durability)
+	}
+	if slices.Contains(durabilities, "best-effort") {
+		return &AuditMeta{Durability: "best-effort"}
+	}
+	return &AuditMeta{Durability: "transactional"}
+}
+
+func (s *Context) auditDurability(config *checker.Type, expr *ast.Node) string {
+	prop := s.Checker.GetPropertyOfType(config, "durability")
+	if prop != nil && s.Checker.TypeToString(s.Checker.GetTypeOfSymbolAtLocation(prop, expr)) == `"transactional"` {
+		return "transactional"
+	}
+	return "best-effort"
+}
+
+func unionMembers(t *checker.Type) []*checker.Type {
+	if t.IsUnion() {
+		return t.Types()
+	}
+	return []*checker.Type{t}
+}
+
+func (s *Context) incidentPolicies(node *ast.Node) (map[string]state.Raw, bool) {
+	list := s.constArrayLiteral(node)
+	if list == nil {
+		return nil, false
+	}
+	policies := map[string]state.Raw{}
+	for _, entry := range list.Elements() {
+		init := s.constInitializer(entry)
+		if init == nil || !s.isNamedExport(init.Parent) || s.resolveCalleeName(init, func(name string) bool { return name == "defineIncidentPolicy" }) == "" || len(init.Arguments()) != 1 {
+			return nil, false
+		}
+		id := init.Parent.Name().Text()
+		arg := init.Arguments()[0]
+		value, ok := readJSONLiteral(arg)
+		if !ok || !ast.IsObjectLiteralExpression(tsutil.UnwrapAs(arg)) {
+			return nil, false
+		}
+		if prior, exists := policies[id]; exists && string(prior) != string(value) {
+			return nil, false
+		}
+		policies[id] = value
+	}
+	return policies, true
 }

@@ -1,3 +1,15 @@
+import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
+
+export type ScenarioBarrelConfig = {
+  scenarioTypesFile: string
+  functionTypesFile: string
+  middlewareTypesFile: string
+  workflowTypesFile: string
+  scenarioStepMapDeclarationFile: string
+  virtualUsersWiringFile: string
+  packageMappings: Record<string, string>
+}
+
 /**
  * The config fields a scenario shares with a workflow.
  *
@@ -30,6 +42,32 @@ const SHARED_CONFIG_FIELDS = `  title?: string
 
 export const sharedWorkflowConfigFields = SHARED_CONFIG_FIELDS
 
+const STUB_SCENARIO_WIRE =
+  'export type TypedScenario<Out = unknown> = never & Out'
+
+export const isScenarioStubBarrel = (source: string): boolean =>
+  source.includes(STUB_SCENARIO_WIRE)
+
+export const serializeProjectScenarioTypes = ({
+  scenarioTypesFile,
+  functionTypesFile,
+  middlewareTypesFile,
+  workflowTypesFile,
+  scenarioStepMapDeclarationFile,
+  virtualUsersWiringFile,
+  packageMappings,
+}: ScenarioBarrelConfig) => {
+  const from = (file: string) =>
+    getFileImportRelativePath(scenarioTypesFile, file, packageMappings)
+  return serializeScenarioTypes(
+    from(functionTypesFile),
+    from(middlewareTypesFile),
+    from(workflowTypesFile),
+    from(scenarioStepMapDeclarationFile),
+    from(virtualUsersWiringFile)
+  )
+}
+
 /**
  * The barrel of a project that declares no scenario, feature or step: nothing
  * to type, and nothing from `@pikku/test` to import, so a project that only
@@ -38,17 +76,25 @@ export const sharedWorkflowConfigFields = SHARED_CONFIG_FIELDS
  * `TypedScenario` is the slot the generated function types fill by position,
  * and it has to take the same single type argument as the full barrel's.
  */
+/**
+ * A virtual user's conversation with an agent. Both barrels carry it, because a
+ * suite that only drives conversations may declare no scenario at all.
+ */
+const CONVERSATION_EXPORTS = `export { runConversation } from '@pikku/core/virtual-user/conversation'
+export type { TargetAgentDriver, VirtualUserLLM } from '@pikku/core/virtual-user/conversation'
+`
+
 export const serializeScenarioStubTypes = (virtualUsersImportPath: string) => {
   return `import type { TypedVirtualUsers } from '${virtualUsersImportPath}'
 
 export type { TypedVirtualUsers }
 
 /** This project declares no scenario, feature or step, so there is no scenario wire. */
-export type TypedScenario<Out = unknown> = never & Out
+${STUB_SCENARIO_WIRE}
 
 export { createCookieJar, readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
 export type { VirtualUserHttpResponse } from '@pikku/core/virtual-user'
-`
+${CONVERSATION_EXPORTS}`
 }
 
 export const serializeScenarioTypes = (
@@ -90,7 +136,7 @@ export type {
 export { postScenarioJson, type ScenarioJsonRequest } from '@pikku/test/scenario'
 export { readVirtualUserHttpResponse } from '@pikku/core/virtual-user'
 export type { VirtualUserHttpResponse } from '@pikku/core/virtual-user'
-
+${CONVERSATION_EXPORTS}
 /**
  * The typed half of a scenario wire: \`given\`/\`when\`/\`then\`, narrowed to the
  * names declared by \`pikkuScenarioStep\` in this project. \`given\` and \`when\`
@@ -136,6 +182,36 @@ export type PikkuFunctionScenario<
   Ctx = Out
 > = PikkuFunctionSessionless<In, Out, 'scenario' | 'virtualUsers', WiredServices, Ctx>
 
+/**
+ * The lifecycle fields every scenario config shares, whichever overload
+ * declares it: \`before\` / \`after\` hooks and \`skip\`. \`Out\` types
+ * \`scenario.context\` inside the hooks.
+ */
+type PikkuScenarioLifecycleConfig<In, Out> = {
+  /**
+   * Runs before the scenario body. Same signature as \`func\`, but its return
+   * value is discarded — a hook is setup, not a step, so it is never recorded
+   * on the ladder. Throwing skips the body and fails the run; \`after\` still
+   * runs.
+   */
+  before?: PikkuFunctionScenario<In, void, Out>
+  /**
+   * Always runs after the scenario body, in a \`finally\`, whether it passed or
+   * failed. Throwing fails a run that would otherwise have passed; on an
+   * already-failed run it attaches as the \`cause\` and never replaces the
+   * original error. Reads \`scenario.context\` for whatever the body managed to
+   * record before it stopped.
+   */
+  after?: PikkuFunctionScenario<In, void, Out>
+  /**
+   * Why this scenario is held out of a default run, stated where the scenario
+   * is. The scenario still appears in the plan and is reported as skipped
+   * rather than quietly omitted; naming it directly with \`--flows\` runs it
+   * anyway.
+   */
+  skip?: string
+}
+
 type PikkuScenarioConfigWithSchema<
   InputSchema extends StandardSchemaV1 | undefined = undefined,
   OutputSchema extends StandardSchemaV1 | undefined = undefined
@@ -146,29 +222,10 @@ ${SHARED_CONFIG_FIELDS}
     InputSchema extends StandardSchemaV1 ? InferSchemaOutput<InputSchema> : unknown,
     OutputSchema extends StandardSchemaV1 ? InferSchemaOutput<OutputSchema> : unknown
   >
-  /**
-   * Runs before the scenario body. Same signature as \`func\`, but its return
-   * value is discarded — a hook is setup, not a step, so it is never recorded
-   * on the ladder. Throwing skips the body and fails the run; \`after\` still
-   * runs.
-   */
-  before?: PikkuScenarioHook<InputSchema, OutputSchema>
-  /**
-   * Always runs after the scenario body, in a \`finally\`, whether it passed or
-   * failed. Throwing fails a run that would otherwise have passed; on an
-   * already-failed run it attaches as the \`cause\` and never replaces the
-   * original error. Reads \`scenario.context\` for whatever the body managed to
-   * record before it stopped.
-   */
-  after?: PikkuScenarioHook<InputSchema, OutputSchema>
-  /**
-   * Why this scenario is held out of a default run, stated where the scenario
-   * is. The scenario still appears in the plan and is reported as skipped
-   * rather than quietly omitted; naming it directly with \`--flows\` runs it
-   * anyway.
-   */
-  skip?: string
-}
+} & PikkuScenarioLifecycleConfig<
+  InputSchema extends StandardSchemaV1 ? InferSchemaOutput<InputSchema> : unknown,
+  OutputSchema extends StandardSchemaV1 ? InferSchemaOutput<OutputSchema> : unknown
+>
 
 /**
  * A scenario lifecycle hook: the scenario's own \`(services, data, wire)\`
@@ -198,7 +255,7 @@ export function pikkuScenarioHook<In = unknown, Ctx = unknown>(
 }
 
 /**
- * A scenario: a complex workflow that drives the app the way users do.
+ * A scenario: a workflow that drives the app the way users do.
  * Steps run as virtual users over the REAL transport — \`scenario.do(step, rpc,
  * data, { virtualUser: virtualUsers.yasser })\` — so flows double as e2e tests and
  * staged/production health checks (no state reset; scope what you create).
@@ -215,7 +272,8 @@ export function pikkuScenario<In, Out = unknown>(
   /** The function body: \`async (services, data, wire) => output\`. */
   func:
     | PikkuFunctionScenario<In, Out>
-    | PikkuFunctionConfig<In, Out, 'scenario' | 'virtualUsers', PikkuFunctionScenario<In, Out>>
+    | (PikkuFunctionConfig<In, Out, 'scenario' | 'virtualUsers', PikkuFunctionScenario<In, Out>> &
+        PikkuScenarioLifecycleConfig<In, Out>)
 ): PikkuFunctionConfig<In, Out, 'scenario' | 'virtualUsers'>
 export function pikkuScenario(func: any) {
   return typeof func === 'function' ? { func } : func

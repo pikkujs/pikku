@@ -1,3 +1,6 @@
+export type { MetricsService } from './metrics-service.js'
+export { BaseClusterRelay } from './cluster-relay.js'
+export type { ClusterListener, ClusterRelay } from './cluster-relay.js'
 export { LogLevel } from './logger.js'
 export { ScopedSecretService } from './scoped-secret-service.js'
 export { ScopedCredentialService } from './scoped-credential-service.js'
@@ -9,8 +12,30 @@ export {
 export { TypedSecretService } from './typed-secret-service.js'
 export { PikkuCredentialWireService } from './credential-wire-service.js'
 export { TypedVariablesService } from './typed-variables-service.js'
+export { TypedCacheService } from './typed-cache-service.js'
+export type {
+  GraphService,
+  GraphRelationKey,
+  GraphMoment,
+  TemporalGraphStore,
+} from '../graph/graph-service.js'
+export type {
+  TimeSeriesReader,
+  TimeSeriesService,
+} from '../time-series/time-series-service.js'
+export { InMemoryCacheService } from '../cache/in-memory-cache-service.js'
+export type { CacheService } from '../cache/cache-service.js'
 export { LocalSecretService } from './local-secrets.js'
 export { LocalEmailService } from './local-email-service.js'
+export {
+  TemplateEmailService,
+  type RenderedEmail,
+  type TemplateEmailInput,
+  type TemplateEmailServiceOptions,
+  type TemplateRender,
+  type TemplateRenderingEmailService,
+  type TypedEmailService,
+} from './template-email-service.js'
 export { LocalCredentialService } from './local-credential-service.js'
 export { LocalVariablesService } from './local-variables.js'
 export { ConsoleLogger, JsonConsoleLogger } from './logger-console.js'
@@ -34,6 +59,11 @@ export {
 export {
   InMemoryTriggerSourceStore,
   type DeclaredTriggerSource,
+  type MessagingStatus,
+  type MessagingStatusPatch,
+  type ListenerState,
+  type ListenerStatus,
+  type ListenerStatusPatch,
   type TriggerSourceKind,
   type TriggerSourceResult,
   type TriggerSourceRow,
@@ -54,8 +84,10 @@ export {
 } from './rate-limit-service.js'
 export { InMemoryRateLimitService } from './in-memory-rate-limit-service.js'
 export { InMemoryAgentRunStateService } from './in-memory-agent-run-state-service.js'
+export { guessContentType } from './content-type.js'
 export type {
   ContentService,
+  ContentFileInfo,
   ContentVisibility,
   GetDownloadURLArgs,
   SignContentKeyArgs,
@@ -82,14 +114,6 @@ export type {
   SendTemplateEmailInput,
   SendTextEmailInput,
 } from './email-service.js'
-export {
-  renderEmail,
-  type EmailAssets,
-  type EmailTemplateAssets,
-  type EmailTemplateHashes,
-  type RenderEmailRequest,
-  type RenderedEmailResult,
-} from './email-template.js'
 export {
   DEFAULT_WEBHOOK_RETRIES,
   PIKKU_OUTGOING_WEBHOOK_QUEUE_NAME,
@@ -135,7 +159,7 @@ export type {
 } from './scheduler-service.js'
 export { SchedulerService } from './scheduler-service.js'
 export type { TriggerService } from './trigger-service.js'
-export type { GatewayService } from './gateway-service.js'
+export type { MessagingService } from './messaging-service.js'
 export type {
   DeploymentService,
   DeploymentConfig,
@@ -161,6 +185,7 @@ export type { CredentialService } from './credential-service.js'
 export { TypedCredentialService } from './typed-credential-service.js'
 export type { CredentialMetaInfo } from './typed-credential-service.js'
 export type { VariableMeta } from './typed-variables-service.js'
+export type { CacheEntryTypes, CacheMeta } from './typed-cache-service.js'
 export type { MetaService } from './meta-service.js'
 export type { SessionStore } from './session-store.js'
 export type { ScopeService, Role } from './scope-service.js'
@@ -200,8 +225,8 @@ export type {
   PermissionMeta,
   AgentsMeta,
   AgentMeta,
-  EmailsMeta,
-  EmailTemplateMeta,
+  MetaLocaleOptions,
+  MetaOverrides,
 } from './meta-service.js'
 export type {
   CoverageService,
@@ -230,3 +255,22 @@ export type {
   AuditQueryResult,
 } from './audit-service.js'
 export { SecretAccessDeniedError, withoutSecrets } from './secretless.js'
+export {
+  createAtomicStore,
+  pikkuAtomicFunc,
+  type AtomicFunction,
+  type AtomicStore,
+  type AtomicStoreService,
+  type CompiledAtomicFunction,
+} from './atomic-store-service.js'
+export type {
+  AIGatewayCacheService,
+  AIGatewayModelAssignment,
+  AIGatewayService,
+  AIGatewayUsageService,
+  AIGatewayPrice,
+  AIGatewayRevision,
+  AIGatewayAttempt,
+  AIGatewayReceipt,
+  AIGatewayDelivery,
+} from './ai-gateway-service.js'

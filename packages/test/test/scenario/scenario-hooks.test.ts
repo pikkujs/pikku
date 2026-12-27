@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { createScenarioRunner } from '../../src/scenario/pikku-scenario-service.js'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
-import { addWorkflow } from '@pikku/core/workflow'
+import { defineBodyWorkflow } from '../../src/service-tests/body-workflow.js'
 import type { VirtualUserClients } from '@pikku/core/services'
 
 const noopLogger = {
@@ -39,22 +39,13 @@ const runScenario = async (
     marker: 'singleton',
   } as any)
 
-  const metaState = pikkuState(null, 'workflows', 'meta')
-  metaState[name] = {
+  const { func, ...hooks } = config
+  defineBodyWorkflow(
+    ws,
     name,
-    pikkuFuncId: name,
-    source,
-    graphHash: `${name}-hash`,
-  } as any
-
-  const functionMetaState = pikkuState(null, 'function', 'meta')
-  functionMetaState[name] = {
-    name,
-    sessionless: true,
-    permissions: [],
-  } as any
-
-  addWorkflow(name, config as any)
+    (_workflow, data, wire) => func({ marker: 'singleton' }, data, wire),
+    { source, config: hooks }
+  )
 
   let error: any
   try {
@@ -269,5 +260,69 @@ describe('a scenario step with a target that is not a string', () => {
     })
     assert.equal(error?.constructor?.name, 'ScenarioStepNameNotString')
     assert.match(error.message, /must be a string\. Received: number/)
+  })
+})
+
+describe('scenario.do target diagnostics', () => {
+  beforeEach(() => resetPikkuState())
+
+  test('a registered scenario step points to the scenario step methods', async () => {
+    pikkuState(null, 'function', 'meta').findsMainStage = {
+      pikkuFuncId: 'findsMainStage',
+      scenarioStep: true,
+    } as any
+    const { error } = await runScenario('wrongMethod', {
+      func: async (_services, _data, { scenario }) =>
+        scenario.do(
+          'Find stage',
+          'findsMainStage',
+          {},
+          { virtualUser: virtualUsers.admin }
+        ),
+    })
+    assert.match(
+      error?.message,
+      /scenario\.do.*RPC.*findsMainStage.*scenario step.*scenario\.given.*scenario\.when.*scenario\.then/
+    )
+  })
+
+  test('addon steps are looked up in the package for both forms of the target', () => {
+    pikkuState(null, 'addons', 'packages').set('shop', {
+      package: '@vendor/shop',
+    } as never)
+    pikkuState('@vendor/shop', 'function', 'meta').checkout = {
+      pikkuFuncId: 'checkout',
+      scenarioStep: true,
+    } as never
+    const { scenarioService } = createScenarioRunner()
+    const wire = { do: () => {} } as any
+    scenarioService.decorateWorkflowWire(wire, {
+      name: 'shop:buy',
+      runId: 'test',
+      rpcService: {},
+      addonNamespace: 'shop',
+      workflowMeta: { source: 'scenario' },
+    })
+    for (const target of ['checkout', 'shop:checkout']) {
+      assert.throws(
+        () =>
+          wire.do('Checkout', target, {}, { virtualUser: virtualUsers.admin }),
+        /registered scenario step/
+      )
+    }
+  })
+
+  test('an ordinary RPC still reaches its virtual user', async () => {
+    const { error, run } = await runScenario('ordinaryRpc', {
+      func: async (_services, _data, { scenario }) =>
+        scenario.do(
+          'Find stage',
+          'fetchStage',
+          {},
+          { virtualUser: virtualUsers.admin }
+        ),
+    })
+    assert.equal(error, undefined)
+    assert.equal(run.status, 'completed')
   })
 })

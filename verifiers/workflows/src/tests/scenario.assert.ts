@@ -7,12 +7,13 @@ import { test, describe } from 'node:test'
 import type { ScenarioSurface } from '#pikku/scenario'
 import { createScenarioRunner } from '@pikku/test/scenario'
 import type { VirtualUserClient } from '@pikku/core/services'
+import { pikkuState } from '@pikku/core/state'
 import { rpcService } from '@pikku/core/rpc'
 
 import '../../.pikku/pikku-bootstrap.gen.js'
 // Scenarios are not in the main bootstrap by design — a server must never
 // import a step body — so a test that runs one has to opt in explicitly.
-import '../../.pikku/pikku-bootstrap-scenarios.gen.js'
+import '#pikku/pikku-bootstrap-scenarios.gen.js'
 import { createSingletonServices } from '../services.js'
 import { createConfig } from '../config.js'
 import {
@@ -99,17 +100,23 @@ describe('pikkuScenario verification', () => {
     )
     assert.ok(nodes['internal re-read'], 'internal step captured')
 
-    const rpcNodes = Object.values(nodes).filter((n: any) => n.rpcName)
-    assert.ok(rpcNodes.length >= 2, 'both do-steps are rpc nodes')
+    const calls = Object.values(nodes).filter((n: any) => n.flow === 'wireCall')
+    assert.ok(calls.length >= 2, 'both do-steps are wire calls')
     assert.ok(
-      rpcNodes.every((n: any) => n.rpcName === 'orderGet'),
-      'rpc steps resolve to the real RPC name'
+      calls.every(
+        (n: any) => n.method === 'do' || n.method === 'expectEventually'
+      ),
+      'a scenario calls only scenario wire methods'
     )
+    assert.ok(
+      calls.every((n: any) => n.args[1] === 'orderGet'),
+      'the calls name the real RPC'
+    )
+    assert.deepEqual(meta.wireMethods, ['do', 'expectEventually'])
   })
 
   test('codegen: defineVirtualUsers generates the typed registry, addresses and all', async () => {
-    const gen =
-      await import('../../.pikku/scenarios/pikku-virtual-users.gen.js')
+    const gen = await import('#pikku/scenarios/pikku-virtual-users.gen.js')
     assert.deepEqual(Object.keys(gen.virtualUserConfigs).sort(), [
       'customer',
       'ops',
@@ -125,7 +132,9 @@ describe('pikkuScenario verification', () => {
 
     const virtualUsers = gen.createVirtualUsers({
       apiUrl: 'http://localhost:9999/api',
-      secret: 'unused',
+      signIn: {
+        login: async () => assert.fail('creating users must not sign them in'),
+      },
     })
     assert.equal(virtualUsers.customer.name, 'customer')
     assert.equal(typeof virtualUsers.ops.invoke, 'function')
@@ -250,6 +259,37 @@ const runScenario = async (
 }
 
 describe('pikkuScenarioStep surface bindings', () => {
+  test('scenario.do points a registered step at the scenario step methods before any RPC', async () => {
+    const workflows = pikkuState(null, 'workflows', 'meta')
+    const original = workflows.orderHealthScenario!
+    const invalid = structuredClone(original)
+    const call = invalid.nodes!['customer fetches the order'] as {
+      args: unknown[]
+    }
+    call.args[1] = 'submitsTheOrder'
+    const customer = fakeVirtualUser('customer')
+    workflows.orderHealthScenario = invalid
+    try {
+      const { thrown, run } = await runScenario(
+        'orderHealthScenario',
+        { orderId: 'order-1' },
+        'cli',
+        {
+          customer,
+          ops: fakeVirtualUser('ops'),
+        }
+      )
+      const error = thrown instanceof Error ? thrown : run?.error
+      assert.match(
+        error?.message ?? '',
+        /scenario\.do.*RPC.*submitsTheOrder.*scenario step.*scenario\.given.*scenario\.when.*scenario\.then/
+      )
+      assert.deepEqual(customer.calls, [])
+    } finally {
+      workflows.orderHealthScenario = original
+    }
+  })
+
   test('meta: the surfaces a step declares are recorded for the coverage report', async () => {
     const meta = JSON.parse(
       await ingestText(
@@ -376,5 +416,140 @@ describe('pikkuScenarioStep surface bindings', () => {
       /declares no binding for 'default'/
     )
     assert.deepEqual((thrown as any)?.declared, ['cli'])
+  })
+})
+
+describe('a compiled scenario makes the wire calls its graph says', () => {
+  /** A virtual user that answers like the server would, and records what it was asked. */
+  const scripted = (name: string) => {
+    const calls: Array<{ rpcName: string; data: any }> = []
+    const invokeRaw = async (rpcName: string, data: any) => {
+      calls.push({ rpcName, data })
+      const body = answer(rpcName, data)
+      return { status: 200, ok: true, body, serialized: JSON.stringify(body) }
+    }
+    const answer = (rpcName: string, data: any): unknown => {
+      if (rpcName === 'pikkuScenarioGetStubCalls') {
+        return [
+          {
+            service: 'email',
+            method: 'send',
+            args: [{ to: 'customer-1' }],
+          },
+        ]
+      }
+      if (rpcName === 'pikkuScenarioGradeRun') return { score: 0.9 }
+      return {
+        id: data.orderId,
+        customerId: 'customer-1',
+        status: 'processing',
+      }
+    }
+    const client: VirtualUserClient & { calls: typeof calls } = {
+      name,
+      email: `${name}@virtualuser.local`,
+      calls,
+      invokeRaw,
+      invoke: async (rpcName: string, data: any) => {
+        if (data?.orderId === 'missing') throw new Error('order not found')
+        return (await invokeRaw(rpcName, data)).body
+      },
+      converse: async () => {
+        throw new Error('no agent')
+      },
+      sessionRoles: async () => null,
+    }
+    return client
+  }
+
+  test('runs from the compiled graph, as the virtual users it names', async () => {
+    const customer = scripted('customer')
+    const ops = scripted('ops')
+    const { workflowService } = createScenarioRunner()
+    const singletonServices = await createSingletonServices(
+      await createConfig(),
+      { workflowService }
+    )
+    const rpc = rpcService.getContextRPCService(
+      singletonServices as any,
+      {},
+      false
+    )
+    const { runId } = await workflowService.startWorkflow(
+      'everyCallScenario',
+      { orderId: 'order-9' },
+      { type: 'test' },
+      rpc,
+      { virtualUsers: { customer, ops } }
+    )
+    const run = await workflowService.getRun(runId)
+    assert.equal(run?.status, 'completed', `run failed: ${run?.error}`)
+    assert.deepEqual(run?.output, {
+      status: 'processing',
+      refusal: 'order not found',
+      score: 0.9,
+    })
+    assert.deepEqual(customer.calls, [
+      { rpcName: 'orderGet', data: { orderId: 'order-9' } },
+    ])
+    assert.deepEqual(
+      ops.calls.map((c) => c.rpcName),
+      ['orderGet', 'pikkuScenarioGetStubCalls', 'pikkuScenarioGradeRun']
+    )
+    const meta = await loadMeta('everyCallScenario')
+    assert.equal(meta.source, 'scenario')
+    assert.equal(
+      meta.nodes['the unknown order is refused'].method,
+      'expectError'
+    )
+  })
+
+  test("a returned call is the scenario's output, as it is when the body runs", async () => {
+    const customer = scripted('customer')
+    const { workflowService } = createScenarioRunner()
+    const singletonServices = await createSingletonServices(
+      await createConfig(),
+      { workflowService }
+    )
+    const rpc = rpcService.getContextRPCService(
+      singletonServices as any,
+      {},
+      false
+    )
+    const { runId } = await workflowService.startWorkflow(
+      'returnsCallScenario',
+      { orderId: 'order-3' },
+      { type: 'test' },
+      rpc,
+      { virtualUsers: { customer } }
+    )
+    const run = await workflowService.getRun(runId)
+    assert.equal(run?.status, 'completed', `run failed: ${run?.error}`)
+    assert.equal((run?.output as any)?.id, 'order-3')
+  })
+
+  test('a scenario whose virtual user is missing fails at its guard, before any call', async () => {
+    const customer = scripted('customer')
+    const { workflowService } = createScenarioRunner()
+    const singletonServices = await createSingletonServices(
+      await createConfig(),
+      { workflowService }
+    )
+    const rpc = rpcService.getContextRPCService(
+      singletonServices as any,
+      {},
+      false
+    )
+    await assert.rejects(
+      workflowService.startWorkflow(
+        'everyCallScenario',
+        { orderId: 'order-9' },
+        { type: 'test' },
+        rpc,
+        { virtualUsers: { customer } }
+      ),
+      /needs the customer and ops virtual users/
+    )
+    assert.deepEqual(customer.calls, [])
   })
 })

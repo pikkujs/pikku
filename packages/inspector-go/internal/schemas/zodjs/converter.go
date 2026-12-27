@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 
 	"github.com/evanw/esbuild/pkg/api"
@@ -105,7 +106,17 @@ func (c Converter) Convert(ctx context.Context, refs []schemas.VendorRef) (schem
 	for _, ref := range refs {
 		if s, ok := converted[ref.Name]; ok {
 			res.Schemas = append(res.Schemas, s)
+			delete(converted, ref.Name)
 		}
+	}
+	// What is left are the types a schema that refers to itself declares.
+	declared := make([]string, 0, len(converted))
+	for name := range converted {
+		declared = append(declared, name)
+	}
+	sort.Strings(declared)
+	for _, name := range declared {
+		res.Schemas = append(res.Schemas, converted[name])
 	}
 	return res, nil
 }
@@ -116,6 +127,8 @@ func decodeSchema(pair [2]json.RawMessage) (schemas.VendorSchema, error) {
 		Schema   json.RawMessage `json:"schema"`
 		TypeText string          `json:"typeText"`
 		Declared []string        `json:"declaredUnknowns"`
+		Dates    []string        `json:"dates"`
+		Open     []string        `json:"openObjects"`
 	}
 	if err := json.Unmarshal(pair[0], &name); err != nil {
 		return schemas.VendorSchema{}, err
@@ -123,7 +136,7 @@ func decodeSchema(pair [2]json.RawMessage) (schemas.VendorSchema, error) {
 	if err := json.Unmarshal(pair[1], &body); err != nil {
 		return schemas.VendorSchema{}, err
 	}
-	return schemas.VendorSchema{Name: name, Schema: state.Raw(body.Schema), TypeText: body.TypeText, DeclaredUnknowns: body.Declared}, nil
+	return schemas.VendorSchema{Name: name, Schema: state.Raw(body.Schema), TypeText: body.TypeText, DeclaredUnknowns: body.Declared, Dates: body.Dates, OpenObjects: body.Open}, nil
 }
 
 func (c Converter) run(ctx context.Context, refs []schemas.VendorRef) (runResult, error) {
@@ -206,9 +219,9 @@ func (c Converter) bundle(refs []schemas.VendorRef) (string, error) {
 		lookup = append(lookup, fmt.Sprintf("[%s, %s, %d]", quote(ref.Name), r, i))
 	}
 	entry := "import * as z from 'zod'\n" +
-		"import { zodToTypeText, findZodTransform, declaredUnknownPathsOfZod } from '" + helpersModule + "'\n" +
+		"import { zodToTypeText, findZodTransform, findZodDates, findZodOpenObjects, declaredUnknownPathsOfZod } from '" + helpersModule + "'\n" +
 		"import { run } from '" + runnerModule + "'\n" +
-		"globalThis.__pikkuResult = JSON.stringify(run({ z, zodToTypeText, findZodTransform, declaredUnknownPathsOfZod,\n" +
+		"globalThis.__pikkuResult = JSON.stringify(run({ z, zodToTypeText, findZodTransform, findZodDates, findZodOpenObjects, declaredUnknownPathsOfZod,\n" +
 		"  files: [" + strings.Join(files, ",\n") + "],\n" +
 		"  lookup: [" + strings.Join(lookup, ",\n") + "] }))\n"
 

@@ -177,7 +177,7 @@ func validateSchemaReferences(log *diag.Logger, st *state.State) {
 		}
 		return many
 	}
-	log.Diagnostic(diag.Error, diag.SchemaReferenceUnresolved,
+	log.Critical(diag.SchemaReferenceUnresolved,
 		strconv.Itoa(n)+" function contract"+plural("", "s")+" "+
 			"name"+plural("s", "")+" a schema that was never generated, so "+
 			"calling "+plural("it", "them")+" fails at runtime with "+

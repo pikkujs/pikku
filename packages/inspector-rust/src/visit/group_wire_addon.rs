@@ -155,7 +155,7 @@ fn bool_keyword(n: P<Node>) -> Option<bool> {
 }
 
 /// `true | false | parseStringArray(...)`.
-fn bool_or_string_array(n: P<Node>) -> Option<Value> {
+pub(super) fn bool_or_string_array(n: P<Node>) -> Option<Value> {
     if let Some(b) = bool_keyword(n) {
         return Some(Value::Bool(b));
     }

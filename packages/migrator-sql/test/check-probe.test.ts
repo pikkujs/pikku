@@ -1,11 +1,7 @@
 import test, { describe } from 'node:test'
 import assert from 'node:assert/strict'
 
-import {
-  beforeDataChanges,
-  mysqlProbeExecutor,
-  postgresProbeExecutor,
-} from '../src/check-probe.js'
+import { beforeDataChanges, postgresProbeExecutor } from '../src/check-probe.js'
 
 const recorder = () => {
   const queries: string[] = []
@@ -19,54 +15,6 @@ const recorder = () => {
     },
   }
 }
-
-/** A client that answers the session's current limit as `previous`, and records what it is sent. */
-const withPreviousLimit = (previous: unknown) => {
-  const queries: string[] = []
-  return {
-    queries,
-    client: {
-      query: async (sql: string) => {
-        queries.push(sql)
-        return /@@SESSION\.max_execution_time/.test(sql)
-          ? { rows: [{ previous }] }
-          : { rows: [{ one: 1 }] }
-      },
-    },
-  }
-}
-
-test('the MySQL probe runs under max_execution_time, so the server cancels it, and puts back the limit the session had', async () => {
-  const { client, queries } = withPreviousLimit('5000')
-  const rows = await mysqlProbeExecutor(client)('SELECT 1', 30_000)
-  assert.deepEqual(rows, [{ one: 1 }])
-  assert.deepEqual(queries, [
-    'SELECT @@SESSION.max_execution_time AS previous',
-    'SET SESSION max_execution_time = 30000',
-    'SELECT 1',
-    'SET SESSION max_execution_time = 5000',
-  ])
-})
-
-test('the MySQL probe puts back no limit (0) when the session had none', async () => {
-  const { client, queries } = withPreviousLimit(0)
-  await mysqlProbeExecutor(client)('SELECT 1', 1000)
-  assert.equal(queries.at(-1), 'SET SESSION max_execution_time = 0')
-})
-
-test('the MySQL probe restores the previous limit when the scan fails', async () => {
-  const queries: string[] = []
-  const client = {
-    query: async (sql: string) => {
-      queries.push(sql)
-      if (/@@SESSION/.test(sql)) return { rows: [{ previous: 7000 }] }
-      if (sql === 'SELECT boom') throw new Error('boom')
-      return { rows: [] }
-    },
-  }
-  await assert.rejects(mysqlProbeExecutor(client)('SELECT boom', 1000), /boom/)
-  assert.equal(queries.at(-1), 'SET SESSION max_execution_time = 7000')
-})
 
 describe('beforeDataChanges', () => {
   const probe = '-- pikku:check-probe {"table":"item","sql":"SELECT 1"}\n'

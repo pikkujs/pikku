@@ -21,6 +21,8 @@ export const pikkuRoles = pikkuSessionlessFunc<{ bootstrap?: boolean }, void>({
 
     const content = serializeRolesTypes({
       definitions: state.systemRoles.definitions,
+      serviceAccounts: state.serviceAccounts,
+      schedules: state.scheduledTasks.meta,
     })
     await writeFileInDir(logger, rolesFile, content)
 

@@ -1,3 +1,15 @@
+## 0.12.18
+
+### Patch Changes
+
+- a4e53ed: Expose an optional fourth callback on `subscribeToSSE` to refresh state as soon as the stream opens, before the first event.
+
+## 0.12.17
+
+### Patch Changes
+
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+
 ## 0.12.16
 
 ### Patch Changes

@@ -7,8 +7,8 @@ tags: workflow
 
 # A graph run starts at an entry node the graph declared
 
-`runWorkflowGraph` in
-`packages/core/src/wirings/workflow/graph/graph-runner.ts` takes an optional
+`startWorkflow` (and `validateGraphStart` in
+`packages/core/src/wirings/workflow/graph/graph-walker.ts`) takes an optional
 `startNode`. It used to accept any node id the graph contained, validated only
 by `validateGraphReferences` (does the node exist) and `areDependenciesSatisfied`
 (does its input reference another node). A node whose input is a literal or comes

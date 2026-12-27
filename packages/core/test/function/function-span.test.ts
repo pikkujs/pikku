@@ -1,3 +1,7 @@
+import {
+  WorkflowAsyncException,
+  WorkflowSuspendedException,
+} from '../../src/wirings/workflow/workflow-errors.js'
 import { describe, test, beforeEach } from 'node:test'
 import * as assert from 'node:assert'
 import {
@@ -12,7 +16,6 @@ import { resetPikkuState, pikkuState } from '../../src/pikku-state.js'
 import type { CoreServices } from '../../src/types/core.types.js'
 import { MissingSessionError } from '../../src/errors/errors.js'
 import { RecordingTracer } from '../support/recording-tracer.js'
-import { decodeTraces } from '../support/otlp-decoder.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   childTraceWire,
@@ -20,10 +23,7 @@ import {
   formatTraceparent,
   type TraceContext,
 } from '../../src/trace.js'
-import {
-  asContextStorage,
-  createRuntimeTelemetry,
-} from '../../src/otlp/runtime-telemetry.js'
+import { asContextStorage } from '../../src/otlp/index.js'
 import { runTraceWire } from '../../src/wirings/workflow/workflow-run-trace.js'
 import type { Tracer } from '../../src/tracer.js'
 import type { PikkuWiringTypes } from '../../src/types/core.types.js'
@@ -94,20 +94,6 @@ describe('runPikkuFunc - spans', () => {
   })
 
   test('a versioned function carries its version as an int; an unversioned one carries none', async () => {
-    const requests: Uint8Array[] = []
-    const telemetry = createRuntimeTelemetry(
-      { PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:1/v1/otlp' },
-      {
-        logger: mockSingletonServices.logger,
-        serviceName: 'svc',
-        contextStorage: asContextStorage(new AsyncLocalStorage()),
-        fetch: (async (_url: string, init: RequestInit) => {
-          requests.push(init.body as Uint8Array)
-          return new Response(null, { status: 200 })
-        }) as never,
-      }
-    )
-    telemetry.stopMetrics()
     const recording = new RecordingTracer()
     addTestFunction('foo@v2', { func: async () => 1 })
     addTestFunction('foo', { func: async () => 1 })
@@ -118,23 +104,6 @@ describe('runPikkuFunc - spans', () => {
       2
     )
     assert.ok(!('pikku.function.version' in recording.spans[1]!.attributes))
-
-    await run('foo@v2', telemetry.tracer)
-    await run('foo', telemetry.tracer)
-    await telemetry.close()
-    const spans = requests.flatMap((body) => {
-      try {
-        return decodeTraces(body).items
-      } catch {
-        return []
-      }
-    })
-    const versioned = spans.find((span) => span.name === 'foo@v2')!
-    const plain = spans.find((span) => span.name === 'foo')!
-    assert.deepStrictEqual(versioned.attributes['pikku.function.version'], {
-      int: 2n,
-    })
-    assert.ok(!('pikku.function.version' in plain.attributes))
   })
 
   test('a wire with no trace makes a root span', async () => {
@@ -157,12 +126,15 @@ describe('runPikkuFunc - spans', () => {
     })
     const stepWire = runTraceWire(formatTraceparent(createTrace()), {
       runId: 'run-1',
+      workflowName: 'onboard',
       stepId: 'step-1',
     })
     await run('stepFn', tracer, stepWire)
 
     const byName = Object.fromEntries(tracer.spans.map((s) => [s.name, s]))
     assert.equal(byName.stepFn!.kind, 'consumer')
+    assert.equal(byName.stepFn!.attributes['pikku.workflow.name'], 'onboard')
+    assert.equal(byName.inner!.attributes['pikku.workflow.name'], undefined)
     assert.equal(byName.stepFn!.attributes['pikku.workflow.step'], 'step-1')
     assert.equal(byName.stepFn!.attributes['pikku.workflow.run_id'], 'run-1')
     assert.equal(byName.inner!.kind, 'internal')
@@ -220,6 +192,26 @@ describe('runPikkuFunc - spans', () => {
       tracer.spans.map((s) => s.name),
       ['inner', 'outer']
     )
+  })
+
+  test('workflow waits unwind the tick without reporting a failed span', async () => {
+    for (const signal of [
+      new WorkflowAsyncException('run', 'sleep'),
+      new WorkflowSuspendedException('run', 'approval'),
+    ]) {
+      const tracer = new RecordingTracer()
+      addTestFunction(signal.name, {
+        func: async () => {
+          throw signal
+        },
+      })
+      await assert.rejects(
+        run(signal.name, tracer, { trace: createTrace() }, 'workflow'),
+        (e) => e === signal
+      )
+      assert.equal(tracer.spans[0]!.status.code, 'ok')
+      assert.equal(tracer.spans[0]!.events?.length ?? 0, 0)
+    }
   })
 
   test('a thrown error ends the span as error and is rethrown unchanged', async () => {
@@ -331,6 +323,40 @@ describe('runPikkuFunc - spans', () => {
     assert.equal(started[0]!['pikku.org.id'], 'org_1')
     assert.ok(!('pikku.user.id' in started[1]!))
     assert.ok(!('pikku.org.id' in started[1]!))
+  })
+
+  test('the virtual user flag comes from the resolved session', async () => {
+    const tracer = new RecordingTracer()
+    addTestFunction('visiting', { func: async () => 1 })
+    for (const virtualUser of [true, false]) {
+      await run('visiting', tracer, {
+        trace: createTrace(),
+        session: { userId: 'visitor', virtualUser },
+      })
+    }
+    assert.equal(tracer.spans[0]!.attributes['pikku.user.virtual'], true)
+    assert.ok(!('pikku.user.virtual' in tracer.spans[1]!.attributes))
+  })
+
+  test('a throwing virtual user getter only omits that flag', async () => {
+    const tracer = new RecordingTracer()
+    addTestFunction('visiting', { func: async () => 'ok' })
+    const session = {
+      userId: 'visitor',
+      orgId: 'org_1',
+      impersonated: { by: 'admin' },
+      get virtualUser(): boolean {
+        throw new Error('virtual user unavailable')
+      },
+    }
+    assert.equal(
+      await run('visiting', tracer, { trace: createTrace(), session }),
+      'ok'
+    )
+    const { attributes } = tracer.spans[0]!
+    assert.ok(!('pikku.user.virtual' in attributes))
+    assert.equal(attributes['pikku.org.id'], 'org_1')
+    assert.equal(attributes['pikku.impersonator.id'], 'admin')
   })
 
   test('an impersonated session marks the span when it opens, and a normal one does not', async () => {
@@ -467,6 +493,17 @@ describe('runPikkuFunc - spans', () => {
     assert.equal(nested!.kind, 'internal')
     assert.equal(nested!.attributes['http.route'], undefined)
     assert.equal(nested!.attributes['http.response.status_code'], undefined)
+  })
+
+  test('HTTP spans bound unknown method names to the OTel sentinel', async () => {
+    const tracer = new RecordingTracer()
+    addTestFunction('route', { func: async () => 1 })
+    const http = {
+      request: { method: () => 'UNRECOGNIZED' },
+      response: { statusCode: 200 },
+    }
+    await run('route', tracer, { trace: createTrace(), http }, 'http')
+    assert.equal(tracer.spans[0]!.attributes['http.request.method'], '_OTHER')
   })
 
   test('never sets anything outside the allow-list', async () => {

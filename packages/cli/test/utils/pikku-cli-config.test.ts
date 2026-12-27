@@ -14,6 +14,7 @@ import {
 } from '../../src/utils/pikku-cli-config.js'
 import { scaffoldFilePath } from '../../src/utils/file-writer.js'
 import { isExpectedError } from '@pikku/core/errors'
+import { LocalVariablesService } from '@pikku/core/services'
 
 describe('getPikkuCLIConfig', () => {
   const tempDirs: string[] = []
@@ -159,6 +160,25 @@ describe('getPikkuCLIConfig', () => {
       scaffoldFilePath(config, 'functions', 'doIt', '.function.ts'),
       join(root, 'packages/main/src/functions/do-it.function.ts')
     )
+  })
+
+  test('with a main package the root run writes one tree, in the main package, and the scaffold imports it', async () => {
+    const root = await writeConfig({
+      scaffold: { pikkuDir: 'packages/main/src/scaffold' },
+    })
+    await writeWorkspace(root, ['packages/*'])
+    await writeMain(root, 'packages/main')
+    const config = await getPikkuCLIConfig(
+      silentLogger,
+      join(root, 'pikku.config.json'),
+      []
+    )
+    assert.equal(config.outDir, join(root, 'packages/main/.pikku'))
+    assert.ok(
+      config.functionsMetaFile.startsWith(join(root, 'packages/main/.pikku/')),
+      config.functionsMetaFile
+    )
+    assert.ok(!config.functionsMetaFile.startsWith(join(root, '.pikku')))
   })
 
   test('a package pass needs no backends or frontends, and a project does', async () => {
@@ -339,6 +359,45 @@ describe('getPikkuCLIConfig', () => {
     )
     assert.equal(config.mainPackage, undefined)
     assert.deepEqual(config.sourceDirs, ['.'])
+  })
+
+  test('PIKKU_RUNTIME_DIR overrides runtimeDir for one run, resolved against rootDir', async () => {
+    const root = await writeConfig({ runtimeDir: '.pikku-runtime' })
+    const file = join(root, 'pikku.config.json')
+    const load = (PIKKU_RUNTIME_DIR?: string) =>
+      getPikkuCLIConfig(
+        silentLogger,
+        file,
+        [],
+        false,
+        undefined,
+        new LocalVariablesService({ PIKKU_RUNTIME_DIR })
+      )
+
+    const fromConfig = await load()
+    assert.equal(fromConfig.runtimeDir, join(root, '.pikku-runtime'))
+
+    const elsewhere = join(tmpdir(), 'pikku-runtime-elsewhere')
+    assert.equal((await load(elsewhere)).runtimeDir, elsewhere)
+
+    assert.equal(
+      (await load('state/runtime')).runtimeDir,
+      join(root, 'state/runtime')
+    )
+    assert.equal((await load('2026')).runtimeDir, join(root, '2026'))
+  })
+
+  test('runtimeDir defaults to <rootDir>/.pikku-runtime when neither the variable nor the config sets it', async () => {
+    const root = await writeConfig({})
+    const config = await getPikkuCLIConfig(
+      silentLogger,
+      join(root, 'pikku.config.json'),
+      [],
+      false,
+      undefined,
+      new LocalVariablesService({})
+    )
+    assert.equal(config.runtimeDir, join(root, '.pikku-runtime'))
   })
 
   test('srcDirectories is accepted and reads nothing', async () => {
@@ -608,6 +667,13 @@ describe('getPikkuCLIConfig', () => {
       await rejects({ outDir: '.pikku' }, /outDir .* no longer a config key/)
       const config = await load(await writeConfig())
       assert.equal(config.outDir, join(config.configDir, '.pikku'))
+    })
+
+    test('a project with HTML email templates is told what replaced them', async () => {
+      await rejects(
+        { emailTemplatesDir: 'emails' },
+        /emailTemplatesDir .* HTML email templates are not compiled any more.*packages\/emails.*@pikku\/react-email/
+      )
     })
 
     test('dev moved to backends.<name>.dev', async () => {
@@ -1020,6 +1086,23 @@ describe('getPikkuCLIConfig', () => {
     })
   })
 
+  test('serve: true serves a frontend with the defaults', async () => {
+    const root = await writeConfig({
+      frontends: {
+        web: { cwd: './web', serve: true },
+        docs: { cwd: './docs', serve: false },
+      },
+    })
+
+    const config = await loadConfig(root)
+
+    assert.deepEqual(config.frontends?.web?.serve, {
+      urlPrefix: '/',
+      spaFallback: true,
+    })
+    assert.equal(config.frontends?.docs?.serve, undefined)
+  })
+
   test('a served frontend urlPrefix keeps no trailing slash', async () => {
     // The mount compares `pathname === prefix || pathname.startsWith(prefix + '/')`,
     // so a stored `/app/` would match nothing at all.
@@ -1038,6 +1121,19 @@ describe('getPikkuCLIConfig', () => {
     })
 
     await rejectsWith(root, /frontends\.web\.serve\.urlPrefix must start with/)
+  })
+
+  test('a served ssr frontend takes no urlPrefix but the root', async () => {
+    const root = await writeConfig({
+      frontends: {
+        web: { cwd: './web', kind: 'ssr', serve: { urlPrefix: '/app' } },
+      },
+    })
+
+    await rejectsWith(
+      root,
+      /frontends\.web\.serve\.urlPrefix must be "\/" for a frontend of kind "ssr"/
+    )
   })
 
   test('a frontend without a cwd is rejected', async () => {

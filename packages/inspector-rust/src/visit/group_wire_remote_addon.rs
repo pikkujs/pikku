@@ -5,7 +5,7 @@ use tsrs_ast::{Kind, Node};
 use tsrs_core::P;
 
 use super::group_wire_addon::{
-    JsObject, declare_addon, file_name_of, is_call, is_identifier, is_object_literal, is_property_assignment,
+    JsObject, bool_or_string_array, declare_addon, file_name_of, is_call, is_identifier, is_object_literal, is_property_assignment,
     is_string_literal, is_string_literal_like, node_text, parse_string_array,
 };
 use super::order;
@@ -42,6 +42,7 @@ fn add_wire_remote_addon(ctx: &mut Context<'_>, node: P<Node>) {
     let mut pkg_is_literal = false;
     let (mut auth_credential_id, mut auth_secret_id): (Option<String>, Option<String>) = (None, None);
     let mut has_auth = false;
+    let mut expose = None;
     let mut local: Option<Local> = None;
     for p in first.properties() {
         if !is_property_assignment(*p) {
@@ -58,6 +59,7 @@ fn add_wire_remote_addon(ctx: &mut Context<'_>, node: P<Node>) {
                     pkg_is_literal = true;
                 }
             }
+            "expose" => expose = bool_or_string_array(init),
             "local" if is_object_literal(init) => {
                 let mut l = Local { pkg: String::new(), ui: false };
                 for lp in init.properties() {
@@ -145,6 +147,7 @@ fn add_wire_remote_addon(ctx: &mut Context<'_>, node: P<Node>) {
     }
     o.set("file", s(file));
     o.set("remote", Some(Value::Bool(true)));
+    o.set("expose", expose);
     o.set("hasAuth", Some(Value::Bool(has_auth)));
     o.set("authCredentialId", auth_credential_id.as_deref().and_then(s));
     o.set("authSecretId", auth_secret_id.as_deref().and_then(s));

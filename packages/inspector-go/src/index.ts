@@ -1,73 +1,53 @@
-export { inspect } from './inspect.js'
-export {
-  findInspectorBinary,
-  executableName,
-  SUPPORTED_PLATFORMS,
-  InspectorBinaryNotFoundError,
-  INSPECTOR_ENGINES,
-  ENGINES,
-  isInspectorEngine,
-  setInspectorEngine,
-  getInspectorEngine,
-} from './binary.js'
-export type { FindInspectorBinaryOptions, InspectorEngine } from './binary.js'
-export { runInspectorBinary, InspectorBinaryError } from './run-binary.js'
-export { replayDiagnostics, createRecordingLogger } from './diagnostics.js'
-export { INSPECTOR_PROTOCOL_VERSION, toAnalysisOptions } from './protocol.js'
-export type {
-  InspectorGoInput,
-  InspectorGoOutput,
-  InspectorGoDiagnostic,
-  InspectorGoDiagnosticLevel,
-  InspectorGoStats,
-  InspectorGoAnalysisOptions,
-} from './protocol.js'
-export {
-  readJsxLiteralText,
-  readJsxLiteralTextBatch,
-  readModuleSpecifiers,
-  readModuleSpecifiersBatch,
-  readSyntaxErrors,
-  scanMessageUsage,
-  readJsxProps,
-  findPikkuCall,
-  readImports,
-  findWireRemoteAddonSpecs,
-  writeJsxProp,
-  writeJsxStyle,
-  scanAsI18nArguments,
-  scanAsI18nStubs,
-  scanSepArguments,
-  scanJsxLiteralText,
-  scanJsxLiteralProps,
-  scanStringLiteralCopy,
-  readTsconfigOutDir,
-  collectSurface,
-  scanFrontend,
-  scanHooks,
-  InspectorHelperError,
-} from './helpers.js'
-export type {
-  AsI18nArgumentHit,
-  AsI18nStubHit,
-  JsxLiteralPropHit,
-  SepArgumentHit,
-  SourceHit,
-  ImportInfo,
-  PikkuCall,
-  PikkuCallProperty,
-  JsxPropValue,
-  MessageSite,
-  MessageUsage,
-  SyntaxError,
-  JsxLiteralText,
-  SourceFileInput,
-  CollectSurfaceOptions,
-  StubProblemKind,
-  StubCall,
-  PlainCall,
-  FrontendScan,
-  HookCall,
-} from './helpers.js'
-export { InspectorSession } from './session.js'
-export type { TypeDiagnostic } from './session.js'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  locateBinary,
+  type EngineBinarySpec,
+  type LocateBinaryOptions,
+} from '@pikku/inspector/native'
+
+/**
+ * The `process.platform-process.arch` pairs with a prebuilt `pikku-inspect`,
+ * each under `prebuilt/<platform>-<arch>/` in this package. Mirrors
+ * scripts/platforms.mjs.
+ */
+export const SUPPORTED_PLATFORMS = [
+  'darwin-arm64',
+  'linux-x64',
+  'linux-arm64',
+  'win32-x64',
+] as const
+
+/** The environment variable that points at a `pikku-inspect` binary. */
+export const BIN_ENV = 'PIKKU_INSPECTOR_GO_BIN'
+
+/**
+ * This package's root, built at runtime. A literal `new URL('…', import.meta.url)`
+ * is read by webpack as an asset to bundle, and a Cloudflare Workers bundle has
+ * no `import.meta.url`, so it is read inside a function, never at module load.
+ */
+export const packageDir = (): string =>
+  join(dirname(fileURLToPath(import.meta.url)), '..')
+
+/**
+ * Where this package's `pikku-inspect` is: `PIKKU_INSPECTOR_GO_BIN`, then the
+ * prebuilt one for this platform, then one built in this package, then one
+ * beside the running executable (the compiled CLI). Hand the result to
+ * `setInspectorBinary` from `@pikku/inspector/native`.
+ */
+export const binaryPath = (
+  env: NodeJS.ProcessEnv = process.env,
+  options: LocateBinaryOptions = {}
+): string =>
+  locateBinary(
+    {
+      packageName: '@pikku/inspector-go',
+      packageDir: packageDir(),
+      executable: 'pikku-inspect',
+      binEnv: BIN_ENV,
+      platforms: SUPPORTED_PLATFORMS,
+      buildHint: '`go build ./cmd/pikku-inspect` in @pikku/inspector-go',
+    } satisfies EngineBinarySpec,
+    env,
+    options
+  )

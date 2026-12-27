@@ -7,7 +7,6 @@ import {
   LAYOUT_CONFIG_DUPLICATE,
   LAYOUT_CONFIG_NOT_AT_ROOT,
   LAYOUT_DB_IN_PACKAGE,
-  LAYOUT_EMAILS_IN_PACKAGE,
   LAYOUT_PIKKU_IMPORT_NOT_ROOT,
   runProjectLayoutChecks,
 } from '../../../src/functions/validate/project-layout-checks.js'
@@ -28,10 +27,9 @@ const goodProject = async () => {
     name: 'my-app',
     workspaces: ['packages/*', 'apps/*'],
   })
-  await write(root, 'pikku.config.json', { emailTemplatesDir: 'emails' })
+  await write(root, 'pikku.config.json', {})
   await write(root, 'packages/server/pikku.config.json', { main: true })
   await mkdir(join(root, 'db', 'sqlite'), { recursive: true })
-  await mkdir(join(root, 'emails'), { recursive: true })
   // The main package has its own config, so its #pikku imports name its own .pikku.
   await write(root, 'packages/server/package.json', {
     name: '@my-app/server',
@@ -232,36 +230,6 @@ describe('project layout', () => {
           finding.message,
           /db\/ is inside the package packages\/server/
         )
-      }
-    )
-  })
-
-  test('emails/ inside a functions package with none at the top level is flagged', async () => {
-    await withProject(
-      async (root) => {
-        await rm(join(root, 'emails'), { recursive: true })
-        await mkdir(join(root, 'packages', 'server', 'emails'), {
-          recursive: true,
-        })
-      },
-      async (configDir) => {
-        await assertFlagged(configDir, LAYOUT_EMAILS_IN_PACKAGE)
-      }
-    )
-  })
-
-  test('emailTemplatesDir pointing into a functions package is flagged', async () => {
-    await withProject(
-      async (root) => {
-        await write(root, 'pikku.config.json', {
-          emailTemplatesDir: 'packages/server/emails',
-        })
-        await mkdir(join(root, 'packages', 'server', 'emails'), {
-          recursive: true,
-        })
-      },
-      async (configDir) => {
-        await assertFlagged(configDir, LAYOUT_EMAILS_IN_PACKAGE)
       }
     )
   })

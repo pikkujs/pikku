@@ -1,14 +1,14 @@
 /**
- * Node (esbuild) bundler backend.
+ * The esbuild bundler backend.
  *
- * Used when the CLI runs under Node (yarn/npm projects). esbuild resolves deps
+ * Used when a project sets `deploy.bundler` to `"esbuild"`. esbuild resolves deps
  * via `nodePaths` walking up the directory tree, which assumes a flat, hoisted
  * `node_modules` — exactly what yarn/npm produce. For bun's per-workspace
  * symlink layout use `BunBundler` instead (selected in `services.ts`).
  */
 
 import { build, type Plugin } from 'esbuild'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import { extractExternalPackages } from './dep-extractor.js'
 import { BaseBundler } from './bundler.js'
@@ -62,7 +62,14 @@ export class NodeBundler extends BaseBundler {
       banner: input.bannerJs ? { js: input.bannerJs } : undefined,
       metafile: true,
       target: 'es2022',
-      outfile: input.bundlePath,
+      ...(input.splitting
+        ? {
+            splitting: true,
+            outdir: dirname(input.bundlePath),
+            entryNames: basename(input.bundlePath, '.js'),
+            chunkNames: 'bundle.chunk-[hash]',
+          }
+        : { outfile: input.bundlePath }),
       // Minify every deploy bundle — esbuild output ships straight to the
       // runtime (CF Workers / container), tsc is never the bundler. keepNames
       // preserves Function.name / constructor.name so name-based reflection

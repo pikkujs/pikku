@@ -24,18 +24,25 @@ An addon is a reusable function package shared across projects: functions, servi
 
 Discover first (`pikku meta … --json`, `pikku info functions --verbose`, `pikku info tags --verbose`). Find the source that owns the behaviour; do not start from generated output, `.pikku`, `node_modules`, vendored packages or build artifacts. Make the smallest source change, never hand-edit SDKs, schema output or typegen, validate narrowly first, then `pikku all` when functions, wirings, schemas or clients may have changed. If validation fails, fix the source cause and rerun.
 
+## Embedding in a host
+
+Trace a sibling addon from `wireAddon` through the host's service factory and auth middleware. Use the same extension point. Check which variables the host middleware reads in the addon's scope and grant just those it needs. The host supplies infrastructure and credentials. Build addon services in `services.ts`. Keep management operations behind explicitly exposed Pikku RPCs.
+
+Test embedding through the host's own registration, service factory, session handling and test database. Exercise an allowed caller and a denied caller. A small fixture can prove an isolated contract. It cannot prove the integration when it replaces the host, invents sessions or stubs the ownership query.
+
 ## Security rules
 
 - **`auth`, `tags` and `scopes` on `wireAddon` only ever tighten.** `auth: false` is not honoured, because it would weaken the wiring's own gate: the addon-level setting can require a session but never waive one. The same package wired twice under two namespaces is governed by the union of both instances' scopes and tags.
 - **Nothing in an addon is reachable over `/rpc` until the wiring opts in,** and it can only open what the addon itself declared `expose: true`. An OpenAPI-generated addon declares every operation, so list the ones the frontend needs.
 - **`scopes` on `wireAddon` gate every function at once, and a wiring carries middleware, not permissions.** A rule on one addon function lives in the `permissions` of an app function that calls it.
 - An addon called with the user's own credential is already limited upstream, so a data-aware `pikkuPermission` repeating that check (may they read _this_ invoice?) adds nothing. A session-only `pikkuAuth` (a role, a tier) is still worth it: it can be checked before any input exists, so the functions a user can't call drop out of the tools an MCP client, an agent or a workflow is offered, instead of failing upstream when called.
+- **Cluster communication belongs to the host.** Addons can publish application events with `eventHub`. The host excludes `clusterRelay` from addon services.
 - **An addon reads only the secrets it declared.** Its `SecretService` and `CredentialService` are scoped: literal `getSecret('X')` calls and `wireSecret` definitions, which the CLI collects into `declaredSecrets`. Anything else throws `Access denied to secret key: X` at runtime. The same holds for credentials, and a scoped addon can never call `getAllUsers()`.
-- A _generic_ addon whose secret names arrive as data (`@pikku/addon-graph` reads `getSecret(auth.credential)`, the name coming off the workflow node) declares nothing and is scoped to nothing. Only the consuming app can widen it:
+- A _generic_ addon whose secret names arrive as data (`@pikku/addon-flow` reads `getSecret(auth.credential)`, the name coming off the workflow node) declares nothing and is scoped to nothing. Only the consuming app can widen it:
   - `secretOverrides`: grant **and** rename. `secretGrants`: grant as-is. `globalSecrets`: grant everything, with a written reason.
   - **Grants name the secret as the addon reads it,** not as your project stores it. Scoping is checked _before_ the override map renames anything, so an overridden secret is granted by its addon-side key: an override's key grants and its value does not.
   - `globalSecrets` and `globalCredentials` take the _reason_, not a boolean, because every grant is enumerated in the deploy manifest (`unscopedSecretAddons`, `grantedSecretAddons`). Prefer `secretGrants`. Use `globalSecrets` only when no static list can exist, and never for an addon that performs outbound requests, where an unrestricted secret read is an exfiltration primitive.
-  - A grant naming a secret your project does not declare is a build error from `pikku all`, resolved through the override map first: `Secret grant 'STIRPE_KEY' in addon 'graph' (@pikku/addon-graph) targets a secret that does not exist. Available secrets: …`.
+  - A grant naming a secret your project does not declare is a build error from `pikku all`, resolved through the override map first: `Secret grant 'STIRPE_KEY' in addon 'flow' (@pikku/addon-flow) targets a secret that does not exist. Available secrets: …`.
 
 ## What an addon must not do
 
@@ -46,7 +53,7 @@ Discover first (`pikku meta … --json`, `pikku info functions --verbose`, `pikk
 - **No `process.env`**, including `{ ...process.env }`, `const { env } = process` and `globalThis.process.env` (also through `global` and `self`). Use the `variables` service for values and `secrets` for secrets, declared as above.
 - **No `process.argv`** (`Bun.argv`, `Deno.args`, `globalThis.process.argv`, `commander`, `yargs`, `minimist`, `parseArgs`). Expose a `pikku` CLI command, which receives typed input.
 
-`start.ts`, `server.ts`, `**/bin/**`, `**/scripts/**` and tests are exempt. Anywhere else, a one-line `// oxlint-disable-next-line <rule> -- reason` is the only way out. Do not set `lint.enforce*` to `"off"` to make an addon pass. These keys apply to apps and addons, not to library packages: a library or developer-tool package that `pikku validate` checks sets the key it cannot meet to `"off"` in its own `pikku.config.json`.
+`**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**` and tests are exempt. Anywhere else, a one-line `// eslint-disable-next-line <rule> -- reason` is the only way out. Do not set `lint.enforce*` to `"off"` to make an addon pass. These keys apply to apps and addons, not to library packages: a library or developer-tool package that `pikku validate` checks sets the key it cannot meet to `"off"` in its own `pikku.config.json`.
 
 ## Writing an addon
 
@@ -55,6 +62,7 @@ Discover first (`pikku meta … --json`, `pikku info functions --verbose`, `pikk
 - **Export `pikkuAddonServices(...)` as it is.** A cast around it (`as unknown as CreateSingletonServices<...>`, `<T>`, `!`) hides the factory from the inspector, which would leave it unregistered and the addon's workflows failing at runtime; the build fails with `PKU564` instead. Fix the type the cast was hiding. `satisfies` and parentheses are fine.
 - An addon never falls back to its own logger, variables or secrets; the consuming app supplies them. `secrets` and `variables` arrive typed against the addon's own declarations, and a secret is a `SecretValue`: `.reveal()` is the only way to the plaintext (see `pikku-services`).
 - `pikkuAddonWireServices` is only for functions that need per-request services.
+- **Translate an addon's text in `i18n/<locale>.json`, never in code.** Titles, descriptions and display names stay in the base language in code; `i18n/de.json` overrides them per key (`{ "function": { "sendMessage": { "title": "Nachricht senden" } } }`), `pikku all` refuses an override of nothing (PKU379) or with different `{placeholders}` (PKU380), and `pikku dist` ships the compiled file. List `i18n` in `files` (PKU383 warns otherwise). An app retitles an installed addon under `addon.<namespace>` in its own catalog. See the `pikku-i18n` skill (its meta reference).
 - There is no `addon()` helper; `ref()` covers local and addon functions (`ref('todos:addTodo')`, `ref('myLocalFunc')`) and proxies the call via RPC at runtime. `refHTTP`, `refChannel` and `refCLI` are for an addon that publishes wiring contracts rather than bare functions: they carry its route and config metadata.
 
 ## Building
@@ -85,20 +93,21 @@ Discover first (`pikku meta … --json`, `pikku info functions --verbose`, `pikk
 
 An addon may **ship** tables. It must never **create** them: it runs inside the consumer, against the consumer's database, so a boot-time `CREATE TABLE` puts a second authority on a schema the consumer's migrations own. It declares instead, and the consumer's `pikku db generate` creates them with its own.
 
-- Declare them in the addon's `db/tables.ts`, with `defineTables` from `@pikku/core/db`: the same columns, constraints and annotations an app uses. No SQL per dialect, and no database is needed to publish.
+- Declare them in the addon's `db/tables.ts`, with `defineTables` from `#pikku/addon/db` (the addon's generated tree is `.pikku/addon`): the same columns, constraints and annotations an app uses. No SQL per dialect, and no database is needed to publish.
 - **Every table name starts with the name the consumer wires the addon under**, snake-cased (`wireAddon({ name: 'labels' })` owns `labelsLabel`, which is `labels_label`). `pikku db generate` refuses an addon table without its prefix, and a table name declared twice (by the app and an addon, or by two addons).
 - `declareOnly` is refused in an addon: an addon creates what it declares. A reference to a table the consumer owns (`user.id`) is allowed.
 - `pikku all` publishes the declaration as plain JSON in `<outDir>/db/pikku-db-meta.gen.json` on every build, and writes `{}` when the addon has no tables, because a consumer reads an absent file as a package that cannot say. (`pikku db export` writes the same file on demand.) An addon that still ships `db/postgres|sqlite|mysql` SQL and no `db/tables.ts` fails the export, in one line.
 - The consumer resolves it **through the package name**, so it must be exported and packed: `"exports": { "./.pikku/db/pikku-db-meta.gen.json": "./dist/.pikku/addon/db/pikku-db-meta.gen.json" }, "files": ["dist"]`.
-- **An unresolvable artifact stops `db generate`.** Absence means the package was built with an older CLI, or `exports`/`files` do not carry it; the error names both causes. An artifact in the old SQL-per-dialect shape is refused too: rebuild or upgrade the addon.
-- `verifiers/db-schema` runs this end to end on sqlite, postgres and mysql. Copy its addon `package.json` and `db/tables.ts` when wiring a new one.
+- **An unresolvable artifact stops `db generate`** for an installed addon. Absence means the package was built with an older CLI, or `exports`/`files` do not carry it; the error names both causes. An artifact in the old SQL-per-dialect shape is refused too: rebuild or upgrade the addon.
+- An **in-repo addon** (a workspace package inside the project) that has not been built yet, as on a fresh checkout, is not refused: the db commands write its artifact from its `db/tables.ts`, as its own `pikku all` would, then check it the same way. Its `exports` must still map `./.pikku/*` to where that file lands (`./.pikku/addon/*`).
+- `verifiers/db-schema` runs this end to end on sqlite and postgres. Copy its addon `package.json` and `db/tables.ts` when wiring a new one.
 
 ## Consuming an addon
 
 - **When the CLI cannot tell you, report it; do not dig for it.** `pikku doc`, `pikku meta` and `pikku addons search` are the source of truth for how Pikku is called and what this project has. If one fails, or lacks a fact you need, run `pikku report "<the exact command and what was missing>"` once, then carry on from what you do know. Do not read `node_modules`, `dist` or `.pikku` to work around it: the report is how the gap gets fixed.
 - **Which addon? Search the registry first: `pikku addons search <terms>`.** Run it from the app's package, with the vendor name (`slack`) or what the user wants to do (`send a text message`, `spreadsheet`). It lists matching addons, marks each `wired` or `installed` when this project already has it, and ends in a verdict:
   - `wired` or `installed`: use that one; do not add a second addon for the same job. Say which you used.
-  - `exact`: one clear match; `pikku addons add <name>` installs and wires it.
+  - `exact`: one clear match; `pikku addons add <name>` installs and wires it. To pin a published version on first install, use `pikku addons add <name>@<version>`. Keep the bare package name in `wireAddon`. To wire the same addon twice, give the second one a name: `pikku addons add <name> --name <other>`. If it refuses because a package needs a `@pikku/*` package that is missing or newer than the project's, nothing was added: do what the message says, then add it again. Do not install the package by hand to get past it.
   - `several`: no clear winner and none in the project. The user chose the service, so ask which one, naming at most four (first-party first). When the request says to decide and build without asking, take the first result, build with it, and say in your final message which addon you picked and why.
   - `none`: try one shorter word; `--openapi` also searches the OpenAPI catalogue (every API with a spec; each row shows its auth and price), and `--authless` keeps only the ones that need no key and are free (add one with `--auth none`); otherwise ask for the service name or an OpenAPI spec. Never hand-write a vendor client to get past a miss.
 - **Learn an addon's functions from the CLI, never from files.** Once the addon is wired and `pikku all` has run, from the package that wires it: `pikku meta grep <name> <words for what you want>` ranks that addon's functions (`pikku meta grep slack post message` puts `slack:chatPostMessage` first), and `pikku meta functions get <name>:<function>` prints its input and output fields, required ones without a `?`. That is the whole lookup; a step is then `await workflow.do('Post to Slack', 'slack:chatPostMessage', { ... })`. `pikku meta functions` lists which addons are wired. The addon's `node_modules` folder, its `dist/.pikku` and this project's `.pikku` hold the same facts in a form that costs many reads to piece together, and they are generated: nothing there is yours to read or edit.
@@ -144,3 +153,21 @@ An addon declares the screens it adds to Pikku Studio with `definePlugin`, in `s
 - `definePlugin` from `@pikku/core/addon`, default-exported: `{ title, screens: [...] }`. Each screen: `path`, `title` (message key, also the nav label), `scope` (`'studio'` → `/<path>`, `'team'` → `/<team>/<path>`, `'project'` → `/<team>/<project>[/<target>]/<path>`), `component: () => import('./screens/X.js')` or `app`, `nav: { area, icon, order, badge }`, `needsApp` (project screens only, default false), `scopes`, `layout: 'bare'` (renders without the shell), `replaces`, `agent`.
 - `nav.area` is `'rail'`, `'team'`, `'project'` or `'account'`. `badge` names one of the addon's functions that returns a count.
 - `agent: 'name'` makes that agent answer in Studio's chat panel (a second tab beside the general chat) while the screen is open. It resolves to `agents/<name>.md` at the addon's package root: the agent's instructions, naming the skills it follows (plain folders `skills/<name>/SKILL.md`). The file starts with frontmatter whose `title` and `description` are message keys in `messages/en.json`. The name matches `/^[a-z][a-z0-9-]*$/`. `agent: 'studio:<name>'` picks an agent Studio ships; `pikku all` only checks the format and looks up no file.
+
+## Declaring a domain primitive
+
+Import `definePrimitive` and `defineSystem` from `@pikku/core/primitive`. Export a top-level constant with a domain `kind`, a named validation `schema`, `extends: defineSystem` and a literal `map`. Bind `requires`, `produces` and exactly one of `func` or `workflow`. For example, `requires: { wrap: 'input' }` puts one config field in an array and `func: { from: 'func' }` copies the binding. Use `defaults` for fixed references. Set `subpath: './review'` if the factory is exported from that package entry instead of the root.
+
+Build the addon with `pikku all`, `tsc` and `pikku dist`. Publish `./.pikku/*` from `./dist/.pikku/addon/*`. Consumers use a direct named import, optionally aliased, and export a top-level constant calling the factory with a literal object. Use named references for components and handlers. Keep secrets out of configuration because it is written to JSON.
+
+Inspect `.pikku/primitive/pikku-primitives-meta.gen.json` in the consumer after `pikku all`. Each declaration retains its domain config and the mapped system. Discovery does not require wiring the addon or give permission to run a system. Version 1 covers named imports and static objects. Avoid namespace imports, re-export chains, spreads and inline schema calls.
+
+For a fixed set of systems, import `defineWorld` from `@pikku/core/primitive` and declare `export const incidents = defineWorld({ systems: [monitor, investigate] })`. Export each member earlier in the same file using `defineSystem` or an addon primitive. The inspector records membership in `worlds.incidents.systems`. Hosts still decide when and whether to run each function or workflow.
+
+## Composing systems across addons
+
+Export a named group with `defineWorldSystems({ score, report })` from `@pikku/core/primitive`. A group can contain named systems, other groups and nested literal maps. Expose a group's module directly through a public package subpath pointing at the compiled module under `dist`. Give it exactly one subpath, not a wildcard: the inspector identifies the group and its components by that path. Export the systems in the group too. Use direct named imports for systems and components. Declare one application root.
+
+In the application, import the group and its components by name, then declare `export const world = wireWorld({ inputs: [text], systems: { writing } })`. Before turning a system or a whole group off, call `validateWorld(world.graph, ['writing.report'])` with the disabled paths. It throws if something still enabled needs their output.
+
+Include only components the host actually supplies in `inputs`. The shared inspector emits `world` in the primitives metadata, including dependency levels and qualified component references. A missing producer, an unseeded cycle, duplicate membership or a second root fails inspection. The host can validate disabled paths against the emitted graph or the live graph before storing a change. The return value groups available systems by dependency depth. The host still owns permissions, dispatch and persistence.

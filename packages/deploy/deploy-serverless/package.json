@@ -1,6 +1,6 @@
 {
   "name": "@pikku/deploy-serverless",
-  "version": "0.12.5",
+  "version": "0.12.6",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -24,6 +24,6 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@pikku/deploy": "^0.12.16"
+    "@pikku/deploy": "^0.12.28"
   }
 }

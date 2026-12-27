@@ -1,4 +1,4 @@
-import { hasScopes } from '#pikku/scopes/pikku-scope-client.gen.js'
+import { hasScopes } from '@sdk/api/pikku-scope-client.gen.js'
 
 export const showRefundButton = (scopes: readonly string[]) =>
   // @snippet start hasScopes

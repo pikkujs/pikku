@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   mkdirSync,
@@ -9,6 +10,14 @@ import {
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Logger } from '@pikku/core/services'
+
+/**
+ * Set by a `pikku all` on the child passes it runs over its own packages: the
+ * pid of the run that holds the lock on their behalf. A root project's main
+ * package writes into the root's output directory, so its pass meets the
+ * root's lock, and waiting on it would wait on its own parent (DEV-247, #2624).
+ */
+export const CODEGEN_LOCK_PARENT_ENV = 'PIKKU_CODEGEN_LOCK_PARENT'
 
 const POLL_MS = 200
 const WAIT_MS = 5 * 60_000
@@ -36,6 +45,17 @@ export const isRunning = (pid: number): boolean => {
   return !isZombie(pid)
 }
 
+/**
+ * The same on macOS, which has no `/proc`. It starts a process, so only a run
+ * that is waiting for the lock asks, and not every caller of `isRunning`.
+ */
+const isMacZombie = (pid: number): boolean =>
+  process.platform === 'darwin' &&
+  (
+    spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
+      .stdout ?? ''
+  ).startsWith('Z')
+
 const lockFileFor = (outDir: string): string =>
   join(
     dirname(outDir),
@@ -47,7 +67,7 @@ const readHolder = (file: string): number | undefined => {
   try {
     if (Date.now() - statSync(file).mtimeMs > WAIT_MS) return undefined
     const pid = Number(readFileSync(file, 'utf8'))
-    return pid && !isRunning(pid) ? undefined : pid
+    return pid && (!isRunning(pid) || isMacZombie(pid)) ? undefined : pid
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
     throw error
@@ -63,7 +83,7 @@ const readHolder = (file: string): number | undefined => {
 export const withCodegenLock = async <T>(
   logger: Logger,
   outDir: string,
-  work: () => Promise<T>
+  work: (ownsLock: boolean) => Promise<T>
 ): Promise<T> => {
   const file = lockFileFor(outDir)
   mkdirSync(dirname(file), { recursive: true })
@@ -77,7 +97,13 @@ export const withCodegenLock = async <T>(
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
     }
     const holder = readHolder(file)
-    if (holder === process.pid) return work()
+    if (
+      holder === process.pid ||
+      // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+      (holder && String(holder) === process.env[CODEGEN_LOCK_PARENT_ENV])
+    ) {
+      return work(false)
+    }
     if (holder === undefined) {
       rmSync(file, { force: true })
       continue
@@ -92,7 +118,7 @@ export const withCodegenLock = async <T>(
     await sleep(POLL_MS)
   }
   try {
-    return await work()
+    return await work(true)
   } finally {
     rmSync(file, { force: true })
   }

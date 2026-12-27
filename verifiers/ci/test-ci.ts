@@ -1,5 +1,13 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -193,6 +201,60 @@ export const serverLifecycle = pikkuServerLifecycle({ beforeStart: async () => {
     await expectClean(f)
   })
 
+  test('--providerModules loads a provider from outside the repository without touching it', async () => {
+    const host = mkdtempSync(join(tmpdir(), 'pikku-ci-provider-'))
+    try {
+      const marker = join(host, 'provider.marker')
+      const module = join(host, 'provider.mjs')
+      writeFileSync(
+        module,
+        `import { createRequire } from 'node:module'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+export const createAdapter = async (options) => {
+  writeFileSync(${JSON.stringify(marker)}, options.projectDir)
+  const require = createRequire(join(options.projectDir, 'package.json'))
+  const standalone = await import(pathToFileURL(require.resolve('@pikku/deploy-standalone')).href)
+  return standalone.createAdapter(options)
+}
+`
+      )
+      const run = await ci(
+        f,
+        '-p',
+        'standalone',
+        '--providerModules',
+        `standalone=${module}`
+      )
+      expectPassed(run)
+      assert.ok(existsSync(marker), 'the provider module was never loaded')
+      assert.ok(
+        readFileSync(marker, 'utf8').startsWith(f.worktrees),
+        'the provider was loaded for the worktree build'
+      )
+      await expectClean(f)
+    } finally {
+      rmSync(host, { recursive: true, force: true })
+    }
+  })
+
+  test('--providerModules without -p is refused before anything runs', async () => {
+    expectFailed(
+      await ci(f, '--providerModules', 'standalone=/nowhere.mjs'),
+      /--providerModules needs -p/
+    )
+    await expectClean(f)
+  })
+
+  test('--providerModules refuses an entry that is not <provider>=<module>', async () => {
+    expectFailed(
+      await ci(f, '-p', 'standalone', '--providerModules', 'standalone'),
+      /must be <provider>=<package or path>/
+    )
+    await expectClean(f)
+  })
+
   test('a failed step stops the run, exits non-zero and cleans up', async () => {
     await setTestScript(f, 'echo tail-marker && exit 3')
     const run = await ci(f, '-p', 'standalone')
@@ -225,12 +287,14 @@ export const serverLifecycle = pikkuServerLifecycle({ beforeStart: async () => {
       events
         .filter((line) => line.message === event)
         .map((line) => line.data.stepName)
-    assert.ok(steps('workflow.step.succeeded').includes('Validate and audit'))
+    assert.ok(
+      steps('workflow.step.succeeded').includes('Lint, validate and audit')
+    )
     const order = steps('workflow.step.running')
     assert.ok(
       order.includes('App build') &&
-        order.includes('Validate and audit') &&
-        order.indexOf('App build') < order.indexOf('Validate and audit'),
+        order.includes('Lint, validate and audit') &&
+        order.indexOf('App build') < order.indexOf('Lint, validate and audit'),
       'the app builds before validate, so its generated files exist when validate type-checks'
     )
     assert.ok(!steps('workflow.step.running').includes('Test'))

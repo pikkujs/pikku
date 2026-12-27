@@ -7,6 +7,7 @@ package analyze
 
 import (
 	"encoding/json"
+	"github.com/microsoft/typescript-go/shim/ast"
 	"os"
 	"os/exec"
 	"runtime"
@@ -57,7 +58,6 @@ func Run(req protocol.Request, cache *program.Cache) (resp *protocol.Response, e
 	st := state.New(prog.RootDir)
 	ctx := visit.NewContext(prog.Checker, st, log, visit.Options{
 		SetupOnly:              req.Options.SetupOnly,
-		AllowComplexWorkflows:  req.Options.Allow != nil && req.Options.Allow.ComplexWorkflows,
 		AllowPermissionsInBody: req.Options.Allow != nil && req.Options.Allow.PermissionsInBody,
 		ClassificationCheck:    req.Options.ClassificationCheck,
 		IsAddon:                req.Options.IsAddon,
@@ -73,10 +73,15 @@ func Run(req protocol.Request, cache *program.Cache) (resp *protocol.Response, e
 		ctx.ValidateWebhookSourceTriggers()
 		ctx.ValidatePikkuStudio()
 		ctx.ResolveLatestVersions()
+		ctx.CheckReferences(prog.ProjectFiles, func(sf *ast.SourceFile, specifier *ast.Node) bool {
+			resolved := prog.GetResolvedModuleFromModuleSpecifier(sf, specifier)
+			return resolved != nil && resolved.IsResolved()
+		})
 	}
 
 	ctx.FinishCoreTypeProperties()
 	ctx.FinishServiceTypes()
+	ctx.CheckPlatformServices()
 
 	stats := protocol.Stats{
 		Files:          len(req.RouteFiles),
@@ -99,12 +104,14 @@ func Run(req protocol.Request, cache *program.Cache) (resp *protocol.Response, e
 			declared = map[string]map[string]bool{}
 		}
 		cfg.DeclaredUnknowns = declared
+		cfg.Findings = map[string]schemas.VendorFindings{}
+		cfg.StrictObjects = sc.StrictObjects
 		out, err := schemas.GenerateAll(log, cfg, st, cache)
 		if err != nil {
 			return nil, &protocol.Failure{Message: err.Error(), Diagnostics: log.Entries()}
 		}
 		st.Schemas = out
-		schemas.CheckGenerated(log, st, declared)
+		schemas.CheckGenerated(log, st, declared, cfg.Findings, cfg.StrictObjects)
 	}
 
 	var mem runtime.MemStats

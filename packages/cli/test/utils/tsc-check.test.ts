@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { isRunning } from '../../src/utils/codegen-lock.js'
 import {
   parseTscOutput,
   renderTscFull,
@@ -176,14 +177,6 @@ describe('typecheckProjects', () => {
   }
   const printing = (line: string, code = 2) =>
     `console.log(${JSON.stringify(line)}); process.exitCode = ${code}`
-  const alive = (pid: number) => {
-    try {
-      process.kill(pid, 0)
-      return true
-    } catch {
-      return false
-    }
-  }
 
   test('runs each project and reports files from the project root', async () => {
     const web = fakeProject(
@@ -274,13 +267,18 @@ describe('typecheckProjects', () => {
       signal: stop.signal,
     })
     const pidFile = join(project.dir, 'child.pid')
-    for (let i = 0; i < 400 && !existsSync(pidFile); i++) await sleep(5)
-    const pid = Number(readFileSync(pidFile, 'utf8'))
-    assert.ok(alive(pid))
+    // The file exists, empty, before the pid is in it.
+    let pid = 0
+    for (let i = 0; i < 400 && !pid; i++) {
+      await sleep(5)
+      if (existsSync(pidFile)) pid = Number(readFileSync(pidFile, 'utf8'))
+    }
+    assert.ok(pid > 0, 'the compiler never reported its child')
+    assert.ok(isRunning(pid))
     stop.abort()
     await assert.rejects(check, /superseded/)
-    for (let i = 0; i < 200 && alive(pid); i++) await sleep(5)
-    assert.equal(alive(pid), false)
+    for (let i = 0; i < 200 && isRunning(pid); i++) await sleep(5)
+    assert.equal(isRunning(pid), false)
   })
 
   test('one project failing stops the others', async () => {

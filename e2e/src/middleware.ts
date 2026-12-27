@@ -14,9 +14,14 @@ const setSessionFromHeader: CorePikkuMiddleware = async (
   // populates `session.orgId`, and an agent declaring `sessionScope: 'org'`
   // fails closed without one, so its success path would be untestable.
   const orgId = wire.http?.request?.header('x-org-id')
+  const sessionId = wire.http?.request?.header('x-session-id')
   if (userId || orgId) {
     const session = {
       ...(userId ? { userId } : {}),
+      ...(userId && sessionId ? { sessionId } : {}),
+      ...(wire.http?.request?.header('x-updates') === 'allow'
+        ? { scopes: ['updates'] }
+        : {}),
       ...(orgId ? { orgId } : {}),
     }
     wire.setInitialSession?.(session)

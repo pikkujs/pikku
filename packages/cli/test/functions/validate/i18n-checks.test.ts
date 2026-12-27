@@ -4,8 +4,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { MISSING_MARKER } from '@pikku/code-edit/i18n'
-import { runI18nChecks } from '../../../src/functions/validate/i18n-checks.js'
+import { i18n } from '../../../src/functions/validate/checks/i18n.check.js'
+import { CheckProjects } from '../../../src/functions/validate/check-projects.js'
 import { planValidation } from '../../../src/functions/validate/validate-registry.js'
+
+const runCheckIn = (dir: string) => new CheckProjects().run(i18n, dir)
 
 const write = async (root: string, rel: string, text: string) => {
   const path = join(root, rel)
@@ -43,7 +46,7 @@ describe('i18n validate check', () => {
       de: { hello: 'Hallo {name}' },
     })
     try {
-      const findings = await runI18nChecks(root)
+      const findings = await runCheckIn(root)
       assert.deepStrictEqual(
         findings.map((f) => f.id),
         ['i18n-missing-translation']
@@ -61,7 +64,7 @@ describe('i18n validate check', () => {
       de: { hello: 'Hallo {name}', old: 'x', bye: `${MISSING_MARKER}Bye` },
     })
     try {
-      assert.deepStrictEqual(await runI18nChecks(root), [])
+      assert.deepStrictEqual(await runCheckIn(root), [])
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -73,7 +76,7 @@ describe('i18n validate check', () => {
       de: { hello: 'Hallo {who}', bye: `${MISSING_MARKER}Bye`, old: 'x' },
     })
     try {
-      const ids = (await runI18nChecks(root)).map((f) => f.id).sort()
+      const ids = (await runCheckIn(root)).map((f) => f.id).sort()
       assert.deepStrictEqual(ids, [
         'i18n-placeholder-mismatch',
         'i18n-stale-key',
@@ -90,7 +93,7 @@ describe('i18n validate check', () => {
       de: { hello: 'Hallo {name}', bye: 'Tschüss' },
     })
     try {
-      assert.deepStrictEqual(await runI18nChecks(root), [])
+      assert.deepStrictEqual(await runCheckIn(root), [])
     } finally {
       await rm(root, { recursive: true, force: true })
     }

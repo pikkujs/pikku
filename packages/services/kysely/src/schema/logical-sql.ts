@@ -6,11 +6,10 @@ import type {
   EngineSql,
 } from '@pikku/core/db'
 
-export const ENGINES: readonly DbEngine[] = ['postgres', 'mysql', 'sqlite']
+export const ENGINES: readonly DbEngine[] = ['postgres', 'sqlite']
 
 const NOW_SQL: Record<DbEngine, string> = {
   postgres: 'now()',
-  mysql: 'CURRENT_TIMESTAMP',
   sqlite: 'CURRENT_TIMESTAMP',
 }
 
@@ -22,7 +21,6 @@ export const SQLITE_UUID_SQL =
 
 const UUID_SQL: Record<DbEngine, string> = {
   postgres: 'gen_random_uuid()',
-  mysql: '(UUID())',
   sqlite: SQLITE_UUID_SQL,
 }
 

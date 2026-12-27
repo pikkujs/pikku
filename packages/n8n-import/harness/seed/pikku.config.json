@@ -1,7 +1,7 @@
 {
   "tsconfig": "./tsconfig.json",
   "scaffold": {
-    "graph": true
+    "flow": true
   },
   "backends": {
     "api": {

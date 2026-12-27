@@ -2,6 +2,7 @@ import { errorsOfFunction, type ErrorSourceMeta } from './errors.js'
 import { generateAnswer, seedOf, type GeneratedScenario } from './generate.js'
 import { emptySample, manySample } from './mock-samples.js'
 import type { Mock } from './read.js'
+import type { RemoteContract } from './addon-functions.js'
 
 export const MAX_DELAY_MS = 60_000
 
@@ -17,6 +18,8 @@ export interface MockProject {
   /** The output schema `name`; `owner` is the function id, so an addon function's schema is looked up in its own package. */
   schema(name: string, owner?: string): unknown
   mocks(name: string): Promise<Mock[]>
+  /** The contract of a remote addon (`wireRemoteAddon`), so its functions are mocked too. */
+  remoteContract?: RemoteContract
 }
 
 export interface MockRequest {
@@ -128,6 +131,7 @@ export const answerMock = async (
   request: MockRequest,
   project: MockProject
 ): Promise<MockAnswer> => {
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.NODE_ENV === 'production')
     return fail(404, 'Mock answers are only served by the dev server')
 

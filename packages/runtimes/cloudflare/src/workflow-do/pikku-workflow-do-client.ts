@@ -25,6 +25,7 @@ interface DoStub {
   getRun(): Promise<WorkflowRun | null>
   getRunStatus(): Promise<WorkflowRunStatus | null>
   getRunHistory(): Promise<Array<StepState & { stepName: string }>>
+  resume(): Promise<void>
   cancel(reason?: string): Promise<void>
 }
 
@@ -44,6 +45,7 @@ const notSupported = (method: string): never => {
  *
  * Only the run-lifecycle methods used by user-facing RPC paths are
  * implemented:
+ *   - `resumeWorkflow` — wakes a run suspended for a missing RPC
  *   - `startWorkflow` — mints a new DO id, forwards to `stub.start`
  *   - `getRun`, `getRunStatus`, `getRunHistory` — proxy to the DO
  *   - `updateRunStatus('cancelled', ...)` — proxies to `stub.cancel`
@@ -121,6 +123,10 @@ export class PikkuWorkflowDoClient implements WorkflowService {
     notSupported('updateRunStatus')
   }
 
+  async resumeWorkflow(runId: string): Promise<void> {
+    await this.getStub(runId).resume()
+  }
+
   async close(): Promise<void> {}
 
   // ── Methods that only make sense inside the DO ────────────────────
@@ -141,10 +147,6 @@ export class PikkuWorkflowDoClient implements WorkflowService {
 
   withRunLease<T>(_id: string, _fn: () => Promise<T>): Promise<T> {
     return Promise.reject(notSupported('withRunLease'))
-  }
-
-  resumeWorkflow(_runId: string): Promise<void> {
-    return Promise.reject(notSupported('resumeWorkflow'))
   }
 
   approveStep(

@@ -36,7 +36,7 @@ function byName(
 describe('workflow meta — static plannedSteps plan', async () => {
   const corpus = await loadCorpus()
 
-  test('only DSL workflows carry a plan (never complex/graph)', () => {
+  test('only DSL workflows carry a plan (never graph)', () => {
     for (const wf of corpus) {
       if (wf.source !== 'dsl') {
         assert.equal(
@@ -103,6 +103,7 @@ describe('workflow meta — static plannedSteps plan', async () => {
   test('an approval gate bound to a variable stays in the graph and the plan', () => {
     const wf = byName(corpus, 'approvalGateWorkflow')
     const [entry] = wf.entryNodeIds
+    assert.ok(entry)
     const node = wf.nodes[entry]
     assert.ok(node && 'flow' in node && node.flow === 'approval')
     assert.equal(node.outputVar, 'decision')

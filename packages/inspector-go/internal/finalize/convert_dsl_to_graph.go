@@ -21,7 +21,7 @@ func makeNodeId(step *Object, index int, prefix string) string {
 func isTerminalFlow(node *Object) bool {
 	if node.Has("flow") {
 		f := node.Get("flow")
-		return f == "cancel" || f == "return"
+		return f == "cancel" || f == "return" || f == "fail"
 	}
 	return false
 }
@@ -73,6 +73,20 @@ func convertInputs(node, step *Object) {
 	node.Set("input", in)
 }
 
+// orUndefTrue is `true` for a truthy flag and undefined otherwise, as `returns` is set on a node.
+func orUndefTrue(v any) any {
+	if Truthy(v) {
+		return true
+	}
+	return Undefined
+}
+
+func convertInputExpr(node, step *Object) {
+	if e := step.Get("inputExpr"); !IsUndefined(e) {
+		node.Set("inputExpr", e)
+	}
+}
+
 func nodeID(n *Object) string { return TemplateString(n.Get("nodeId")) }
 
 func stepsOf(v any) []*Object {
@@ -88,35 +102,92 @@ func stepsOf(v any) []*Object {
 	return out
 }
 
-// linkToNext sets `next` on the last node of a sub-sequence, unless it has
-// one or is terminal.
+// linkToNext continues a sub-sequence to `next`. The sub-sequence's top-level
+// nodes are the chain of `next` links from the first node; a loop's or
+// branch's own children follow it in the slice but are not on that chain.
 func linkToNext(nodes []*Object, next any) {
 	if !Truthy(next) || len(nodes) == 0 {
 		return
 	}
-	last := nodes[len(nodes)-1]
-	if !Truthy(last.Get("next")) && !isTerminalFlow(last) {
-		last.Set("next", next)
+	byID := make(map[string]*Object, len(nodes))
+	for _, n := range nodes {
+		byID[nodeID(n)] = n
+	}
+	linkChain(byID, nodes[0], next)
+}
+
+// linkChain sets `next` on the tail of the chain starting at `start`, unless
+// the tail has one or is terminal. A tail that is a branch or switch ends the
+// chain at the construct, so each of its arms continues to `next` as well. A
+// try is not followed: the interpreter runs its blocks as nested chains and
+// then takes the try node's own `next`. Loops and parallel bodies end per item.
+func linkChain(byID map[string]*Object, start *Object, next any) {
+	tail := start
+	seen := map[string]bool{nodeID(tail): true}
+	for {
+		id, ok := tail.Get("next").(string)
+		if !ok || byID[id] == nil || seen[id] {
+			break
+		}
+		seen[id] = true
+		tail = byID[id]
+	}
+	if Truthy(tail.Get("next")) || isTerminalFlow(tail) {
+		return
+	}
+	tail.Set("next", next)
+	var entries []any
+	switch tail.Get("flow") {
+	case "branch":
+		for _, b := range AsArray(tail.Get("branches")) {
+			entries = append(entries, AsObject(b).Get("entry"))
+		}
+		entries = append(entries, tail.Get("elseEntry"))
+	case "switch":
+		for _, c := range AsArray(tail.Get("cases")) {
+			entries = append(entries, AsObject(c).Get("entry"))
+		}
+		entries = append(entries, tail.Get("defaultEntry"))
+	}
+	for _, e := range entries {
+		if id, ok := e.(string); ok && byID[id] != nil {
+			linkChain(byID, byID[id], next)
+		}
 	}
 }
 
+// convertStepToNode is the node of a step, carrying where its result goes:
+// `outputState` when the step assigns a workflow variable.
 func convertStepToNode(step *Object, index int, steps []*Object, prefix string) []*Object {
+	nodes := convertStepToNodeInner(step, index, steps, prefix)
+	if os := step.Get("outputState"); Truthy(os) && len(nodes) > 0 {
+		nodes[0].Set("outputState", os)
+	}
+	return nodes
+}
+
+func convertStepToNodeInner(step *Object, index int, steps []*Object, prefix string) []*Object {
 	nodeId := makeNodeId(step, index, prefix)
 	var next any = Undefined
 	if index < len(steps)-1 {
 		next = makeNodeId(steps[index+1], index+1, prefix)
 	}
 
+	// A scenario's call of its wire's extension: the interpreter calls the
+	// method by name, with the arguments evaluated, and knows nothing else.
+	if wc := AsObject(step.Get("wireCall")); wc != nil {
+		return []*Object{Obj("nodeId", nodeId, "flow", "wireCall", "method", wc.Get("method"), "stepName", step.Get("stepName"),
+			"args", wc.Get("args"), "options", wc.Get("options"), "outputVar", step.Get("outputVar"), "returns", orUndefTrue(step.Get("returns")), "next", next)}
+	}
+
 	switch step.Get("type") {
 	case "rpc":
-		node := Obj("nodeId", nodeId, "rpcName", step.Get("rpcName"), "stepName", step.Get("stepName"), "next", next)
-		if Truthy(step.Get("virtualUser")) {
-			node.Set("virtualUser", step.Get("virtualUser"))
-		}
-		if Truthy(step.Get("expectEventually")) {
-			node.Set("expectEventually", true)
+		node := Obj("nodeId", nodeId, "rpcName", step.Get("rpcName"), "stepName", step.Get("stepName"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)
+		if Truthy(step.Get("returns")) {
+			node.Set("returns", true)
 		}
 		convertInputs(node, step)
+		convertInputExpr(node, step)
 		if Truthy(step.Get("outputVar")) {
 			node.Set("outputVar", step.Get("outputVar"))
 		}
@@ -129,49 +200,41 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		}
 		return []*Object{node}
 
-	case "scenarioStep":
-		node := Obj("nodeId", nodeId, "rpcName", step.Get("stepFunc"), "stepName", step.Get("stepName"),
-			"scenarioStepPhase", step.Get("phase"), "next", next)
-		if Truthy(step.Get("virtualUser")) {
-			node.Set("virtualUser", step.Get("virtualUser"))
-		}
-		convertInputs(node, step)
-		if Truthy(step.Get("outputVar")) {
-			node.Set("outputVar", step.Get("outputVar"))
-		}
-		if opts := step.Get("options"); Truthy(opts) {
-			o := AsObject(opts)
-			node.Set("options", Obj("retries", o.Get("retries"), "retryDelay", o.Get("retryDelay")))
-		}
+	case "waitFor":
+		node := Obj("nodeId", nodeId, "flow", "waitFor", "stepName", step.Get("stepName"), "stepNameExpr", step.Get("stepNameExpr"),
+			"checkRpc", step.Get("checkRpc"), "inputExpr", step.Get("inputExpr"), "untilExpr", step.Get("untilExpr"),
+			"everyExpr", step.Get("everyExpr"), "timeoutExpr", step.Get("timeoutExpr"), "outputVar", step.Get("outputVar"), "next", next)
 		return []*Object{node}
 
 	case "sleep":
 		return []*Object{Obj("nodeId", nodeId, "flow", "sleep", "stepName", step.Get("stepName"),
-			"duration", step.Get("duration"), "expression", step.Get("expression"), "next", next)}
+			"duration", step.Get("duration"), "expression", step.Get("expression"), "durationExpr", step.Get("durationExpr"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)}
 
 	case "suspend":
-		return []*Object{Obj("nodeId", nodeId, "flow", "suspend", "reason", step.Get("reason"), "next", next)}
+		return []*Object{Obj("nodeId", nodeId, "flow", "suspend", "reason", step.Get("reason"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)}
 
 	case "milestone":
-		return []*Object{Obj("nodeId", nodeId, "flow", "milestone", "reason", step.Get("name"), "next", next)}
+		return []*Object{Obj("nodeId", nodeId, "flow", "milestone", "reason", step.Get("name"), "stepNameExpr", step.Get("stepNameExpr"), "next", next)}
 
 	case "approval":
 		return []*Object{Obj("nodeId", nodeId, "flow", "approval", "reason", step.Get("reason"),
-			"outputVar", step.Get("outputVar"), "expiry", step.Get("expiry"), "next", next)}
-
-	case "inline":
-		return []*Object{Obj("nodeId", nodeId, "flow", "inline", "description", step.Get("description"), "next", next)}
+			"outputVar", step.Get("outputVar"), "expiry", step.Get("expiry"), "stepNameExpr", step.Get("stepNameExpr"),
+			"approversExpr", step.Get("approversExpr"), "expiryExpr", step.Get("expiryExpr"),
+			"approverScopeExpr", step.Get("approverScopeExpr"),
+			"schemaKey", step.Get("schemaKey"), "next", next)}
 
 	case "branch":
 		var branchNodes []*Object
 		branches := []any{}
 		for i, b := range stepsOf(step.Get("branches")) {
 			bs := convertStepsToNodes(stepsOf(b.Get("steps")), nodeId+"_branch"+strconv.Itoa(i))
+			var entry any = Undefined
 			if len(bs) > 0 {
-				branches = append(branches, Obj("condition", b.Get("condition"), "entry", bs[0].Get("nodeId")))
+				entry = bs[0].Get("nodeId")
 				linkToNext(bs, next)
 				branchNodes = append(branchNodes, bs...)
 			}
+			branches = append(branches, Obj("condition", b.Get("condition"), "conditionExpr", b.Get("conditionExpr"), "entry", entry))
 		}
 		var elseNodes []*Object
 		if Truthy(step.Get("elseSteps")) {
@@ -185,6 +248,19 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		node := Obj("nodeId", nodeId, "flow", "branch", "branches", branches, "elseEntry", elseEntry, "next", next)
 		return append(append([]*Object{node}, branchNodes...), elseNodes...)
 
+	case "try":
+		tryNodes := convertStepsToNodes(stepsOf(step.Get("trySteps")), nodeId+"_try")
+		catchNodes := convertStepsToNodes(stepsOf(step.Get("catchSteps")), nodeId+"_catch")
+		var tryEntry, catchEntry any = Undefined, Undefined
+		if len(tryNodes) > 0 {
+			tryEntry = tryNodes[0].Get("nodeId")
+		}
+		if len(catchNodes) > 0 {
+			catchEntry = catchNodes[0].Get("nodeId")
+		}
+		node := Obj("nodeId", nodeId, "flow", "try", "tryEntry", tryEntry, "catchEntry", catchEntry, "errorVar", step.Get("errorVar"), "next", next)
+		return append(append([]*Object{node}, tryNodes...), catchNodes...)
+
 	case "switch":
 		var caseNodes []*Object
 		cases := []any{}
@@ -192,7 +268,16 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		for i, c := range stepsOf(step.Get("cases")) {
 			cs := convertStepsToNodes(stepsOf(c.Get("steps")), nodeId+"_case"+strconv.Itoa(i))
 			if len(cs) == 0 {
-				falling = append(falling, Obj("value", c.Get("value"), "expression", c.Get("expression")))
+				label := Obj("value", c.Get("value"), "expression", c.Get("expression"))
+				if Truthy(c.Get("breaks")) {
+					for _, f := range falling {
+						cases = append(cases, f)
+					}
+					falling = nil
+					cases = append(cases, label)
+				} else {
+					falling = append(falling, label)
+				}
 				continue
 			}
 			entry := cs[0].Get("nodeId")
@@ -222,7 +307,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 				cases = append(cases, p.Clone().Set("entry", trailing))
 			}
 		}
-		node := Obj("nodeId", nodeId, "flow", "switch", "expression", step.Get("expression"),
+		node := Obj("nodeId", nodeId, "flow", "switch", "expression", step.Get("expression"), "expr", step.Get("expr"),
 			"cases", cases, "defaultEntry", defaultEntry, "next", next)
 		return append([]*Object{node}, caseNodes...)
 
@@ -237,7 +322,7 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 				childNodes = append(childNodes, cs...)
 			}
 		}
-		node := Obj("nodeId", nodeId, "flow", "parallel", "children", entries, "next", next)
+		node := Obj("nodeId", nodeId, "flow", "parallel", "children", entries, "outputVar", step.Get("outputVar"), "next", next)
 		return append([]*Object{node}, childNodes...)
 
 	case "fanout":
@@ -252,28 +337,31 @@ func convertStepToNode(step *Object, index int, steps []*Object, prefix string) 
 		}
 		node := Obj("nodeId", nodeId, "flow", "fanout", "sourceVar", step.Get("sourceVar"),
 			"itemVar", step.Get("itemVar"), "mode", step.Get("mode"), "childEntry", childEntry,
-			"timeBetween", step.Get("timeBetween"), "next", next)
+			"timeBetween", step.Get("timeBetween"), "sourceExpr", step.Get("sourceExpr"), "indexVar", step.Get("indexVar"), "outputVar", step.Get("outputVar"), "resultVar", step.Get("resultVar"), "itemResultExpr", step.Get("itemResultExpr"), "after", convertAfter(step, nodeId), "next", next)
 		return append([]*Object{node}, childNodes...)
 
 	case "filter":
 		return []*Object{Obj("nodeId", nodeId, "flow", "filter", "sourceVar", step.Get("sourceVar"),
 			"itemVar", step.Get("itemVar"), "condition", step.Get("condition"),
-			"outputVar", step.Get("outputVar"), "next", next)}
+			"outputVar", step.Get("outputVar"), "expr", step.Get("expr"), "next", next)}
 
 	case "arrayPredicate":
 		return []*Object{Obj("nodeId", nodeId, "flow", "arrayPredicate", "mode", step.Get("mode"),
 			"sourceVar", step.Get("sourceVar"), "itemVar", step.Get("itemVar"),
-			"condition", step.Get("condition"), "outputVar", step.Get("outputVar"), "next", next)}
+			"condition", step.Get("condition"), "outputVar", step.Get("outputVar"), "expr", step.Get("expr"), "next", next)}
 
 	case "return":
-		return []*Object{Obj("nodeId", nodeId, "flow", "return", "outputs", step.Get("outputs"), "spread", step.Get("spread"))}
+		return []*Object{Obj("nodeId", nodeId, "flow", "return", "outputs", step.Get("outputs"), "spread", step.Get("spread"), "outputExpr", step.Get("outputExpr"))}
+
+	case "fail":
+		return []*Object{Obj("nodeId", nodeId, "flow", "fail", "errorName", step.Get("errorName"), "messageExpr", step.Get("messageExpr"))}
 
 	case "cancel":
-		return []*Object{Obj("nodeId", nodeId, "flow", "cancel", "reason", step.Get("reason"))}
+		return []*Object{Obj("nodeId", nodeId, "flow", "cancel", "reason", step.Get("reason"), "cancelArgs", step.Get("cancelArgs"))}
 
 	case "set":
 		return []*Object{Obj("nodeId", nodeId, "flow", "set", "variable", step.Get("variable"),
-			"value", step.Get("value"), "expression", step.Get("expression"), "next", next)}
+			"value", step.Get("value"), "expression", step.Get("expression"), "expr", step.Get("expr"), "next", next)}
 	}
 	return nil
 }
@@ -284,6 +372,23 @@ func convertStepsToNodes(steps []*Object, prefix string) []*Object {
 		all = append(all, convertStepToNode(s, i, steps, prefix)...)
 	}
 	return all
+}
+
+// DuplicateNodeIDs lists, in order, each node id the converter emits for more
+// than one node: the graph keeps one and the other's links are lost.
+func DuplicateNodeIDs(meta *Object) []string {
+	seen := map[string]bool{}
+	dup := map[string]bool{}
+	var out []string
+	for _, n := range convertStepsToNodes(stepsOf(meta.Get("steps")), "step") {
+		id := nodeID(n)
+		if seen[id] && !dup[id] {
+			dup[id] = true
+			out = append(out, id)
+		}
+		seen[id] = true
+	}
+	return out
 }
 
 // ConvertDslToGraph ports convertDslToGraph.
@@ -300,8 +405,6 @@ func ConvertDslToGraph(name string, meta *Object) *Object {
 	source := "dsl"
 	if Truthy(meta.Get("scenario")) {
 		source = "scenario"
-	} else if meta.Get("dsl") == false {
-		source = "complex"
 	}
 	var scenario any = Undefined
 	if Truthy(meta.Get("scenario")) {
@@ -318,7 +421,9 @@ func ConvertDslToGraph(name string, meta *Object) *Object {
 		"expose", declaredFlag(meta.Get("expose")),
 		"auth", declaredFlag(meta.Get("auth")),
 		"skip", meta.Get("skip"),
+		"queue", meta.Get("queue"),
 		"virtualUsers", meta.Get("virtualUsers"),
+		"wireMethods", meta.Get("wireMethods"),
 		"context", meta.Get("context"),
 		"nodes", record,
 		"entryNodeIds", entry,
@@ -348,7 +453,7 @@ func DeriveWorkflowPlan(steps []*Object) (bool, []any) {
 func containsLoop(steps []*Object) bool {
 	for _, s := range steps {
 		switch s.Get("type") {
-		case "fanout":
+		case "fanout", "waitFor":
 			return true
 		case "branch":
 			for _, b := range stepsOf(s.Get("branches")) {
@@ -357,6 +462,10 @@ func containsLoop(steps []*Object) bool {
 				}
 			}
 			if Truthy(s.Get("elseSteps")) && containsLoop(stepsOf(s.Get("elseSteps"))) {
+				return true
+			}
+		case "try":
+			if containsLoop(stepsOf(s.Get("trySteps"))) || containsLoop(stepsOf(s.Get("catchSteps"))) {
 				return true
 			}
 		case "switch":
@@ -375,7 +484,7 @@ func containsLoop(steps []*Object) bool {
 
 func containsConditional(steps []*Object) bool {
 	for _, s := range steps {
-		if t := s.Get("type"); t == "branch" || t == "switch" {
+		if t := s.Get("type"); t == "branch" || t == "switch" || t == "try" {
 			return true
 		}
 	}
@@ -401,7 +510,7 @@ func collectNamedSteps(steps []*Object) []any {
 	planned := []any{}
 	for _, s := range steps {
 		switch s.Get("type") {
-		case "rpc", "inline", "sleep":
+		case "rpc", "sleep", "waitFor":
 			planned = append(planned, Obj("stepName", s.Get("stepName")))
 		case "suspend":
 			r := TemplateString(s.Get("reason"))
@@ -423,6 +532,9 @@ func collectNamedSteps(steps []*Object) []any {
 			if Truthy(s.Get("elseSteps")) {
 				planned = append(planned, collectNamedSteps(stepsOf(s.Get("elseSteps")))...)
 			}
+		case "try":
+			planned = append(planned, collectNamedSteps(stepsOf(s.Get("trySteps")))...)
+			planned = append(planned, collectNamedSteps(stepsOf(s.Get("catchSteps")))...)
 		case "switch":
 			for _, c := range stepsOf(s.Get("cases")) {
 				planned = append(planned, collectNamedSteps(stepsOf(c.Get("steps")))...)
@@ -433,4 +545,18 @@ func collectNamedSteps(steps []*Object) []any {
 		}
 	}
 	return planned
+}
+
+// convertAfter turns the set statements that follow a parallel body's step
+// into set nodes without links: the runtime applies them once per item.
+func convertAfter(step *Object, nodeId string) any {
+	after := stepsOf(step.Get("after"))
+	if len(after) == 0 {
+		return Undefined
+	}
+	out := make([]any, len(after))
+	for i, a := range after {
+		out[i] = Obj("nodeId", nodeId+"_after"+strconv.Itoa(i), "flow", "set", "variable", a.Get("variable"), "expr", a.Get("expr"))
+	}
+	return out
 }

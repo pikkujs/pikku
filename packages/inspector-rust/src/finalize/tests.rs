@@ -504,3 +504,408 @@ fn response_marks_the_validation_pass() {
     assert!(res.finalized);
     assert_eq!(res.validation_pass.map(|p| (p.start, p.end)), Some((0, 0)));
 }
+
+fn rpc_json(name: &str) -> String {
+    format!(r#"{{"type":"rpc","stepName":"{name}","rpcName":"{name}"}}"#)
+}
+
+fn if_json(then: &[String], els: Option<&[String]>) -> String {
+    let els = els.map(|e| format!(r#","elseSteps":[{}]"#, e.join(","))).unwrap_or_default();
+    format!(r#"{{"type":"branch","branches":[{{"condition":{{"type":"simple","expression":"data.go"}},"steps":[{}]}}]{els}}}"#, then.join(","))
+}
+
+fn switch_json(case_steps: &[String], default: Option<&[String]>) -> String {
+    let d = default.map(|e| format!(r#","defaultSteps":[{}]"#, e.join(","))).unwrap_or_default();
+    format!(r#"{{"type":"switch","expression":"data.k","cases":[{{"value":"a","steps":[{}]}}]{d}}}"#, case_steps.join(","))
+}
+
+fn try_json(try_steps: &[String], catch_steps: &[String]) -> String {
+    format!(r#"{{"type":"try","trySteps":[{}],"catchSteps":[{}]}}"#, try_steps.join(","), catch_steps.join(","))
+}
+
+/// The `next` of each named node after converting `steps`, "" when it has none.
+fn nexts(steps: &[String], ids: &[&str]) -> Vec<String> {
+    let meta = parse(&format!(r#"{{"steps":[{}]}}"#, steps.join(",")));
+    let graph = convert_dsl_to_graph::convert_dsl_to_graph("w", &meta);
+    let nodes = graph.get("nodes");
+    ids.iter()
+        .map(|id| {
+            let n = nodes.get(id);
+            assert!(n.is_obj(), "no node {id} in {:?}", nodes.keys());
+            n.get("next").as_str().unwrap_or("").to_string()
+        })
+        .collect()
+}
+
+#[test]
+fn if_ending_in_if_links_the_inner_arms() {
+    let steps = [if_json(&[rpc_json("Push"), if_json(&[rpc_json("Scaffold")], None)], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["Scaffold", "step_0_branch0_1", "Push"]), ["After", "After", "step_0_branch0_1"]);
+}
+
+#[test]
+fn if_ending_in_if_else_links_every_arm() {
+    let inner = if_json(&[rpc_json("InnerThen")], Some(&[rpc_json("InnerElse")]));
+    let steps = [if_json(&[rpc_json("Outer"), inner], Some(&[rpc_json("OuterElse")])), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["InnerThen", "InnerElse", "OuterElse"]), ["After", "After", "After"]);
+}
+
+#[test]
+fn if_in_else_links_the_inner_arms() {
+    let steps = [if_json(&[rpc_json("Then")], Some(&[rpc_json("Other"), if_json(&[rpc_json("InElse")], None)])), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["Then", "InElse"]), ["After", "After"]);
+}
+
+#[test]
+fn switch_ending_an_if_links_the_cases() {
+    let sw = switch_json(&[rpc_json("CaseA")], Some(&[rpc_json("Fallback")]));
+    let steps = [if_json(&[rpc_json("Lead"), sw], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["CaseA", "Fallback"]), ["After", "After"]);
+}
+
+#[test]
+fn if_ending_a_switch_case_links_the_inner_arms() {
+    let steps = [switch_json(&[rpc_json("CaseA"), if_json(&[rpc_json("InCase")], None)], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["InCase"]), ["After"]);
+}
+
+#[test]
+fn try_ending_an_if_continues_from_the_try_node() {
+    let steps = [if_json(&[rpc_json("Lead"), try_json(&[rpc_json("Risky")], &[rpc_json("Recover")])], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["step_0_branch0_1", "Risky", "Recover"]), ["After", "", ""]);
+}
+
+#[test]
+fn if_inside_a_try_block_continues_within_the_block() {
+    let steps = [try_json(&[rpc_json("Risky"), if_json(&[rpc_json("InTry")], None)], &[rpc_json("Recover")]), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["InTry", "step_0"]), ["", "After"]);
+}
+
+#[test]
+fn three_levels_of_if_link_the_innermost_arm() {
+    let steps = [if_json(&[if_json(&[if_json(&[rpc_json("Deep")], None)], None)], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["Deep"]), ["After"]);
+}
+
+#[test]
+fn terminal_inner_arms_stay_terminal() {
+    let inner = if_json(&[r#"{"type":"return"}"#.to_string()], Some(&[rpc_json("Else")]));
+    let steps = [if_json(&[rpc_json("Lead"), inner], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["Else", "step_0_branch0_1_branch0_0"]), ["After", ""]);
+}
+
+#[test]
+fn loop_ending_an_if_arm_keeps_its_body_open() {
+    let lp = format!(r#"{{"type":"fanout","mode":"sequential","itemVar":"m","sourceVar":"data.ids","body":[{}]}}"#, rpc_json("Notify"));
+    let steps = [if_json(&[rpc_json("Lead"), if_json(&[lp], None)], None), rpc_json("After")];
+    assert_eq!(nexts(&steps, &["step_0_branch0_1_branch0_0", "Notify"]), ["After", ""]);
+}
+
+fn case_json(value: &str, breaks: bool, steps: &[String]) -> String {
+    let breaks = if breaks { r#","breaks":true"# } else { "" };
+    format!(r#"{{"value":"{value}","steps":[{}]{breaks}}}"#, steps.join(","))
+}
+
+fn switch_of(cases: &[String]) -> String {
+    format!(r#"{{"type":"switch","expression":"data.k","cases":[{}]}}"#, cases.join(","))
+}
+
+fn graph_of(steps: &[String]) -> V {
+    let meta = parse(&format!(r#"{{"steps":[{}]}}"#, steps.join(",")));
+    convert_dsl_to_graph::convert_dsl_to_graph("w", &meta).get("nodes")
+}
+
+fn case_entries(steps: &[String]) -> Vec<String> {
+    graph_of(steps).get("step_0").get("cases").items().iter().map(|c| c.get("entry").as_str().unwrap_or("").to_string()).collect()
+}
+
+#[test]
+fn empty_if_arm_goes_to_the_continuation() {
+    let empty = r#"{"condition":{"type":"simple","expression":"data.a"},"steps":[]}"#;
+    let steps = [format!(r#"{{"type":"branch","branches":[{empty}],"elseSteps":[{}]}}"#, rpc_json("ElseX")), rpc_json("After")];
+    let nodes = graph_of(&steps);
+    let branch = nodes.get("step_0");
+    assert!(!branch.get("branches").items()[0].get("entry").truthy());
+    assert_eq!(branch.get("next").as_str(), Some("After"));
+    assert_eq!(branch.get("elseEntry").as_str(), Some("ElseX"));
+    assert_eq!(nexts(&steps, &["ElseX"]), ["After"]);
+}
+
+#[test]
+fn empty_else_if_arm_keeps_its_place() {
+    let cond = r#"{"type":"simple","expression":"data.a"}"#;
+    let steps = [
+        format!(
+            r#"{{"type":"branch","branches":[{{"condition":{cond},"steps":[{}]}},{{"condition":{cond},"steps":[]}}],"elseSteps":[{}]}}"#,
+            rpc_json("A"),
+            rpc_json("C")
+        ),
+        rpc_json("After"),
+    ];
+    let arms = graph_of(&steps).get("step_0").get("branches").items();
+    assert_eq!(arms.len(), 2);
+    assert_eq!(arms[0].get("entry").as_str(), Some("A"));
+    assert!(!arms[1].get("entry").truthy());
+}
+
+#[test]
+fn break_only_case_goes_to_the_continuation() {
+    let steps = [switch_of(&[case_json("a", true, &[]), case_json("b", true, &[rpc_json("B")])]), rpc_json("After")];
+    assert_eq!(case_entries(&steps), ["", "B"]);
+    assert_eq!(nexts(&steps, &["B"]), ["After"]);
+}
+
+#[test]
+fn stacked_labels_still_fall_through() {
+    let steps = [switch_of(&[case_json("a", false, &[]), case_json("b", false, &[rpc_json("B")])]), rpc_json("After")];
+    assert_eq!(case_entries(&steps), ["B", "B"]);
+}
+
+#[test]
+fn labels_before_a_break_only_case_do_nothing() {
+    let steps = [
+        switch_of(&[case_json("a", false, &[]), case_json("b", true, &[]), case_json("c", true, &[rpc_json("C")])]),
+        rpc_json("After"),
+    ];
+    assert_eq!(case_entries(&steps), ["", "", "C"]);
+}
+
+#[test]
+fn duplicate_node_ids_finds_a_step_named_like_a_generated_id() {
+    let meta = parse(&format!(r#"{{"steps":[{},{},{}]}}"#, rpc_json("step_1"), if_json(&[rpc_json("X")], None), rpc_json("After")));
+    assert_eq!(convert_dsl_to_graph::duplicate_node_ids(&meta), ["step_1"]);
+    let ok = parse(&format!(r#"{{"steps":[{},{}]}}"#, if_json(&[rpc_json("X")], None), rpc_json("After")));
+    assert!(convert_dsl_to_graph::duplicate_node_ids(&ok).is_empty());
+}
+
+fn messaging_state(studio: Option<&str>, addon_studio: Option<&str>) -> State {
+    let mut st = State::default();
+    st.messaging.meta.set("slack-in", raw(r#"{"name":"slack-in","platform":"slack"}"#));
+    st.messaging.meta.set("plain", raw(r#"{"name":"plain"}"#));
+    if let Some(s) = studio {
+        st.studio = raw(s);
+    }
+    if let Some(s) = addon_studio {
+        st.addon_studio = raw(s);
+    }
+    st
+}
+
+fn messaging_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
+    let mut log = Logger::new();
+    let opts = Options { strict_meta, ..Default::default() };
+    messaging_setup::validate_messaging_setup(&mut log, st, &opts);
+    log.entries()
+}
+
+#[test]
+fn a_messaging_with_no_setup_is_a_warning_and_a_critical_under_strict_meta() {
+    let st = messaging_state(Some(r#"{"title":"t","messaging":[{"platform":"discord"}]}"#), None);
+    let loose = messaging_diagnostics(&st, false);
+    assert!(loose.len() == 1 && loose[0].level == Level::Warn && loose[0].code.as_deref() == Some(codes::MESSAGING_SETUP_MISSING), "{loose:?}");
+    assert!(loose[0].message.contains("'slack-in'") && loose[0].message.contains("'slack'"), "{loose:?}");
+    let strict = messaging_diagnostics(&st, true);
+    assert!(strict.len() == 1 && strict[0].level == Level::Critical, "{strict:?}");
+}
+
+#[test]
+fn a_messaging_setup_in_the_app_or_in_an_addon_satisfies_it_and_a_messaging_without_a_platform_needs_none() {
+    let own = messaging_state(Some(r#"{"title":"t","messaging":[{"platform":"slack"}]}"#), None);
+    assert!(messaging_diagnostics(&own, true).is_empty());
+    let addon = messaging_state(None, Some(r#"{"slack":{"title":"t","messaging":[{"platform":"slack"}]}}"#));
+    assert!(messaging_diagnostics(&addon, true).is_empty());
+}
+
+fn messaging_secret_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
+    let mut log = Logger::new();
+    let opts = Options { strict_meta, ..Default::default() };
+    messaging_setup::validate_messaging_secrets(&mut log, st, &opts);
+    log.entries()
+}
+
+const KEYS_STUDIO: &str = r#"{"title":"t","messaging":[{"platform":"slack","title":"g","setup":[{"kind":"keys","secret":"SLACK_CREDENTIALS","text":"k"},{"kind":"check","expect":"verified","text":"c"}]}]}"#;
+
+#[test]
+fn a_keys_step_secret_no_define_secret_declares_is_a_warning_and_a_critical_under_strict_meta() {
+    let st = messaging_state(Some(KEYS_STUDIO), None);
+    let loose = messaging_secret_diagnostics(&st, false);
+    assert!(
+        loose.len() == 1 && loose[0].level == Level::Warn && loose[0].code.as_deref() == Some(codes::MESSAGING_SECRET_NOT_DECLARED),
+        "{loose:?}"
+    );
+    assert!(loose[0].message.contains("'SLACK_CREDENTIALS'") && loose[0].message.contains("'slack'"), "{loose:?}");
+    let strict = messaging_secret_diagnostics(&st, true);
+    assert!(strict.len() == 1 && strict[0].level == Level::Critical, "{strict:?}");
+}
+
+#[test]
+fn a_declared_secret_satisfies_a_keys_step_and_an_addons_setup_is_not_checked() {
+    let mut st = messaging_state(Some(KEYS_STUDIO), None);
+    st.secrets.definitions.push(raw(r#"{"secretId":"SLACK_CREDENTIALS"}"#));
+    assert!(messaging_secret_diagnostics(&st, true).is_empty());
+    let addon = messaging_state(
+        None,
+        Some(r#"{"slack":{"title":"t","messaging":[{"platform":"slack","setup":[{"kind":"keys","secret":"ADDON_OWN","text":"k"}]}]}}"#),
+    );
+    assert!(messaging_secret_diagnostics(&addon, true).is_empty());
+}
+
+#[test]
+fn the_missing_setup_message_names_where_a_define_plugin_is_read() {
+    let st = messaging_state(None, None);
+    let got = messaging_diagnostics(&st, false);
+    assert!(got.len() == 1 && got[0].message.contains("wired with `ui: true`") && !got[0].message.contains("src/studio.ts"), "{got:?}");
+}
+
+fn trigger_state(studio: Option<&str>) -> State {
+    let mut st = State::default();
+    st.triggers.webhook_source_meta = Some(Default::default());
+    let sources = st.triggers.webhook_source_meta.as_mut().unwrap();
+    sources.set("bank", raw(r#"{"name":"bank","events":["payment.received"],"credential":"bankWebhookSecret"}"#));
+    st.triggers.meta.set("bank:payment.received", raw(r#"{"name":"bank:payment.received","title":"Paid","description":"A payment arrived."}"#));
+    st.triggers.add_listener_source("ticker");
+    st.triggers.meta.set("ticker", raw(r#"{"name":"ticker","description":"Every minute."}"#));
+    if let Some(s) = studio {
+        st.studio = raw(s);
+    }
+    st
+}
+
+const TRIGGERS_STUDIO: &str = r#"{"title":"t","triggerSources":[{"source":"bank","title":"t","setup":[{"kind":"keys","secret":"bankWebhookSecret","text":"k"},{"kind":"manual","text":"m"}]}]}"#;
+
+fn trigger_diagnostics(st: &State, strict_meta: bool) -> Vec<crate::diag::Diagnostic> {
+    let mut log = Logger::new();
+    let opts = Options { strict_meta, ..Default::default() };
+    trigger_setup::validate_trigger_sources(&mut log, st, &opts);
+    trigger_setup::validate_trigger_setup(&mut log, st, &opts);
+    log.entries()
+}
+
+#[test]
+fn a_fully_declared_trigger_wiring_draws_nothing() {
+    let st = trigger_state(Some(TRIGGERS_STUDIO));
+    assert!(trigger_diagnostics(&st, true).is_empty(), "{:?}", trigger_diagnostics(&st, true));
+}
+
+#[test]
+fn a_trigger_no_source_fires_is_a_warning_and_a_critical_under_strict_meta() {
+    let mut st = trigger_state(Some(TRIGGERS_STUDIO));
+    st.triggers.meta.set("ghost:event", raw(r#"{"name":"ghost:event","description":"d"}"#));
+    let by_code = |all: Vec<crate::diag::Diagnostic>| all.into_iter().filter(|d| d.code.as_deref() == Some(codes::TRIGGER_SOURCE_MISSING)).collect::<Vec<_>>();
+    let loose = by_code(trigger_diagnostics(&st, false));
+    assert!(loose.len() == 1 && loose[0].level == Level::Warn && loose[0].message.contains("'ghost:event'"), "{loose:?}");
+    let strict = by_code(trigger_diagnostics(&st, true));
+    assert!(strict.len() == 1 && strict[0].level == Level::Critical, "{strict:?}");
+}
+
+#[test]
+fn a_source_no_trigger_listens_to_is_always_a_plain_warning() {
+    let mut st = trigger_state(Some(TRIGGERS_STUDIO));
+    st.triggers.add_listener_source("idle");
+    st.triggers.webhook_source_meta.as_mut().unwrap().set("quiet", raw(r#"{"name":"quiet","events":[]}"#));
+    for strict in [false, true] {
+        let got: Vec<_> = trigger_diagnostics(&st, strict).into_iter().filter(|d| d.code.as_deref() == Some(codes::TRIGGER_SOURCE_UNUSED)).collect();
+        assert!(got.len() == 2 && got.iter().all(|d| d.level == Level::Warn), "{got:?}");
+        assert!(got[0].message.contains("'idle'") && got[1].message.contains("'quiet'"), "{got:?}");
+    }
+}
+
+#[test]
+fn a_disabled_trigger_keeps_its_source_used_and_is_never_reported() {
+    let mut st = trigger_state(Some(TRIGGERS_STUDIO));
+    st.triggers.add_listener_source("paused");
+    st.triggers.add_disabled_trigger("paused");
+    st.triggers.add_disabled_trigger("ghost:off");
+    assert!(trigger_diagnostics(&st, true).is_empty(), "{:?}", trigger_diagnostics(&st, true));
+}
+
+#[test]
+fn a_trigger_with_no_description_and_a_webhook_source_with_no_setup_are_flagged_and_strict_meta_fails_them() {
+    let mut st = trigger_state(Some(r#"{"title":"t","triggerSources":[]}"#));
+    // A title does not word a trigger: the description does.
+    st.triggers.meta.set("ticker", raw(r#"{"name":"ticker","title":"Tick"}"#));
+    let loose = trigger_diagnostics(&st, false);
+    let codes_seen: Vec<_> = loose.iter().map(|d| d.code.clone().unwrap()).collect();
+    assert_eq!(codes_seen, [codes::TRIGGER_SETUP_MISSING, codes::TRIGGER_SOURCE_SETUP_MISSING]);
+    assert!(loose.iter().all(|d| d.level == Level::Warn), "{loose:?}");
+    assert!(loose[0].message.contains("Trigger 'ticker' is wired with no `description`"), "{loose:?}");
+    assert!(loose[1].message.contains("triggerSources['bank']"), "{loose:?}");
+    assert!(trigger_diagnostics(&st, true).iter().all(|d| d.level == Level::Critical));
+}
+
+#[test]
+fn a_trigger_with_a_description_and_no_title_draws_nothing() {
+    let st = trigger_state(Some(TRIGGERS_STUDIO));
+    assert!(trigger_diagnostics(&st, true).is_empty());
+}
+
+#[test]
+fn a_keys_step_must_name_a_declared_secret_or_the_sources_credential() {
+    let studio = TRIGGERS_STUDIO.replace("bankWebhookSecret", "BANK_API_KEY");
+    // Neither declared nor the credential: flagged.
+    let st = trigger_state(Some(&studio));
+    let loose = trigger_diagnostics(&st, false);
+    assert!(
+        loose.len() == 1 && loose[0].code.as_deref() == Some(codes::TRIGGER_SOURCE_SECRET_MISMATCH) && loose[0].level == Level::Warn,
+        "{loose:?}"
+    );
+    assert!(loose[0].message.contains("'BANK_API_KEY'") && loose[0].message.contains("'bankWebhookSecret'"), "{loose:?}");
+    assert_eq!(trigger_diagnostics(&st, true)[0].level, Level::Critical);
+    // A defineSecret of the app makes it a valid provider API key step.
+    let mut declared = trigger_state(Some(&studio));
+    declared.secrets.definitions.push(raw(r#"{"secretId":"BANK_API_KEY"}"#));
+    assert!(trigger_diagnostics(&declared, true).is_empty(), "{:?}", trigger_diagnostics(&declared, true));
+    // A source with no `verify` has no credential: a declared secret is fine, an
+    // undeclared one is flagged without the credential detail.
+    let mut no_verify = trigger_state(Some(&studio));
+    no_verify.triggers.webhook_source_meta.as_mut().unwrap().set("bank", raw(r#"{"name":"bank","events":[]}"#));
+    let bad = trigger_diagnostics(&no_verify, false);
+    assert!(bad.len() == 1 && !bad[0].message.contains("credential '"), "{bad:?}");
+    no_verify.secrets.definitions.push(raw(r#"{"secretId":"BANK_API_KEY"}"#));
+    assert!(trigger_diagnostics(&no_verify, true).is_empty());
+}
+
+#[test]
+fn a_webhook_source_name_with_a_colon_is_matched_by_its_longest_prefix() {
+    let mut st = State::default();
+    st.triggers.webhook_source_meta = Some(Default::default());
+    let sources = st.triggers.webhook_source_meta.as_mut().unwrap();
+    sources.set("acme:eu", raw(r#"{"name":"acme:eu","events":["ping"]}"#));
+    sources.set("acme", raw(r#"{"name":"acme","events":["other"]}"#));
+    st.triggers.meta.set("acme:eu:ping", raw(r#"{"name":"acme:eu:ping"}"#));
+    let got = trigger_diagnostics(&st, true);
+    assert!(!got.iter().any(|d| d.code.as_deref() == Some(codes::TRIGGER_SOURCE_MISSING)), "{got:?}");
+    let unused: Vec<_> = got.iter().filter(|d| d.code.as_deref() == Some(codes::TRIGGER_SOURCE_UNUSED)).collect();
+    assert!(unused.len() == 1 && unused[0].message.contains("'acme'") && !unused[0].message.contains("'acme:eu'"), "{got:?}");
+}
+
+#[test]
+fn a_wire_trigger_in_an_addon_is_left_to_the_addon_ban() {
+    let mut st = trigger_state(Some(r#"{"title":"t","triggerSources":[]}"#));
+    st.triggers.meta.set("ghost:ping", raw(r#"{"name":"ghost:ping"}"#));
+    let mut log = Logger::new();
+    let opts = Options { strict_meta: true, is_addon: true, ..Default::default() };
+    trigger_setup::validate_trigger_sources(&mut log, &st, &opts);
+    trigger_setup::validate_trigger_setup(&mut log, &st, &opts);
+    let got: Vec<_> = log.entries().into_iter().filter(|d| matches!(d.code.as_deref(), Some(c) if c == codes::TRIGGER_SOURCE_MISSING || c == codes::TRIGGER_SETUP_MISSING)).collect();
+    assert!(got.is_empty(), "{got:?}");
+}
+
+#[test]
+fn addon_shipped_sources_are_not_reported_unused_or_unset() {
+    let mut st = State::default();
+    st.triggers.webhook_source_meta = Some(Default::default());
+    let sources = st.triggers.webhook_source_meta.as_mut().unwrap();
+    sources.set("pinger", raw(r#"{"name":"pinger","events":["ping"],"packageName":"@acme/pinger"}"#));
+    sources.set("idle", raw(r#"{"name":"idle","events":[],"packageName":"@acme/pinger"}"#));
+    st.triggers.meta.set("pinger:ping", raw(r#"{"name":"pinger:ping"}"#));
+    st.triggers.meta.set("other:thing", raw(r#"{"name":"other:thing"}"#));
+    st.addon_functions.set("other", Default::default());
+    st.addon_studio = raw(
+        r#"{"pinger":{"title":"p","triggerSources":[{"source":"pinger","title":"t","setup":[{"kind":"manual","text":"x"}]}]}}"#,
+    );
+    // The addon words its own triggers, whether it ships the source (`pinger`) or
+    // is only a namespace (`other`): the app's wireTrigger is not reported.
+    let got = trigger_diagnostics(&st, true);
+    assert!(got.is_empty(), "{got:?}");
+}

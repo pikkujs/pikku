@@ -1,8 +1,6 @@
 /**
- * Bun dev server runner — `@pikku/bun-server` (native `Bun.serve` WebSockets).
- * Used when the CLI runs under Bun. The bun-server module is dynamically
- * imported so a node-run CLI never loads its bun-only code; types are pulled via
- * `import type` (erased at runtime).
+ * Serves with `@pikku/bun-server` (native `Bun.serve` WebSockets). The module is
+ * imported in `prepare` so a command that serves nothing never loads it.
  */
 
 import type { Logger } from '@pikku/core/services'
@@ -34,7 +32,7 @@ export class BunServerRunner implements DevServerRunner {
       // Dropped here until now, which silently disabled signed asset reads for
       // every Bun project: `config.content` arrived, but the service that
       // verifies its signatures did not.
-      contentSigningJWT: options.contentSigningJWT,
+      localContent: options.localContent,
       // Read off this options object by the transport, not off `config` — so it
       // has to be forwarded here explicitly, exactly like the JWT above.
       mcpJson: options.mcpJson,

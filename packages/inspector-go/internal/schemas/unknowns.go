@@ -85,7 +85,25 @@ func FindSchemaHoles(schema state.Raw) []Hole {
 			}
 		}
 		if props, ok := n["properties"].(map[string]any); ok {
+			required := map[string]bool{}
+			if list, ok := n["required"].([]any); ok {
+				for _, r := range list {
+					if name, ok := r.(string); ok {
+						required[name] = true
+					}
+				}
+			}
 			for _, name := range sortedKeys(props) {
+				// An optional property that admits nothing is one that must be
+				// absent: `reason?: undefined`, which TypeScript adds to each
+				// member of a union of object literals (`cond ? { a } : { b }`
+				// is `{ a; b?: undefined } | { b; a?: undefined }`). That is the
+				// type saying what it means, not a type the generator lost.
+				if child, ok := props[name].(map[string]any); ok && !required[name] {
+					if not, ok := child["not"].(map[string]any); ok && len(not) == 0 && len(child) == 1 {
+						continue
+					}
+				}
 				visit(props[name], path+"."+name, refs)
 			}
 		}
@@ -107,7 +125,14 @@ func FindSchemaHoles(schema state.Raw) []Hole {
 		}
 		for _, key := range []string{"anyOf", "oneOf", "allOf"} {
 			if members, ok := n[key].([]any); ok {
+				// One option of several that admits nothing changes nothing:
+				// `undefined` in a union such as `JSONValue`. With no other
+				// option left, the union itself admits nothing.
+				skipNever := key != "allOf" && !allNever(members)
 				for _, m := range members {
+					if skipNever && isNever(m) {
+						continue
+					}
 					visit(m, path, refs)
 				}
 			}
@@ -122,7 +147,7 @@ func FindSchemaHoles(schema state.Raw) []Hole {
 // is a type the generator could not follow, and the schema validating the wire
 // is looser than the TypeScript the caller sees. declared maps a schema name to
 // the paths its source wrote as unknown/any.
-func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[string]bool) {
+func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[string]bool, findings map[string]VendorFindings, strictObjects bool) {
 	tm := st.Functions.TypesMap
 	st.Functions.Meta.Each(func(_ string, fm *state.FunctionMeta) {
 		if fm == nil {
@@ -141,8 +166,22 @@ func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[s
 				if !ok {
 					continue
 				}
+				if side.label == "input" {
+					f := findings[schemaName]
+					checkInputFindings(log, fm.PikkuFuncId, schemaName, f, strictObjects)
+					for _, key := range []string{typeName, schemaName} {
+						if ref, ok := st.SchemaLookup.Get(key); ok {
+							ref.OpenObjects = f.OpenObjects
+							st.SchemaLookup.Set(key, ref)
+							break
+						}
+					}
+				}
 				for _, hole := range FindSchemaHoles(schema) {
 					if hole.Kind == "unknown" && declared[schemaName][hole.Path] {
+						log.Diagnostic(diag.Error, diag.ContractTypeIsLoose, fmt.Sprintf(
+							"'%s' %s schema '%s' is `any` or `unknown` at '%s'. Describe the shape, or use `JSONValue` from '@pikku/core/utils' if it really is arbitrary.",
+							fm.PikkuFuncId, side.label, schemaName, hole.Path))
 						continue
 					}
 					what := "admits anything (unknown)"
@@ -160,6 +199,25 @@ func CheckGenerated(log *diag.Logger, st *state.State, declared map[string]map[s
 	})
 }
 
+// isNever is the schema nothing satisfies: `{"not": {}}`.
+func isNever(node any) bool {
+	n, ok := node.(map[string]any)
+	if !ok {
+		return false
+	}
+	not, ok := n["not"].(map[string]any)
+	return ok && len(not) == 0
+}
+
+func allNever(members []any) bool {
+	for _, m := range members {
+		if !isNever(m) {
+			return false
+		}
+	}
+	return true
+}
+
 func sortedKeys(m map[string]any) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -167,4 +225,36 @@ func sortedKeys(m map[string]any) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// checkInputFindings reports what a Zod schema may not hold when it is a
+// function's input. A z.date() can only be fed text over JSON, which it
+// refuses. An object that is not z.strictObject lets a malformed request
+// through, when the project asks for strict objects.
+func checkInputFindings(log *diag.Logger, funcID, schemaName string, f VendorFindings, strictObjects bool) {
+	for _, path := range f.Dates {
+		where := path
+		if where == "" {
+			where = "the schema itself"
+		}
+		log.Diagnostic(diag.Error, diag.SchemaDateNotSupported, fmt.Sprintf(
+			"'%s' input schema '%s' contains a z.date() at %s. "+
+				"An input arrives as JSON, text or argv, none of which carry a Date, so a z.date() can only be fed a string, which it refuses. "+
+				"Use z.coerce.date(), which reads an ISO string and hands the function a Date.",
+			funcID, schemaName, where))
+	}
+	if !strictObjects {
+		return
+	}
+	for _, path := range f.OpenObjects {
+		where := path
+		if where == "" {
+			where = "the schema itself"
+		}
+		log.Diagnostic(diag.Error, diag.SchemaObjectNotStrict, fmt.Sprintf(
+			"'%s' input schema '%s' has an object at %s that is not z.strictObject. "+
+				"strictObjects is on, so an input must refuse keys it does not declare. "+
+				"Use z.strictObject(...), or run `pikku update --update` to rewrite them.",
+			funcID, schemaName, where))
+	}
 }

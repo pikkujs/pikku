@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   buildFunctionGraph,
+  buildAssetGraph,
   formatFunctionGraph,
   nearMatches,
   type GraphState,
@@ -56,7 +57,7 @@ const state = {
       },
     },
   },
-  gateways: { meta: {} },
+  messaging: { meta: {} },
   scheduledTasks: {
     meta: { daily: { pikkuFuncId: 'digest', schedule: '0 8 * * *' } },
   },
@@ -181,6 +182,39 @@ describe('buildFunctionGraph', () => {
     )
   })
 
+  test('a scenario names the functions it drives through its wire calls', () => {
+    const scenarioState = {
+      ...state,
+      workflows: {
+        ...state.workflows,
+        graphMeta: {
+          nightly: {
+            nodes: {
+              c: {
+                nodeId: 'c',
+                flow: 'wireCall',
+                method: 'do',
+                stepName: 'drive',
+                args: ['drive', 'listTodos', ['obj']],
+              },
+              d: {
+                nodeId: 'd',
+                flow: 'wireCall',
+                method: 'setContext',
+                args: [['arr', 'a'], 'not-a-function'],
+              },
+            },
+          },
+        },
+      },
+    } as unknown as GraphState
+    const w = buildFunctionGraph(scenarioState, 'nightlyBody')
+    assert.deepEqual(
+      w.callees.workflowSteps.map((s) => [s.step, s.id]),
+      [['drive', 'listTodos']]
+    )
+  })
+
   test('carries no unresolved or not-recorded section', () => {
     assert.equal('unresolved' in g, false)
     assert.doesNotMatch(
@@ -201,4 +235,38 @@ describe('unknown function', () => {
   test('nearMatches ignores far ids', () => {
     assert.deepEqual(nearMatches(['alpha', 'zzzzzz'], 'alpho'), ['alpha'])
   })
+})
+
+test('asset lookup reads the inspected harness declarations and matches concrete types', () => {
+  const meta = {
+    description: 'Example',
+    sourceFile: 'example.ts',
+    harness: true as const,
+    gates: [],
+    agent: { model: 'default' },
+  }
+  const harness = {
+    gateAgentsMeta: {},
+    harnessesMeta: {
+      generic: { ...meta, name: 'generic', assets: { accepts: ['*/*'] } },
+      maker: { ...meta, name: 'maker', assets: { produces: ['image/png'] } },
+      editor: {
+        ...meta,
+        name: 'editor',
+        assets: { accepts: ['image/*'], produces: ['image/jpeg'] },
+      },
+      other: { ...meta, name: 'other' },
+    },
+  }
+  assert.deepEqual(buildAssetGraph({ harness }, 'Image/PNG'), {
+    mediaType: 'Image/PNG',
+    accepts: ['editor', 'generic'],
+    produces: ['maker'],
+  })
+  assert.deepEqual(buildAssetGraph({}, 'image/jpeg'), {
+    mediaType: 'image/jpeg',
+    accepts: [],
+    produces: [],
+  })
+  assert.throws(() => buildAssetGraph({ harness }, 'image/*'), /concrete/)
 })

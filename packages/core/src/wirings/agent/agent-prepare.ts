@@ -46,7 +46,7 @@ import {
   loadContextMessages,
   trimMessages,
 } from './agent-memory.js'
-import { resolveModelConfig } from './agent-model-config.js'
+import { resolveAgentModel } from './agent-model-config.js'
 import {
   childTraceWire,
   createTrace,
@@ -1145,14 +1145,14 @@ export async function prepareAgentRun(
     instructions = `${instructions}\n\nCurrent context (use these identifiers directly in tool calls — do not ask the user for them):\n${input.context}`
   }
 
-  const resolved = resolveModelConfig(resolvedName, agent)
-
-  if (input.model) {
-    resolved.model = resolveModelConfig(resolvedName, {
-      ...agent,
-      model: input.model,
-    }).model
-  }
+  const resolved = await resolveAgentModel(resolvedName, agent, {
+    packageName,
+    resolver: singletonServices.agentModelResolver,
+    override: input.model,
+    tools: tools.length > 0,
+    stream: !!streamContext,
+    json_schema: !!meta?.outputSchema,
+  })
   if (input.temperature !== undefined) {
     resolved.temperature = input.temperature
   }

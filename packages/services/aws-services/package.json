@@ -1,6 +1,6 @@
 {
   "name": "@pikku/aws-services",
-  "version": "0.12.19",
+  "version": "0.12.21",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -40,18 +40,18 @@
     "@aws-sdk/client-sqs": "^3.732.0",
     "@aws-sdk/cloudfront-signer": "^3.723.0",
     "@aws-sdk/s3-request-presigner": "^3.732.0",
-    "@pikku/core": "^0.12.154"
+    "@pikku/core": "^0.12.176"
   },
   "devDependencies": {
-    "@aws-sdk/client-s3": "^3.1152.0",
-    "@aws-sdk/client-secrets-manager": "^3.1152.0",
-    "@aws-sdk/client-sqs": "^3.1152.0",
-    "@aws-sdk/cloudfront-signer": "^3.1149.0",
-    "@aws-sdk/s3-request-presigner": "^3.1152.0",
-    "@types/sinon": "^22.0.0",
+    "@aws-sdk/client-s3": "^3.1192.0",
+    "@aws-sdk/client-secrets-manager": "^3.1192.0",
+    "@aws-sdk/client-sqs": "^3.1192.0",
+    "@aws-sdk/cloudfront-signer": "^3.1192.0",
+    "@aws-sdk/s3-request-presigner": "^3.1192.0",
+    "@types/sinon": "^22.0.2",
     "sinon": "^22.1.0"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   }
 }

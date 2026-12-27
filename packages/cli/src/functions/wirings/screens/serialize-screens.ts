@@ -168,6 +168,12 @@ export const serializeInstalledAddons = (
           'id'
         )
       : undefined
+    const messaging = manifest.messaging
+      ? keyedBy(manifest.messaging, 'platform')
+      : undefined
+    const triggerSources = manifest.triggerSources
+      ? keyedBy(manifest.triggerSources, 'source')
+      : undefined
     return [
       '  {',
       `    name: ${JSON.stringify(name)},`,
@@ -180,6 +186,10 @@ export const serializeInstalledAddons = (
       ...(things ? [`    things: ${JSON.stringify(things)},`] : []),
       ...(arranged
         ? [`    arrangedScreens: ${JSON.stringify(arranged)},`]
+        : []),
+      ...(messaging ? [`    messaging: ${JSON.stringify(messaging)},`] : []),
+      ...(triggerSources
+        ? [`    triggerSources: ${JSON.stringify(triggerSources)},`]
         : []),
       '  },',
     ].join('\n')
@@ -201,35 +211,77 @@ export const serializeAddonRoles = (
 }
 
 /**
- * `#pikku/screens` for an addon: `definePlugin` typed against the addon's own
- * functions and the message keys of its `messages/en.json`, so a slot's
- * `from`, a thing's `source`, the variants a `copy` words and every message
- * key are checked by tsc. `messageKeys` is undefined when the addon has no
+ * `#pikku/screens` for a package, an addon or the main app: `definePlugin`
+ * typed against the package's own functions and the message keys of its
+ * `messages/en.json`, so a slot's `from`, a thing's `source`, the variants a
+ * `copy` words and every message key are checked by tsc. `messageKeys` is
+ * undefined when the package has no
  * catalog; keys are then any string, and the build's PKU358 still checks them.
+ * `secretNames` are the ids of the package's `defineSecret`s, which a messaging registration's
+ * `keys` step must name (a trigger source's `keys` step may name them too);
+ * with none, any string is accepted and the build's PKU373 still checks it. `wired` are the webhook sources the package wires, which key
+ * `triggerSources` and whose credential a trigger source's `keys` step
+ * names; a list that is empty accepts any string, and the build's PKU377 and
+ * PKU378 still check them.
  */
+export type WiredTriggerNames = {
+  webhookSources: string[]
+  webhookCredentials: string[]
+}
+
+const union = (names: string[]): string =>
+  names.length > 0
+    ? names.map((name) => `  | ${JSON.stringify(name)}`).join('\n')
+    : '  string'
+
 export const serializePluginTypes = (
   rpcMapImport: string,
-  messageKeys: string[] | undefined
+  messageKeys: string[] | undefined,
+  secretNames: string[] = [],
+  wired: WiredTriggerNames = {
+    webhookSources: [],
+    webhookCredentials: [],
+  }
 ): string => {
+  const secrets = union(secretNames)
   const keys =
     messageKeys && messageKeys.length > 0
       ? messageKeys.map((key) => `  | ${JSON.stringify(key)}`).join('\n')
       : '  string'
   return `/**
- * definePlugin, typed against this addon's functions and message keys.
+ * definePlugin, typed against this package's functions and message keys.
  */
 import { definePlugin as untypedDefinePlugin } from '@pikku/core/addon'
 import type { DefinePlugin } from '@pikku/core/addon'
 import type { RPCMap } from '${rpcMapImport}'
 
-/** Every message key of the addon's messages/en.json. */
+/** Every message key of the package's messages/en.json. */
 export type StudioMessageKey =
 ${keys}
 
-/** Declares the screens and nav this addon brings to Pikku Studio, checked against its functions and message keys. */
+/** Every secret the package declares with defineSecret, which a messaging registration's keys step names. */
+export type StudioSecretName =
+${secrets}
+
+/** Every webhook source the package wires or an addon ships, which keys \`triggerSources\`. */
+export type StudioWebhookSourceName =
+${union(wired.webhookSources)}
+
+/** What a trigger source's keys step may name: the credential a webhook source reads its signing secret from, or a secret the package declares with defineSecret (a provider API key). */
+export type StudioCredentialName =
+${union([...new Set([...wired.webhookCredentials, ...secretNames])].sort())}
+
+/**
+ * Declares the screens, nav, messaging and trigger source setups this package brings to Pikku Studio, checked against its functions and message keys.
+ *
+ * @example snippet: addonStudioScreens
+ */
 export const definePlugin = untypedDefinePlugin as DefinePlugin<
   RPCMap,
-  StudioMessageKey
+  StudioMessageKey,
+  StudioSecretName,
+  StudioWebhookSourceName,
+  StudioCredentialName
 >
 `
 }
@@ -247,5 +299,20 @@ export const catalogMessageKeys = (
     return Object.keys(catalog).filter((key) => key !== '$schema')
   } catch {
     return undefined
+  }
+}
+
+/** The webhook sources a project wires, as the typed `definePlugin` keys its `triggerSources` by. */
+export const wiredTriggerNames = (triggers: {
+  webhookSourceMeta: Record<string, { credential?: string }>
+}): WiredTriggerNames => {
+  const sources = Object.entries(triggers.webhookSourceMeta ?? {})
+  return {
+    webhookSources: sources.map(([name]) => name).sort(),
+    webhookCredentials: [
+      ...new Set(
+        sources.map(([, meta]) => meta.credential).filter(Boolean) as string[]
+      ),
+    ].sort(),
   }
 }

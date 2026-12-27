@@ -27,6 +27,9 @@
     "dev",
     // A subcommand, not a binary: a standalone bundle's own `db migrate`.
     "db",
+    // A file, not a binary: the script the agent-models e2e test writes into a
+    // temporary project and runs with `bun run.ts`.
+    "run.ts",
     // Optional system binaries. `@pikku/playwright` probes for ffmpeg and keeps
     // recordings uncompressed when it is absent, and its tests skip without it;
     // ffprobe ships alongside.
@@ -43,7 +46,22 @@
     "go",
   ],
 
+  "workspaces": {
+    "packages/services/redis": {
+      // The workflow test probes this optional system executable and skips when absent.
+      "ignoreBinaries": ["redis-server"],
+    },
+  },
+
   "ignoreIssues": {
+    // Go inspector inputs that exercise skipping test files during i18n discovery.
+    "packages/inspector-go/testdata/source-checks/i18n-calls/skipped.spec.tsx": [
+      "unlisted",
+    ],
+    "packages/inspector-go/testdata/source-checks/i18n-calls/skipped.test.ts": [
+      "unlisted",
+    ],
+
     // `@sdk/<backend>` is a tsconfig and bundler alias onto a backend's
     // generated SDK in `.pikku/sdk/`, not an npm package. On a clean checkout the
     // generated file is not there yet, so knip cannot follow the alias.

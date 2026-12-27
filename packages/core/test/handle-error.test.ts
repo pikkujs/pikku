@@ -6,6 +6,7 @@ import {
   NotFoundError,
   BadRequestError,
   ForbiddenError,
+  ServiceUnavailableError,
   MissingScopeError,
 } from '../src/errors/errors.js'
 import { resetPikkuState } from '../src/pikku-state.js'
@@ -528,5 +529,81 @@ describe('handleHTTPError', () => {
         (w) => typeof w.args[0] === 'string' && w.args[0].includes('Warning id')
       )
     )
+  })
+
+  test('should log the cause of a server error the client only sees generically', () => {
+    const logger = createMockLogger()
+    const http = createMockHTTP()
+
+    handleHTTPError(
+      new ServiceUnavailableError('agentRunner not configured'),
+      http as any,
+      'tracker-503',
+      logger as any,
+      [],
+      true,
+      false
+    )
+
+    assert.strictEqual(http._state.statusCode, 503)
+    assert.notStrictEqual(
+      http._state.jsonBody.message,
+      'agentRunner not configured'
+    )
+    assert.deepStrictEqual(logger._logs, [
+      { level: 'error', args: ['Error id: tracker-503'] },
+      { level: 'error', args: ['agentRunner not configured'] },
+    ])
+  })
+
+  test('should log a server error once when its status is also in logWarningsForStatusCodes', () => {
+    const logger = createMockLogger()
+
+    handleHTTPError(
+      new ServiceUnavailableError('down'),
+      createMockHTTP() as any,
+      undefined,
+      logger as any,
+      [503],
+      true,
+      false
+    )
+
+    assert.deepStrictEqual(logger._logs, [{ level: 'error', args: ['down'] }])
+  })
+
+  test('should log the id of an unknown error at error level', () => {
+    const logger = createMockLogger()
+
+    handleHTTPError(
+      new Error('boom'),
+      createMockHTTP() as any,
+      'tracker-500',
+      logger as any,
+      [],
+      true,
+      false
+    )
+
+    assert.deepStrictEqual(logger._logs, [
+      { level: 'error', args: ['boom'] },
+      { level: 'error', args: ['Error id: tracker-500'] },
+    ])
+  })
+
+  test('should not log a client error at error level', () => {
+    const logger = createMockLogger()
+
+    handleHTTPError(
+      new BadRequestError('bad'),
+      createMockHTTP() as any,
+      'tracker-400',
+      logger as any,
+      [],
+      true,
+      false
+    )
+
+    assert.deepStrictEqual(logger._logs, [])
   })
 })

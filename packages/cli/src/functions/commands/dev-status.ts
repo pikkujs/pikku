@@ -1,13 +1,10 @@
-import { join } from 'node:path'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { readDevAddress } from './dev-address.js'
 
 /** Reports whether `pikku dev` is running for this project, where, and whether its last codegen pass failed. */
 export const devStatus = pikkuSessionlessFunc<{}, void>({
   func: async ({ config }) => {
-    const address = readDevAddress(
-      config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
-    )
+    const address = readDevAddress(config.runtimeDir)
     if (!address) {
       process.stdout.write('pikku dev is not running.\n')
       process.exitCode = 1

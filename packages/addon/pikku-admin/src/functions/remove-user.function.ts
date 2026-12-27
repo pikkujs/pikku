@@ -1,3 +1,4 @@
+import { ForbiddenError } from '@pikku/core/errors'
 import { pikkuFunc } from '#pikku/addon/function'
 import { deleteAuthUser } from '@pikku/better-auth'
 import { Success, UserRef } from '../lib/user.schemas.js'
@@ -13,7 +14,7 @@ export const removeUser = pikkuFunc({
   output: Success,
   func: async ({ auth }, { userId }, { session }) => {
     if (userId === session?.userId) {
-      throw new Error('You cannot delete yourself')
+      throw new ForbiddenError('You cannot delete yourself')
     }
     await deleteAuthUser(auth, userId)
     return { success: true }

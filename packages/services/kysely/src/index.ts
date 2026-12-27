@@ -1,3 +1,4 @@
+export { KyselyMessagingStore } from './kysely-messaging-store.js'
 export { KyselyChannelStore } from './kysely-channel-store.js'
 export { KyselyEventHubStore } from './kysely-eventhub-store.js'
 export { KyselyWorkflowService } from './kysely-workflow-service.js'
@@ -17,6 +18,11 @@ export { KyselyWebhookService } from './kysely-webhook-service.js'
 export { KyselyTriggerSourceStore } from './kysely-trigger-source-store.js'
 export { KyselyLeaseService } from './kysely-lease-service.js'
 export { KyselyRateLimitService } from './kysely-rate-limit-service.js'
+export { KyselyGraphService } from './kysely-graph-service.js'
+export { KyselyTimeSeriesService } from './kysely-time-series-service.js'
+export { KyselyCacheService } from './kysely-cache-service.js'
+export { KyselyIncidentStore } from './kysely-incident-store.js'
+export { KyselyAttentionResultStore } from './kysely-attention-result-store.js'
 export { KyselyKeyStore } from './kysely-key-store.js'
 export { KyselyIncomingWebhookService } from './kysely-incoming-webhook-service.js'
 export {
@@ -38,13 +44,7 @@ export { KyselyVirtualUserScheduleStore } from './kysely-virtual-user-schedule-s
 // Re-exported so a generated file that constructs the services above opens and
 // types its database with the same copy of kysely those services were built
 // against, rather than a second copy the project may resolve on its own.
-export {
-  CamelCasePlugin,
-  Kysely,
-  MysqlDialect,
-  PostgresDialect,
-  sql,
-} from 'kysely'
+export { CamelCasePlugin, Kysely, PostgresDialect, sql } from 'kysely'
 
 export {
   SerializePlugin,
@@ -74,6 +74,8 @@ export {
 } from './classification-crypto.js'
 export {
   agentSchema,
+  aiGatewaySchema,
+  aiGatewayUsageSchema,
   analyticsSchema,
   auditSchema,
   channelSchema,
@@ -84,6 +86,13 @@ export {
   keySchema,
   leaseSchema,
   rateLimitSchema,
+  cacheSchema,
+  graphSchema,
+  timeSeriesSchema,
+  loroSchema,
+  incidentsSchema,
+  messagingSchema,
+  attentionSchema,
   scopeSchema,
   secretSchema,
   sessionSchema,
@@ -92,11 +101,13 @@ export {
   virtualUserSchema,
   webhookSchema,
   workflowSchema,
+  workflowStorageSchema,
   pikkuSchemas,
   requiredPikkuSchemas,
   applyPikkuSchemas,
   compilePikkuSchemas,
   requirePikkuSchema,
+  hasPikkuSchema,
   resolveRequirements,
   withUserTable,
   checkName,
@@ -117,3 +128,13 @@ export type {
   VirtualUserScheduleStore,
   VirtualUserScheduleRecord,
 } from '@pikku/core/virtual-user'
+
+export { postgresVirtualColumnProblem } from './schema/server-capabilities.js'
+export {
+  KyselyAIGatewayService,
+  type AIGatewayDB,
+} from './kysely-ai-gateway-service.js'
+export {
+  KyselyAIGatewayUsageService,
+  type AIGatewayUsageDB,
+} from './kysely-ai-gateway-usage-service.js'

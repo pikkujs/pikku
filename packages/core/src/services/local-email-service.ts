@@ -1,8 +1,12 @@
 import type {
-  EmailService,
+  EmailTemplateReference,
   SendEmailInput,
   SendEmailResult,
 } from './email-service.js'
+import type {
+  TemplateRender,
+  TemplateRenderingEmailService,
+} from './template-email-service.js'
 
 /**
  * An {@link EmailService} for development that sends nothing. It logs the
@@ -11,7 +15,14 @@ import type {
  *
  * @example snippet: shopServices
  */
-export class LocalEmailService implements EmailService {
+export class LocalEmailService implements TemplateRenderingEmailService {
+  /**
+   * Set by `pikku dev` when the project has emails: renders a template from
+   * where it is built, read again when it changed, which a
+   * `TemplateEmailService` prefers to the emails it was given.
+   */
+  renderTemplate?: TemplateRender<EmailTemplateReference>
+
   async send(input: SendEmailInput): Promise<SendEmailResult> {
     const payload: Record<string, unknown> = {
       type: 'email',

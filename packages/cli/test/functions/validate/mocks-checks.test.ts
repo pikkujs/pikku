@@ -6,10 +6,13 @@ import { describe, test } from 'node:test'
 import {
   mockedFunctions,
   runMockedFunctionChecks,
-  runMocksChecks,
-  usesMocks,
 } from '../../../src/functions/validate/mocks-checks.js'
+import { CheckProjects } from '../../../src/functions/validate/check-projects.js'
+import { mocks } from '../../../src/functions/validate/checks/mocks.check.js'
 import { planValidation } from '../../../src/functions/validate/validate-registry.js'
+
+const runMocksChecks = (root: string) => new CheckProjects().run(mocks, root)
+const usesMocks = (root: string) => new CheckProjects().applies(mocks, root)
 
 const write = async (root: string, rel: string, text: string) => {
   const path = join(root, rel)

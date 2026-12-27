@@ -6,6 +6,7 @@
 // ===== FILE: packages/functions/src/functions/analyze-image.function.ts =====
 import { z } from 'zod'
 import { pikkuFunc } from '#pikku/function'
+import { ServiceUnavailableError } from '#pikku/error'
 //~ The model is CONFIG, not a hardcoded literal — wire it once so it is swappable per
 //~ stage without touching this function. defineVariable/defineSecret come from the
 //~ generated leaves (see the wire-config scaffold); keep this in its OWN *.config.ts file.
@@ -50,7 +51,7 @@ export const analyzeImage = pikkuFunc({
     if (!agentRunner) {
       //~ Only fires if the AI credentials were not injected (LITELLM_PROXY_URL /
       //~ LITELLM_API_KEY missing). Surface it — never swallow the error.
-      throw new Error('agentRunner not configured — AI is unavailable in this stage')
+      throw new ServiceUnavailableError('agentRunner not configured — AI is unavailable in this stage')
     }
     const model = await variables.get('AI_VISION_MODEL')
     //~ One non-streaming completion. The image rides in the message `content` array as

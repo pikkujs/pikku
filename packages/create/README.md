@@ -32,9 +32,10 @@ By default this creates `./my-app`. Use `--name` to override it.
 The starter template is downloaded from
 [`pikkujs/starter-template`](https://github.com/pikkujs/starter-template) at its
 latest `main`, never a pinned commit. `--version <ref>` downloads another
-branch, tag or commit of that repository instead. For every other template,
-`--version` names a ref of `pikkujs/pikku` (of `pikkujs/nextjs-app-starter` for
-`nextjs-full`), and the default is `main`.
+branch, tag or commit of that repository instead. For a recipe,
+`--version` names a ref of `pikkujs/pikku`; for another template, a ref of its
+own repository (`pikkujs/nextjs-app-starter` for `nextjs-full`, see below for
+`online-shop`).
 
 If a downloaded template is empty or has no `package.json`, `create-pikku` exits
 with a non-zero status and creates no project.
@@ -57,6 +58,66 @@ For every template, if installing or a setup step fails, `create-pikku` exits wi
 a non-zero status and does not report the setup as complete. The project files
 stay in place.
 
+### Templates and recipes
+
+`create-pikku` offers two kinds of project:
+
+- **Templates** are full apps, each downloaded from its own repository:
+  `starter` (the default), `online-shop` and `nextjs-full`. Pass `--template`.
+- **Recipes** are only the parts needed to run Pikku in one place (Express,
+  AWS Lambda, BullMQ, …), downloaded from `recipes/` in `pikkujs/pikku`. Pass
+  `--recipe`. `--template` still accepts a recipe name, as it always has.
+
+`--variations` asks which kind first, then which one.
+
+### The online shop
+
+```bash
+bun create pikku --template online-shop --name my-shop
+```
+
+The shop is downloaded from
+[`pikkujs/template-online-shop`](https://github.com/pikkujs/template-online-shop)
+at its `pikku-0.13` branch (`--version <ref>` names another). That repository
+also feeds the examples on pikku.dev, so before anything is written to your
+project, `create-pikku` removes what exists only for the website:
+
+- every `@snippet` marker line (`// @snippet start …`, `-- @snippet end …`,
+  `hide`, `show`, `keep`, `skip`);
+- `**/*.example.*`, `**/client-examples.ts` and `pikku.example.config.json`;
+- every root `package.json` script except `prebuild`, `build`, `dev`, `test`,
+  `tsc`, `lint`, `format`, `format:check`, `db:generate`, `db:migrate`,
+  `db:reset` and `validate`.
+
+If a file that stays imports a file that would be removed, or a script that
+stays runs one that would be removed, `create-pikku` stops and creates no
+project, naming the import.
+
+A template can state these rules itself in a `template.json` at its root,
+which replaces the defaults above and is removed from the project:
+
+```json
+{
+  "strip": {
+    "files": ["**/*.example.*", "pikku.example.config.json"],
+    "snippetMarkers": true,
+    "scripts": { "keep": ["prebuild", "build", "dev", "test", "tsc"] }
+  }
+}
+```
+
+`files` are globs matched against the whole path from the template root (`**`
+spans directories, `*` does not). Without `scripts`, every script stays; without
+`snippetMarkers: true`, the markers stay. An unknown key is an error.
+
+Like the starter, the shop uses Bun only. After creating it:
+
+```bash
+cd my-shop
+bunx --bun pikku db migrate
+bun run dev
+```
+
 ### Variations Mode
 
 Use `--variations` to access the full template picker and interactive options:
@@ -77,7 +138,8 @@ npm create pikku@latest -- --template express --name my-app --install --package-
 
 | Option                        | Short | Description                           | Example                  |
 | ----------------------------- | ----- | ------------------------------------- | ------------------------ |
-| `--template <template>`       | `-t`  | Template to use                       | `--template express`     |
+| `--template <template>`       | `-t`  | Full app to create (or a recipe name) | `--template online-shop` |
+| `--recipe <recipe>`           | `-r`  | Recipe to create                      | `--recipe express`       |
 | `--name <name>`               | `-n`  | Project name                          | `--name my-app`          |
 | `--install`                   | `-i`  | Install dependencies automatically    | `--install`              |
 | `--package-manager <manager>` | `-p`  | Package manager to use                | `--package-manager yarn` |
@@ -89,7 +151,15 @@ npm create pikku@latest -- --template express --name my-app --install --package-
 
 ## Available Templates
 
-### Server Templates
+| Template      | Description                                                   |
+| ------------- | ------------------------------------------------------------- |
+| `starter`     | Opinionated starter (default; `starter-template` still works) |
+| `online-shop` | Online shop: catalogue, basket, checkout workflow, emails     |
+| `nextjs-full` | Next.js book application                                      |
+
+## Available Recipes
+
+### Server Recipes
 
 | Template               | Description                   | Features                        |
 | ---------------------- | ----------------------------- | ------------------------------- |
@@ -104,22 +174,21 @@ npm create pikku@latest -- --template express --name my-app --install --package-
 | `uws`                  | uWebSockets.js template       | HTTP, Channels, Scheduled tasks |
 | `ws`                   | WebSocket server template     | HTTP, Channels, Scheduled tasks |
 
-### Queue Templates
+### Queue Recipes
 
 | Template  | Description                 | Features         |
 | --------- | --------------------------- | ---------------- |
 | `bullmq`  | BullMQ Redis queue template | Queue processing |
 | `pg-boss` | PostgreSQL queue template   | Queue processing |
 
-### Full-Stack Templates
+### Full-Stack Recipes
 
-| Template           | Description                  | Features         |
-| ------------------ | ---------------------------- | ---------------- |
-| `nextjs`           | Next.js hello world template | HTTP, Full-stack |
-| `nextjs-full`      | Next.js book application     | HTTP, Full-stack |
-| `starter-template` | Opinionated starter template | HTTP, Full-stack |
+| Recipe     | Description                             | Features         |
+| ---------- | --------------------------------------- | ---------------- |
+| `nextjs`   | Next.js hello world                     | HTTP, Full-stack |
+| `tanstack` | TanStack Start frontend served by Pikku | HTTP, Full-stack |
 
-### Specialized Templates
+### Specialized Recipes
 
 | Template     | Description                   | Features |
 | ------------ | ----------------------------- | -------- |
@@ -157,7 +226,7 @@ npm create pikku@latest -- --template express-middleware --name test-app --packa
 ### Starter Template
 
 ```bash
-npm create pikku@latest -- --template starter-template --frontend app --name my-app
+npm create pikku@latest -- --template starter --frontend app --name my-app
 ```
 
 ## Features

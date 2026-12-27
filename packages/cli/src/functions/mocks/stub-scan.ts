@@ -69,7 +69,7 @@ const isSourceFile = (path: string): boolean =>
 const sourceFiles = (dir: string): string[] => {
   const out: string[] = []
   const walk = (current: string) => {
-    for (const entry of readdirSync(current)) {
+    for (const entry of readdirSync(current).sort()) {
       const full = join(current, entry)
       if (statSync(full).isDirectory()) {
         if (!SKIP_DIRS.has(entry)) walk(full)
@@ -114,6 +114,7 @@ const gitFiles = (dir: string): string[] | undefined => {
 export const frontendRoots = (rootDir: string): string[] => {
   try {
     return readdirSync(join(rootDir, 'apps'))
+      .sort()
       .map((app) => join(rootDir, 'apps', app, 'src'))
       .filter((dir) => {
         try {

@@ -29,7 +29,11 @@ export type AttentionFuncBody<Services = any> = (
   data: AttentionFuncInput,
   wire: PikkuWire
 ) =>
-  AttentionScore | void | undefined | Promise<AttentionScore | void | undefined>
+  | AttentionScore
+  | null
+  | void
+  | undefined
+  | Promise<AttentionScore | null | void | undefined>
 
 /** The declaration `pikkuAttentionFunc` returns. */
 export type PikkuAttentionFunc<Services = any> = {
@@ -37,8 +41,20 @@ export type PikkuAttentionFunc<Services = any> = {
   widget: string
   /** How often the stored result is refreshed, as a duration: `1m`, `15m`, `2h`, `1d`. */
   every: string
+  /** Overrides `ATTENTION_CHECK_TIMEOUT_MS` for this func: how long one check of one project may take on the timer, in milliseconds. */
+  timeout?: number
   func: AttentionFuncBody<Services>
 }
+
+/**
+ * What runs each widget: its `every`, `timeout` and check. The registry gives
+ * the funcs themselves; the generated scaffold gives an `rpc.invoke` per widget,
+ * so each func can be deployed apart from the timer.
+ */
+export type AttentionWidgets = Record<
+  string,
+  Pick<PikkuAttentionFunc, 'every' | 'timeout' | 'func'>
+>
 
 /** Inspector-free metadata for every attention func, keyed by widget id. */
 export type AttentionFuncMeta = Record<
@@ -46,6 +62,7 @@ export type AttentionFuncMeta = Record<
   {
     widget: string
     every: string
+    timeout?: number
     /** The cron expression `every` refreshes on. */
     schedule: string
     sourceFile?: string
@@ -62,9 +79,9 @@ export type AttentionFuncMeta = Record<
 export type AttentionStatus = 'attention' | 'quiet' | 'failed'
 
 /** The latest stored run of one attention func for one project. */
-export type AttentionResult = {
+export type AttentionResult<Widget extends string = string> = {
   projectKey: string
-  widget: string
+  widget: Widget
   status: AttentionStatus
   /** Set when `status` is `attention`. */
   score?: AttentionScore

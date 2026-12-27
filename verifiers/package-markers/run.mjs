@@ -2,6 +2,8 @@
  * A root project whose workspace holds an addon and a main package, found by their markers.
  *
  *   1. pikku all at the root runs pikku all in the addon, then in the main package
+ *   1c. nothing that pass wrote counts as a change to a watcher of the whole project
+ *       (the addon's packed SDK tarball among it), or every run would wake the next
  *   1b. pikku all from the main package, given the root config by a relative path
  *       (`-c ../../pikku.config.json`), reads that same file in every pass it starts:
  *       it succeeds and writes no .pikku above the project
@@ -21,6 +23,9 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(here, '../..')
 const PIKKU = join(repoRoot, 'packages/cli/dist/bin/pikku.js')
+const { findChangesSince } = await import(
+  join(repoRoot, 'packages/cli/dist/src/utils/watch-status.js')
+)
 const TSX = join(repoRoot, 'node_modules/.bin/tsx')
 const fail = (message) => {
   console.error(`✗ ${message}`)
@@ -30,12 +35,24 @@ const fail = (message) => {
 for (const dir of ['.', 'packages/tools', 'packages/app']) {
   rmSync(join(here, dir, '.pikku'), { recursive: true, force: true })
 }
+const codegenStartedAt = Date.now()
 const run = spawnSync('node', [PIKKU, 'all'], { cwd: here, encoding: 'utf8' })
 if (run.status !== 0) {
   console.error(run.stdout + run.stderr)
   fail('pikku all failed at the root')
 }
 console.log('✓ pikku all ran at the root')
+
+const counted = findChangesSince(
+  { codegenDirs: [here], typecheckDirs: [] },
+  codegenStartedAt
+).map(({ path }) => path.slice(here.length + 1))
+if (counted.length) {
+  fail(
+    `pikku all wrote files a watcher counts as source changes, so each run would start the next: ${counted.join(', ')}`
+  )
+}
+console.log('✓ nothing pikku all wrote counts as a change to the watcher')
 
 for (const pkg of ['tools', 'app']) {
   if (!existsSync(join(here, 'packages', pkg, '.pikku'))) {
@@ -44,19 +61,28 @@ for (const pkg of ['tools', 'app']) {
 }
 console.log('✓ the addon and the main package were generated')
 
-const above = [1, 2, 3].map((up) => join(here, ...Array(up).fill('..'), '.pikku'))
-const relative = spawnSync('node', [PIKKU, 'all', '-c', '../../pikku.config.json'], {
-  cwd: join(here, 'packages/app'),
-  encoding: 'utf8',
-})
+const above = [1, 2, 3].map((up) =>
+  join(here, ...Array(up).fill('..'), '.pikku')
+)
+const relative = spawnSync(
+  'node',
+  [PIKKU, 'all', '-c', '../../pikku.config.json'],
+  {
+    cwd: join(here, 'packages/app'),
+    encoding: 'utf8',
+  }
+)
 const strays = above.filter((dir) => existsSync(dir))
 for (const dir of strays) rmSync(dir, { recursive: true, force: true })
 if (relative.status !== 0) {
   console.error(relative.stdout + relative.stderr)
   fail('pikku all from the main package with a relative -c failed')
 }
-if (strays.length) fail(`a relative -c wrote outside the project: ${strays.join(', ')}`)
-console.log('✓ a relative -c from the main package reads the root config in every pass')
+if (strays.length)
+  fail(`a relative -c wrote outside the project: ${strays.join(', ')}`)
+console.log(
+  '✓ a relative -c from the main package reads the root config in every pass'
+)
 
 const virtualUsers = JSON.parse(
   readFileSync(
@@ -81,7 +107,7 @@ console.log(
 
 const http = JSON.parse(
   readFileSync(
-    join(here, '.pikku/http/pikku-http-wirings-meta.gen.json'),
+    join(here, 'packages/app/.pikku/http/pikku-http-wirings-meta.gen.json'),
     'utf8'
   )
 )
@@ -130,13 +156,13 @@ console.log(
 )
 
 const bootstrap = readFileSync(
-  join(here, '.pikku/pikku-bootstrap.gen.ts'),
+  join(here, 'packages/app/.pikku/pikku-bootstrap.gen.ts'),
   'utf8'
 )
 if (/packages\/app\/\.pikku/.test(bootstrap)) {
   fail("the root bootstrap imports the main package's own bootstrap")
 }
-if (!bootstrap.includes('packages/app/src/app.wiring')) {
+if (!bootstrap.includes('../src/app.wiring')) {
   fail("the root bootstrap does not import the main package's wirings")
 }
 console.log(

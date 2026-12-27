@@ -162,9 +162,9 @@ wireAddon({
   })
   test('namespacesUsed reads the graph node functions', () => {
     const files = {
-      'a/a.graph.ts': `nodes: { x: "gmail:messageSend", y: "graph:sort", z: "stubFn" }`,
+      'a/a.flow.ts': `nodes: { x: "gmail:messageSend", y: "flow:sort", z: "stubFn" }`,
     }
-    assert.deepEqual([...namespacesUsed(files)].sort(), ['gmail', 'graph'])
+    assert.deepEqual([...namespacesUsed(files)].sort(), ['flow', 'gmail'])
   })
 })
 
@@ -190,12 +190,12 @@ describe('runSetup', () => {
           out: '◇◆ pikku ::\n{"nodes":{"a":{},"b":{}},"missingRequiredInputs":{"a":["to"]},"stubs":["b"]}',
         }
       },
-      ['graph', 'gmail', 'graph'],
+      ['flow', 'gmail', 'flow'],
       ['Gmail Ops'],
       (m) => out.push(m)
     )
     assert.deepEqual(calls, [
-      'addons add graph',
+      'addons add flow',
       'addons add gmail',
       'all --tsc-summary',
       'meta workflows get Gmail Ops',

@@ -10,13 +10,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { cp, mkdir, rm, writeFile, copyFile } from 'node:fs/promises'
 import type { InspectorState } from '@pikku/inspector'
 import { PikkuError } from '@pikku/core/errors'
-import type { GatewaysMeta } from '@pikku/core/gateway'
+import type { MessagingMeta } from '@pikku/core/messaging'
 
 import {
   analyzeDeployment,
   serverlessSseRoutes,
   unroutedHttpWirings,
-  unservedGateways,
+  unservedMessaging,
 } from './analyzer/index.js'
 import type { GroupingConfig } from './analyzer/index.js'
 import { withoutScenarios } from '../functions/wirings/scenarios/scenario-partition.js'
@@ -32,7 +32,10 @@ import {
   type SqliteBuildTarget,
 } from '../functions/db/sqlite/sqlite-library.js'
 import { stageEmbeddedFiles } from './embedded-assets.js'
-import { assertFrontendBuilt } from '../utils/frontend.js'
+import {
+  assertFrontendBuilt,
+  assertSsrFrontendBuilt,
+} from '../utils/frontend.js'
 import type { Bundler } from './bundler/bundler.interface.js'
 import { getDeadGenFilePatterns } from './bundler/bundler.js'
 import { verifyUnitsRuntime } from './runtime-verifier.js'
@@ -57,7 +60,7 @@ export interface BuildLogger {
   debug(msg: string): void
 }
 
-type UnservedGateway = Pick<GatewaysMeta[string], 'name' | 'type' | 'route'>
+type UnservedMessaging = Pick<MessagingMeta[string], 'name' | 'type' | 'route'>
 
 export interface BuildPipelineResult {
   manifest: DeploymentManifest
@@ -69,8 +72,8 @@ export interface BuildPipelineResult {
   bundleErrors: Array<{ unitName: string; error: string }>
   codegenErrors: Array<{ unitName: string; error: string }>
   unroutedWirings: HttpRouteInfo[]
-  /** `wireGateway`s no unit serves — websocket and listener gateways. */
-  unservedGateways: UnservedGateway[]
+  /** Inbound messaging registrations that require a standalone deployment. */
+  unservedMessaging: UnservedMessaging[]
 }
 
 /**
@@ -90,7 +93,7 @@ export async function stageMigrations(
   providerDir: string
 ): Promise<void> {
   const dbDir = join(projectDir, 'db')
-  for (const engine of ['sqlite', 'postgres', 'mysql']) {
+  for (const engine of ['sqlite', 'postgres']) {
     const target = join(providerDir, 'db', engine)
     await rm(target, { recursive: true, force: true })
     await rm(join(providerDir, 'db', `${engine}-dev-seed.sql`), { force: true })
@@ -112,7 +115,7 @@ export async function stageMigrations(
 export function describeBuildFailure(
   result: Pick<
     BuildPipelineResult,
-    'bundleErrors' | 'codegenErrors' | 'unroutedWirings' | 'unservedGateways'
+    'bundleErrors' | 'codegenErrors' | 'unroutedWirings' | 'unservedMessaging'
   >
 ): string | null {
   const failures = [
@@ -120,8 +123,12 @@ export function describeBuildFailure(
     ...result.bundleErrors.map((e) => `bundle ${e.unitName}: ${e.error}`),
   ]
   const unrouted = result.unroutedWirings ?? []
-  const gateways = result.unservedGateways ?? []
-  if (failures.length === 0 && unrouted.length === 0 && gateways.length === 0) {
+  const messaging = result.unservedMessaging ?? []
+  if (
+    failures.length === 0 &&
+    unrouted.length === 0 &&
+    messaging.length === 0
+  ) {
     return null
   }
   const parts: string[] = []
@@ -138,18 +145,18 @@ export function describeBuildFailure(
           .join('\n  ')
     )
   }
-  if (gateways.length > 0) {
+  if (messaging.length > 0) {
     parts.push(
-      `Deploy build failed — ${gateways.length} gateway(s) cannot be deployed to separate units; only webhook gateways can:\n  ` +
-        gateways.map(describeUnservedGateway).join('\n  ') +
+      `Deploy build failed — ${messaging.length} messaging registrations require a standalone deployment. Only webhooks can run in separate units.\n  ` +
+        messaging.map(describeUnservedMessaging).join('\n  ') +
         `\n  Serve them from a standalone deploy, or change them to type: 'webhook'.`
     )
   }
   return parts.join('\n\n')
 }
 
-export const describeUnservedGateway = (gateway: UnservedGateway) =>
-  `${gateway.name} (${gateway.type}${gateway.route ? ` ${gateway.route}` : ''})`
+export const describeUnservedMessaging = (messaging: UnservedMessaging) =>
+  `${messaging.name} (${messaging.type}${messaging.route ? ` ${messaging.route}` : ''})`
 
 const MERGED_SERVER_UNIT_NAME = 'pikku-server-container'
 const UNITS_DIR_NAME = 'units'
@@ -251,18 +258,12 @@ export async function resolveStandaloneDb(
     }
   | undefined
 > {
-  const chosen = await detectDatabaseDialect(
+  const engine = await detectDatabaseDialect(
     projectDir,
     sourceDirs,
     logger,
     'a standalone build'
   )
-  if (chosen === 'mysql') {
-    throw new Error(
-      'This project is on MySQL, and the standalone bundle has no MySQL driver yet — it opens a SQLite file or a postgres.js connection. Build it as a server deployment, or run it against sqlite or postgres.'
-    )
-  }
-  const engine = chosen
   if (!engine) return undefined
 
   // Absent for a database whose schema is created outside the migrator, which
@@ -329,6 +330,7 @@ export async function runBuildPipeline(options: {
     dir: string
     urlPrefix: string
     spaFallback: boolean
+    ssr?: boolean
   }
   deployDir?: string
   /** The shared `.pikku`: db assets and services are project-wide. */
@@ -349,19 +351,26 @@ export async function runBuildPipeline(options: {
    * absent.
    */
   sqliteExtensions?: string[]
+  /**
+   * The content the project configures, resolved for this backend. The
+   * standalone entry builds the `content` service from it.
+   */
+  content?: EntryGenerationContext['content']
   /** `deploy.embed` from pikku.config.json: files a standalone binary carries. */
   embed?: Record<string, string>
   /** Emit sourcemaps + per-unit `metafile.json` (debug-only). Default false. */
   debugArtifacts?: boolean
   /** Overrides the provider's own choice when set. See PikkuCLIConfig. */
   mangleIdentifiers?: boolean
+  /** `deploy.splitting`; applied only where the provider ships the chunks. */
+  splitting?: boolean
   /**
    * The resolved modules the host passed with `--platformServices`. The build
    * is refused when the provider does not include them.
    */
   platformServices?: readonly string[]
   logger: BuildLogger
-  /** Runtime-specific bundler (esbuild for node, Bun.build for bun). */
+  /** Bun.build, or esbuild when `deploy.bundler` asks for it. */
   bundler: Bundler
 }): Promise<BuildPipelineResult> {
   const {
@@ -372,10 +381,16 @@ export async function runBuildPipeline(options: {
     getEntryContext,
     debugArtifacts,
     mangleIdentifiers,
+    splitting,
     logger,
     bundler,
   } = options
   assertProviderTakesPlatformServices(provider, options.platformServices)
+  if (splitting && !provider.shipsBundleChunks) {
+    logger.info(
+      `deploy.splitting does not apply to ${provider.name}; bundling into one file`
+    )
+  }
   const deployDir = options.deployDir ?? join(projectDir, '.deploy')
   const providerDir = join(deployDir, provider.deployDirName)
 
@@ -399,9 +414,9 @@ export async function runBuildPipeline(options: {
   const unroutedWirings = provider.singleUnit
     ? []
     : unroutedHttpWirings(inspectorState.http.meta, manifest.units)
-  const unservedGatewayList = provider.singleUnit
+  const unservedMessagingList = provider.singleUnit
     ? []
-    : unservedGateways(inspectorState.gateways?.meta, manifest).map(
+    : unservedMessaging(inspectorState.messaging?.meta, manifest).map(
         ({ name, type, route }) => ({ name, type, route })
       )
 
@@ -440,12 +455,10 @@ export async function runBuildPipeline(options: {
 
     let frontendMount: { urlPrefix: string; spaFallback: boolean } | undefined
     if (options.frontend) {
-      await assertFrontendBuilt(options.frontend.dir)
-      const keys = await materializeFrontend(options.frontend.dir, unitDir)
-      frontendMount = {
-        urlPrefix: options.frontend.urlPrefix,
-        spaFallback: options.frontend.spaFallback,
-      }
+      const { dir, urlPrefix, spaFallback, ssr } = options.frontend
+      await (ssr ? assertSsrFrontendBuilt(dir) : assertFrontendBuilt(dir))
+      const keys = await materializeFrontend(dir, unitDir, { ssr })
+      frontendMount = { urlPrefix, spaFallback, ...(ssr && { ssr }) }
       logger.info(`Frontend: ${keys.length} files from ${options.frontend.dir}`)
     }
 
@@ -464,7 +477,11 @@ export async function runBuildPipeline(options: {
         inspectorState
       ) as EntryGenerationContext),
       frontend: frontendMount,
+      requiredServices: inspectorState.serviceAggregation.requiredServices,
       embedded: embedded.length > 0,
+      ...(options.content && provider.buildsLocalContent
+        ? { content: options.content }
+        : {}),
       version: resolveProjectVersion(projectDir),
       db: await resolveStandaloneDb(
         projectDir,
@@ -478,7 +495,8 @@ export async function runBuildPipeline(options: {
           // Only the compiled bun binary is cross-built; see the standalone
           // adapter's `bun build --compile --target`.
           compileTarget: provider.bundlesSqliteLibrary
-            ? parseBunCompileTarget(process.env.PIKKU_COMPILE_TARGET)
+            ? // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+              parseBunCompileTarget(process.env.PIKKU_COMPILE_TARGET)
             : undefined,
         }
       ),
@@ -514,6 +532,7 @@ export async function runBuildPipeline(options: {
         format: provider.getFormat?.(),
         mangleIdentifiers:
           mangleIdentifiers ?? provider.getMangleIdentifiers?.(),
+        splitting: splitting && provider.shipsBundleChunks,
         noRequireShim: provider.getNoRequireShim?.(),
         sourcemap: debugArtifacts,
         emitMetafile: debugArtifacts,
@@ -892,6 +911,6 @@ export async function runBuildPipeline(options: {
     bundleErrors,
     codegenErrors,
     unroutedWirings,
-    unservedGateways: unservedGatewayList,
+    unservedMessaging: unservedMessagingList,
   }
 }

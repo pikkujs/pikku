@@ -5,8 +5,11 @@ import type { StandardSchemaV1 } from '@standard-schema/spec'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState } from '../../../src/pikku-state.js'
-import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
-import { WorkflowSuspendedException } from '../../../src/wirings/workflow/workflow-errors.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
+import {
+  WorkflowApprovalResolvedError,
+  WorkflowSuspendedException,
+} from '../../../src/wirings/workflow/workflow-errors.js'
 import {
   approvalPolicyRefusal,
   WorkflowApprovalForbiddenError,
@@ -41,37 +44,21 @@ const registerApprovalWorkflow = (
     audit,
   } as any)
 
-  const metaState = pikkuState(null, 'workflows', 'meta')
-  metaState[workflowName] = {
-    name: workflowName,
-    pikkuFuncId: workflowName,
-    source: 'dsl',
-    graphHash,
-  }
-  const functionMetaState = pikkuState(null, 'function', 'meta')
-  functionMetaState[workflowName] = {
-    name: workflowName,
-    sessionless: true,
-    permissions: [],
-  } as any
-
-  addWorkflow(workflowName, {
-    func: async (
-      _services: any,
-      _data: any,
-      { workflow }: { workflow: PikkuWorkflowWire }
-    ) => {
+  defineBodyWorkflow(
+    workflowName,
+    async (workflow: PikkuWorkflowWire) => {
       const decision = await workflow.approval('Release funds', {
         schema: anySchema,
         ...options,
       })
       return { decision }
     },
-  })
+    { meta: { graphHash } }
+  )
 
   return () => {
-    delete metaState[workflowName]
-    delete functionMetaState[workflowName]
+    delete pikkuState(null, 'workflows', 'meta')[workflowName]
+    delete pikkuState(null, 'function', 'meta')[workflowName]
     pikkuState(null, 'workflows', 'registrations').delete(workflowName)
   }
 }
@@ -359,6 +346,32 @@ describe('approval policy enforcement', () => {
     cleanup()
   })
 
+  test('late replay compares the recorded decision time with the deadline', async () => {
+    const ws = new InMemoryWorkflowService()
+    const cleanup = registerApprovalWorkflow('replayGate', 'replay-gate', {
+      expiry: '1h',
+    })
+    const stepName = approvalStepNameFor('Release funds')
+    const key = approvalStateKey(stepName)
+    for (const offset of [-1, 0, 1]) {
+      const runId = await ws.createRun('replayGate', {}, false, 'replay-gate', {
+        type: 'test',
+      })
+      await runToGate(ws, runId)
+      const record = (await ws.getRunState(runId))[key] as object
+      await ws.updateRunState(runId, key, {
+        ...record,
+        decision: { ok: true },
+        decidedAt: new Date(1000 + offset).toISOString(),
+        expiresAt: new Date(1000).toISOString(),
+      })
+      await ws.runWorkflowJob(runId, {})
+      const step = await ws.getStepState(runId, stepName)
+      assert.equal(step.result.status, offset < 0 ? 'decided' : 'expired')
+    }
+    cleanup()
+  })
+
   test('an expired gate has nobody to record', async () => {
     const ws = new InMemoryWorkflowService()
     const cleanup = registerApprovalWorkflow('expiredGate', 'expired-gate', {
@@ -433,6 +446,50 @@ describe('approval audit trail', () => {
       sink: { audit: async (event: any) => void events.push(event) },
     }
   }
+
+  test('a late answer is refused before the wake and cannot overwrite a timely decision', async () => {
+    const ws = new InMemoryWorkflowService()
+    const { events, sink } = collectingAudit()
+    const cleanup = registerApprovalWorkflow(
+      'lateGate',
+      'late-gate',
+      {
+        expiry: '1h',
+      },
+      sink
+    )
+    const stepName = approvalStepNameFor('Release funds')
+    const key = approvalStateKey(stepName)
+    for (const answered of [false, true]) {
+      const runId = await ws.createRun('lateGate', {}, false, 'late-gate', {
+        type: 'test',
+      })
+      await runToGate(ws, runId)
+      const record = (await ws.getRunState(runId))[key] as object
+      await ws.updateRunState(runId, key, {
+        ...record,
+        expiresAt: new Date(1000).toISOString(),
+        ...(answered
+          ? { decision: { ok: false }, decidedAt: new Date(999).toISOString() }
+          : {}),
+      })
+      await assert.rejects(
+        ws.approveStep(runId, 'Release funds', { ok: true }),
+        (error: unknown) =>
+          error instanceof WorkflowApprovalResolvedError &&
+          error.payload.outcome === (answered ? 'decided' : 'expired')
+      )
+      await ws.runWorkflowJob(runId, {})
+      const step = await ws.getStepState(runId, stepName)
+      if (answered) assert.deepEqual(step.result.data, { ok: false })
+      else assert.deepEqual(step.result, { status: 'expired' })
+    }
+    assert.deepEqual(
+      events.map((e) => e.outcome),
+      ['denied', 'denied']
+    )
+    cleanup()
+  })
 
   test('an accepted decision is recorded against the user who made it', async () => {
     const ws = new InMemoryWorkflowService()

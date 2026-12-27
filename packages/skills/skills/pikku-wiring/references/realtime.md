@@ -49,7 +49,12 @@ topic is wired with `auth: false` like any public route.
 As an SSE route (server to client only):
 
 ```ts
-wireHTTP({ route: '/orders/:orderId/events', method: 'get', sse: true, func: watchOrder })
+wireHTTP({
+  route: '/orders/:orderId/events',
+  method: 'get',
+  sse: true,
+  func: watchOrder,
+})
 ```
 
 Or as a channel action (the browser also sends frames):
@@ -66,7 +71,11 @@ wireChannel({
 ## 4. Publish events from a function
 
 ```ts
-await eventHub.publish('order:7', { status: 'shipped' }, { except: channel?.channelId })
+await eventHub.publish(
+  'order:7',
+  { status: 'shipped' },
+  { except: channel?.channelId }
+)
 ```
 
 `publish(topic, data, options?)`. `except` is a channel id to skip (the
@@ -93,7 +102,10 @@ export class PikkuRealtime {
     onError?: (err: unknown) => void
   ): { close: () => void }
   // Any wireChannel: a raw socket, wrapped in PikkuWebSocket for typed I/O
-  connectToChannel(channelRoute: string, protocols?: string | string[]): WebSocket
+  connectToChannel(
+    channelRoute: string,
+    protocols?: string | string[]
+  ): WebSocket
 
   close(): void
 }
@@ -115,11 +127,11 @@ useEffect(() => {
 
 ## When to pick which transport
 
-| Need                                       | Use                              |
-| ------------------------------------------ | -------------------------------- |
-| Server to client live updates              | SSE route on a subscribe function |
+| Need                                       | Use                                   |
+| ------------------------------------------ | ------------------------------------- |
+| Server to client live updates              | SSE route on a subscribe function     |
 | Bidirectional (client also sends messages) | `wireChannel` with a subscribe action |
-| WebSockets blocked by infra                | SSE route                        |
+| WebSockets blocked by infra                | SSE route                             |
 
 Both clean up on the server: the hub drops a closed channel's subscriptions.
 

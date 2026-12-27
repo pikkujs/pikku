@@ -1,4 +1,4 @@
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/addon/db'
 
 /** The table this addon keeps on the host that runs it, never on the consumer's database. */
 export const tables = defineTables({

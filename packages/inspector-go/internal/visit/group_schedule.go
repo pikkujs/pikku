@@ -55,6 +55,14 @@ func (s *Context) addSchedule(node *ast.Node) {
 	}
 	o.set("name", name)
 	o.set("schedule", propValue(schedule))
+	if binding := literalNamedProperty(obj, "serviceAccount"); binding != nil {
+		value := tsutil.UnwrapAs(binding.Initializer())
+		if !ast.IsStringLiteral(value) || value.Text() == "" {
+			s.Log.Critical(diag.InvalidValue, "Scheduled task '"+name+"' requires a literal service account name.")
+			return
+		}
+		o.set("serviceAccount", value.Text())
+	}
 	o.setCommon(cm)
 	o.set("middleware", middlewareValue(middleware))
 	s.State.ScheduledTasks.Meta.Set(name, o.raw())

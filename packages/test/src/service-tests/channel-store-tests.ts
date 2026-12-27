@@ -17,6 +17,51 @@ export const defineChannelStoreTests = (
       store = await factory()
     })
 
+    test('a claim changes ownership without changing the user or channel state', async () => {
+      if (!store.updateChannel) return
+      const id = crypto.randomUUID()
+      const original = crypto.randomUUID()
+      const resumeUntil = Date.now() + 60_000
+      await store.addChannel({
+        channelId: id,
+        channelName: 'test',
+        pikkuUserId: 'alice',
+        resumeKeyHash: original,
+        resumeUntil,
+      })
+      await store.setState(id, { counter: 42 }, original)
+      const candidates = [crypto.randomUUID(), crypto.randomUUID()]
+      const claims = await Promise.all(
+        candidates.map(async (resumeKeyHash) =>
+          store.updateChannel!(id, original, { resumeKeyHash, resumeUntil })
+        )
+      )
+      assert.equal(claims.filter(Boolean).length, 1)
+      const winner = candidates[claims.indexOf(true)]!
+      assert.equal(await store.updateChannel(id, original, null), false)
+      assert.equal(
+        await store.updateChannel(id, original, { resumeUntil: 0 }),
+        false
+      )
+      await assert.rejects(async () => store.setState(id, {}, original))
+      await assert.rejects(async () => store.clearState(id, original))
+      assert.deepEqual(await store.getState(id), { counter: 42 })
+      const channel = await store.getChannel(id)
+      assert.equal(channel.pikkuUserId, 'alice')
+      assert.equal(channel.resumeKeyHash, winner)
+      assert.equal(channel.resumeUntil, resumeUntil)
+      await store.updateChannel(id, winner, { resumeUntil: Date.now() - 1 })
+      assert.equal(
+        await store.updateChannel(id, winner, {
+          resumeKeyHash: original,
+          resumeUntil,
+        }),
+        false
+      )
+      assert.equal(await store.updateChannel(id, winner, null), true)
+      await assert.rejects(async () => store.getChannel(id))
+    })
+
     test('addChannel and getChannel', async () => {
       await store.addChannel({
         channelId: 'ch-1',

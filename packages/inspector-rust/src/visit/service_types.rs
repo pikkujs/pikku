@@ -16,7 +16,7 @@ const SECRET_SERVICE_METHODS: [&str; 5] = ["getSecret", "hasSecret", "setSecret"
 impl Context<'_> {
     /// `resolveCoreType` is resolve-core-type.ts: the declared type of the first
     /// import-map entry whose type a core-type visitor recorded.
-    fn resolve_core_type(&mut self, import_map: &PathToNameAndType) -> Option<P<Type>> {
+    pub(crate) fn resolve_core_type(&mut self, import_map: &PathToNameAndType) -> Option<P<Type>> {
         for (_, entries) in import_map.iter() {
             for e in entries {
                 let Some(ty) = &e.ty else { continue };

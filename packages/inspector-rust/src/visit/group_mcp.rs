@@ -45,9 +45,10 @@ impl Context<'_> {
     }
 
     /// Reads the endpoint's input/output schema from its function metadata,
-    /// defaulting the function's output to the MCP response type; `None` after
-    /// logging when there is none.
-    fn mcp_function_schemas(&mut self, pikku_func_id: &str, response_type: &str) -> Option<(Option<String>, Option<String>)> {
+    /// defaulting the function's output to the MCP response type, resolved from
+    /// the wiring's declaration so it gets a schema; `None` after logging when
+    /// there is none.
+    fn mcp_function_schemas(&mut self, wiring: P<Node>, pikku_func_id: &str, response_type: &str) -> Option<(Option<String>, Option<String>)> {
         let Some(fm) = self.state.functions.meta.get_mut(pikku_func_id) else {
             self.log.critical(codes::FUNCTION_METADATA_NOT_FOUND, format!("No function metadata found for '{pikku_func_id}'."));
             return None;
@@ -57,6 +58,9 @@ impl Context<'_> {
         if fm.output_schema_name.as_deref().is_none_or(|s| s.is_empty()) {
             fm.output_schema_name = Some(response_type.to_string());
             fm.outputs = vec![response_type.to_string()];
+            if let Some(callee) = wiring.expression() {
+                self.register_mcp_output_type(callee, response_type);
+            }
         }
         Some((input, output))
     }
@@ -89,7 +93,7 @@ impl Context<'_> {
                 return;
             }
         };
-        let Some((input, output)) = self.mcp_function_schemas(&pikku_func_id, "MCPResourceResponse") else { return };
+        let Some((input, output)) = self.mcp_function_schemas(node, &pikku_func_id, "MCPResourceResponse") else { return };
         let middleware = self.resolve_middleware(obj, cm.tags_or_nil());
         let permissions = self.resolve_permissions(obj);
         self.state.service_aggregation.used_functions.add(pikku_func_id.clone());
@@ -132,7 +136,7 @@ impl Context<'_> {
                 return;
             }
         };
-        let Some((input, output)) = self.mcp_function_schemas(&pikku_func_id, "MCPPromptResponse") else { return };
+        let Some((input, output)) = self.mcp_function_schemas(node, &pikku_func_id, "MCPPromptResponse") else { return };
         let middleware = self.resolve_middleware(obj, cm.tags_or_nil());
         let permissions = self.resolve_permissions(obj);
         self.state.service_aggregation.used_functions.add(pikku_func_id.clone());

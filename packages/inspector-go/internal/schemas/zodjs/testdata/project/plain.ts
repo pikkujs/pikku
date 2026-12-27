@@ -8,7 +8,7 @@ export const handler = db.register({ name: 'plain', run: () => db.query() })
 
 export const Order = z.object({
   id: z.string().max(Limits.idLength),
-  placedAt: z.date(),
+  placedAt: z.coerce.date(),
   quantity: z.number().int().default(1),
   status: z.enum(['open', 'closed']),
 })

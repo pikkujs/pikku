@@ -42,6 +42,9 @@ describe('a run whose workflow has no generated meta', () => {
         return true
       }
     )
+    const run = await service.getRun(runId)
+    assert.equal(run?.status, 'failed', 'the run is not left running')
+    assert.equal(run?.error?.code, 'WORKFLOW_NOT_FOUND')
   })
 
   test('a workflow with neither meta nor a registration is still missing meta', async () => {
@@ -58,6 +61,7 @@ describe('a run whose workflow has no generated meta', () => {
         return true
       }
     )
+    assert.equal((await service.getRun(runId))?.status, 'failed')
   })
 
   test('a registered workflow that does have meta gets past both guards', async () => {
@@ -87,6 +91,10 @@ describe('a run whose workflow has no generated meta', () => {
         )
         return true
       }
+    )
+    assert.equal(
+      (await service.getRun(runId))?.error?.code,
+      'WORKFLOW_NOT_FOUND'
     )
   })
 })

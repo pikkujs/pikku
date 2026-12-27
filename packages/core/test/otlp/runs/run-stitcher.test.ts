@@ -3,14 +3,6 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { FinishedSpan, SpanKind } from '../../../src/tracer.js'
-import { createTrace } from '../../../src/trace.js'
-import { OtlpTracer } from '../../../src/otlp/otlp-tracer.js'
-import {
-  createOtlpSinks,
-  fanOutOtlp,
-  type OpenSpan,
-  type OtlpSinkBase,
-} from '../../../src/otlp/otlp-sink.js'
 import { createRunStitcher } from '../../../src/otlp/runs/index.js'
 import type {
   RunEvent,
@@ -563,69 +555,5 @@ describe('createRunStitcher behaviour beyond the twelve', () => {
       [...seen].sort((a, b) => a - b)
     )
     assert.ok(Math.max(...seen) < stitcher.snapshot(T0 + 10).seq)
-  })
-})
-
-describe('the stitcher behind the otlpSinks registry', () => {
-  const stitcherSink = (stitcher: RunStitcher): OtlpSinkBase => ({
-    onSpanStart: (span) => stitcher.start(span, nsToMs(span.startTimeUnixNano)),
-    exportSpans: (spans) => {
-      for (const span of spans) stitcher.end(span, nsToMs(span.endTimeUnixNano))
-    },
-    exportLogs() {},
-    exportMetrics() {},
-    flush: async () => {},
-    close: async () => {},
-  })
-
-  test('a real tracer drives start and end frames through fanOutOtlp into runs', () => {
-    const registry = createOtlpSinks()
-    const stitcher = createRunStitcher()
-    const events = collect(stitcher)
-    registry.add(stitcherSink(stitcher))
-    const tracer = new OtlpTracer(fanOutOtlp(registry))
-
-    const trace = createTrace()
-    const root = tracer.startSpan('rpcCaller', trace, {
-      kind: 'server',
-      attributes: { 'pikku.function.id': 'rpcCaller' },
-    })
-    assert.equal(ofType(events, 'run.started').length, 1)
-    assert.equal(ofType(events, 'run.finished').length, 0)
-    const db = tracer.startSpan(
-      'db.select',
-      { ...createTrace(trace.traceId), parentSpanId: trace.spanId },
-      {
-        kind: 'client',
-        attributes: {
-          'db.system': 'sqlite',
-          'db.operation.name': 'select',
-          'db.collection.name': 'room',
-        },
-      }
-    )
-    db.end()
-    root.end()
-
-    assert.equal(ofType(events, 'run.finished').length, 1)
-    const hops = ofType(events, 'run.hop')
-    assert.ok(hops.every((h) => h.name === 'rpcCaller'))
-    assert.equal(hops.find((h) => h.phase === 'end')?.db?.count, 1)
-  })
-
-  test('the real fixture, fed through the registry as ends only, matches feeding it directly', () => {
-    const direct = createRunStitcher()
-    const viaRegistry = createRunStitcher()
-    const a = collect(direct)
-    const b = collect(viaRegistry)
-    const registry = createOtlpSinks()
-    registry.add(stitcherSink(viaRegistry))
-    const fanOut = fanOutOtlp(registry)
-    for (const span of sample) {
-      direct.end(span, nsToMs(span.endTimeUnixNano))
-      fanOut.exportSpans([span])
-    }
-    assert.ok(a.length > 0)
-    assert.equal(JSON.stringify(b), JSON.stringify(a))
   })
 })

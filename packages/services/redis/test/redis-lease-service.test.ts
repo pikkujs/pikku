@@ -83,6 +83,53 @@ describe(
       assert.equal(c?.token, a!.token + 2)
     })
 
+    describe('forget', () => {
+      const withPrefix = () => {
+        const keyPrefix = `test-${crypto.randomUUID()}`
+        return {
+          leases: new RedisLeaseService(redis, { keyPrefix }),
+          tokenKey: (key: string) => `${keyPrefix}:lease-token:{${key}}`,
+        }
+      }
+
+      test('deletes the token counter of a released lease', async () => {
+        const { leases, tokenKey } = withPrefix()
+        const a = await leases.acquire('workflow-run:r', 'a', HOUR)
+        await leases.release(a!)
+        assert.equal(await redis.exists(tokenKey('workflow-run:r')), 1)
+
+        await leases.forget(a!)
+
+        assert.equal(
+          await redis.exists(tokenKey('workflow-run:r')),
+          0,
+          'the token key leaked'
+        )
+      })
+
+      test('leaves the token counter of a lease that is held', async () => {
+        const { leases, tokenKey } = withPrefix()
+        const a = await leases.acquire('workflow-run:r', 'a', HOUR)
+
+        await leases.forget(a!)
+        await leases.forgetReleased(['workflow-run:r'])
+
+        assert.equal(await redis.exists(tokenKey('workflow-run:r')), 1)
+        assert.equal((await leases.get('workflow-run:r'))?.holder, 'a')
+      })
+
+      test('a key forgotten and taken again starts a fresh counter', async () => {
+        const { leases } = withPrefix()
+        const a = await leases.acquire('workflow-run:r', 'a', HOUR)
+        await leases.release(a!)
+        await leases.forgetReleased(['workflow-run:r'])
+        assert.equal(
+          (await leases.acquire('workflow-run:r', 'b', HOUR))?.token,
+          1
+        )
+      })
+    })
+
     test('keyPrefix keeps two services apart on one Redis', async () => {
       const one = await create()
       const two = await create()

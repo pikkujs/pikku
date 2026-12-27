@@ -18,9 +18,9 @@
     "pikkuAgentMiddleware",
     "pikkuChannelMiddleware",
     "pikkuChannelMiddlewareFactory",
+    "pikkuMeshAuthMiddleware",
     "pikkuMiddleware",
     "pikkuMiddlewareFactory",
-    "pikkuMeshAuthMiddleware",
     "remoteJobsSecret",
     "requireOrigin",
     "runMiddleware",
@@ -44,18 +44,27 @@
     "ChannelRPCRegistry",
     "ChannelStore",
     "EventHubStore",
+    "InMemoryChannelStore",
     "PikkuAbstractChannelHandler",
     "addChannelMiddleware",
     "combineChannelMiddleware",
     "defineChannelRoutes",
+    "defineRoom",
     "logChannels",
     "unsupportedChannelRemote",
     "wireChannel"
   ],
   "./workflow": [
+    "CANCELLED_CLEANUP_GRACE_MS",
+    "DEFAULT_RUN_PAGE_SIZE",
     "DEFAULT_STEP_LEASE_MS",
     "DEFAULT_STEP_RETRIES",
+    "MAX_RUN_PAGE_SIZE",
     "PikkuWorkflowService",
+    "SLOW_RUN_MEDIAN_SAMPLE",
+    "STORAGE_BASELINE_DAY",
+    "WORKFLOW_RUN_SORT_COLUMNS",
+    "WORKFLOW_STATUSES",
     "WorkflowApprovalForbiddenError",
     "WorkflowApprovalResolvedError",
     "WorkflowCancelledException",
@@ -68,20 +77,40 @@
     "WorkflowStepSupersededError",
     "WorkflowSuspendedException",
     "addWorkflow",
-    "checkWorkflowRunAccess",
+    "addWorkflowApprovalSchema",
+    "assembleWorkflowSummaries",
     "assertWorkflowRunOwner",
     "buildRunTimeline",
-    "createGraph",
+    "checkWorkflowRunAccess",
+    "clearableWorkflowStatuses",
+    "decodeRunCursor",
+    "defineFlowNodes",
     "deriveInvocationId",
+    "emptyWorkflowStatusCounts",
+    "encodeRunCursor",
+    "isClearableNow",
     "isRef",
     "isStepLeaseLive",
     "leaseAttemptsExhausted",
-    "pikkuWorkflowGraph",
+    "numericRunCursorValue",
+    "payloadBytes",
+    "pikkuFlow",
     "reconstructFinalState",
     "reconstructStateAt",
+    "runDurationMs",
+    "runErrorMessage",
+    "runPageOf",
+    "runPageSize",
+    "runPageSort",
+    "runRow",
+    "runStoppedAt",
     "runTraceWire",
+    "slowRunningOf",
+    "storageDay",
     "streamWorkflowRunStatus",
+    "summarizeStorage",
     "template",
+    "topFailedSteps",
     "uuidv5"
   ],
   "./workflow/timeline": [
@@ -168,11 +197,12 @@
     "wireHTTP",
     "wireHTTPRoutes"
   ],
-  "./mesh": ["buildMeshHeaders"],
+  "./mesh": ["MeshDeploymentService", "buildMeshHeaders"],
   "./queue": [
     "QueueJobDiscardedError",
     "QueueJobFailedError",
     "SignedQueueService",
+    "failedQueueRegistrations",
     "pikkuRemoteQueueJobFunc",
     "registerQueueWorkers",
     "runQueueJob",
@@ -214,6 +244,15 @@
     "RemoteAddonTimeoutError",
     "rpcService"
   ],
+  "./primitive": [
+    "defineComponent",
+    "definePrimitive",
+    "defineSystem",
+    "defineWorld",
+    "defineWorldSystems",
+    "validateWorld",
+    "wireWorld"
+  ],
   "./addon": [
     "RemoteAddonAuthError",
     "definePlugin",
@@ -226,12 +265,14 @@
     "hostMatches",
     "isPrivateHost",
     "safeFetch",
+    "setDefaultHostResolver",
     "validateHostPattern"
   ],
   "./node-host-resolver": ["installNodeHostResolver", "nodeHostResolver"],
   "./mcp": [
     "MCPEndpointRegistry",
     "MCPError",
+    "assignMcpWireNames",
     "getMCPPromptsMeta",
     "getMCPResourcesMeta",
     "getMCPToolsMeta",
@@ -262,6 +303,7 @@
     "agentResume",
     "agentStream",
     "canAccessThread",
+    "defineModel",
     "interruptAgent",
     "isOwnedByPrincipal",
     "resolveModelAlias",
@@ -292,11 +334,40 @@
     "InMemoryAttentionResultStore",
     "addAttentionFunc",
     "attentionSchedule",
+    "attentionSettings",
     "getAttention",
     "getAttentionFuncs",
     "getAttentionFuncsMeta",
     "pikkuAttentionFunc",
-    "refreshAttention"
+    "refreshAttention",
+    "refreshDueAttention"
+  ],
+  "./check": ["pikkuCheck"],
+  "./messaging": [
+    "MessageRouter",
+    "createEmailProvider",
+    "createMessaging",
+    "createMessagingHost",
+    "createTextProvider",
+    "defineMessage",
+    "defineMessagingProvider",
+    "renderText",
+    "wireMessaging"
+  ],
+  "./incidents": [
+    "IncidentManager",
+    "IncidentSinks",
+    "MemoryIncidentStore",
+    "applyIncidentThreshold",
+    "createIncidentHost",
+    "createIncidentMessageSink",
+    "defineIncidentPolicy",
+    "defineIssue",
+    "evaluateIncidents",
+    "previewIncidentLatency",
+    "readIncidentFailures",
+    "readIncidentRecovery",
+    "usesLatencyHistory"
   ],
   "./analytics": [
     "AnalyticsSinkRegistry",
@@ -314,7 +385,17 @@
     "mintCookie",
     "randomDigits"
   ],
-  "./gateway": ["wireGateway"],
+  "./graph": ["InMemoryGraphService", "defineGraph"],
+  "./time-series": ["InMemoryTimeSeriesService", "defineTimeSeries"],
+  "./cache": [
+    "CACHE_MIN_TTL_SECONDS",
+    "InMemoryCacheService",
+    "assertCacheTtl",
+    "decodeCacheValue",
+    "defineCache",
+    "encodeCacheValue",
+    "validateAndBuildCacheDefinitionsMeta"
+  ],
   "./cli": [
     "CLIError",
     "defineCLICommands",
@@ -352,6 +433,7 @@
     "verifyScopes"
   ],
   "./role": [
+    "defineServiceAccount",
     "defineSystemRole",
     "flattenSystemRoleDefinitions",
     "validateAndBuildSystemRoleDefinitionsMeta"
@@ -440,9 +522,11 @@
     "isExpectedError"
   ],
   "./services": [
+    "BaseClusterRelay",
     "ConsoleLogger",
     "DEFAULT_WEBHOOK_RETRIES",
     "InMemoryAgentRunStateService",
+    "InMemoryCacheService",
     "InMemoryLeaseService",
     "InMemoryRateLimitService",
     "InMemorySessionStore",
@@ -472,6 +556,8 @@
     "SecretAccessDeniedError",
     "SecretHostNotAllowedError",
     "StubTracker",
+    "TemplateEmailService",
+    "TypedCacheService",
     "TypedCredentialService",
     "TypedSecretService",
     "TypedVariablesService",
@@ -488,16 +574,18 @@
     "assertSecretAllowedForHost",
     "base64ToBytes",
     "bytesToBase64",
+    "createAtomicStore",
     "createInvocationAudit",
     "createMiddlewareSessionWireProps",
     "createStubProxy",
     "getStubTracker",
+    "guessContentType",
     "holdLease",
     "isTestRun",
     "okpThumbprint",
     "parseVirtualUserVerifyKeys",
+    "pikkuAtomicFunc",
     "pikkuWebhookWorkerFunc",
-    "renderEmail",
     "rsaThumbprint",
     "spkiToDer",
     "spy",
@@ -505,12 +593,12 @@
     "withoutSecrets"
   ],
   "./trace": [
+    "NOOP_TRACER",
     "adoptTraceparent",
     "childTraceWire",
     "continueTrace",
     "createTrace",
     "formatTraceparent",
-    "NOOP_TRACER",
     "isValidTraceId",
     "outgoingTraceparent",
     "parseTraceparent",
@@ -519,25 +607,19 @@
     "tracedLogger"
   ],
   "./otlp": [
+    "AttributeTypes",
+    "SPAN_LIMITS",
     "asContextStorage",
-    "createOtlpSinks",
-    "createRuntimeTelemetry",
-    "fanOutOtlp",
     "isLoopbackHost",
-    "OTLP_QUEUE_LIMITS",
-    "OtlpHttpExporter",
-    "OtlpLogger",
-    "OtlpSinkRegistry",
-    "OtlpTracer",
     "parseOtlpEndpoint",
-    "parseOtlpHeaders",
-    "startProcessMetrics"
+    "redactSpanError",
+    "setBoundedAttribute"
   ],
   "./otlp/runs": [
     "OTLP_RUNS_SCOPE",
     "OTLP_RUNS_TOPIC",
-    "createRunStitcher",
-    "registerOtlpLive"
+    "createOtlpLive",
+    "createRunStitcher"
   ],
   "./flag": [
     "CachedFlagSource",
@@ -556,7 +638,7 @@
   "./services/in-memory-queue": ["InMemoryQueueService"],
   "./services/in-memory-trigger": ["InMemoryTriggerService"],
   "./services/in-memory-workflow": ["InMemoryWorkflowService"],
-  "./services/local-gateway": ["LocalGatewayService"],
+  "./services/local-messaging": ["LocalMessagingService"],
   "./services/v8-coverage": ["V8CoverageService"],
   "./services/istanbul-coverage": ["IstanbulCoverageService"],
   "./services/local-content": [
@@ -564,6 +646,7 @@
     "LocalContent",
     "PUBLIC_URL_SEGMENT",
     "UploadTooLargeError",
+    "asSignedContentVerifier",
     "parseContentSizeLimit",
     "parseContentUrlPath",
     "resolveContentRequestTarget",
@@ -572,8 +655,7 @@
     "streamUploadToFile"
   ],
   "./services/local-content-request-handler": [
-    "createLocalContentRequestHandler",
-    "verifySignedContentRequest"
+    "createLocalContentRequestHandler"
   ],
   "./services/temporary-file-service": [
     "TemporaryFileInstance",
@@ -581,8 +663,8 @@
   ],
   "./services/wiring-service": ["WiringService", "filterAllMetaByAddon"],
   "./crypto-utils": [
-    "MIN_KEY_MATERIAL_LENGTH",
     "MESH_SESSION_INFO",
+    "MIN_KEY_MATERIAL_LENGTH",
     "assertStrongKeyMaterial",
     "decodeBase64UrlText",
     "decryptJSON",
@@ -666,6 +748,22 @@
     "validateSchema"
   ],
   "./db": ["defineTables"],
-  "./collections": ["defineCollections"],
+  "./compiler": ["defineCollections", "pikkuCheck", "pikkuCompiler"],
+  "./collections": [
+    "collectionBasicFilterTree",
+    "collectionDatetime",
+    "collectionFilterOperatorNames",
+    "collectionFilterOperators",
+    "collectionFilterTree",
+    "collectionLikeText",
+    "collectionListDefaults",
+    "collectionListSettings",
+    "collectionListable",
+    "collectionPage",
+    "collectionSearchPattern",
+    "collectionUnordered",
+    "collectionUnsortable",
+    "defineCollections"
+  ],
   "./dev": ["pikkuDevReloader", "reconcileAddonRegistry", "reloadGeneratedMeta"]
 }

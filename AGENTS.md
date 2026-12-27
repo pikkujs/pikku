@@ -61,9 +61,9 @@ A TypeScript framework that normalizes the different ways you interact with Node
 A bun workspace monorepo with strict TypeScript and Husky pre-commit hooks:
 
 - `packages/` — the Pikku packages
-- `recipes/` — runtime templates
+- `templates/` — full apps: `starter` (submodule of `pikkujs/starter-template`, the default for `create-pikku`), `field-service`, and `online-shop`, the doc snippet source
+- `recipes/` — only the parts needed to run Pikku in a particular place (express, aws-lambda, bullmq, …)
 - `verifiers/` — verifier suites (see Testing)
-- `templates/` — running applications CI compiles; `online-shop` is the doc snippet source
 - `e2e/` — end-to-end project
 - `benchmarks/`, `docs/`, `scripts/`
 
@@ -87,6 +87,15 @@ bun run release
 ```
 
 Individual packages carry their own runner: `./run-tests.sh` from inside the package, with `--watch` or `--coverage`.
+
+**One bun version, pinned in `package.json`.** `packageManager` (`bun@1.5.0`) is
+the bun every workflow installs (`bun-version-file: package.json`), and the
+pre-commit hook refuses a commit made with any other: each bun release writes
+`bun.lock` differently, so a mismatch shows up as a lockfile the next install
+rewrites. bun 1.4.3 left the version ranges a release bump had moved stale in
+`bun.lock`, so every release left main's lockfile behind. To move to a newer bun,
+change `packageManager`, install that bun, run `bun install` and commit the
+lockfile with it.
 
 **Changesets: every package name listed must exist as a workspace package.** Read the `name` out of each workspace's own `package.json` for the exact names before writing the `.changeset/*.md` file — a wrong name (`@pikku/services-redis` for `@pikku/redis`) makes `changeset status` throw and blocks CI.
 
@@ -133,7 +142,7 @@ the dependency was dropped from the ~100 workspaces that only ever needed a
 compiler binary.
 
 No workspace package depends on TypeScript 6 at runtime. The compiler API is
-reached only through the `pikku-inspect` binary (`@pikku/inspector-go`), which
+reached only through the `pikku-inspect` binary (`@pikku/inspector-go`, or `@pikku/inspector-rs`), which
 is built on typescript-go: the inspector's analysis, `code-edit`'s source scans
 and edits and type-checking, and `n8n-import`'s syntax check are all helpers
 of that binary, and `@pikku/inspector`, `@pikku/code-edit` and
@@ -154,7 +163,7 @@ API.
 
 **The binary owns the compiler API.** Anything that has to parse or
 type-check TypeScript belongs in `packages/inspector-go` as a helper
-(`internal/helpers`, with a wrapper in `src/helpers.ts`), rather than in the
+(`internal/helpers`, with a wrapper in `packages/inspector/src/native/helpers.ts`), rather than in the
 package that wants the answer. There is no second engine and no TypeScript
 reference to diff against; see
 `packages/inspector-go/knowledge/decisions/the-typescript-inspector-engine-is-retired.md`.
@@ -188,6 +197,13 @@ path needs `tsc6`: it stays installed only for the `typescript` alias.
 
 ## Code generation
 
+For project-specific generation, export a named `pikkuCompiler` from `*.compiler.ts`. Emit inspectable functions before inspection and metadata consumers afterwards. Keep compiler modules independent of generated imports. See [project compilers](docs/compilers.md).
+
+When a codemod can safely migrate a breaking API change, add it to
+`packages/cli/src/codemods/index.ts` and remove the old API. Avoid compatibility
+aliases for these changes. `pikku all` flags pending migrations and
+`pikku update --update` applies them. Test that a second run makes no changes.
+
 `pikku all` (in the templates, `bun run pikku` or `bun run prebuild`) generates HTTP clients, WebSocket clients, and type definitions. Run it after modifying function definitions.
 
 **Generated DB files are output** — change the source and regenerate:
@@ -205,6 +221,8 @@ path needs `tsc6`: it stays installed only for the `typescript` alias.
   `@pikku/kysely` — and each says why at the top of its own runner.
 - **Tests live in `test/`, not `src/`.** Every package keeps code in `src/` and tests in `test/`, which mirrors the layout of `src/` (`packages/core/src/foo/bar.ts` is tested by `packages/core/test/foo/bar.test.ts`, importing `../../src/foo/bar.js`). Put new tests, and helpers and fixtures only tests use, there; `run-tests.sh` and the test tsconfigs look nowhere else. `scripts/split-src-test.mjs` performs (and re-performs) the split for tests that still sit in `src/`.
 - **Every change, branch, or PR needs verifier coverage following a TDD/BDD flow** — the verifier test fails before the code change and passes after.
+
+- **Always use Pikku features and scenarios for acceptance and end-to-end journeys.** Group named `pikkuScenario` flows in a `pikkuFeature`. Bind effects through typed `pikkuScenarioStep` implementations and verify observable outcomes with `scenario.then`. Keep fixture provisioning in the test harness and run the generated graph through Pikku. Never introduce a parallel scenario scheduler. Keep package unit tests and compiler verifiers alongside this coverage.
 
 ### Testing templates
 
@@ -343,7 +361,7 @@ loses the example, because TypeScript reads the leading `@snippet` as a new tag.
 
 ### Function type signatures
 
-`pikkuFunc`, `pikkuSessionlessFunc`, `pikkuWorkflowFunc`, and `pikkuWorkflowComplexFunc` take **either** generics **or** `input`/`output` schemas. Mixing them causes type conflicts and `as any` casts.
+`pikkuFunc`, `pikkuSessionlessFunc` and `pikkuWorkflowFunc` take **either** generics **or** `input`/`output` schemas. Mixing them causes type conflicts and `as any` casts.
 
 ```typescript
 // Schema-based — no generics
@@ -361,7 +379,9 @@ export const myFunc = pikkuFunc<MyIn, MyOut>({
 
 ### Environment variables
 
-Inside pikku functions, read configuration through the `variables` service (`services.variables.get('VAR_NAME')`). `process.env` belongs in server bootstrap code (`start.ts`, `server.ts`), not in business logic.
+Read configuration through the `variables` service (`services.variables.get('VAR_NAME')`), in pikku functions and anywhere else that has one or can be handed one: config loaders, CLI commands, service factories. Take it as a parameter rather than reaching for `process.env`. `process.env` belongs in server bootstrap code (`start.ts`, `server.ts`) and in handing the environment to a child process, not in business logic or framework code.
+
+Give a config value its default once, where the config is built, and type it as always present after that. Do not repeat `config.x ?? fallback` at each place it is read: the copies drift, and an override added in one misses the others.
 
 ### React components
 

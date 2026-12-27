@@ -252,6 +252,61 @@ const columnNamed = (
   return columns.find((column) => asciiLower(column) === lower)
 }
 
+/** Read SQLite generated expressions from the CREATE statement stored in sqlite_schema. */
+export function sqliteGeneratedExpressions(ddl: string): Map<string, string> {
+  const result = new Map<string, string>()
+  const sql = stripSqlComments(ddl)
+  const open = sql.indexOf('(')
+  const body = open < 0 ? undefined : parenthesised(sql, open)
+  if (!body) return result
+  for (const part of splitTopLevel(body.inside)) {
+    const definition = part.trim()
+    const first = /^("(?:[^"]|"")+"|`[^`]+`|\[[^\]]+\]|\w+)/.exec(definition)
+    if (!first) continue
+    for (let i = first[0].length; i < definition.length; i++) {
+      const c = definition[i]!
+      if (c === "'" || c === '"' || c === '`') {
+        i = closingQuote(definition, i) - 1
+      } else if (c === '(') {
+        const end = closingParen(definition, i)
+        if (end < 0) break
+        i = end
+      } else if (c === 'a' || c === 'A') {
+        const header = /^as\s*\(/i.exec(definition.slice(i))
+        if (!header || /\w/.test(definition[i - 1]!)) continue
+        const expression = parenthesised(definition, i + header[0].length - 1)
+        if (expression)
+          result.set(unquoteIdentifier(first[0]), expression.inside.trim())
+        break
+      }
+    }
+  }
+  return result
+}
+
+/** Rename SQL identifiers without changing string literals, function names or substrings. */
+export function renameExpressionColumns(
+  expression: string,
+  names: ReadonlyMap<string, string>
+): string {
+  return expression.replace(
+    /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]+\]|[a-zA-Z_][a-zA-Z_0-9$]*/g,
+    (token: string, offset: number) => {
+      if (
+        token.startsWith("'") ||
+        /^\s*\(/.test(expression.slice(offset + token.length))
+      )
+        return token
+      const name = unquoteIdentifier(token)
+      const replacement = names.get(name)
+      if (replacement === undefined) return token
+      return name === token
+        ? replacement
+        : token[0] + replacement + token.at(-1)
+    }
+  )
+}
+
 /**
  * The `CHECK` constraints on each column of a SQLite `CREATE TABLE`, read from
  * the statement SQLite stores verbatim.
@@ -309,128 +364,9 @@ export function parseSqliteChecks(
   return out
 }
 
-/**
- * The column a MySQL check condition restricts, when it names exactly one of
- * the table's columns. MySQL keeps no link between a check and a column, only
- * the condition, with every identifier backtick-quoted.
- */
-export function mysqlCheckColumn(
-  clause: string,
-  columns: readonly string[]
-): string | undefined {
-  const named = new Set(
-    [...stripStrings(mysqlCheckClause(clause)).matchAll(/`([^`]+)`/g)]
-      .map((m) => columnNamed(m[1]!, columns))
-      .filter((name): name is string => name !== undefined)
-  )
-  return named.size === 1 ? [...named][0] : undefined
-}
-
 /** `text` with every quoted string blanked, so a value that looks like a column is not read as one. */
 function stripStrings(text: string): string {
   return text.replace(/'(?:[^']|'')*'/g, "''")
-}
-
-/**
- * The text of a MySQL check, as `information_schema.check_constraints` hands it
- * back, rewritten as the SQL Pikku writes: no charset introducers, each string
- * literal single-quoted with `'` and `\\` doubled.
- *
- * What a real MySQL 8.4 returns for `` `color` IN ('red','blue') `` is
- * `` (`color` in (_utf8mb4\'red\',_utf8mb4\'blue\')) ``: the clause is stored
- * as escaped text, so every literal is wrapped in `\'`, a quote or a backslash
- * inside a value is escaped a second time (`it's` is `it\\\'s`), a charset
- * introducer sits in front of each literal, and non-ASCII text comes back as
- * latin1 mojibake. `SHOW CREATE TABLE`'s form (`_utf8mb4'it\'s'`) and a plain
- * one with doubled quotes are read as well.
- */
-export function mysqlCheckClause(raw: string): string {
-  return lexMysqlClause(raw).text
-}
-
-/** Undo the latin1-read-as-utf8 mangling of non-ASCII text, when that is what this is. */
-function repairMojibake(text: string): string {
-  // Only the bytes a latin1 read can produce, and only when they decode.
-  // eslint-disable-next-line no-control-regex
-  if (/^[\u0000-\u007f]*$/.test(text) || /[^\u0000-\u00ff]/.test(text)) {
-    return text
-  }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(
-      Uint8Array.from(text, (c) => c.charCodeAt(0))
-    )
-  } catch {
-    return text
-  }
-}
-
-const MYSQL_ESCAPES: Record<string, string> = {
-  n: '\n',
-  r: '\r',
-  t: '\t',
-  b: '\b',
-  '0': '\0',
-  Z: '\x1a',
-}
-
-function lexMysqlClause(raw: string): { text: string; values: string[] } {
-  let clause = repairMojibake(raw)
-  // The first quote of the stored form is the `\'` that opens a literal; in
-  // `SHOW CREATE TABLE`'s and a hand-written form it is a bare `'`.
-  const firstQuote = clause.indexOf("'")
-  if (firstQuote > 0 && clause[firstQuote - 1] === '\\') {
-    clause = clause.replace(/\\(["'\\])/g, '$1')
-  }
-  let text = ''
-  const values: string[] = []
-  let i = 0
-  while (i < clause.length) {
-    const c = clause[i]!
-    if (c === '`') {
-      const end = closingQuote(clause, i)
-      text += clause.slice(i, end)
-      i = end
-      continue
-    }
-    if (c !== "'") {
-      text += c
-      i++
-      continue
-    }
-    // A literal. Drop the charset introducer that stands in front of it.
-    text = text.replace(/(^|[^\w`$])_[a-z0-9]+$/i, '$1')
-    let value = ''
-    i++
-    while (i < clause.length) {
-      const d = clause[i]!
-      if (d === '\\' && i + 1 < clause.length) {
-        const next = clause[i + 1]!
-        value += MYSQL_ESCAPES[next] ?? next
-        i += 2
-      } else if (d === "'" && clause[i + 1] === "'") {
-        value += "'"
-        i += 2
-      } else if (d === "'") {
-        i++
-        break
-      } else {
-        value += d
-        i++
-      }
-    }
-    values.push(value)
-    text += `'${value.replace(/\\/g, '\\\\').replace(/'/g, "''")}'`
-  }
-  return { text, values }
-}
-
-/** The allowed values of a MySQL `` `col` in ('a', 'b') `` check, or `undefined` when it is not one. */
-export function mysqlCheckEnumValues(clause: string): string[] | undefined {
-  const { text, values } = lexMysqlClause(clause)
-  // Nothing but `col in ('a', 'b', …)`: the list holds only literals and commas.
-  const shape =
-    /^\(?\s*`[^`]+`\s+in\s*\(\s*('(?:[^'\\]|\\.|'')*'\s*,?\s*)+\)\s*\)?$/i
-  return values.length > 0 && shape.test(text.trim()) ? values : undefined
 }
 
 /**
@@ -445,7 +381,7 @@ export function checkFingerprint(expression: string): string {
     .map((part, i) => {
       if (i % 2 === 0) return part.replace(/\s+/g, '').toLowerCase()
       // A string value, and a `"quoted"` identifier, are exact: `'A'` is not
-      // `'a'`, and on postgres `"Qty"` is not `qty`. Backticks are MySQL's and
+      // `'a'`, and on postgres `"Qty"` is not `qty`. Backticks are
       // sqlite's, whose identifiers do not distinguish case.
       if (part.startsWith('`')) return part.slice(1, -1).toLowerCase()
       if (!part.startsWith('"')) return part

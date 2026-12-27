@@ -22,6 +22,8 @@ my-app
 .deploy
 .tmp/
 .tmp-pii-gate-*
+# The throwaway project a verifier builds, left behind when a step throws.
+verifiers/*/.work/
 console-app
 cli.schema.json
 packages/cli/surface.json
@@ -160,7 +162,6 @@ verifiers/addon-registry/consumer/pikku-addons.json
 # under test — run.mjs deletes and regenerates them, so committing them would
 # test the commit rather than the generator. The addon's own db/ is source.
 verifiers/db-schema/db/
-verifiers/db-schema/*addon/db/mysql/
 verifiers/db-schema/.pikku-runtime/
 .pikku-runtime/
 
@@ -200,6 +201,9 @@ packages/inspector-go/prebuilt/
 
 # pikku-inspect-rs built by cargo
 packages/inspector-rust/target/
+packages/inspector-rust/bin/
+# the pikku-inspect-rs binaries, built in CI by the inspector-rs-build job
+packages/inspector-rust/prebuilt/
 
 # pikku ci verifier fixtures, removed by the suite
 verifiers/ci/.fixture-*
@@ -210,3 +214,9 @@ packages/core/api-report.md
 benchmarks/frameworks/pikku/src/routes.gen.ts
 
 .tmp/
+
+# Paraglide caches downloaded plugins while building the email templates.
+**/project.inlang/cache/
+
+# Scratch files from the TanStack Start SSR verifier.
+verifiers/deploy-standalone-ssr/.tanstack/

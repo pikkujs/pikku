@@ -239,6 +239,27 @@ pikku changes shot --change-id 3 --label "Bigger" --kind option --image a.png
 
 `--kind evidence` is a picture that proves something, shown inline.
 
+## Project questions
+
+A question the capture cannot answer and only the site owner can (payment provider,
+who reads sensitive answers, whether to build a member area) is a project question,
+not an `ask` on one item. File it once; never write it as "Open question: ..." in a body.
+
+```bash
+pikku changes question list                      # check first: do not file it twice
+pikku changes question add --text "Which payment provider takes cards?" \
+  --recommended "Stripe" --option Stripe --option Mollie --waits-on 3
+```
+
+- **Always give `--recommended`**: the answer you would build on. A change is held back
+  only while a question it waits on is open _and_ has no recommended answer, so with one
+  you carry on. In a plan, list question ids in a change's `waitsOn`.
+- When you build on a recommended answer, cite the id in the note:
+  `pikku changes done 3 --note "built on question payment-provider (recommended: Stripe)"`.
+- `show` lists the questions a change waits on, with the answer or `open`.
+- Only a person answers, in Studio. `pikku changes question answer` refuses; never
+  answer for them or put a guess in as the answer.
+
 ## Replying without asking
 
 `ask` is for a decision you need from them: it parks the item as needing an answer.

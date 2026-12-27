@@ -240,6 +240,10 @@ async function main(): Promise<void> {
     // TODO: Fix middleware execution order - function inline middleware should run AFTER tag middleware
     // Currently: channel-inline → noOp (function) → function (tag)
     // Should be: channel-inline → function (tag) → noOp (function)
+    const outgoingMiddleware = [
+      { name: 'test-cm', type: 'channel-middleware', phase: 'before' },
+      { name: 'wire-cm', type: 'channel-middleware', phase: 'before' },
+    ]
     const channelTest1Passed = await testChannelWiring(
       '/test-channel',
       'simple',
@@ -250,6 +254,7 @@ async function main(): Promise<void> {
         { name: 'channel-inline', type: 'wire', phase: 'before' },
         { name: 'noOp', type: 'function', phase: 'before' }, // TODO: Should be after 'function' tag
         { name: 'function', type: 'tag', phase: 'before' }, // TODO: Should be before 'noOp'
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices
@@ -267,6 +272,7 @@ async function main(): Promise<void> {
         { name: 'message-middleware', type: 'message', phase: 'before' },
         { name: 'function', type: 'tag', phase: 'before' },
         { name: 'noOp', type: 'function', phase: 'before' },
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices
@@ -284,6 +290,7 @@ async function main(): Promise<void> {
         { name: 'channel-test', type: 'wire', phase: 'before' },
         { name: 'function', type: 'tag', phase: 'before' },
         { name: 'noOp', type: 'function', phase: 'before' },
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices
@@ -302,6 +309,7 @@ async function main(): Promise<void> {
         { name: 'message-middleware', type: 'message', phase: 'before' },
         { name: 'function', type: 'tag', phase: 'before' },
         { name: 'noOp', type: 'function', phase: 'before' },
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices
@@ -319,8 +327,8 @@ async function main(): Promise<void> {
         { name: 'message-middleware', type: 'message', phase: 'before' },
         { name: 'function', type: 'tag', phase: 'before' },
         { name: 'channelSend', type: 'function', phase: 'before' },
-        { name: 'test-cm', type: 'channel-middleware', phase: 'before' },
-        { name: 'wire-cm', type: 'channel-middleware', phase: 'before' },
+        ...outgoingMiddleware,
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices

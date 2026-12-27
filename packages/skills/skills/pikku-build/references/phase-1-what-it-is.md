@@ -2,7 +2,10 @@
 
 Part of the app workflow (`app.md` is the index and the rules that hold throughout). Work through §0 to §2 in order, before any code.
 
-## 0. Bootstrap, before anything else
+## 0. Bootstrap for backend work
+
+For a frontend-only project, go straight to §1. Bootstrap when adding the
+first backend.
 
 ```sh
 bunx --bun pikku bootstrap

@@ -10,6 +10,7 @@ import {
   createSingletonServices,
 } from '../src/services.js'
 import { changesCommands } from '@pikku/addon-changes-cli/contracts'
+import { LocalVariablesService } from '@pikku/core/services'
 
 const created: string[] = []
 let restoreCwd: string | undefined
@@ -36,10 +37,11 @@ describe('createConfig', () => {
   test('scaffolding a new addon does not demand a project config', async () => {
     await inProjectlessDir()
 
-    const config = await createConfig({} as any, { silent: true } as any, [
-      'new',
-      'addon',
-    ])
+    const config = await createConfig(
+      new LocalVariablesService({}),
+      { silent: true } as any,
+      ['new', 'addon']
+    )
 
     assert.equal(config.scaffold?.addonDir, undefined)
   })
@@ -50,7 +52,11 @@ describe('createConfig', () => {
     const original = console.log
     console.log = (...args: unknown[]) => logged.push(args)
     try {
-      await createConfig({} as any, {} as any, ['cloud', 'auth', 'git'])
+      await createConfig(new LocalVariablesService({}), {} as any, [
+        'cloud',
+        'auth',
+        'git',
+      ])
     } finally {
       console.log = original
     }
@@ -61,7 +67,9 @@ describe('createConfig', () => {
     await inProjectlessDir()
 
     await assert.rejects(
-      createConfig({} as any, { silent: true } as any, ['prebuild']),
+      createConfig(new LocalVariablesService({}), { silent: true } as any, [
+        'prebuild',
+      ]),
       /No pikku.config.json/
     )
   })
@@ -99,7 +107,7 @@ describe('loadInspectorStateFile', () => {
   test('a state file written by a codegen child becomes the inspector state', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'pikku-state-'))
     created.push(dir)
-    const { inspect } = await import('@pikku/inspector-go')
+    const { inspect } = await import('@pikku/inspector/native')
     const state = await inspect(console as any, [], { rootDir: dir } as any)
     const file = join(dir, 'state.json')
     await writeFile(
@@ -116,5 +124,36 @@ describe('loadInspectorStateFile', () => {
     const loaded = await services.getInspectorState(false, false, false, true)
     assert.ok('functions' in loaded)
     assert.equal(loaded.rootDir, state.rootDir)
+  })
+})
+
+describe('getInspectorState', () => {
+  test('a failed full inspection cannot promote the cached setup pass', async () => {
+    const dir = await inProjectlessDir()
+    const { getInspectorBinary, setInspectorBinary } =
+      await import('@pikku/inspector/native')
+    const binary = getInspectorBinary()
+    const services = await createSingletonServices({
+      rootDir: dir,
+      sourceDirs: [],
+      filters: {},
+      configPath: join(dir, 'pikku.config.json'),
+      addonPackages: [],
+    } as any)
+    await services.getInspectorState(false, true, false, true)
+    try {
+      setInspectorBinary(() => {
+        throw new Error('full inspection failed')
+      })
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await assert.rejects(
+          services.getInspectorState(false, false, false, true),
+          /full inspection failed/
+        )
+      }
+    } finally {
+      setInspectorBinary(binary)
+    }
+    await services.getInspectorState(false, false, false, true)
   })
 })

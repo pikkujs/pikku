@@ -1,5 +1,9 @@
 import { BadRequestError, MissingServiceError } from '@pikku/core/errors'
-import type { ContentService, MetaService } from '@pikku/core/services'
+import type {
+  ContentFileInfo,
+  ContentService,
+  MetaService,
+} from '@pikku/core/services'
 
 /**
  * The side of the store a file lives on: `private` files open only through a
@@ -149,6 +153,10 @@ export type ContentFolderEntry = {
   files: number
   /** Of those, the ones on the public side. */
   publicFiles: number
+  /** Bytes held by every file below it. */
+  size: number
+  /** When the most recently changed file below it changed, ISO 8601. */
+  lastModified: string
 }
 
 export type ContentFileEntry = {
@@ -157,7 +165,17 @@ export type ContentFileEntry = {
   /** Its key, relative to the bucket. */
   key: string
   visibility: ContentSide
+  /** Bytes. */
+  size: number
+  /** When it last changed, ISO 8601. */
+  lastModified: string
+  /** The store's own content type, or one guessed from the extension; absent when unknown. */
+  contentType?: string
 }
+
+/** The later of two ISO 8601 timestamps. */
+export const latestOf = (a: string | null, b: string): string =>
+  a !== null && a > b ? a : b
 
 export type ContentFolderListing = {
   folders: ContentFolderEntry[]
@@ -170,17 +188,28 @@ export type ContentFolderListing = {
  */
 export const groupFolder = (
   prefix: string,
-  keysBySide: Partial<Record<ContentSide, string[]>>
+  filesBySide: Partial<Record<ContentSide, ContentFileInfo[]>>
 ): ContentFolderListing => {
   const folders = new Map<string, ContentFolderEntry>()
   const files: ContentFileEntry[] = []
   for (const visibility of CONTENT_SIDES) {
-    for (const key of keysBySide[visibility] ?? []) {
+    for (const { key, size, lastModified, contentType } of filesBySide[
+      visibility
+    ] ?? []) {
       if (!key.startsWith(prefix)) continue
       const rest = key.slice(prefix.length)
       const slash = rest.indexOf('/')
       if (slash === -1) {
-        if (rest) files.push({ name: rest, key, visibility })
+        if (rest) {
+          files.push({
+            name: rest,
+            key,
+            visibility,
+            size,
+            lastModified,
+            ...(contentType ? { contentType } : {}),
+          })
+        }
         continue
       }
       const name = rest.slice(0, slash)
@@ -189,8 +218,12 @@ export const groupFolder = (
         prefix: `${prefix}${name}/`,
         files: 0,
         publicFiles: 0,
+        size: 0,
+        lastModified,
       }
       entry.files++
+      entry.size += size
+      entry.lastModified = latestOf(entry.lastModified, lastModified)
       if (visibility === 'public') entry.publicFiles++
       folders.set(name, entry)
     }

@@ -1,9 +1,9 @@
 import type { FinishedSpan, SpanAttributeValue } from '../../tracer.js'
-import type { OpenSpan } from '../otlp-sink.js'
 
-/** What a sink's `onSpanStart` receives. */
-export type SpanFrameStart = OpenSpan
-/** What a sink's `exportSpans` receives. */
+export type SpanFrameStart = Omit<
+  FinishedSpan,
+  'endTimeUnixNano' | 'status' | 'events'
+>
 export type SpanFrameEnd = FinishedSpan
 export type Attrs = Record<string, SpanAttributeValue>
 

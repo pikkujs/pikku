@@ -1,6 +1,6 @@
 {
   "name": "@pikku/code-edit",
-  "version": "0.12.14",
+  "version": "0.12.19",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -18,6 +18,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./auth-source-edit": {
+      "types": "./dist/auth-source-edit/index.d.ts",
+      "import": "./dist/auth-source-edit/index.js",
+      "default": "./dist/auth-source-edit/index.js"
+    },
     "./i18n": {
       "types": "./dist/i18n.service.d.ts",
       "import": "./dist/i18n.service.js",
@@ -27,11 +32,6 @@
       "types": "./dist/workspace-root.d.ts",
       "import": "./dist/workspace-root.js",
       "default": "./dist/workspace-root.js"
-    },
-    "./emails": {
-      "types": "./dist/emails/index.d.ts",
-      "import": "./dist/emails/index.js",
-      "default": "./dist/emails/index.js"
     },
     "./files": {
       "types": "./dist/workspace-files.d.ts",
@@ -89,12 +89,14 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "dependencies": {
-    "@pikku/inspector-go": "^0.12.16"
+    "@pikku/inspector": "^0.12.136"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5"
+    "@pikku/inspector-go": "^0.12.31",
+    "@pikku/inspector-rs": "^0.12.10",
+    "@types/node": "^26.6.12"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   }
 }

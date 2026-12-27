@@ -1,9 +1,15 @@
+import { createUserCredentialWireProps } from './credential-wire-props.js'
+import { traceCacheService } from './trace-cache-service.js'
 import { beginChanges } from './abort-scope.js'
 import {
   forwardStepName,
   isCompensationStepName,
 } from '../compensation-name.js'
-import { runMiddleware, combineMiddleware } from '../middleware-runner.js'
+import {
+  runMiddleware,
+  combineMiddleware,
+  servicesForAddonMiddleware,
+} from '../middleware-runner.js'
 import {
   combineChannelMiddleware,
   wrapChannelWithMiddleware,
@@ -21,7 +27,8 @@ import {
   applyDefaultsFromSchema,
   coerceTopLevelDataFromSchema,
   validateSchema,
-} from '../schema.js'
+} from '../schema/index.js'
+import { parseInput } from '../schema/parse-input.js'
 import type {
   CoreUserSession,
   PikkuWiringTypes,
@@ -43,6 +50,7 @@ import {
   createFunctionSessionWireProps,
 } from '../services/user-session-service.js'
 import {
+  BadRequestError,
   MissingSessionError,
   NotImplementedError,
   ReadonlySessionError,
@@ -51,7 +59,6 @@ import { verifyScopes, withLiveScopes } from '../scopes.js'
 import { assertFeatureAvailable } from '../wirings/flag/assert-feature-available.js'
 import {
   PikkuCredentialWireService,
-  createLazyCredentialWireProps,
   createWireServicesCredentialWireProps,
 } from '../services/credential-wire-service.js'
 import {
@@ -69,7 +76,11 @@ import { fanOutAnalytics } from '../analytics/fan-out-analytics.js'
 import { LoggerAnalyticsService } from '../analytics/logger-analytics-service.js'
 import type { AnalyticsLog } from '../analytics/analytics.types.js'
 import { rpcService } from '../wirings/rpc/rpc-runner.js'
-import { getOrCreatePackageSingletonServices } from '../wirings/addon/addon-runner.js'
+import {
+  findAddonNamespaceForPackage,
+  getOrCreatePackageSingletonServices,
+  withoutRelayAccess,
+} from '../wirings/addon/addon-runner.js'
 import {
   resolveAddonAuth,
   resolveAddonFunctionTarget,
@@ -198,6 +209,29 @@ export const getAllFunctionNames = (): string[] => {
   return functions
 }
 
+type FunctionBody = (services: any, data: any, wire: any) => Promise<any>
+
+const bodyOverrides = new WeakMap<object, FunctionBody>()
+
+/**
+ * Runs a registered function through the full pipeline (session,
+ * permissions, middleware, schema), but with `body` in place of the
+ * function's own body. A DSL workflow runs its compiled graph this way, so
+ * everything around the body stays exactly what `runPikkuFunc` does.
+ */
+export const runPikkuFuncWithBody = async <In = any, Out = any>(
+  body: FunctionBody,
+  ...args: Parameters<typeof runPikkuFunc<In, Out>>
+): Promise<Out> => {
+  const wire = args[3].wire
+  bodyOverrides.set(wire, body)
+  try {
+    return await runPikkuFunc<In, Out>(...args)
+  } finally {
+    bodyOverrides.delete(wire)
+  }
+}
+
 /**
  * Runs one registered function the way every wiring does. Each transport's
  * runner (HTTP, channel, queue, scheduler, RPC, MCP, CLI, workflow, agent)
@@ -280,10 +314,25 @@ export const runPikkuFunc = async <In = any, Out = any>(
   wire.wireType ??= wireType
   wire.wireId ??= wireId
 
+  // A workflow is registered as a function so its auth, scopes, permissions and
+  // middleware are judged when a run starts, but it has no body to call: its
+  // graph runs only through `runPikkuFuncWithBody`. By name, over RPC, HTTP, a
+  // queue or anything else, it is started, never invoked.
+  if (
+    !bodyOverrides.has(wire) &&
+    pikkuState(packageName, 'workflows', 'meta')?.[funcName]
+  ) {
+    throw new BadRequestError(
+      `'${funcName}' is a workflow: start it with rpc.startWorkflow, it cannot be called as a function.`
+    )
+  }
+
   const funcMap = pikkuState(packageName, 'function', 'functions')
   let funcConfig = funcMap.get(funcName)
   const allMeta = pikkuState(packageName, 'function', 'meta')
   let funcMeta = allMeta[funcName]
+  // A compensation gets the input its forward step already accepted.
+  let compensating = false
 
   if ((!funcConfig || !funcMeta) && isCompensationStepName(funcName)) {
     const forwardName = forwardStepName(funcName)
@@ -292,6 +341,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
     if (forward?.compensate && forwardMeta) {
       const { compensate, ...rest } = forward
       funcConfig = { ...rest, func: compensate } as typeof forward
+      compensating = true
       funcMeta = {
         ...forwardMeta,
         pikkuFuncId: funcName,
@@ -323,15 +373,19 @@ export const runPikkuFunc = async <In = any, Out = any>(
    * package state, so its schemas, services and permissions are read from here.
    */
   let funcPackageName = packageName
+  // The addon function a `ref()` proxies to. The proxy carries no input schema.
+  let refTarget: typeof funcConfig
 
   if (!funcMeta) {
     const addonTarget = resolveAddonFunctionTarget(funcName, packageName)
     if (addonTarget) {
-      funcConfig =
-        funcConfig ||
-        pikkuState(addonTarget.packageName, 'function', 'functions').get(
-          addonTarget.localName
-        )
+      const target = pikkuState(
+        addonTarget.packageName,
+        'function',
+        'functions'
+      ).get(addonTarget.localName)
+      if (funcConfig) refTarget = target
+      else funcConfig = target
       funcMeta = pikkuState(addonTarget.packageName, 'function', 'meta')[
         addonTarget.localName
       ]
@@ -423,19 +477,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
       resolvedWire,
       credentialWireService
         ? createWireServicesCredentialWireProps(credentialWireService)
-        : createLazyCredentialWireProps(
-            () =>
-              new PikkuCredentialWireService(
-                resolvedSingletonServices.credentialService,
-                resolvedWire,
-                undefined,
-                {
-                  resolutions: buildCredentialResolutions(
-                    declaredCredentials,
-                    undefined
-                  ),
-                }
-              )
+        : createUserCredentialWireProps(
+            resolvedSingletonServices.credentialService,
+            resolvedWire,
+            funcPackageName ?? null
           )
     )
   }
@@ -566,6 +611,10 @@ export const runPikkuFunc = async <In = any, Out = any>(
     if (effectiveSession !== session) {
       sessionService?.setInitial(effectiveSession!)
       invocationWire.session = effectiveSession
+      // With no session service, `getSession` came with the wire (a workflow step's).
+      if (!sessionService && invocationWire.getSession) {
+        invocationWire.getSession = () => effectiveSession
+      }
     }
     verifyScopes(
       addonScopes.length > 0
@@ -589,29 +638,44 @@ export const runPikkuFunc = async <In = any, Out = any>(
       )
     }
 
-    let actualData = await data()
+    const received = await data()
+    let actualData = received
 
-    const inputSchemaName = funcMeta.inputSchemaName
-    if (inputSchemaName) {
-      actualData = applyDefaultsFromSchema(
-        inputSchemaName,
-        actualData,
-        funcPackageName
-      )
-      if (coerceDataFromSchema) {
-        coerceTopLevelDataFromSchema(
+    // A function with its own input schema (Zod or any Standard Schema) is
+    // judged by that schema alone: it applies its defaults, coerces what it
+    // declares coercible and runs its refinements, the same on every transport.
+    // The generated JSON Schema stays for the contract (OpenAPI, clients). The
+    // permissions judge the parsed data, so this runs before them.
+    const inputSchema = funcConfig.input ?? refTarget?.input
+    if (inputSchema?.['~standard']) {
+      // Its refinements may hold only until the forward step has run (an id
+      // that must be unused), so compensation does not judge the input again.
+      if (!compensating) {
+        actualData = await parseInput(inputSchema, actualData)
+      }
+    } else {
+      const inputSchemaName = funcMeta.inputSchemaName
+      if (inputSchemaName) {
+        actualData = applyDefaultsFromSchema(
+          inputSchemaName,
+          actualData,
+          funcPackageName
+        )
+        if (coerceDataFromSchema) {
+          coerceTopLevelDataFromSchema(
+            inputSchemaName,
+            actualData,
+            funcPackageName
+          )
+        }
+        await validateSchema(
+          resolvedSingletonServices.logger,
+          resolvedSingletonServices.schema,
           inputSchemaName,
           actualData,
           funcPackageName
         )
       }
-      await validateSchema(
-        resolvedSingletonServices.logger,
-        resolvedSingletonServices.schema,
-        inputSchemaName,
-        actualData,
-        funcPackageName
-      )
     }
 
     await runPermissions({
@@ -649,6 +713,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
         invocationWireServices && Object.keys(invocationWireServices).length > 0
           ? { ...resolvedSingletonServices, ...invocationWireServices }
           : resolvedSingletonServices
+      if (funcPackageName && invocationWireServices)
+        services = withoutRelayAccess(services, singletonServices)
       // knowledge: decisions/internals/core-function-runner-restores-the-wire-fields-it-overwrites.md
       // Also when the function has no audit config but no auditLog either: a
       // function whose other services are all singletons skips
@@ -676,6 +742,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
         ...(rootTrace && {
           logger:
             services.logger.scope?.(invocationWire.traceId!) ?? services.logger,
+        }),
+        ...(services.cache && {
+          cache: traceCacheService(
+            services.cache,
+            invocationWire,
+            boundaryTracing
+          ),
         }),
         ...(services.queueService && {
           queueService: traceQueueService(
@@ -743,11 +816,24 @@ export const runPikkuFunc = async <In = any, Out = any>(
       if (openSpan) recordFunctionSpanIdentity(openSpan)
       const functionStartedAt = performance.now()
       try {
-        return await funcConfig.func(
+        const result = await (bodyOverrides.get(wire) ?? funcConfig.func)(
           withoutSecrets(services, 'a pikku function'),
-          actualData,
+          // The proxied function parses its own input, and a schema that
+          // transforms cannot be run on what it already returned.
+          refTarget?.input ? received : actualData,
           invocationWire
         )
+        // HTTP middleware records the outcome as next() unwinds, before the
+        // HTTP runner copies the web response headers and body.
+        if (
+          wireType === 'http' &&
+          !wire.channel &&
+          typeof Response !== 'undefined' &&
+          result instanceof Response
+        ) {
+          wire.http?.response?.status(result.status)
+        }
+        return result
       } finally {
         functionDurationMs = Math.round(performance.now() - functionStartedAt)
       }
@@ -756,7 +842,19 @@ export const runPikkuFunc = async <In = any, Out = any>(
       await invocationAuditLog?.close()
       await invocationAnalytics?.close()
       if (wireServices && Object.keys(wireServices).length > 0) {
-        await closeWireServices(resolvedSingletonServices.logger, wireServices)
+        // A factory may pass through what it was handed, which outlives this
+        // call: a singleton, or on a channel the connection's own services.
+        const handed = new Set<unknown>(
+          Object.values(resolvedSingletonServices)
+        )
+        await closeWireServices(
+          resolvedSingletonServices.logger,
+          Object.fromEntries(
+            Object.entries(wireServices).filter(
+              ([, service]) => !handed.has(service)
+            )
+          )
+        )
       }
     }
   }
@@ -781,6 +879,11 @@ export const runPikkuFunc = async <In = any, Out = any>(
   // The span wraps the middleware chain, so its duration is the whole
   // invocation; the function body alone is `pikku.function.duration_ms`.
   const functionVersion = parseVersionedId(resolvedFunctionId).version
+  // Contract routes (HTTP, channel, CLI) carry the package directly.
+  // Use the namespace chosen by the package service factory for those too.
+  const spanNamespace =
+    addonInstance?.namespace ??
+    (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
   const openSpan = openFunctionSpan(
     resolvedSingletonServices.tracer,
     resolvedSingletonServices.logger,
@@ -789,15 +892,22 @@ export const runPikkuFunc = async <In = any, Out = any>(
     {
       'pikku.wire.type': wireType,
       'pikku.wire.id': wireId,
+      // Preserve the subscription on its immediate RPC target. Calls that
+      // target makes are normal children, not new trigger deliveries.
+      ...(wireType === 'rpc' &&
+      !previousFunctionId &&
+      invocationWire.wireType === 'trigger' &&
+      invocationWire.wireId
+        ? { 'pikku.trigger.name': invocationWire.wireId }
+        : {}),
       'pikku.function.id': spanFunctionId ?? resolvedFunctionId,
       ...(functionVersion !== null
         ? { 'pikku.function.version': functionVersion }
         : {}),
       ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
-      ...(addonInstance
-        ? { 'pikku.addon.namespace': addonInstance.namespace }
-        : {}),
-      'pikku.trace.root': rootTrace,
+      ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
+      'pikku.trace.root':
+        rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
       ...(forcedUnderParent
         ? { 'pikku.trace.unrecorded_parent_span_id': forcedUnderParent }
         : {}),
@@ -817,7 +927,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
           resolvedSingletonServices,
           invocationWire,
           allMiddleware,
-          executeFunction
+          executeFunction,
+          funcPackageName
+            ? servicesForAddonMiddleware(
+                resolvedSingletonServices,
+                singletonServices
+              )
+            : undefined
         )
       )) as Out
     } catch (error) {

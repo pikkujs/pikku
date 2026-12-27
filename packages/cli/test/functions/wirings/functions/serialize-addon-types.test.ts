@@ -127,6 +127,7 @@ describe('installing an addon reaches core through its own subpath', () => {
       "import { TypedVariablesService } from '../variables/pikku-variables.gen.js'"
     )
 
+    assert.match(content, /'clusterRelay'/)
     assert.ok(content.includes('pikkuAddonConfig'))
     assert.ok(content.includes('pikkuAddonServices'))
     assert.ok(!content.includes('wireAddon'))
@@ -150,6 +151,24 @@ describe('installing nothing', () => {
 })
 
 describe('serializeAddonsMeta', () => {
+  test('distinguishes known hosted contract names from local handlers', () => {
+    const meta = JSON.parse(
+      serializeAddonsMeta(
+        [
+          ['sdk', { package: '@example/sdk', remote: true, expose: true }],
+          [
+            'typed',
+            { package: '@example/typed', remote: true, expose: ['roles'] },
+          ],
+        ],
+        {},
+        { sdk: { hello: {}, bye: {} } }
+      )
+    )
+    assert.deepEqual(meta.sdk.remoteFunctions, ['bye', 'hello'])
+    assert.deepEqual(meta.typed.remoteFunctions, ['roles'])
+    assert.equal(meta.typed.functions, undefined)
+  })
   test("lists a local addon's functions and marks a remote one", () => {
     const meta = JSON.parse(
       serializeAddonsMeta(

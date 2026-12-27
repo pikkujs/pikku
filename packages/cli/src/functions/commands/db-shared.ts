@@ -8,12 +8,11 @@ import { findConfigFactoryFile } from '../../utils/project-packages.js'
 export interface UserConfigShape {
   sqliteDb?: string
   postgresUrl?: string
-  mysqlUrl?: string
   [key: string]: unknown
 }
 
 interface LoadOptions {
-  config: { rootDir: string; sourceDirs: string[] }
+  config: { rootDir: string; sourceDirs: string[]; runtimeDir?: string }
   logger: { error: (msg: string) => void; warn: (msg: string) => void }
   /** Called when the config could not be read and a default stood in for it. */
   onFallback?: () => void
@@ -25,14 +24,21 @@ export async function loadUserConfigForDb(
   const { config, logger } = options
   const hasSqliteDbAssets = existsSync(join(config.rootDir, 'db', 'sqlite'))
   const hasPostgresDbAssets = existsSync(join(config.rootDir, 'db', 'postgres'))
-  const hasMysqlDbAssets = existsSync(join(config.rootDir, 'db', 'mysql'))
-  const hasConventionalDbAssets =
-    hasSqliteDbAssets || hasPostgresDbAssets || hasMysqlDbAssets
+  const hasConventionalDbAssets = hasSqliteDbAssets || hasPostgresDbAssets
 
   const getFallbackConfig = (): UserConfigShape | null => {
     options.onFallback?.()
-    if (hasSqliteDbAssets) return { sqliteDb: '.pikku-runtime/dev.db' }
-    if (hasPostgresDbAssets || hasMysqlDbAssets) return {}
+    if (hasSqliteDbAssets) {
+      // The conventional sqlite file lives in the runtime directory, as
+      // resolveDb puts it.
+      return {
+        sqliteDb: join(
+          config.runtimeDir ?? join(config.rootDir, '.pikku-runtime'),
+          'dev.db'
+        ),
+      }
+    }
+    if (hasPostgresDbAssets) return {}
     return null
   }
 

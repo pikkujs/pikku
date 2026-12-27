@@ -6,7 +6,6 @@ import { PikkuWorkflowService } from '../../../src/wirings/workflow/pikku-workfl
 import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
 import { pikkuState } from '../../../src/pikku-state.js'
 import { parseTraceparent } from '../../../src/trace.js'
-import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
 
 const STARTED = `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`
 const TRACE_ID = 'a'.repeat(32)
@@ -153,13 +152,10 @@ describe('a workflow run keeps one trace', () => {
         const h = setup()
         h.register('a', { ...h.ok(), queued })
         let bodyTrace: any
-        h.defineDsl('seen', async (w) => w.do('A', 'a', {}))
-        addWorkflow('seen', {
-          func: async (_s: any, _i: any, runWire: any) => {
-            bodyTrace = runWire.trace
-            return runWire.workflow.do('A', 'a', {})
-          },
-        } as never)
+        h.defineInlineDsl('seen', async (w, _input, runWire) => {
+          bodyTrace = runWire.trace
+          return w.do('A', async () => 'inline')
+        })
         await h.start('seen', {}, wire, options)
         assert.equal(bodyTrace.traceId, TRACE_ID)
         assert.equal(bodyTrace.parentSpanId, SPAN_ID)
@@ -264,7 +260,7 @@ describe('a workflow run keeps one trace', () => {
       } as never)
       h.register('a', h.ok())
       h.defineDsl('flow', async (w) => {
-        await w.sleep('Nap', 1000)
+        await w.sleep('Nap', '1s')
         await w.do('A', 'a', {})
       })
       const runId = await h.start('flow', {}, wire)

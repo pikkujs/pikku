@@ -12,6 +12,11 @@ read it and say "yes, that is the site". You build nothing: the plan is filed af
 
 ## 1. The page list
 
+**When `artifacts/references/<site>/reference.json` already exists, the capture was made for you before you started.**
+Read it and never run the capture, `site_capture.mjs` or anything else that writes into `artifacts/references/`: those
+files are checked and not yours to change. Go to the page list below and read from it; the rest of this section is for a
+project with no capture.
+
 Capture the original with this command, in the background exactly as written (the trailing `&`): run in the foreground it
 outlasts the tool's timeout and is stopped. Do not write your own capture script.
 
@@ -54,6 +59,11 @@ there is no browser, fetch each page with `curl -sL` and read the text.
 - What the owner changes over time: events and their dates, prices and offers, testimonials, articles, sections they
   update. That is content the rebuilt site keeps in its database, not text fixed in a page.
 
+The capture writes what each page says to `artifacts/references/<site>/content/` (`index.json` lists the pages). When
+that folder is missing and no capture was made for you (see section 1), make it before you read: `node <the pikku-site-clone skill's folder>/scripts/site_capture.mjs
+content artifacts/references/<site>`. It is the content the rebuilt site is seeded with: you need only enough of it to see which
+blocks are lists the owner changes.
+
 ## 3. Write it down
 
 Write plain notes in `knowledge/site/` (follow the pikku-knowledge skill for the note format) and run
@@ -83,8 +93,12 @@ once `behaviour.json` is written, however long that takes: it, not your own fetc
 - **Payments the site takes**: `behaviour.json` `payments` (a payment provider's links or scripts on the site's own pages,
   such as `buy.stripe.com`, `js.stripe.com`, PayPal or a shop's checkout), or pages that sell something through the site
   builder's own checkout (Wix Bookings, Events or Pricing Plans, Squarespace Commerce, a Shopify cart), even with
-  `payments` empty. Ask which payment provider they use, listing what the capture saw per provider. Default: keep the existing checkout or payment links and leave the replacement open. A
-  provider seen only inside another provider's embed (an Acuity or ThriveCart frame loading Stripe) does not ask by itself.
+  `payments` empty. Ask which payment provider they use, listing what the capture saw per provider. Default: keep the existing checkout or payment links and leave the replacement open.
+  In Appi Studio, offer Stripe as two answers, so choosing it also says whose account the app starts on: "Stripe, with a
+  test sandbox set up for me" (needs an Appi account; it is made when the app is first published to a test stage in the
+  cloud, and they claim it later) and "Stripe, with my own account" (they add their own keys). Never ask for a key in the
+  chat. A
+  provider seen only inside another provider's embed (an Acuity or other booking frame loading Stripe) does not ask by itself.
 
 End the turn with that question and do not file. File after the answer. A sibling host they plan in is captured with
 `pikku ui pages capture <its url>` and planned like the main site; the others stay links with an open question. How the
@@ -92,6 +106,8 @@ plan handles the payment answer is in `references/planning-from-the-notes.md`.
 
 ## 5. Then plan from it
 
-Do not build. Go back to the pikku-changes skill and file the plan from your notes, following
+Do not build. When the capture was made for you, write the plan to `artifacts/plan.json` (a JSON array, the shape the
+pikku-changes skill gives) and stop there: it is checked and filed for you, and you do not run `pikku changes file`.
+Otherwise go back to the pikku-changes skill and file the plan from your notes, following
 `references/planning-from-the-notes.md` (what a plan for a site holds: the capture and frame changes, pages, new pages, templates, the starter's defaults). Finish with
 a few lines: how many pages you looked at, the forms you found, and the open questions.

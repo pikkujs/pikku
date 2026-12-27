@@ -1,3 +1,4 @@
+export { provisionServiceAccounts } from './service-account.js'
 export { createAuthHandler } from './auth-handler.js'
 export {
   CROSS_SITE_COOKIE_HEADER,
@@ -24,15 +25,40 @@ export {
   resolvedUserHoldsScopes,
 } from './auth-scopes.js'
 export {
+  countAuthTwoFactorBackupCodes,
+  createAuthMachineUser,
   createAuthUser,
+  createAuthUserApiKey,
   deleteAuthUser,
+  resetAuthUserTwoFactor,
+  revokeAuthUserApiKey,
+  revokeAuthUserSession,
   revokeAuthUserSessions,
   sendAuthUserSignInLink,
+  setAuthMachineUserOwner,
   setAuthUserBanned,
   setAuthUserPassword,
+  unlockAuthUserTwoFactor,
 } from './admin-users.js'
 export type { AuthGetter } from './admin-users.js'
 export { pikkuBan, BAN_PLUGIN_ID } from './ban-plugin.js'
+export {
+  pikkuMachineUser,
+  MACHINE_USER_PLUGIN_ID,
+} from './machine-user-plugin.js'
+export {
+  pikkuTwoFactorPolicy,
+  TWO_FACTOR_POLICY_PLUGIN_ID,
+} from './two-factor-policy-plugin.js'
+export type { TwoFactorPolicyOptions } from './two-factor-policy-plugin.js'
+export {
+  DEFAULT_SIGN_IN_POLICY,
+  SIGN_IN_POLICY_VARIABLE,
+  mustUseTwoFactor,
+  parseSignInPolicy,
+  validateSignInPolicy,
+} from './sign-in-policy.js'
+export type { SignInPolicy, TwoFactorRequirement } from './sign-in-policy.js'
 export type { BanPluginOptions } from './ban-plugin.js'
 export {
   pikkuVirtualUser,
@@ -134,9 +160,39 @@ export {
   OAUTH_PROXY_KEY_ID_VARIABLE,
   OAUTH_PROXY_PROVIDERS_VARIABLE,
   OAUTH_PROXY_PROVIDER_IDS,
+  OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET,
 } from './oauth-proxy.js'
 export type { OAuthProxyConfig } from './oauth-proxy.js'
 export { PROVIDER_REGISTRY } from './provider-registry.js'
 export type { AuthProvider, AuthProviderDef } from './provider-registry.js'
 export { pluginDisplayName } from './plugin-registry.js'
 export type { AuthPluginDef } from './plugin-registry.js'
+export {
+  organizationMemberLimit,
+  readOrganizationMemberLimit,
+} from './organization-member-limit.js'
+export {
+  addAuthOrganizationMember,
+  addAuthTeamMember,
+  deleteAuthOrganization,
+  deleteAuthTeam,
+  cancelAuthInvitation,
+  createAuthOrganization,
+  createAuthTeam,
+  defaultMemberLimit,
+  effectiveMemberLimit,
+  inviteToAuthOrganization,
+  organizationOwnerRole,
+  removeAuthOrganizationMember,
+  removeAuthTeamMember,
+  resendAuthInvitation,
+  setAuthOrganizationMemberLimit,
+  setAuthOrganizationMemberRole,
+} from './admin-organizations.js'
+export {
+  bindAuthOAuthServiceAccount,
+  revokeAuthOAuthClientTokens,
+  rotateAuthOAuthClientSecret,
+  setAuthOAuthClientDisabled,
+  setAuthOAuthClientOwner,
+} from './admin-oauth-clients.js'

@@ -1,3 +1,4 @@
+import { BadRequestError } from '@pikku/core/errors'
 import { pikkuFunc } from '#pikku/addon/function'
 import { requireFlagStore } from '../lib/require-flag-store.js'
 
@@ -13,7 +14,9 @@ export const flagSetRollout = pikkuFunc<
   scopes: ['admin:flags:manage'],
   func: async ({ featureFlags }, { name, percent }, { session }) => {
     if (percent !== null && (percent < 0 || percent > 100)) {
-      throw new Error('A rollout percentage is 0–100, or null for no rollout')
+      throw new BadRequestError(
+        'A rollout percentage is 0–100, or null for no rollout'
+      )
     }
     await requireFlagStore(featureFlags).setRollout(
       name,

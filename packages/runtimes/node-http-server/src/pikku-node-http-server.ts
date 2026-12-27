@@ -4,6 +4,7 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from 'node:http'
+import type { Socket } from 'node:net'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { normalize, resolve } from 'node:path'
@@ -19,10 +20,12 @@ import {
   UploadTooLargeError,
   parseContentSizeLimit,
   resolveContentRequestTarget,
-  signedContentPath,
+  asSignedContentVerifier,
+  type SignedContentVerification,
+  type SignedContentVerifier,
   streamUploadToFile,
 } from '@pikku/core/services/local-content'
-import type { JWTService, Logger } from '@pikku/core/services'
+import type { Logger } from '@pikku/core/services'
 import { fetchData, PikkuFetchHTTPResponse } from '@pikku/core/http'
 import {
   logRoutes as logRegisterRoutes,
@@ -82,7 +85,7 @@ export type NodeHTTPServerConfig = CoreConfig & {
   maxRequestsPerSocket?: number
   /**
    * Grace period during `stop()` before force-closing in-flight
-   * connections. Idle connections close immediately. Default 10_000ms.
+   * connections. Idle connections close immediately. Default 8_000ms.
    */
   shutdownGracePeriodMs?: number
 }
@@ -122,14 +125,10 @@ export type PikkuNodeHTTPServerOptions = {
    */
   mcpAuth?: MCPAuthOptions
   /**
-   * The JWTService that signed the content service's URLs. Signed asset reads
-   * are verified with it, so it must be the very same service `LocalContent`
-   * was constructed with. When unset, `singletonServices.jwt` is used — the
-   * usual case, where an app hands one JWTService to both. When neither is
-   * available, signed asset reads are rejected: an unverifiable signature is
-   * never trusted.
+   * The `LocalContent` that signed the content URLs, which verifies them.
+   * Defaults to `singletonServices.content`.
    */
-  contentSigningJWT?: JWTService
+  localContent?: SignedContentVerifier
 } & RunHTTPWiringOptions
 
 const STATIC_MIME_TYPES: Record<string, string> = {
@@ -157,7 +156,8 @@ const HARDENING_DEFAULTS = {
   requestTimeout: 30_000,
   keepAliveTimeout: 65_000,
   maxRequestsPerSocket: 1000,
-  shutdownGracePeriodMs: 10_000,
+  // Below the 10 s most container runtimes wait, so services still get to stop.
+  shutdownGracePeriodMs: 8_000,
 } as const
 
 /**
@@ -183,8 +183,9 @@ export type ShutdownHooks = {
 export class PikkuNodeHTTPServer {
   public server: Server
   private listening = false
-  private loggedMissingContentSigningJWT = false
+  private loggedMissingVerifier = false
   private shutdownGracePeriodMs: number
+  private readonly sockets = new Set<Socket>()
   private mcpPath: string
   private mcpAuth?: MCPAuthOptions
   private mcpMounts: Array<{
@@ -210,6 +211,10 @@ export class PikkuNodeHTTPServer {
         if (!res.headersSent) res.statusCode = 500
         res.end()
       })
+    })
+    this.server.on('connection', (socket) => {
+      this.sockets.add(socket)
+      socket.once('close', () => this.sockets.delete(socket))
     })
     this.server.headersTimeout =
       config.headersTimeout ?? HARDENING_DEFAULTS.headersTimeout
@@ -587,7 +592,7 @@ export class PikkuNodeHTTPServer {
     // unauthenticated PUT could write arbitrary bytes anywhere under the
     // content root. The read path here has always verified; the write path did
     // not.
-    const signedUpload = await this.validateSignedAssetRequest(requestUrl)
+    const signedUpload = this.validateSignedAssetRequest(requestUrl)
     if (!signedUpload.ok) {
       res.writeHead(signedUpload.status, {
         'content-type': 'text/plain; charset=utf-8',
@@ -645,8 +650,7 @@ export class PikkuNodeHTTPServer {
     const targetPath = target.path
 
     if (target.visibility === 'private') {
-      const signedAssetAccess =
-        await this.validateSignedAssetRequest(requestUrl)
+      const signedAssetAccess = this.validateSignedAssetRequest(requestUrl)
       if (!signedAssetAccess.ok) {
         res.writeHead(signedAssetAccess.status, {
           'content-type': 'text/plain; charset=utf-8',
@@ -686,109 +690,24 @@ export class PikkuNodeHTTPServer {
     }
   }
 
-  private async validateSignedAssetRequest(
+  private validateSignedAssetRequest(
     requestUrl: URL
-  ): Promise<{ ok: true } | { ok: false; status: number; body: string }> {
-    const signedAtValue = requestUrl.searchParams.get('signedAt')
-    const expiresAtValue = requestUrl.searchParams.get('expiresAt')
-    const notBeforeValue = requestUrl.searchParams.get('notBefore')
-    const signature = requestUrl.searchParams.get('signature')
-
-    if (!signedAtValue || !expiresAtValue) {
-      return {
-        ok: false,
-        status: 403,
-        body: 'Signed URL required',
-      }
+  ): SignedContentVerification {
+    const verifier =
+      this.options.localContent ??
+      asSignedContentVerifier(
+        pikkuState(null, 'package', 'singletonServices')?.content
+      )
+    if (verifier) return verifier.verifySignedURL(requestUrl)
+    // Logged once: an unverifiable request is attacker-triggerable, and the
+    // condition it reports is a startup misconfiguration, not per-request news.
+    if (!this.loggedMissingVerifier) {
+      this.loggedMissingVerifier = true
+      this.logger.error(
+        'pikku-node-http-server: refusing signed asset requests — no LocalContent is available to verify them. Pass `localContent` or expose it as `singletonServices.content`.'
+      )
     }
-
-    const signedAt = Number(signedAtValue)
-    const expiresAt = Number(expiresAtValue)
-    const notBefore =
-      notBeforeValue == null ? undefined : Number(notBeforeValue)
-
-    if (
-      !Number.isFinite(signedAt) ||
-      !Number.isFinite(expiresAt) ||
-      (notBefore != null && !Number.isFinite(notBefore))
-    ) {
-      return {
-        ok: false,
-        status: 403,
-        body: 'Invalid signed URL',
-      }
-    }
-
-    const now = Date.now()
-    if (now > expiresAt || (notBefore != null && now < notBefore)) {
-      return {
-        ok: false,
-        status: 403,
-        body: 'Signed URL expired',
-      }
-    }
-
-    const jwt = this.getContentSigningJWTService()
-    if (!jwt) {
-      // Logged once: an unverifiable request is attacker-triggerable, and the
-      // condition it reports is a startup misconfiguration, not per-request news.
-      if (!this.loggedMissingContentSigningJWT) {
-        this.loggedMissingContentSigningJWT = true
-        this.logger.error(
-          'pikku-node-http-server: refusing signed asset reads — no JWTService is available to verify them. Pass `contentSigningJWT` (the same service LocalContent signs with) or expose it as `singletonServices.jwt`.'
-        )
-      }
-      return {
-        ok: false,
-        status: 403,
-        body: 'Invalid signed URL',
-      }
-    }
-
-    if (!signature) {
-      return {
-        ok: false,
-        status: 403,
-        body: 'Signed URL signature required',
-      }
-    }
-
-    try {
-      const payload = await jwt.decode<{
-        signedAt?: number
-        expiresAt?: number
-        notBefore?: number
-        path?: string
-      }>(signature)
-
-      if (
-        payload.signedAt !== signedAt ||
-        payload.expiresAt !== expiresAt ||
-        payload.notBefore !== notBefore ||
-        payload.path !== signedContentPath(requestUrl.pathname)
-      ) {
-        return {
-          ok: false,
-          status: 403,
-          body: 'Invalid signed URL',
-        }
-      }
-    } catch {
-      return {
-        ok: false,
-        status: 403,
-        body: 'Invalid signed URL',
-      }
-    }
-
-    return { ok: true }
-  }
-
-  private getContentSigningJWTService(): JWTService | undefined {
-    return (
-      this.options.contentSigningJWT ??
-      pikkuState(null, 'package', 'singletonServices')?.jwt
-    )
+    return { ok: false, status: 403, body: 'Invalid signed URL' }
   }
 
   public async start(): Promise<void> {
@@ -827,7 +746,8 @@ export class PikkuNodeHTTPServer {
     //  2. closeIdleConnections() — drops idle keep-alive sockets now,
     //     so they don't hold the close() promise open indefinitely.
     //  3. After the grace window, closeAllConnections() force-closes
-    //     anything still in flight so the process can actually exit.
+    //     anything still in flight so the process can actually exit. It
+    //     skips upgraded sockets (WebSockets), so those are destroyed here.
     const closePromise = new Promise<void>((resolve, reject) => {
       this.server.close((err) => (err ? reject(err) : resolve()))
     })
@@ -839,6 +759,7 @@ export class PikkuNodeHTTPServer {
         `pikku-node-http-server: shutdown grace (${this.shutdownGracePeriodMs}ms) elapsed, force-closing in-flight connections`
       )
       this.server.closeAllConnections()
+      for (const socket of this.sockets) socket.destroy()
     }, this.shutdownGracePeriodMs)
     forceTimer.unref()
 
@@ -871,10 +792,11 @@ export class PikkuNodeHTTPServer {
       this.logger.info(`pikku-node-http-server: ${signal} received, stopping`)
       try {
         await phase('beforeStop', () => hooks?.beforeStop?.())
+        // Open requests still need the services to finish.
+        await phase('stopping the server', () => this.stop())
         await phase('stopping singleton services', () =>
           stopSingletonServices()
         )
-        await phase('stopping the server', () => this.stop())
         await phase('afterStop', () => hooks?.afterStop?.())
       } finally {
         process.exit(0)

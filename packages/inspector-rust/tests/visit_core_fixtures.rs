@@ -257,7 +257,6 @@ fn wire_rules_diagnostics() {
     ] {
         want.push(format!("PKU942 \u{2022} {f} passes {w} to {c}(){tail}"));
     }
-    want.push("PKU943 \u{2022} Workflow 'templateStep' calls workflow.do(`prefix:${data.name}`) with an rpc name the inspector cannot read. The step would be missing from the workflow graph, so it cannot be replayed, migrated or found by `pikku graph`. Use a string literal or a const of one.".to_string());
     want.sort();
     assert_eq!(got, want);
 }
@@ -314,4 +313,32 @@ fn subscribe_func_fixture() {
     assert_eq!(meta("orderEvents")["sessionless"], false, "a subscribe function wants a session");
     assert_eq!(meta("newsEvents")["sessionless"], true, "auth: false makes the topic public");
     assert!(state["rpc"]["internalMeta"].get("ordinary").is_some(), "an ordinary pikkuFunc stays an RPC");
+}
+
+#[test]
+fn named_services_fixture() {
+    let root = testdata().join("named-services").canonicalize().unwrap();
+    let req = Request {
+        route_files: source_files(&root, &["src".to_string()]),
+        options: Options {
+            root_dir: root.to_string_lossy().to_string(),
+            tsconfig: root.join("tsconfig.json").to_string_lossy().to_string(),
+            ..Default::default()
+        },
+        changed_files: vec![],
+    };
+    let res = analyze::run(&req, None).unwrap();
+    let mut reads: Vec<_> = res.state.as_ref().unwrap().named_services.iter()
+        .map(|r| format!("{}:{}.{}", r.func_id, r.service, r.name)).collect();
+    reads.sort();
+    assert_eq!(reads, [":timeSeries.health", "anySeries:timeSeries.*", "direct:graph.infrastructure", "direct:messaging.slack", "direct:messaging.sms",
+        "dynamic:graph.infrastructure", "dynamic:messaging.*", "readings:timeSeries.health", "whole:graph.social", "whole:messaging.email"]);
+    let mut errors: Vec<_> = res.diagnostics.iter().filter(|d| d.code.as_deref() == Some("PKU958"))
+        .map(|d| {
+            assert_eq!(d.level, pikku_inspect::diag::Level::Critical);
+            assert!(d.message.contains("dynamicServices"));
+            d.message.split('\'').nth(1).unwrap().to_string()
+        }).collect();
+    errors.sort();
+    assert_eq!(errors, ["computed", "escaped", "rest", "series"]);
 }

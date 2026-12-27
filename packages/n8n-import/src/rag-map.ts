@@ -23,7 +23,7 @@ const EMBEDDINGS_BY_TYPE: Record<string, string> = {
   embeddingsOllama: 'ollama:ollamaEmbed',
 }
 
-/** n8n text-splitter node type (short) → the `graph:splitText` strategy. */
+/** n8n text-splitter node type (short) → the `flow:splitText` strategy. */
 const SPLITTER_STRATEGY_BY_TYPE: Record<string, string> = {
   textSplitterRecursiveCharacterTextSplitter: 'recursive',
   textSplitterTokenSplitter: 'token',

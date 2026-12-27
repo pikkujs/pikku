@@ -1,6 +1,6 @@
 import type { CoreSingletonServices } from '../../types/core.types.js'
 import { pikkuState } from '../../pikku-state.js'
-import { validateSchema } from '../../schema.js'
+import { validateSchema } from '../../schema/index.js'
 import type { ChannelRPCValidator } from './channel-rpc.types.js'
 
 /**

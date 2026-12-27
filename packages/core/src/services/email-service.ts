@@ -49,7 +49,7 @@ export interface SendHTMLEmailInput extends BaseSendEmailInput {
 }
 
 /**
- * An email rendered from a named template compiled by `pikku emails`; the
+ * An email rendered from a named template by the project's email service; the
  * subject comes from the template unless set here.
  */
 export interface SendTemplateEmailInput extends BaseSendEmailInput {
@@ -69,7 +69,7 @@ export interface SendEmailResult {
 
 /**
  * Sends email through a provider (Resend, SES, SMTP, or {@link
- * LocalEmailService} in development), provided as the `emailService` singleton
+ * LocalEmailService} in development), provided as the `messaging.email` singleton
  * service.
  *
  * The input is `Safe<>`-guarded: a `SecretValue` anywhere in it fails to

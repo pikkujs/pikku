@@ -67,14 +67,29 @@ function stripClassificationWrappers(type: string): string {
   return output
 }
 
+/**
+ * A type whose text names a placeholder generic (`Name`, `In`, `Out`, `Key`)
+ * inside brackets is the type parameter of a generic that was never given an
+ * argument, which the schema program cannot resolve. A project type that
+ * happens to carry one of those names (an `Out[]` of a declared `Out`) is not
+ * a placeholder, and skipping it dropped the schema without a diagnostic, so a
+ * word counts only when the typesMap has no declaration under that name.
+ */
+function hasUndefinedGeneric(typesMap: TypesMap, type: string): boolean {
+  if (!/\[.*\]/.test(type)) return false
+  return (type.match(/\b(Name|In|Out|Key)\b/g) ?? []).some((word) => {
+    try {
+      return !typesMap.getTypeMeta(word).path
+    } catch {
+      return true
+    }
+  })
+}
+
 function emittableCustomTypes(typesMap: TypesMap) {
   return Array.from(typesMap.customTypes.entries())
     .sort(([a], [b]) => a.localeCompare(b))
-    .filter(([_name, { type }]) => {
-      const hasUndefinedGeneric =
-        /\b(Name|In|Out|Key)\b/.test(type) && /\[.*\]/.test(type)
-      return !hasUndefinedGeneric
-    })
+    .filter(([_name, { type }]) => !hasUndefinedGeneric(typesMap, type))
 }
 
 /**
@@ -105,6 +120,9 @@ export function generateCustomTypes(
   requiredTypes: Set<string>,
   { resolveImportPath = (path) => path }: GenerateCustomTypesOptions = {}
 ) {
+  // A contract may name JSONValue without the project importing it, as the
+  // type inferred from `z.record(z.string(), Json)` does.
+  let needsJSONValue = false
   const typeDeclarations = emittableCustomTypes(typesMap).map(
     ([originalName, { type, references }]) => {
       const name = sanitizeTypeName(originalName)
@@ -137,13 +155,16 @@ export function generateCustomTypes(
           return
         }
 
+        let typeMeta: ReturnType<TypesMap['getTypeMeta']> | undefined
         try {
-          const typeMeta = typesMap.getTypeMeta(typeName)
-          if (typeMeta.path) {
-            requiredTypes.add(typeMeta.originalName)
-          }
+          typeMeta = typesMap.getTypeMeta(typeName)
         } catch {
           // Type not found in map (ambient/builtin type)
+        }
+        if (typeMeta?.path) {
+          requiredTypes.add(typeMeta.originalName)
+        } else if (typeName === 'JSONValue') {
+          needsJSONValue = true
         }
       })
 
@@ -168,12 +189,13 @@ export function generateCustomTypes(
     }
   }
 
-  const importLines = Array.from(importsByPath.entries())
-    .map(
-      ([path, types]) =>
-        `import type { ${Array.from(types).join(', ')} } from '${resolveImportPath(path)}'`
-    )
-    .join('\n')
+  const importLines = Array.from(importsByPath.entries()).map(
+    ([path, types]) =>
+      `import type { ${Array.from(types).join(', ')} } from '${resolveImportPath(path)}'`
+  )
+  if (needsJSONValue) {
+    importLines.push(`import type { JSONValue } from '@pikku/core/utils'`)
+  }
 
-  return `${importLines}\n\n${typeDeclarations.filter(Boolean).join('\n')}`
+  return `${importLines.join('\n')}\n\n${typeDeclarations.filter(Boolean).join('\n')}`
 }

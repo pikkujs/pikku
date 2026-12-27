@@ -256,7 +256,7 @@ In a multi-app project that one run covers both frontends: each virtual user car
 its own `app` and `@pikku/playwright` resolves the base url from the
 environment's `frontends` map, so there is no second environment to run.
 
-`--spawn` starts and stops the server for the run; drop it if `bun run dev` is already up. The
+`--spawn` starts and stops the server for the run; drop it if `bun run dev` is already up. A project whose core services live in a platform services module (`pikkuPlatformServices`) passes it with `--platform-services <module>` (repeatable), which `--spawn` hands to the `pikku dev` it starts. The
 browser pass needs a `frontends` entry in the environment and a browser driver installed — without them the run
 fails fast rather than half-running.
 

@@ -4,7 +4,7 @@ import assert from 'node:assert'
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { findPikkuCall } from '@pikku/inspector-go'
+import { findPikkuCall } from '@pikku/inspector/native'
 import { CodeEditService } from '../src/code-edit.service.js'
 import type {
   AgentConfigChanges,

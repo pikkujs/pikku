@@ -1,4 +1,5 @@
 import { describe, test } from 'node:test'
+import { invokeStepRpc } from '../../../src/wirings/workflow/workflow-step-invoke.js'
 import { InMemorySessionStore } from '../../../src/services/in-memory-session-store.js'
 import assert from 'node:assert/strict'
 
@@ -39,7 +40,8 @@ describe('queued workflow steps carry the run wire pikkuUserId', () => {
     const stepState = await ws.getStepState(runId, 'deploy')
 
     const rpc = capturingRpcService()
-    await (ws as any).invokeStepRpc(
+    await invokeStepRpc(
+      ws,
       runId,
       'deploy',
       stepState,
@@ -73,7 +75,8 @@ describe('queued workflow steps carry the run wire pikkuUserId', () => {
     const stepState = await ws.getStepState(runId, 'noauth')
 
     const rpc = capturingRpcService()
-    await (ws as any).invokeStepRpc(
+    await invokeStepRpc(
+      ws,
       runId,
       'noauth',
       stepState,

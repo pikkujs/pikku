@@ -154,7 +154,7 @@ describe('workspace exports checks', () => {
 
     const plan = await planValidation(root)
     const targets = plan
-      .filter(({ check }) => check.id === 'workspace-exports')
+      .filter(({ check }) => check.id === 'workspace')
       .map(({ target }) => target.label)
     assert.deepEqual(targets, ['.'])
   })

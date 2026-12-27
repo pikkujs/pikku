@@ -1,8 +1,10 @@
 import { RedisWorkflowRunService } from './redis-workflow-run-service.js'
+import { RedisWorkflowIndex } from './redis-workflow-index.js'
 import type { SerializedError } from '@pikku/core/errors'
 import {
   PikkuWorkflowService,
   WorkflowStepSupersededError,
+  payloadBytes,
 } from '@pikku/core/workflow'
 import type {
   WorkflowPlannedStep,
@@ -59,6 +61,19 @@ return 1
 `
 
 /**
+ * Moves a step from `pending` to `scheduled`. KEYS[1] is the step hash; ARGV is
+ * the stepId and the time in epoch milliseconds. Returns 1 when it moved.
+ */
+const SCHEDULE_PENDING_STEP = `
+if redis.call('HGET', KEYS[1], 'stepId') ~= ARGV[1]
+  or redis.call('HGET', KEYS[1], 'status') ~= 'pending' then
+  return 0
+end
+redis.call('HSET', KEYS[1], 'status', 'scheduled', 'updatedAt', ARGV[2])
+return 1
+`
+
+/**
  * Redis-based implementation of WorkflowStateService
  *
  * Stores workflow run state and step state in Redis. Runs and steps are locked
@@ -75,6 +90,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
   private redis: Redis
   private keyPrefix: string
   private ownsConnection: boolean
+  private index: RedisWorkflowIndex
 
   /**
    * @param connectionOrConfig - ioredis Redis instance, RedisOptions config, or connection string
@@ -108,6 +124,20 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     } else {
       this.redis = new Redis(connectionOrConfig as any)
       this.ownsConnection = true
+    }
+    this.index = new RedisWorkflowIndex(this.redis, this.keyPrefix)
+  }
+
+  /**
+   * The summary indexes and storage counters are a reading aid: a write to
+   * them that fails is dropped rather than failing the run. `recountStorage`
+   * rebuilds them.
+   */
+  private async indexed(write: () => Promise<void>): Promise<void> {
+    try {
+      await write()
+    } catch {
+      // Corrected by `recountStorage`.
     }
   }
 
@@ -267,12 +297,19 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      runId?: string
     }
   ): Promise<string> {
-    const id = randomUUID()
+    const id = options?.runId ?? randomUUID()
     const now = Date.now()
 
     const key = this.runKey(id)
+
+    // A caller-chosen id may already be a run; never write over it. Claiming
+    // the field is atomic, where checking `exists` first is not.
+    if (options?.runId && !(await this.redis.hsetnx(key, 'id', id))) {
+      throw new Error(`Workflow run ${id} already exists`)
+    }
 
     await this.redis.hmset(
       key,
@@ -298,6 +335,14 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       now.toString(),
       'updatedAt',
       now.toString()
+    )
+    await this.indexed(() =>
+      this.index.created(
+        id,
+        workflowName,
+        now,
+        payloadBytes(JSON.stringify(input))
+      )
     )
 
     return id
@@ -352,7 +397,24 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       fields.error = JSON.stringify(error)
     }
 
+    const [workflow, previousStatus, createdAt, failedStep] =
+      await this.redis.hmget(
+        key,
+        'workflow',
+        'status',
+        'createdAt',
+        'failedStep'
+      )
     await this.redis.hmset(key, fields)
+    await this.indexed(async () => {
+      await this.index.statusChanged(
+        id,
+        { workflow, status: previousStatus, createdAt, failedStep },
+        status,
+        now
+      )
+      await this.index.addToRun(id, payloadBytes(fields.output, fields.error))
+    })
   }
 
   protected async insertStepStateImpl(
@@ -369,6 +431,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
 
     const fields: Record<string, string> = {
       stepId,
+      runId,
       data: JSON.stringify(data),
       status: 'pending',
       attemptCount: '1',
@@ -393,6 +456,10 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     }
 
     await this.redis.hmset(key, fields)
+    await this.indexed(async () => {
+      await this.index.stepStarted(runId, stepName)
+      await this.index.addToRun(runId, payloadBytes(fields.data))
+    })
 
     // Save initial history entry
     await this.saveStepHistory(
@@ -565,38 +632,32 @@ export class RedisWorkflowService extends PikkuWorkflowService {
   }
 
   protected async setStepScheduledImpl(stepId: string): Promise<void> {
-    // Extract runId and stepName from stepId (format: runId:stepName:timestamp)
-    const parts = stepId.split(':')
-    const runId = parts[0]!
-    const stepName = parts.slice(1, -1).join(':')
-
-    const now = Date.now()
+    const { runId, stepName } = this.parseStepId(stepId)
     const key = this.stepKey(runId, stepName)
-
-    // Get current attempt count and retries config
-    const data = await this.redis.hgetall(key)
-    const attemptCount = Number(data.attemptCount || 1)
-    const retries = data.retries ? Number(data.retries) : undefined
-    const retryDelay = data.retryDelay
-
-    await this.redis.hmset(
+    const moved = await this.redis.eval(
+      SCHEDULE_PENDING_STEP,
+      1,
       key,
-      'status',
-      'scheduled',
-      'updatedAt',
-      now.toString()
+      stepId,
+      Date.now().toString()
     )
+    if (Number(moved) !== 1) return
 
-    // Update current history record to scheduled (update in-place)
+    const [attemptCount, retries, retryDelay] = await this.redis.hmget(
+      key,
+      'attemptCount',
+      'retries',
+      'retryDelay'
+    )
     await this.updateCurrentHistoryRecord(
       stepId,
       stepName,
-      attemptCount,
+      Number(attemptCount || 1),
       'scheduled',
       undefined,
       undefined,
-      retries,
-      retryDelay
+      retries ? Number(retries) : undefined,
+      retryDelay ?? undefined
     )
   }
 
@@ -644,13 +705,15 @@ export class RedisWorkflowService extends PikkuWorkflowService {
 
   protected async setStepErrorImpl(
     stepId: string,
-    error: Error,
+    error: Error & { code?: string; status?: number },
     attempt?: number
   ): Promise<void> {
     const serializedError: SerializedError = {
+      name: error.name,
       message: error.message,
       stack: error.stack,
-      code: (error as any).code,
+      code: error.code,
+      status: error.status,
     }
     await this.writeStepOutcome(
       stepId,
@@ -699,10 +762,11 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       throw new WorkflowStepSupersededError(stepId, attempt!)
     }
 
-    const [retries, retryDelay] = await this.redis.hmget(
+    const [retries, retryDelay, owner] = await this.redis.hmget(
       key,
       'retries',
-      'retryDelay'
+      'retryDelay',
+      'runId'
     )
     await this.updateCurrentHistoryRecord(
       stepId,
@@ -714,6 +778,37 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       retries ? Number(retries) : undefined,
       retryDelay ?? undefined
     )
+    await this.indexed(async () => {
+      // The run that owns the step is the one stored on its hash; the first
+      // colon of the step id only ends a run id that has none.
+      const run = owner
+        ? { runId: owner, stepName: key.slice(this.stepKey(owner, '').length) }
+        : await this.legacyStepOwner(runId, stepName)
+      if (status === 'failed') {
+        await this.index.stepFailed(run.runId, run.stepName)
+      }
+      // Stored twice: on the step and on its history attempt.
+      await this.index.addToRun(run.runId, 2 * payloadBytes(outcome[1]))
+    })
+  }
+
+  /**
+   * The owner of a step hash written before it stored its run id. Its id
+   * `runId:stepName` splits at any colon; the longest prefix that is an
+   * existing run is taken (the first segment if none is).
+   */
+  private async legacyStepOwner(
+    firstSegment: string,
+    rest: string
+  ): Promise<{ runId: string; stepName: string }> {
+    const segments = `${firstSegment}:${rest}`.split(':')
+    for (let i = segments.length - 1; i >= 1; i--) {
+      const candidate = segments.slice(0, i).join(':')
+      if ((await this.redis.exists(this.runKey(candidate))) === 1) {
+        return { runId: candidate, stepName: segments.slice(i).join(':') }
+      }
+    }
+    return { runId: firstSegment, stepName: rest }
   }
 
   /** A stepId is `runId:stepName:timestamp`, and a step name may hold colons. */
@@ -724,7 +819,8 @@ export class RedisWorkflowService extends PikkuWorkflowService {
 
   protected async createRetryAttemptImpl(
     stepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retryBudget?: number
   ): Promise<StepState> {
     // TODO: If status is 'running', we need to set the running_at timestamp in history
 
@@ -740,7 +836,8 @@ export class RedisWorkflowService extends PikkuWorkflowService {
     const data = await this.redis.hgetall(key)
     const currentAttempt = Number(data.attemptCount || 1)
     const newAttemptCount = currentAttempt + 1
-    const retries = data.retries ? Number(data.retries) : undefined
+    const retries =
+      retryBudget ?? (data.retries ? Number(data.retries) : undefined)
     const retryDelay = data.retryDelay
 
     // Reset step to pending for retry (keeps result/error for visibility)
@@ -750,6 +847,7 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       status,
       'attemptCount',
       newAttemptCount.toString(),
+      ...(retryBudget === undefined ? [] : ['retries', String(retryBudget)]),
       'updatedAt',
       now.toString()
     )
@@ -956,11 +1054,10 @@ export class RedisWorkflowService extends PikkuWorkflowService {
       name,
       JSON.stringify(value) ?? 'null'
     )
-    await this.redis.hset(
-      this.runKey(runId),
-      'updatedAt',
-      Date.now().toString()
-    )
+    const now = Date.now()
+    await this.redis.hset(this.runKey(runId), 'updatedAt', now.toString())
+    // Same timestamp as the hash, so a listing sorted by it agrees with it.
+    await this.indexed(() => this.index.touched(runId, now))
   }
 
   async getRunState(runId: string): Promise<Record<string, unknown>> {

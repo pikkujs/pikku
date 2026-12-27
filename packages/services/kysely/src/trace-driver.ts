@@ -38,7 +38,7 @@ export interface TraceDriverOptions {
    * Parameter values are never read either way.
    */
   recordSqlText?: boolean
-  /** `db.system`: `sqlite`, `postgresql`, `mysql`. */
+  /** `db.system`: `sqlite`, `postgresql`. */
   system: string
 }
 

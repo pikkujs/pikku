@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
-import { runWorkflowGraph } from '../../../../src/wirings/workflow/graph/graph-runner.js'
+import { startInline } from './graph-test-harness.js'
 import type { CompensatingFor } from '../../../../src/wirings/workflow/dsl/workflow-dsl.types.js'
 
 type Handler = {
@@ -41,8 +41,8 @@ const rpc = {
       return handler.compensate!(data, wire.workflow.compensatingFor)
     }
     log.push(`do:${base}`)
-    if (wire.graph?.recoveringFrom) {
-      recovering.push({ rpc: base, from: wire.graph.recoveringFrom })
+    if (wire.flow?.recoveringFrom) {
+      recovering.push({ rpc: base, from: wire.flow.recoveringFrom })
     }
     return handler.forward(data, wire)
   },
@@ -71,7 +71,7 @@ const defineGraph = (
 
 const run = async (name: string) => {
   const ws = new InMemoryWorkflowService()
-  const { runId } = await runWorkflowGraph(ws, name, {}, rpc, true)
+  const { runId } = await startInline(ws, name, {}, rpc)
   return {
     ws,
     runId,
@@ -256,7 +256,7 @@ describe('graph saga compensation', () => {
 })
 
 describe('graph recover', () => {
-  test('a failing node runs its recover node, with the error on graph.recoveringFrom', async () => {
+  test('a failing node runs its recover node, with the error on flow.recoveringFrom', async () => {
     register('a', boom('payment down'))
     register('fallback', ok({ used: true }))
     defineGraph('recoverNode', 'a', {

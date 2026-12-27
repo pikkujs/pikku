@@ -134,6 +134,7 @@ const runOnce = (
     let tail = ''
     const child = spawnImpl(cmd!, args, {
       cwd,
+      // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
       env: { ...process.env, PIKKU_NO_LOGO: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -244,6 +245,7 @@ export const serveFrontend = async ({
       command,
       {
         cwd: backend.cwd,
+        // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
         env: { ...process.env, PIKKU_NO_LOGO: '1' },
         write: (line) => {
           tail.push(line)

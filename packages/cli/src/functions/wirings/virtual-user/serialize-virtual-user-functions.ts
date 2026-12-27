@@ -38,6 +38,10 @@ export const serializeVirtualUserFunctions = (
  * Do not edit manually - regenerate with 'npx pikku'
  */
 import { z } from 'zod'
+import type { JSONValue } from '@pikku/core/utils'
+
+// JSONValue allows undefined, which the JSON type of zod does not.
+const Json = z.json() as z.ZodType<JSONValue>
 
 /** Every disposition \`DISPOSITIONS\` declares. */
 export const Disposition = z.enum([
@@ -129,7 +133,7 @@ export const Step = z.object({
   index: z.number(),
   intentId: z.string().optional(),
   /** The call it chose, or the \`invalid\` shape for a turn it got wrong. */
-  action: z.record(z.string(), z.unknown()),
+  action: z.record(z.string(), Json),
   status: z.number().optional(),
   ok: z.boolean().optional(),
   /** Truncated by the engine, so a transcript stays readable. */
@@ -154,7 +158,7 @@ const virtualUserRunFields = {
   findings: z.array(Finding),
   intents: z.array(Intent),
   /** Steps, calls, mutations, tokens and elapsed time, as the engine counted them. */
-  tally: z.record(z.string(), z.unknown()).nullable(),
+  tally: z.record(z.string(), Json).nullable(),
   stoppedBy: z.string().nullable(),
   error: z.string().nullable(),
   createdAt: z.string(),

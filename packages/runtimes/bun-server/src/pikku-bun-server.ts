@@ -4,7 +4,7 @@ import type { MCPAuthOptions } from '@pikku/modelcontextprotocol'
 
 import type { CoreConfig } from '@pikku/core/types'
 import { onShutdownSignals, stopSingletonServices } from '@pikku/core/lifecycle'
-import type { JWTService, Logger } from '@pikku/core/services'
+import type { Logger } from '@pikku/core/services'
 import { pikkuState } from '@pikku/core/state'
 import type { LocalContentConfig } from '@pikku/core/services/local-content'
 import {
@@ -13,6 +13,8 @@ import {
 } from '@pikku/core/services/local-content-request-handler'
 import {
   fetchData,
+  httpRouter,
+  type HTTPMethod,
   PikkuFetchHTTPRequest,
   PikkuFetchHTTPResponse,
 } from '@pikku/core/http'
@@ -21,6 +23,7 @@ import {
   type RunHTTPWiringOptions,
 } from '@pikku/core/http'
 import { logChannels } from '@pikku/core/channel'
+import { PayloadTooLargeError } from '@pikku/core/errors'
 import type { PikkuLocalChannelHandler } from '@pikku/core/channel/local'
 import { runLocalChannel } from '@pikku/core/channel/local'
 import { compileAllSchemas } from '@pikku/core/schema'
@@ -28,6 +31,11 @@ import { compileAllSchemas } from '@pikku/core/schema'
 import { resolve } from 'node:path'
 
 import { getEventHubDistributor } from '@pikku/core/internal/event-hub'
+
+import {
+  asSignedContentVerifier,
+  type SignedContentVerifier,
+} from '@pikku/core/services/local-content'
 
 export type StaticMount = {
   urlPrefix: string
@@ -46,6 +54,29 @@ export type StaticMount = {
   assets?: Record<string, string>
 }
 
+const BUN_IDLE_TIMEOUT = 10
+
+const DEFAULT_FRONTEND_IDLE_TIMEOUT = 120
+
+/** Below the 10 s most container runtimes wait, so services still get to stop. */
+const DEFAULT_SHUTDOWN_GRACE_PERIOD_MS = 8_000
+
+/** Calls `done` once the whole body of `response` has been handed on. */
+const onceSent = (
+  response: Response,
+  method: string,
+  done: () => void
+): Response => {
+  if (!response.body || method === 'HEAD') {
+    done()
+    return response
+  }
+  return new Response(
+    response.body.pipeThrough(new TransformStream({ flush: done })),
+    response
+  )
+}
+
 export type BunServerConfig = CoreConfig & {
   port: number
   hostname?: string
@@ -57,7 +88,30 @@ export type BunServerConfig = CoreConfig & {
    */
   idleTimeout?: number
   staticMounts?: StaticMount[]
+  /**
+   * The `fetch` of a server-rendered frontend. It gets every request that no
+   * static mount and no wired route claims.
+   *
+   * `/api` is never handed to it: that is the base URL generated clients call on
+   * a single origin, so an `/api/*` path that is not wired as written is
+   * dispatched to the backend without the prefix.
+   */
+  frontendFetch?: (request: Request) => Response | Promise<Response>
+  /**
+   * `idleTimeout` for a request handed to `frontendFetch`, from the moment its
+   * body has been read until its response has been sent, so a rendered page is
+   * not cut off while a deferred boundary or a server function is still
+   * working. Defaults to `idleTimeout`, or 120 when that is unset too.
+   */
+  frontendIdleTimeout?: number
   healthCheckPath?: string
+  /**
+   * How long a stopping server waits for open requests, streams and sockets
+   * before it closes them. Default 8s, as in `PikkuNodeHTTPServer`.
+   */
+  shutdownGracePeriodMs?: number
+  /** The largest request body in bytes, 10 MiB by default. A larger one gets a 413. */
+  maxBodySize?: number
   /**
    * Serve the `LocalContent` upload and asset prefixes. Pass the same config the
    * `LocalContent` service was built from — it is that service which hands the
@@ -99,13 +153,10 @@ export type PikkuBunServerOptions = RunHTTPWiringOptions & {
    */
   mcpAuth?: MCPAuthOptions
   /**
-   * The JWT service `LocalContent` signs asset URLs with. Required to serve
-   * `config.content`'s asset prefix: without it every signed read is refused,
-   * since an unverifiable signature is no signature. Falls back to
-   * `singletonServices.jwt`. Mirrors
-   * `PikkuNodeHTTPServerOptions.contentSigningJWT`.
+   * The `LocalContent` that signed the content URLs, which verifies them.
+   * Defaults to `singletonServices.content`.
    */
-  contentSigningJWT?: JWTService
+  localContent?: SignedContentVerifier
 }
 
 type WsData = { channelHandler: PikkuLocalChannelHandler }
@@ -166,23 +217,28 @@ export class PikkuBunServer {
       mcpPath,
       mcpSurfaces,
       mcpAuth,
-      contentSigningJWT,
+      localContent,
       ...httpOptions
     } = options
     this.mcpJson = mcpJson
     this.mcpPath = mcpPath ?? '/mcp'
     this.mcpSurfaces = mcpSurfaces
     this.mcpAuth = mcpAuth
-    this.options = httpOptions
+    this.options = {
+      ...httpOptions,
+      maxBodySize: httpOptions.maxBodySize ?? config.maxBodySize,
+    }
     this.localContent = config.content
       ? createLocalContentRequestHandler({
           content: config.content,
           logger,
           // Resolved per request: `singletonServices` is populated after the
           // server is constructed, so reading it here would always miss.
-          getJWT: () =>
-            contentSigningJWT ??
-            pikkuState(null, 'package', 'singletonServices')?.jwt,
+          getVerifier: () =>
+            localContent ??
+            asSignedContentVerifier(
+              pikkuState(null, 'package', 'singletonServices')?.content
+            ),
         })
       : undefined
   }
@@ -267,7 +323,7 @@ export class PikkuBunServer {
                 message.byteLength
               )
         const result = await channelHandler.binaryMessage(bytes)
-        if (result) channelHandler.sendBinary(result)
+        if (result) await channelHandler.sendBinary(result)
       }
     }
 
@@ -279,10 +335,12 @@ export class PikkuBunServer {
       }),
 
       fetch: async (req, server) => {
+        const backendRequest = this.toBackendRequest(req)
+
         if (req.headers.get('upgrade')?.toLowerCase() === 'websocket') {
           // Bun's parser enforces body framing before this handler runs, so the
           // native body read is safe here (and only here).
-          const pikkuReq = new PikkuFetchHTTPRequest(req, {
+          const pikkuReq = new PikkuFetchHTTPRequest(backendRequest, {
             trustedFraming: true,
             maxBodySize: options.maxBodySize,
           })
@@ -291,7 +349,7 @@ export class PikkuBunServer {
             channelId: crypto.randomUUID(),
             request: pikkuReq,
             response: pikkuRes,
-            route: new URL(req.url).pathname,
+            route: new URL(backendRequest.url).pathname,
           })
           if (!channelHandler) {
             return new Response('Forbidden', { status: 403 })
@@ -303,7 +361,7 @@ export class PikkuBunServer {
 
         if (
           config.healthCheckPath &&
-          new URL(req.url).pathname === config.healthCheckPath
+          new URL(backendRequest.url).pathname === config.healthCheckPath
         ) {
           return new Response('{"ok":true}', {
             headers: { 'content-type': 'application/json' },
@@ -315,12 +373,12 @@ export class PikkuBunServer {
           // document the challenge points at lives outside the endpoint. The
           // path-less one is claimed by every endpoint, so the default answers
           // it rather than whichever sorted first.
-          const pathname = new URL(req.url).pathname
+          const pathname = new URL(backendRequest.url).pathname
           const mount = this.isBareDiscoveryPath?.(pathname)
             ? this.mcpMounts.find((m) => m.isDefault)
             : this.mcpMounts.find((m) => m.ownsPath(pathname))
           if (mount) {
-            return await mount.handler(req)
+            return await mount.handler(backendRequest)
           }
         }
 
@@ -337,9 +395,17 @@ export class PikkuBunServer {
           return staticResponse
         }
 
+        if (config.frontendFetch && this.isFrontendRequest(req)) {
+          return await this.serveFrontend(
+            config.frontendFetch,
+            req,
+            (seconds) => server.timeout(req, seconds)
+          )
+        }
+
         // Bun's parser enforces body framing before this handler runs, so the
         // native body read is safe here (and only here).
-        const pikkuReq = new PikkuFetchHTTPRequest(req, {
+        const pikkuReq = new PikkuFetchHTTPRequest(backendRequest, {
           trustedFraming: true,
           maxBodySize: options.maxBodySize,
         })
@@ -359,6 +425,9 @@ export class PikkuBunServer {
       },
 
       websocket: {
+        sendPings: false,
+        idleTimeout: 0,
+        pong: (ws) => ws.data.channelHandler.pong(),
         open: (ws: ServerWebSocket<WsData>) => {
           const { channelHandler } = ws.data
           channelHandler.registerOnSend((data) => {
@@ -367,8 +436,9 @@ export class PikkuBunServer {
           channelHandler.registerOnSendBinary((data) => {
             ws.send(data, true)
           })
-          channelHandler.registerOnClose(() => {
-            ws.close()
+          channelHandler.registerPing(() => ws.ping())
+          channelHandler.registerTransportClose((code) => {
+            ws.close(code)
           })
           // Attached to the process's event hub, so a function's publish reaches
           // this socket once a subscribe function has subscribed it.
@@ -388,12 +458,13 @@ export class PikkuBunServer {
           })
         },
 
-        close: (ws: ServerWebSocket<WsData>) => {
+        close: (ws: ServerWebSocket<WsData>, code: number) => {
           const { channelHandler } = ws.data
-          getEventHubDistributor()?.detach(channelHandler.channelId)
-          Promise.resolve(channelHandler.close()).catch((error: unknown) => {
-            logger.error(`Error closing websocket channel: ${error}`)
-          })
+          Promise.resolve(channelHandler.transportClosed(code)).catch(
+            (error: unknown) => {
+              logger.error(`Error closing websocket channel: ${error}`)
+            }
+          )
         },
       },
     })
@@ -412,6 +483,80 @@ export class PikkuBunServer {
    */
   public get port(): number {
     return this.server?.port ?? this.config.port
+  }
+
+  private isWired(method: string, pathname: string): boolean {
+    return Boolean(
+      httpRouter.match(method.toLowerCase() as HTTPMethod, pathname)
+    )
+  }
+
+  private isApiPath(pathname: string): boolean {
+    return pathname === '/api' || pathname.startsWith('/api/')
+  }
+
+  private toBackendRequest(req: Request): Request {
+    if (!this.config.frontendFetch) return req
+    const url = new URL(req.url)
+    if (
+      !this.isApiPath(url.pathname) ||
+      this.isWired(req.method, url.pathname)
+    ) {
+      return req
+    }
+    const unprefixed = url.pathname.slice('/api'.length) || '/'
+    if (this.isApiPath(unprefixed)) return req
+    url.pathname = unprefixed
+    return new Request(url, req)
+  }
+
+  private isFrontendRequest(req: Request): boolean {
+    const { pathname } = new URL(req.url)
+    // An unwired OPTIONS is the backend's CORS preflight.
+    return (
+      req.method !== 'OPTIONS' &&
+      !this.isApiPath(pathname) &&
+      !this.isWired(req.method, pathname)
+    )
+  }
+
+  private async withBoundedBody(req: Request): Promise<Request> {
+    if (!req.body) return req
+    const body = await new PikkuFetchHTTPRequest(req, {
+      trustedFraming: true,
+      maxBodySize: this.options.maxBodySize,
+    }).arrayBuffer()
+    return new Request(req, { body })
+  }
+
+  private async serveFrontend(
+    frontendFetch: NonNullable<BunServerConfig['frontendFetch']>,
+    req: Request,
+    setIdleTimeout: (seconds: number) => void
+  ): Promise<Response> {
+    const usual = this.config.idleTimeout ?? BUN_IDLE_TIMEOUT
+    const rendering =
+      this.config.frontendIdleTimeout ??
+      this.config.idleTimeout ??
+      DEFAULT_FRONTEND_IDLE_TIMEOUT
+    // Bun keeps a request's timeout on its connection after the response.
+    const restore = () => setIdleTimeout(usual)
+    try {
+      const bounded = await this.withBoundedBody(req)
+      if (rendering === usual) return await frontendFetch(bounded)
+      setIdleTimeout(rendering)
+      return onceSent(await frontendFetch(bounded), req.method, restore)
+    } catch (error) {
+      restore()
+      if (error instanceof PayloadTooLargeError) {
+        return new Response('Payload Too Large', { status: 413 })
+      }
+      this.logger.error(
+        `pikku-bun-server: the frontend failed to render ${new URL(req.url).pathname}`,
+        error
+      )
+      return new Response('Internal Server Error', { status: 500 })
+    }
   }
 
   private matchesPrefix(pathname: string, prefix: string): boolean {
@@ -435,6 +580,9 @@ export class PikkuBunServer {
       return null
     }
     const pathname = decodeURIComponent(new URL(req.url).pathname)
+    if (this.config.frontendFetch && this.isApiPath(pathname)) {
+      return null
+    }
     return {
       pathname,
       mounts: mounts.filter((mount) =>
@@ -536,8 +684,25 @@ export class PikkuBunServer {
   }
 
   public async stop(): Promise<void> {
-    await this.server?.stop()
+    const server = this.server
+    if (!server) return
     this.server = null
+    const graceMs =
+      this.config.shutdownGracePeriodMs ?? DEFAULT_SHUTDOWN_GRACE_PERIOD_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const elapsed = new Promise<true>((resolve) => {
+      timer = setTimeout(() => resolve(true), graceMs)
+    })
+    try {
+      if (await Promise.race([server.stop(), elapsed])) {
+        this.logger.warn(
+          `pikku-bun-server: shutdown grace (${graceMs}ms) elapsed, closing ${server.pendingRequests} requests and ${server.pendingWebSockets} sockets`
+        )
+        await server.stop(true)
+      }
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   public enableExitOnSignals(hooks?: ShutdownHooks): void {
@@ -561,10 +726,11 @@ export class PikkuBunServer {
       this.logger.info(`pikku-bun-server: ${signal} received, stopping`)
       try {
         await phase('beforeStop', () => hooks?.beforeStop?.())
+        // Open requests still need the services to finish.
+        await phase('stopping the server', () => this.stop())
         await phase('stopping singleton services', () =>
           stopSingletonServices()
         )
-        await phase('stopping the server', () => this.stop())
         await phase('afterStop', () => hooks?.afterStop?.())
       } finally {
         process.exit(0)

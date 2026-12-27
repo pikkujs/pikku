@@ -1,5 +1,4 @@
 import type { Logger } from '../../services/logger.js'
-import type { OtlpSinkBase, OtlpSinkRegistry } from '../otlp-sink.js'
 import { createRunStitcher } from './run-stitcher.js'
 import type {
   RunEvent,
@@ -28,9 +27,10 @@ export type OtlpLivePublish = (
 ) => void | Promise<void>
 
 export interface OtlpLive {
+  readonly closed: boolean
   /** Drains what is queued, then returns the stitcher's snapshot: events with a greater `seq` follow it. */
   snapshot(): RunSnapshot
-  /** Stops the timers, publishes what is left and makes the sink inert. Safe to call twice. */
+  /** Stops the timers, publishes what is left and stops accepting frames. Safe to call twice. */
   close(): void
   /** Counters for tests and the debug surface; nothing here is a contract. */
   stats(): { queued: number; dropped: number; publishFailures: number }
@@ -51,8 +51,7 @@ const realClock: OtlpLiveClock = {
   },
 }
 
-export interface RegisterOtlpLiveOptions {
-  otlpSinks: OtlpSinkRegistry
+export interface OtlpLiveOptions {
   publish: OtlpLivePublish
   serviceName: string
   /** How often the queue is drained into the stitcher and the batch published. Default 75. */
@@ -109,23 +108,8 @@ class BoundedQueue<T> {
   }
 }
 
-// Registering twice against one registry returns the first live handle, not a second sink.
-const registered = new WeakMap<
-  OtlpSinkRegistry,
-  OtlpLive & { closed: boolean }
->()
-
-/**
- * Feeds the run stitcher from the process's own OTLP frames and publishes what
- * it emits. The sink callbacks only push a frame into a bounded queue; the
- * stitcher runs on a timer, off the request path.
- */
-export const registerOtlpLive = (
-  options: RegisterOtlpLiveOptions
-): OtlpLive => {
-  const existing = registered.get(options.otlpSinks)
-  if (existing && !existing.closed) return existing
-
+/** The runtime feeds the stitcher from one processor for its entire lifetime. */
+export const createOtlpLive = (options: OtlpLiveOptions) => {
   if (
     options.maxBatch !== undefined &&
     !(Number.isInteger(options.maxBatch) && options.maxBatch >= 1)
@@ -136,7 +120,6 @@ export const registerOtlpLive = (
   }
 
   const {
-    otlpSinks,
     publish,
     serviceName,
     flushMs = 75,
@@ -235,35 +218,20 @@ export const registerOtlpLive = (
     publishPending()
   }
 
-  const sink: OtlpSinkBase = {
-    onSpanStart: (span) => {
-      if (!closed)
-        queue.push({ kind: 'start', frame: span, receivedMs: clock.now() })
-    },
-    exportSpans: (spans) => {
-      if (closed) return
-      const receivedMs = clock.now()
-      for (const span of spans)
-        queue.push({ kind: 'end', frame: span, receivedMs })
-    },
-    exportLogs() {},
-    exportMetrics() {},
-    flush: async () => {
-      if (!closed) drain()
-    },
-    close: async () => {
-      live.close()
-    },
-  }
-  otlpSinks.add(sink)
-
   const stopDrain = clock.every(drain, flushMs)
   const stopSweep = clock.every(sweep, sweepMs)
 
-  const live: OtlpLive & { closed: boolean } = {
+  return {
     get closed() {
       return closed
     },
+    onStart(frame: SpanFrameStart) {
+      if (!closed) queue.push({ kind: 'start', frame, receivedMs: clock.now() })
+    },
+    onEnd(frame: SpanFrameEnd) {
+      if (!closed) queue.push({ kind: 'end', frame, receivedMs: clock.now() })
+    },
+    flush: drain,
     snapshot: () => {
       drain()
       const snapshot = stitcher.snapshot(clock.now())
@@ -277,8 +245,6 @@ export const registerOtlpLive = (
       closed = true
       stopDrain()
       stopSweep()
-      registered.delete(otlpSinks)
-      otlpSinks.remove(sink)
     },
     stats: () => ({
       queued: queue.length,
@@ -286,6 +252,6 @@ export const registerOtlpLive = (
       publishFailures,
     }),
   }
-  registered.set(otlpSinks, live)
-  return live
 }
+
+export type OtlpLiveFeed = ReturnType<typeof createOtlpLive>

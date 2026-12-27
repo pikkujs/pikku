@@ -32,6 +32,8 @@ const historyKey = (id: string) => `step:history:${id}`
  * Step dispatch RPC contract — shared with `pikku-step-worker.ts`.
  */
 export interface PikkuDoStepDispatch {
+  stepId?: string
+  attemptCount?: number
   runId: string
   stepName: string
   rpcName: string
@@ -105,9 +107,10 @@ export class PikkuWorkflowDoService<
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      runId?: string
     }
   ): Promise<string> {
-    const id = wire?.id ?? this.ownRunId
+    const id = options?.runId ?? wire?.id ?? this.ownRunId
     if (id !== this.ownRunId) {
       throw new Error(
         `PikkuWorkflowDoService is bound to runId=${this.ownRunId}; cannot create run with id=${id}`
@@ -276,6 +279,7 @@ export class PikkuWorkflowDoService<
 
   protected async setStepScheduledImpl(stepId: string): Promise<void> {
     await this.updateStep(stepId, (s) => {
+      if (s.status !== 'pending') return
       s.status = 'scheduled'
       s.scheduledAt = Date.now()
     })
@@ -305,12 +309,14 @@ export class PikkuWorkflowDoService<
 
   protected async setStepErrorImpl(
     stepId: string,
-    error: Error
+    error: Error & { code?: string; status?: number }
   ): Promise<void> {
     const serialized: SerializedError = {
+      name: error.name,
       message: error.message,
       stack: error.stack,
-      code: (error as any).code,
+      code: error.code,
+      status: error.status,
     }
     await this.updateStep(stepId, (s) => {
       s.status = 'failed'
@@ -323,10 +329,12 @@ export class PikkuWorkflowDoService<
 
   protected async createRetryAttemptImpl(
     stepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retryBudget?: number
   ): Promise<StepState> {
     const updated = await this.updateStep(stepId, (s) => {
       s.status = status
+      if (retryBudget !== undefined) s.retries = retryBudget
       s.result = undefined
       s.error = undefined
       s.attemptCount = (s.attemptCount ?? 1) + 1
@@ -507,7 +515,10 @@ export class PikkuWorkflowDoService<
     const stub = await this.getStepStub(rpcName)
     if (!stub) return false
 
+    const step = await this.getStepState(runId, stepName)
     await stub.run({
+      stepId: step.stepId,
+      attemptCount: step.attemptCount,
       runId,
       stepName,
       rpcName,
@@ -701,6 +712,7 @@ function toStepState(s: DoStepRecord): StepState & { stepName: string } {
   return {
     stepId: s.stepId,
     stepName: s.stepName,
+    rpcName: s.rpcName,
     status: s.status,
     result: s.result,
     error: s.error,

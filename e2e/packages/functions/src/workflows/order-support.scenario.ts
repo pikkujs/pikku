@@ -6,13 +6,12 @@ export const orderSupportScenario = pikkuScenario<
 >({
   title: 'Order support (scenario)',
   tags: ['scenario'],
-  func: async ({ logger }, data, { scenario, virtualUsers }) => {
+  func: async (_services, data, { scenario, virtualUsers }) => {
     if (!virtualUsers?.shopper || !virtualUsers?.support) {
       throw new Error(
         'orderSupportScenario needs run virtual users (shopper + support) — run via `pikku scenario run <environment>`'
       )
     }
-    logger.debug('order-support scenario starting')
 
     const value = data?.value ?? 21
 

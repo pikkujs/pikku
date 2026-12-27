@@ -4,7 +4,7 @@
  * `crashProneStep` records that it started, then hangs for its first `crashes`
  * attempts so the crash-reclaim runner can SIGKILL the worker running it. An
  * attempt past that returns. The attempt is counted from the start markers
- * rather than read off the wire, because a graph node is handed no
+ * rather than read off the wire, because a flow node is handed no
  * `workflowStep` wire to read it from.
  */
 import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
@@ -16,8 +16,8 @@ export const crashProneStep = pikkuSessionlessFunc<
   { attempt: number; pid: number }
 >({
   workflowQueued: true,
-  func: async ({ variables }, data, { workflowStep, graph }) => {
-    const runId = workflowStep?.runId ?? graph!.runId
+  func: async ({ variables }, data, { workflowStep, flow }) => {
+    const runId = workflowStep?.runId ?? flow!.runId
     const attempt = await recordStepStart(
       (await variables.get('CRASH_MARKER_DIR'))!,
       runId,

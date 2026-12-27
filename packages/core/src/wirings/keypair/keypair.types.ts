@@ -40,10 +40,13 @@ export const KEY_SIGNED_FORMATS = [
 export type CoreKeyPair = {
   /** kebab-case; the name `keys.sign('name', ...)` and `keys.open('name', ...)` autocomplete. */
   name: string
+  /** The name people see. */
   displayName: string
+  /** What the key is used for, for people reading the project. */
   description?: string
   /** `ed25519` and `rs256` sign, `x25519` seals. `rs256` exists for legacy JWKS consumers. */
   algorithm: KeyAlgorithm
+  /** `signing` keys sign and verify, `sealing` keys seal and open. Follows from `algorithm`. */
   purpose: KeyPurpose
   /** A duration such as `'90day'` or `'1w'`, or `'never'`. Must be at least twice `verifyGrace`. */
   rotationPeriod: string
@@ -69,6 +72,7 @@ export type CoreKeyPair = {
    * service enforces it, not this package.
    */
   signedFormat?: KeySignedFormat
+  /** Where to read more about this key. */
   docsUrl?: string
 }
 

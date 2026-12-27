@@ -3,10 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import {
-  declaredBlockPackages,
-  runBlockChecks,
-} from '../../../src/functions/validate/block-checks.js'
+import { CheckProjects } from '../../../src/functions/validate/check-projects.js'
+import { blocks as blocksCheck } from '../../../src/functions/validate/checks/blocks.check.js'
 
 const write = async (root: string, rel: string, content: string) => {
   const file = join(root, rel)
@@ -21,7 +19,7 @@ const project = async (blocks: string[] = ['@x/ui']) => {
   return root
 }
 
-const run = (root: string) => runBlockChecks(root, [{ dir: root }])
+const run = (root: string) => new CheckProjects().run(blocksCheck, root)
 
 const clean = `export const Card = ({ title }: { title: string }) => <h1 title={title}>{title}</h1>\n`
 
@@ -33,7 +31,7 @@ describe('block checks', () => {
       'src/blocks/Card.tsx',
       `export const Card = () => <h1>Your app</h1>\n`
     )
-    assert.deepEqual(declaredBlockPackages(root), [])
+    assert.equal(await new CheckProjects().applies(blocksCheck, root), true)
     assert.deepEqual(await run(root), [])
   })
 
@@ -137,5 +135,56 @@ describe('block checks', () => {
       `export const S = () => <p>Hello</p>\n`
     )
     assert.deepEqual(await run(root), [])
+  })
+
+  test("the project's own package wins over one of the same name outside it", async () => {
+    const outer = await mkdtemp(join(tmpdir(), 'pikku-blocks-outer-'))
+    await write(outer, 'package.json', '{"name":"o","workspaces":["apps/*"]}')
+    // A dot-folder, like a worktree inside its repository.
+    const root = join(outer, '.worktrees/app')
+    await write(root, 'pikku.config.json', '{"blocks":["@x/ui"]}')
+    await write(root, 'package.json', '{"name":"@x/ui"}')
+    await write(
+      root,
+      'src/blocks/Card.tsx',
+      `export const Card = () => <h1>Your app</h1>\n`
+    )
+    await write(outer, 'apps/other/package.json', '{"name":"@x/ui"}')
+    await write(outer, 'apps/other/src/blocks/Card.tsx', clean)
+
+    const findings = await run(root)
+    assert.equal(
+      findings.some((f) => f.id === 'block-literal-string'),
+      true
+    )
+  })
+
+  const bad = `export const Card = () => <h1>Your app</h1>\n`
+  const ids = async (root: string) => (await run(root)).map((f) => f.id)
+
+  test('the shallowest of two packages of one name wins', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pikku-blocks-deep-'))
+    await write(root, 'pikku.config.json', '{"blocks":["@x/ui"]}')
+    await write(root, 'packages/ui/package.json', '{"name":"@x/ui"}')
+    await write(root, 'packages/ui/src/blocks/Card.tsx', bad)
+    const copy = 'examples/demo/packages/ui'
+    await write(root, `${copy}/package.json`, '{"name":"@x/ui"}')
+    await write(root, `${copy}/src/blocks/Card.tsx`, clean)
+    assert.ok((await ids(root)).includes('block-literal-string'))
+  })
+
+  test('an outer workspace counts only when the project is in it', async () => {
+    const outer = await mkdtemp(join(tmpdir(), 'pikku-blocks-member-'))
+    await write(outer, 'package.json', '{"workspaces":["apps/*","ui"]}')
+    await write(outer, 'ui/package.json', '{"name":"@x/ui"}')
+    await write(outer, 'ui/src/blocks/Card.tsx', clean)
+    for (const dir of ['apps/in', '.worktrees/out']) {
+      await write(outer, `${dir}/pikku.config.json`, '{"blocks":["@x/ui"]}')
+      await write(outer, `${dir}/package.json`, '{"name":"app"}')
+    }
+    assert.ok((await ids(join(outer, 'apps/in'))).includes('block-productized'))
+    assert.deepEqual(await ids(join(outer, '.worktrees/out')), [
+      'block-package-missing',
+    ])
   })
 })

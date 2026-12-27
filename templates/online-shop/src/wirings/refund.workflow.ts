@@ -1,22 +1,24 @@
 import {
-  pikkuWorkflowComplexFunc,
-  pikkuWorkflowGraph,
+  pikkuWorkflowFunc,
+  pikkuFlow,
 } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-// @snippet start workflowComplexFunc
+// @snippet start workflowRefundDsl
 /**
- * The DSL cannot express "one step per order item", so this one is written in
- * TypeScript. `workflow.do` still records each call, so a resumed run replays
- * the loop without repeating the work it already did.
+ * One step per order item, written as a for..of loop. Each `workflow.do` is
+ * recorded, so a resumed run replays the loop without repeating the work it
+ * already did.
  */
-export const refundOrderWorkflow = pikkuWorkflowComplexFunc<
+export const refundOrderWorkflow = pikkuWorkflowFunc<
   { orderId: string },
   { refunded: number }
 >({
   title: 'Refund Order',
   tags: ['orders'],
-  func: async (_services, { orderId }, { workflow }) => {
-    const order = await workflow.do('Read the order', 'getOrder', { orderId })
+  func: async (_services, data, { workflow }) => {
+    const order = await workflow.do('Read the order', 'getOrder', {
+      orderId: data.orderId,
+    })
 
     for (const item of order.items) {
       await workflow.do(`Restock ${item.itemId}`, 'onLowStock', {
@@ -26,12 +28,14 @@ export const refundOrderWorkflow = pikkuWorkflowComplexFunc<
       })
     }
 
-    await workflow.do('Cancel the order', 'cancelOrder', { orderId })
+    await workflow.do('Cancel the order', 'cancelOrder', {
+      orderId: data.orderId,
+    })
 
     return { refunded: order.items.length }
   },
 })
-// @snippet end workflowComplexFunc
+// @snippet end workflowRefundDsl
 
 // @snippet start workflowGraph
 /**
@@ -39,7 +43,7 @@ export const refundOrderWorkflow = pikkuWorkflowComplexFunc<
  * node names an RPC and says what feeds it, so the shape is data the console
  * can draw.
  */
-export const nightlyHousekeeping = pikkuWorkflowGraph({
+export const nightlyHousekeeping = pikkuFlow({
   // A schedule starts this with no user, so it says so.
   auth: false,
   description: 'Sweep abandoned baskets, then report the day',

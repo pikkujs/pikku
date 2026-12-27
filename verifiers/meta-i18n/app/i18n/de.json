@@ -1,0 +1,32 @@
+{
+  "function": {
+    "getUser": {
+      "title": "Benutzer abrufen",
+      "description": "Liest den Benutzer {userId}"
+    },
+    "listUsers": { "title": "Benutzer auflisten" }
+  },
+  "secret": {
+    "SLACK_CREDENTIALS": { "description": "Das Bot-Token" }
+  },
+  "scope": {
+    "billing": {
+      "displayName": "Abrechnung",
+      "scopes": { "read": { "description": "Rechnungen lesen" } }
+    }
+  },
+  "flag": {
+    "beta": { "description": "Der Beta-Arbeitsbereich" }
+  },
+  "workflow": {
+    "projectStart": {
+      "title": "Projektstart",
+      "node": { "Make the project": "Projekt anlegen" }
+    }
+  },
+  "addon": {
+    "greeter": {
+      "function": { "wave": { "title": "Hallo sagen" } }
+    }
+  }
+}

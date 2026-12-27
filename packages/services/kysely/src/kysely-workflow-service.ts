@@ -21,9 +21,15 @@ import { sql, type Kysely, type Selection } from 'kysely'
 import { appNowMs, leaseUntil } from './kysely-lease-clock.js'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { KyselyWorkflowRunService } from './kysely-workflow-run-service.js'
+import {
+  type WorkflowStorageCounters,
+  countersFor,
+  isSqlite,
+} from './kysely-workflow-storage.js'
+import { payloadBytes } from '@pikku/core/workflow'
 import { parseJson } from './kysely-json.js'
 import { requirePikkuSchema } from './schema/index.js'
-import { insertOrIgnore, isMysql } from './kysely-upsert.js'
+import { insertOrIgnore } from './kysely-upsert.js'
 import { workflowSchema } from './schema/workflow.schema.js'
 
 /**
@@ -44,9 +50,19 @@ const STEP_STATE_COLUMNS = [
   // engine's hottest query off a table that grows for the life of the run.
   'currentAttempt',
   'leaseExpiresAt',
+  'childRunId',
   'createdAt',
   'updatedAt',
 ] as const
+
+/** The statuses core's `WORKFLOW_TERMINAL_STATES` names: a run that cannot move again. */
+const SETTLED_RUN_STATUSES: WorkflowStatus[] = [
+  'completed',
+  'failed',
+  'cancelled',
+  'compensated',
+  'compensation_failed',
+]
 
 type StepStateRow = Selection<
   KyselyPikkuDB,
@@ -68,13 +84,22 @@ const toStepState = (row: StepStateRow): StepState => ({
     row.leaseExpiresAt != null
       ? new Date(Number(row.leaseExpiresAt))
       : undefined,
+  childRunId: row.childRunId ?? undefined,
   createdAt: new Date(row.createdAt),
   updatedAt: new Date(row.updatedAt),
 })
 
+/** A `running` step nothing holds: its lease has lapsed, or it never had one and is parked on no child run. */
+const lapsedLease = (now: unknown) => (eb: any) =>
+  eb.or([
+    eb('leaseExpiresAt', '<', now),
+    eb.and([eb('leaseExpiresAt', 'is', null), eb('childRunId', 'is', null)]),
+  ])
+
 export class KyselyWorkflowService extends PikkuWorkflowService {
   private initialized = false
   private runService: KyselyWorkflowRunService
+  private storage: WorkflowStorageCounters
 
   constructor(
     protected db: Kysely<KyselyPikkuDB>,
@@ -82,6 +107,19 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
   ) {
     super(options)
     this.runService = new KyselyWorkflowRunService(db)
+    this.storage = countersFor(db)
+  }
+
+  /**
+   * Storage counters are a reading aid: a write to them that fails is
+   * dropped rather than failing the run it was counting.
+   */
+  private async countStorage(write: () => Promise<void>): Promise<void> {
+    try {
+      await write()
+    } catch {
+      // knowledge: decisions/workflow-storage-is-counted-at-write-time.md
+    }
   }
 
   public async init(): Promise<void> {
@@ -99,16 +137,19 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      runId?: string
     }
   ): Promise<string> {
-    const id = crypto.randomUUID()
+    const id = options?.runId ?? crypto.randomUUID()
+    const inputJson = JSON.stringify(input)
+    const now = new Date()
     await this.db
       .insertInto('workflowRuns')
       .values({
         workflowRunId: id,
         workflow: workflowName,
         status: 'running',
-        input: JSON.stringify(input),
+        input: inputJson,
         inline,
         graphHash: graphHash ?? null,
         deterministic: options?.deterministic ?? false,
@@ -116,9 +157,16 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
           ? JSON.stringify(options.plannedSteps)
           : null,
         wire: wire ? JSON.stringify(wire) : null,
+        // sqlite's CURRENT_TIMESTAMP default is zone-less text that neither
+        // sorts against nor reads back like the ISO 8601 every update writes.
+        ...(isSqlite(this.db) ? { createdAt: now, updatedAt: now } : {}),
       })
       .execute()
 
+    const bytes = payloadBytes(inputJson)
+    await this.countStorage(() =>
+      this.storage.add(workflowName, { bytes, runs: 1, written: bytes })
+    )
     return id
   }
 
@@ -132,16 +180,21 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     output?: any,
     error?: SerializedError
   ): Promise<void> {
+    const outputJson = output ? JSON.stringify(output) : null
+    const errorJson = error ? JSON.stringify(error) : null
     await this.db
       .updateTable('workflowRuns')
       .set({
         status,
-        output: output ? JSON.stringify(output) : null,
-        error: error ? JSON.stringify(error) : null,
+        output: outputJson,
+        error: errorJson,
         updatedAt: new Date(),
       })
       .where('workflowRunId', '=', id)
       .execute()
+    await this.countStorage(() =>
+      this.storage.addToRun(id, payloadBytes(outputJson, errorJson))
+    )
   }
 
   protected async insertStepStateImpl(
@@ -154,6 +207,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
   ): Promise<StepState> {
     const stepId = crypto.randomUUID()
     const now = new Date()
+    const dataJson = data != null ? JSON.stringify(data) : null
 
     await this.db
       .insertInto('workflowStep')
@@ -162,7 +216,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         workflowRunId: runId,
         stepName: stepName,
         rpcName: rpcName,
-        data: data != null ? JSON.stringify(data) : null,
+        data: dataJson,
         status: 'pending',
         retries: stepOptions?.retries ?? null,
         retryDelay: stepOptions?.retryDelay?.toString() ?? null,
@@ -174,6 +228,9 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .execute()
 
     await this.insertHistoryRecord(stepId, 'pending', 1)
+    await this.countStorage(() =>
+      this.storage.addToRun(runId, payloadBytes(dataJson))
+    )
 
     return {
       stepId,
@@ -269,6 +326,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .updateTable('workflowStep')
       .set({ status: 'scheduled', updatedAt: new Date() })
       .where('workflowStepId', '=', stepId)
+      .where('status', '=', 'pending')
       .execute()
   }
 
@@ -304,8 +362,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
           ...stepValues,
           // A step that somehow reaches a transition without a live attempt
           // addresses no history row at all, so give it one here. Written as an
-          // expression over the row's own column rather than a subquery, which
-          // MySQL would reject against the table being updated.
+          // expression over the row's own column rather than a subquery.
           currentAttempt: sql`coalesce(current_attempt, 1)`,
         } as any)
         .where('workflowStepId', '=', stepId)
@@ -325,8 +382,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         .set({ status, ...historyValues } as any)
         .where('workflowStepId', '=', stepId)
         // Correlate through the step row rather than a MAX() over this table:
-        // MySQL rejects a subquery that reads the table being updated, and a
-        // primary-key lookup is cheaper than an aggregate anyway.
+        // a primary-key lookup is cheaper than an aggregate.
         .where('attempt', '=', (eb) =>
           eb
             .selectFrom('workflowStep')
@@ -424,41 +480,53 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
     result: any,
     attempt?: number
   ): Promise<void> {
+    const resultJson = JSON.stringify(result)
     await this.writeStepTransition(
       stepId,
       'succeeded',
       {
-        result: JSON.stringify(result),
+        result: resultJson,
         succeededAt: new Date(),
       },
       attempt
+    )
+    // Stored twice: on the step and on its history attempt.
+    await this.countStorage(() =>
+      this.storage.addToStep(stepId, 2 * payloadBytes(resultJson))
     )
   }
 
   protected async setStepErrorImpl(
     stepId: string,
-    error: Error,
+    error: Error & { code?: string; status?: number },
     attempt?: number
   ): Promise<void> {
     const serializedError: SerializedError = {
+      name: error.name,
       message: error.message,
       stack: error.stack,
-      code: (error as any).code,
+      code: error.code,
+      status: error.status,
     }
+    const errorJson = JSON.stringify(serializedError)
     await this.writeStepTransition(
       stepId,
       'failed',
       {
-        error: JSON.stringify(serializedError),
+        error: errorJson,
         failedAt: new Date(),
       },
       attempt
+    )
+    await this.countStorage(() =>
+      this.storage.addToStep(stepId, 2 * payloadBytes(errorJson))
     )
   }
 
   protected async createRetryAttemptImpl(
     stepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retryBudget?: number
   ): Promise<StepState> {
     // Read before writing: the new attempt number comes from the history this
     // step already has, and the row it reads is the one returned below.
@@ -473,8 +541,10 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .updateTable('workflowStep')
       .set({
         status,
+        ...(retryBudget === undefined ? {} : { retries: retryBudget }),
         result: null,
         error: null,
+        childRunId: null,
         currentAttempt: attempt,
         updatedAt: new Date(),
       })
@@ -526,8 +596,8 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
    * racing for the same step cannot both proceed.
    *
    * This replaces the read-then-write the base engine does under `withStepLock`,
-   * which is only as exclusive as that lock — and every dialect but Postgres and
-   * MySQL inherits a pass-through. A conditional update needs no advisory-lock
+   * which is only as exclusive as that lock — and every dialect but
+   * Postgres inherits a pass-through. A conditional update needs no advisory-lock
    * primitive, so every SQL dialect gets the same guarantee.
    *
    * The winner then goes through the ordinary transition methods, so history
@@ -582,7 +652,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
           stepName,
           stepState.attemptCount
         )
-        // `executeWorkflowStepInner` reads a null claim as "another dispatch
+        // `executeQueuedStep` reads a null claim as "another dispatch
         // owns it" and returns without resuming, so the run would stay
         // `running` until a stalled sweep. Requeue the orchestrator here.
         await this.resumeWorkflow(runId)
@@ -653,6 +723,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
           status: 'running',
           result: null,
           error: null,
+          childRunId: null,
           currentAttempt: attempt,
           leaseExpiresAt: leaseUntil(now, leaseMs),
           updatedAt: new Date(),
@@ -661,7 +732,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         .where('status', '=', stepState.status)
         .where(sql`coalesce(current_attempt, 1)`, '=', stepState.attemptCount)
       if (stepState.status === 'running') {
-        query = query.where('leaseExpiresAt', '<', now)
+        query = query.where(lapsedLease(now))
       }
       const moved = await query.executeTakeFirst()
       if (Number(moved?.numUpdatedRows ?? 0n) === 0) return false
@@ -683,8 +754,9 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
    * `from`, reporting whether this caller is the one that moved it.
    *
    * Claiming back a `running` step additionally requires its lease to have
-   * lapsed. A null lease never matches, which is what keeps a step parked on a
-   * child run — running, with no worker on it by design — out of reach.
+   * lapsed. A null lease matches only a step with no child run — a pass that
+   * died before inline steps took a lease — which keeps a step parked on a
+   * child run, running with no worker on it by design, out of reach.
    */
   private async claimStepStatus(
     stepId: string,
@@ -703,7 +775,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
       .where('status', 'in', from)
 
     if (from.includes('running')) {
-      query = query.where('leaseExpiresAt', '<', now)
+      query = query.where(lapsedLease(now))
     }
 
     const claimed = await query.executeTakeFirst()
@@ -814,16 +886,13 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
    * by the database.
    *
    * The SQL is dialect-specific, so subclasses override this rather than the
-   * caller. The default is the SQLite form; MySQL and Postgres differ in how
-   * they cast a JSON literal.
+   * caller. The default is the SQLite form; Postgres casts the JSON
+   * literal differently.
    *
    * @param path - JSON path to the key, already quoted (`$."key"`)
    * @param json - The value as JSON text
    */
   protected jsonSetState(path: string, json: string) {
-    if (isMysql(this.db)) {
-      return sql<string>`JSON_SET(COALESCE(state, '{}'), ${path}, CAST(${json} AS JSON))`
-    }
     return sql<string>`json_set(coalesce(state, '{}'), ${path}, json(${json}))`
   }
 
@@ -864,8 +933,8 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
    * It used to be deliberately NOT an override, because this class's
    * `withStepLock` was a pass-through: a subclass inheriting it (kysely-sqlite)
    * had no atomic claim, so the relay's redundant dispatches would have become
-   * double executions, and only `kysely-postgres` and `kysely-mysql` opted in
-   * on the strength of their real locks. `claimStepForExecution` no longer
+   * double executions, and only `kysely-postgres` opted in on
+   * the strength of its real lock. `claimStepForExecution` no longer
    * needs that lock — the claim is a status-guarded `UPDATE`, atomic in every
    * dialect — so the relay is safe here for all of them and the override lives
    * in the base.
@@ -913,12 +982,25 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
                   // A `running` step counts as in flight only while someone
                   // still holds it. A lapsed lease is a dispatch that died, and
                   // a null one with no child run is a step worked inside a pass,
-                  // which the run's lease answers for, not this query.
+                  // which the run's lease answers for, not this query. A step
+                  // on a sub-workflow that has settled holds nothing: replay
+                  // gives it that outcome, but only once something resumes it.
                   eb.and([
                     eb('s.status', '=', 'running'),
                     eb.or([
                       eb('s.leaseExpiresAt', '>', this.nowMs()),
-                      eb('s.childRunId', 'is not', null),
+                      eb.and([
+                        eb('s.childRunId', 'is not', null),
+                        eb.not(
+                          eb.exists(
+                            eb
+                              .selectFrom('workflowRuns as c')
+                              .select('c.workflowRunId')
+                              .whereRef('c.workflowRunId', '=', 's.childRunId')
+                              .where('c.status', 'in', SETTLED_RUN_STATUSES)
+                          )
+                        ),
+                      ]),
                     ]),
                   ]),
                 ])
@@ -1013,7 +1095,7 @@ export class KyselyWorkflowService extends PikkuWorkflowService {
         source,
         status: status ?? 'active',
       })
-      .$call((q) => insertOrIgnore(this.db, q, ['workflowName', 'graphHash']))
+      .$call((q) => insertOrIgnore(q, ['workflowName', 'graphHash']))
       .execute()
   }
 

@@ -21,6 +21,71 @@ describe('@pikku/websocket', () => {
     assert.equal(typeof CorePikkuRouteHandler, 'function')
   })
 
+  test('resume controls are private only after negotiation and close ends participation', () => {
+    const control = '\u001epikku:'
+    const { ws, sent } = createMockWebSocket()
+    const closed: number[] = []
+    Object.assign(ws, {
+      readyState: 1,
+      close: (code: number) => closed.push(code),
+    })
+    const client = new CorePikkuWebsocket(ws)
+    const received: unknown[] = []
+    client.subscribe((value) => received.push(value))
+    const emit = (data: string) => ws.onmessage?.({ data } as MessageEvent)
+    emit(control + 'ready:unsolicited')
+    emit(control + 'ping')
+    assert.deepEqual(received, [
+      control + 'ready:unsolicited',
+      control + 'ping',
+    ])
+    assert.deepEqual(sent, [])
+    emit(control + 'hello')
+    emit(control + 'ready:one.key')
+    emit(control + 'ping')
+    emit('{"ok":true}')
+    client.close()
+    client.close()
+    assert.deepEqual(sent, [control + 'open:', control + 'leave'])
+    assert.deepEqual(closed, [1000])
+    assert.deepEqual(received, [
+      control + 'ready:unsolicited',
+      control + 'ping',
+      { ok: true },
+    ])
+  })
+
+  test('a reconnect factory opens a fresh socket when the host never negotiated resume', async () => {
+    const first = createMockWebSocket()
+    const second = createMockWebSocket()
+    let disconnect!: (event: { code: number }) => void
+    Object.assign(first.ws, {
+      addEventListener: (type: string, callback: typeof disconnect) => {
+        if (type === 'close') disconnect = callback
+      },
+    })
+    Object.assign(second.ws, { close() {} })
+    let connected!: () => void
+    const opened = new Promise<void>((resolve) => {
+      connected = resolve
+    })
+    const client = new CorePikkuWebsocket(first.ws, () => {
+      connected()
+      return second.ws
+    })
+    const received: unknown[] = []
+    client.subscribe((value) => received.push(value))
+    disconnect({ code: 1006 })
+    await opened
+    first.ws.onmessage?.({ data: '"late"' } as MessageEvent)
+    second.ws.onmessage?.({ data: '"new"' } as MessageEvent)
+    client.send({ watch: true })
+    client.close()
+    assert.deepEqual(received, ['new'])
+    assert.deepEqual(first.sent, [])
+    assert.deepEqual(second.sent, ['{"watch":true}'])
+  })
+
   test('send serialises the payload as JSON', () => {
     const { ws, sent } = createMockWebSocket()
     const client = new CorePikkuWebsocket(ws)

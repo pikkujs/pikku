@@ -7,9 +7,10 @@ tags: [harness, core, packaging]
 
 # Harness declarations live outside core
 
-Core is what a deployed app runs. Harnesses never run there, so their
+Core is what every deployed app runs, and most apps run no harness, so harness
 declarations, types and function meta fields are in this package, and core
-neither imports it nor names harnesses.
+neither imports it nor names harnesses. An app that runs harnesses depends on
+this package itself.
 
 - The inspectors recognise the declarations by the name of the call, not by the
   package it is imported from, so moving them needed no inspector change.

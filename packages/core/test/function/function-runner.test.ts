@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { describe, test, beforeEach } from 'node:test'
 import * as assert from 'node:assert'
 import {
@@ -8,7 +9,7 @@ import {
 } from '../../src/function/function-runner.js'
 import { addGlobalPermission } from '../../src/permissions.js'
 import { addTagMiddleware } from '../../src/middleware-runner.js'
-import { addSchema } from '../../src/schema.js'
+import { addSchema } from '../../src/schema/index.js'
 import { resetPikkuState, pikkuState } from '../../src/pikku-state.js'
 import type { CoreServices } from '../../src/types/core.types.js'
 import type { CorePikkuMiddleware } from '../../src/middleware/middleware.types.js'
@@ -513,6 +514,86 @@ describe('runPikkuFunc - Integration Tests', () => {
     assert.equal(built, 1)
   })
 
+  test('does not close a service the factory was handed', async () => {
+    let handedClosed = 0
+    let ownClosed = 0
+    const connection = { close: async () => void handedClosed++ }
+    addTestFunction('passThrough', { func: async () => 'ok' })
+
+    await runPikkuFunc('channel', 'passThrough', 'passThrough', {
+      singletonServices: { ...mockSingletonServices, connection } as any,
+      createWireServices: async (singletons: any) => ({
+        connection: singletons.connection,
+        own: { close: async () => void ownClosed++ },
+      }),
+      data: () => ({}),
+      auth: false,
+      wire: {},
+    })
+
+    assert.equal(handedClosed, 0)
+    assert.equal(ownClosed, 1)
+  })
+
+  test('runs the input schema: transforms, refinements and nested defaults', async () => {
+    const input = z.object({
+      name: z.string().trim(),
+      even: z.number().refine((n) => n % 2 === 0, 'must be even'),
+      nested: z.object({ size: z.number().default(3) }),
+    })
+    addTestFunction('parsed', {
+      input,
+      func: async (_services: any, data: any) => data,
+    })
+    const run = (data: unknown) =>
+      runPikkuFunc('rpc', 'parsed', 'parsed', {
+        singletonServices: mockSingletonServices,
+        data: () => data,
+        auth: false,
+        wire: {},
+      })
+
+    assert.deepEqual(await run({ name: ' a ', even: 2, nested: {} }), {
+      name: 'a',
+      even: 2,
+      nested: { size: 3 },
+    })
+    await assert.rejects(run({ name: 'a', even: 3, nested: {} }), {
+      name: 'UnprocessableContentError',
+      message: 'even: must be even',
+    })
+  })
+
+  test('the input schema alone judges the data: defaults run per call, text is not coerced for it', async () => {
+    let n = 0
+    const input = z.object({
+      id: z.string().default(() => `id-${++n}`),
+      count: z.number(),
+      when: z.coerce.date(),
+    })
+    addTestFunction('judged', {
+      input,
+      func: async (_services: any, data: any) => data,
+    })
+    const run = (data: unknown, wireType: any = 'http') =>
+      runPikkuFunc(wireType, 'judged', 'judged', {
+        singletonServices: mockSingletonServices,
+        data: () => data,
+        coerceDataFromSchema: true,
+        auth: false,
+        wire: {},
+      })
+
+    const a = await run({ count: 1, when: '2026-01-02T00:00:00Z' })
+    const b = await run({ count: 1, when: '2026-01-02T00:00:00Z' })
+    assert.deepEqual([a.id, b.id], ['id-1', 'id-2'])
+    assert.ok(a.when instanceof Date)
+    // A query string carries text: a plain z.number() refuses it, z.coerce.number() is what takes it.
+    await assert.rejects(run({ count: '1', when: '2026-01-02T00:00:00Z' }), {
+      name: 'UnprocessableContentError',
+    })
+  })
+
   test('an rpc from a singletonServicesOnly function builds the callee its own wire services', async () => {
     pikkuState(null, 'package', 'factories', {
       createWireServices: async (_singletons: any, wire: any) => ({
@@ -973,6 +1054,69 @@ describe('runPikkuFunc - Integration Tests', () => {
       ['stripe:chargeCustomer', { amount: 10 }],
       ['stripe:alreadyScoped', { amount: 20 }],
     ])
+  })
+
+  test("a ref to an addon function is judged by the addon's own input schema", async () => {
+    pikkuState(null, 'addons', 'packages').set('feeds', {
+      package: '@addon/feeds',
+    } as any)
+    addSchema(
+      'ReceiveInput',
+      {
+        type: 'object',
+        properties: { at: { type: 'string', format: 'date-time' } },
+      },
+      '@addon/feeds'
+    )
+    addFunction(
+      'receive',
+      {
+        func: async () => 'unused',
+        input: z.object({
+          at: z.iso.datetime().transform((at) => at.slice(0, 10)),
+        }),
+      } as any,
+      '@addon/feeds'
+    )
+    pikkuState('@addon/feeds', 'function', 'meta').receive = {
+      pikkuFuncId: 'receive',
+      inputSchemaName: 'ReceiveInput',
+      outputSchemaName: null,
+      sessionless: true,
+    } as any
+    // What `ref('feeds:receive')` leaves in the app: a proxy without a schema.
+    const forwarded: unknown[] = []
+    const judged: unknown[] = []
+    addFunction('feeds:receive', {
+      func: async (_services: any, data: any) => {
+        forwarded.push(data)
+        return 'ok'
+      },
+      permissions: {
+        any: async (_services: any, data: any) => {
+          judged.push(data)
+          return true
+        },
+      },
+    } as any)
+    const call = (data: unknown) =>
+      runPikkuFunc('http', Math.random().toString(), 'feeds:receive', {
+        singletonServices: mockSingletonServices,
+        data: () => data,
+        auth: false,
+        wire: {},
+        coerceDataFromSchema: true,
+      })
+
+    const at = '2026-12-26T10:00:00.000Z'
+    assert.equal(await call({ at }), 'ok')
+    // The addon parses what arrived itself, so it must not get parsed data.
+    assert.deepEqual(forwarded, [{ at }])
+    assert.deepEqual(judged, [{ at: '2026-12-26' }])
+    await assert.rejects(call({ at: 'yesterday' }), {
+      name: 'UnprocessableContentError',
+    })
+    assert.equal(forwarded.length, 1)
   })
 
   test('should reuse cached addon singleton services on subsequent calls', async () => {
@@ -2004,6 +2148,31 @@ describe('runPikkuFunc - inline compensate', () => {
     )
     assert.deepEqual(result, { refunded: true })
     assert.deepEqual(seen, [{ data: { amount: 5 }, compensatingFor }])
+  })
+
+  test('a compensation does not judge the forward input by its refinements again', async () => {
+    const reserved = new Set<string>()
+    const input = z
+      .object({ id: z.string() })
+      .refine((v) => !reserved.has(v.id))
+    const seen: string[] = []
+    addTestFunction('reserve', {
+      input,
+      func: async (_s: any, data: any) => {
+        reserved.add(data.id)
+        return {}
+      },
+      compensate: async (_s: any, data: any) => {
+        seen.push(data.id)
+        return { released: true }
+      },
+    })
+    await run('reserve', { id: 'a' })
+    await assert.rejects(run('reserve', { id: 'a' }))
+    assert.deepEqual(await run('reserve:compensate', { id: 'a' }), {
+      released: true,
+    })
+    assert.deepEqual(seen, ['a'])
   })
 
   test('the forward function still runs as itself', async () => {

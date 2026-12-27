@@ -1,6 +1,5 @@
 # Pikku Pino (Structured Logging)
 
-
 ## Installation
 
 ```bash

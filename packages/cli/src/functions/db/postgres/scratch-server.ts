@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto'
 export const SCRATCH_SERVER_ENV = 'PIKKU_SCRATCH_DATABASE_URL'
 
 export const scratchServerUrl = (): string | undefined =>
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   process.env[SCRATCH_SERVER_ENV] || undefined
 
 const withDatabase = (url: string, database: string): string => {
@@ -21,6 +22,19 @@ const connect = async (connectionString: string) => {
   const client = new Client({ connectionString })
   await client.connect()
   return client
+}
+
+/**
+ * A pool on a scratch database. `pool.end()` resolves before its connections
+ * have closed, so dropping the database can still cut one off. The pool reports
+ * that as an `error` event, which ends the process when nothing listens. A
+ * query that fails rejects on its own.
+ */
+export const createScratchPool = async (connectionString: string) => {
+  const { Pool } = await import('pg')
+  const pool = new Pool({ connectionString })
+  pool.on('error', () => {})
+  return pool
 }
 
 /**

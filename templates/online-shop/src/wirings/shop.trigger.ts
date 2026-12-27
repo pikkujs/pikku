@@ -15,6 +15,8 @@ import { warehouseWebhookReceive } from '../functions/warehouse-webhook-receive.
 // @snippet start wireTrigger
 wireTrigger({
   name: 'low-stock',
+  title: 'Stock running low',
+  description: "An item's stock falls under its threshold",
   func: onLowStock,
 })
 // @snippet end wireTrigger
@@ -82,6 +84,8 @@ wireTriggerWebhookSource({
 
 wireTrigger({
   name: 'warehouse:stock.low',
+  title: 'Warehouse reports low stock',
+  description: 'The warehouse sends a stock.low event',
   func: onLowStock,
 })
 // @snippet end wireTriggerWebhookSource

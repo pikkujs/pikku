@@ -1,3 +1,4 @@
+import { readModuleSpecifiersOf } from '../../inspector-helpers.js'
 import { z } from 'zod'
 import { readFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -9,7 +10,7 @@ import {
   runSharedProjectChecks,
 } from './shared-checks.js'
 import { runTypeIdentityChecks } from './type-identity-checks.js'
-import { runOxlintRun, runOxlintSetupChecks } from './oxlint-checks.js'
+import { runLintRun, runLintSetupChecks } from './lint-checks.js'
 import { runDeployReadinessChecks } from './deploy-readiness-checks.js'
 import { pikkuMappingsOf } from './project-layout-checks.js'
 import { migrationCreatesTable } from './shared-checks.js'
@@ -188,6 +189,15 @@ const PIKKU_MIN_VERSIONS: Record<string, string> = {
   '@pikku/cloudflare': '0.12.20',
 }
 
+// Better Auth is first-class in Pikku, so the oldest supported release is
+// Pikku's to state, not each project's to choose.
+const BETTER_AUTH_MIN_VERSION = '1.7.29'
+
+const VERSION_FLOORS: Record<string, string> = {
+  ...PIKKU_MIN_VERSIONS,
+  'better-auth': BETTER_AUTH_MIN_VERSION,
+}
+
 type Semver = [number, number, number]
 
 // Pull major.minor.patch from a spec, ignoring range prefixes (^ ~ >=),
@@ -324,6 +334,7 @@ export async function runProjectChecks(
     migrationsBase?: string
     deployTarget?: string
     withRegistryChecks?: boolean
+    platform?: boolean
   } = {}
 ): Promise<z.infer<typeof ProjectChecksOutput>> {
   const withRegistryChecks = opts.withRegistryChecks ?? true
@@ -364,7 +375,12 @@ export async function runProjectChecks(
   // anyone could name.
   //
   // knowledge: decisions/internals/one-project-shape-check-two-validators.md
-  const shared = await runSharedProjectChecks(root)
+  const platform = opts.platform === true && !opts.deployTarget
+  const shared = await runSharedProjectChecks(
+    root,
+    platform,
+    opts.migrationsBase
+  )
   if (withRegistryChecks) findings.push(...shared.findings)
   const { pikkuConfig, dbEngine } = shared
   const rootPkgPath = join(root, 'package.json')
@@ -380,7 +396,7 @@ export async function runProjectChecks(
   // before cloning finishes if package.json declares anything else. Nothing
   // else in validate reads packageManager, so a yarn or pnpm project passed
   // every check here and then died on the first line of the deploy.
-  {
+  if (!platform) {
     const declared = rootPkg?.packageManager
     if (!declared) {
       e(
@@ -473,8 +489,8 @@ export async function runProjectChecks(
     )
   }
 
-  // ── @pikku/* minimum versions ──────────────────────────────────────────
-  // Scan every workspace manifest for @pikku/* deps below the required floor.
+  // ── minimum versions ───────────────────────────────────────────────────
+  // Scan every workspace manifest for deps below the required floor.
   // A stale @pikku/cli hangs `pikku dev`; a stale @pikku/core duplicates
   // pikkuState and 404s every route — both are hard blockers, so error.
   {
@@ -508,7 +524,7 @@ export async function runProjectChecks(
         ...m.peerDependencies,
       }
       for (const [pkg, spec] of Object.entries(deps)) {
-        if (!pkg.startsWith('@pikku/') || !(pkg in PIKKU_MIN_VERSIONS)) continue
+        if (!(pkg in VERSION_FLOORS)) continue
         if (typeof spec !== 'string') continue
         const version = parseSemver(spec) ?? (await installedSemver(root, pkg))
         if (!version) continue
@@ -520,12 +536,15 @@ export async function runProjectChecks(
     }
 
     for (const [pkg, seen] of lowestByPkg) {
-      const floorStr = PIKKU_MIN_VERSIONS[pkg]
+      const floorStr = VERSION_FLOORS[pkg]
       const floor = parseSemver(floorStr)
       if (floor && semverLt(seen.version, floor)) {
+        const isBetterAuth = pkg === 'better-auth'
         e(
-          `pikku-version-below-min-${pkg.replace(/[@/]/g, '-')}`,
-          `${pkg} is ${seen.version.join('.')} (spec "${seen.spec}") — Pikku Studio Cloud requires >= ${floorStr}`,
+          isBetterAuth
+            ? 'better-auth-version-below-min'
+            : `pikku-version-below-min-${pkg.replace(/[@/]/g, '-')}`,
+          `${pkg} is ${seen.version.join('.')} (spec "${seen.spec}") — ${isBetterAuth ? 'Pikku supports' : 'Pikku Studio Cloud requires'} >= ${floorStr}`,
           seen.manifest,
           lines(
             `Bump ${pkg} to ^${floorStr} (or newer) and reinstall:`,
@@ -539,7 +558,7 @@ export async function runProjectChecks(
 
   if (withRegistryChecks) {
     findings.push(...(await runTypeIdentityChecks(root)))
-    findings.push(...(await runOxlintSetupChecks(root)))
+    findings.push(...(await runLintSetupChecks(root)))
   }
 
   // ── undeclared dependencies ────────────────────────────────────────────
@@ -549,6 +568,7 @@ export async function runProjectChecks(
   // workspace hoisting resolve it), but the deploy bundle (esbuild / Bun.build)
   // resolves per-package and fails with "Could not resolve <pkg>. Maybe you
   // need to bun install?" — aborting the deploy. Catch that class here.
+  const translationPackages = new Set<string>()
   {
     const NODE_BUILTINS = new Set([
       'assert',
@@ -617,7 +637,14 @@ export async function runProjectChecks(
     const wsNames = new Set<string>()
     for (const dir of wsDirs) {
       const p = await readJsonSafe<{ name?: string }>(join(dir, 'package.json'))
-      if (p?.name) wsNames.add(p.name)
+      if (p?.name) {
+        wsNames.add(p.name)
+        if (
+          existsSync(join(dir, 'messages')) &&
+          existsSync(join(dir, 'project.inlang', 'settings.json'))
+        )
+          translationPackages.add(p.name)
+      }
     }
 
     for (const dir of wsDirs) {
@@ -645,19 +672,33 @@ export async function runProjectChecks(
 
       // name → "<relative file>:<line>" of the first import that used it.
       const used = new Map<string, string>()
-      for (const file of await listSourceFiles(join(dir, 'src'))) {
-        if (/\.gen\.(ts|tsx)$/.test(file)) continue
-        const raw = await readTextSafe(file)
-        if (!raw) continue
-        // Comments first, or prose becomes a dependency: `from "is fine"` in a
-        // sentence is indistinguishable from an import to this regex.
-        const txt = blankComments(raw)
-        const re = /(?:from|import|require)\s*\(?\s*['"]([^'".#][^'"]*)['"]/g
-        let m: RegExpExecArray | null
-        while ((m = re.exec(txt))) {
-          const spec = m[1]
+      const sources: { fileName: string; content: string }[] = []
+      for (const fileName of await listSourceFiles(join(dir, 'src'))) {
+        if (/\.gen\.(ts|tsx)$/.test(fileName)) continue
+        const content = await readTextSafe(fileName)
+        if (content) sources.push({ fileName, content })
+      }
+      const imports = sources.length ? readModuleSpecifiersOf(sources) : []
+      for (const [
+        index,
+        { fileName: file, content: raw },
+      ] of sources.entries()) {
+        const code = blankComments(raw, true)
+        const calls = raw.matchAll(
+          /\b(?:import|require)\s*\(\s*['"]([^'"]+)['"]/g
+        )
+        for (const spec of [
+          ...imports[index]!,
+          ...Array.from(calls)
+            .filter((m) => code[m.index!] === raw[m.index!])
+            .map((m) => m[1]!),
+        ]) {
           if (
             /\s/.test(spec) ||
+            spec.startsWith('.') ||
+            spec.startsWith('#') ||
+            spec.startsWith('/') ||
+            spec.startsWith('cloudflare:') ||
             spec.startsWith('node:') ||
             spec.startsWith('bun:') ||
             spec.startsWith('@/') ||
@@ -678,7 +719,7 @@ export async function runProjectChecks(
           if (NODE_BUILTINS.has(name) || name === pkg.name || wsNames.has(name))
             continue
           if (!used.has(name)) {
-            const where = `${relative(root, file).replace(/\\/g, '/')}:${lineOfOffset(raw, m.index)}`
+            const where = `${relative(root, file).replace(/\\/g, '/')}:${lineOfOffset(raw, Math.max(0, raw.indexOf(spec)))}`
             used.set(name, where)
           }
         }
@@ -741,7 +782,7 @@ export async function runProjectChecks(
   }
 
   // ── packages/functions/ ────────────────────────────────────────────────
-  const fnDir = join(root, 'packages', 'functions')
+  const fnDir = shared.fnDir
 
   // Read local workspace package names for app dependency checks
   type PkgWithName = {
@@ -826,7 +867,7 @@ export async function runProjectChecks(
 
       // CF worker runtime deps — must be in dependencies (not dev), every
       // worker entry resolves them at deploy time.
-      if (!fnPkg.dependencies?.['@pikku/schema-cfworker']) {
+      if (!platform && !fnPkg.dependencies?.['@pikku/schema-cfworker']) {
         e(
           'missing-schema-cfworker',
           '@pikku/schema-cfworker is not in packages/functions dependencies — every Cloudflare worker entry requires it',
@@ -834,7 +875,7 @@ export async function runProjectChecks(
           'Run `bun add @pikku/schema-cfworker` in packages/functions — must be in dependencies, not devDependencies'
         )
       }
-      if (!fnPkg.dependencies?.['@pikku/kysely']) {
+      if (!platform && !fnPkg.dependencies?.['@pikku/kysely']) {
         e(
           'missing-pikku-kysely',
           '@pikku/kysely is not in packages/functions dependencies — every Cloudflare worker entry requires it (KyselySecretService)',
@@ -849,7 +890,11 @@ export async function runProjectChecks(
     const agentMeta = await readJsonSafe<{
       agentsMeta?: Record<string, unknown>
     }>(join(fnDir, '.pikku', 'agent', 'pikku-agent-wirings-meta.gen.json'))
-    if (agentMeta && Object.keys(agentMeta.agentsMeta ?? {}).length > 0) {
+    if (
+      !platform &&
+      agentMeta &&
+      Object.keys(agentMeta.agentsMeta ?? {}).length > 0
+    ) {
       const fnPkgPath = join(fnDir, 'package.json')
       if (!fnPkg?.dependencies?.['@pikku/ai-vercel']) {
         e(
@@ -949,14 +994,8 @@ export async function runProjectChecks(
     const appsDir = join(root, 'apps')
     if (existsSync(appsDir)) {
       try {
-        const appFiles = (await readdir(appsDir, { recursive: true })).filter(
-          (f) =>
-            typeof f === 'string' &&
-            (f.endsWith('.ts') || f.endsWith('.tsx')) &&
-            !f.includes('node_modules')
-        ) as string[]
-        for (const rel of appFiles) {
-          const text = await readTextSafe(join(appsDir, rel))
+        for (const file of await walkSourceFiles(appsDir)) {
+          const text = await readTextSafe(file)
           if (!text || !/\bcreateAuthClient\s*\(/.test(text)) continue
           const baseURL = text.match(
             /createAuthClient\s*\([^)]*baseURL\s*:\s*([^,)\n]+)/
@@ -971,7 +1010,7 @@ export async function runProjectChecks(
             w(
               'better-auth-client-baseurl-missing-auth',
               `createAuthClient baseURL is ${baseURL.trim()} — it omits the /auth segment, so the client calls /api/sign-in/email instead of /api/auth/sign-in/email and auth 404s`,
-              join(appsDir, rel),
+              file,
               'Append the auth basePath: baseURL: `${apiUrl()}/auth` (resolving to /api/auth)'
             )
           }
@@ -1048,14 +1087,15 @@ export async function runProjectChecks(
     )
     reportedMigrationsDir = migrationsDir
     if (!existsSync(migrationsDir)) {
-      e(
-        'migrations-dir-missing',
-        `db/${dbEngine === 'postgres' ? 'postgres' : 'sqlite'}/ not found`,
-        migrationsDir,
-        dbEngine === 'postgres'
-          ? 'Create db/postgres/ and add numbered .sql files (e.g. 0001-init.sql) using PostgreSQL-compatible syntax'
-          : 'Create db/sqlite/ and add numbered .sql files (e.g. 0001-init.sql) using SQLite-compatible syntax'
-      )
+      if (!platform || pikkuConfig?.db)
+        e(
+          'migrations-dir-missing',
+          `db/${dbEngine === 'postgres' ? 'postgres' : 'sqlite'}/ not found`,
+          migrationsDir,
+          dbEngine === 'postgres'
+            ? 'Create db/postgres/ and add numbered .sql files (e.g. 0001-init.sql) using PostgreSQL-compatible syntax'
+            : 'Create db/sqlite/ and add numbered .sql files (e.g. 0001-init.sql) using SQLite-compatible syntax'
+        )
     } else {
       try {
         const files = (await readdir(migrationsDir))
@@ -1542,10 +1582,14 @@ export async function runProjectChecks(
         }
 
         const hasParaglideDep = !!appAllDeps['@inlang/paraglide-js']
-        const hasMessagesDir = existsSync(join(appPath, 'messages'))
-        const hasInlangProject = existsSync(
-          join(appPath, 'project.inlang', 'settings.json')
+        const sharedMessages = Object.keys(appAllDeps).some((name) =>
+          translationPackages.has(name)
         )
+        const hasMessagesDir =
+          sharedMessages || existsSync(join(appPath, 'messages'))
+        const hasInlangProject =
+          sharedMessages ||
+          existsSync(join(appPath, 'project.inlang', 'settings.json'))
         const hasLegacyI18nDeps = !!(
           appAllDeps['i18next'] || appAllDeps['react-i18next']
         )
@@ -1559,7 +1603,7 @@ export async function runProjectChecks(
             lines(
               'Remove "i18next", "react-i18next" and "i18next-browser-languagedetector".',
               'Add "@inlang/paraglide-js" (devDependencies) and the src/i18n scaffold.',
-              'Reference: recipes/starter-template/apps/app.'
+              'Reference: templates/starter/apps/app.'
             )
           )
         }
@@ -1592,7 +1636,7 @@ export async function runProjectChecks(
               '2. messages/<locale>.json + project.inlang/settings.json (snake_case keys).',
               '3. src/i18n scaffold: config.ts (useLocale), messages.ts (branded `m`), ident.ts.',
               '4. vite.config: paraglideVitePlugin({ project: "./project.inlang", outdir: "./src/paraglide" }).',
-              'Route every user-visible string through `m.*()`; reference recipes/starter-template/apps/app/src/i18n.'
+              'Route every user-visible string through `m.*()`; reference templates/starter/apps/app/src/i18n.'
             )
           )
         } else if (!hasMessagesDir || !hasInlangProject) {
@@ -1931,11 +1975,11 @@ export async function runProjectChecks(
     )
   }
 
-  // ── oxlint (last: it is the slow one) ──────────────────────────────────
+  // ── bun lint (last: it is the slow one) ──────────────────────────────────
   // Type-aware, so it is held back with the type-check: `skipTypecheck` is
   // "structural checks only" (the deploy guard runs it that way).
   if (withRegistryChecks && !opts.skipTypecheck) {
-    findings.push(...(await runOxlintRun(root)))
+    findings.push(...(await runLintRun(root)))
   }
 
   const ok = !findings.some(

@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "test": "touch test-ran.marker",
-    "lint": "oxlint --type-aware"
+    "lint": "bun lint"
   },
   "dependencies": {
     "@pikku/core": "workspace:*",

@@ -2,7 +2,7 @@
  * Credential-coverage analysis over the full n8n corpus.
  *
  * For every workflow, classifies each node as credential-free (trigger / http /
- * `graph:*` builtin), credentialed-mapped (a real addon rpc that needs a
+ * `flow:*` builtin), credentialed-mapped (a real addon rpc that needs a
  * credential), or blocking (a stub / code / agent node that throws no matter
  * what credentials you supply). A workflow is "runnable if credentialed" only
  * when it has NO blocking nodes; the credentials it then needs are the addon
@@ -107,7 +107,7 @@ for (const f of files) {
       continue
     if (r === 'native') {
       const rpc = nativeSpecFor(n.typeShort, n.parameters)?.rpc || ''
-      if (rpc.startsWith('graph:')) continue
+      if (rpc.startsWith('flow:')) continue
       if (rpc) {
         const svc = rpc.split(':')[0]!
         // Local-processor addons (markdown, read-pdf, html-extract…) need no

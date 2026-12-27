@@ -92,7 +92,10 @@ const writeFunctionModule = async (
 
 describe('pikkuDevReloader', { concurrency: false }, () => {
   let tmpDir: string
-  let reloader: { close: () => void } | undefined
+  let reloader:
+    | { close: () => void }
+    | Awaited<ReturnType<typeof pikkuDevReloader>>
+    | undefined
   let mockLogger: ReturnType<typeof createMockLogger>
 
   beforeEach(async () => {
@@ -117,6 +120,68 @@ describe('pikkuDevReloader', { concurrency: false }, () => {
     reloader?.close()
     reloader = undefined
     await rm(tmpDir, { recursive: true, force: true })
+  })
+
+  // Needs no file watcher: what codegen lists and the process lacks is imported
+  // on request, which is the point when a watcher missed the file (DEV-246).
+  test('importMissing registers a function codegen lists and the process never loaded', async () => {
+    reloader = await pikkuDevReloader({
+      srcDirectories: [tmpDir],
+      logger: mockLogger,
+    })
+    await mkdir(join(tmpDir, 'functions'), { recursive: true })
+    await writeFunctionModule(
+      join(tmpDir, 'functions'),
+      'probeAdded.ts',
+      '{ added: true }'
+    )
+    const functions = pikkuState(null, 'function', 'functions')
+    assert.equal(functions.has('probeAdded'), false)
+
+    const imported = await reloader.importMissing([
+      [
+        'probeAdded',
+        {
+          path: join(tmpDir, 'functions', 'probeAdded.ts'),
+          exportedName: 'probeAdded',
+        },
+      ],
+    ])
+
+    assert.deepEqual(imported, ['probeAdded'])
+    assert.deepEqual(
+      await functions.get('probeAdded')!.func({} as any, {}, {} as any),
+      { added: true }
+    )
+  })
+
+  test('importMissing leaves registered functions and files outside the sources alone', async () => {
+    addFunction('kept', { func: async () => 'old' })
+    await writeFunctionModule(tmpDir, 'kept.ts', "'new'")
+    const outside = await mkdtemp(join(tmpdir(), 'pikku-hot-reload-outside-'))
+    await writeFunctionModule(outside, 'elsewhere.ts', "'outside'")
+    try {
+      reloader = await pikkuDevReloader({
+        srcDirectories: [tmpDir],
+        logger: mockLogger,
+      })
+      const imported = await reloader.importMissing([
+        ['kept', { path: join(tmpDir, 'kept.ts'), exportedName: 'kept' }],
+        [
+          'elsewhere',
+          { path: join(outside, 'elsewhere.ts'), exportedName: 'elsewhere' },
+        ],
+      ])
+      const functions = pikkuState(null, 'function', 'functions')
+      assert.deepEqual(imported, [])
+      assert.equal(
+        await functions.get('kept')!.func({} as any, {}, {} as any),
+        'old'
+      )
+      assert.equal(functions.has('elsewhere'), false)
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
   })
 
   test('should hot-reload a function and pick up new return value', async (t) => {

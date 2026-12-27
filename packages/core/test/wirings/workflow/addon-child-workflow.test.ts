@@ -5,7 +5,7 @@ import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import { addFunction } from '../../../src/function/function-runner.js'
 import { ContextAwareRPCService } from '../../../src/wirings/rpc/rpc-runner.js'
-import { addWorkflow } from '../../../src/wirings/workflow/dsl/workflow-runner.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 /**
  * An addon keeps its workflow meta under its own package, not the app's. A step
@@ -31,18 +31,10 @@ const addonFunctionMeta = (name: string) => {
 }
 
 const addonWorkflow = (name: string, func: (wire: any, data: any) => any) => {
-  pikkuState(PKG, 'workflows', 'meta')[name] = {
-    name,
-    pikkuFuncId: name,
-    source: 'dsl',
-    graphHash: `${name}-hash`,
-  } as any
   addonFunctionMeta(name)
-  addWorkflow(
-    name,
-    { func: async (_s: any, data: any, wire: any) => func(wire, data) } as any,
-    PKG
-  )
+  defineBodyWorkflow(name, (workflow, data) => func({ workflow }, data), {
+    packageName: PKG,
+  })
 }
 
 const realRpc = () => {
@@ -142,15 +134,13 @@ describe('a queued step that names an addon workflow starts it as a child', () =
       { host: 'bh-2' }
     )
 
-    await (ws as any)
-      .executeWorkflowStepInner(
-        parentRunId,
-        'Wait for host',
-        'cloud:waitForBuildHost',
-        { host: 'bh-2' },
-        realRpc()
-      )
-      .catch(() => {})
+    await ws.executeWorkflowStep(
+      parentRunId,
+      'Wait for host',
+      'cloud:waitForBuildHost',
+      { host: 'bh-2' },
+      realRpc()
+    )
 
     const children: any[] = []
     for (const id of (ws as any).runs.keys()) {

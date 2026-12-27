@@ -1,6 +1,6 @@
 import { relative } from 'node:path'
 import { listProjectFiles } from '../../utils/project-packages.js'
-import { readTextSafe } from './shared-checks.js'
+import { readTextSafe } from './read-safe.js'
 import type { ValidateFinding } from './virtual-user-checks.js'
 
 /**

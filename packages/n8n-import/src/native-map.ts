@@ -1,5 +1,5 @@
 /**
- * Declarative mapping of n8n node types onto @pikku/addon-graph functions whose
+ * Declarative mapping of n8n node types onto @pikku/addon-flow functions whose
  * contract is a plain single-value transform — the input is assembled by a 1:1
  * field mapping (n8n param → addon input field), each value lowered like any
  * other expression (ref / template / literal).
@@ -98,7 +98,7 @@ export interface NativeOutputAliasSpec {
 }
 
 export interface NativeNodeSpec {
-  /** The @pikku/addon-graph RPC name, e.g. `graph:stopAndError`. */
+  /** The @pikku/addon-flow RPC name, e.g. `flow:stopAndError`. */
   rpc: string
   /** addon input field → n8n source parameter. */
   fields: Record<string, NativeFieldSpec>
@@ -116,7 +116,7 @@ export interface NativeNodeSpec {
   /**
    * This operation returns an array of per-item records (a "read"/"list"), so a
    * single downstream consumer of its `$json` is n8n's implicit per-item loop.
-   * The importer lowers that edge into a `graph:fanout` node. Only set on
+   * The importer lowers that edge into a `flow:fanout` node. Only set on
    * rpcs that return the post-processed per-item shape (e.g. `readRows`,
    * `listRecordItems`), never the raw REST envelope.
    */
@@ -125,7 +125,7 @@ export interface NativeNodeSpec {
 
 const NATIVE_NODES: Record<string, NativeNodeSpec> = {
   stopanderror: {
-    rpc: 'graph:stopAndError',
+    rpc: 'flow:stopAndError',
     fields: {
       message: {
         from: ['errorMessage', 'message'],
@@ -134,28 +134,28 @@ const NATIVE_NODES: Record<string, NativeNodeSpec> = {
     },
   },
   limit: {
-    rpc: 'graph:limit',
+    rpc: 'flow:limit',
     fields: {
       items: { fromPredecessor: true },
       limit: { from: 'maxItems', default: 1 },
     },
   },
   splitout: {
-    rpc: 'graph:splitOut',
+    rpc: 'flow:splitOut',
     fields: {
       item: { fromPredecessor: true },
       field: { from: 'fieldToSplitOut', default: '' },
     },
   },
   removeduplicates: {
-    rpc: 'graph:removeDuplicates',
+    rpc: 'flow:removeDuplicates',
     fields: {
       items: { fromPredecessor: true },
       fields: { default: [] },
     },
   },
   wait: {
-    rpc: 'graph:wait',
+    rpc: 'flow:wait',
     // Only the interval mode maps cleanly; webhook / specific-time resumes are
     // a different shape and stay a stub (addon-map territory).
     applies: (p) =>
@@ -169,7 +169,7 @@ const NATIVE_NODES: Record<string, NativeNodeSpec> = {
     },
   },
   sort: {
-    rpc: 'graph:sort',
+    rpc: 'flow:sort',
     // Only the simple field-sort maps; random / code sorts are a different shape.
     applies: (p) => p.type === undefined || p.type === 'simple',
     fields: {
@@ -190,7 +190,7 @@ const NATIVE_NODES: Record<string, NativeNodeSpec> = {
     },
   },
   renamekeys: {
-    rpc: 'graph:renameKeys',
+    rpc: 'flow:renameKeys',
     fields: {
       item: { fromPredecessor: true },
       mappings: {
@@ -202,9 +202,9 @@ const NATIVE_NODES: Record<string, NativeNodeSpec> = {
     },
   },
   aggregate: {
-    rpc: 'graph:aggregate',
+    rpc: 'flow:aggregate',
     // n8n's default "aggregate individual fields" mode maps 1:1 onto
-    // graph:aggregate's `fields` (each row → one collected output field). The
+    // flow:aggregate's `fields` (each row → one collected output field). The
     // `aggregateAllItemData` mode (collect whole items) is a different shape →
     // stays a stub.
     applies: (p) => {
@@ -225,7 +225,7 @@ const NATIVE_NODES: Record<string, NativeNodeSpec> = {
     },
   },
   summarize: {
-    rpc: 'graph:summarize',
+    rpc: 'flow:summarize',
     // append / concatenate have no addon equivalent — only map when every
     // aggregation is one the addon supports.
     applies: (p) => {
@@ -262,7 +262,7 @@ const NATIVE_NODES: Record<string, NativeNodeSpec> = {
     },
   },
   datetime: {
-    rpc: 'graph:dateTime',
+    rpc: 'flow:dateTime',
     // n8n's Date & Time writes its result under a configurable field (default
     // `formattedDate` in v2); the addon returns it as `result`.
     outputAlias: {
@@ -270,7 +270,7 @@ const NATIVE_NODES: Record<string, NativeNodeSpec> = {
       default: 'formattedDate',
       to: 'result',
     },
-    // Both n8n versions map onto the one graph:dateTime — v1 (`action`
+    // Both n8n versions map onto the one flow:dateTime — v1 (`action`
     // format/calculate + `operation` add/subtract) and v2 (`operation`
     // addToDate/subtractFromDate/formatDate/getTimeBetweenDates) — via
     // first-present-key sourcing + an operation value-map. roundDate stays a
@@ -322,7 +322,7 @@ const NATIVE_NODES: Record<string, NativeNodeSpec> = {
     },
   },
   crypto: {
-    rpc: 'graph:crypto',
+    rpc: 'flow:crypto',
     // n8n Crypto is v1-only in practice. `sign` (RSA) and binary-file input
     // have no addon equivalent → stay stubs.
     applies: (p) =>
@@ -357,10 +357,10 @@ const NATIVE_NODES: Record<string, NativeNodeSpec> = {
 // n8n's Aggregate `aggregateAllItemData` mode collects the WHOLE incoming items
 // into a single list field (`destinationFieldName`, default `data`) — a
 // different shape from the per-field `aggregateIndividualFields` map above. It
-// lowers onto the same graph:aggregate via its whole-item flag. The field
+// lowers onto the same flow:aggregate via its whole-item flag. The field
 // include/exclude sub-modes drop or keep specific keys → those stay a stub.
 const AGGREGATE_ALL_ITEMS: NativeNodeSpec = {
-  rpc: 'graph:aggregate',
+  rpc: 'flow:aggregate',
   applies: (p) => {
     const include = (p.options as Record<string, unknown> | undefined)?.include
     return include === undefined || include === 'allFields'

@@ -1,14 +1,30 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { WorkflowService } from '@pikku/core/workflow'
 import { pikkuVoidFunc } from '#pikku/function'
 import { withCodegenLock } from '../../utils/codegen-lock.js'
 import { computeMetaDiff, readMetaSnapshot } from '../../utils/meta-diff.js'
-import { repairStaleLeaves } from '../../utils/stale-leaves.js'
+import {
+  repairStaleLeaves,
+  repairStubScenarioBarrel,
+} from '../../utils/stale-leaves.js'
+import { INCOMPLETE_FILE } from '../wirings/checks/read-checks.js'
 
 export const all = pikkuVoidFunc({
   remote: true,
-  func: async ({ workflowService, logger, config }, _data, { rpc }) => {
-    await withCodegenLock(logger, config.outDir, async () => {
+  func: async (
+    { workflowService, logger, config, variables },
+    _data,
+    { rpc }
+  ) => {
+    await withCodegenLock(logger, config.outDir, async (ownsLock) => {
+      // Left behind by a run that fails or is stopped, for `pikku validate`.
+      const incomplete = join(config.outDir, INCOMPLETE_FILE)
+      await mkdir(config.outDir, { recursive: true })
+      if (ownsLock) await writeFile(incomplete, '')
+
       await repairStaleLeaves(logger, config)
+      await repairStubScenarioBarrel(logger, config)
 
       // --diff: snapshot the meta BEFORE codegen overwrites it, so we can report
       // exactly what this run changes. Cheap (a few small JSON reads), skipped
@@ -44,7 +60,10 @@ export const all = pikkuVoidFunc({
 
       // Per-step timing breakdown for debugging slow runs (e.g. which inspector
       // re-runs dominate). Opt-in via PIKKU_TIMING so normal runs stay quiet.
-      if (typeof process !== 'undefined' && process.env?.PIKKU_TIMING) {
+      // Any non-empty value turns it on, as it did when this read process.env:
+      // the variables service parses '0' and 'false', which would turn it off.
+      const timing = await variables.get('PIKKU_TIMING')
+      if (timing !== undefined && timing !== '') {
         const status = await workflowService.getRunStatus(runId)
         const rows = (status?.steps ?? [])
           .filter((s) => typeof s.duration === 'number')
@@ -59,6 +78,9 @@ export const all = pikkuVoidFunc({
           )
         }
       }
+      // A delegated main-package pass shares its parent’s tree and lock.
+      if (ownsLock && !logger.hasCriticalErrors())
+        await rm(incomplete, { force: true })
     })
   },
 })
