@@ -128,8 +128,9 @@ export const addGlobalMiddleware = <
 
 /**
  * The services each middleware around an addon's function is handed. The
- * application's own globals get the application's services; everything else gets
- * the addon's. `callerServices` stand in until the application's are registered.
+ * application's own globals and HTTP groups get the application's services;
+ * everything else gets the addon's. `callerServices` stand in until the
+ * application's are registered.
  * See `app-global-middleware-gets-the-app-services.md`.
  * @internal
  */
@@ -137,13 +138,18 @@ export const servicesForAddonMiddleware = (
   addonServices: CoreSingletonServices,
   callerServices: CoreSingletonServices
 ): ((middleware: CorePikkuMiddleware) => CoreSingletonServices) => {
-  const appGlobals = new Set<unknown>(pikkuState(null, 'middleware', 'global'))
+  const appGroups: readonly (readonly unknown[])[] = [
+    pikkuState(null, 'middleware', 'global'),
+    ...Object.values(pikkuState(null, 'middleware', 'httpGroup')),
+  ]
   // A call made from inside an addon carries that addon's services, so the
   // application's are read from its own state.
   const appServices =
     pikkuState(null, 'package', 'singletonServices') ?? callerServices
   return (middleware) =>
-    appGlobals.has(middleware) ? appServices : addonServices
+    appGroups.some((group) => group.includes(middleware))
+      ? appServices
+      : addonServices
 }
 
 /**
@@ -252,9 +258,8 @@ export const combineMiddleware = (
   if (wireInheritedMiddleware) {
     for (const meta of wireInheritedMiddleware) {
       if (meta.type === 'http') {
-        const group = pikkuState(packageName, 'middleware', 'httpGroup')[
-          meta.route
-        ]
+        // Only the application wires HTTP routes, so the pattern is its own.
+        const group = pikkuState(null, 'middleware', 'httpGroup')[meta.route]
         if (group) {
           // At runtime, all factories should be resolved to middleware
           resolved.push(...(group as CorePikkuMiddleware[]))
