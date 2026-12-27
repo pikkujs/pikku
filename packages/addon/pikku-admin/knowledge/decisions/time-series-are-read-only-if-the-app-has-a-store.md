@@ -20,12 +20,16 @@ element, and the host hands over all its services at run time, so an app with a
 store is read and an app without one is left alone. The `admin-content` verifier
 holds both.
 
+**Relationships are the same.** `graphListRelations` and `graphEdges` read the
+app's `graph` provider through `ifPresent.graph`, for the same reason: naming it
+would make every app that wires admin create the two graph tables.
+
 **When there is nothing to read.** `available: false` means the app has no store.
 `listable: false` means it has one that does not implement `catalog`. An empty
 list means nothing has been recorded.
 
 **Why a scope of its own.** Readings can be personal, such as a heart rate, and
 these functions cross every scope. `admin:timeSeries:read` is the only grant that
-opens them.
+opens them. Who is linked to whom is personal too, hence `admin:graph:read`.
 
-**What this rules out:** naming `timeSeries` in the parameter to tidy it up.
+**What this rules out:** naming `timeSeries` or `graph` in the parameter to tidy it up.

@@ -1,6 +1,6 @@
 import type { TimeSeriesScopeKey } from '@pikku/core/time-series'
 import { pikkuFunc } from '#pikku/addon/function'
-import { pageSize } from '../lib/time-series.js'
+import { pageSize } from '../lib/page-size.js'
 
 export type TimeSeriesListScopesInput = {
   /** Only scopes of the definition with this name. */

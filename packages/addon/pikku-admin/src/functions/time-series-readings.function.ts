@@ -1,6 +1,7 @@
 import type { TimeSeriesObservation } from '@pikku/core/time-series'
 import { pikkuFunc } from '#pikku/addon/function'
-import { pageSize, readWindow } from '../lib/time-series.js'
+import { pageSize } from '../lib/page-size.js'
+import { readWindow } from '../lib/time-series.js'
 
 export type TimeSeriesReadingsInput = {
   name: string

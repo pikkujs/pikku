@@ -22,6 +22,51 @@ export type GraphMoment = {
   readonly knownAt?: number
 }
 
+/** One edge, from its source to its target. */
+export type GraphEdge = {
+  readonly from: string
+  readonly to: string
+}
+
+/** An edge of a temporal graph that is in effect at the moment asked about. */
+export type TemporalGraphEdge = GraphEdge & {
+  /** The `validAt` of the record that says so. */
+  readonly since: number
+}
+
+/** A page of a listing, in one fixed order the provider chooses. */
+export type GraphPage<Key> = {
+  /** The last item of the page before. */
+  readonly after?: Key
+  readonly limit: number
+}
+
+/**
+ * What a provider holds, for tools that look after an app's data. It crosses
+ * every scope, so only hand its answers to someone allowed to see them all.
+ */
+export interface GraphCatalog {
+  /**
+   * Every relation and scope with an edge, whether or not a definition still
+   * names it. Relations of one graph and scope stay together.
+   */
+  relations(page: GraphPage<GraphRelationKey>): Promise<GraphRelationKey[]>
+  /** The edges of one relation. */
+  edges(key: GraphRelationKey, page: GraphPage<GraphEdge>): Promise<GraphEdge[]>
+}
+
+/** As {@link GraphCatalog}, over history. */
+export interface TemporalGraphCatalog {
+  /** Every relation and scope with a record, also when all its edges ended. */
+  relations(page: GraphPage<GraphRelationKey>): Promise<GraphRelationKey[]>
+  /** The edges in effect at the moment. */
+  edges(
+    key: GraphRelationKey,
+    page: GraphPage<GraphEdge>,
+    moment: GraphMoment
+  ): Promise<TemporalGraphEdge[]>
+}
+
 /**
  * History of directed edges, appended to by every write. A record says that from
  * `validAt` the edge is connected or not, and when that was recorded. The state
@@ -42,6 +87,8 @@ export type GraphMoment = {
  * only when it appended a record, also when identical writes race.
  */
 export interface TemporalGraphStore {
+  /** Absent when the provider cannot say what it holds. */
+  readonly catalog?: TemporalGraphCatalog
   connect(
     key: GraphRelationKey,
     from: string,
@@ -95,6 +142,8 @@ export interface GraphService {
    * A provider without it refuses to bind such a graph.
    */
   readonly temporal?: TemporalGraphStore
+  /** Absent when the provider cannot say what it holds. */
+  readonly catalog?: GraphCatalog
   /** Return true only if a new edge was added. */
   connect(key: GraphRelationKey, from: string, to: string): Promise<boolean>
   /** Return true only if an existing edge was removed. */

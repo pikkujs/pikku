@@ -12,6 +12,7 @@ import { Readable } from 'node:stream'
 import { runPikkuFunc } from '@pikku/core/function'
 import { MissingScopeError } from '@pikku/core/errors'
 import { pikkuState } from '@pikku/core/state'
+import { InMemoryGraphService } from '@pikku/core/graph'
 import { InMemoryTimeSeriesService } from '@pikku/core/time-series'
 import {
   contentRoot,
@@ -215,8 +216,9 @@ try {
     '✓ contentDeleteFile and contentDeleteFolder remove what they name'
   )
 
-  // The app records no time series, so wiring admin must not make it keep any.
+  // The app uses neither, so wiring admin must not make it keep any.
   assert.equal(requiredSingletonServices.timeSeries, false)
+  assert.equal(requiredSingletonServices.graph, false)
   const asked = pikkuState(
     '@pikku/addon-admin',
     'package',
@@ -225,9 +227,10 @@ try {
   assert.ok(asked)
   assert.ok(asked.includes('content'))
   assert.ok(!asked.includes('timeSeries'))
+  assert.ok(!asked.includes('graph'))
   const watcher: Session = {
     userId: 'watcher',
-    scopes: ['admin:timeSeries:read'],
+    scopes: ['admin:timeSeries:read', 'admin:graph:read'],
   }
   const none = {
     available: false,
@@ -236,7 +239,13 @@ try {
     nextCursor: null,
   }
   assert.deepEqual(await invoke('timeSeriesListScopes', {}, watcher), none)
-  console.log('✓ admin asks no app for a time series store')
+  assert.deepEqual(await invoke('graphListRelations', {}, watcher), {
+    available: false,
+    listable: false,
+    relations: [],
+    nextCursor: null,
+  })
+  console.log('✓ admin asks no app for a time series or graph store')
 
   // The next call builds the addon's services again, as another app would.
   pikkuState('admin', 'package', 'singletonServices', null)
@@ -262,6 +271,35 @@ try {
     MissingScopeError
   )
   console.log('✓ timeSeriesListScopes reads the store of an app that has one')
+
+  pikkuState('admin', 'package', 'singletonServices', null)
+  const graph = new InMemoryGraphService()
+  const relation = {
+    graph: 'social',
+    scope: 'berlin',
+    relation: 'follows',
+    from: 'person',
+    to: 'person',
+  }
+  await graph.connect(relation, 'alex', 'sam')
+  const withGraph = { ...singletonServices, graph }
+  assert.deepEqual(await invoke('graphListRelations', {}, watcher, withGraph), {
+    available: true,
+    listable: true,
+    relations: [{ ...relation, temporal: false }],
+    nextCursor: null,
+  })
+  const linked = { ...relation, temporal: false }
+  assert.deepEqual(await invoke('graphEdges', linked, watcher, withGraph), {
+    listable: true,
+    edges: [{ from: 'alex', to: 'sam', since: null }],
+    nextCursor: null,
+  })
+  await assert.rejects(
+    invoke('graphEdges', linked, reader, withGraph),
+    MissingScopeError
+  )
+  console.log('✓ graphEdges reads the graph of an app that has one')
 } finally {
   rmSync(contentRoot, { recursive: true, force: true })
 }

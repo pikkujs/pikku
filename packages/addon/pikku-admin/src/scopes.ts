@@ -219,6 +219,15 @@ defineScope({
           manage: { description: 'Delete stored files and folders' },
         },
       },
+      graph: {
+        description: 'Relationships between things',
+        scopes: {
+          read: {
+            description:
+              'See which relationships are stored, for whom, and what each one links',
+          },
+        },
+      },
       timeSeries: {
         description: 'Recorded readings over time',
         scopes: {

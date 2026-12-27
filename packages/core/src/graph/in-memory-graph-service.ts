@@ -1,8 +1,12 @@
 import type {
+  GraphCatalog,
+  GraphEdge,
   GraphMoment,
   GraphNodeKey,
+  GraphPage,
   GraphRelationKey,
   GraphService,
+  TemporalGraphCatalog,
   TemporalGraphStore,
 } from './graph-service.js'
 
@@ -11,6 +15,43 @@ type Edges = { outgoing: Index; incoming: Index }
 
 const namespace = ({ graph, scope, relation, from, to }: GraphRelationKey) =>
   JSON.stringify([graph, scope, relation, from, to])
+
+/** The page's items, ordered part by part. Every item has distinct parts. */
+const paged = <Key, Item extends Key>(
+  items: Item[],
+  parts: (key: Key) => string[],
+  { after, limit }: GraphPage<Key>
+) => {
+  const compare = (a: string[], b: string[]) => {
+    const i = a.findIndex((part, at) => part !== b[at])
+    return i < 0 ? 0 : a[i]! < b[i]! ? -1 : 1
+  }
+  const start = after && parts(after)
+  return items
+    .map((item) => ({ item, at: parts(item) }))
+    .filter(({ at }) => !start || compare(at, start) > 0)
+    .sort((a, b) => compare(a.at, b.at))
+    .slice(0, limit)
+    .map(({ item }) => item)
+}
+
+const pagedRelations = (
+  names: Iterable<string>,
+  page: GraphPage<GraphRelationKey>
+) =>
+  paged(
+    [...names].map((name): GraphRelationKey => {
+      const [graph, scope, relation, from, to] = JSON.parse(name)
+      return { graph, scope, relation, from, to }
+    }),
+    (key) => [key.graph, key.scope, key.relation, key.from, key.to],
+    page
+  )
+
+const pagedEdges = <Edge extends GraphEdge>(
+  edges: Edge[],
+  page: GraphPage<GraphEdge>
+) => paged(edges, (edge: GraphEdge) => [edge.from, edge.to], page)
 
 const add = (index: Index, source: string, target: string) => {
   const targets = index.get(source)
@@ -100,6 +141,27 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
     string,
     { outgoing: History; incoming: History }
   >()
+
+  readonly catalog: TemporalGraphCatalog = {
+    relations: async (page) =>
+      pagedRelations(
+        [...this.relations]
+          .filter(([, edges]) => edges.outgoing.size)
+          .map(([name]) => name),
+        page
+      ),
+    edges: async (key, page, moment) => {
+      const now = this.now()
+      const index = this.relations.get(namespace(key))?.outgoing ?? new Map()
+      const edges = [...(index as History)].flatMap(([from, targets]) =>
+        [...targets].flatMap(([to, changes]) => {
+          const change = inEffect(changes, now, moment)
+          return change?.connected ? [{ from, to, since: change.validAt }] : []
+        })
+      )
+      return pagedEdges(edges, page)
+    },
+  }
 
   constructor(private readonly now: () => number) {}
 
@@ -229,6 +291,17 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
 export class InMemoryGraphService implements GraphService {
   private readonly relations = new Map<string, Edges>()
   readonly temporal: TemporalGraphStore
+
+  readonly catalog: GraphCatalog = {
+    relations: async (page) => pagedRelations(this.relations.keys(), page),
+    edges: async (key, page) => {
+      const index = this.relations.get(namespace(key))?.outgoing ?? new Map()
+      const edges = [...(index as Index)].flatMap(([from, targets]) =>
+        [...targets].map((to) => ({ from, to }))
+      )
+      return pagedEdges(edges, page)
+    },
+  }
 
   constructor({ now = Date.now }: { now?: () => number } = {}) {
     this.temporal = new InMemoryTemporalGraphStore(now)
