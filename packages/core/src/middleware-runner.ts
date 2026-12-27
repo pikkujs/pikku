@@ -11,6 +11,7 @@ import type {
 import { pikkuState } from './pikku-state.js'
 import { clearMiddlewareCache, middlewareCache } from './runtime-caches.js'
 import { freezeDedupe, getTagGroups } from './utils.js'
+import { wiringNamespaces } from './wiring-namespaces.js'
 
 const PRIORITY_ORDER: Record<MiddlewarePriority, number> = {
   highest: 0,
@@ -128,8 +129,9 @@ export const addGlobalMiddleware = <
 
 /**
  * The services each middleware around an addon's function is handed. The
- * application's own globals get the application's services; everything else gets
- * the addon's. `callerServices` stand in until the application's are registered.
+ * application's globals, HTTP groups and tag groups get the application's
+ * services; everything else gets the addon's. `callerServices` stand in until
+ * the application's are registered.
  * See `app-global-middleware-gets-the-app-services.md`.
  * @internal
  */
@@ -137,13 +139,17 @@ export const servicesForAddonMiddleware = (
   addonServices: CoreSingletonServices,
   callerServices: CoreSingletonServices
 ): ((middleware: CorePikkuMiddleware) => CoreSingletonServices) => {
-  const appGlobals = new Set<unknown>(pikkuState(null, 'middleware', 'global'))
+  const appMiddleware = new Set<unknown>([
+    ...pikkuState(null, 'middleware', 'global'),
+    ...Object.values(pikkuState(null, 'middleware', 'httpGroup')).flat(),
+    ...Object.values(pikkuState(null, 'middleware', 'tagGroup')).flat(),
+  ])
   // A call made from inside an addon carries that addon's services, so the
   // application's are read from its own state.
   const appServices =
     pikkuState(null, 'package', 'singletonServices') ?? callerServices
   return (middleware) =>
-    appGlobals.has(middleware) ? appServices : addonServices
+    appMiddleware.has(middleware) ? appServices : addonServices
 }
 
 /**
@@ -238,7 +244,8 @@ export const combineMiddleware = (
   // Global middleware is application-wide, so the root namespace always
   // applies — an addon's function still runs inside the host application.
   // See `global-middleware-resolves-from-the-root-namespace-too.md`.
-  for (const ns of packageName === null ? [null] : [null, packageName]) {
+  const namespaces = wiringNamespaces(packageName)
+  for (const ns of namespaces) {
     const globals = pikkuState(
       ns,
       'middleware',
@@ -252,20 +259,17 @@ export const combineMiddleware = (
   if (wireInheritedMiddleware) {
     for (const meta of wireInheritedMiddleware) {
       if (meta.type === 'http') {
-        const group = pikkuState(packageName, 'middleware', 'httpGroup')[
-          meta.route
-        ]
-        if (group) {
+        for (const ns of namespaces) {
+          const group = pikkuState(ns, 'middleware', 'httpGroup')[meta.route]
           // At runtime, all factories should be resolved to middleware
-          resolved.push(...(group as CorePikkuMiddleware[]))
+          if (group) resolved.push(...(group as CorePikkuMiddleware[]))
         }
       } else if (meta.type === 'tag') {
-        const groups = getTagGroups(
-          pikkuState(packageName, 'middleware', 'tagGroup'),
-          meta.tag
-        )
-        for (const group of groups) {
-          resolved.push(...(group as CorePikkuMiddleware[]))
+        for (const ns of namespaces) {
+          const tagGroups = pikkuState(ns, 'middleware', 'tagGroup')
+          for (const group of getTagGroups(tagGroups, meta.tag)) {
+            resolved.push(...(group as CorePikkuMiddleware[]))
+          }
         }
       } else if (meta.type === 'wire') {
         const middleware = getMiddlewareByName(meta.name, packageName)

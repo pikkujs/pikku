@@ -285,6 +285,25 @@ fn a_mounted_subscribe_route_must_stream() {
         .any(|d| d.code.as_deref() == Some("PKU956") && d.message.contains("Route 'GET /api/shop/stock-now'")));
 }
 
+/// The app's addHTTPMiddleware patterns and tag groups apply to a route it
+/// mounts from an addon, against Go's golden of `testdata/wirings-addons`.
+#[test]
+fn a_mounted_route_carries_the_apps_middleware() {
+    let res = run(&go_testdata("wirings-addons"), |_| {});
+    let text = pikku_inspect::jsjson::to_string(res.state.as_ref().unwrap().as_ref()).unwrap();
+    let state: Value = serde_json::from_str(&text).unwrap();
+    let golden = wirings_addons_golden();
+    let want = golden["state"]["http"]["meta"].as_object().unwrap();
+    let mut mounted = 0;
+    for (method, routes) in want {
+        for (route, meta) in routes.as_object().unwrap() {
+            assert_eq!(state["http"]["meta"][method][route]["middleware"], meta["middleware"], "{method} {route}");
+            mounted += usize::from(meta["middleware"].is_array());
+        }
+    }
+    assert!(mounted > 0);
+}
+
 /// Same sources as Go's `TestProjectServicesRead`: what the project's
 /// pikkuServices factory destructures from its second parameter.
 #[test]

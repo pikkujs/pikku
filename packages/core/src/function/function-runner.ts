@@ -12,6 +12,7 @@ import {
 } from '../middleware-runner.js'
 import {
   combineChannelMiddleware,
+  servicesForAddonChannelMiddleware,
   wrapChannelWithMiddleware,
 } from '../channel-middleware-runner.js'
 import { runPermissions, type PermissionWire } from '../permissions.js'
@@ -440,7 +441,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
       ? wrapChannelWithMiddleware(
           wire,
           resolvedSingletonServices,
-          allChannelMiddleware
+          allChannelMiddleware,
+          funcPackageName
+            ? servicesForAddonChannelMiddleware(
+                resolvedSingletonServices,
+                singletonServices
+              )
+            : undefined
         )
       : wire
 

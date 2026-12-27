@@ -7,6 +7,7 @@ import {
   clearChannelMiddlewareCache,
 } from './runtime-caches.js'
 import { freezeDedupe, getTagGroups } from './utils.js'
+import { wiringNamespaces } from './wiring-namespaces.js'
 
 /**
  * Registers channel middleware for every channel carrying `tag`. It wraps each
@@ -64,12 +65,11 @@ export const combineChannelMiddleware = (
     if (wireInheritedChannelMiddleware) {
       for (const meta of wireInheritedChannelMiddleware) {
         if (meta.type === 'tag') {
-          const groups = getTagGroups(
-            pikkuState(packageName, 'channelMiddleware', 'tagGroup'),
-            meta.tag
-          )
-          for (const group of groups) {
-            resolved.push(...group)
+          for (const ns of wiringNamespaces(packageName)) {
+            const tagGroups = pikkuState(ns, 'channelMiddleware', 'tagGroup')
+            for (const group of getTagGroups(tagGroups, meta.tag)) {
+              resolved.push(...group)
+            }
           }
         } else if (meta.type === 'wire') {
           const middleware = getChannelMiddlewareByName(meta.name, packageName)
@@ -94,10 +94,31 @@ export const combineChannelMiddleware = (
   ]) as readonly CorePikkuChannelMiddleware[]
 }
 
+/**
+ * `servicesForAddonMiddleware` for channel middleware: the application's tag
+ * groups get the application's services around an addon's function.
+ * @internal
+ */
+export const servicesForAddonChannelMiddleware = (
+  addonServices: CoreSingletonServices,
+  callerServices: CoreSingletonServices
+): ((middleware: CorePikkuChannelMiddleware) => CoreSingletonServices) => {
+  const appMiddleware = new Set<unknown>(
+    Object.values(pikkuState(null, 'channelMiddleware', 'tagGroup')).flat()
+  )
+  const appServices =
+    pikkuState(null, 'package', 'singletonServices') ?? callerServices
+  return (middleware) =>
+    appMiddleware.has(middleware) ? appServices : addonServices
+}
+
 export function wrapChannelWithMiddleware<Out>(
   wire: PikkuRawWire,
   services: CoreSingletonServices,
-  middlewares: readonly CorePikkuChannelMiddleware[]
+  middlewares: readonly CorePikkuChannelMiddleware[],
+  servicesFor?: (
+    middleware: CorePikkuChannelMiddleware
+  ) => CoreSingletonServices
 ): PikkuRawWire {
   if (middlewares.length === 0 || !wire.channel) return wire
 
@@ -111,7 +132,8 @@ export function wrapChannelWithMiddleware<Out>(
     }
 
     const middleware = middlewares[index]!
-    await middleware(services, event, async (result: any) => {
+    const handed = servicesFor ? servicesFor(middleware) : services
+    await middleware(handed, event, async (result: any) => {
       if (result === null || result === undefined) return
       if (Array.isArray(result)) {
         for (const item of result) {

@@ -87,13 +87,27 @@ impl Context<'_> {
     /// `resolveHTTPMiddleware` ports resolveHTTPMiddlewareFromObject: matching
     /// addHTTPMiddleware patterns first, then resolveMiddleware.
     pub fn resolve_http_middleware(&mut self, route: &str, obj: P<Node>, tags: Option<&[String]>) -> Vec<WireRef> {
+        let mut out = self.route_group_refs(route);
+        out.extend(self.resolve_middleware(obj, tags));
+        out
+    }
+
+    /// `routeGroupRefs` and the tag groups: what the app put on a route an
+    /// addon exported, which has no wiring object of its own.
+    pub fn mounted_route_middleware(&self, route: &str, tags: &[String]) -> Vec<WireRef> {
+        let mut out = self.route_group_refs(route);
+        out.extend(tag_refs(&self.state.middleware.tag_middleware, tags));
+        out
+    }
+
+    /// `routeGroupRefs`: the addHTTPMiddleware patterns that match a route.
+    fn route_group_refs(&self, route: &str) -> Vec<WireRef> {
         let mut out = Vec::new();
         for pattern in self.state.http.route_middleware.keys() {
             if tsutil::route_matches_pattern(route, pattern) {
                 out.push(WireRef { ty: "http".into(), route: pattern.to_string(), ..Default::default() });
             }
         }
-        out.extend(self.resolve_middleware(obj, tags));
         out
     }
 

@@ -6,6 +6,7 @@ import {
   addChannelMiddleware,
   clearChannelMiddlewareCache,
   combineChannelMiddleware,
+  servicesForAddonChannelMiddleware,
   wrapChannelWithMiddleware,
 } from '../src/channel-middleware-runner.js'
 
@@ -206,5 +207,34 @@ describe('combineChannelMiddleware package namespaces (#267)', () => {
       [],
       "the addon's cached chain must not stand in for the root's"
     )
+  })
+})
+
+describe("the app's channel middleware around an addon's action", () => {
+  test("runs beside the addon's, each with its own side's services", async () => {
+    const app = { side: 'app' } as never
+    const addon = { side: 'addon' } as never
+    pikkuState(null, 'package', 'singletonServices', app)
+    const ran: string[] = []
+    const record =
+      (name: string) => async (services: any, event: unknown, next: any) => {
+        ran.push(`${name}:${services.side}`)
+        await next(event)
+      }
+    addChannelMiddleware('chat', [record('app')])
+    addChannelMiddleware('chat', [record('own')], '@addon/pkg')
+
+    const wire = wrapChannelWithMiddleware(
+      { channel: { send: async () => {} } } as never,
+      addon,
+      combineChannelMiddleware('channel', 'chat:hello', {
+        wireInheritedChannelMiddleware: [{ type: 'tag', tag: 'chat' }],
+        packageName: '@addon/pkg',
+      }),
+      servicesForAddonChannelMiddleware(addon, addon)
+    )
+    await wire.channel!.send('hi')
+
+    assert.deepEqual(ran, ['app:app', 'own:addon'])
   })
 })

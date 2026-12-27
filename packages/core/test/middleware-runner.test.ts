@@ -709,7 +709,8 @@ describe('combineMiddleware package namespaces (#267)', () => {
     })
     const app = combineMiddleware('rpc', uid, { wireInheritedMiddleware })
 
-    assert.deepEqual(addon, [addonGate])
+    // The app's group first: see `a-mounted-addon-route-keeps-the-app-middleware.md`.
+    assert.deepEqual(addon, [appGate, addonGate])
     assert.deepEqual(
       app,
       [appGate],

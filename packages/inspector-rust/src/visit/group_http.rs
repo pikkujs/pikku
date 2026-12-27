@@ -289,6 +289,8 @@ impl Context<'_> {
             method: method.clone(),
             auth,
             group_base_path: group.base_path.clone(),
+            // The app mounts the route, so the app's own groups apply to it.
+            middleware: self.mounted_route_middleware(&full_route, &tags),
             ..Default::default()
         };
         if !params.is_empty() {

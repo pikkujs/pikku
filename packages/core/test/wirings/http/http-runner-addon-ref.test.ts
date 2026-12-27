@@ -10,6 +10,7 @@ import {
   clearMiddlewareCache,
 } from '../../../src/middleware-runner.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { ForbiddenError } from '../../../src/errors/errors.js'
 import { addSchema } from '../../../src/schema/index.js'
 import { addFunction } from '../../../src/function/function-runner.js'
 import { addGlobalRateLimiter } from '../../../src/rate-limit/rate-limit-runner.js'
@@ -354,6 +355,89 @@ describe('http routes wired with ref() to an addon function', () => {
 
     assert.strictEqual(response.status, 200)
     assert.deepStrictEqual(ran, ['audited'])
+  })
+
+  // See `a-mounted-addon-route-keeps-the-app-middleware.md`. A mounted contract
+  // route carries the addon's package, unlike a `ref()` route.
+  test("a mounted contract route runs the app's HTTP and tag groups, with the app's services", async () => {
+    registerAddon()
+    const app = pikkuState(null, 'package', 'singletonServices')
+    pikkuState(ADDON_PACKAGE, 'package', 'factories', {
+      createSingletonServices: async (_config: unknown, parent: object) => ({
+        ...parent,
+      }),
+    } as never)
+    setRouteMeta('/ext/greet', 'get', {
+      auth: false,
+      packageName: ADDON_PACKAGE,
+      middleware: [
+        { type: 'http', route: '*' },
+        { type: 'tag', tag: 'greetings' },
+      ],
+    })
+    const ran: string[] = []
+    const record =
+      (name: string) =>
+      async (services: unknown, _wire: unknown, next: () => Promise<void>) => {
+        ran.push(`${name}:${services === app ? 'app' : 'addon'}`)
+        await next()
+      }
+    addHTTPMiddleware('*', [record('http')])
+    addTagMiddleware('greetings', [record('tag')])
+    addTagMiddleware('greetings', [record('own')], ADDON_PACKAGE)
+    addFunction(
+      'greet',
+      { func: async () => ({ message: 'hello' }) } as never,
+      ADDON_PACKAGE
+    )
+    wireHTTP({
+      route: '/ext/greet',
+      method: 'get',
+      auth: false,
+      func: { func: async () => ({ message: 'hello' }) },
+    } as CoreHTTPFunctionWiring<unknown, unknown, string>)
+    httpRouter.initialize()
+
+    const response = await fetch(new ParamsRequest('/ext/greet', 'get'))
+
+    assert.strictEqual(response.status, 200)
+    assert.deepStrictEqual(ran, ['http:app', 'tag:app', 'own:addon'])
+  })
+
+  test("a mounted contract route is refused by the app's own middleware", async () => {
+    registerAddon()
+    setRouteMeta('/ext/greet', 'get', {
+      auth: false,
+      packageName: ADDON_PACKAGE,
+      middleware: [{ type: 'http', route: '*' }],
+    })
+    let ran = false
+    addFunction(
+      'greet',
+      {
+        func: async () => {
+          ran = true
+        },
+      } as never,
+      ADDON_PACKAGE
+    )
+    addHTTPMiddleware('*', [
+      async () => {
+        throw new ForbiddenError()
+      },
+    ])
+    wireHTTP({
+      route: '/ext/greet',
+      method: 'get',
+      auth: false,
+      func: { func: async () => {} },
+    } as CoreHTTPFunctionWiring<unknown, unknown, string>)
+    httpRouter.initialize()
+
+    const response = await fetch(new ParamsRequest('/ext/greet', 'get'))
+
+    assert.strictEqual(response.status, 403)
+    assert.strictEqual(ran, false)
   })
 
   describe('rate limits', () => {

@@ -463,6 +463,16 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "tag",
+                "tag": "app"
+              }
+            ],
             "sse": true,
             "groupBasePath": "/api/shop",
             "requiresSession": true
@@ -476,6 +486,20 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "http",
+                "route": "/api/ext/*"
+              },
+              {
+                "type": "tag",
+                "tag": "app"
+              }
+            ],
             "sse": true,
             "groupBasePath": "/api/ext",
             "requiresSession": true
@@ -486,6 +510,12 @@
             "route": "/shop/stock",
             "sourceFile": "<fixture>/src/http.ts",
             "method": "get",
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
             "sse": true,
             "groupBasePath": "/shop",
             "requiresSession": true
@@ -507,6 +537,16 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "tag",
+                "tag": "app"
+              }
+            ],
             "groupBasePath": "/api/shop",
             "requiresSession": true
           },
@@ -518,6 +558,16 @@
             "method": "post",
             "tags": [
               "app"
+            ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "tag",
+                "tag": "app"
+              }
             ],
             "groupBasePath": "/api/shop",
             "requiresSession": false
@@ -531,6 +581,20 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "http",
+                "route": "/api/ext/*"
+              },
+              {
+                "type": "tag",
+                "tag": "app"
+              }
+            ],
             "groupBasePath": "/api/ext",
             "requiresSession": true
           },
@@ -543,6 +607,20 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "http",
+                "route": "/api/ext/*"
+              },
+              {
+                "type": "tag",
+                "tag": "app"
+              }
+            ],
             "groupBasePath": "/api/ext",
             "requiresSession": false
           },
@@ -552,6 +630,12 @@
             "route": "/shop/charge",
             "sourceFile": "<fixture>/src/http.ts",
             "method": "post",
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
             "groupBasePath": "/shop",
             "requiresSession": true
           },
@@ -561,6 +645,12 @@
             "route": "/shop/refund",
             "sourceFile": "<fixture>/src/http.ts",
             "method": "post",
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
             "groupBasePath": "/shop",
             "requiresSession": false
           },
@@ -581,7 +671,42 @@
         "<fixture>/src/http.ts",
         "<fixture>/src/messaging.ts"
       ],
-      "routeMiddleware": []
+      "routeMiddleware": [
+        [
+          "*",
+          {
+            "exportName": "everyRoute",
+            "sourceFile": "<fixture>/src/http.ts",
+            "position": 280,
+            "services": {
+              "optimized": false,
+              "services": []
+            },
+            "count": 1,
+            "instanceIds": [
+              "http:*:0"
+            ],
+            "isFactory": false
+          }
+        ],
+        [
+          "/api/ext/*",
+          {
+            "exportName": "movedRoutes",
+            "sourceFile": "<fixture>/src/http.ts",
+            "position": 339,
+            "services": {
+              "optimized": false,
+              "services": []
+            },
+            "count": 1,
+            "instanceIds": [
+              "http:/api/ext/*:0"
+            ],
+            "isFactory": false
+          }
+        ]
+      ]
     },
     "channels": {
       "files": [],
@@ -1276,9 +1401,46 @@
     },
     "middleware": {
       "definitions": {},
-      "instances": {},
+      "instances": {
+        "http:*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 280,
+          "isFactoryCall": false
+        },
+        "http:/api/ext/*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 339,
+          "isFactoryCall": false
+        },
+        "tag:app:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 402,
+          "isFactoryCall": false
+        }
+      },
       "globalFiles": [],
-      "tagMiddleware": []
+      "tagMiddleware": [
+        [
+          "app",
+          {
+            "exportName": "appTag",
+            "sourceFile": "<fixture>/src/http.ts",
+            "position": 402,
+            "services": {
+              "optimized": false,
+              "services": []
+            },
+            "count": 1,
+            "instanceIds": [
+              "tag:app:0"
+            ],
+            "isFactory": false
+          }
+        ]
+      ]
     },
     "channelMiddleware": {
       "definitions": {},
@@ -1378,9 +1540,72 @@
     },
     "middlewareGroupsMeta": {
       "definitions": {},
-      "instances": {},
-      "httpGroups": {},
-      "tagGroups": {},
+      "instances": {
+        "http:*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 280,
+          "isFactoryCall": false
+        },
+        "http:/api/ext/*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 339,
+          "isFactoryCall": false
+        },
+        "tag:app:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 402,
+          "isFactoryCall": false
+        }
+      },
+      "httpGroups": {
+        "*": {
+          "exportName": "everyRoute",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 280,
+          "services": {
+            "optimized": false,
+            "services": []
+          },
+          "count": 1,
+          "instanceIds": [
+            "http:*:0"
+          ],
+          "isFactory": false
+        },
+        "/api/ext/*": {
+          "exportName": "movedRoutes",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 339,
+          "services": {
+            "optimized": false,
+            "services": []
+          },
+          "count": 1,
+          "instanceIds": [
+            "http:/api/ext/*:0"
+          ],
+          "isFactory": false
+        }
+      },
+      "tagGroups": {
+        "app": {
+          "exportName": "appTag",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 402,
+          "services": {
+            "optimized": false,
+            "services": []
+          },
+          "count": 1,
+          "instanceIds": [
+            "tag:app:0"
+          ],
+          "isFactory": false
+        }
+      },
       "channelMiddleware": {
         "definitions": {},
         "instances": {},
@@ -1960,6 +2185,18 @@
       "message": "wireAddon's expose must be true, false or an array of string literals, got: someList"
     },
     {
+      "level": "warn",
+      "message": "• HTTP middleware group 'everyRoute' for pattern '*' is not wrapped in a factory function. For tree-shaking, use: export const everyRoute = () => addHTTPMiddleware('*', [...])"
+    },
+    {
+      "level": "warn",
+      "message": "• HTTP middleware group 'movedRoutes' for pattern '/api/ext/*' is not wrapped in a factory function. For tree-shaking, use: export const movedRoutes = () => addHTTPMiddleware('/api/ext/*', [...])"
+    },
+    {
+      "level": "warn",
+      "message": "• Middleware group 'appTag' for tag 'app' is not wrapped in a factory function. For tree-shaking, use: export const appTag = () => addTagMiddleware('app', [...])"
+    },
+    {
       "level": "critical",
       "code": "PKU345",
       "message": "A screen's component must be () => import('<literal>'), got: () => null"
@@ -2465,7 +2702,7 @@
     }
   ],
   "validationPass": {
-    "start": 81,
-    "end": 108
+    "start": 84,
+    "end": 111
   }
 }
