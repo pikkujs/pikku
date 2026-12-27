@@ -1,5 +1,6 @@
 import type {
   TimeSeriesAggregateQuery,
+  TimeSeriesCatalog,
   TimeSeriesKey,
   TimeSeriesObservation,
   TimeSeriesRangeQuery,
@@ -80,6 +81,66 @@ const aggregates = {
 /** Time series stored in the project's SQLite or PostgreSQL database. */
 export class KyselyTimeSeriesService implements TimeSeriesService {
   constructor(private readonly db: Kysely<KyselyPikkuDB>) {}
+
+  // Each key is one seek into the primary key, so a page costs the same however
+  // many readings each series holds. `distinct` would read all of them.
+  readonly catalog: TimeSeriesCatalog = {
+    scopes: async ({ name, after, limit }) => {
+      const found: { name: string; scope: string }[] = []
+      let last = after && {
+        name: JSON.stringify(after.name),
+        scope: JSON.stringify(after.scope),
+      }
+      while (found.length < limit) {
+        let next = this.db
+          .selectFrom('pikkuTimeSeries')
+          .select([
+            'name as pikkuTimeSeriesName',
+            'scope as pikkuTimeSeriesScope',
+          ])
+          .orderBy('name')
+          .orderBy('scope')
+          .limit(1)
+        if (name !== undefined) {
+          next = next.where('name', '=', JSON.stringify(name))
+        }
+        if (last) {
+          next = next.where(
+            sql<boolean>`(${sql.ref('name')}, ${sql.ref('scope')}) > (${last.name}, ${last.scope})`
+          )
+        }
+        const row = await next.executeTakeFirst()
+        if (!row) break
+        last = {
+          name: row.pikkuTimeSeriesName,
+          scope: row.pikkuTimeSeriesScope,
+        }
+        found.push({
+          name: JSON.parse(last.name),
+          scope: JSON.parse(last.scope),
+        })
+      }
+      return found
+    },
+    series: async ({ name, scope }) => {
+      const found: string[] = []
+      let last: string | undefined
+      while (true) {
+        let next = this.db
+          .selectFrom('pikkuTimeSeries')
+          .select('series as pikkuTimeSeriesSeries')
+          .where('name', '=', JSON.stringify(name))
+          .where('scope', '=', JSON.stringify(scope))
+          .orderBy('series')
+          .limit(1)
+        if (last !== undefined) next = next.where('series', '>', last)
+        const row = await next.executeTakeFirst()
+        if (!row) return found
+        last = row.pikkuTimeSeriesSeries
+        found.push(JSON.parse(last))
+      }
+    },
+  }
 
   async init(): Promise<void> {
     await requirePikkuSchema(this.db, timeSeriesSchema)

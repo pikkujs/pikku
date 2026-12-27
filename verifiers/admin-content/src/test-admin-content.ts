@@ -11,12 +11,15 @@ import { rmSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { runPikkuFunc } from '@pikku/core/function'
 import { MissingScopeError } from '@pikku/core/errors'
+import { pikkuState } from '@pikku/core/state'
+import { InMemoryTimeSeriesService } from '@pikku/core/time-series'
 import {
   contentRoot,
   createConfig,
   createSingletonServices,
   createWireServices,
 } from './services.js'
+import { requiredSingletonServices } from '../.pikku/pikku-services.gen.js'
 import '../.pikku/pikku-bootstrap.gen.js'
 
 const config = await createConfig()
@@ -27,9 +30,14 @@ type Session = { userId: string; scopes: string[] }
 const reader: Session = { userId: 'reader', scopes: ['admin:content:read'] }
 const manager: Session = { userId: 'manager', scopes: ['admin:content'] }
 
-const invoke = <Out>(name: string, data: unknown, session: Session) =>
+const invoke = <Out>(
+  name: string,
+  data: unknown,
+  session: Session,
+  services = singletonServices
+) =>
   runPikkuFunc<unknown, Out>('rpc', `admin:${name}`, `admin:${name}`, {
-    singletonServices,
+    singletonServices: services,
     createWireServices,
     data: () => data,
     wire: { session },
@@ -206,6 +214,54 @@ try {
   console.log(
     '✓ contentDeleteFile and contentDeleteFolder remove what they name'
   )
+
+  // The app records no time series, so wiring admin must not make it keep any.
+  assert.equal(requiredSingletonServices.timeSeries, false)
+  const asked = pikkuState(
+    '@pikku/addon-admin',
+    'package',
+    'requiredParentServices'
+  )
+  assert.ok(asked)
+  assert.ok(asked.includes('content'))
+  assert.ok(!asked.includes('timeSeries'))
+  const watcher: Session = {
+    userId: 'watcher',
+    scopes: ['admin:timeSeries:read'],
+  }
+  const none = {
+    available: false,
+    listable: false,
+    scopes: [],
+    nextCursor: null,
+  }
+  assert.deepEqual(await invoke('timeSeriesListScopes', {}, watcher), none)
+  console.log('✓ admin asks no app for a time series store')
+
+  // The next call builds the addon's services again, as another app would.
+  pikkuState('admin', 'package', 'singletonServices', null)
+  const timeSeries = new InMemoryTimeSeriesService()
+  await timeSeries.record(
+    { name: 'shop', scope: 'berlin', series: 'visitors' },
+    [{ at: 1, id: 'a', value: 7 }]
+  )
+  assert.deepEqual(
+    await invoke('timeSeriesListScopes', {}, watcher, {
+      ...singletonServices,
+      timeSeries,
+    }),
+    {
+      available: true,
+      listable: true,
+      scopes: [{ name: 'shop', scope: 'berlin' }],
+      nextCursor: null,
+    }
+  )
+  await assert.rejects(
+    invoke('timeSeriesListScopes', {}, reader),
+    MissingScopeError
+  )
+  console.log('✓ timeSeriesListScopes reads the store of an app that has one')
 } finally {
   rmSync(contentRoot, { recursive: true, force: true })
 }

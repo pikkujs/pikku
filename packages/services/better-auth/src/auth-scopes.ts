@@ -275,6 +275,15 @@ export const ADMIN_SCOPE_TREE = {
           manage: { description: 'Delete stored files and folders' },
         },
       },
+      timeSeries: {
+        description: 'Recorded readings over time',
+        scopes: {
+          read: {
+            description:
+              'See which time series hold readings, for whom, and every reading',
+          },
+        },
+      },
       audit: {
         description: 'The audit trail',
         scopes: {

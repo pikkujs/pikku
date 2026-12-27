@@ -77,8 +77,31 @@ export interface TimeSeriesReader {
   ): Promise<TimeSeriesWindow[]>
 }
 
+/** One scope of one definition. */
+export type TimeSeriesScopeKey = Pick<TimeSeriesKey, 'name' | 'scope'>
+
+/**
+ * What a provider holds, for tools that look after an app's data. It crosses
+ * every scope, so only hand its answers to someone allowed to see them all.
+ */
+export interface TimeSeriesCatalog {
+  /**
+   * Every name and scope with a reading, in one fixed order the provider
+   * chooses, starting after `after`. Scopes of one name stay together.
+   */
+  scopes(query: {
+    readonly name?: string
+    readonly after?: TimeSeriesScopeKey
+    readonly limit: number
+  }): Promise<TimeSeriesScopeKey[]>
+  /** Every series with a reading in the scope, declared or not, in any order. */
+  series(key: TimeSeriesScopeKey): Promise<string[]>
+}
+
 /** Storage contract for a time series provider. */
 export interface TimeSeriesService extends TimeSeriesReader {
+  /** Absent when the provider cannot say what it holds. */
+  readonly catalog?: TimeSeriesCatalog
   /**
    * Stores the batch atomically and returns how many were new. The first write
    * with an id wins, also within one batch; a repeat stores nothing.

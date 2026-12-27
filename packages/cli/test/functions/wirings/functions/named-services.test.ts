@@ -127,6 +127,7 @@ test('named time series bind the retained definitions to the service', () => {
   assert.match(code, /ReturnType<typeof import\("..\/src\/sales.js"\)/)
   assert.match(code, /\["health"\]\.bind\(timeSeries\)/)
   assert.match(code, /removeScope: timeSeries\.removeScope\.bind\(timeSeries\)/)
+  assert.match(code, /catalog: timeSeries\.catalog,/)
   assert.doesNotMatch(code, /await import\("..\/src\/sales.js"/)
 })
 
