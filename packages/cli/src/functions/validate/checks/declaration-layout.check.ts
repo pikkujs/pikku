@@ -165,6 +165,16 @@ export const declarationLayout = pikkuCheck({
     files.exists('pikku.config.json') && files.exists('src'),
   func: async ({ files }, _data, { report }) => {
     for (const path of await files.find('src/**/*.{ts,tsx}')) {
+      if (
+        path.endsWith('.d.ts') &&
+        !path.endsWith('.gen.d.ts') &&
+        !path.split('/').includes('types')
+      )
+        report.error('type-file-layout', {
+          path,
+          message: `${path} is a type file outside a types folder`,
+          fix: 'Move it to types/<name>.d.ts beside src, add types to srcDirectories in pikku.config.json and to include in tsconfig.json, and update imports.',
+        })
       if (/\.(?:gen|d|spec|test)\.tsx?$/.test(path)) continue
       const inFunctions = path.startsWith('src/functions/')
       const source = await files.read(path)

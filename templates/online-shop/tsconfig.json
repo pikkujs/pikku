@@ -20,6 +20,6 @@
       "#pikku/*": ["./.pikku/*"]
     }
   },
-  "include": ["src/", "test/", "snippets/", ".pikku/*"],
+  "include": ["src/", "types/", "test/", "snippets/", ".pikku/*"],
   "exclude": ["snippets/addon"]
 }

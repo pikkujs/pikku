@@ -140,3 +140,18 @@ test('an error, a React component and a described class are not services', async
     []
   )
 })
+
+test('a type file belongs in a types folder, unless it is generated', async () => {
+  const issues = await review({
+    'application-types.d.ts': 'export interface Config {}',
+    'lib/connectors.d.ts': 'export declare const names: string[]',
+    'types/application-types.d.ts': 'export interface Config {}',
+    'lib/db.gen.d.ts': 'export interface DB {}',
+    'lib/names.ts': 'export type Name = string',
+  })
+  assert.deepEqual(issues.map((f) => f.message.split(' ')[0]).sort(), [
+    'src/application-types.d.ts',
+    'src/lib/connectors.d.ts',
+  ])
+  assert.ok(issues.every((f) => f.severity === 'error'))
+})
