@@ -69,6 +69,35 @@ describe('createInvocationAnalytics', () => {
     )
   })
 
+  it('continues recording after flush but seals the log as soon as close starts', async () => {
+    const { service, batches } = recordingService()
+    let resolved = 0
+    const analytics = createInvocationAnalytics(
+      service,
+      makeWire(),
+      undefined,
+      () => {
+        resolved++
+        return {}
+      }
+    )
+    await analytics.record({ name: 'first' })
+    await analytics.flush()
+    await analytics.record({ name: 'second' })
+    const closing = analytics.close()
+    await analytics.record({ name: 'during_close' })
+    await closing
+    await analytics.record({ name: 'after_close' })
+    await analytics.flush()
+    await analytics.close()
+
+    assert.deepEqual(
+      batches.map((batch) => batch.map((record) => record.name)),
+      [['first'], ['second']]
+    )
+    assert.equal(resolved, 2)
+  })
+
   it('stamps identity, trace and wire fields from the invocation', async () => {
     const { service, batches } = recordingService()
     const analytics = createInvocationAnalytics(

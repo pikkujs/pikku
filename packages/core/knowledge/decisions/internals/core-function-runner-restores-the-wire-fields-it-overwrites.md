@@ -23,9 +23,11 @@ but the `auditLog` wire service is created per-transport-invocation. A nested or
 exposed-RPC call would otherwise inherit an `auditLog` built while the outer
 wire's audit config was unset (the generated `rpcCaller` declares none), and
 every write from the audited inner function would be silently dropped. The runner
-compares config identity (`services.auditLog?.config !== resolvedAuditConfig`)
-and binds a fresh invocation audit when they differ, then closes it in the
-`finally` before wire services are closed.
+compares config identity (`services.auditLog.config !== resolvedAuditConfig`)
+in both directions. An unconfigured function given a connection's enabled
+log gets its own disabled log, which drops writes and warns once. The runner
+closes the invocation log before wire services close. A borrowed connection
+log and its pending events still belong to the caller.
 
 Authorization order in `executeFunction` is also deliberate: session resolution,
 then the auth/readonly checks, then `verifyScopes` — all of which depend only on
