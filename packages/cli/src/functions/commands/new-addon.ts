@@ -362,7 +362,7 @@ ${description}
     missing: string,
     extra = ''
   ) => `import { ${missing.startsWith('new MissingCredentialError') ? 'MissingCredentialError' : 'CredentialRejectedError'} } from '@pikku/core/errors'
-import { ${pascalName}Service } from './${name}-api.service.js'
+import { ${pascalName}Service } from './services/${name}-api.service.js'
 import { pikkuAddonWireServices } from '#pikku/addon/setup'
 
 export const createWireServices = pikkuAddonWireServices(
@@ -414,7 +414,7 @@ export const createWireServices = pikkuAddonWireServices(
     )
   } else if (flags.secret) {
     files['src/services.ts'] =
-      `import { ${pascalName}Service } from './${name}-api.service.js'
+      `import { ${pascalName}Service } from './services/${name}-api.service.js'
 import type { ${pascalName}Secrets } from './${name}.secret.js'
 import { pikkuAddonServices } from '#pikku/addon/setup'
 
@@ -430,7 +430,7 @@ export const createSingletonServices = pikkuAddonServices(async (
 `
   } else {
     files['src/services.ts'] =
-      `import { ${pascalName}Service } from './${name}-api.service.js'
+      `import { ${pascalName}Service } from './services/${name}-api.service.js'
 import { pikkuAddonServices } from '#pikku/addon/setup'
 
 export const createSingletonServices = pikkuAddonServices(async (
@@ -444,7 +444,7 @@ export const createSingletonServices = pikkuAddonServices(async (
 `
   }
 
-  // src/{name}-api.service.ts
+  // src/services/{name}-api.service.ts
   if (flags.credential && flags.credential !== 'oauth2') {
     const credType = CREDENTIAL_SHAPES[flags.credential]
     const authLine = {
@@ -452,7 +452,7 @@ export const createSingletonServices = pikkuAddonServices(async (
       apikey: `'Authorization': \`Bearer \${this.creds.apiKey}\`,`,
       basic: `'Authorization': \`Basic \${btoa(\`\${this.creds.username}:\${this.creds.password}\`)}\`,`,
     }[flags.credential]
-    files[`src/${name}-api.service.ts`] =
+    files[`src/services/${name}-api.service.ts`] =
       `import type { TypedVariablesService } from '#pikku/addon/variables/pikku-variables.gen.js'
 
 const BASE_URL = 'https://api.example.com/v1'
@@ -504,7 +504,7 @@ export class ${pascalName}Service {
   } else if (flags.oauth) {
     // The access token is resolved (and refreshed) by the platform credential
     // service and injected via createWireServices — this service just uses it.
-    files[`src/${name}-api.service.ts`] =
+    files[`src/services/${name}-api.service.ts`] =
       `import type { TypedVariablesService } from '#pikku/addon/variables/pikku-variables.gen.js'
 
 const BASE_URL = 'https://api.example.com/v1'
@@ -554,8 +554,8 @@ export class ${pascalName}Service {
 }
 `
   } else if (flags.secret) {
-    files[`src/${name}-api.service.ts`] =
-      `import type { ${pascalName}Secrets } from './${name}.secret.js'
+    files[`src/services/${name}-api.service.ts`] =
+      `import type { ${pascalName}Secrets } from '../${name}.secret.js'
 import type { TypedVariablesService } from '#pikku/addon/variables/pikku-variables.gen.js'
 
 const BASE_URL = 'https://api.example.com/v1'
@@ -605,7 +605,7 @@ export class ${pascalName}Service {
 }
 `
   } else {
-    files[`src/${name}-api.service.ts`] =
+    files[`src/services/${name}-api.service.ts`] =
       `import type { TypedVariablesService } from '#pikku/addon/variables/pikku-variables.gen.js'
 
 const BASE_URL = 'https://api.example.com/v1'
@@ -673,7 +673,7 @@ export type ${pascalName}Resource = z.infer<typeof ${pascalName}ResourceSchema>
   CoreSingletonServices,
   CoreUserSession,
 } from '@pikku/core/types'
-import type { ${pascalName}Service } from '../src/${name}-api.service.js'
+import type { ${pascalName}Service } from '../src/services/${name}-api.service.js'
 
 export interface Config extends CoreConfig {}
 
