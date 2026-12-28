@@ -16,7 +16,6 @@ import type {
   CoreUserSession,
   PikkuRawWire,
   PikkuWire,
-  PikkuWiringTypes,
 } from '../../types/core.types.js'
 import type {
   CorePikkuMiddleware,
@@ -174,19 +173,15 @@ export const wireHTTP = <
     ?.set(httpWiring.route, httpWiring as CoreHTTPFunctionWiring<any, any, any>)
 }
 
-const getMatchingRoute = (requestType: string, requestPath: string) => {
-  const matchedPath = httpRouter.match(
-    requestType.toLowerCase() as HTTPMethod,
-    requestPath
-  )
+const getMatchingRoute = (requestType: HTTPMethod, requestPath: string) => {
+  const method = requestType.toLowerCase() as HTTPMethod
+  const matchedPath = httpRouter.match(method, requestPath)
 
   if (matchedPath) {
     const route = pikkuState(null, 'http', 'routes')
-      .get(requestType.toLowerCase() as HTTPMethod)!
+      .get(method)!
       .get(matchedPath.route)!
-    const meta = pikkuState(null, 'http', 'meta')[
-      requestType.toLowerCase() as PikkuWiringTypes
-    ][route.route]
+    const meta = pikkuState(null, 'http', 'meta')[method][route.route]
 
     return {
       matchedPath,
