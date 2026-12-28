@@ -355,20 +355,22 @@ export function parseCLIArguments(
   programName: string,
   allMeta: CLIMeta
 ): ParsedCommand {
-  return parseArguments(args, programName, allMeta)
+  return parseArguments(args, programName, allMeta).result
 }
 
 /**
- * Flags are read for the default command until a positional shows that a
- * runnable group itself runs. The arguments are then read once more, with
- * `groupDepth` naming the group by the length of its command path.
+ * Naming a runnable group runs the group when it is given an argument, and its
+ * default command otherwise. The two can type a flag differently, which decides
+ * whether the next token is the flag's value or an argument. So the default
+ * command's reading comes first, and the group's (`groupDepth` is the length of
+ * its command path) is used when either one leaves an argument for the group.
  */
 function parseArguments(
   args: string[],
   programName: string,
   allMeta: CLIMeta,
   groupDepth?: number
-): ParsedCommand {
+): { result: ParsedCommand; positionals: string[] } {
   const result: ParsedCommand = {
     program: programName,
     commandPath: [],
@@ -378,15 +380,17 @@ function parseArguments(
     warnings: [],
   }
 
+  const positionals: string[] = []
+  const parsed = { result, positionals }
+
   const meta = allMeta.programs[programName]
   if (!meta) {
     result.errors.push(`Program not found: ${programName}`)
-    return result
+    return parsed
   }
 
   const help = hasCLIHelpFlag(args)
   if (help) result.options.help = true
-  const positionals: string[] = []
   let command: CLICommandMeta | undefined
   let commands = meta.commands
   const inherited = { ...meta.options }
@@ -445,12 +449,27 @@ function parseArguments(
       result.errors.push(
         `Unknown command: ${[...result.commandPath, token].join(' ')}`
       )
-      return result
+      return parsed
     }
     index++
   }
 
-  if (help) return result
+  if (help) return parsed
+  if (
+    selecting &&
+    fallback.command &&
+    command?.pikkuFuncId &&
+    groupDepth === undefined
+  ) {
+    const depth = result.commandPath.length
+    const group = parseArguments(args, programName, allMeta, depth)
+    if (
+      group.positionals.length > 0 ||
+      group.result.commandPath.length !== depth
+    ) {
+      return group
+    }
+  }
   if (
     selecting &&
     fallback.command &&
@@ -469,7 +488,7 @@ function parseArguments(
     mapPositionalArguments(command.positionals, positionals, result)
     applyOptionDefaults(options, result.options, result)
   }
-  return result
+  return parsed
 }
 
 function getCommandMeta(
