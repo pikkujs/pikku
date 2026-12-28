@@ -196,7 +196,7 @@ export const nameEntryOutput = (
 })
 
 export class BunBundler extends BaseBundler {
-  protected async compile(input: CompileInput): Promise<CompileResult> {
+  async compile(input: CompileInput): Promise<CompileResult> {
     const captured = new Set<string>()
     const result = await getBun().build({
       entrypoints: [input.entryPath],
