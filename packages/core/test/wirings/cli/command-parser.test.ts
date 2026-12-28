@@ -320,7 +320,10 @@ describe('Command Parser', () => {
                   child: {
                     pikkuFuncId: 'child',
                     positionals: [],
-                    options: { mode: { description: 'Mode', default: true } },
+                    options: {
+                      mode: { description: 'Mode', default: true },
+                      output: { description: 'Output', short: 'o' },
+                    },
                     isDefault: true,
                   },
                 },
@@ -354,6 +357,11 @@ describe('Command Parser', () => {
         run: 'grp',
         positionals: { x: 'production' },
         options: { verbose: true },
+      })
+      assert.deepStrictEqual(read('-o', 'json'), {
+        run: 'grp child',
+        positionals: {},
+        options: { mode: true, output: 'json' },
       })
       assert.deepStrictEqual(read('--', '--mode'), {
         run: 'grp',
