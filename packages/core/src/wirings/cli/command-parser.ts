@@ -379,7 +379,8 @@ export function parseCLIArguments(
   let options = inherited
   let selecting = true
   let fallback = defaultCommand(commands, inherited)
-  let flags = { ...fallback.options, ...options }
+  // The default command's options include the inherited ones, with schema types.
+  let flags = fallback.command ? fallback.options : options
 
   for (let index = 0; index < args.length;) {
     const token = args[index]
@@ -414,7 +415,7 @@ export function parseCLIArguments(
       options = applySchemaOptionTypes(inherited, command)
       commands = command.subcommands ?? {}
       fallback = defaultCommand(commands, inherited)
-      flags = fallback.command ? { ...fallback.options, ...options } : options
+      flags = fallback.command ? fallback.options : options
     } else if (command?.pikkuFuncId) {
       selecting = false
       flags = options
