@@ -1,3 +1,4 @@
+import { deserialize, serialize } from 'node:v8'
 import { CronJob } from 'cron'
 import type { CoreUserSession } from '@pikku/core/types'
 import type {
@@ -16,11 +17,26 @@ import { traceWire } from '@pikku/core/trace'
 interface DelayedTask {
   taskId: string
   rpcName: string
-  data?: any
-  session?: CoreUserSession
+  payload: Uint8Array
   scheduledFor: Date
   timer: ReturnType<typeof setTimeout>
 }
+
+type ScheduledInvocation = Pick<ScheduledTaskInfo, 'data' | 'session'>
+
+const encodeInvocation = (input: ScheduledInvocation): Uint8Array => {
+  try {
+    return serialize(input)
+  } catch {
+    throw new DOMException(
+      'The scheduled RPC input and session must be serializable',
+      'DataCloneError'
+    )
+  }
+}
+
+const decodeInvocation = (bytes: Uint8Array): ScheduledInvocation =>
+  deserialize(bytes)
 
 const RUN_HISTORY_LIMIT = 50
 
@@ -42,7 +58,7 @@ export class InMemorySchedulerService extends SchedulerService {
 
   /**
    * Schedule a one-off delayed RPC. The input and session must support
-   * structured cloning so later changes cannot alter a pending call.
+   * Node's serialization API. A byte view is copied when the call is scheduled.
    */
   async scheduleRPC(
     delay: number | string,
@@ -53,13 +69,14 @@ export class InMemorySchedulerService extends SchedulerService {
   ): Promise<string> {
     const delayMs =
       typeof delay === 'string' ? parseDurationString(delay) : delay
-    const snapshot = structuredClone({ data, session })
+    const payload = encodeInvocation({ data, session })
     const taskId = `inmem-${++this.idCounter}-${Date.now()}`
     const scheduledFor = new Date(Date.now() + delayMs)
 
     const run = async () => {
       this.delayedTasks.delete(taskId)
       try {
+        const snapshot = decodeInvocation(payload)
         const wire = { ...traceWire(traceparent), session: snapshot.session }
         const rpc = rpcService.getContextRPCService(
           getSingletonServices(),
@@ -81,7 +98,7 @@ export class InMemorySchedulerService extends SchedulerService {
     this.delayedTasks.set(taskId, {
       taskId,
       rpcName,
-      ...snapshot,
+      payload,
       scheduledFor,
       timer,
     })
@@ -102,15 +119,17 @@ export class InMemorySchedulerService extends SchedulerService {
   async getTask(taskId: string): Promise<ScheduledTaskInfo | null> {
     const task = this.delayedTasks.get(taskId)
     if (!task) return null
-    const { rpcName, scheduledFor, data, session } = task
-    return structuredClone({
+    const { rpcName, scheduledFor, payload } = task
+    // Node can decode a Buffer as a view into the serialized bytes.
+    const { data, session } = decodeInvocation(Uint8Array.from(payload))
+    return {
       taskId,
       rpcName,
-      scheduledFor,
+      scheduledFor: new Date(scheduledFor),
       data,
       session,
-      status: 'scheduled' as const,
-    })
+      status: 'scheduled',
+    }
   }
 
   async getAllTasks(): Promise<ScheduledTaskSummary[]> {

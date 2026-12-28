@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { pikkuState } from '@pikku/core/state'
@@ -94,6 +95,46 @@ describe('InMemorySchedulerService scheduleRPC', () => {
         },
       ])
       assert.equal(await scheduler.getTask(taskId), null)
+    } finally {
+      await scheduler.close()
+    }
+  })
+
+  test('binary input is isolated and retains nested Node buffers through dispatch', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const name = 'deliverBinaryParcel'
+    const { calls, errors } = registerDelivery(name)
+    const scheduler = new InMemorySchedulerService()
+    const bytes = Buffer.from('A42')
+    const view = new Uint8Array(new SharedArrayBuffer(2))
+    view.set([5, 6])
+    try {
+      const id = await scheduler.scheduleRPC(
+        10,
+        name,
+        { packages: [{ bytes }], view },
+        { userId: 'owner', scopes: ['parcels:send'] }
+      )
+      bytes.fill(0)
+      view.fill(0)
+      const task = await scheduler.getTask(id)
+      assert.ok(task)
+      const inspected = task.data.packages[0].bytes
+      assert.ok(Buffer.isBuffer(inspected))
+      assert.equal(inspected.toString('utf8'), 'A42')
+      assert.deepEqual(task.data.view, new Uint8Array([5, 6]))
+      inspected.fill(1)
+      task.data.view.fill(1)
+      t.mock.timers.tick(10)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      assert.deepEqual(errors, [])
+      assert.equal(calls.length, 1)
+      const [call] = calls
+      assert.ok(call && typeof call === 'object' && 'data' in call)
+      assert.deepEqual(call.data, {
+        packages: [{ bytes: Buffer.from('A42') }],
+        view: new Uint8Array([5, 6]),
+      })
     } finally {
       await scheduler.close()
     }
