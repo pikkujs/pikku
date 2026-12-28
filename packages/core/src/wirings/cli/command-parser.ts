@@ -415,7 +415,12 @@ export function parseCLIArguments(
       options = applySchemaOptionTypes(inherited, command)
       commands = command.subcommands ?? {}
       fallback = defaultCommand(commands, inherited)
-      flags = fallback.command ? fallback.options : options
+      flags = !fallback.command
+        ? options
+        : // A runnable group reads its own flags the way its function expects.
+          command.pikkuFuncId
+          ? { ...fallback.options, ...options }
+          : fallback.options
     } else if (command?.pikkuFuncId) {
       selecting = false
       flags = options

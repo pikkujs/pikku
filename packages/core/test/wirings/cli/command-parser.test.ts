@@ -283,6 +283,37 @@ describe('Command Parser', () => {
       )
     })
 
+    test('a runnable group keeps its own type for an option its default redefines', () => {
+      const result = parseCLIArguments(['grp', '--mode', 'fast', 'pos'], 'p', {
+        programs: {
+          p: {
+            program: 'p',
+            options: {},
+            commands: {
+              grp: {
+                pikkuFuncId: 'grp',
+                positionals: [{ name: 'x' }],
+                options: { mode: { description: 'Mode' } },
+                subcommands: {
+                  child: {
+                    pikkuFuncId: 'child',
+                    positionals: [],
+                    options: { mode: { description: 'Mode', default: false } },
+                    isDefault: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        renderers: {},
+      } as unknown as CLIMeta)
+      assert.deepStrictEqual(result.commandPath, ['grp'])
+      assert.deepStrictEqual(result.options, { mode: 'fast' })
+      assert.deepStrictEqual(result.positionals, { x: 'pos' })
+      assert.deepStrictEqual(result.errors, [])
+    })
+
     test('a misspelled command is never replaced with a default', () => {
       assert.match(
         parse('--backend', 'api', 'oops').errors[0]!,
