@@ -283,12 +283,24 @@ describe('Command Parser', () => {
       )
     })
 
-    test('a runnable group keeps its own type for an option its default redefines', () => {
-      const result = parseCLIArguments(['grp', '--mode', 'fast', 'pos'], 'p', {
+    test('a runnable group and its default each read flags with their own types', () => {
+      pikkuState(null, 'function', 'meta')['child'] = {
+        pikkuFuncId: 'child',
+        inputSchemaName: 'ChildInput',
+        outputSchemaName: null,
+      } as any
+      pikkuState(null, 'misc', 'schemas').set('ChildInput', {
+        type: 'object',
+        properties: { force: { type: 'boolean' }, limit: { type: 'number' } },
+      })
+      const grouped = {
         programs: {
           p: {
             program: 'p',
-            options: {},
+            options: {
+              force: { description: 'Force' },
+              limit: { description: 'Limit' },
+            },
             commands: {
               grp: {
                 pikkuFuncId: 'grp',
@@ -298,7 +310,7 @@ describe('Command Parser', () => {
                   child: {
                     pikkuFuncId: 'child',
                     positionals: [],
-                    options: { mode: { description: 'Mode', default: false } },
+                    options: { mode: { description: 'Mode', default: true } },
                     isDefault: true,
                   },
                 },
@@ -307,11 +319,38 @@ describe('Command Parser', () => {
           },
         },
         renderers: {},
-      } as unknown as CLIMeta)
-      assert.deepStrictEqual(result.commandPath, ['grp'])
-      assert.deepStrictEqual(result.options, { mode: 'fast' })
-      assert.deepStrictEqual(result.positionals, { x: 'pos' })
-      assert.deepStrictEqual(result.errors, [])
+      } as unknown as CLIMeta
+      const read = (...args: string[]) => {
+        const { commandPath, positionals, options, errors } = parseCLIArguments(
+          ['grp', ...args],
+          'p',
+          grouped
+        )
+        assert.deepStrictEqual(errors, [])
+        return { run: commandPath.join(' '), positionals, options }
+      }
+
+      assert.deepStrictEqual(read('--mode', 'fast', 'pos'), {
+        run: 'grp',
+        positionals: { x: 'pos' },
+        options: { mode: 'fast' },
+      })
+      assert.deepStrictEqual(read('--mode', 'fast'), {
+        run: 'grp',
+        positionals: {},
+        options: { mode: 'fast' },
+      })
+      for (const flags of [
+        ['--force=false', '--limit=5', '--mode=false'],
+        ['--force', 'false', '--limit', '5', '--mode', 'false'],
+        ['child', '--force=false', '--limit=5', '--mode=false'],
+      ]) {
+        assert.deepStrictEqual(read(...flags), {
+          run: 'grp child',
+          positionals: {},
+          options: { force: false, limit: 5, mode: false },
+        })
+      }
     })
 
     test('a misspelled command is never replaced with a default', () => {
