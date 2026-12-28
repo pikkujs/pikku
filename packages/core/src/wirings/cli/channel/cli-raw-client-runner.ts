@@ -1,57 +1,19 @@
 import {
+  createClientRenderer,
+  type CorePikkuCLIClientRender,
+} from './client-renderer.js'
+import { runChannelClient } from './channel-client.js'
+import type { RawCLIFrame } from './cli-raw-channel-runner.js'
+import {
   createChannelRPCResponder,
   isChannelRPCRequest,
 } from '../../channel/channel-rpc.js'
 import type {
   ApprovalRequester,
+  ChannelRPCRequest,
   Capabilities,
 } from '../../channel/channel-rpc.js'
 import { approverForMode, takeApprovalFlags } from './cli-approval.js'
-import type { Logger } from '../../../services/logger.js'
-
-/**
- * Everything a renderer gets when the command ran on the server: a logger, and
- * nothing else. There is no container on this side of the socket to resolve a
- * service from, so this is the whole of it rather than a subset of
- * `CoreSingletonServices` — which requires `config`, `variables` and `secrets`
- * the client does not have and cannot invent.
- */
-export type ClientCLIRenderServices = { logger: Logger }
-
-/**
- * A renderer that runs on the client of a CLI-over-channel connection.
- *
- * Deliberately not `CorePikkuCLIRender`: that type's `Services` parameter is
- * constrained to `CoreSingletonServices`, so the honest logger-only shape
- * cannot be spelled through it.
- */
-export type CorePikkuCLIClientRender<Data> = (
-  services: ClientCLIRenderServices,
-  data: Data,
-  session?: undefined
-) => void | Promise<void>
-
-/** The normal case once the server owns the command tree. */
-const defaultJSONRenderer: CorePikkuCLIClientRender<any> = (
-  _services,
-  data
-) => {
-  console.log(JSON.stringify(data))
-}
-
-// `console` is the whole logger a CLI wants — its output is the command's output.
-// `setLevel` is a no-op rather than an omission because `Logger` requires it and
-// there is no level to set: a renderer writes what the user asked to see.
-const clientServices: ClientCLIRenderServices = {
-  logger: {
-    info: (...args: any[]) => console.info(...(args as [any])),
-    warn: (...args: any[]) => console.warn(...(args as [any])),
-    error: (...args: any[]) => console.error(...(args as [any])),
-    debug: (...args: any[]) => console.debug(...(args as [any])),
-    trace: (...args: any[]) => console.trace(...(args as [any])),
-    setLevel: () => {},
-  },
-}
 
 /**
  * Runs a CLI command entirely on the server. Unlike `executeCLIViaChannel`,
@@ -86,107 +48,62 @@ export async function executeRawCLIViaChannel({
   const runEnded = new AbortController()
   const approver = approve ?? approverForMode(mode, { signal: runEnded.signal })
 
-  const render = async (commandId: string | undefined, data: unknown) => {
-    const renderer =
-      (commandId ? renderers[commandId] : undefined) ||
-      defaultRenderer ||
-      defaultJSONRenderer
-    await renderer(clientServices, data, undefined)
-  }
+  const render = createClientRenderer(renderers, defaultRenderer)
 
-  return new Promise<number>((resolve) => {
-    const commandRoute = pikkuWS.getRoute('command')
-
-    let settled = false
-
-    // Plain frames, not a command route: the server takes these off the socket
-    // before routing.
-    const respond = createChannelRPCResponder({
-      capabilities,
-      approve: approver,
-      send: (data) => {
-        // A capability can still be resolving when the run settles. `respond`
-        // is dispatched without a handler, so a throw here would surface as an
-        // unhandled rejection — and by then the answer is moot.
-        if (settled || pikkuWS.ws.readyState !== 1) {
-          return
-        }
+  const commandRoute = pikkuWS.getRoute('command')
+  // Capability replies bypass the render queue. A slow capability cannot
+  // delay output, and a late reply cannot write to a finished socket.
+  const respond = createChannelRPCResponder({
+    capabilities,
+    approve: approver,
+    send: (data) => {
+      if (!runEnded.signal.aborted && pikkuWS.ws.readyState === 1) {
         pikkuWS.ws.send(JSON.stringify(data))
-      },
-    })
-
-    const finish = (code: number) => {
-      if (settled) {
-        return
       }
-      settled = true
-      runEnded.abort()
-      pikkuWS.unsubscribe(handler)
-      try {
-        pikkuWS.ws.close()
-      } catch {
-        // Already closing — the exit code is what matters.
-      }
-      resolve(code)
-    }
+    },
+  })
 
-    // Every frame, not a command id: the server owns the command tree, and
-    // progressive `channel.send` frames carry no routing key at all.
-    const handler = (message: any) => {
-      // Classified synchronously so a request never also reaches the renderer.
-      // Answering is deliberately not awaited, so a slow capability cannot
-      // stall the output stream behind it.
+  return runChannelClient<RawCLIFrame | ChannelRPCRequest, number>({
+    socket: pikkuWS.ws,
+    subscribe: (handler) => pikkuWS.subscribe(handler),
+    unsubscribe: (handler) => pikkuWS.unsubscribe(handler),
+    send: () => commandRoute.send('__raw', { args: commandArgs }),
+    stop: () => runEnded.abort(),
+    // Only a completion frame carries the command's exit code.
+    closed: 1,
+    receive: (message, write, complete) => {
       if (isChannelRPCRequest(message)) {
         void respond(message)
         return
       }
-
-      // Only declared shapes: the channel also carries the runtime's routing
-      // echo, and rendering that would print noise between real output.
+      // Ignore routing echoes and frames outside the CLI protocol.
       switch (message?.action) {
         case 'cli-output':
-          render(message.commandId, message.data).catch((e) => {
-            console.error(e)
+        case 'cli-result': {
+          const value =
+            message.action === 'cli-output' ? message.data : message.result
+          write(async () => {
+            try {
+              await render(message.commandId, value)
+            } catch (error) {
+              console.error(error)
+            }
           })
           break
-        case 'cli-result':
-          render(message.commandId, message.result).catch((e) => {
-            console.error(e)
-          })
-          break
+        }
         case 'cli-help':
-          console.log(message.help)
+          write(() => console.log(message.help))
           break
         case 'cli-error':
-          console.error(message.error)
+          write(() => console.error(message.error))
           break
         case 'cli-control':
-          if (message.event === 'complete') {
-            finish(message.exitCode ?? 0)
-          }
+          if (message.event === 'complete') complete(message.exitCode ?? 0)
           break
       }
-    }
-
-    pikkuWS.subscribe(handler)
-
-    // Only the server's `complete` frame reports success: a socket that closes
-    // before one means the command did not finish.
-    pikkuWS.ws.addEventListener('close', () => finish(1))
-    // A transport failure exits like a failed command rather than rejecting —
-    // to a CLI user both are simply a run that did not work.
-    pikkuWS.ws.addEventListener('error', (error: any) => {
-      if (!settled) {
-        console.error(error?.message ?? String(error))
-        finish(1)
-      }
-    })
-
-    const sendCommand = () => commandRoute.send('__raw', { args: commandArgs })
-    if (pikkuWS.ws.readyState === 1) {
-      sendCommand()
-    } else {
-      pikkuWS.ws.addEventListener('open', sendCommand)
-    }
+    },
+  }).catch((error) => {
+    console.error(error?.message ?? String(error))
+    return 1
   })
 }
