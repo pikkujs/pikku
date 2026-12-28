@@ -37,7 +37,7 @@ export const middlewareCache: Record<
 export const globalPermissionsCache: Record<
   string,
   readonly (CorePermissionGroup | CorePikkuPermission)[]
-> = {}
+> = Object.create(null)
 
 export const channelMiddlewareCache: Record<
   string,

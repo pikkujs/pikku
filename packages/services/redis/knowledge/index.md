@@ -1,14 +1,14 @@
 ---
 type: overview
 title: Knowledge
-description: Open questions about expiry and audit in the Redis session and secret stores
+description: Valkey atomic functions and questions about Redis sessions and secret stores
 ---
 
 # Knowledge
 
-Records of choices the Redis session and secret stores make, and the ones nobody has
-stated yet.
+Decisions and open questions for the Redis adapter.
 
 <!-- pikku:knowledge-index -->
+- [Share Valkey functions and isolate each invocation](atomic-functions.md) — Only reuse checked counters within one call
 - [questions](questions/index.md) — something asked and not yet answered
 <!-- /pikku:knowledge-index -->

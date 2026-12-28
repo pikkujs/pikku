@@ -373,6 +373,77 @@ describe('Schema', () => {
       await validateSchema(logger, schemaService, null, {})
     })
 
+    test('shares only clean JSON with a read-only validator', async () => {
+      addSchema('messages', { type: 'object' })
+      const validate = async (value: unknown) => {
+        let seen: unknown
+        const service = {
+          validatesWithoutMutation: true,
+          compileSchema() {},
+          validateSchema(_: string, input: unknown) {
+            seen = input
+          },
+          getSchemaNames: () => new Set<string>(),
+          getSchemaKeys: () => [],
+        }
+        await validateSchema({} as any, service, 'messages', value)
+        return seen
+      }
+      const data = {
+        messages: [{ text: 'hello', optional: null }],
+        enabled: false,
+      }
+      assert.strictEqual(await validate(data), data)
+      const dirty = JSON.parse(
+        '{"__proto__":{"id":2},"messages":[{"text":"hi"}]}'
+      )
+      dirty.messages[0].optional = undefined
+      assert.deepStrictEqual(
+        await validate(dirty),
+        JSON.parse('{"__proto__":{"id":2},"messages":[{"text":"hi"}]}')
+      )
+      assert.ok(Object.hasOwn(dirty.messages[0], 'optional'))
+      let reads = 0
+      const accessor = {
+        get field() {
+          return ++reads
+        },
+      }
+      Object.defineProperty(accessor, 'hidden', { value: 'secret' })
+      assert.deepStrictEqual(await validate(accessor), { field: 1 })
+      assert.equal(reads, 1)
+      const list: unknown[] = [undefined]
+      list.length = 2
+      assert.deepStrictEqual(
+        await validate(Object.assign([1], { extra: 'omit' })),
+        [1]
+      )
+      assert.deepStrictEqual(await validate(list), list)
+      assert.deepStrictEqual(
+        await validate(Object.assign(Object.create(null), { field: 1 })),
+        { field: 1 }
+      )
+    })
+
+    test('a validator that supplies nested defaults cannot mutate the request', async () => {
+      addSchema('messages', { type: 'object' })
+      const original = { messages: [{ text: 'hello' }] }
+      await validateSchema(
+        {} as any,
+        {
+          compileSchema() {},
+          validateSchema(_, input) {
+            input.messages[0].extra = 'default'
+          },
+          getSchemaNames: () => new Set<string>(),
+          getSchemaKeys: () => [],
+        },
+        'messages',
+        original
+      )
+      assert.deepStrictEqual(original, { messages: [{ text: 'hello' }] })
+    })
+
     test('strips undefined-valued properties before validating', async () => {
       addSchema('undefinedProps', {
         properties: { name: { type: 'string' }, count: { type: 'number' } },

@@ -130,6 +130,12 @@ export class CFWorkerSchemaService implements SchemaService {
 
   constructor(private logger: Logger) {}
 
+  public get validatesWithoutMutation() {
+    return (
+      this.validateSchema === CFWorkerSchemaService.prototype.validateSchema
+    )
+  }
+
   public compileSchema(schema: string, value: any) {
     // Recompile when the registered schema value changed (dev hot-reload
     // re-adds schemas after codegen); same-reference calls stay cached.

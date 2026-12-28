@@ -209,6 +209,11 @@ describe('runPermissions — global permissions (AND gate)', () => {
 })
 
 describe('runPermissions — gates are independent (no escalation)', () => {
+  test('package names that match object keys still enforce root permissions', async () => {
+    addGlobalPermission([async () => false])
+    await assert.rejects(run({ packageName: 'toString' }), ForbiddenError)
+  })
+
   test('a passing global does NOT satisfy a failing function permission', async () => {
     // The classic escalation bug: a broad global must not grant an admin-only fn.
     addGlobalPermission([async () => true])

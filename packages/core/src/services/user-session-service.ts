@@ -1,8 +1,4 @@
-import type {
-  CoreUserSession,
-  PikkuRawWire,
-  PikkuWire,
-} from '../types/core.types.js'
+import type { CoreUserSession, PikkuRawWire } from '../types/core.types.js'
 import type { SessionStore } from './session-store.js'
 
 /**
@@ -106,7 +102,7 @@ export function createMiddlewareSessionWireProps<
 >(session: SessionService<UserSession>) {
   return {
     session: session.get(),
-    ...createSessionAccessors(session)!,
+    ...createSessionAccessors(session),
   }
 }
 
@@ -114,31 +110,39 @@ export function attachFunctionSession(
   wire: PikkuRawWire,
   session: SessionService<CoreUserSession>
 ) {
+  const bound = createSessionAccessors(session)
   wire.session = session.freezeInitial()
-  createSessionAccessors(session, wire)
+  wire.setSession = bound.setSession
+  wire.setInitialSession = bound.setInitialSession
+  wire.clearSession = bound.clearSession
+  wire.getSession = bound.getSession
+  wire.hasSessionChanged = bound.hasSessionChanged
 }
 
-function createSessionAccessors<UserSession extends CoreUserSession>(
-  session: SessionService<UserSession>,
-  wire?: Partial<PikkuWire<unknown, unknown, false, UserSession>>
+function bindSessionAccessors<UserSession extends CoreUserSession>(
+  session: SessionService<UserSession>
 ) {
-  const setSession = (s: UserSession) => session.set(s)
-  const setInitialSession = (s: UserSession) => session.setInitial(s)
-  const clearSession = () => session.clear()
-  const getSession = () => session.get()
-  const hasSessionChanged = () => session.sessionChanged
-  if (!wire) {
-    return {
-      setSession,
-      setInitialSession,
-      clearSession,
-      getSession,
-      hasSessionChanged,
-    }
+  return {
+    setSession: (s: UserSession) => session.set(s),
+    setInitialSession: (s: UserSession) => session.setInitial(s),
+    clearSession: () => session.clear(),
+    getSession: () => session.get(),
+    hasSessionChanged: () => session.sessionChanged,
   }
-  wire.setSession = setSession
-  wire.setInitialSession = setInitialSession
-  wire.clearSession = clearSession
-  wire.getSession = getSession
-  wire.hasSessionChanged = hasSessionChanged
+}
+
+type SessionAccessors<S extends CoreUserSession> = ReturnType<
+  typeof bindSessionAccessors<S>
+>
+const accessors = new WeakMap<object, SessionAccessors<any>>()
+
+function createSessionAccessors<S extends CoreUserSession>(
+  session: SessionService<S>
+): SessionAccessors<S> {
+  let bound = accessors.get(session)
+  if (!bound) {
+    bound = bindSessionAccessors(session)
+    accessors.set(session, bound)
+  }
+  return bound
 }

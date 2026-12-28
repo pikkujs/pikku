@@ -7,6 +7,7 @@ import {
   getFunctionNames,
   runPikkuFunc,
 } from '../../src/function/function-runner.js'
+import { addChannelMiddleware } from '../../src/channel-middleware-runner.js'
 import { addGlobalPermission } from '../../src/permissions.js'
 import { addTagMiddleware } from '../../src/middleware-runner.js'
 import { addSchema } from '../../src/schema/index.js'
@@ -56,6 +57,32 @@ const mockServices: CoreServices = {
 } as any
 
 describe('runPikkuFunc - Integration Tests', () => {
+  test('an invocation without a channel leaves middleware resolution to the first stream', async () => {
+    const sent: string[] = []
+    addTestFunction('stream', {
+      func: async (_services, _input, wire) => wire.channel?.send('message'),
+    })
+    const invoke = (wire) =>
+      runPikkuFunc('http', 'stream', 'stream', {
+        singletonServices: mockSingletonServices,
+        data: () => ({}),
+        inheritedChannelMiddleware: [{ type: 'tag', tag: 'messages' }],
+        wire,
+      })
+    await invoke({})
+    addChannelMiddleware('messages', [
+      async (_services, message, next) => next('wrapped ' + message),
+    ])
+    await invoke({
+      channel: {
+        send(message: string) {
+          sent.push(message)
+        },
+      },
+    })
+    assert.deepStrictEqual(sent, ['wrapped message'])
+  })
+
   test('should execute middleware in correct order: wiringTags → wiringMiddleware → funcTags → funcMiddleware', async () => {
     const executionOrder: string[] = []
     const createMiddleware = (name: string): CorePikkuMiddleware => {
@@ -512,6 +539,52 @@ describe('runPikkuFunc - Integration Tests', () => {
     assert.equal(built, 0)
     await assert.rejects(run('usesWire'), { message: 'no credential' })
     assert.equal(built, 1)
+  })
+
+  test('dispatch follows replacement metadata and live wire factories', async () => {
+    addTestFunction('planned', {
+      func: async (services: { label?: string }) => services.label,
+    })
+    const meta = pikkuState(null, 'function', 'meta')
+    const original = meta.planned!
+    meta.planned = { ...original, singletonServicesOnly: true }
+    let built = 0
+    const invoke = (label: string) =>
+      runPikkuFunc('rpc', 'planned', 'planned', {
+        singletonServices: mockSingletonServices,
+        createWireServices: async () => {
+          built++
+          return { label }
+        },
+        auth: false,
+        data: () => ({}),
+        wire: {},
+      })
+
+    assert.equal(await invoke('unused'), undefined)
+    assert.equal(built, 0)
+    meta.planned = original
+    assert.equal(await invoke('one'), 'one')
+    assert.equal(await invoke('two'), 'two')
+    original.singletonServicesOnly = true
+    assert.equal(await invoke('unused'), undefined)
+    assert.equal(built, 2)
+  })
+
+  test('a warm function still enforces a global permission added later', async () => {
+    let calls = 0
+    addTestFunction('planned', { func: async () => ++calls })
+    const invoke = () =>
+      runPikkuFunc('rpc', 'planned', 'planned', {
+        singletonServices: mockSingletonServices,
+        auth: false,
+        data: () => ({}),
+        wire: {},
+      })
+    assert.equal(await invoke(), 1)
+    addGlobalPermission([async () => false])
+    await assert.rejects(invoke(), { message: 'Permission denied' })
+    assert.equal(calls, 1)
   })
 
   test('does not close a service the factory was handed', async () => {
@@ -1936,6 +2009,32 @@ describe('runPikkuFunc - scopes', () => {
     )
   })
 
+  test('input preparation follows the registered schema and each transport', async () => {
+    addTestFunction('planned', {
+      func: async (_services: CoreServices, data: unknown) => data,
+    })
+    pikkuState(null, 'function', 'meta').planned!.inputSchemaName = 'Input'
+    const schema = {
+      properties: { count: { type: 'integer', default: '2' } },
+    }
+    const invoke = (coerceDataFromSchema: boolean) =>
+      runPikkuFunc('rpc', 'planned', 'planned', {
+        singletonServices: mockSingletonServices,
+        auth: false,
+        data: () => ({}),
+        wire: {},
+        coerceDataFromSchema,
+      })
+    addSchema('Input', schema)
+    assert.deepEqual(await invoke(true), { count: 2 })
+    assert.deepEqual(await invoke(false), { count: '2' })
+    schema.properties.count.type = 'array'
+    addSchema('Input', schema)
+    assert.deepEqual(await invoke(true), { count: ['2'] })
+    addSchema('Input', { properties: { page: { default: 3 } } })
+    assert.deepEqual(await invoke(true), { page: 3 })
+  })
+
   describe('schema defaults', () => {
     const addPagedFunction = (funcName: string, seen: { data?: any }) => {
       addSchema('PagedInput', {
@@ -2058,6 +2157,73 @@ describe('runPikkuFunc - secrets', () => {
       },
     })
     assert.notEqual(await run('usesAnalytics'), await run('usesAnalytics'))
+  })
+
+  test('protects the merged services without decorating either source', async () => {
+    const singletonServices = Object.freeze({
+      ...singletonServicesWithSecrets,
+      label: 'singleton',
+    })
+    const wireServices = Object.freeze({
+      secrets: { token: 'wire' },
+      label: 'wire',
+    })
+    addTestFunction('isolatedServices', {
+      func: async (services: CoreServices & { label: string }) => {
+        assert.equal(services.label, 'wire')
+        assert.throws(() => services.secrets, SecretAccessDeniedError)
+        assert.ok(!Object.keys(services).includes('secrets'))
+        services.label = 'changed'
+        return services
+      },
+    })
+    const invoke = () =>
+      runPikkuFunc('rpc', 'isolatedServices', 'isolatedServices', {
+        singletonServices,
+        wireServices,
+        wire: {},
+        data: () => ({}),
+      })
+    const [left, right] = await Promise.all([invoke(), invoke()])
+    assert.notStrictEqual(left, right)
+    assert.equal(wireServices.secrets.token, 'wire')
+    assert.equal(await singletonServices.secrets.getSecret(), 'super-secret')
+    assert.ok(!('analytics' in singletonServices))
+    assert.ok(!('analytics' in wireServices))
+  })
+
+  test('stripping secrets keeps analytics lazy and scoped to one invocation', async () => {
+    let initializations = 0
+    const singletonServices = { ...singletonServicesWithSecrets }
+    Object.defineProperty(singletonServices, 'analyticsSinks', {
+      get() {
+        initializations++
+        return undefined
+      },
+    })
+    addTestFunction('maybeRecord', {
+      func: async (services: CoreServices, { record }: { record: boolean }) => {
+        if (!record) return
+        const analytics = services.analytics
+        assert.ok(analytics)
+        assert.strictEqual(services.analytics, analytics)
+        return analytics
+      },
+    })
+    const invoke = (record: boolean) =>
+      runPikkuFunc('rpc', Math.random().toString(), 'maybeRecord', {
+        singletonServices,
+        data: () => ({ record }),
+        auth: false,
+        wire: {},
+      })
+
+    await invoke(false)
+    assert.equal(initializations, 0)
+    const first = await invoke(true)
+    const second = await invoke(true)
+    assert.equal(initializations, 2)
+    assert.notStrictEqual(first, second)
   })
 
   test('a function never receives the secrets service', async () => {
