@@ -403,6 +403,25 @@ describe('voiceOutput', () => {
     assert.deepEqual(asked, ['Added it.'])
   })
 
+  test('brackets around Arabic do not silence an Arabic-only model', async () => {
+    const sentences: string[] = []
+    const stream = createStream(
+      voiceOutput({ model: 'mock/tts', speakableScripts: ['arabic'] }),
+      {
+        agentRunner: {
+          generateSpeech: async ({ text }: { text: string }) => {
+            sentences.push(text)
+            return speechFor(text)
+          },
+        },
+      }
+    )
+    await stream.send({ type: 'text-delta', text: '[أهلا] ١٢٣.' })
+    await stream.send({ type: 'done' })
+    assert.deepEqual(sentences, ['[أهلا] ١٢٣.'])
+    assert.ok(!stream.types().includes('data'))
+  })
+
   test('a script with no voice mapped is still refused, not mis-voiced', async () => {
     const asked: string[] = []
     const services = {
@@ -479,6 +498,19 @@ describe('unspeakableScripts', () => {
     )
   })
 
+  test('formatting and non-Latin digits carry no language requirement', () => {
+    assert.deepEqual(unspeakableScripts('[42_×2] / १२३ ١٢٣ ๓，。', []), [])
+    assert.deepEqual(unspeakableScripts('[नमस्ते_१२३]', ['devanagari']), [])
+  })
+
+  test('letters outside the original Unicode blocks are still recognized', () => {
+    assert.deepEqual(unspeakableScripts('ệ 𠮷 ᲀ', []), [
+      'latin',
+      'han',
+      'cyrillic',
+    ])
+  })
+
   test('the voice map declares the same scripts the array form does', () => {
     assert.deepEqual(unspeakableScripts('مرحبا', KOKORO_VOICES), ['arabic'])
     assert.deepEqual(unspeakableScripts('已添加', KOKORO_VOICES), [])
@@ -486,6 +518,17 @@ describe('unspeakableScripts', () => {
 })
 
 describe('voiceForText', () => {
+  test('a number or symbol alone keeps the fallback voice', () => {
+    assert.equal(
+      voiceForText('[_×] १२३', KOKORO_VOICES, 'fallback'),
+      'fallback'
+    )
+  })
+
+  test('a Han extension character selects the mapped voice', () => {
+    assert.equal(voiceForText('𠮷', KOKORO_VOICES), 'zf_xiaobei')
+  })
+
   test('picks the voice belonging to the script in front of it', () => {
     assert.equal(voiceForText('已添加', KOKORO_VOICES), 'zf_xiaobei')
     assert.equal(voiceForText('追加しました', KOKORO_VOICES), 'jf_alpha')

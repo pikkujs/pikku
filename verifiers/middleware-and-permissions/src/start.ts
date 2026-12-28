@@ -12,6 +12,7 @@ import {
   testMCPPromptWiring,
 } from './functions/mcp.assert.js'
 import { testSchedulerWiring } from './functions/scheduler.assert.js'
+import { testAgentVoiceRouting } from './functions/voice.assert.js'
 import { testQueueWiring } from './functions/queue.assert.js'
 import { testCLIWiring } from './functions/cli.assert.js'
 import { testChannelWiring } from './functions/channel-local.assert.js'
@@ -437,6 +438,7 @@ async function main(): Promise<void> {
     // never reached a full stop, and waits on audio it has already paid to
     // synthesize. Sent raw, that work is thrown away by the `close()` that
     // follows.
+    testAgentVoiceRouting()
     const agentStreamPassed = await testAgentStreamWiring(
       [
         { name: 'modifyInput', type: 'agent-middleware', phase: 'before' },
