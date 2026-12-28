@@ -297,6 +297,29 @@ describe('function file schema imports', () => {
 // ---------------------------------------------------------------------------
 // Schemas are read by codegen before the addon's #pikku tree exists
 // ---------------------------------------------------------------------------
+describe('what only reads', () => {
+  for (const [method, reads] of [
+    ['get', true],
+    ['head', true],
+    ['post', false],
+    ['put', false],
+    ['patch', false],
+    ['delete', false],
+  ] as const) {
+    test(`a ${method.toUpperCase()} is ${reads ? 'readonly' : 'a write'}`, () => {
+      const files = generateAddonFromOpenAPI(
+        makeSpec({ operations: [makeOp({ method, operationId: 'run' })] }),
+        makeVars(),
+        { oauth: false, secret: false }
+      )
+      assert.equal(
+        files['src/functions/run.function.ts']!.includes('  readonly: true,'),
+        reads
+      )
+    })
+  }
+})
+
 describe('sibling schemas file', () => {
   const spec = makeSpec({
     operations: [

@@ -925,6 +925,12 @@ function generateFunctionFile(
     funcConfig.push('  mcp: true,')
   }
 
+  // Without it a read-only session, an agent and an approval rule all take the
+  // operation for one that changes something.
+  if (READ_METHODS.has(method)) {
+    funcConfig.push('  readonly: true,')
+  }
+
   // Eligible for a host's `wireAddon({ expose })` list, which decides what is
   // actually reachable; without this no list could open an operation.
   funcConfig.push('  expose: true,')
@@ -981,6 +987,9 @@ function generateFunctionFile(
     schemasFile: schemaExports.length > 0 ? schemaLines.join('\n') : undefined,
   }
 }
+
+/** The methods that only read (RFC 9110, safe methods). Every other one counts as a write. */
+const READ_METHODS = new Set(['GET', 'HEAD'])
 
 /**
  * The input key for a request body that is not an object (an array, say).
