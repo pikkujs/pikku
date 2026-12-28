@@ -41,6 +41,23 @@ describe('Schema', () => {
       assert.strictEqual(result, undefined)
     })
 
+    test('a schema can declare a root default and still enforce its properties', () => {
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title'],
+        default: { title: 'sample' },
+      }
+      addSchema('literal', schema)
+      addSchema('wrapped', { default: schema })
+      addSchema('named', {
+        default: schema,
+        version: 1,
+        [Symbol.toStringTag]: 'Module',
+      })
+      for (const id of ['literal', 'wrapped', 'named'])
+        assert.strictEqual(getSchema(id), schema)
+    })
     test('should unwrap default export', () => {
       const schema = { default: { properties: { x: { type: 'string' } } } }
       addSchema('withDefault', schema)
@@ -501,6 +518,74 @@ describe('Schema', () => {
       resetPikkuState()
     })
 
+    const recordingLogger = () => {
+      const errors: string[] = []
+      const messages: string[] = []
+      const logger = {
+        info: (...args: unknown[]) => {
+          messages.push(String(args[0]))
+        },
+        error: (...args: unknown[]) => {
+          errors.push(String(args[0]))
+        },
+        warn: () => {},
+        debug: () => {},
+        setLevel: () => {},
+      }
+      return { logger, errors, messages }
+    }
+
+    test('a synchronous compiler failure is reported without skipping later packages', () => {
+      addSchema('invalid', { type: 'invalid' })
+      addSchema('items', { type: 'object' }, '@demo/inventory')
+      const { logger, errors, messages } = recordingLogger()
+      const valid = new Set<string>()
+      compileAllSchemas(logger, {
+        compileSchema: (name) => {
+          if (name === 'invalid') throw new Error('invalid schema type')
+          valid.add(name)
+        },
+        getSchemaNames: () => valid,
+        getSchemaKeys: () => [],
+        validateSchema: () => {},
+      })
+      assert.deepStrictEqual(errors, [
+        "Failed to compile schema 'invalid': invalid schema type",
+      ])
+      assert.deepStrictEqual([...valid], ['@demo/inventory:items'])
+      assert.deepStrictEqual(messages, [])
+    })
+
+    test('schema availability is checked after the slowest compilation settles', async () => {
+      addSchema('slow', { type: 'object' })
+      addSchema('failed', { type: 'object' }, 'addon')
+      const gate = Promise.withResolvers<void>()
+      const { logger, errors, messages } = recordingLogger()
+      const valid = new Set<string>()
+      const reads: string[][] = []
+      compileAllSchemas(logger, {
+        compileSchema: async (name) => {
+          if (name === 'addon:failed') throw new Error('bad schema')
+          await gate.promise
+          valid.add(name)
+        },
+        getSchemaNames: () => {
+          reads.push([...valid])
+          return valid
+        },
+        getSchemaKeys: () => [],
+        validateSchema: () => {},
+      })
+      const before = reads.length
+      gate.resolve()
+      await new Promise<void>((done) => setImmediate(done))
+      assert.strictEqual(before, 0)
+      assert.deepStrictEqual(reads, [['slow']])
+      assert.deepStrictEqual(errors, [
+        "Failed to compile schema 'addon:failed': bad schema",
+      ])
+      assert.deepStrictEqual(messages, [])
+    })
     test('should throw when no schema service available', () => {
       const logger = {
         info: () => {},
