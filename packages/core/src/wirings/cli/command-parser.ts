@@ -355,6 +355,20 @@ export function parseCLIArguments(
   programName: string,
   allMeta: CLIMeta
 ): ParsedCommand {
+  return parseArguments(args, programName, allMeta)
+}
+
+/**
+ * Flags are read for the default command until a positional shows that a
+ * runnable group itself runs. The arguments are then read once more, with
+ * `groupDepth` naming the group by the length of its command path.
+ */
+function parseArguments(
+  args: string[],
+  programName: string,
+  allMeta: CLIMeta,
+  groupDepth?: number
+): ParsedCommand {
   const result: ParsedCommand = {
     program: programName,
     commandPath: [],
@@ -415,13 +429,15 @@ export function parseCLIArguments(
       options = applySchemaOptionTypes(inherited, command)
       commands = command.subcommands ?? {}
       fallback = defaultCommand(commands, inherited)
-      flags = !fallback.command
-        ? options
-        : // A runnable group reads its own flags the way its function expects.
-          command.pikkuFuncId
-          ? { ...fallback.options, ...options }
-          : fallback.options
+      flags =
+        fallback.command && result.commandPath.length !== groupDepth
+          ? fallback.options
+          : options
     } else if (command?.pikkuFuncId) {
+      if (selecting && fallback.command && groupDepth === undefined) {
+        const depth = result.commandPath.length
+        return parseArguments(args, programName, allMeta, depth)
+      }
       selecting = false
       flags = options
       positionals.push(token)
@@ -435,7 +451,11 @@ export function parseCLIArguments(
   }
 
   if (help) return result
-  if (selecting && fallback.command) {
+  if (
+    selecting &&
+    fallback.command &&
+    result.commandPath.length !== groupDepth
+  ) {
     result.commandPath.push(...fallback.path)
     command = fallback.command
     options = fallback.options
