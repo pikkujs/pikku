@@ -48,6 +48,26 @@ describe('validateAndBuildFeatureFlagDefinitionsMeta', () => {
     assert.equal(meta['sandboxes']?.sourceFile, 'one.ts')
   })
 
+  test('a permitted name that matches an Object method is still a declaration', () => {
+    for (const name of ['toString', 'valueOf', 'hasOwnProperty']) {
+      const first = { name, sourceFile: 'first.ts' }
+      const meta = validateAndBuildFeatureFlagDefinitionsMeta([
+        first,
+        { name, sourceFile: 'second.ts' },
+      ])
+      assert.equal(Object.hasOwn(meta, name), true)
+      assert.equal(meta[name]?.sourceFile, 'first.ts')
+      assert.throws(
+        () =>
+          validateAndBuildFeatureFlagDefinitionsMeta([
+            first,
+            { name, anyOf: ['admin'], sourceFile: 'second.ts' },
+          ]),
+        /different scopes/
+      )
+    }
+  })
+
   test('rejects a name every object already carries', () => {
     for (const name of ['__proto__', 'constructor', 'prototype']) {
       assert.throws(
