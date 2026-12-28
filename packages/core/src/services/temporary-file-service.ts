@@ -76,7 +76,12 @@ export class TemporaryFileInstance {
       const staging = await mkdtemp(join(parent, '.write-'))
       try {
         const part = join(staging, 'data')
-        await pipeline(stream, createWriteStream(part), {
+        // A pipeline cannot abort a web stream whose read never settles.
+        const input =
+          stream instanceof ReadableStream
+            ? Readable.fromWeb(stream as never)
+            : stream
+        await pipeline(input, createWriteStream(part), {
           signal: this.shutdown.signal,
         })
         await rename(part, path)
