@@ -147,6 +147,7 @@ export function reconstructStateAt(
     lastAt = event.at
 
     let step = steps.get(event.stepName)
+    if (step && event.attemptCount < step.attemptCount) continue
     if (!step) {
       step = {
         stepName: event.stepName,

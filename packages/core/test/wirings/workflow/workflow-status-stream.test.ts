@@ -303,6 +303,40 @@ describe('streamWorkflowRunStatus', () => {
     assert.equal(loud.sent.filter((frame) => frame.type === 'update').length, 3)
   })
 
+  test('only detailed subscribers see changed child runs and errors between status changes', async () => {
+    const child = { childRunId: 'child-1' }
+    const error = { message: 'waiting for a retry' }
+    const frames = [
+      { run: run(), steps: [step('a', 'running')] },
+      { run: run(), steps: [step('a', 'running', child)] },
+      { run: run({ error }), steps: [step('a', 'running', child)] },
+      { run: run({ error }), steps: [step('a', 'running', child)] },
+      {
+        run: run({ status: 'completed' }),
+        steps: [step('a', 'succeeded', child)],
+      },
+    ]
+    const quiet = harness(frames)
+    await quiet.stream()
+    assert.deepEqual(
+      quiet.sent.map((frame) => frame.type),
+      ['update', 'update', 'done']
+    )
+    for (const frame of quiet.sent.filter((frame) => frame.type === 'update')) {
+      assert.equal('error' in frame, false)
+      assert.equal('childRunId' in frame.steps[0], false)
+    }
+
+    const detailed = harness(frames, { detailed: true })
+    await detailed.stream()
+    assert.deepEqual(
+      detailed.sent.map((frame) => frame.type),
+      ['update', 'update', 'update', 'update', 'done']
+    )
+    assert.equal(detailed.sent[1].steps[0].childRunId, 'child-1')
+    assert.deepEqual(detailed.sent[2].error, error)
+  })
+
   // Without this the throw is an unhandled rejection from a timer callback,
   // which takes the process with it rather than failing the request.
   test('a poll that throws after the first stops the stream, loudly', async () => {
