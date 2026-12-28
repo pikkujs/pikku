@@ -14,44 +14,159 @@ const waitFor = async (predicate: () => boolean, withinMs = 2000) => {
   return false
 }
 
+function registerDelivery(name: string) {
+  const errors: string[] = []
+  const calls: unknown[] = []
+  const logger = {
+    info() {},
+    warn() {},
+    debug() {},
+    error: (message: string) => errors.push(message),
+  }
+  pikkuState(null, 'package', 'singletonServices', { logger } as any)
+  pikkuState(null, 'function', 'meta')[name] = {
+    pikkuFuncId: name,
+    inputSchemaName: null,
+    outputSchemaName: null,
+    sessionless: false,
+    scopes: ['parcels:send'],
+  }
+  addFunction(name, {
+    auth: true,
+    scopes: ['parcels:send'],
+    func: async (_services, data, wire) => {
+      calls.push({
+        data,
+        userId: wire.session?.userId,
+        scopes: wire.session?.scopes,
+        traceId: wire.trace?.traceId,
+        parentSpanId: wire.trace?.parentSpanId,
+      })
+    },
+  })
+  return { calls, errors }
+}
+
 describe('InMemorySchedulerService scheduleRPC', () => {
-  test('schedules and executes delayed RPC', async () => {
-    const logger = {
-      info: () => {},
-      warn: () => {},
-      debug: () => {},
-      error: () => {},
-    }
-
-    pikkuState(null, 'package', 'singletonServices', {
-      logger,
-    } as any)
-
+  test('a delayed RPC keeps its scheduling session, input and parent trace', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const name = 'deliverParcel'
+    const { calls, errors } = registerDelivery(name)
     const scheduler = new InMemorySchedulerService()
+    const traceId = '1234567890abcdef1234567890abcdef'
+    const parentSpanId = '0123456789abcdef'
+    const input = { parcel: { id: 'A42' } }
+    const session = { userId: 'owner', scopes: ['parcels:send'] }
     try {
-      const taskId = await scheduler.scheduleRPC(50, 'testRpc', { ok: true }, {
-        userId: 'user-1',
-      } as any)
-      assert.ok(taskId)
-
+      const taskId = await scheduler.scheduleRPC(
+        10,
+        name,
+        input,
+        session,
+        `00-${traceId}-${parentSpanId}-01`
+      )
+      input.parcel.id = 'changed'
+      session.scopes.length = 0
       const task = await scheduler.getTask(taskId)
-      assert.ok(task)
-      assert.equal(task.rpcName, 'testRpc')
+      assert.ok(task?.session)
+      task.data.parcel.id = 'inspected'
+      task.session.userId = 'other'
+      task.scheduledFor.setTime(0)
+      const [summary] = await scheduler.getAllTasks()
+      assert.ok(summary)
+      assert.ok(summary.scheduledFor.getTime() > 0)
+      summary.scheduledFor.setTime(0)
+      const pending = await scheduler.getTask(taskId)
+      assert.ok(pending?.scheduledFor.getTime())
+      assert.equal(pending.session?.userId, 'owner')
+      assert.deepEqual(pending.session?.scopes, ['parcels:send'])
+      assert.equal(pending.data.parcel.id, 'A42')
+      t.mock.timers.tick(10)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      assert.deepEqual(errors, [])
+      assert.deepEqual(calls, [
+        {
+          data: { parcel: { id: 'A42' } },
+          userId: 'owner',
+          scopes: ['parcels:send'],
+          traceId,
+          parentSpanId,
+        },
+      ])
+      assert.equal(await scheduler.getTask(taskId), null)
     } finally {
       await scheduler.close()
     }
   })
 
-  /**
-   * The delay actually has to invoke the RPC, with its data.
-   *
-   * The test above only proved the task was registered, which is why the
-   * scheduler could dispatch through `runScheduledTask` — a lookup against the
-   * *cron task* registry that no scheduled RPC is ever in — and still pass.
-   * Every internally scheduled RPC failed with ScheduledTaskNotFoundError,
-   * `pikkuWorkflowSleeper` among them, so an async workflow never woke from
-   * `workflow.sleep`.
-   */
+  test('a scheduled RPC still checks the session and required scopes when it runs', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const name = 'protectedDelivery'
+    const { calls, errors } = registerDelivery(name)
+    const scheduler = new InMemorySchedulerService()
+    try {
+      await scheduler.scheduleRPC(10, name, {})
+      await scheduler.scheduleRPC(10, name, {}, { userId: 'owner', scopes: [] })
+      t.mock.timers.tick(10)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      assert.deepEqual(calls, [])
+      assert.equal(errors.length, 2)
+      assert.ok(
+        errors.some((e) => e.includes('MissingSessionError')),
+        errors.join('\n')
+      )
+      assert.ok(
+        errors.some((e) => e.includes('MissingScopeError')),
+        errors.join('\n')
+      )
+      assert.deepEqual(await scheduler.getAllTasks(), [])
+    } finally {
+      await scheduler.close()
+    }
+  })
+
+  test('unscheduling a pending RPC prevents it from running', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const name = 'cancelDelivery'
+    const { calls, errors } = registerDelivery(name)
+    const scheduler = new InMemorySchedulerService()
+    try {
+      const taskId = await scheduler.scheduleRPC(
+        10,
+        name,
+        {},
+        {
+          userId: 'owner',
+          scopes: ['parcels:send'],
+        }
+      )
+      assert.equal(await scheduler.unschedule(taskId), true)
+      assert.equal(await scheduler.unschedule(taskId), false)
+      assert.equal(await scheduler.getTask(taskId), null)
+      t.mock.timers.tick(10)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      assert.deepEqual(calls, [])
+      assert.deepEqual(errors, [])
+    } finally {
+      await scheduler.close()
+    }
+  })
+
+  test('an input that cannot be copied never creates a pending task', async () => {
+    const scheduler = new InMemorySchedulerService()
+    try {
+      await assert.rejects(
+        scheduler.scheduleRPC(10, 'copyInput', { fn: () => {} }),
+        {
+          name: 'DataCloneError',
+        }
+      )
+      assert.deepEqual(await scheduler.getAllTasks(), [])
+    } finally {
+      await scheduler.close()
+    }
+  })
+
   test('invokes the named RPC with its data once the delay elapses', async () => {
     const errors: string[] = []
     const logger = {
