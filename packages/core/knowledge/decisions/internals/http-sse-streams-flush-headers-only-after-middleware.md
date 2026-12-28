@@ -36,3 +36,8 @@ An open stream gets a `:` comment frame every `sseHeartbeatMs` (default 5 s, `0`
 off), because Bun closes a connection after 10 s of silence and proxies do the
 same. The response reports `onClose`, so Express, Fastify and uWS detach a
 disconnected channel from the distributor like the fetch response does.
+
+The fetch adapter writes a `data:` line for each line of a text payload.
+A carriage return, line feed or CRLF starts a new line in that same event.
+An empty final line preserves a trailing newline when the client joins the
+data lines. Only the blank line after the last field ends the event.
