@@ -100,6 +100,15 @@ describe('validateAndBuildScopeDefinitionsMeta', () => {
     assert.equal(meta.admin!.description, 'Administration')
   })
 
+  test('an ordinary segment is independent of Object prototype member names', () => {
+    const meta = validateAndBuildScopeDefinitionsMeta([
+      { name: 'constructor' },
+      { name: 'toString' },
+    ])
+    assert.deepEqual(Object.keys(meta), ['constructor', 'toString'])
+    assert.equal(meta['constructor']!.name, 'constructor')
+  })
+
   test('an identical duplicate is tolerated', () => {
     const meta = validateAndBuildScopeDefinitionsMeta([
       { name: 'admin', scopes: { users: {} } },
@@ -107,6 +116,38 @@ describe('validateAndBuildScopeDefinitionsMeta', () => {
     ])
 
     assert.equal(Object.keys(meta).length, 1)
+  })
+
+  test('repeated roots agree when both are live or neither is live', () => {
+    const meta = validateAndBuildScopeDefinitionsMeta([
+      { name: 'admin', live: true },
+      { name: 'admin', live: true },
+      { name: 'reports' },
+      { name: 'reports', live: false },
+      { name: 'billing', live: false },
+      { name: 'billing' },
+    ])
+    assert.deepEqual([...liveScopeIds(Object.values(meta))], ['admin'])
+  })
+
+  test('disagreeing on a live root names both declarations in either order', () => {
+    const live = { name: 'admin', live: true, sourceFile: 'live.ts' }
+    const snapshot = { name: 'admin', sourceFile: 'snapshot.ts' }
+    for (const definitions of [
+      [live, snapshot],
+      [snapshot, live],
+      [live, { ...snapshot, live: false }],
+    ]) {
+      assert.throws(
+        () => validateAndBuildScopeDefinitionsMeta(definitions),
+        (err: Error) => {
+          assert.match(err.message, /admin.*live/)
+          assert.match(err.message, /live\.ts/)
+          assert.match(err.message, /snapshot\.ts/)
+          return true
+        }
+      )
+    }
   })
 
   test('keeps where each tree came from', () => {
