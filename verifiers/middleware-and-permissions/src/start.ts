@@ -24,6 +24,7 @@ import { testPriorityWiring } from './functions/priority.assert.js'
 import { testGlobalPermissionWiring } from './functions/global-permission.assert.js'
 import { testAgentProviderOptionsMeta } from './functions/agent-provider-options.assert.js'
 import { testAgentApproveScope } from './functions/agent-approve.assert.js'
+import { testJudgePrompt } from './functions/judge.assert.js'
 
 async function main(): Promise<void> {
   try {
@@ -487,6 +488,7 @@ async function main(): Promise<void> {
       singletonServices
     )
 
+    await testJudgePrompt()
     const agentApproveScopePassed =
       await testAgentApproveScope(singletonServices)
 

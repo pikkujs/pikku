@@ -6,7 +6,10 @@ import {
 } from '../../../src/wirings/agent-scorer/agent-scorer-judge.js'
 import { pikkuAgentJudge } from '../../../src/wirings/agent-scorer/agent-scorer.js'
 import type { ScorerInput } from '../../../src/wirings/agent-scorer/agent-scorer.types.js'
-import type { AgentRunnerService } from '../../../src/services/agent-runner-service.js'
+import type {
+  AgentRunnerService,
+  AgentRunnerParams,
+} from '../../../src/services/agent-runner-service.js'
 
 const input = (overrides: Partial<ScorerInput> = {}): ScorerInput => ({
   runId: 'run-1',
@@ -38,7 +41,8 @@ describe('buildJudgePrompt', () => {
 
     const prompt = buildJudgePrompt(
       scorer.judge!,
-      input({ reference: 'Paris' })
+      input({ reference: 'Paris' }),
+      scorer.requiresReference
     )
 
     assert.match(prompt, /Reference answer:\nParis/)
@@ -203,6 +207,25 @@ describe('buildJudgePrompt', () => {
     assert.ok(prompt.length < 1500, `prompt was ${prompt.length} characters`)
   })
 
+  test('a full tool preview never splits a supplementary character', () => {
+    const scorer = pikkuAgentJudge({
+      name: 'evidence',
+      description: 'Check the source',
+      model: 'test',
+      goal: 'Check the result.',
+      toolCalls: 'full',
+    })
+    const preview = (prefix: string) =>
+      buildJudgePrompt(
+        scorer.judge!,
+        input({
+          toolCalls: [{ name: 'lookup', args: {}, result: `${prefix}📦end` }],
+        })
+      )
+    assert.doesNotMatch(preview('a'.repeat(499)), /\p{Surrogate}/u)
+    assert.match(preview('a'.repeat(498)), /📦… \(truncated\)/)
+  })
+
   test('a scorer that supplies its own prompt replaces the framing entirely', () => {
     const scorer = pikkuAgentJudge({
       name: 'custom',
@@ -222,6 +245,45 @@ describe('runJudge', () => {
     description: 'Is the answer useful',
     model: 'claude-opus-5',
     goal: 'Grade helpfulness.',
+  })
+
+  const messageFor = async (scorer: typeof helpfulness) => {
+    const seen: { params: AgentRunnerParams | undefined } = {
+      params: undefined,
+    }
+    await runJudge(
+      scorer,
+      input({ reference: 'scenario answer key' }),
+      runner({ score: 1 }, seen)
+    )
+    const message = seen.params?.messages[0]?.content
+    assert.ok(typeof message === 'string')
+    return message
+  }
+
+  test('a reference-free judge never sees the scenario key in the default prompt', async () => {
+    assert.doesNotMatch(
+      await messageFor(helpfulness),
+      /scenario answer key|Reference answer/
+    )
+  })
+
+  test('a reference-based judge receives the scenario key', async () => {
+    assert.match(
+      await messageFor({ ...helpfulness, requiresReference: true }),
+      /Reference answer:\nscenario answer key/
+    )
+  })
+
+  test('a custom prompt keeps control of the supplied reference', async () => {
+    const custom = pikkuAgentJudge({
+      name: 'custom',
+      description: 'Custom framing',
+      model: 'test',
+      goal: 'Grade the answer.',
+      prompt: (run) => run.reference ?? 'absent',
+    })
+    assert.equal(await messageFor(custom), 'scenario answer key')
   })
 
   test('records the score, the reason and what the judgement cost', async () => {
