@@ -44,7 +44,7 @@ export const boot = async (
     },
   } as any
 
-  await createSingletonServices(
+  const services = await createSingletonServices(
     { ...(await createConfig()), nodeEnv } as any,
     {
       virtualUserRunStore,
@@ -53,5 +53,5 @@ export const boot = async (
       ...extra,
     } as any
   )
-  return { virtualUserRunStore, virtualUserScheduleStore, queued }
+  return { services, virtualUserRunStore, virtualUserScheduleStore, queued }
 }
