@@ -94,6 +94,15 @@ describe('StandaloneProviderAdapter frontend serving', () => {
 
     assert.ok(externals.includes('./frontend-assets.gen.js'))
   })
+
+  test("the inspector's native module is left for bun to embed", () => {
+    // esbuild has no loader for the .node file behind it.
+    assert.ok(
+      new StandaloneProviderAdapter({})
+        .getExternals()
+        .includes('@ast-grep/napi')
+    )
+  })
 })
 
 /** Runs the entry's own address declaration against a given env and config. */
