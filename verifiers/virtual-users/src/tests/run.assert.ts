@@ -11,10 +11,12 @@ import { afterEach, describe, test } from 'node:test'
 import { betterAuth } from 'better-auth'
 import { memoryAdapter } from 'better-auth/adapters/memory'
 import { pikkuVirtualUser } from '@pikku/better-auth'
+import { PikkuRPCService } from '@pikku/core/rpc'
+import type { TypedPikkuRPC } from '#pikku/rpc/pikku-rpc-wirings-map.gen.d.js'
+import type { AgentRunnerService } from '@pikku/core/services'
 import { LocalVariablesService } from '@pikku/core/services'
 import { runQueueJob } from '@pikku/core/queue'
 import { runScheduledTask } from '@pikku/core/scheduler'
-import { runVirtualUser } from '@pikku/core/virtual-user'
 
 import { boot, HOUR } from './boot.js'
 
@@ -129,74 +131,6 @@ const dueNow = {
   nextRunAt: new Date(Date.now() - 1000),
 }
 
-const guestVisit = {
-  virtualUser: {
-    id: 'guest',
-    email: 'guest@virtualuser.invalid',
-    name: 'Guest',
-    jobTitle: 'Visitor',
-    roles: [],
-    tags: [],
-    goals: [],
-    runnable: true,
-  },
-  virtualUserId: 'guest',
-}
-
-test('a visit resumes its original goal and spends only its last write on a double click', async () => {
-  const reminders: boolean[] = []
-  const actions = [
-    { kind: 'describe', rpcName: 'rename' },
-    { kind: 'complete' },
-    { kind: 'call', rpcName: 'rename', args: {} },
-  ]
-  let writes = 0
-  const run = await runVirtualUser({
-    ...guestVisit,
-    goals: ['choose a display name', 'check my preferences'],
-    catalogue: [
-      {
-        name: 'rename',
-        readonly: false,
-        inputSchema: { type: 'object', properties: {} },
-      },
-    ],
-    seed: 1,
-    tuning: {
-      repeatRate: 1,
-      moves: { continue: 0, suspend: 1, resume: 0, abandon: 0 },
-    },
-    budget: { steps: 4, mutations: 1 },
-    target: {
-      async call() {
-        writes++
-        return { status: 204, ok: true, body: undefined, serialized: '' }
-      },
-    },
-    model: 'scripted',
-    llm: async ({ messages }) => {
-      reminders.push(
-        messages.some(
-          (m) =>
-            typeof m.content === 'string' && m.content.includes('pulled away')
-        )
-      )
-      return scriptedResponse(actions.shift())
-    },
-  })
-  assert.deepEqual(reminders, [false, false, true])
-  assert.deepEqual(
-    run.intents.map(({ status, suspensions }) => [status, suspensions]),
-    [
-      ['open', 1],
-      ['completed', 0],
-    ]
-  )
-  assert.equal(writes, 1)
-  assert.equal(run.tally.mutations, 1)
-  assert.equal(run.stoppedBy, 'budget-mutations')
-})
-
 describe('a scheduled virtual user run signs in and uses the app', () => {
   let app: Awaited<ReturnType<typeof startApp>>
 
@@ -205,18 +139,24 @@ describe('a scheduled virtual user run signs in and uses the app', () => {
     await app.close()
   })
 
-  const startRun = async (
+  const visit = (
     nodeEnv: string,
-    { goals = dueNow.goals, rpcName = 'whoAmI' } = {}
-  ) => {
-    const world = await boot(nodeEnv, {
+    agentRunner: Pick<AgentRunnerService, 'run'>
+  ) =>
+    boot(nodeEnv, {
       auth: async () => app.auth,
-      agentRunner: scriptedRunner(rpcName),
+      agentRunner,
       variables: new LocalVariablesService({
         VIRTUAL_USER_API_URL: app.apiUrl,
         VIRTUAL_USER_MODEL: 'scripted',
       }),
     })
+
+  const startRun = async (
+    nodeEnv: string,
+    { goals = dueNow.goals, rpcName = 'whoAmI' } = {}
+  ) => {
+    const world = await visit(nodeEnv, scriptedRunner(rpcName))
     await world.virtualUserScheduleStore.set({ ...dueNow, goals })
     await runScheduledTask({ name: 'virtualUsers' })
     return world
@@ -233,6 +173,54 @@ describe('a scheduled virtual user run signs in and uses the app', () => {
       } as any,
     })
   }
+
+  test('a visit resumes its original goal and spends only its last write on a double click', async () => {
+    app = await startApp(true)
+    const reminders: boolean[] = []
+    const actions = [
+      { kind: 'describe', rpcName: 'signOff' },
+      { kind: 'complete' },
+      { kind: 'call', rpcName: 'signOff', args: {} },
+    ]
+    const world = await visit('staging', {
+      run: async ({ messages }) => {
+        reminders.push(
+          messages.some(
+            (m) =>
+              typeof m.content === 'string' && m.content.includes('pulled away')
+          )
+        )
+        return scriptedResponse(actions.shift())
+      },
+    })
+    const rpc = new PikkuRPCService<
+      typeof world.services,
+      TypedPikkuRPC
+    >().getContextRPCService(world.services, {
+      session: { userId: 'operator', scopes: ['virtualUser:run'] },
+    })
+    const { runId } = await rpc.invoke('runVirtualUser', {
+      virtualUserId: 'guest',
+      disposition: 'careless',
+      goals: ['check a second task'],
+      // This seed switches goals on turn two and double-clicks on turn three.
+      seed: 92,
+      budget: { steps: 4, mutations: 1 },
+    })
+    await runQueued(world)
+    const run = await world.virtualUserRunStore.get(runId)
+    assert.equal(run?.status, 'completed', run?.error ?? 'the visit failed')
+    assert.deepEqual(reminders, [false, false, true])
+    assert.deepEqual(
+      run.intents.map(({ status, suspensions }) => [status, suspensions]),
+      [
+        ['open', 1],
+        ['completed', 0],
+      ]
+    )
+    assert.equal(app.hits.length, 1)
+    assert.equal(run.stoppedBy, 'budget-mutations')
+  })
 
   test('the tick starts the run, which signs in in-process and gets data over HTTP', async () => {
     app = await startApp(true)
