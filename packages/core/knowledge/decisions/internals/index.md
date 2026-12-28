@@ -11,6 +11,7 @@ caller is entitled to assume.
 
 <!-- pikku:knowledge-index -->
 
+- [Each temporary file instance owns its directory](each-temporary-file-instance-owns-its-directory.md) — Cleanup removes the invocation’s staged files and processor output without touching the root or other invocations
 - [There is no GreptimeDB time series provider](there-is-no-greptimedb-time-series-provider.md) — GreptimeDB keeps the last row per primary key and timestamp, or every row with no deletion, and the contract needs neither
 - [An addon's named services are bound by its package file](an-addons-named-services-are-bound-by-its-package-file.md) — The addon runner binds an addon's own graphs and time series to the provider, hiding the app's
 - [A time series reading is identified by its id, not its time](a-time-series-reading-is-identified-by-its-id-not-its-time.md) — Readings are ordered by time then id in code point order, a repeated id is ignored, and windows are aligned to the epoch
