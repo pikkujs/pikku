@@ -238,6 +238,37 @@ describe('collectionFilterTree', () => {
     refused({ at: { equals: '2026-02-30' } }, /is not a date and time/)
   })
 
+  test('a basic tree enforces the addon operators throughout a full column definition', () => {
+    const fullOnly = [
+      { qty: { between: [10, 5] } },
+      { qty: { not: 1 } },
+      { qty: { notIn: [1, 2] } },
+      { name: { contains: 'x' } },
+      { name: { startsWith: 'x' } },
+      { name: { isEmpty: true } },
+    ]
+    for (const leaf of fullOnly) {
+      const filter = { and: [{ qty: { equals: 1 } }, { not: leaf }] }
+      assert.ok(tree(filter))
+      assert.throws(
+        () => collectionBasicFilterTree(filter, COLUMNS),
+        UnprocessableContentError
+      )
+    }
+    const basic = {
+      qty: { equals: 1, in: [1, 2], gt: 0, gte: 0, lt: 2, lte: 2 },
+    }
+    assert.deepEqual(collectionBasicFilterTree(basic, COLUMNS), tree(basic))
+    assert.throws(
+      () =>
+        collectionBasicFilterTree(
+          { qty: { gt: 1 } },
+          { qty: { kind: 'number', operators: ['equals'] } }
+        ),
+      UnprocessableContentError
+    )
+  })
+
   test('the basic form is the same tree', () => {
     assert.deepEqual(
       collectionBasicFilterTree({ qty: { gt: 1 } }, COLUMNS),
@@ -264,7 +295,16 @@ describe('collectionDatetime', () => {
   })
 
   test('refuses what is no time with the error the project answers with', () => {
-    for (const bad of ['nope', '2026-13-01', '2026-02-30', '2026-01-10Tx']) {
+    for (const bad of [
+      'nope',
+      '2026-13-01',
+      '2026-02-30',
+      '2026-01-10Tx',
+      '2026-01-10T',
+      '2026-01-10 ',
+      '2026-01-10T+02:00',
+      '2026-01-10 Z',
+    ]) {
       assert.throws(
         () => collectionDatetime(bad),
         (error) => error instanceof UnprocessableContentError,
