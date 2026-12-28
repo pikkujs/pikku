@@ -30,7 +30,6 @@ import {
 } from '../../../pikku-state.js'
 import type { Logger } from '../../../services/logger.js'
 import { defaultPikkuUserIdResolver } from '../../../services/pikku-user-id.js'
-import { hasScopes } from '../../../scopes.js'
 import {
   runChannelLifecycleWithMiddleware,
   runUpgradeMiddleware,
@@ -250,10 +249,35 @@ export const runChannelConnect = async ({
   }
 }
 
+/** A session as comparable text. Key order and scope order carry no rights. */
+const sessionFingerprint = (session: CoreUserSession): string =>
+  JSON.stringify(
+    {
+      ...session,
+      scopes: session.scopes && [...session.scopes].sort(),
+      // When the scopes were read differs per request. That they may be
+      // refreshed does not.
+      scopesResolvedAt: session.scopesResolvedAt !== undefined || undefined,
+    },
+    (_key, value) => {
+      // JSON writes every Set and Map as {} and every non-finite number as null.
+      if (value instanceof Set || value instanceof Map) return [...value]
+      if (typeof value === 'number' && !Number.isFinite(value)) {
+        return String(value)
+      }
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return value
+      }
+      return Object.fromEntries(
+        Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))
+      )
+    }
+  )
+
 /**
  * Later frames run with the session stored for the user, not the one that
- * opened the socket. Only allow that when the stored session grants nothing
- * the connecting credential did not.
+ * opened the socket. Only allow that when the two are the same session. An app
+ * can keep rights in any field, so a partial match proves nothing.
  */
 // knowledge: decisions/internals/channel-user-id-is-persisted-after-onconnect-middleware-runs.md
 const canReloadSession = async (
@@ -263,22 +287,13 @@ const canReloadSession = async (
 ): Promise<boolean> => {
   if (!sessionStore) return true
   const stored = await sessionStore.get(pikkuUserId)
-  const reloadable =
-    !!stored &&
-    hasScopes(stored.scopes, session.scopes) &&
-    (!session.readonly || !!stored.readonly) &&
-    (['userId', 'orgId', 'serviceAccount'] as const).every(
-      // A database returns null for a field a credential leaves out.
-      (field) => (stored[field] ?? null) === (session[field] ?? null)
-    ) &&
-    !!stored.virtualUser === !!session.virtualUser &&
-    stored.impersonated?.by === session.impersonated?.by
-  if (!reloadable) {
-    logger.warn(
-      'The session that opened this channel does not match the stored one, so its messages run without a session'
-    )
+  if (stored && sessionFingerprint(stored) === sessionFingerprint(session)) {
+    return true
   }
-  return reloadable
+  logger.warn(
+    'The session that opened this channel is not the stored one, so its messages run without a session'
+  )
+  return false
 }
 
 // Keep the original setup failure visible even if the store also fails.

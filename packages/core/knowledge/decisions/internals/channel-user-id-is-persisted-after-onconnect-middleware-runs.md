@@ -26,13 +26,16 @@ hook, the runner resolves the user from the upgrade session. Each later
 invocation looks up that user in `sessionStore` to get the current session.
 
 That lookup returns the user's own session, which can hold more than the
-credential that opened the socket, such as a token limited to a few scopes.
-So the id is kept only when the session stored at connect grants no more:
-its scopes are covered by the connecting session, it is not writable when the
-credential is readonly, and the user, organization, service account, virtual
-user and impersonation match. Otherwise a warning is logged and later messages
-run without a session. The check runs once, at connect: after it passes, later
-changes to the stored session apply to the socket.
+credential that opened the socket, such as a token limited to a few scopes. An
+app can also keep rights in fields of its own. So the id is kept only when the
+session stored at connect is the connecting session, compared on every field.
+Otherwise a warning is logged and later messages run without a session. A
+connect hook that calls `setSession` stores its session first, so it matches.
+The check runs once, at connect: after it passes, later changes to the stored
+session apply to the socket, which is how a revoked right takes effect.
+
+**What this rules out:** comparing only the fields core knows, and keeping the
+id for a credential that was never stored.
 
 Registering before the hook makes channel state available during connect.
 A failed setup or hook removes its registration. An unsuccessful duplicate
