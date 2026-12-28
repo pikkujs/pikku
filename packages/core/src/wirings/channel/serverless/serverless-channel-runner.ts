@@ -30,6 +30,7 @@ import {
 } from '../../../pikku-state.js'
 import type { Logger } from '../../../services/logger.js'
 import { defaultPikkuUserIdResolver } from '../../../services/pikku-user-id.js'
+import { hasScopes } from '../../../scopes.js'
 import {
   runChannelLifecycleWithMiddleware,
   runUpgradeMiddleware,
@@ -226,7 +227,10 @@ export const runChannelConnect = async ({
     const pikkuUserId =
       session &&
       (userSession.getPikkuUserId() ?? defaultPikkuUserIdResolver({ session }))
-    if (pikkuUserId) {
+    if (
+      pikkuUserId &&
+      (await canReloadSession(pikkuUserId, session!, singletonServices))
+    ) {
       await channelStore.setPikkuUserId(channelId, pikkuUserId)
     }
   } catch (e) {
@@ -244,6 +248,37 @@ export const runChannelConnect = async ({
       await closeWireServices(singletonServices.logger, wireServices)
     }
   }
+}
+
+/**
+ * Later frames run with the session stored for the user, not the one that
+ * opened the socket. Only allow that when the stored session grants nothing
+ * the connecting credential did not.
+ */
+// knowledge: decisions/internals/channel-user-id-is-persisted-after-onconnect-middleware-runs.md
+const canReloadSession = async (
+  pikkuUserId: string,
+  session: CoreUserSession,
+  { sessionStore, logger }: CoreSingletonServices
+): Promise<boolean> => {
+  if (!sessionStore) return true
+  const stored = await sessionStore.get(pikkuUserId)
+  const reloadable =
+    !!stored &&
+    hasScopes(stored.scopes, session.scopes) &&
+    (!session.readonly || !!stored.readonly) &&
+    (['userId', 'orgId', 'serviceAccount'] as const).every(
+      // A database returns null for a field a credential leaves out.
+      (field) => (stored[field] ?? null) === (session[field] ?? null)
+    ) &&
+    !!stored.virtualUser === !!session.virtualUser &&
+    stored.impersonated?.by === session.impersonated?.by
+  if (!reloadable) {
+    logger.warn(
+      'The session that opened this channel does not match the stored one, so its messages run without a session'
+    )
+  }
+  return reloadable
 }
 
 // Keep the original setup failure visible even if the store also fails.
