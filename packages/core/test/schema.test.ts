@@ -58,6 +58,16 @@ describe('Schema', () => {
       for (const id of ['literal', 'wrapped', 'named'])
         assert.strictEqual(getSchema(id), schema)
     })
+    test('a bundled JSON namespace registers the schema alone', () => {
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title'],
+      }
+      addSchema('bundled', { ...schema, default: schema })
+      assert.strictEqual(getSchema('bundled'), schema)
+    })
+
     test('should unwrap default export', () => {
       const schema = { default: { properties: { x: { type: 'string' } } } }
       addSchema('withDefault', schema)
