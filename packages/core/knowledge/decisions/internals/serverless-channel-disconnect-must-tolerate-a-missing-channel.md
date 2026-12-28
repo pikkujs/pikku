@@ -26,3 +26,9 @@ logging at error level, and hoisting the `getChannel` call out of its `try` whil
 "tidying up" the early returns. It also means `onDisconnect` is best-effort, not
 exactly-once — anything that must happen once per connection needs its own
 idempotency, not this handler.
+
+Once a record has been loaded, disconnect attempts removal even if
+rebuilding the handler or loading the session or wire services fails. If the
+store also fails during cleanup, the original setup failure is the one the
+caller receives. An ordinary removal failure still propagates. Both paths
+release any acquired wire services.

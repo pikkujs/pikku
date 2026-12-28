@@ -3,8 +3,17 @@ import assert from 'node:assert/strict'
 
 import { addFunction } from '../../../../src/function/function-runner.js'
 import { addError, PikkuError } from '../../../../src/errors/error-handler.js'
-import { pikkuState, resetPikkuState } from '../../../../src/pikku-state.js'
+import {
+  getSingletonServices,
+  pikkuState,
+  resetPikkuState,
+} from '../../../../src/pikku-state.js'
 import { formatTraceparent, type TraceContext } from '../../../../src/trace.js'
+import { PikkuFetchHTTPRequest } from '../../../../src/wirings/http/pikku-fetch-http-request.js'
+import { PikkuFetchHTTPResponse } from '../../../../src/wirings/http/pikku-fetch-http-response.js'
+import { InMemorySessionStore } from '../../../../src/services/in-memory-session-store.js'
+import { pikkuMiddleware } from '../../../../src/middleware/middleware-factories.js'
+import { addHTTPMiddleware } from '../../../../src/wirings/http/http-runner.js'
 import { httpRouter } from '../../../../src/wirings/http/routers/http-router.js'
 import { wireChannel } from '../../../../src/wirings/channel/channel-runner.js'
 import { InMemoryChannelStore } from '../../../../src/wirings/channel/in-memory-channel-store.js'
@@ -88,6 +97,165 @@ describe('a serverless channel is one trace', () => {
       route: '/test-channel',
       bubbleErrors: true,
     } as any)
+
+  const openingRequest = () =>
+    new PikkuFetchHTTPRequest(
+      new Request('https://example.test/test-channel?room=shipping')
+    )
+
+  for (const withHook of [true, false]) {
+    test(`upgrade resolves the user and loads the current stored session with onConnect=${withHook}`, async () => {
+      if (!withHook)
+        wireChannel({ name: 'test', route: '/test-channel', auth: false })
+      const sessionStore = new InMemorySessionStore()
+      pikkuState(null, 'package', 'singletonServices', {
+        ...getSingletonServices(),
+        sessionStore,
+      })
+      await sessionStore.set('alice', { userId: 'alice', orgId: 'account' })
+      const seen: (string | undefined)[] = []
+      pikkuState(null, 'package', 'factories', {
+        createWireServices: async (_services, { session }) => {
+          seen.push(session?.orgId)
+          return {}
+        },
+      })
+      let upgrades = 0
+      addHTTPMiddleware('*', [
+        pikkuMiddleware(
+          async (_services, { setInitialSession, http }, next) => {
+            assert.equal(http?.request?.path(), '/test-channel')
+            upgrades++
+            setInitialSession?.({ userId: 'alice', orgId: 'request' })
+            await next()
+          }
+        ),
+      ])
+      await runChannelConnect({
+        ...params(),
+        request: openingRequest(),
+        route: '/test-channel',
+        bubbleErrors: true,
+      })
+      assert.equal(store.getChannel('ch-1').pikkuUserId, 'alice')
+      await runChannelMessage(params(), 'one')
+      await sessionStore.set('alice', { userId: 'alice', orgId: 'new' })
+      await runChannelDisconnect(params())
+      assert.equal(upgrades, 1)
+      assert.deepEqual(seen, ['request', 'account', 'new'])
+    })
+  }
+
+  test('a stopped upgrade preserves the response without registering a channel', async () => {
+    addHTTPMiddleware('*', [
+      pikkuMiddleware(async (_services, { http }) => {
+        http?.response?.status(429).json({ retry: true })
+      }),
+    ])
+    const response = new PikkuFetchHTTPResponse()
+    await runChannelConnect({
+      ...params(),
+      request: openingRequest(),
+      response,
+      route: '/test-channel',
+    })
+    assert.equal(response.statusCode, 429)
+    assert.deepEqual(await response.toResponse().json(), { retry: true })
+    assert.equal(handlers.length, 0)
+    assert.throws(() => store.getChannel('ch-1'), /Channel not found/)
+  })
+
+  test('a stopped upgrade signals a rejection to providers which catch errors', async () => {
+    addHTTPMiddleware('*', [pikkuMiddleware(async () => {})])
+    await assert.rejects(
+      runChannelConnect({
+        ...params(),
+        request: openingRequest(),
+        route: '/test-channel',
+        bubbleErrors: true,
+      }),
+      /upgrade/
+    )
+    assert.equal(handlers.length, 0)
+  })
+
+  test('connect uses the validated opening data on the first frame and on resume', async () => {
+    const response = new PikkuFetchHTTPResponse()
+    await runChannelConnect({
+      ...params(),
+      request: openingRequest(),
+      response,
+      route: '/test-channel',
+      bubbleErrors: true,
+    })
+    assert.equal(response.toResponse().status, 200)
+    await runChannelMessage(params(), 'one')
+    await runChannelDisconnect(params())
+    assert.equal(handlers.length, 3)
+    for (const handler of handlers) {
+      assert.deepEqual(handler.getChannel().openingData, { room: 'shipping' })
+    }
+  })
+
+  const failWireSetup = () => {
+    pikkuState(null, 'package', 'factories', {
+      createWireServices: async () => {
+        throw new Error('wire setup failed')
+      },
+    })
+  }
+
+  test('connect rolls back the registration before propagating a setup error', async () => {
+    failWireSetup()
+    await assert.rejects(connect(), /wire setup failed/)
+    assert.throws(() => store.getChannel('ch-1'), /Channel not found/)
+  })
+
+  test('a rejected duplicate leaves the live channel in place', async () => {
+    await connect()
+    const live = store.getChannel('ch-1')
+    await assert.rejects(connect(), /already active/)
+    assert.deepEqual(store.getChannel('ch-1'), live)
+  })
+
+  test('connect writes a failed handshake to the provider response when errors do not bubble', async () => {
+    const response = new PikkuFetchHTTPResponse()
+    failWireSetup()
+    await runChannelConnect({
+      ...params(),
+      request: openingRequest(),
+      response,
+      route: '/test-channel',
+    })
+    assert.equal(response.toResponse().status, 500)
+    assert.throws(() => store.getChannel('ch-1'), /Channel not found/)
+  })
+
+  test('disconnect removes the channel if creating wire services fails', async () => {
+    await connect()
+    failWireSetup()
+    await assert.rejects(runChannelDisconnect(params()), /wire setup failed/)
+    assert.throws(() => store.getChannel('ch-1'), /Channel not found/)
+  })
+
+  test('disconnect releases wire services even when removal fails', async () => {
+    await connect()
+    let closed = 0
+    pikkuState(null, 'package', 'factories', {
+      createWireServices: async () => ({
+        tracked: {
+          close: () => {
+            closed += 1
+          },
+        },
+      }),
+    })
+    store.removeChannels = () => {
+      throw new Error('remove failed')
+    }
+    await assert.rejects(runChannelDisconnect(params()), /remove failed/)
+    assert.equal(closed, 1)
+  })
 
   test('connect stores the trace it opened', async () => {
     await connect()

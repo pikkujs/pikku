@@ -46,8 +46,11 @@ export class PikkuMockRequest implements PikkuHTTPRequest {
   arrayBuffer(): Promise<ArrayBuffer> {
     throw new Error('Method not implemented.')
   }
+  headers(): Record<string, string> {
+    return {}
+  }
   header(headerName: string): string | null {
-    throw new Error('Method not implemented.')
+    return this.headers()[headerName] ?? null
   }
   cookie(name?: string): string | null {
     throw new Error('Method not implemented.')
@@ -163,6 +166,22 @@ test('runChannel should return a channel handler if channel matches and no auth 
   await result.open()
 })
 
+test('upgrade middleware can stop a local connection before lookup', async () => {
+  addHTTPMiddleware('*', [
+    pikkuMiddleware(async (_services, { http }) => {
+      http?.response?.status(429)
+    }),
+  ])
+  const response = new PikkuMockResponse()
+  const handler = await runLocalChannel({
+    channelId: 'stopped',
+    request: new PikkuMockRequest('/missing', 'get'),
+    response,
+  })
+  assert.equal(handler, undefined)
+  assert.equal(response.statusCode, 429)
+})
+
 test('runChannel should close wire services once when channel closes', async () => {
   resetPikkuState()
   pikkuState(null, 'package', 'singletonServices', mockSingletonServices as any)
@@ -209,6 +228,85 @@ test('runChannel should close wire services once when channel closes', async () 
   await result.close()
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(closeCount, 1)
+})
+
+const failingChannel = async () => {
+  let closed = 0
+  let disconnected = 0
+  pikkuState(null, 'package', 'factories', {
+    createWireServices: async () => ({
+      tracked: {
+        close: async () => {
+          closed++
+        },
+      },
+    }),
+  } as any)
+  pikkuState(null, 'channel', 'meta', {
+    failing: {
+      name: 'failing',
+      route: '/failing',
+      disconnect: { pikkuFuncId: 'failDisconnect' },
+      message: { pikkuFuncId: 'failMessage' },
+      messageWirings: {},
+    },
+  } as any)
+  for (const pikkuFuncId of ['failDisconnect', 'failMessage']) {
+    pikkuState(null, 'function', 'meta')[pikkuFuncId] = {
+      pikkuFuncId,
+      inputSchemaName: null,
+      outputSchemaName: null,
+      sessionless: true,
+    } as any
+  }
+  wireChannel({
+    name: 'failing',
+    route: '/failing',
+    auth: false,
+    onDisconnect: {
+      auth: false,
+      func: async () => {
+        disconnected++
+        throw new Error('disconnect failed')
+      },
+    },
+    onMessage: {
+      auth: false,
+      func: async () => {
+        throw new Error('message failed')
+      },
+    },
+  } as any)
+  httpRouter.initialize()
+  const handler = await runLocalChannel({
+    channelId: 'failing-id',
+    request: new PikkuMockRequest('/failing', 'get'),
+    response: new PikkuMockResponse(),
+    route: '/failing',
+  })
+  assert.ok(handler)
+  handler.registerOnSend(() => {
+    throw new Error('transport gone')
+  })
+  await handler.open()
+  return { handler, counts: () => ({ disconnected, closed }) }
+}
+
+test('a disconnect failure after transport loss still closes each wire service once', async () => {
+  const { handler, counts } = await failingChannel()
+  await handler.transportClosed()
+  await handler.close()
+  assert.deepEqual(counts(), { disconnected: 1, closed: 1 })
+})
+
+test('a failed error reply does not prevent channel shutdown', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { handler, counts } = await failingChannel()
+  await assert.rejects(handler.message('hello'), /transport gone/)
+  t.mock.timers.tick(200)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.equal(handler.getChannel().state, 'closed')
+  assert.deepEqual(counts(), { disconnected: 1, closed: 1 })
 })
 
 test('runChannel should run HTTP middleware on websocket upgrade and establish session', async () => {
