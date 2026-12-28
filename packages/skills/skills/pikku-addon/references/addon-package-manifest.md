@@ -65,7 +65,8 @@ without a network and without the key. Add `"sealed"` to `files` in package.json
 - The key goes in `authorization`, or in the header `keyHeader` names. A key in
   an address or a body does not work, and neither does OAuth or a second key.
 - Webhooks are left out. Mark a function that only reads `readonly: true`, or
-  whoever installs it sees it as one that changes things.
+  whoever installs it sees it as one that changes things. A connector generated
+  from an OpenAPI spec has that on every `GET`.
 
 ## package.json (key fields)
 
