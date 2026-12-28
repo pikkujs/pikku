@@ -293,6 +293,15 @@ describe('Command Parser', () => {
         type: 'object',
         properties: { force: { type: 'boolean' }, limit: { type: 'number' } },
       })
+      pikkuState(null, 'function', 'meta')['grp'] = {
+        pikkuFuncId: 'grp',
+        inputSchemaName: 'GroupInput',
+        outputSchemaName: null,
+      } as any
+      pikkuState(null, 'misc', 'schemas').set('GroupInput', {
+        type: 'object',
+        properties: { verbose: { type: 'boolean' } },
+      })
       const grouped = {
         programs: {
           p: {
@@ -300,6 +309,7 @@ describe('Command Parser', () => {
             options: {
               force: { description: 'Force' },
               limit: { description: 'Limit' },
+              verbose: { description: 'Verbose' },
             },
             commands: {
               grp: {
@@ -339,6 +349,16 @@ describe('Command Parser', () => {
         run: 'grp',
         positionals: {},
         options: { mode: 'fast' },
+      })
+      assert.deepStrictEqual(read('--verbose', 'production'), {
+        run: 'grp',
+        positionals: { x: 'production' },
+        options: { verbose: true },
+      })
+      assert.deepStrictEqual(read('--', '--mode'), {
+        run: 'grp',
+        positionals: { x: '--mode' },
+        options: {},
       })
       for (const flags of [
         ['--force=false', '--limit=5', '--mode=false'],
