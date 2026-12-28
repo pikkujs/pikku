@@ -24,6 +24,25 @@ const config = (
   },
 })
 
+test('only an own property can supply a flag row or subject override', () => {
+  for (const name of ['toString', 'valueOf', 'hasOwnProperty']) {
+    assert.deepStrictEqual(resolveFlag(name, undefined, session(), {}), {
+      available: true,
+      capable: true,
+    })
+    const actor = session([], name)
+    assert.equal(
+      resolveFlag('sandboxes', undefined, actor, config()).available,
+      false
+    )
+    const explicit = config({ overrides: { [name]: true } })
+    assert.equal(
+      resolveFlag('sandboxes', undefined, actor, explicit).available,
+      true
+    )
+  }
+})
+
 describe('subjectIdOf', () => {
   test('prefers the organization', () => {
     assert.equal(
