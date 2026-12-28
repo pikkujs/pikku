@@ -22,15 +22,19 @@ export type TraceContext = {
 }
 
 const TRACE_ID = /^[0-9a-f]{32}$/
+const SPAN_ID = /^[0-9a-f]{16}$/
 const TRACEPARENT =
   /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$/
 const ALL_ZERO = /^0+$/
 
 const randomHex = (bytes: number): string => {
-  const hex = Array.from(
-    globalThis.crypto.getRandomValues(new Uint8Array(bytes)),
-    (byte) => byte.toString(16).padStart(2, '0')
-  ).join('')
+  const random = globalThis.crypto.getRandomValues(new Uint8Array(bytes))
+  const hex =
+    'toHex' in random && typeof random.toHex === 'function'
+      ? random.toHex()
+      : Array.from(random, (byte) => byte.toString(16).padStart(2, '0')).join(
+          ''
+        )
   // All zeroes means "invalid" in W3C, so it can never be issued.
   return ALL_ZERO.test(hex) ? randomHex(bytes) : hex
 }
@@ -177,8 +181,25 @@ export const traceWire = (
 }
 
 /** {@link traceWire} for a child of `parent`, when there is a parent. */
-export const childTraceWire = (parent: TraceContext | undefined) =>
-  traceWire(parent && formatTraceparent(parent))
+export const childTraceWire = (
+  parent: TraceContext | undefined
+): ReturnType<typeof traceWire> => {
+  if (!parent) return traceWire()
+  const traceId = `${parent.traceId}`
+  const parentSpanId = `${parent.spanId}`
+  const sampled = !!parent.sampled
+  if (
+    !isValidTraceId(traceId) ||
+    !SPAN_ID.test(parentSpanId) ||
+    ALL_ZERO.test(parentSpanId)
+  ) {
+    return traceWire()
+  }
+  return {
+    traceId,
+    trace: { traceId, parentSpanId, sampled, spanId: randomHex(8) },
+  }
+}
 
 /** The `traceparent` for a call made from `wire`, if it is in a W3C trace. */
 export const outgoingTraceparent = (wire: {

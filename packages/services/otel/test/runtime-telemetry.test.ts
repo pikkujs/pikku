@@ -522,7 +522,9 @@ describe('createRuntimeTelemetry', () => {
       logger(),
       { trace: { ...createTrace(), sampled: false } } as PikkuWire,
       'http',
-      { 'pikku.trace.root': true }
+      () => ({ 'pikku.trace.root': true }),
+      undefined,
+      true
     )
     http(200).end()
     await telemetry.close()

@@ -38,6 +38,22 @@ const setup = (options: ConstructorParameters<typeof OtlpLogger>[2] = {}) => {
 }
 
 describe('OtlpLogger', () => {
+  test('plain strings and structured logs share redaction and clipping', async () => {
+    for (const fields of [false, true]) {
+      const { logger, sent } = setup({ fields })
+      const message = '🦎 token=example ' + 'x'.repeat(5000)
+      logger.info(message)
+      logger.info({ message })
+      logger.info('with', 'metadata')
+      const [plain, structured, extra] = await sent()
+      assert.deepEqual(plain!.body, structured!.body)
+      const body = (plain!.body as { string: string }).string
+      assert.ok(body.startsWith('🦎 token=[redacted] '))
+      assert.equal(body.length, 4096)
+      assert.deepEqual(extra!.body, { string: 'with metadata' })
+    }
+  })
+
   test('stamps each record when it is logged, not when the batch is flushed', async () => {
     const { logger, sent } = setup()
     logger.info('first')

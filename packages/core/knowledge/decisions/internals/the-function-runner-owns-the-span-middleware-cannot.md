@@ -21,8 +21,10 @@ bracket. The runner ends the span in the `finally` that calls
 `restoreInvocationWire`, so success, a thrown error, `MissingSessionError` and an
 abandoned run are all recorded, and the error is rethrown unchanged.
 
-An unsampled trace (`trace.sampled === false`) opens no span at all. With no
-tracer the cost is one property read.
+`openFunctionSpan` checks the tracer, its listeners and the sampling decision
+before asking the runner for attributes. This keeps version parsing and addon
+namespace resolution out of calls that record nothing. The runner times the
+body only when a span opened. Trace propagation still works without a span.
 
 **What this rules out:** reintroducing a timing middleware, letting a middleware or
 a function body start the invocation's span, and ending the span anywhere other
