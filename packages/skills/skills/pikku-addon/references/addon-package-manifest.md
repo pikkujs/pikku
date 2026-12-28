@@ -54,6 +54,19 @@ or Studio screens is an extension, and fails codegen with PKU923 until its
 `addon` block says so. Set it too on an addon whose functions do their work
 inside the app and call no outside service, which the build cannot tell.
 
+**`"sealed": true` also builds a version hosts can run without trusting it.**
+`pikku all` writes `sealed/program.js`, all of the connector in one file, and
+`sealed/manifest.json`, what it does and which servers it needs. A host runs it
+without a network and without the key. Add `"sealed"` to `files` in package.json.
+
+- Its servers come from variables whose default is an address and from a
+  secret's `allowedHosts`. Name others with
+  `"sealed": { "addresses": ["https://api.example.com"] }`.
+- The key goes in `authorization`, or in the header `keyHeader` names. A key in
+  an address or a body does not work, and neither does OAuth or a second key.
+- Webhooks are left out. Mark a function that only reads `readonly: true`, or
+  whoever installs it sees it as one that changes things.
+
 ## package.json (key fields)
 
 ```json

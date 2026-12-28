@@ -41,7 +41,7 @@ function createDeadModuleStubPlugin(patterns: RegExp[]): Plugin {
 }
 
 export class NodeBundler extends BaseBundler {
-  protected async compile(input: CompileInput): Promise<CompileResult> {
+  async compile(input: CompileInput): Promise<CompileResult> {
     // Resolve node_modules paths up the directory tree for workspace packages.
     const nodePaths: string[] = []
     let dir = input.projectDir

@@ -74,6 +74,8 @@ export interface BundleUnitsOptions {
 }
 
 export interface Bundler {
+  /** One entry into one file. */
+  compile(input: CompileInput): Promise<CompileResult>
   bundleUnits(
     projectDir: string,
     manifest: DeploymentManifest,

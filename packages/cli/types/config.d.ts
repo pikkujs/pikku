@@ -552,6 +552,20 @@ export type PikkuCLIInput = {
          * shipping any of those fails the build (PKU923). Default false.
          */
         extension?: boolean
+        /**
+         * Also builds `sealed/`: all of the connector in one file, for a host
+         * that runs it without a network and never gives it the key. A
+         * connection only. `true` takes its servers from what it declares: a
+         * variable whose default is an address, or a secret's `allowedHosts`.
+         */
+        sealed?:
+          | boolean
+          | {
+              /** The only servers it may reach, like `https://api.example.com`. Added to the declared ones. */
+              addresses?: string[]
+              /** The one header its key goes in. Default `authorization`. */
+              keyHeader?: string
+            }
         categories?: string[]
         icon?: string
         displayName?: string
