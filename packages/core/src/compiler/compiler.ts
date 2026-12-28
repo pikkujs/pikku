@@ -17,6 +17,11 @@ export type CompilerWire = {
 type Compiler<Phase, Services> = {
   title: string
   phase: Phase
+  /**
+   * Project-relative files it reads besides source files, such as a lock file.
+   * While `pikku dev` or `pikku watch` runs, a change to one generates again.
+   */
+  reads?: readonly string[]
   func: (
     services: Services,
     data: CompilerData,

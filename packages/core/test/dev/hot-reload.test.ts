@@ -221,6 +221,34 @@ describe('pikkuDevReloader', { concurrency: false }, () => {
     assert.ok(reloadLog, 'Should log hot-reload message')
   })
 
+  test('a function runs again when a file it imports changes, generated or not', async (t) => {
+    if (!(await ensureRecursiveWatchAvailable(t, tmpDir))) return
+
+    const write = (name: string, source: string) =>
+      writeFile(join(tmpDir, name), source)
+    await write('text.gen.ts', `export const text = 'one'`)
+    await write('helper.ts', `export const mark = '!'`)
+    await write(
+      'greet.function.ts',
+      `import { text } from './text.gen.js'\nimport { mark } from './helper.js'\nconst pikkuFunc = (config) => config\nexport const greet = pikkuFunc({ func: async () => text + mark })`
+    )
+    reloader = await pikkuDevReloader({
+      srcDirectories: [tmpDir],
+      logger: mockLogger,
+    })
+    const said = () =>
+      pikkuState(null, 'function', 'functions')
+        .get('greet')
+        ?.func({} as any, {}, {} as any)
+
+    await write('text.gen.ts', `export const text = 'two'`)
+    await wait(300)
+    assert.equal(await said(), 'two!')
+    await write('helper.ts', `export const mark = '?'`)
+    await wait(300)
+    assert.equal(await said(), 'two?')
+  })
+
   test('a leftover compiled .js never shadows the edited source', async (t) => {
     if (!(await ensureRecursiveWatchAvailable(t, tmpDir))) return
 
