@@ -234,6 +234,55 @@ describe('Command Parser', () => {
       ])
     })
 
+    test('a default command keeps the schema types of inherited options', () => {
+      pikkuState(null, 'function', 'meta')['run'] = {
+        pikkuFuncId: 'run',
+        inputSchemaName: 'RunInput',
+        outputSchemaName: null,
+      } as any
+      pikkuState(null, 'misc', 'schemas').set('RunInput', {
+        type: 'object',
+        properties: {
+          force: { type: 'boolean' },
+          limit: { type: 'number' },
+          tag: { type: 'array', items: { type: 'string' } },
+        },
+      })
+      const typed: CLIMeta = {
+        programs: {
+          p: {
+            program: 'p',
+            options: {
+              force: { description: 'Force' },
+              limit: { description: 'Limit' },
+              tag: { description: 'Tag' },
+            },
+            commands: {
+              run: {
+                pikkuFuncId: 'run',
+                positionals: [],
+                options: {},
+                isDefault: true,
+              },
+            },
+          },
+        },
+        renderers: {},
+      }
+      const args = ['--force=false', '--limit=5', '--tag', 'a,b']
+      const implicit = parseCLIArguments(args, 'p', typed)
+      assert.deepStrictEqual(implicit.commandPath, ['run'])
+      assert.deepStrictEqual(implicit.options, {
+        force: false,
+        limit: 5,
+        tag: ['a', 'b'],
+      })
+      assert.deepStrictEqual(
+        implicit.options,
+        parseCLIArguments(['run', ...args], 'p', typed).options
+      )
+    })
+
     test('a misspelled command is never replaced with a default', () => {
       assert.match(
         parse('--backend', 'api', 'oops').errors[0]!,
