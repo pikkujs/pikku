@@ -109,10 +109,16 @@ export const tickVirtualUserSchedules = async ({
   }
 
   for (const schedule of await schedules.due(now)) {
-    const [latest] = await runs.list({ virtualUserId: schedule.virtualUserId, limit: 1 })
+    const [latest] = await runs.list({
+      virtualUserId: schedule.virtualUserId,
+      limit: 1,
+    })
     if (latest?.status === 'running') {
       if (now.getTime() - latest.createdAt.getTime() < staleAfterMs) {
-        result.skipped.push({ virtualUserId: schedule.virtualUserId, reason: 'in-flight' })
+        result.skipped.push({
+          virtualUserId: schedule.virtualUserId,
+          reason: 'in-flight',
+        })
         continue
       }
       await runs.fail(
@@ -123,6 +129,8 @@ export const tickVirtualUserSchedules = async ({
     }
 
     const due = nextRunAt(schedule, now, random)
+    // knowledge: decisions/internals/a-virtual-user-cadence-is-a-row-not-a-timer.md
+    if (due <= now) due.setTime(now.getTime() + 1)
     const acquired = await schedules.claim(schedule.virtualUserId, {
       from: schedule.nextRunAt,
       nextRunAt: due,
