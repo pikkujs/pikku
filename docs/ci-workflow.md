@@ -15,7 +15,7 @@ Pin `@main` to a commit SHA or branch of your choice. The caller repository can 
 
 ## Jobs
 
-`prepare` installs, runs your pre-step, then the same stages as `pikku ci` in the same order: `bootstrap`, `db migrate --localOnly` (when `db/sqlite` or `db/postgres` exists, never against a `DATABASE_URL`), `all --failOnError`, your `post-codegen` command when given, and `app build`. It uploads everything git ignores (except `node_modules`) as one tarball. `validate`, `audit`, `test` and `tsc` then run side by side, each with a cached install and that tarball.
+`prepare` installs, runs your pre-step, then the same stages as `pikku ci` in the same order: `bootstrap`, `all --failOnError`, `db migrate --localOnly` (when `db/sqlite` or `db/postgres` exists, never against a `DATABASE_URL`), your `post-codegen` command when given, and `app build`. It packs everything git ignores (except `node_modules`) into one tarball and puts it in the Actions cache, so the checks use none of the account's artifact storage. `validate`, `audit`, `test` and `tsc` then run side by side, each with a cached install and that tarball. GitHub removes it when it has not been used for 7 days.
 
 Only the check stages are here. Deploying (`pikku ci -p <provider> --deploy`) is not generic and stays in your own workflow.
 
