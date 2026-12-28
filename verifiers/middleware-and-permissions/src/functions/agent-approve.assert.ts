@@ -76,10 +76,14 @@ export async function testAgentApproveScope(
   )
 
   const ownRunId = await suspendedRun('testAgent', 'tc-own')
+  const ownSnapshot = await agentRunState.getRun(ownRunId)
+  if (ownSnapshot) ownSnapshot.pendingApprovals = []
   const ownResponse = await approve(ownRunId, 'tc-own')
   const ownRun = await agentRunState.getRun(ownRunId)
   const ownAccepted =
-    ownResponse.status === 200 && ownRun?.status === 'completed'
+    ownSnapshot !== null &&
+    ownResponse.status === 200 &&
+    ownRun?.status === 'completed'
   console.log(
     ownAccepted
       ? "✓ The route's own agent's run was answered (200)"
