@@ -30,7 +30,11 @@ export const addSchema = (
     Object.hasOwn(value, 'default') &&
     (value[Symbol.toStringTag] === 'Module' ||
       Object.keys(value).every(
-        (key) => key === 'default' || key === '__esModule'
+        // A bundler's namespace also exports each top-level key of the JSON.
+        (key) =>
+          key === 'default' ||
+          key === '__esModule' ||
+          value.default?.[key] === value[key]
       ))
   const schema = wrapped ? (value.default ?? value) : value
   pikkuState(packageName, 'misc', 'schemas').set(name, schema)

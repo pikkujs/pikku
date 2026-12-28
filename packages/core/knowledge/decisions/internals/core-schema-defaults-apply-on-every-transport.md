@@ -44,7 +44,9 @@ defaults a truthiness check silently discards.
 
 Schema registration also has to distinguish a schema with a root `default`
 keyword from the wrapper a module loader may supply. `addSchema` unwraps
-module namespaces and default-only wrappers. A schema with its own `type`,
+module namespaces and default-only wrappers. A bundler's JSON namespace has no
+module tag and exports every top-level key next to `default`, so an object whose
+other keys all repeat its `default` is a wrapper too. A schema with its own `type`,
 `properties` or other keywords keeps the entire document. A bare
 `{ default: value }` remains a module wrapper for compatibility.
 
