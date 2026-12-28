@@ -99,6 +99,12 @@ export type CorePikkuPermissionConfig<
  */
 type SessionGuarded = { __pikkuSessionGuarded?: true }
 
+function hasPermissionSession<Wire extends { session?: CoreUserSession }>(
+  wire: Wire
+): wire is PickRequired<Wire, 'session'> {
+  return Boolean(wire.session)
+}
+
 /**
  * Declares a permission: an async check that resolves `true` to allow a call
  * and `false` to refuse it with `ForbiddenError` (403). It receives the
@@ -119,23 +125,18 @@ export const pikkuPermission = <
   In = any,
   Services extends CoreSecretlessSingletonServices =
     SecretlessServices<CoreServices>,
-  Wire extends PickRequired<
+  Wire extends PikkuWire<In, never, false, any, PikkuRPC, never, never> =
     PikkuWire<In, never, false, any, PikkuRPC, never, never>,
-    'session'
-  > = PickRequired<
-    PikkuWire<In, never, false, any, PikkuRPC, never, never>,
-    'session'
-  >,
 >(
   permission:
-    | CorePikkuPermission<In, Services, Wire>
-    | CorePikkuPermissionConfig<In, Services, Wire>
+    | CorePikkuPermission<In, Services, PickRequired<Wire, 'session'>>
+    | CorePikkuPermissionConfig<In, Services, PickRequired<Wire, 'session'>>
 ): CorePikkuPermission<In, Services, Wire> => {
   const { func, skipWithoutSession = false } =
     typeof permission === 'function' ? { func: permission } : permission
   const wrapper: CorePikkuPermission<In, Services, Wire> &
     SessionGuarded = async (services, data, wire) => {
-    if (!wire.session) return skipWithoutSession
+    if (!hasPermissionSession(wire)) return skipWithoutSession
     return func(services, data, wire)
   }
   wrapper.__pikkuSessionGuarded = true

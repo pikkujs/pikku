@@ -16,6 +16,7 @@
     "test/classification/secret-value.test.ts",
     "test/services/email-service.test.ts",
     "test/types/typed-credentials.test.ts",
+    "test/types/permission-guards.types.test.ts",
     "test/types/scenario-seams.types.test.ts",
     "test/wirings/keypair/keypair.types.test.ts",
     "test/cache/typed-cache-service.types.test.ts",
