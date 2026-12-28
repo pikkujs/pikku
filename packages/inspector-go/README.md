@@ -19,3 +19,9 @@ default is `rs`; `PIKKU_INSPECTOR=go|rs`, `--inspector`, or `"inspector"` in
 `pikku.config.json`) and loads only that package. Point `PIKKU_INSPECTOR_GO_BIN`
 at a binary you built to override the packaged one. Lookup: that variable,
 `prebuilt/<platform>-<arch>/`, `bin/`, then beside the running executable.
+
+## License
+
+AGPL-3.0-only, see [LICENSE](LICENSE).
+
+**Your project stays yours.** _[Draft wording, not yet reviewed by a lawyer]_ The code, types and files that Pikku's CLI and inspectors generate into your project are not covered by the AGPL. You can license them however you like.

@@ -50,3 +50,9 @@ then set `PIKKU_INSPECTOR_GO_BIN` or `PIKKU_INSPECTOR_RS_BIN` to its path.
 ## Docs
 
 https://pikku.dev/docs
+
+## License
+
+AGPL-3.0-only, see [LICENSE](LICENSE).
+
+**Your project stays yours.** _[Draft wording, not yet reviewed by a lawyer]_ The code, types and files that Pikku's CLI and inspectors generate into your project are not covered by the AGPL. You can license them however you like.

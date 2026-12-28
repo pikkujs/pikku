@@ -100,3 +100,9 @@ tests/golden/    state goldens shared with Go's state tests
   through `Raw::of`.
 - `visit::abort(msg)` is the TS `throw`; `analyze::run` converts it to a
   `protocol::Failure` carrying the diagnostics logged so far.
+
+## License
+
+AGPL-3.0-only, see [LICENSE](LICENSE).
+
+**Your project stays yours.** _[Draft wording, not yet reviewed by a lawyer]_ The code, types and files that Pikku's CLI and inspectors generate into your project are not covered by the AGPL. You can license them however you like.
