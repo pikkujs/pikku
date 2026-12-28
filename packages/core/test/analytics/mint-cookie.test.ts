@@ -1,5 +1,6 @@
 import { describe, test } from 'node:test'
 import * as assert from 'node:assert'
+import { PikkuFetchHTTPResponse } from '../../src/wirings/http/pikku-fetch-http-response.js'
 import { mintCookie, randomDigits } from '../../src/analytics/mint-cookie.js'
 
 const wireWith = (
@@ -67,6 +68,24 @@ describe('mintCookie', () => {
       mintCookie(wire, 'pikku_aid', { cookie }, () => 'fresh'),
       undefined
     )
+  })
+
+  test('a committed response can read cookies but cannot mint a new identifier', () => {
+    const { wire } = wireWith({ returning: 'existing' })
+    const response = new PikkuFetchHTTPResponse()
+    wire.http.response = response
+    const mint = () =>
+      assert.fail('an identifier would never reach this browser')
+    mintCookie(wire, 'first', { cookie }, () => 'saved')
+    const sent = response.toResponse()
+    assert.equal(mintCookie(wire, 'returning', { cookie }, mint), 'existing')
+    assert.equal(mintCookie(wire, 'first', { cookie }, mint), 'saved')
+    assert.equal(mintCookie(wire, 'late', { cookie }, mint), undefined)
+    assert.equal(
+      mintCookie(wire, 'returning', { cookie, overwrite: true }, mint),
+      undefined
+    )
+    assert.deepEqual(sent.headers.getSetCookie(), ['first=saved; Path=/'])
   })
 
   test('refuses to store before consent, which is the act consent governs', () => {
