@@ -129,7 +129,7 @@ describe('a serverless channel is one trace', () => {
           async (_services, { setInitialSession, http }, next) => {
             assert.equal(http?.request?.path(), '/test-channel')
             upgrades++
-            setInitialSession?.({ userId: 'alice', label: 'request' } as any)
+            setInitialSession?.({ userId: 'alice', label: 'account' } as any)
             await next()
           }
         ),
@@ -145,7 +145,7 @@ describe('a serverless channel is one trace', () => {
       await sessionStore.set('alice', { userId: 'alice', label: 'new' } as any)
       await runChannelDisconnect(params())
       assert.equal(upgrades, 1)
-      assert.deepEqual(seen, ['request', 'account', 'new'])
+      assert.deepEqual(seen, ['account', 'account', 'new'])
     })
   }
 
@@ -155,6 +155,19 @@ describe('a serverless channel is one trace', () => {
     ['write access', {}, { readonly: true }],
     ['another organization', { orgId: 'a' }, { orgId: 'b' }],
     ['no impersonation marker', {}, { impersonated: { by: 'root' } }],
+    [
+      'an application field',
+      { role: 'admin' },
+      { role: 'viewer', projectId: 'p1' },
+    ],
+    ['a set', { can: new Set(['pay']) }, { can: new Set(['read']) }],
+    ['no limit', { limit: null }, {}],
+    ['a nested field', { can: { pay: true } }, { can: { pay: false } }],
+    [
+      'refreshable scopes',
+      { scopes: ['read'], scopesResolvedAt: 1 },
+      { scopes: ['read'] },
+    ],
     ['nothing stored yet', undefined, { scopes: ['read'] }],
   ]
   for (const [reason, stored, credential] of broader) {
@@ -195,16 +208,25 @@ describe('a serverless channel is one trace', () => {
     })
   }
 
-  test('messages reload a stored session that grants no more than the credential', async () => {
+  test('messages reload the same session whatever its field order or read time', async () => {
     const sessionStore = new InMemorySessionStore()
     pikkuState(null, 'package', 'singletonServices', {
       ...getSingletonServices(),
       sessionStore,
     })
-    await sessionStore.set('alice', { userId: 'alice', scopes: ['docs:read'] })
+    const stored = {
+      userId: 'alice',
+      scopes: ['b', 'a'],
+      scopesResolvedAt: 1,
+    }
+    await sessionStore.set('alice', stored as any)
     addHTTPMiddleware('*', [
       pikkuMiddleware(async (_services, { setInitialSession }, next) => {
-        setInitialSession?.({ userId: 'alice', scopes: ['docs:*'] })
+        setInitialSession?.({
+          scopes: ['a', 'b'],
+          scopesResolvedAt: 2,
+          userId: 'alice',
+        })
         await next()
       }),
     ])
