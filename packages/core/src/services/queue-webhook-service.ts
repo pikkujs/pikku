@@ -113,7 +113,8 @@ export class QueueWebhookService extends WebhookService {
  * `safeFetch`, so only hosts matching `config.webhook.allowedHosts` (when set)
  * are reached, private and internal hosts are refused unless listed in
  * `config.webhook.privateHosts`, and it times out after 30 seconds. Each attempt
- * is recorded when the service keeps delivery history.
+ * is recorded when the service keeps delivery history. A failed history write
+ * is logged and leaves the delivery outcome unchanged.
  *
  * @throws Error when the receiver does not answer with a 2xx status, so the
  * queue retries the job
@@ -163,14 +164,19 @@ export async function pikkuWebhookWorkerFunc(
   }
 
   if (deliveryId && services.webhookService) {
-    await services.webhookService
-      .recordAttempt(deliveryId, { statusCode, responseBody, error, delivered })
-      .catch((storeError) =>
-        services.logger.error(
-          `Failed to record webhook delivery attempt for ${deliveryId}`,
-          storeError
-        )
+    try {
+      await services.webhookService.recordAttempt(deliveryId, {
+        statusCode,
+        responseBody,
+        error,
+        delivered,
+      })
+    } catch (storeError) {
+      services.logger.error(
+        `Failed to record webhook delivery attempt for ${deliveryId}`,
+        storeError
       )
+    }
   }
 
   if (!delivered) {
