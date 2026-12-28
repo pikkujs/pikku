@@ -1,69 +1,141 @@
-import { createReadStream, createWriteStream } from 'fs'
-import { mkdir, rm, stat } from 'fs/promises'
-import { resolve } from 'path'
-import { pipeline } from 'stream/promises'
-import type { Readable } from 'stream'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import type { Logger } from './logger.js'
 
 /**
- * Scratch files for one unit of work, kept under a temporary directory.
- * `cleanup` deletes every file this instance wrote. Keys are joined to the
- * directory as given, so do not pass untrusted keys.
+ * Scratch files for one unit of work. Each instance owns a private directory
+ * beneath the configured root. Use trusted, relative file keys and obtain
+ * paths for external processors with `getTempFileAbsolutePath`. Finish all
+ * reads and external processing before calling `cleanup`.
  */
 export class TemporaryFileInstance {
-  private files: string[] = []
+  private directory?: Promise<string>
+  private readonly pending = new Set<Promise<unknown>>()
+  private readonly shutdown = new AbortController()
+  private removing?: Promise<void>
 
   constructor(
     private logger: Logger,
     private tempDir: string
   ) {
     this.tempDir = resolve(tempDir)
-    logger.debug(`Using temp dir ${this.tempDir}`)
+  }
+
+  private async createDirectory(): Promise<string> {
+    await mkdir(this.tempDir, { recursive: true })
+    return mkdtemp(join(this.tempDir, 'pikku-'))
+  }
+
+  private async withPath<T>(
+    key: string,
+    run: (path: string) => Promise<T>
+  ): Promise<T> {
+    if (this.shutdown.signal.aborted) {
+      throw new Error('Temporary file instance is closed')
+    }
+    if (
+      isAbsolute(key) ||
+      key.split(/[\\/]/).some((part) => !part || part === '.' || part === '..')
+    ) {
+      throw new Error(
+        'Expected a relative file key without empty or dot segments'
+      )
+    }
+    this.directory ??= this.createDirectory().catch((error) => {
+      this.directory = undefined
+      throw error
+    })
+    const task = this.directory.then((dir) => run(join(dir, key)))
+    this.pending.add(task)
+    try {
+      return await task
+    } finally {
+      this.pending.delete(task)
+    }
   }
 
   public getFile(key: string): ReadableStream | NodeJS.ReadableStream {
-    return createReadStream(`${this.tempDir}/${key}`)
+    return Readable.from(this.readFile(key), { objectMode: false })
+  }
+
+  private async *readFile(key: string) {
+    const path = await this.withPath(key, async (path) => path)
+    yield* createReadStream(path, { signal: this.shutdown.signal })
   }
 
   public async writeFile(
     key: string,
     stream: ReadableStream | NodeJS.ReadableStream
   ): Promise<void> {
-    await this.createDir(key)
-    const filePath = `${this.tempDir}/${key}`
-    const fileStream = createWriteStream(filePath)
-    await pipeline(stream as Readable, fileStream)
-    this.files.push(filePath)
-    this.logger.debug(`Wrote file: ${filePath}`)
+    await this.withPath(key, async (path) => {
+      const parent = dirname(path)
+      await mkdir(parent, { recursive: true })
+      const staging = await mkdtemp(join(parent, '.write-'))
+      try {
+        const part = join(staging, 'data')
+        await pipeline(stream, createWriteStream(part), {
+          signal: this.shutdown.signal,
+        })
+        await rename(part, path)
+        this.logger.debug(`Wrote file: ${path}`)
+      } finally {
+        await rm(staging, { recursive: true, force: true })
+      }
+    })
   }
 
   public async deleteFile(key: string): Promise<void> {
-    await rm(`${this.tempDir}/${key}`)
-    this.logger.debug(`Deleted file ${this.tempDir}/${key}`)
+    await this.withPath(key, async (path) => {
+      await rm(path)
+      this.logger.debug(`Deleted file ${path}`)
+    })
   }
 
   public async hasFile(key: string): Promise<boolean> {
-    try {
-      return !!(await stat(`${this.tempDir}/${key}`))
-    } catch {
-      return false
-    }
+    if (this.shutdown.signal.aborted) return false
+    return this.withPath(key, async (path) => {
+      try {
+        return (await stat(path)).isFile()
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          error.code === 'ENOENT'
+        )
+          return false
+        throw error
+      }
+    })
   }
 
   public async getTempFileAbsolutePath(key: string): Promise<string> {
-    await this.createDir(key)
-    return `${this.tempDir}/${key}`
+    return this.withPath(key, async (path) => {
+      await mkdir(dirname(path), { recursive: true })
+      return path
+    })
   }
 
-  private async createDir(key: string) {
-    const dir = `${this.tempDir}/${key}`.split('/').slice(0, -1).join('/')
-    if (!(await this.hasFile(dir))) {
-      await mkdir(dir, { recursive: true })
-    }
-  }
-
+  /**
+   * Ends the instance, cancels unfinished writes and removes all its files.
+   * May be called again, including after a filesystem error during removal.
+   */
   public async cleanup() {
-    await Promise.all(this.files.map((file) => rm(file)))
+    this.shutdown.abort()
+    this.removing ??= this.removeDirectory().finally(() => {
+      this.removing = undefined
+    })
+    await this.removing
+  }
+
+  private async removeDirectory() {
+    await Promise.allSettled(this.pending)
+    if (!this.directory) return
+    const dir = await this.directory
+    await rm(dir, { recursive: true, force: true })
+    this.directory = undefined
   }
 }
 
