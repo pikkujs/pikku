@@ -112,11 +112,14 @@ describe('a serverless channel is one trace', () => {
         ...getSingletonServices(),
         sessionStore,
       })
-      await sessionStore.set('alice', { userId: 'alice', orgId: 'account' })
+      await sessionStore.set('alice', {
+        userId: 'alice',
+        label: 'account',
+      } as any)
       const seen: (string | undefined)[] = []
       pikkuState(null, 'package', 'factories', {
         createWireServices: async (_services, { session }) => {
-          seen.push(session?.orgId)
+          seen.push((session as any)?.label)
           return {}
         },
       })
@@ -126,7 +129,7 @@ describe('a serverless channel is one trace', () => {
           async (_services, { setInitialSession, http }, next) => {
             assert.equal(http?.request?.path(), '/test-channel')
             upgrades++
-            setInitialSession?.({ userId: 'alice', orgId: 'request' })
+            setInitialSession?.({ userId: 'alice', label: 'request' } as any)
             await next()
           }
         ),
@@ -139,12 +142,80 @@ describe('a serverless channel is one trace', () => {
       })
       assert.equal(store.getChannel('ch-1').pikkuUserId, 'alice')
       await runChannelMessage(params(), 'one')
-      await sessionStore.set('alice', { userId: 'alice', orgId: 'new' })
+      await sessionStore.set('alice', { userId: 'alice', label: 'new' } as any)
       await runChannelDisconnect(params())
       assert.equal(upgrades, 1)
       assert.deepEqual(seen, ['request', 'account', 'new'])
     })
   }
+
+  const broader: Array<[string, object | undefined, object]> = [
+    ['more scopes', { scopes: ['admin'] }, { scopes: ['read'] }],
+    ['scopes the credential lacks', { scopes: ['read'] }, {}],
+    ['write access', {}, { readonly: true }],
+    ['another organization', { orgId: 'a' }, { orgId: 'b' }],
+    ['no impersonation marker', {}, { impersonated: { by: 'root' } }],
+    ['nothing stored yet', undefined, { scopes: ['read'] }],
+  ]
+  for (const [reason, stored, credential] of broader) {
+    test(`messages never gain rights over the connecting credential: ${reason}`, async () => {
+      wireChannel({ name: 'test', route: '/test-channel', auth: false })
+      const sessionStore = new InMemorySessionStore()
+      pikkuState(null, 'package', 'singletonServices', {
+        ...getSingletonServices(),
+        sessionStore,
+      })
+      if (stored) {
+        await sessionStore.set('alice', { userId: 'alice', ...stored })
+      }
+      const seen: unknown[] = []
+      pikkuState(null, 'package', 'factories', {
+        createWireServices: async (_services, { session }) => {
+          seen.push(session)
+          return {}
+        },
+      })
+      const session = { userId: 'alice', ...credential }
+      addHTTPMiddleware('*', [
+        pikkuMiddleware(async (_services, { setInitialSession }, next) => {
+          setInitialSession?.(session)
+          await next()
+        }),
+      ])
+      await runChannelConnect({
+        ...params(),
+        request: openingRequest(),
+        route: '/test-channel',
+        bubbleErrors: true,
+      })
+      // Signing in elsewhere afterwards must not reach this socket either.
+      await sessionStore.set('alice', { userId: 'alice', scopes: ['admin'] })
+      await runChannelMessage(params(), 'one')
+      assert.deepEqual(seen, [session, undefined])
+    })
+  }
+
+  test('messages reload a stored session that grants no more than the credential', async () => {
+    const sessionStore = new InMemorySessionStore()
+    pikkuState(null, 'package', 'singletonServices', {
+      ...getSingletonServices(),
+      sessionStore,
+    })
+    await sessionStore.set('alice', { userId: 'alice', scopes: ['docs:read'] })
+    addHTTPMiddleware('*', [
+      pikkuMiddleware(async (_services, { setInitialSession }, next) => {
+        setInitialSession?.({ userId: 'alice', scopes: ['docs:*'] })
+        await next()
+      }),
+    ])
+    await runChannelConnect({
+      ...params(),
+      request: openingRequest(),
+      route: '/test-channel',
+      bubbleErrors: true,
+    })
+    assert.equal(store.getChannel('ch-1').pikkuUserId, 'alice')
+  })
 
   test('a stopped upgrade preserves the response without registering a channel', async () => {
     addHTTPMiddleware('*', [
