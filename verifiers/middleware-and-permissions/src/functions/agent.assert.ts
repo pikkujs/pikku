@@ -15,7 +15,8 @@ import type {
   AgentThread,
   AgentMessage,
 } from '@pikku/core/agent'
-import type { AgentRunScore } from '@pikku/core/agent-scorer'
+import assert from 'node:assert/strict'
+import { gradeRun, type AgentRunScore } from '@pikku/core/agent-scorer'
 import {
   assertMiddlewareAndPermissions,
   type ExpectedEvent,
@@ -208,7 +209,7 @@ export async function testAgentRunWiring(
   return await assertMiddlewareAndPermissions(
     expected,
     async () => {
-      await runAgent(
+      const answer = await runAgent(
         'testAgent',
         {
           message: 'hello',
@@ -216,6 +217,25 @@ export async function testAgentRunWiring(
           resourceId: 'test-resource',
         },
         {}
+      )
+      const grade = (output: string) =>
+        gradeRun(
+          {
+            scorerName: 'confidence',
+            runId: answer.runId,
+            agentName: 'testAgent',
+            input: 'hello',
+            output,
+            toolCalls: [],
+            usage: answer.usage,
+          },
+          {},
+          { persist: false }
+        )
+      assert.equal((await grade('0.75')).score, 0.75)
+      await assert.rejects(
+        grade(answer.text),
+        /confidence.*score.*between 0 and 1/
       )
     },
     services.logger
