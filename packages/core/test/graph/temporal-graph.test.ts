@@ -40,6 +40,18 @@ const recording = () => {
   return { calls, service }
 }
 
+test('an exhausted record clock cannot write an invisible change', async () => {
+  const service = new InMemoryGraphService({
+    now: () => Number.MAX_SAFE_INTEGER,
+  })
+  const { follows } = social.use(service, 'team')
+  assert.equal(await follows.connect(alex, sam), true)
+  assert.equal(await follows.connect(alex, sam), false)
+  await assert.rejects(follows.disconnect(alex, sam), RangeError)
+  assert.equal(await follows.has(alex, sam), true)
+  assert.deepEqual(await follows.incoming(sam), [alex])
+})
+
 test('a temporal graph sends writes and reads to the temporal store', async () => {
   const { calls, service } = recording()
   const { follows } = social.use(service, 'team')

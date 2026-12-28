@@ -217,6 +217,11 @@ const bindReader = (
         kind,
       })
       for (const window of windows) {
+        if (!Number.isSafeInteger(window.end)) {
+          throw new RangeError(
+            `A window of series '${key.series}' ends outside the safe integers`
+          )
+        }
         if (!Number.isFinite(window.value)) {
           throw new RangeError(
             `The ${aggregation} of series '${key.series}' is out of range`

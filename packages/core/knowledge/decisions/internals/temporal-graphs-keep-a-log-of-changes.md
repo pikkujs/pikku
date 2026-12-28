@@ -36,7 +36,10 @@ and an invented start date would be indistinguishable from a recorded one.
 `recordedAt` is what makes an audit answer trustworthy, so no caller supplies
 it, and it rises strictly for each edge even within one millisecond or when the
 clock steps back. A read without `knownAt` applies no filter on it, so a write
-pushed ahead of the clock is still readable at once.
+pushed ahead of the clock is still readable at once. The in-memory provider
+refuses a write if its next record time would exceed JavaScript's safe integer
+range. It checks before updating either the history or the current edge, so a
+failed write leaves the two views consistent.
 
 ## Now is not only the clock
 

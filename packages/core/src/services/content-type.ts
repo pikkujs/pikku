@@ -36,5 +36,8 @@ export const guessContentType = (key: string): string | undefined => {
   const name = key.slice(key.lastIndexOf('/') + 1)
   const dot = name.lastIndexOf('.')
   if (dot <= 0) return undefined
-  return CONTENT_TYPES_BY_EXTENSION[name.slice(dot + 1).toLowerCase()]
+  const extension = name.slice(dot + 1).toLowerCase()
+  return Object.hasOwn(CONTENT_TYPES_BY_EXTENSION, extension)
+    ? CONTENT_TYPES_BY_EXTENSION[extension]
+    : undefined
 }
