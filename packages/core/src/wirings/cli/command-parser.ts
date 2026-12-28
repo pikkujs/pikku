@@ -358,6 +358,9 @@ export function parseCLIArguments(
   return parseArguments(args, programName, allMeta).result
 }
 
+const hasUnknownOption = ({ errors }: ParsedCommand): boolean =>
+  errors.some((error) => error.startsWith('Unknown option:'))
+
 /**
  * Naming a runnable group runs the group when it is given an argument, and its
  * default command otherwise. The two can type a flag differently, which decides
@@ -463,9 +466,12 @@ function parseArguments(
   ) {
     const depth = result.commandPath.length
     const group = parseArguments(args, programName, allMeta, depth)
+    // A short option only the default command defines is not the group's.
+    const misread = hasUnknownOption(group.result) && !hasUnknownOption(result)
     if (
-      group.positionals.length > 0 ||
-      group.result.commandPath.length !== depth
+      !misread &&
+      (group.positionals.length > 0 ||
+        group.result.commandPath.length !== depth)
     ) {
       return group
     }
