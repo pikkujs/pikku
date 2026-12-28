@@ -1,11 +1,12 @@
+import {
+  createClientRenderer,
+  type CorePikkuCLIClientRender,
+} from './client-renderer.js'
+import { runChannelClient } from './channel-client.js'
+import { shouldShowCLIHelp } from '../help.js'
 import { pikkuState } from '../../../pikku-state.js'
-import type { CorePikkuCLIRender, CLIMeta } from '../cli.types.js'
+import type { CLIMeta } from '../cli.types.js'
 import { generateCommandHelp, parseCLIArguments } from '../command-parser.js'
-
-// knowledge: decisions/internals/cli-stdout-is-reserved-for-machine-readable-output.md
-const defaultJSONRenderer: CorePikkuCLIRender<any> = (_services, data) => {
-  console.log(JSON.stringify(data))
-}
 
 /**
  * Runs a CLI program whose commands execute on a server, sending each parsed command over a pikku WebSocket and rendering the result locally.
@@ -25,8 +26,8 @@ export async function executeCLIViaChannel({
   programName: string
   pikkuWS: any // a CorePikkuWebsocket
   args?: string[]
-  renderers?: Record<string, CorePikkuCLIRender<any>>
-  defaultRenderer?: CorePikkuCLIRender<any>
+  renderers?: Record<string, CorePikkuCLIClientRender<any>>
+  defaultRenderer?: CorePikkuCLIClientRender<any>
 }): Promise<void> {
   const cliMeta = pikkuState(null, 'cli', 'meta')
   if (!cliMeta || !('programs' in cliMeta)) {
@@ -45,7 +46,7 @@ export async function executeCLIViaChannel({
   const parsed = parseCLIArguments(args, programName, allCLIMeta)
 
   // Parsed first so that `<command> --help` resolves to that command's help.
-  if (args.includes('--help') || args.includes('-h') || args.length === 0) {
+  if (shouldShowCLIHelp(args, parsed.commandPath)) {
     const helpText = generateCommandHelp(
       programName,
       allCLIMeta,
@@ -60,7 +61,8 @@ export async function executeCLIViaChannel({
     const hasUnknownCommand = parsed.errors.some(
       (error) =>
         error.startsWith('Unknown command:') ||
-        error.startsWith('Command not found:')
+        error.startsWith('Command not found:') ||
+        error.startsWith('Missing subcommand:')
     )
 
     if (hasUnknownCommand) {
@@ -81,50 +83,34 @@ export async function executeCLIViaChannel({
   const data = { ...parsed.positionals, ...parsed.options }
 
   const commandId = parsed.commandPath.join('.')
-  const renderer =
-    renderers[commandId] || defaultRenderer || defaultJSONRenderer
+  const render = createClientRenderer(renderers, defaultRenderer)
 
-  return new Promise((resolve, reject) => {
-    const commandRoute = pikkuWS.getRoute('command')
+  if (Object.hasOwn(data, 'command')) {
+    throw new Error(
+      'The "command" argument is reserved for routing. Use raw CLI mode to pass it as data.'
+    )
+  }
 
-    const responseHandler = async (response: any) => {
+  const commandRoute = pikkuWS.getRoute('command')
+  return runChannelClient<unknown, void>({
+    socket: pikkuWS.ws,
+    subscribe: (handler) => commandRoute.subscribe(commandId, handler),
+    unsubscribe: (handler) => commandRoute.unsubscribe(commandId, handler),
+    send: () => commandRoute.send(commandId, data),
+    closed: undefined,
+    receive: (response, write, complete) => {
       if (
-        response?.action === 'cli-control' &&
-        response?.event === 'complete'
+        response &&
+        typeof response === 'object' &&
+        'action' in response &&
+        response.action === 'cli-control' &&
+        'event' in response &&
+        response.event === 'complete'
       ) {
-        commandRoute.unsubscribe(commandId, responseHandler)
-        pikkuWS.ws.close()
-        resolve(undefined)
+        complete()
         return
       }
-
-      // A CLI channel response is rendered off-process: there are no services
-      // to hand the renderer, and every CLI renderer ignores the argument.
-      try {
-        await renderer(null as never, response, undefined)
-      } catch (error) {
-        reject(error)
-      }
-    }
-
-    commandRoute.subscribe(commandId, responseHandler)
-
-    pikkuWS.ws.addEventListener('close', () => {
-      commandRoute.unsubscribe(commandId, responseHandler)
-      resolve(undefined)
-    })
-
-    pikkuWS.ws.addEventListener('error', (error: any) => {
-      commandRoute.unsubscribe(commandId, responseHandler)
-      reject(error)
-    })
-
-    if (pikkuWS.ws.readyState === 1) {
-      commandRoute.send(commandId, data)
-    } else {
-      pikkuWS.ws.addEventListener('open', () => {
-        commandRoute.send(commandId, data)
-      })
-    }
+      write(() => render(commandId, response))
+    },
   })
 }

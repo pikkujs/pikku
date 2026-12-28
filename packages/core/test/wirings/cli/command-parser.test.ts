@@ -123,6 +123,147 @@ const testMeta: CLIMeta = {
 }
 
 describe('Command Parser', () => {
+  describe('command selection with options', () => {
+    const meta: CLIMeta = {
+      programs: {
+        app: {
+          program: 'app',
+          options: {
+            verbose: { description: 'verbose', short: 'v', type: 'boolean' },
+            backend: { description: 'backend', short: 'b', type: 'string' },
+          },
+          commands: {
+            all: {
+              isDefault: true,
+              pikkuFuncId: 'generate',
+              options: {
+                output: { description: 'Output', type: 'string', short: 'o' },
+              },
+              positionals: [{ name: 'files', required: false, variadic: true }],
+            },
+            view: {
+              pikkuFuncId: '',
+              options: {
+                page: {
+                  description: 'Page number',
+                  type: 'number',
+                  short: 'p',
+                },
+              },
+              positionals: [],
+              subcommands: {
+                show: {
+                  isDefault: true,
+                  pikkuFuncId: 'show',
+                  options: {
+                    verbose: {
+                      description: 'verbose',
+                      short: 'V',
+                      type: 'boolean',
+                    },
+                  },
+                  positionals: [],
+                },
+                history: {
+                  pikkuFuncId: 'history',
+                  positionals: [],
+                  options: {},
+                },
+              },
+            },
+          },
+        },
+      },
+      renderers: {},
+    }
+    const parse = (...args: string[]) => parseCLIArguments(args, 'app', meta)
+
+    test('a value after a flag is not an explicit command', () => {
+      for (const args of [
+        ['--backend', 'view'],
+        ['--backend=view'],
+        ['-b', 'view'],
+      ]) {
+        const result = parse(...args, '-o', 'api')
+        assert.deepStrictEqual(result.commandPath, ['all'])
+        assert.deepStrictEqual(result.options, {
+          backend: 'view',
+          output: 'api',
+        })
+        assert.deepStrictEqual(result.errors, [])
+      }
+    })
+
+    test('program and group flags can precede command names', () => {
+      const result = parse(
+        '-v',
+        '--backend',
+        'api',
+        'view',
+        '-p',
+        '-2',
+        'history'
+      )
+      assert.deepStrictEqual(result.commandPath, ['view', 'history'])
+      assert.deepStrictEqual(result.options, {
+        verbose: true,
+        backend: 'api',
+        page: -2,
+      })
+      assert.deepStrictEqual(result.errors, [])
+    })
+
+    test('a group with no explicit child selects its default, preserving earlier aliases', () => {
+      const result = parse('-v', 'view', '--page', '3')
+      assert.deepStrictEqual(result.commandPath, ['view', 'show'])
+      assert.deepStrictEqual(result.options, { verbose: true, page: 3 })
+      assert.deepStrictEqual(result.errors, [])
+    })
+
+    test('help stops at the explicitly requested level', () => {
+      assert.deepStrictEqual(parse('--help').commandPath, [])
+      assert.strictEqual(parse('view', '-h').options.help, true)
+      assert.match(
+        generateCommandHelp('app', meta, ['view']),
+        /show\s+\(default\)/
+      )
+      assert.deepStrictEqual(parse('-v', 'view', '-h').commandPath, ['view'])
+      assert.deepStrictEqual(parse('-h', 'view', 'history').commandPath, [
+        'view',
+        'history',
+      ])
+    })
+
+    test('a misspelled command is never replaced with a default', () => {
+      assert.match(
+        parse('--backend', 'api', 'oops').errors[0]!,
+        /^Unknown command: oops/
+      )
+      assert.match(
+        parse('view', 'oops').errors[0]!,
+        /^Unknown command: view oops/
+      )
+    })
+
+    test('an unknown long flag cannot swallow a following command', () => {
+      const result = parse('--extra', 'view')
+      assert.deepStrictEqual(result.commandPath, ['view', 'show'])
+      assert.deepStrictEqual(result.errors, [])
+      assert.equal(result.warnings.length, 1)
+    })
+
+    test('the delimiter keeps flag-shaped positionals literal, even for an implicit command', () => {
+      const result = parse('--', '--help', '-h', 'view')
+      assert.deepStrictEqual(result.commandPath, ['all'])
+      assert.deepStrictEqual(result.positionals.files, ['--help', '-h', 'view'])
+      assert.deepStrictEqual(result.errors, [])
+      assert.deepStrictEqual(parse('all', '-2', '-').positionals.files, [
+        '-2',
+        '-',
+      ])
+    })
+  })
+
   describe('parseCLIArguments', () => {
     test('should parse simple command with required positional', () => {
       const result = parseCLIArguments(['greet', 'Alice'], 'test-cli', testMeta)
