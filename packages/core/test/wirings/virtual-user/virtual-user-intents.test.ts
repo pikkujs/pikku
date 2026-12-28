@@ -123,6 +123,34 @@ describe('intent stack', () => {
     assert.equal(stack.records()[0]!.status, 'open')
   })
 
+  test('resume cannot interrupt the only active intent', () => {
+    const stack = new IntentStack(
+      sources(1),
+      createRng(1),
+      profileWith({ continue: 0, suspend: 0, resume: 1, abandon: 0 })
+    )
+    stack.next(0)
+    assert.equal(stack.next(1)!.move, 'continue')
+    const [active] = stack.records()
+    assert.equal(active!.suspensions, 0)
+    assert.deepEqual(active!.steps, [0, 1])
+  })
+
+  for (const finish of ['complete', 'stuck'] as const) {
+    test(`after ${finish} the next suspended intent is reopened`, () => {
+      const stack = new IntentStack(sources(2), createRng(1), ONLY_SUSPEND)
+      const first = stack.next(0)!
+      stack.next(1)
+      stack[finish]()
+      const next = stack.next(2)!
+      assert.equal(next.intent.id, first.intent.id)
+      assert.equal(next.move, 'resume')
+      assert.equal(next.intent.status, 'open')
+      assert.equal(next.intent.suspensions, 1)
+      assert.deepEqual(next.intent.steps, [0, 2])
+    })
+  }
+
   test('abandoning is final — the user does not quietly come back to it', () => {
     const stack = new IntentStack(sources(1), createRng(1), ONLY_ABANDON)
     stack.next(0)

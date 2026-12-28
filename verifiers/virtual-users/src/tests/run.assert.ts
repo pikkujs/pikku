@@ -14,6 +14,7 @@ import { pikkuVirtualUser } from '@pikku/better-auth'
 import { LocalVariablesService } from '@pikku/core/services'
 import { runQueueJob } from '@pikku/core/queue'
 import { runScheduledTask } from '@pikku/core/scheduler'
+import { runVirtualUser } from '@pikku/core/virtual-user'
 
 import { boot, HOUR } from './boot.js'
 
@@ -94,6 +95,15 @@ const startApp = async (gateOpen: boolean) => {
   }
 }
 
+const scriptedResponse = (object: unknown) => ({
+  text: '',
+  object,
+  toolCalls: [],
+  toolResults: [],
+  usage: { inputTokens: 1, outputTokens: 1 },
+  finishReason: 'stop' as const,
+})
+
 /** The virtual user's turns, scripted: read the endpoint, call it, finish. */
 const scriptedRunner = (rpcName = 'whoAmI') => {
   const actions = [
@@ -103,14 +113,7 @@ const scriptedRunner = (rpcName = 'whoAmI') => {
   ]
   let turn = 0
   return {
-    run: async () => ({
-      text: '',
-      object: actions[turn++] ?? actions[2],
-      toolCalls: [],
-      toolResults: [],
-      usage: { inputTokens: 1, outputTokens: 1 },
-      finishReason: 'stop',
-    }),
+    run: async () => scriptedResponse(actions[turn++] ?? actions[2]),
   }
 }
 
@@ -125,6 +128,74 @@ const dueNow = {
   maxIntervalMs: 3 * HOUR,
   nextRunAt: new Date(Date.now() - 1000),
 }
+
+const guestVisit = {
+  virtualUser: {
+    id: 'guest',
+    email: 'guest@virtualuser.invalid',
+    name: 'Guest',
+    jobTitle: 'Visitor',
+    roles: [],
+    tags: [],
+    goals: [],
+    runnable: true,
+  },
+  virtualUserId: 'guest',
+}
+
+test('a visit resumes its original goal and spends only its last write on a double click', async () => {
+  const reminders: boolean[] = []
+  const actions = [
+    { kind: 'describe', rpcName: 'rename' },
+    { kind: 'complete' },
+    { kind: 'call', rpcName: 'rename', args: {} },
+  ]
+  let writes = 0
+  const run = await runVirtualUser({
+    ...guestVisit,
+    goals: ['choose a display name', 'check my preferences'],
+    catalogue: [
+      {
+        name: 'rename',
+        readonly: false,
+        inputSchema: { type: 'object', properties: {} },
+      },
+    ],
+    seed: 1,
+    tuning: {
+      repeatRate: 1,
+      moves: { continue: 0, suspend: 1, resume: 0, abandon: 0 },
+    },
+    budget: { steps: 4, mutations: 1 },
+    target: {
+      async call() {
+        writes++
+        return { status: 204, ok: true, body: undefined, serialized: '' }
+      },
+    },
+    model: 'scripted',
+    llm: async ({ messages }) => {
+      reminders.push(
+        messages.some(
+          (m) =>
+            typeof m.content === 'string' && m.content.includes('pulled away')
+        )
+      )
+      return scriptedResponse(actions.shift())
+    },
+  })
+  assert.deepEqual(reminders, [false, false, true])
+  assert.deepEqual(
+    run.intents.map(({ status, suspensions }) => [status, suspensions]),
+    [
+      ['open', 1],
+      ['completed', 0],
+    ]
+  )
+  assert.equal(writes, 1)
+  assert.equal(run.tally.mutations, 1)
+  assert.equal(run.stoppedBy, 'budget-mutations')
+})
 
 describe('a scheduled virtual user run signs in and uses the app', () => {
   let app: Awaited<ReturnType<typeof startApp>>
