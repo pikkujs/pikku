@@ -105,6 +105,28 @@ test('cleanup cancels an open input and waits for the writer to release its file
   assert.deepEqual(await readdir(root), [])
 })
 
+test('cleanup cancels a stalled web stream', async () => {
+  await using ctx = await fixture()
+  const { root, files } = ctx
+  let cancelled = false
+  const input = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('first chunk'))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  const failed = assert.rejects(files.writeFile('pending', input), {
+    name: 'AbortError',
+  })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  await files.cleanup()
+  await failed
+  assert.equal(cancelled, true)
+  assert.deepEqual(await readdir(root), [])
+})
+
 test('file keys must identify a file beneath the instance directory', async () => {
   await using ctx = await fixture()
   const { root, files } = ctx
