@@ -82,6 +82,13 @@ types.
   (best root picked, what it holds reported) rather than dropped; under
   `maxTotalSpans` pressure such traces are dropped unreported, the documented
   cost of bounded memory, and their later spans start a fresh run.
+  A single trace must also fit `maxTotalSpans`. When a pending trace fills
+  the budget and its root arrives, the last child gives up its slot. None
+  of the children have been announced yet. This keeps the root and the
+  earliest observations without retracting events. A zero budget records
+  nothing. Only an accepted non-database frame refreshes a closed run.
+  Duplicate frames, rejected children and database activity leave its place
+  in the eviction order unchanged.
 - **Boundary failures.** A failed boundary span (a failed publish) is not a hop
   and not a health key (counting only failures would read as a 100% error rate).
   It is a real failure of the hop it hangs off, caught or not. That hop is
@@ -92,5 +99,7 @@ types.
   `failure` (the publishing hop, the publish's error). A boundary root is
   covered by the run's own outcome.
 - **Verifier.** The runtime tests exercise SDK start and end frames without an HTTP destination. The live feed tests verify snapshot and event ordering.
+  The generated tracing verifier finishes two RPCs before their HTTP root
+  and checks that the two-slot snapshot includes the root.
 - **Outcome `denied`** is a guess from the error class or an HTTP 401/403, as in
   the city's former assembler.

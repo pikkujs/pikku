@@ -3,6 +3,7 @@ import { before, beforeEach, describe, test } from 'node:test'
 
 import '../.pikku/pikku-bootstrap.gen.js'
 import { fetch } from '@pikku/core/http'
+import { createRunStitcher } from '@pikku/core/otlp/runs'
 import { LocalVariablesService } from '@pikku/core/services'
 import type { PikkuWorkflowService } from '@pikku/core/workflow'
 import { createConfig, createSingletonServices, tracer } from './services.js'
@@ -146,6 +147,22 @@ const spanNamed = (name: string) => {
 }
 
 describe('the function runner records a span per hop', () => {
+  test('a two-span budget keeps the HTTP root when both RPCs finish first', async () => {
+    await post('/trace/rpc')
+    const runs = createRunStitcher({ limits: { maxTotalSpans: 2 } })
+    const leaf = spanNamed('traceRpcLeaf')
+    const middle = spanNamed('traceRpcMiddle')
+    const root = spanNamed('traceRpcChain')
+    for (const span of [leaf, middle, root]) runs.end(span, Date.now())
+    const { recent } = runs.snapshot(Date.now())
+    assert.equal(recent.length, 1)
+    assert.equal(recent[0]!.rootSpanId, root.spanId)
+    assert.deepEqual(
+      recent[0]!.hops.map((hop) => hop.spanId).sort(),
+      [leaf.spanId, root.spanId].sort()
+    )
+  })
+
   test('http -> rpc -> rpc is three spans in one trace, each the child of the last', async () => {
     const response = await post('/trace/rpc')
     const chain = spanNamed('traceRpcChain')
