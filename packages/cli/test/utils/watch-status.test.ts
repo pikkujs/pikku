@@ -90,6 +90,25 @@ describe('which files count', () => {
     }
   })
 
+  test('the cache inlang writes on every message compile never counts', () => {
+    for (const root of ['src', 'apps/web']) {
+      const cache = `/home/me/.studio/app/${root}/emails/project.inlang/cache/plugins/2sy648wh9sugi`
+      assert.equal(isIgnoredByWatcher(cache, dirs), true, cache)
+      assert.equal(classifyChange(cache, dirs), null, cache)
+    }
+    assert.equal(
+      classifyChange(
+        '/home/me/.studio/app/src/emails/project.inlang/settings.json',
+        dirs
+      ),
+      'codegen'
+    )
+    assert.equal(
+      classifyChange('/home/me/.studio/app/src/cache/store.ts', dirs),
+      'codegen'
+    )
+  })
+
   test('compiled and generated frontend files count, as tsc reads them', () => {
     for (const path of [
       '/home/me/.studio/app/apps/web/src/paraglide/messages/_index.js',

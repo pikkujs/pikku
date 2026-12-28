@@ -84,6 +84,10 @@ const insideRoot = (path: string, root: string): string | null => {
 const isSkippedDir = (part: string) =>
   part.startsWith('.') || SKIPPED_DIRS.has(part)
 
+/** `<name>.inlang/cache`: compiling messages rewrites it, and each codegen pass compiles the emails package's. */
+const isInlangCache = (parts: string[]) =>
+  parts.some((part, i) => part === 'cache' && parts[i - 1]?.endsWith('.inlang'))
+
 /**
  * Judged only below the watched root: a project may well live under a path such
  * as `~/.pikkustudio/local`. Generated files are skipped where codegen writes
@@ -98,11 +102,16 @@ const isSkippedBelow = (
     const rel = insideRoot(path, root)
     if (rel === null) continue
     const parts = rel.split('/')
-    return parts.some((part) => isSkippedDir(part) || isGenerated(part))
+    return (
+      isInlangCache(parts) ||
+      parts.some((part) => isSkippedDir(part) || isGenerated(part))
+    )
   }
   for (const root of typecheckDirs) {
     const rel = insideRoot(path, root)
-    if (rel !== null) return rel.split('/').some(isSkippedDir)
+    if (rel === null) continue
+    const parts = rel.split('/')
+    return isInlangCache(parts) || parts.some(isSkippedDir)
   }
   return false
 }
