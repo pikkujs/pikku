@@ -30,7 +30,9 @@ export interface OtlpLive {
   readonly closed: boolean
   /** Drains what is queued, then returns the stitcher's snapshot: events with a greater `seq` follow it. */
   snapshot(): RunSnapshot
-  /** Stops the timers, publishes what is left and stops accepting frames. Safe to call twice. */
+  /** Stop accepting frames and cancel timers before the final publish. Safe to call twice.
+   * The call is synchronous. Pending publisher promises can settle after it returns.
+   */
   close(): void
   /** Counters for tests and the debug surface; nothing here is a contract. */
   stats(): { queued: number; dropped: number; publishFailures: number }
@@ -56,7 +58,7 @@ export interface OtlpLiveOptions {
   serviceName: string
   /** How often the queue is drained into the stitcher and the batch published. Default 75. */
   flushMs?: number
-  /** Frames held between drains; past it the OLDEST is dropped. Default 5000. */
+  /** Frames held between drains. Drop the oldest on overflow. Zero drops every frame. Default 5000. */
   maxQueue?: number
   /** How often the stitcher settles, expires and emits health. Default 1000. */
   sweepMs?: number
@@ -83,6 +85,10 @@ class BoundedQueue<T> {
     this.items = new Array(capacity)
   }
   push(item: T): void {
+    if (this.capacity === 0) {
+      this.dropped++
+      return
+    }
     if (this.size === this.capacity) {
       this.items[this.head] = item
       this.head = (this.head + 1) % this.capacity
@@ -241,10 +247,10 @@ export const createOtlpLive = (options: OtlpLiveOptions) => {
     },
     close: () => {
       if (closed) return
-      sweep()
       closed = true
       stopDrain()
       stopSweep()
+      sweep()
     },
     stats: () => ({
       queued: queue.length,
