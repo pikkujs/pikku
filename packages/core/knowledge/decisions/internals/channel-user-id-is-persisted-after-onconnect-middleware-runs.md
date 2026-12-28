@@ -13,16 +13,20 @@ reads `userSession.getPikkuUserId()` and calls `channelStore.setPikkuUserId`
 _after_ `runChannelLifecycleWithMiddleware` has executed the `onConnect`
 lifecycle, not before.
 
-Auth middleware runs as part of that lifecycle — it is what inspects the upgrade
-request's cookie or token and calls `setInitialSession`. Before it runs there is no
-`pikkuUserId` to store, so an earlier write would persist `undefined` and the
-channel would stay anonymous for its whole life. That mapping is what
-`runChannelMessage` and `runChannelDisconnect` later use to rehydrate the session
-from the `sessionStore` on each subsequent invocation, since serverless keeps
-nothing in memory between them.
+For an HTTP upgrade, local and serverless connections both run the `*` HTTP
+middleware before opening. If the middleware stops before `next()`, the
+runner leaves the channel unregistered. A provider returning HTTP keeps the
+middleware's rejection status or receives 403 if none was set. Providers
+that use `bubbleErrors` receive a rejection they can use to close the socket.
 
-**What this rules out:** moving the `setPikkuUserId` call up next to
-`channelStore.addChannel` to group the store writes together, and assuming a
-session exists on the wire before `onConnect` has completed. It also means an
-`onConnect` handler that throws leaves the channel with no user mapping — the
-error path deliberately does not persist one.
+The upgrade may establish the caller with `setInitialSession`. This does
+not write a new session to storage. The connect hook sees the validated
+opening data and can still change or clear the session. When there is no
+hook, the runner resolves the user from the upgrade session. Each later
+invocation looks up that user in `sessionStore` to get the current session.
+
+Registering before the hook makes channel state available during connect.
+A failed setup or hook removes its registration. An unsuccessful duplicate
+registration must leave the existing connection alone. The serverless host
+owns the actual upgrade because a Fetch `Response` cannot represent status
+101. A failed connect uses the supplied Pikku HTTP response.

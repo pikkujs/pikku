@@ -188,8 +188,10 @@ export async function joinRoom(
       return
   }
   const active = hub.subscriptions(topic)
+  const now = hub.now()
   for (const sub of active) {
     if (!('lifecycle' in sub)) continue
+    if (sub.expiresAt !== undefined && sub.expiresAt <= now) continue
     const id = sub.channelId
     const stored = cached.get(id)
     // Eviction and concurrent joins can leave an active subscriber without a cache entry.
