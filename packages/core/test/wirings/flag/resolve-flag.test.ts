@@ -30,14 +30,14 @@ test('only an own property can supply a flag row or subject override', () => {
       available: true,
       capable: true,
     })
-    const actor = session([], name)
+    const subjectSession = session([], name)
     assert.equal(
-      resolveFlag('sandboxes', undefined, actor, config()).available,
+      resolveFlag('sandboxes', undefined, subjectSession, config()).available,
       false
     )
     const explicit = config({ overrides: { [name]: true } })
     assert.equal(
-      resolveFlag('sandboxes', undefined, actor, explicit).available,
+      resolveFlag('sandboxes', undefined, subjectSession, explicit).available,
       true
     )
   }
