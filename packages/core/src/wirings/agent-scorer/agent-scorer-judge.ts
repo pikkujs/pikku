@@ -60,9 +60,11 @@ const formatToolValue = (value: unknown): string => {
   if (text === undefined) {
     return 'nothing'
   }
-  return text.length > TOOL_VALUE_LIMIT
-    ? `${text.slice(0, TOOL_VALUE_LIMIT)}… (truncated)`
-    : text
+  if (text.length <= TOOL_VALUE_LIMIT) return text
+  // Leave the entire code point out when it straddles the UTF-16 limit.
+  const last = text.codePointAt(TOOL_VALUE_LIMIT - 1)!
+  const end = last > 0xffff ? TOOL_VALUE_LIMIT - 1 : TOOL_VALUE_LIMIT
+  return `${text.slice(0, end)}… (truncated)`
 }
 
 /**
@@ -86,12 +88,13 @@ const formatToolValue = (value: unknown): string => {
  */
 export const buildJudgePrompt = (
   judge: ScorerJudgeConfig,
-  input: ScorerInput
+  input: ScorerInput,
+  requiresReference = false
 ): string => {
   if (judge.prompt) return judge.prompt(input)
 
   const sections = [`User asked:\n${input.input}`]
-  if (input.reference !== undefined) {
+  if (requiresReference && input.reference !== undefined) {
     sections.push(`Reference answer:\n${input.reference}`)
   }
   sections.push(`Assistant answered:\n${input.output}`)
@@ -152,7 +155,7 @@ export const runJudge = async (
     {
       id: globalThis.crypto.randomUUID(),
       role: 'user',
-      content: buildJudgePrompt(judge, input),
+      content: buildJudgePrompt(judge, input, scorer.requiresReference),
       createdAt: new Date(),
     },
   ]
