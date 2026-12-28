@@ -142,6 +142,8 @@ jobs:
       - name: Pack what git does not track
         run: |
           git ls-files --others --ignored --exclude-standard | grep -v '^node_modules/\|/node_modules/' > "$RUNNER_TEMP/prepared.list" || true
+          # Git does not list empty folders, and a local Postgres data folder does not open without its own.
+          find . \( -name node_modules -o -path ./.git \) -prune -o -type d -empty -print >> "$RUNNER_TEMP/prepared.list"
           wc -l "$RUNNER_TEMP/prepared.list"
           tar -czf "$RUNNER_TEMP/prepared.tar.gz" -T "$RUNNER_TEMP/prepared.list"
           ls -lh "$RUNNER_TEMP/prepared.tar.gz"
