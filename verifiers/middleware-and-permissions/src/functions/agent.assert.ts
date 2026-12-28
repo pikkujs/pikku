@@ -1,3 +1,5 @@
+import { deepStrictEqual } from 'node:assert'
+import { InMemoryAgentRunStateService } from '@pikku/core/services'
 import { streamAgent, runAgent } from '@pikku/core/agent'
 import type { AgentStreamEvent, AgentStreamChannel } from '@pikku/core/agent'
 import type {
@@ -144,8 +146,8 @@ export async function testAgentStreamWiring(
   const services = {
     ...singletonServices,
     agentRunner: new MockAgentRunner(),
-    agentRunState: new MockAgentRunState(),
-    agentStorage: new MockAgentStorage(),
+    agentRunState: new InMemoryAgentRunStateService(),
+    agentStorage: undefined,
   }
 
   const events: AgentStreamEvent[] = []
@@ -184,6 +186,12 @@ export async function testAgentStreamWiring(
         channel,
         {}
       )
+      const [run] = await services.agentRunState.getRunsByThread('test-thread')
+      deepStrictEqual(run?.usage, {
+        inputTokens: 10,
+        outputTokens: 5,
+        model: 'test',
+      })
     },
     services.logger
   )
