@@ -462,7 +462,7 @@ export function generateAddonFromOpenAPI(
   })
 
   // Generate typed API service class with route map
-  files[`src/${name}-api.service.ts`] = generateServiceFile(
+  files[`src/services/${name}-api.service.ts`] = generateServiceFile(
     spec,
     opPairs,
     vars,
@@ -1620,7 +1620,7 @@ function generateServiceFile(
       return (typeof result === 'object' && result !== null && !Array.isArray(result) ? _toCamelCase(result) : result) as T`
     : 'return JSON.parse(text) as T'
 
-  return `${credential === 'secret' ? `import type { ${pascalName}Secrets } from './${name}.secret.js'\n` : ''}import { ${errorClasses.join(', ')} } from '@pikku/core/errors'
+  return `${credential === 'secret' ? `import type { ${pascalName}Secrets } from '../${name}.secret.js'\n` : ''}import { ${errorClasses.join(', ')} } from '@pikku/core/errors'
 import type { TypedVariablesService } from '#pikku/addon/variables/pikku-variables.gen.js'
 
 const ROUTES: Record<string, { path: string[], query: string[], headers: string[], body?: 'form' | 'multipart', bodyKey?: 'data' | 'body', errors?: Record<number, string> }> = ${JSON.stringify(routes, null, 2)}

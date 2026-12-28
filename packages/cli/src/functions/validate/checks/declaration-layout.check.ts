@@ -119,8 +119,47 @@ function declarations(root: SgNode) {
   return found
 }
 
+// An error is thrown and a React error boundary can only be a class, so neither is a service.
+const NOT_A_SERVICE = /(?:Error|Exception|^Component|^PureComponent)$/
+
+/** The top-level classes of a file that belong in a service. `declare class` only describes one that is elsewhere. */
+function services(root: SgNode) {
+  const found: string[] = []
+  function collect(node: SgNode | null, name?: string) {
+    if (
+      !node ||
+      !['class_declaration', 'abstract_class_declaration', 'class'].includes(
+        String(node.kind())
+      )
+    )
+      return
+    const base = node
+      .children()
+      .find((child) => child.kind() === 'class_heritage')
+      ?.children()
+      .find((child) => child.kind() === 'extends_clause')
+      ?.field('value')
+    const extended = base?.field('property')?.text() ?? base?.text()
+    if (extended && NOT_A_SERVICE.test(extended)) return
+    found.push(name ?? node.field('name')?.text() ?? 'default')
+  }
+  for (const statement of root.children()) {
+    const declaration =
+      statement.kind() === 'export_statement'
+        ? (statement.field('declaration') ?? statement.field('value'))
+        : statement
+    collect(declaration)
+    if (declaration?.kind() !== 'lexical_declaration') continue
+    for (const variable of declaration.children())
+      if (variable.kind() === 'variable_declarator')
+        collect(variable.field('value'), variable.field('name')?.text())
+  }
+  return found
+}
+
 export const declarationLayout = pikkuCheck({
-  title: 'Pikku declarations use their owning directory and file suffix',
+  title:
+    'Pikku declarations and services use their owning directory and file suffix',
   scope: 'package',
   applies: ({ files }) =>
     files.exists('pikku.config.json') && files.exists('src'),
@@ -129,12 +168,27 @@ export const declarationLayout = pikkuCheck({
       if (/\.(?:gen|d|spec|test)\.tsx?$/.test(path)) continue
       const inFunctions = path.startsWith('src/functions/')
       const source = await files.read(path)
-      if (source === undefined || (!inFunctions && !source.includes('pikku')))
-        continue
-      const found = declarations(
-        parse(path.endsWith('.tsx') ? Lang.Tsx : Lang.TypeScript, source).root()
+      if (
+        source === undefined ||
+        (!inFunctions && !/pikku|\bclass\b/.test(source))
       )
-      if (inFunctions && !found.size) {
+        continue
+      const root = parse(
+        path.endsWith('.tsx') ? Lang.Tsx : Lang.TypeScript,
+        source
+      ).root()
+      const found = declarations(root)
+      const classes = /^src\/services\/.+\.service\.ts$/.test(path)
+        ? []
+        : services(root)
+      for (const name of classes) {
+        report.error('service-layout', {
+          path,
+          message: `${path} declares the class ${name} outside a service file`,
+          fix: `Move ${name} to src/services/<name>.service.ts, create it once in services.ts and take it from the services. Without state of its own, make it plain functions in lib/.`,
+        })
+      }
+      if (inFunctions && !found.size && !classes.length) {
         report.error('function-file-empty', {
           path,
           message: `${path} contains no exported Pikku declaration`,

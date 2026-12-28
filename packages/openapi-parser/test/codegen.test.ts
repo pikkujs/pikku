@@ -459,7 +459,7 @@ describe('display name sanitization', () => {
       oauth: false,
       secret: false,
     })
-    const serviceFile = files['src/test-api-api.service.ts']
+    const serviceFile = files['src/services/test-api-api.service.ts']
     assert.ok(serviceFile, 'service file should exist')
 
     // The display name should not break string literals
@@ -663,7 +663,7 @@ describe('service file generation', () => {
       oauth: false,
       secret: false,
     })
-    const serviceFile = files['src/test-api-api.service.ts']
+    const serviceFile = files['src/services/test-api-api.service.ts']
     assert.ok(serviceFile, 'service file should exist')
     assert.ok(serviceFile.includes('NotFoundError'))
     assert.ok(serviceFile.includes('case 404'))
@@ -675,7 +675,7 @@ describe('service file generation', () => {
       makeVars(),
       { oauth: false, secret: false }
     )
-    const serviceFile = files['src/test-api-api.service.ts']!
+    const serviceFile = files['src/services/test-api-api.service.ts']!
     assert.ok(!serviceFile.includes('?? errorText'))
     assert.ok(!serviceFile.includes('${errorText}'))
 
@@ -894,7 +894,7 @@ describe('camelCase flag', () => {
       secret: false,
       camelCase: true,
     })
-    const serviceFile = files['src/test-api-api.service.ts']
+    const serviceFile = files['src/services/test-api-api.service.ts']
     assert.ok(serviceFile, 'service file should exist')
     assert.ok(
       serviceFile.includes('_toSnakeCase'),
@@ -1010,7 +1010,7 @@ describe('camelCase flag', () => {
       secret: false,
       camelCase: true,
     })
-    const serviceFile = files['src/test-api-api.service.ts']
+    const serviceFile = files['src/services/test-api-api.service.ts']
     assert.ok(serviceFile, 'service file should exist')
     // ROUTES should use original names for HTTP path interpolation
     assert.ok(
@@ -1127,7 +1127,7 @@ describe('auth config', () => {
       credential: 'bearer',
       authConfig: delegatedConfig,
     })
-    const service = files['src/test-api-api.service.ts']
+    const service = files['src/services/test-api-api.service.ts']
     assert.ok(
       service.includes('headers["authentication"] = this.creds.token'),
       'custom raw header should carry the bare token'
@@ -1146,7 +1146,7 @@ describe('auth config', () => {
       credential: 'bearer',
       authConfig: { headerName: 'x-auth', headerFormat: 'bearer' as const },
     })
-    const service = files['src/test-api-api.service.ts']
+    const service = files['src/services/test-api-api.service.ts']
     assert.ok(
       service.includes('headers["x-auth"] = `Bearer ${this.creds.token}`'),
       'bearer format should keep the prefix on the custom header'
@@ -1192,7 +1192,7 @@ describe('auth config', () => {
         extraHeaders: { Origin: 'https://tenant.example.com' },
       },
     })
-    const service = files['src/test-api-api.service.ts']
+    const service = files['src/services/test-api-api.service.ts']
     assert.ok(
       service.includes('"Origin": "https://tenant.example.com",'),
       'service headers init should carry the static header'
@@ -1284,7 +1284,7 @@ describe('vague responses, base URL and per-user credentials', () => {
     const connect = generateAddonFromOpenAPI(spec, makeVars(), {
       ...flags,
       credential: 'apikey',
-    })['src/test-api-api.service.ts']
+    })['src/services/test-api-api.service.ts']
     assert.ok(
       connect.includes(
         'case 401: throw new CredentialRejectedError("testApi", "connect")'
@@ -1299,7 +1299,7 @@ describe('vague responses, base URL and per-user credentials', () => {
         headerFormat: 'raw' as const,
         delegated: { loginPath: '/login', tokenPath: 'success.token' } as any,
       },
-    })['src/test-api-api.service.ts']
+    })['src/services/test-api-api.service.ts']
     assert.ok(
       delegated.includes('CredentialRejectedError("testApi", "sign-in")'),
       delegated
@@ -1307,7 +1307,7 @@ describe('vague responses, base URL and per-user credentials', () => {
     const shared = generateAddonFromOpenAPI(spec, makeVars(), {
       ...flags,
       secret: true,
-    })['src/test-api-api.service.ts']
+    })['src/services/test-api-api.service.ts']
     assert.ok(!shared.includes('CredentialRejectedError'), shared)
     assert.ok(shared.includes('private creds: TestApiSecrets'), shared)
   })
@@ -1317,7 +1317,7 @@ describe('vague responses, base URL and per-user credentials', () => {
     const service = generateAddonFromOpenAPI(spec, makeVars(), {
       ...flags,
       credential: 'basic',
-    })['src/test-api-api.service.ts']
+    })['src/services/test-api-api.service.ts']
     assert.ok(
       service.includes('{ username: string; password: string }'),
       service
@@ -1359,7 +1359,7 @@ describe('vague responses, base URL and per-user credentials', () => {
       ],
     })
     const service = generateAddonFromOpenAPI(spec, makeVars(), flags)[
-      'src/test-api-api.service.ts'
+      'src/services/test-api-api.service.ts'
     ]
     assert.ok(service.includes('"body": "form"'), service)
     assert.ok(service.includes('"body": "multipart"'), service)
@@ -1674,7 +1674,7 @@ describe('non-object request bodies reach the upstream as themselves', () => {
       makeVars(),
       { oauth: false, secret: false }
     )
-    const source = files['src/test-api-api.service.ts']!.replace(
+    const source = files['src/services/test-api-api.service.ts']!.replace(
       /^import .*$/gm,
       ''
     ).replace('export class', 'class')
