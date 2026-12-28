@@ -6,13 +6,13 @@ import type {
 } from '@pikku/core/types'
 import type { AuditLog, ContentService } from '@pikku/core/services'
 import type { AnalyticsLog } from '#pikku/analytics'
-import type { AnalyticsEvent } from './scaffold/analytics/analytics.gen.js'
+import type { AnalyticsEvent } from '../src/scaffold/analytics/analytics.gen.js'
 import type { Kysely } from 'kysely'
 import type { DB } from '#pikku/db/schema.gen.js'
 import type { TypedSecretService } from '../.pikku/secrets/pikku-secrets.gen.js'
 import type { TypedVariablesService } from '../.pikku/variables/pikku-variables.gen.js'
 import type { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
-import type { auth } from './auth.js'
+import type { auth } from '../src/auth.js'
 import type { ContentBucket } from '../.pikku/backends/api/content-buckets.gen.js'
 
 export interface UserSession extends CoreUserSession {
