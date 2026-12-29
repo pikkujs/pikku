@@ -3,6 +3,7 @@ import {
   statementShape,
   tableDefinitions,
 } from '@pikku/migrator-sql'
+import { onUpdateTriggerName } from '@pikku/kysely'
 import type { TablesDeclaration } from '@pikku/core/db'
 import { snakeCase } from './snake-case.js'
 import type { ColumnRename, TableRename } from './table-declaration.js'
@@ -11,6 +12,12 @@ import type { ColumnRename, TableRename } from './table-declaration.js'
 const MAX_NAME_BYTES = 63
 
 type Dialect = 'sqlite' | 'postgres'
+
+/** A name as the database holds it: Postgres cuts one that is too long. */
+export const storedName = (dialect: Dialect, name: string): string =>
+  dialect === 'postgres'
+    ? Buffer.from(name).subarray(0, MAX_NAME_BYTES).toString()
+    : name
 
 /** What the migrations hold, by name: what a table rename may find to rename. */
 export interface ExistingObjects {
@@ -263,31 +270,30 @@ export function columnRenameStatements(options: {
   quote: (name: string) => string
   qualify: (table: string) => string
   qualifyObject: (name: string) => string
-}): TableRenameSql {
+}): TableRenameSql & { gone: Set<string> } {
   const { dialect, table, oldTable, declaration, existing, quote } = options
   const oldNames = new Map(options.renames.map(({ from, to }) => [to, from]))
   const statements: string[] = []
   const kept = new Set<string>()
+  /** The names given up, which the additions may use again. */
+  const gone = new Set<string>()
   const newTable = options.qualify(table)
 
+  const oldName = (column: string) => oldNames.get(column) ?? column
   const named = (columns: readonly string[], suffix: string) => {
     const now = columns.map(snakeCase)
-    if (!now.some((column) => oldNames.has(column))) return []
-    const from = [
-      oldTable,
-      ...now.map((column) => oldNames.get(column) ?? column),
-      suffix,
-    ].join('_')
-    const to = [table, ...now, suffix].join('_')
-    return Math.max(Buffer.byteLength(from), Buffer.byteLength(to)) <=
-      MAX_NAME_BYTES
-      ? [{ from, to }]
+    return now.some((column) => oldNames.has(column))
+      ? [
+          {
+            from: storedName(
+              dialect,
+              [oldTable, ...now.map(oldName), suffix].join('_')
+            ),
+            to: storedName(dialect, [table, ...now, suffix].join('_')),
+          },
+        ]
       : []
   }
-  const moves = (
-    set: Set<string>,
-    { from, to }: { from: string; to: string }
-  ) => set.has(from.toLowerCase()) && !set.has(to.toLowerCase())
 
   const columns = Object.entries(declaration.columns)
   const indexes = [
@@ -310,16 +316,31 @@ export function columnRenameStatements(options: {
             'name' in group ? [] : named(group as readonly string[], 'key')
           ),
         ]
-  for (const object of [...indexes, ...keys]) {
-    if (!moves(existing.indexes, object)) continue
-    if (dialect === 'sqlite') {
-      statements.push(`DROP INDEX ${quote(object.from)};`)
-      continue
+  let waiting = [...indexes, ...keys].filter(
+    ({ from, to }) => from !== to && existing.indexes.has(from)
+  )
+  if (dialect === 'sqlite') {
+    for (const { from } of waiting) {
+      gone.add(from)
+      statements.push(`DROP INDEX ${quote(from)};`)
     }
+    waiting = []
+  }
+  // One index can take the name another is about to leave, so that one goes first.
+  const free = (name: string) =>
+    !kept.has(name) && (gone.has(name) || !existing.indexes.has(name))
+  for (
+    let next = waiting.find(({ to }) => free(to));
+    next;
+    next = waiting.find(({ to }) => free(to))
+  ) {
+    const { from, to } = next
+    waiting = waiting.filter((object) => object.from !== from)
+    gone.add(from)
+    kept.add(to)
     // Renaming the index behind a key renames the key with it.
-    kept.add(object.to.toLowerCase())
     statements.push(
-      `ALTER INDEX ${options.qualifyObject(object.from)} RENAME TO ${quote(object.to)};`
+      `ALTER INDEX ${options.qualifyObject(from)} RENAME TO ${quote(to)};`
     )
   }
 
@@ -332,14 +353,16 @@ export function columnRenameStatements(options: {
     if (column.onUpdate === undefined) continue
     // Dropped rather than renamed: on Postgres it names the column in a text
     // argument, which no rename reaches. The additions create the new one.
-    for (const object of named([name], 'on_update')) {
-      if (!moves(existing.triggers, object)) continue
-      statements.push(
-        dialect === 'sqlite'
-          ? `DROP TRIGGER ${quote(object.from)};`
-          : `DROP TRIGGER ${quote(object.from)} ON ${newTable};`
-      )
+    const trigger = onUpdateTriggerName(oldTable, oldName(snakeCase(name)))
+    if (!oldNames.has(snakeCase(name)) || !existing.triggers.has(trigger)) {
+      continue
     }
+    gone.add(trigger)
+    statements.push(
+      dialect === 'sqlite'
+        ? `DROP TRIGGER ${quote(trigger)};`
+        : `DROP TRIGGER ${quote(trigger)} ON ${newTable};`
+    )
   }
-  return { statements, kept }
+  return { statements, kept, gone }
 }

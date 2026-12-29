@@ -472,6 +472,100 @@ for (const [name, { project, query }] of Object.entries(engines)) {
       }
     })
 
+    test('names that are too long or change places are carried over once', async () => {
+      const long = 'firstLongColumnNameThatGoesOnForTheSakeOfLength'
+      const text = (name: string, from?: string) =>
+        `${name}: { type: 'text'${from ? `, renamedFrom: ['${from}']` : ''} }`
+      const stamp = (name: string, from?: string) =>
+        `${name}: { type: 'timestamp', onUpdate: { now: true }${from ? `, renamedFrom: ['${from}']` : ''} }`
+      const table = (columns: string[], ...indexes: string[]) =>
+        `item: { columns: { id: { type: 'key', primaryKey: true }, ${columns.join()} }, indexes: [${indexes.map((i) => `{ columns: ${i} }`).join()}] }`
+      const objects = async (resolved: ResolvedDb) =>
+        (
+          await query(
+            resolved,
+            resolved.dialect === 'sqlite'
+              ? `select name from sqlite_master where type in ('index', 'trigger') and tbl_name = 'item' and name not like 'sqlite_%'`
+              : `select indexname as name from pg_indexes where tablename = 'item'
+                 union all select tgname from pg_trigger where not tgisinternal`
+          )
+        )
+          .map((row) => String(row.name))
+          .sort()
+      const cases = [
+        {
+          old: table(
+            [text('short'), text('other'), stamp(long)],
+            `['short', 'other']`
+          ),
+          today: (was: (name: string) => string | undefined) =>
+            table(
+              [
+                text(`${long}Too`, was('short')),
+                text('other'),
+                stamp('at', was(long)),
+              ],
+              `['${long}Too', 'other']`
+            ),
+        },
+        {
+          old: table(
+            [text('a'), text('b'), text('cD'), text('d')],
+            `['a', 'd']`,
+            `['b', 'cD']`
+          ),
+          today: (was: (name: string) => string | undefined) =>
+            table(
+              [
+                text('bC', was('a')),
+                text('b'),
+                text('cE', was('cD')),
+                text('d'),
+              ],
+              `['bC', 'd']`,
+              `['b', 'cE']`
+            ),
+        },
+      ]
+      for (const { old, today } of cases) {
+        rmSync(root, { recursive: true, force: true })
+        const fresh = project()
+        declare(today(() => undefined))
+        assert.deepEqual((await update(fresh)).refusals, [])
+        const expected = await objects(fresh)
+        const again = await update(fresh)
+        assert.deepEqual([again.refusals, again.written], [[], []])
+
+        rmSync(root, { recursive: true, force: true })
+        const resolved = project()
+        declare(old)
+        await update(resolved)
+        declare(today((name) => name))
+        assert.deepEqual((await update(resolved)).refusals, [])
+        assert.deepEqual(await objects(resolved), expected)
+        const second = await update(resolved)
+        assert.deepEqual([second.refusals, second.written], [[], []])
+      }
+    })
+
+    test('a renamed table can lose its reference and the table it pointed at', async () => {
+      const resolved = project()
+      const link = `parent: { type: 'key', references: 'folder.id' }`
+      declare(item().replace('item:', 'folder:'), item(link))
+      await update(resolved)
+      await run(resolved, `INSERT INTO folder (id, name) VALUES ('f', 'x')`)
+      await run(
+        resolved,
+        `INSERT INTO item (id, name, parent) VALUES ('a', 'kept', 'f')`
+      )
+      declare(item().replace('item: {', `widget: { renamedFrom: ['item'],`))
+      assert.deepEqual((await update(resolved, true)).refusals, [])
+      assert.deepEqual(await query(resolved, 'SELECT id, name FROM widget'), [
+        { id: 'a', name: 'kept' },
+      ])
+      assert.equal(await columnsOf(resolved, 'folder'), undefined)
+    })
+
     test('a table made by hand under a listed name is not taken', async () => {
       const resolved = project()
       declare(item().replace('item:', 'other:'))

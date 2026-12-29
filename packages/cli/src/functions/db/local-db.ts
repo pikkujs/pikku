@@ -66,6 +66,7 @@ import { APP_TABLES_SOURCE } from './migration-provenance.js'
 import type { LiveDatabase } from './live-database.js'
 import {
   columnRenameStatements,
+  storedName,
   tableRenameStatements,
 } from './table-rename.js'
 import {
@@ -2538,11 +2539,17 @@ async function renameStatementsFor(
   quote: (name: string) => string,
   qualify: (table: string) => string,
   schemaName: string | undefined
-): Promise<{ tables: string[]; columns: string[]; kept: Set<string> }> {
+): Promise<{
+  tables: string[]
+  columns: string[]
+  kept: Set<string>
+  gone: Set<string>
+}> {
   const out = {
     tables: [] as string[],
     columns: [] as string[],
     kept: new Set<string>(),
+    gone: new Set<string>(),
   }
   if (renames.tables.length + renames.columns.length === 0) return out
   const existing = {
@@ -2587,6 +2594,7 @@ async function renameStatementsFor(
     })
     out.columns.push(...result.statements)
     for (const name of result.kept) out.kept.add(name)
+    for (const name of result.gone) out.gone.add(name)
   }
   return out
 }
@@ -2620,14 +2628,18 @@ const hiddenTables = (
  */
 async function sqliteDropCascades(
   resolved: ResolvedDb,
-  destructive: DestructiveChange[]
+  destructive: DestructiveChange[],
+  /** Still to be made, so the links read here are of the old names. */
+  renamed: TableRename[]
 ): Promise<string[]> {
   const dropped = destructive.flatMap((d) =>
     d.kind === 'dropTable' ? [d.table] : []
   )
   // Columns go before tables, and take their foreign key with them.
-  const goes = (table: string, column: string) =>
-    destructive.some((d) => d.table === table && d.column === column)
+  const goes = (child: string, column: string) => {
+    const table = renamed.find((r) => r.from === child)?.to ?? child
+    return destructive.some((d) => d.table === table && d.column === column)
+  }
   if (resolved.dialect !== 'sqlite' || dropped.length === 0) return []
   return withCoveredSqlite(resolved, (db) => {
     const links = db
@@ -2886,7 +2898,7 @@ export async function planDeclaredTables(
     }
   }
   refusals.push(
-    ...(await sqliteDropCascades(resolved, destructive)),
+    ...(await sqliteDropCascades(resolved, destructive, tablesRenamed.pending)),
     ...(resolved.live
       ? skippedRenames(
           [...tablesRenamed.unmatched, ...renamed.unmatched],
@@ -3121,6 +3133,9 @@ export async function planDeclaredTables(
       }
     }
   }
+  const isNew = (existing: Set<string>, name: string) =>
+    !renameSql.kept.has(name) &&
+    (!existing.has(name) || renameSql.gone.has(name))
   // An index on a new table came with its `CREATE TABLE` above.
   const newIndexes = shapes.filter(
     ({ shape }) =>
@@ -3131,8 +3146,7 @@ export async function planDeclaredTables(
     for (const { statement, shape } of newIndexes) {
       if (
         shape.kind === 'index' &&
-        !existing.has(shape.name) &&
-        !renameSql.kept.has(shape.name)
+        isNew(existing, storedName(resolved.dialect, shape.name))
       ) {
         statements.push(statement)
       }
@@ -3147,11 +3161,7 @@ export async function planDeclaredTables(
     const { triggers } = await coveredUpdateRules(resolved)
     const existing = new Set(triggers.map((trigger) => trigger.name))
     for (const { statement, shape } of newTriggers) {
-      if (
-        shape.kind === 'trigger' &&
-        !existing.has(shape.name) &&
-        !renameSql.kept.has(shape.name)
-      ) {
+      if (shape.kind === 'trigger' && isNew(existing, shape.name)) {
         statements.push(statement)
       }
     }
