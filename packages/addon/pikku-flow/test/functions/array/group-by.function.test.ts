@@ -27,4 +27,14 @@ describe('flow:groupBy', () => {
       '{"id":2}': [items[1]],
     })
   })
+
+  test('accepts text that reads [object Object], and objects JSON cannot write', async () => {
+    const loop: Record<string, unknown> = {}
+    loop.self = loop
+    const kinds = ['[object Object]', loop, { n: 1n }, { toJSON: () => {} }]
+    const items = kinds.map((kind) => ({ kind }))
+    const { groups } = await call({ items, field: 'kind' })
+    assert.deepEqual(Object.keys(groups), ['[object Object]'])
+    assert.equal(groups['[object Object]'].length, 4)
+  })
 })

@@ -1,6 +1,10 @@
-/** `String(value)`, but an object is written out as JSON instead of `[object Object]`. */
+/** `String(value)`, but an object is written out as JSON instead of `[object Object]` where JSON can hold it. */
 export const toText = (value: unknown): string => {
-  // eslint-disable-next-line typescript/no-base-to-string -- the next line replaces what an object gives here
   const text = String(value)
-  return text === '[object Object]' ? JSON.stringify(value) : text
+  if (typeof value === 'string' || text !== '[object Object]') return text
+  try {
+    return JSON.stringify(value) ?? text
+  } catch {
+    return text
+  }
 }

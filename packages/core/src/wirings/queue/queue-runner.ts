@@ -103,6 +103,18 @@ export async function removeQueueWorker(name: string): Promise<void> {
   registrations.delete(name)
 }
 
+/** For the log only, so progress that JSON cannot hold never fails the job. */
+const progressText = (progress: number | string | object): string => {
+  if (typeof progress !== 'object' || progress instanceof Error) {
+    return String(progress)
+  }
+  try {
+    return JSON.stringify(progress)
+  } catch {
+    return String(progress)
+  }
+}
+
 /**
  * Runs one job through the worker registered for its queue. Queue adapters call this for every job they receive.
  *
@@ -161,9 +173,7 @@ export async function runQueueJob({
     updateProgress:
       updateProgress ||
       (async (progress: number | string | object) => {
-        const text =
-          typeof progress === 'object' ? JSON.stringify(progress) : progress
-        logger.info(`Job ${job.id} progress: ${text}`)
+        logger.info(`Job ${job.id} progress: ${progressText(progress)}`)
       }),
     fail: async (reason?: string) => {
       throw new QueueJobFailedError(job.id, reason)
