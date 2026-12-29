@@ -1,6 +1,10 @@
+import {
+  type ColumnInfo,
+  type DbIntrospector,
+  typeFamilyOf,
+} from '@pikku/kysely/update'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { DbIntrospector, ColumnInfo } from './db-introspector.js'
 import {
   loadAnnotations,
   nameSuggestsKind,
@@ -17,7 +21,6 @@ import type { CodedDiagnostic } from '@pikku/inspector'
 import { ErrorCode } from '@pikku/inspector'
 import { suggestSecurityForColumn } from './sensitive-names.js'
 import { withBuiltinAnnotations } from './builtin-annotations.js'
-import { typeFamilyOf } from './column-family.js'
 import type { ColumnKind, CoercionMap } from '@pikku/kysely'
 
 // ─── Type aliases ─────────────────────────────────────────────────────────────

@@ -1,3 +1,4 @@
+import { declareOnlyProblems, type ColumnInfo } from '@pikku/kysely/update'
 import { test, describe, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -5,11 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TablesDeclaration } from '@pikku/core/db'
 
-import type { ColumnInfo } from '../../../src/functions/db/db-introspector.js'
-import {
-  declareOnlyProblems,
-  loadTableDeclaration,
-} from '../../../src/functions/db/table-declaration.js'
+import { loadTableDeclaration } from '../../../src/functions/db/table-declaration.js'
 
 const info = (type: string, udtName?: string): ColumnInfo => ({
   name: 'c',

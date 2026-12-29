@@ -1,3 +1,8 @@
+import {
+  TABLES_FILE,
+  planDeclaredTables,
+  recordedDeclaredTables,
+} from '@pikku/kysely/update'
 import { test, describe, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -14,11 +19,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+  planTarget,
+  materializeWith,
   computeDeclaredTablesDrift,
   declaredSqliteConstraintNotice,
   generateMigrations,
   migrateAndCodegen,
-  planDeclaredTables,
   resolveDb,
   type ResolvedDb,
 } from '../../../src/functions/db/local-db.js'
@@ -32,9 +38,7 @@ import { readMigrationProvenance } from '../../../src/functions/db/migration-pro
 import {
   loadTableDeclaration,
   parseDeclaration,
-  recordedDeclaredTables,
   tableRenames,
-  TABLES_FILE,
 } from '../../../src/functions/db/table-declaration.js'
 import { databaseContext } from '../../../src/functions/db/db-context.js'
 
@@ -1405,10 +1409,10 @@ test('virtual columns require PostgreSQL 18 on the target even with a newer scra
     join(root, '.pikku')
   )!
   const plan = await planDeclaredTables(
-    resolved,
+    { ...planTarget(resolved), serverVersion: async () => '170000' },
     await loadTableDeclaration(root, join(root, '.pikku')),
     [],
-    { serverVersion: async () => '170000' }
+    { materialize: materializeWith(resolved) }
   )
   assert.deepEqual(plan!.bodies, [])
   assert.match(plan!.refusals[0]!, /PostgreSQL 18/)

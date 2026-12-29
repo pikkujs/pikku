@@ -1,3 +1,4 @@
+import { PostgresIntrospector, typeFamilyOf } from '@pikku/kysely/update'
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -5,8 +6,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { generateSchemaTypes } from '../../../src/functions/db/db-codegen.js'
-import { typeFamilyOf } from '../../../src/functions/db/column-family.js'
-import { PostgresIntrospector } from '../../../src/functions/db/postgres/postgres-introspector.js'
 
 const generated = async (
   create: string,

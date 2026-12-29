@@ -3,6 +3,12 @@
  * generator works from. Pure: whatever is refused here fails the build.
  */
 import {
+  collectionTimestampKinds,
+  collectionTimestampLabels,
+  findCollectionTimestamps,
+  holdsCollectionTimestamp,
+} from '@pikku/kysely/update'
+import {
   collectionListable,
   collectionListSettings,
   type CollectionImageType,
@@ -10,12 +16,6 @@ import {
   type CollectionTimestamps,
 } from '@pikku/core/collections'
 import type { ColumnType, TablesDeclaration } from '@pikku/core/db'
-import {
-  collectionTimestampKinds,
-  collectionTimestampLabels,
-  findCollectionTimestamps,
-  holdsCollectionTimestamp,
-} from '../../db/collection-timestamps.js'
 import type {
   CollectionCheck,
   CollectionColumn,

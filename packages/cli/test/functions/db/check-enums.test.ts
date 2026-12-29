@@ -1,5 +1,3 @@
-import { test, describe } from 'node:test'
-import assert from 'node:assert/strict'
 import {
   checkFingerprint,
   normaliseCheck,
@@ -8,7 +6,9 @@ import {
   parseSqliteChecks,
   postgresCheckExpression,
   stripSqlComments,
-} from '../../../src/functions/db/check-enums.js'
+} from '@pikku/kysely/update'
+import { test, describe } from 'node:test'
+import assert from 'node:assert/strict'
 
 test('stripSqlComments leaves quoted text that looks like a comment alone', () => {
   assert.equal(

@@ -1,12 +1,9 @@
+import { TABLES_FILE, declaredTableNames } from '@pikku/kysely/update'
 import { existsSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { loadUserConfigForDb } from '../commands/db-shared.js'
 import { resolveDb } from './local-db.js'
-import {
-  declaredTableNames,
-  loadTableDeclaration,
-  TABLES_FILE,
-} from './table-declaration.js'
+import { loadTableDeclaration } from './table-declaration.js'
 
 const silent = { error: () => {}, warn: () => {} }
 

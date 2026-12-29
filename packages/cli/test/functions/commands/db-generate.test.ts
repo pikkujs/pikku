@@ -1,10 +1,10 @@
+import type { GenerateResult } from '@pikku/kysely/update'
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   confirmDestructive,
   generateWithApproval,
 } from '../../../src/functions/commands/db-generate.js'
-import type { GenerateResult } from '../../../src/functions/db/local-db.js'
 
 const drop = {
   kind: 'dropColumn' as const,

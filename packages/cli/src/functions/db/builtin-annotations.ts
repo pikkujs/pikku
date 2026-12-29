@@ -1,3 +1,4 @@
+import { snakeCase } from '@pikku/kysely/update'
 import type { TableAnnotations } from '@pikku/core/db'
 import { pikkuSchemas } from '@pikku/kysely'
 import {
@@ -7,7 +8,6 @@ import {
 } from './annotation-parser.js'
 import { annotationOf } from './table-declaration.js'
 import { readMigrationProvenance } from './migration-provenance.js'
-import { snakeCase } from './snake-case.js'
 
 /** The label `db generate` gives the migration Better Auth's tables come from. */
 const BETTER_AUTH_SOURCE = 'better-auth'

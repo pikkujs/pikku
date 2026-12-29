@@ -1,10 +1,9 @@
+import { declareOnlyProblems, type ColumnInfo } from '@pikku/kysely/update'
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { TablesDeclaration } from '@pikku/core/db'
-import type { ColumnInfo } from '../../../src/functions/db/db-introspector.js'
 import {
   annotationOf,
-  declareOnlyProblems,
   parseDeclaration,
 } from '../../../src/functions/db/table-declaration.js'
 

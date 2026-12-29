@@ -1,12 +1,9 @@
+import { PostgresIntrospector, type QueryClient } from '@pikku/kysely/update'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  PostgresIntrospector,
-  type QueryClient,
-} from '../../../../src/functions/db/postgres/postgres-introspector.js'
 import { generateSchemaTypes } from '../../../../src/functions/db/db-codegen.js'
 
 interface PgColumnRow {
@@ -149,13 +146,12 @@ function makeTrackingClient(tableCount: number): TrackingClient {
     return { rows: rowsFor(sql, params) as T[] }
   }
 
-  return { query, end: async () => {}, stats }
+  return { query, stats }
 }
 
 async function introspect(client: QueryClient) {
   const dir = mkdtempSync(join(tmpdir(), 'pg-introspect-'))
   const introspector = new PostgresIntrospector(client)
-  await introspector.connect()
   try {
     return await generateSchemaTypes(introspector, {
       outFile: join(dir, 'schema.gen.ts'),

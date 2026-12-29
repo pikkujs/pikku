@@ -1,10 +1,10 @@
+import { SqliteIntrospector } from '@pikku/kysely/update'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
-import { SqliteIntrospector } from '../../../../src/functions/db/sqlite/sqlite-introspector.js'
 
 test('getColumns derives enumValues from CHECK (col IN (…)) constraints', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pikku-sqlite-enum-'))

@@ -28,6 +28,7 @@
   "license": "MIT",
   "dependencies": {
     "@pikku/deploy": "^0.12.30",
+    "@pikku/kysely": "^0.13.58",
     "@pikku/migrator-sql": "^0.12.15",
     "@pikku/otel": "^0.0.2"
   },

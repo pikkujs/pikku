@@ -3,10 +3,10 @@ import {
   statementShape,
   tableDefinitions,
 } from '@pikku/migrator-sql'
-import { onUpdateTriggerName } from '@pikku/kysely'
+import { onUpdateTriggerName } from '../schema/index.js'
 import type { TablesDeclaration } from '@pikku/core/db'
 import { snakeCase } from './snake-case.js'
-import type { ColumnRename, TableRename } from './table-declaration.js'
+import type { ColumnRename, TableRename } from './declaration.js'
 
 /** The most bytes an identifier can have on postgres. */
 const MAX_NAME_BYTES = 63

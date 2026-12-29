@@ -1,13 +1,15 @@
+import type {
+  DestructiveChange,
+  GenerateResult,
+  GeneratedMigration,
+} from '@pikku/kysely/update'
 import { CLIError } from '@pikku/core/cli'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
   resolveDb,
   generateMigrations,
   declaredSqliteConstraintNotice,
-  type GeneratedMigration,
-  type GenerateResult,
 } from '../db/local-db.js'
-import type { DestructiveChange } from '../db/table-declaration.js'
 import { SQLITE_UNENFORCED_RULE } from '../db/sqlite-constraint-notice.js'
 import { askYesNo } from './addon-grants.js'
 import { wiredAddons } from '../db/addon-declarations.js'

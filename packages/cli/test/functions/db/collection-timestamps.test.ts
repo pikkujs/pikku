@@ -1,3 +1,4 @@
+import { refuseTableChanges, type ColumnInfo } from '@pikku/kysely/update'
 import { test, describe, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -16,11 +17,7 @@ import {
   resolveDb,
   type ResolvedDb,
 } from '../../../src/functions/db/local-db.js'
-import type { ColumnInfo } from '../../../src/functions/db/db-introspector.js'
-import {
-  loadTableDeclaration,
-  refuseTableChanges,
-} from '../../../src/functions/db/table-declaration.js'
+import { loadTableDeclaration } from '../../../src/functions/db/table-declaration.js'
 
 let root: string
 

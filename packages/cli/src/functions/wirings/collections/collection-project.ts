@@ -1,8 +1,6 @@
+import { TABLES_FILE } from '@pikku/kysely/update'
 import { join } from 'node:path'
-import {
-  loadTableDeclaration,
-  TABLES_FILE,
-} from '../../db/table-declaration.js'
+import { loadTableDeclaration } from '../../db/table-declaration.js'
 import type { AddonDeclaration } from '../../db/addon-declarations.js'
 import type { Config } from '../../../../types/application-types.js'
 import { buildCollectionsModel } from './build-collection-model.js'

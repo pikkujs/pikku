@@ -1,3 +1,4 @@
+import { planDeclaredTables, withLiveDatabase } from '@pikku/kysely/update'
 import { test, describe, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -14,16 +15,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
 import {
+  planTarget,
+  materializeWith,
   introspectSchema,
   migrateAndCodegen,
   resolveDb,
-  planDeclaredTables,
   updateDatabase,
   withPostgresClient,
   type ResolvedDb,
   type ResolvedPostgresDb,
 } from '../../../src/functions/db/local-db.js'
-import { withLiveDatabase } from '../../../src/functions/db/live-database.js'
 
 let root: string
 let version = 0
@@ -623,13 +624,18 @@ for (const [name, { project, query }] of Object.entries(engines)) {
         resolved,
         '-- pikku:tables taken\nCREATE TABLE taken (id TEXT);'
       )
-      const plan = await planDeclaredTables(resolved, null, [
-        {
-          name: 'pikku-runtime',
-          origin: 'the runtime',
-          desired: { tables: new Map([['taken', new Map()]]), sql: '' },
-        },
-      ])
+      const plan = await planDeclaredTables(
+        planTarget(resolved),
+        null,
+        [
+          {
+            name: 'pikku-runtime',
+            origin: 'the runtime',
+            desired: { tables: new Map([['taken', new Map()]]), sql: '' },
+          },
+        ],
+        { materialize: materializeWith(resolved) }
+      )
       assert.deepEqual(plan!.destructive, [])
     })
   })

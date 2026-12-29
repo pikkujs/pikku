@@ -1,3 +1,4 @@
+import { writeSourceMigrations } from '@pikku/kysely/update'
 import { describe, test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -16,8 +17,8 @@ import {
   userCacheDir,
 } from '../../../../src/functions/db/postgres/pristine-snapshot.js'
 import {
+  planTarget,
   desiredRuntimeSchema,
-  writeSourceMigrations,
   type ResolvedDb,
 } from '../../../../src/functions/db/local-db.js'
 
@@ -183,13 +184,14 @@ describe('the pristine PGlite snapshot', () => {
     } as any
 
     assert.deepEqual(
-      (await writeSourceMigrations(resolved, [source])).upToDate,
+      (await writeSourceMigrations(planTarget(resolved), [source])).upToDate,
       ['probe']
     )
 
     writeFileSync(file, 'CREATE TABLE b (id integer);\n')
     assert.equal(
-      (await writeSourceMigrations(resolved, [source])).written.length,
+      (await writeSourceMigrations(planTarget(resolved), [source])).written
+        .length,
       1
     )
   })

@@ -1,4 +1,10 @@
 import {
+  APP_TABLES_SOURCE,
+  TABLES_FILE,
+  snakeCase,
+  type LoadedDeclaration,
+} from '@pikku/kysely/update'
+import {
   existsSync,
   mkdirSync,
   readFileSync,
@@ -10,14 +16,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { TableAnnotations, TablesDeclaration } from '@pikku/core/db'
 import { addonResolutionDirs, createAddonResolver } from '@pikku/inspector'
 import { compileTables } from '@pikku/kysely'
-import { snakeCase } from './snake-case.js'
-import { APP_TABLES_SOURCE } from './migration-provenance.js'
-import {
-  loadTableDeclaration,
-  parseDeclaration,
-  TABLES_FILE,
-  type LoadedDeclaration,
-} from './table-declaration.js'
+import { loadTableDeclaration, parseDeclaration } from './table-declaration.js'
 
 /**
  * Where an addon publishes its table declaration, relative to its package root.

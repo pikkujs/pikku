@@ -1,16 +1,16 @@
+import {
+  SQLITE_ISO_NOW,
+  collectionTimestampKind,
+  findCollectionTimestamps,
+  holdsCollectionTimestamp,
+  isSqliteBackfillDefault,
+  isSqliteIsoNow,
+  sqliteBackfillDefault,
+  withCollectionTimestamps,
+} from '@pikku/kysely/update'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defineTables } from '@pikku/core/db'
-import {
-  collectionTimestampKind,
-  holdsCollectionTimestamp,
-  findCollectionTimestamps,
-  isSqliteBackfillDefault,
-  isSqliteIsoNow,
-  SQLITE_ISO_NOW,
-  sqliteBackfillDefault,
-  withCollectionTimestamps,
-} from '../../../src/functions/db/collection-timestamps.js'
 
 describe('findCollectionTimestamps', () => {
   test('finds the columns under any casing', () => {

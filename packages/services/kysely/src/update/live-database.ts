@@ -9,7 +9,12 @@ import {
   SqliteMigrationExecutor,
   type SyncSqliteDatabase,
 } from '@pikku/migrator-sql/sqlite'
-import type { PostgresQueryClient } from './local-db.js'
+
+/** One connection to Postgres: what is read and what is changed happen in its transaction. */
+export interface PostgresQueryClient {
+  query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>
+  exec?(sql: string): Promise<unknown>
+}
 
 /**
  * The configured database, open in a transaction, as what a declaration is

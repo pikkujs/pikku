@@ -1,3 +1,8 @@
+import {
+  type ColumnInfo,
+  type SchemaSource,
+  writeSourceMigrations,
+} from '@pikku/kysely/update'
 import { test, describe, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -15,12 +20,11 @@ import { dirname, join } from 'node:path'
 import { sql } from 'kysely'
 
 import {
+  planTarget,
   assertLocalDatabase,
   resolveDb,
   desiredRuntimeSchema,
   type ResolvedSqliteDb,
-  type SchemaSource,
-  writeSourceMigrations,
   unprefixedAddonTables,
   computeSchemaDrift,
   baseline,
@@ -33,7 +37,6 @@ import {
   reset as runReset,
   createKysely,
 } from '../../../src/functions/db/local-db.js'
-import type { ColumnInfo } from '../../../src/functions/db/db-introspector.js'
 import {
   MigrationDriftError,
   MigrationDestructiveError,
@@ -1426,7 +1429,9 @@ test('db generate adds only the columns a partially covered source is missing', 
     },
   })
 
-  const { written } = await writeSourceMigrations(resolved, [source])
+  const { written } = await writeSourceMigrations(planTarget(resolved), [
+    source,
+  ])
 
   const migration = written.find((w) => w.source === 'addon-priority')
   assert.ok(migration, 'the missing columns were written')
@@ -1478,7 +1483,7 @@ CREATE UNIQUE INDEX todos_issuer_title_uidx ON todos (issuer, title);
   })
 
   // A nullable orphan is harmless and must be left alone.
-  const untouched = await writeSourceMigrations(resolved, [source])
+  const untouched = await writeSourceMigrations(planTarget(resolved), [source])
   assert.equal(
     untouched.written.find((w) => w.source === 'addon-auth'),
     undefined,
@@ -1502,7 +1507,9 @@ CREATE UNIQUE INDEX todos_issuer_title_uidx ON todos (issuer, title);
 `
   )
 
-  const { written } = await writeSourceMigrations(resolved, [source])
+  const { written } = await writeSourceMigrations(planTarget(resolved), [
+    source,
+  ])
   const migration = written.find((w) => w.source === 'addon-auth')
   assert.ok(migration, 'the orphaned column got a migration')
   assert.deepEqual(migration.orphaned, ['todos.issuer'])
@@ -1552,7 +1559,9 @@ test('a partially covered source creates a referenced table before the one refer
     },
   })
 
-  const { written } = await writeSourceMigrations(resolved, [source])
+  const { written } = await writeSourceMigrations(planTarget(resolved), [
+    source,
+  ])
 
   const migration = written.find((w) => w.source === 'addon-baskets')
   assert.ok(migration, 'the missing tables were written')
@@ -1640,7 +1649,9 @@ const afterPlugin: SourceShape = {
 test('db generate writes a new table on a covered source from the source’s own SQL', async () => {
   const resolved = resolveDb({ sqliteDb: '.pikku-runtime/dev.db' }, root, root)!
   const generate = (shape: SourceShape) =>
-    writeSourceMigrations(resolved, [sourceOf('addon-auth', { sqlite: shape })])
+    writeSourceMigrations(planTarget(resolved), [
+      sourceOf('addon-auth', { sqlite: shape }),
+    ])
 
   const first = await generate(beforePlugin)
   const initial = first.written.find((w) => w.source === 'addon-auth')
@@ -1686,7 +1697,7 @@ test('the same holds on postgres', async () => {
   usePostgresProject()
   const resolved = resolveDb({}, root, root)!
   const generate = (shape: SourceShape) =>
-    writeSourceMigrations(resolved, [
+    writeSourceMigrations(planTarget(resolved), [
       sourceOf('addon-auth', { postgres: shape }),
     ])
 
@@ -2007,7 +2018,9 @@ test('db generate quotes the table and column of a postgres ALTER, so a reserved
     },
   })
 
-  const { written } = await writeSourceMigrations(resolved, [source])
+  const { written } = await writeSourceMigrations(planTarget(resolved), [
+    source,
+  ])
 
   const migration = written.find((w) => w.source === 'addon-virtual-user')
   assert.ok(migration, 'the missing column was written')
