@@ -3316,14 +3316,15 @@ export async function schemaSources(
 
 /**
  * The schema of a live database Better Auth's tables are in: the first on the
- * search path, unless they were created in another one before.
+ * search path, unless this app created them in another one before. Tables of the
+ * same names that its history does not account for are another app's.
  */
 async function authSchema(
   resolved: ResolvedDb,
   auth: DesiredSchema
 ): Promise<string | undefined> {
-  const { currentSchema, elsewhere } = resolved.live!
-  if (!currentSchema) return undefined
+  const { currentSchema, elsewhere, hasApplied } = resolved.live!
+  if (!currentSchema || !hasApplied('better-auth')) return currentSchema
   const covered = await coveredSchema(resolved)
   const names = [...auth.tables.keys()]
   if (names.some((t) => covered.has(qualifiedTableKey(currentSchema, t)))) {

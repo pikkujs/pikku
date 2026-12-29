@@ -478,6 +478,22 @@ describe('db update on postgres, with another schema around', () => {
     assert.deepEqual(seen, ['app', 'public'])
   })
 
+  test('the history is read and written in one place, whatever schema is first', async () => {
+    const resolved = engines.postgres.project()
+    await run(resolved, 'CREATE SCHEMA app')
+    await run(resolved, 'CREATE TABLE app.sql_migrations (name TEXT)')
+    const own = { ...resolved, schema: 'app' } as ResolvedDb
+    declare(item())
+    assert.equal((await update(own)).written.length, 1)
+    const rows = await engines.postgres.query(
+      resolved,
+      'SELECT name FROM public.sql_migrations'
+    )
+    assert.ok(rows.some((row) => String(row.name).endsWith('-app-tables')))
+    declare(item().replace('item:', 'other:'))
+    assert.match((await update(own)).destructive[0]!.what, /DROP TABLE item/)
+  })
+
   test('a table, an index of the same name elsewhere is not ours', async () => {
     const { project } = engines.postgres
     const resolved = project()

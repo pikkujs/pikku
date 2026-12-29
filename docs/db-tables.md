@@ -623,6 +623,9 @@ files stay recorded and only what is missing is added.
 - On Postgres, tables belong in `db.schema`, or else the first schema of the
   connection. A table the connection finds in a later one is refused, not created
   again in front of it.
+- With `db.schema` set, Better Auth's tables are created there too, beside the
+  tables that refer to them. `generate` and `migrate` leave them in the
+  connection's first schema. The app's own connection has to look in that schema.
 - What `generate` refuses or does not detect is otherwise the same here.
 - Run `pikku all` first in a fresh checkout. The runtime's tables follow from the
   services the code reaches, scaffolded addons included, so an unfinished

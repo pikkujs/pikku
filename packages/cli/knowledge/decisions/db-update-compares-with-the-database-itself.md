@@ -13,7 +13,7 @@ It is the same planner. `ResolvedDb.live` (`packages/cli/src/functions/db/live-d
 
 The SQL is kept in a `sql` column of `sql_migrations`. It is not a log: the `-- pikku:tables` and check markers in it are what says a table was once declared, and only those are ever dropped. Only the last tables marker counts, and one is written when the names change even if nothing else does: a name let go of may later be a table a person made. The names have no `.sql` ending, which is how `assertNoDrift` in `@pikku/migrator-sql` knows not to look for a file.
 
-**Gotcha:** the runtime's tables depend on the services the inspector sees, so the command needs a finished `pikku all`. With half a `.pikku` folder Studio got 112 of its 124 tables; the next run adds the rest.
+**Gotcha:** the runtime's tables depend on the services the inspector sees, so the command needs a finished `pikku all`. With half a `.pikku` folder one app got 112 of its 124 tables; the next run adds the rest.
 
 **Gotcha:** SQLite cannot add a column with a computed default to a table with rows. A runtime table that gains such a date gets the update's time as its default, and an insert trigger that puts the real one in for rows that leave the column out.
 

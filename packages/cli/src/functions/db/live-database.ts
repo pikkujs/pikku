@@ -24,6 +24,8 @@ export type LiveDatabase = {
   history: string[]
   /** The migration files this database has applied. One it has not says nothing about it. */
   files: ReadonlySet<string>
+  /** Whether a migration of this source was ever applied here, from a file or not. */
+  hasApplied(source: string): boolean
   /** Where a name without a schema is created. SQLite has only one place. */
   currentSchema?: string
   /** Tables the connection sees in the other schemas on its search path, and where. */
@@ -104,17 +106,21 @@ export async function withLiveDatabase<T>(
 type OpenHistory = () => Promise<{
   history: string[]
   files: ReadonlySet<string>
+  hasApplied(source: string): boolean
   currentSchema?: string
   elsewhere: ReadonlyMap<string, string>
   insert(name: string, hash: string, sql: string): Promise<void>
   probe?: (name: string, sql: string) => Promise<void>
 }>
 
-const SELECT_HISTORY = `SELECT name, sql FROM ${MIGRATION_TRACKING_TABLE} ORDER BY name`
+const selectHistory = (table: string) =>
+  `SELECT name, sql FROM ${table} ORDER BY name`
 
 const splitHistory = (rows: { name: string; sql: string | null }[]) => ({
   history: rows.flatMap((row) => (row.sql === null ? [] : [row.sql])),
   files: new Set(rows.flatMap((row) => (row.sql === null ? [row.name] : []))),
+  hasApplied: (source: string) =>
+    rows.some((row) => row.name.replace(/\.sql$/, '').endsWith(`-${source}`)),
 })
 
 const openSqliteHistory =
@@ -127,7 +133,7 @@ const openSqliteHistory =
     if (!columns.some(({ name }) => name === 'sql')) {
       db.exec(`ALTER TABLE ${MIGRATION_TRACKING_TABLE} ADD COLUMN sql TEXT`)
     }
-    const rows = db.prepare(SELECT_HISTORY).all() as {
+    const rows = db.prepare(selectHistory(MIGRATION_TRACKING_TABLE)).all() as {
       name: string
       sql: string | null
     }[]
@@ -150,15 +156,20 @@ const openPostgresHistory =
       `SELECT pg_advisory_xact_lock(hashtext('${MIGRATION_TRACKING_TABLE}'))`
     )
     await new PostgresMigrationExecutor(client).ensureTrackingTable()
-    await client.query(
-      `ALTER TABLE ${MIGRATION_TRACKING_TABLE} ADD COLUMN IF NOT EXISTS sql TEXT`
+    // Named in full: the search path set below may find another app's first.
+    const found = await client.query<{ name: string }>(
+      `SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS name
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE c.oid = to_regclass('${MIGRATION_TRACKING_TABLE}')`
     )
+    const table = found.rows[0]!.name
+    await client.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS sql TEXT`)
     const { rows } = await client.query<{ name: string; sql: string | null }>(
-      SELECT_HISTORY
+      selectHistory(table)
     )
     if (schema) {
       // What names no schema, Better Auth's tables above all, belongs beside the
-      // rest. The history stays where it is found: it was opened before this.
+      // rest.
       await client.query(
         `SELECT set_config('search_path', quote_ident($1) || ', ' || current_setting('search_path'), true)`,
         [schema]
@@ -179,7 +190,7 @@ const openPostgresHistory =
       elsewhere: new Map(seen.rows.map((row) => [row.name, row.schema])),
       insert: async (name, hash, sql) => {
         await client.query(
-          `INSERT INTO ${MIGRATION_TRACKING_TABLE} (name, hash, sql) VALUES ($1, $2, $3)`,
+          `INSERT INTO ${table} (name, hash, sql) VALUES ($1, $2, $3)`,
           [name, hash, sql]
         )
       },
