@@ -2158,8 +2158,9 @@ async function coveredUpdateRules(resolved: ResolvedDb): Promise<UpdateRules> {
 type UnmatchedRename = { table?: string; from: string; to: string }
 
 /**
- * A database that missed a version can hold the name before the one
- * `renamedFrom` gives. What would be dropped may then be what was renamed, and
+ * A database that missed a version can hold a name older than the one
+ * `renamedFrom` gives, and a single name does not say whether there was one. A
+ * list does, so it never gets here. What would be dropped may then be what was renamed, and
  * a yes to the drop would be a yes to losing rows that only had to move.
  */
 const skippedRenames = (
@@ -2178,7 +2179,7 @@ const skippedRenames = (
       : [
           `${at(to)} is declared renamedFrom '${from}', which this database does not have, and ` +
             `${lost.map((d) => at(d.column ?? d.table)).join(', ')} would be dropped. ` +
-            `If that is what became ${at(to)}, set renamedFrom to it, so what it holds is kept.`,
+            `List every name ${at(to)} has had, renamedFrom: ['${from}', ...], so what it holds is kept, or renamedFrom: ['${from}'] if there was no other.`,
         ]
   })
 
@@ -2237,13 +2238,23 @@ function applyTableRenames(
     })
     return matches.length === 1 ? matches[0] : undefined
   }
-  for (const { from, to } of renames) {
-    const oldKey = keyOf(from)
+  for (const { from: last, to, names } of renames) {
     const newKey = keyOf(to)
-    if (declaredBefore && newKey && !(oldKey && declaredBefore.has(from))) {
-      continue
-    }
-    if (oldKey && newKey) {
+    const there = (names ?? [last]).filter((name) => keyOf(name))
+    // Beside the new table, or beside each other, only one that was declared is ours.
+    const held =
+      declaredBefore && (newKey || there.length > 1)
+        ? there.filter((name) => declaredBefore.has(name))
+        : there
+    const from = held[0] ?? last
+    const oldKey = held.length > 0 ? keyOf(from) : undefined
+    if (newKey && !oldKey && (declaredBefore || names)) continue
+    if (held.length > 1 || (there.length > 1 && !newKey && !oldKey)) {
+      out.refusals.push(
+        `${to} is declared renamedFrom ${there.join(' and ')}, and the migrations have ${there.length} of them. ` +
+          `generate cannot tell which one to keep: a person moves the rows and drops the others.`
+      )
+    } else if (oldKey && newKey) {
       out.refusals.push(
         `${to} is declared renamedFrom '${from}', but the migrations have both tables. ` +
           `generate cannot tell which one to keep: a person moves the rows and drops one.`
@@ -2265,6 +2276,9 @@ function applyTableRenames(
       out.notes.push(
         `${to} is already renamed from '${from}' by an applied migration: delete renamedFrom from ${TABLES_FILE}.`
       )
+    } else if (names) {
+      // All the names it ever had, and none is here: it is new.
+      continue
     } else if (declaredBefore) {
       out.unmatched.push({ from, to })
     } else {
@@ -2301,12 +2315,20 @@ function applyRenames(
     notes: [] as string[],
     refusals: [] as string[],
   }
-  for (const rename of renames) {
-    const { table, from, to } = rename
+  for (const { table, from: last, to, names } of renames) {
     const actual = coveredTable(covered, table, schemaName)
     if (!actual) continue
+    const held = (names ?? [last]).filter((name) => actual.has(name))
+    const from = held[0] ?? last
+    const rename = { table, from, to }
     const old = actual.get(from)
-    if (old && actual.has(to)) {
+    if (!old && names) continue
+    if (held.length > 1) {
+      out.refusals.push(
+        `${table}.${to} is declared renamedFrom ${held.join(' and ')}, and the migrations have ${held.length} of them. ` +
+          `generate cannot tell which one to keep: a person moves the data and drops the others.`
+      )
+    } else if (old && actual.has(to)) {
       out.refusals.push(
         `${table}.${to} is declared renamedFrom '${from}', but the migrations have both columns. ` +
           `generate cannot tell which one to keep: a person moves the data and drops one.`

@@ -336,6 +336,55 @@ for (const [name, { project, query }] of Object.entries(engines)) {
       assert.equal((await query(resolved, 'SELECT * FROM item')).length, 1)
     })
 
+    test('a list of names carries over a database that missed any of them', async () => {
+      const column = (from: string) =>
+        `columns: { id: { type: 'key', primaryKey: true }, title: { type: 'text', required: true, renamedFrom: ${from} } }`
+      const today = `widget: { renamedFrom: ['thing', 'item'], ${column(`['label', 'name']`)} }`
+      const resolved = project()
+      declare(item(), item().replace('item:', 'junk:'))
+      await update(resolved)
+      await run(resolved, `INSERT INTO item (id, name) VALUES ('a', 'kept')`)
+      declare(today)
+      const first = await update(resolved)
+      assert.deepEqual(first.refusals, [])
+      assert.deepEqual(
+        first.destructive.map(({ table }) => table),
+        ['junk']
+      )
+      assert.deepEqual((await update(resolved, true)).refusals, [])
+      assert.deepEqual(await query(resolved, 'SELECT id, title FROM widget'), [
+        { id: 'a', title: 'kept' },
+      ])
+      const again = await update(resolved)
+      assert.deepEqual([again.written, again.notes], [[], []])
+    })
+
+    test('a list of names none of which was ever here is a new table, and a drop is only a drop', async () => {
+      const resolved = project()
+      declare(item(), item().replace('item:', 'junk:'))
+      await update(resolved)
+      declare(
+        item(`caption: { type: 'text', renamedFrom: ['label'] }`),
+        item().replace('item: {', `widget: { renamedFrom: ['thing'],`)
+      )
+      const result = await update(resolved, true)
+      assert.deepEqual(result.refusals, [])
+      assert.ok(await columnsOf(resolved, 'widget'))
+      assert.equal(await columnsOf(resolved, 'junk'), undefined)
+    })
+
+    test('two of the listed names at once is refused', async () => {
+      const resolved = project()
+      declare(item(), item().replace('item:', 'thing:'))
+      await update(resolved)
+      declare(
+        item().replace('item: {', `widget: { renamedFrom: ['thing', 'item'],`)
+      )
+      const { refusals } = await update(resolved, true)
+      assert.match(refusals.join(), /cannot tell which one to keep/)
+      assert.ok(await columnsOf(resolved, 'item'))
+    })
+
     test('a table dropped by hand is let go of, and one made later is not ours', async () => {
       const resolved = project()
       declare(item(), item().replace('item:', 'scrap:'))

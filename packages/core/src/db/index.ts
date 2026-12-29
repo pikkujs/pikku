@@ -186,8 +186,11 @@ export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
    * `RENAME COLUMN` and the rows stay, instead of dropping the old column and
    * adding an empty one. Delete it once the migration is applied. Refused on a
    * column that is part of a key or an index, which a person renames by hand.
+   *
+   * With `pikku db update`, keep it and list every name the column has had: each
+   * database is renamed from the one it holds, however many versions it missed.
    */
-  renamedFrom?: string
+  renamedFrom?: string | readonly string[]
 }
 
 /**
@@ -281,8 +284,11 @@ export interface ManagedTableDeclaration extends TableFields {
    * another table that points at it follows the new name. Delete it once the
    * migration is applied. Refused when the old table does not exist, when both
    * exist, and when another table is renamed from the same name.
+   *
+   * With `pikku db update`, keep it and list every name the table has had: each
+   * database is renamed from the one it holds, however many versions it missed.
    */
-  renamedFrom?: string
+  renamedFrom?: string | readonly string[]
 }
 
 /**

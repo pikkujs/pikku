@@ -400,7 +400,9 @@ check` reports it, a check with a name of your own is left alone. **SQLite gets 
   with the configured database and applies the difference in one transaction, for
   an app that updates the database of whoever runs it. Drops need the same
   approval (`--allowDestructive`). Use it instead of `generate` + `migrate`, not
-  beside them: `db check` replays files and does not see what it applied.
+  beside them: `db check` replays files and does not see what it applied. There,
+  keep `renamedFrom` and list every name a table or column has had
+  (`renamedFrom: ['thing', 'item']`), so a database that missed versions keeps its rows.
 
 ## Installation
 

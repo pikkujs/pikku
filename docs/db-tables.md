@@ -616,10 +616,13 @@ files stay recorded and only what is missing is added.
   question was open and more would be lost, nothing is applied.
 - Only a table the last update declared is ever offered for dropping. One made by
   hand later, under a name that was let go of, is left alone.
-- A table's `renamedFrom` can stay for as long as there are databases that have not
-  had the rename. Where neither name exists, the table is created, unless a table
-  would be dropped in the same run: a database that missed a version may hold it
-  under an older name, so that is refused.
+- However many versions a database missed, one run makes the whole difference. Only
+  a rename cannot be seen by comparing, so keep `renamedFrom` and list every name
+  the table or column has had: `renamedFrom: ['thing', 'item']`. A database is
+  renamed from the one it holds, and where it holds none of them the table or
+  column is new. With a single name nobody can tell whether there was an older one,
+  so a run that would also drop something is refused.
+- An old name stays taken while it is listed: a new table or column cannot use it.
 - On Postgres, tables belong in `db.schema`, or else the first schema of the
   connection. A table the connection finds in a later one is refused, not created
   again in front of it.

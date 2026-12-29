@@ -17,4 +17,4 @@ The SQL is kept in a `sql` column of `sql_migrations`. It is not a log: the `-- 
 
 **Gotcha:** SQLite cannot add a column with a computed default to a table with rows. A runtime table that gains such a date gets the update's time as its default, and an insert trigger that puts the real one in for rows that leave the column out.
 
-**Not solved:** `renamedFrom` holds one name, so a database that missed a version with a rename in it is refused when something would be dropped, not carried over.
+**Renames:** comparing the start with the end cannot tell a rename from a drop and a new table, so the declaration has to say it. A list in `renamedFrom` means "all the names there ever were": whichever one the database holds is renamed, and none means new. A single name makes no such claim, so a run that finds neither name and would drop something is refused instead of asking for approval to lose rows that may only have to move.

@@ -60,12 +60,16 @@ export interface ColumnRename {
   table: string
   from: string
   to: string
+  /** Every earlier name, when the declaration lists them. `from` is one of these. */
+  names?: string[]
 }
 
 /** A table that is the old one under a new name. */
 export interface TableRename {
   from: string
   to: string
+  /** Every earlier name, when the declaration lists them. `from` is one of these. */
+  names?: string[]
 }
 
 const ALLOWED_VALUES: Record<
@@ -151,6 +155,22 @@ function columnProblems(at: string, column: Record<string, unknown>): string[] {
   return problems
 }
 
+/** The old names `renamedFrom` gives, one or a list, or nothing when it is neither. */
+const oldNames = (value: unknown): string[] | undefined => {
+  const names: unknown[] = Array.isArray(value) ? value : [value]
+  return names.length > 0 &&
+    names.every((name): name is string => typeof name === 'string' && !!name)
+    ? names
+    : undefined
+}
+
+/** A rename as declared: `names` says the list is all there ever were. */
+const renameOf = (value: unknown, names: string[], to: string) => ({
+  from: names[0]!,
+  to,
+  ...(Array.isArray(value) ? { names } : {}),
+})
+
 /**
  * What `renamedFrom` on the columns of one table asks for, and what is wrong
  * with it. A rename keeps the column's rows and nothing else, so it is refused
@@ -170,6 +190,7 @@ export function tableRenames(
   const renames: ColumnRename[] = []
   const problems: string[] = []
   const named = new Set(Object.keys(declaration.columns).map(snakeCase))
+  const claimed = new Set<string>()
   const inKeys = new Set(
     [
       declaration.primaryKey,
@@ -188,20 +209,26 @@ export function tableRenames(
     if (entry.renamedFrom === undefined) continue
     const at = `${table}.${column}`
     const to = snakeCase(column)
-    if (typeof entry.renamedFrom !== 'string' || !entry.renamedFrom) {
-      problems.push(`${at}.renamedFrom must be the column's old name`)
+    const declared = oldNames(entry.renamedFrom)
+    if (!declared) {
+      problems.push(
+        `${at}.renamedFrom must be the column's old name, or a list of its old names`
+      )
       continue
     }
-    const from = snakeCase(entry.renamedFrom)
-    if (from === to) {
+    const from = declared.map(snakeCase)
+    const kept = declared.find((name) => named.has(snakeCase(name)))
+    const twice = declared.find((name) => claimed.has(snakeCase(name)))
+    for (const name of from) claimed.add(name)
+    if (from.includes(to)) {
       problems.push(`${at}.renamedFrom is the column's own name`)
-    } else if (named.has(from)) {
+    } else if (kept) {
       problems.push(
-        `${at}.renamedFrom is '${entry.renamedFrom}', but ${table} still declares a column of that name`
+        `${at}.renamedFrom is '${kept}', but ${table} still declares a column of that name`
       )
-    } else if (renames.some((r) => r.from === from)) {
+    } else if (twice) {
       problems.push(
-        `${table} renames '${entry.renamedFrom}' to two columns; a column can only be renamed once`
+        `${table} renames '${twice}' to two columns; a column can only be renamed once`
       )
     } else if (
       entry.primaryKey ||
@@ -215,7 +242,10 @@ export function tableRenames(
           `their names would keep the old one. A person writes that rename in a migration.`
       )
     } else {
-      renames.push({ table: snakeCase(table), from, to })
+      renames.push({
+        table: snakeCase(table),
+        ...renameOf(entry.renamedFrom, from, to),
+      })
     }
   }
   return { renames, problems }
@@ -236,29 +266,35 @@ function tableRenameProblems(
   const names = new Set(declared.map(snakeCase))
   const claimedBy = new Map<string, string>()
   for (const [table, value] of Object.entries(asked)) {
-    if (typeof value !== 'string' || !value) {
-      problems.push(`${table}.renamedFrom must be the table's old name`)
+    const old = oldNames(value)
+    if (!old) {
+      problems.push(
+        `${table}.renamedFrom must be the table's old name, or a list of its old names`
+      )
       continue
     }
-    const from = snakeCase(value)
+    const from = old.map(snakeCase)
     const to = snakeCase(table)
-    const other = claimedBy.get(from)
-    const badName = identifierProblem(`${table}.renamedFrom`, value)
+    const kept = old.find((name) => names.has(snakeCase(name)))
+    const twice = old.find((name) => claimedBy.has(snakeCase(name)))
+    const badName = old
+      .map((name) => identifierProblem(`${table}.renamedFrom`, name))
+      .find(Boolean)
     if (badName) {
       problems.push(badName)
-    } else if (from === to) {
+    } else if (from.includes(to)) {
       problems.push(`${table}.renamedFrom is the table's own name`)
-    } else if (names.has(from)) {
+    } else if (kept) {
       problems.push(
-        `${table}.renamedFrom is '${value}', but the declaration still has a table of that name`
+        `${table}.renamedFrom is '${kept}', but the declaration still has a table of that name`
       )
-    } else if (other) {
+    } else if (twice) {
       problems.push(
-        `${other} and ${table} are both renamed from '${value}'; a table can only be renamed once`
+        `${claimedBy.get(snakeCase(twice))} and ${table} are both renamed from '${twice}'; a table can only be renamed once`
       )
     } else {
-      claimedBy.set(from, table)
-      renames.push({ from, to })
+      for (const name of from) claimedBy.set(name, table)
+      renames.push(renameOf(value, from, to))
     }
   }
   return renames
