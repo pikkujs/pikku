@@ -444,6 +444,20 @@ describe('aggregateRequiredServices — incomingWebhookService an addon forwards
       state.serviceAggregation.requiredServices.has('incomingWebhookService')
     )
   })
+
+  test('is required when a webhook source accepts several methods', () => {
+    const state = makeState({
+      ...adminAddon(),
+      functionsMeta: { 'http:post:/webhooks/meta': {} },
+      webhookSourceMeta: {
+        meta: { method: ['get', 'post'], route: '/webhooks/meta' },
+      },
+    })
+    aggregateRequiredServices(state)
+    assert.ok(
+      state.serviceAggregation.requiredServices.has('incomingWebhookService')
+    )
+  })
 })
 
 describe('aggregateRequiredServices — the auth factory’s own services', () => {

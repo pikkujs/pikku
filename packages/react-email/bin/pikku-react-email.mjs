@@ -53,7 +53,7 @@ if (existsSync(join(root, 'messages'))) {
     timer = setTimeout(() => {
       compileMessages(root).catch((error) => console.error(error))
     }, 100)
-  })
+  }).on('error', (error) => console.error(error))
 }
 
 const children = [
