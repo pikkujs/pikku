@@ -13,6 +13,13 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { declareSchema } from '../../../src/functions/db/local-db.js'
+import { openSqlite } from '../../../src/functions/db/sqlite/sqlite-extensions.js'
+import {
+  updateFromDeclaredSchema,
+  type DeclaredSchema,
+  type UpdateApproval,
+} from '@pikku/kysely/update'
 import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
 import {
   planTarget,
@@ -41,20 +48,49 @@ function declare(...tables: string[]) {
   utimesSync(file, at, at)
 }
 
+/** What a shipped build does: the declaration went through a file, and there is no project. */
+const updateFromBuild = async (
+  resolved: ResolvedDb,
+  declared: DeclaredSchema,
+  options: UpdateApproval
+) => {
+  const carried = JSON.parse(JSON.stringify(declared)) as DeclaredSchema
+  const { migrationsDir } = resolved
+  if (resolved.dialect === 'postgres') {
+    return withPostgresClient(resolved, (client) =>
+      updateFromDeclaredSchema(
+        { dialect: 'postgres', client },
+        carried,
+        migrationsDir,
+        options
+      )
+    )
+  }
+  const db = await openSqlite(resolved, resolved.dbFile)
+  try {
+    return await updateFromDeclaredSchema(
+      { dialect: 'sqlite', db },
+      carried,
+      migrationsDir,
+      options
+    )
+  } finally {
+    db.close()
+  }
+}
+
 const update = async (
   resolved: ResolvedDb,
   allowDestructive?: boolean,
   approved?: string[]
 ) => {
-  const result = await updateDatabase(
-    resolved,
-    root,
-    ['src'],
-    logger,
-    [],
-    new Set(),
-    { allowDestructive, approved }
-  )
+  const from = [root, ['src'], logger, [], new Set<string>()] as const
+  const result = process.env.PIKKU_TEST_UPDATE_FROM_BUILD
+    ? await updateFromBuild(resolved, await declareSchema(resolved, ...from), {
+        allowDestructive,
+        approved,
+      })
+    : await updateDatabase(resolved, ...from, { allowDestructive, approved })
   return {
     ...result,
     written: result.written.filter(({ source }) => source === 'app-tables'),

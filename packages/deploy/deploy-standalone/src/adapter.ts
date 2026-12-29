@@ -166,6 +166,11 @@ const coercionImportLines = (coercionImportPath: string): string[] => [
 const dbImportLines = (
   db: NonNullable<EntryGenerationContext['db']>
 ): string[] => [
+  ...(db.declaredSchemaImportPath
+    ? [
+        `import __pikkuDeclaredSchema from '${db.declaredSchemaImportPath}' with { type: 'json' }`,
+      ]
+    : []),
   ...(db.engine === 'sqlite'
     ? [
         `import { ${SQLITE_FACTORY.fn} } from '${SQLITE_FACTORY.specifier}'`,
@@ -404,6 +409,9 @@ const commandDispatchLines = (ctx: EntryGenerationContext): string[] => {
     `  const __pikkuDbCommandTarget = {`,
     `    engine: '${ctx.db.engine}',`,
     `    migrationsDir: resolveMigrationsDir(${dir}),`,
+    ...(ctx.db.declaredSchemaImportPath
+      ? [`    declaredSchema: __pikkuDeclaredSchema,`]
+      : []),
     `    ${handle}`,
     `  }`,
     `  if ((await runStandaloneCommand(__pikkuCommand, __pikkuDbCommandTarget)) === 'done') {`,
@@ -602,6 +610,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
   } as const
   readonly supportedRuntimes = ['bun'] as const
   readonly bundlesSqliteLibrary = true
+  readonly bundlesDeclaredSchema = true
   readonly shipsBundleChunks = true
   readonly buildsLocalContent = true
   private readonly port: number

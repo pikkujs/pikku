@@ -1,4 +1,10 @@
 import {
+  SCHEMA_PLACEHOLDER,
+  writeSchema,
+  qualifiedTableKey,
+  type DeclaredSchema,
+} from '@pikku/kysely/update'
+import {
   APP_TABLES_SOURCE,
   type ColumnInfo,
   type DesiredSchema,
@@ -2202,6 +2208,82 @@ async function declaredSchemas(
     services
   )
   return { sources, declaration, materialize: materializeWith(resolved) }
+}
+
+/**
+ * Work out everything the project declares, for a build to carry: what
+ * `updateFromDeclaredSchema` compares a database with where there is no project.
+ *
+ * No database is asked, so a table the declaration points at has to come from
+ * the declaration, a source, or a migration file.
+ */
+export async function declareSchema(
+  resolved: ResolvedDb,
+  ...[rootDir, sourceDirs, logger, addons, services]: DropFirst<
+    Parameters<typeof generateMigrations>
+  >
+): Promise<DeclaredSchema> {
+  const engine = resolved.dialect
+  const placed =
+    resolved.dialect === 'postgres'
+      ? { ...resolved, schema: SCHEMA_PLACEHOLDER }
+      : resolved
+  const placedIn =
+    resolved.dialect === 'postgres' ? SCHEMA_PLACEHOLDER : undefined
+  try {
+    const { sources, declaration, materialize } = await declaredSchemas(
+      placed,
+      rootDir,
+      sourceDirs,
+      logger,
+      addons,
+      services
+    )
+    let desired: DesiredSchema = { tables: new Map(), sql: '' }
+    if (declaration) {
+      const covered = (migrated?: SchemaMap): SchemaMap =>
+        new Map(
+          [
+            ...(migrated ?? []),
+            ...sources.flatMap(({ desired }) => [...desired.tables]),
+          ].map(([key, columns]) => {
+            const table = key.split('.').at(-1)!
+            return [
+              placedIn ? qualifiedTableKey(placedIn, table) : table,
+              columns,
+            ]
+          })
+        )
+      let result = await materialize(declaration, covered(), placedIn)
+      if (result.refusals.length > 0 && existsSync(resolved.migrationsDir)) {
+        result = await materialize(
+          declaration,
+          covered(await coveredSchema(resolved)),
+          placedIn
+        )
+      }
+      if (!result.desired || result.refusals.length > 0) {
+        return { engine, problems: result.refusals }
+      }
+      desired = result.desired
+    }
+    const written: DeclaredSchema = {
+      engine,
+      ...(resolved.dialect === 'postgres' && resolved.schema
+        ? { schema: resolved.schema }
+        : {}),
+      sources: sources.map(({ name, origin, desired }) => ({
+        name,
+        origin,
+        ...writeSchema(desired),
+      })),
+      declaration,
+      declared: writeSchema(desired),
+    }
+    return written
+  } catch (error: any) {
+    return { engine, problems: [error.message] }
+  }
 }
 
 /**

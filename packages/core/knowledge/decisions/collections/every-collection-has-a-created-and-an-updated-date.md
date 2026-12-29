@@ -51,7 +51,7 @@ None of it lives in `@pikku/core/collections` beyond the `CollectionTimestampKin
 and `CollectionTimestamps` types the declaration and `describeCollections` need.
 The CLI knows each column name at build time, so the generated writes stamp them
 inline and import nothing for it. The rest is build work and lives in the CLI
-(`packages/cli/src/functions/db/collection-timestamps.ts`): core does not ship
+(`packages/services/kysely/src/update/collection-timestamps.ts`): core does not ship
 schema transformation or stamping logic a generator can write out.
 
 The SQLite literal is written in the same ISO form the generated writes stamp, so

@@ -403,6 +403,9 @@ check` reports it, a check with a name of your own is left alone. **SQLite gets 
   beside them: `db check` replays files and does not see what it applied. There,
   keep `renamedFrom` and list every name a table or column has had
   (`renamedFrom: ['thing', 'item']`), so a database that missed versions keeps its rows.
+- **A standalone build answers `<bundle> db update`** the same way: it carries what
+  the project declares, so the machine that runs it needs no project and no files.
+  A change that loses data is refused unless `--allow-destructive` is given.
 
 ## Installation
 

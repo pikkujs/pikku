@@ -1,3 +1,6 @@
+import { declareSchema, resolveDb } from '../db/local-db.js'
+import { wiredAddons } from '../db/addon-declarations.js'
+import { loadConfiguredDb } from '../../utils/database-dialect.js'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -281,7 +284,8 @@ export const buildBackend = async (args: {
   config: DeployConfig & {
     globalHTTPPrefix?: string
     sourceDirs?: string[]
-    db?: { sqliteExtensions?: string[] }
+    runtimeDir?: string
+    db?: Exclude<Parameters<typeof resolveDb>[4], string>
     content?: Parameters<typeof resolveStandaloneContent>[0]['rootContent']
     backends?: Record<
       string,
@@ -352,6 +356,31 @@ export const buildBackend = async (args: {
     backendDir: backend.backendDir,
     sourceDirs: config.sourceDirs,
     sqliteExtensions: config.db?.sqliteExtensions,
+    declareSchema: async () => {
+      const sourceDirs = config.sourceDirs ?? ['src']
+      const userConfig = await loadConfiguredDb(
+        config.rootDir,
+        sourceDirs,
+        args.logger
+      )
+      const database = resolveDb(
+        userConfig ?? {},
+        config.rootDir,
+        config.outDir,
+        config.runtimeDir,
+        config.db
+      )
+      return database
+        ? declareSchema(
+            database,
+            config.rootDir,
+            sourceDirs,
+            args.logger,
+            wiredAddons(args.inspectorState),
+            args.inspectorState.serviceAggregation.requiredServices
+          )
+        : undefined
+    },
     content,
     embed: resolved.embed,
     debugArtifacts: args.debugArtifacts,

@@ -29,7 +29,7 @@ is no fallback: builder statements could create anything, which is what made
 format. `requires` went with it; a `references` without a `type` is the
 requirement, and its type comes from the migrations.
 
-`planDeclaredTables` in `packages/cli/src/functions/db/local-db.ts` applies the
+`planDeclaredTables` in `packages/services/kysely/src/update/plan-declared-tables.ts` applies the
 declaration to a throwaway database, reads the result back, and diffs that against
 what the migrations build. Other schema sources are a package's published schema,
 so a column they stopped writing is dropped on their behalf. This one is the

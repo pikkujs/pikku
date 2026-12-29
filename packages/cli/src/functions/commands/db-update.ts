@@ -1,4 +1,5 @@
 import { CLIError } from '@pikku/core/cli'
+import { aboutDatabase } from '@pikku/kysely/update'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
   assertLocalDatabase,
@@ -9,29 +10,6 @@ import { wiredAddons } from '../db/addon-declarations.js'
 import { confirmDestructive, generateWithApproval } from './db-generate.js'
 import { loadUserConfigForDb } from './db-shared.js'
 import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
-
-/**
- * The planner's messages name the migrations, and send people to write one.
- * Here it read the database, and no file would be applied.
- */
-export const aboutDatabase = (message: string) =>
-  message
-    .replace(/ in a migration(?= (or|before) )/g, ' with SQL of your own')
-    .replace(/so write that migration/g, 'so run the SQL for it yourself')
-    .replace(/^The migration for/, 'The update for')
-    .replace(/no migration creates it/g, 'the database does not have it')
-    .replace(
-      /neither it nor any migration creates/g,
-      'neither it creates nor the database has'
-    )
-    .replace(
-      /a person writes .*?(?=\.(\s|$))/gi,
-      'run the SQL for it on the database yourself'
-    )
-    .replaceAll('the migrations have', 'the database has')
-    .replaceAll('the migrations hold', 'the database holds')
-    .replaceAll('the migrations do not', 'the database does not')
-    .replaceAll('the migrations', 'the database')
 
 /**
  * `db generate` and `db migrate` in one step for a project that commits no

@@ -366,4 +366,26 @@ describe('resolveStandaloneDb', () => {
       }
     )
   })
+
+  test('what the project declares is written beside the entry, for db update', async () => {
+    writeMigrations('postgres')
+    const declared = { engine: 'postgres' as const, problems: ['no'] }
+    const db = await resolveStandaloneDb(
+      projectDir,
+      pikkuDir,
+      unitDir,
+      ['src'],
+      silentLogger,
+      undefined,
+      { declareSchema: async () => declared }
+    )
+    assert.equal(db?.declaredSchemaImportPath, './declared-schema.gen.json')
+    assert.deepEqual(
+      JSON.parse(
+        readFileSync(join(unitDir, 'declared-schema.gen.json'), 'utf-8')
+      ),
+      declared
+    )
+    assert.equal((await resolve())?.declaredSchemaImportPath, undefined)
+  })
 })

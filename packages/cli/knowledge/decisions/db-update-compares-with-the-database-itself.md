@@ -9,7 +9,7 @@ tags: cli, db, migrations, safety
 
 `db generate` knows a database only by replaying its migration files. An app that people download runs against databases nobody at the project has seen, so shipping files means shipping every step from every older version. `pikku db update` plans against the configured database instead.
 
-It is the same planner. `ResolvedDb.live` (`packages/cli/src/functions/db/live-database.ts`) stands in for the replay wherever "the database that exists" is read, and each source is applied as it is planned, because a later source compares with what an earlier one created. All of it is one transaction, committed only when nothing was refused and no unapproved drop came up. Postgres takes an advisory lock, SQLite `BEGIN IMMEDIATE`, so two starts cannot both apply.
+It is the same planner, in `@pikku/kysely/update`. It plans against a `PlanTarget`: the CLI's is a replay of the files, and `liveTarget` is the configured database, and each source is applied as it is planned, because a later source compares with what an earlier one created. All of it is one transaction, committed only when nothing was refused and no unapproved drop came up. Postgres takes an advisory lock, SQLite `BEGIN IMMEDIATE`, so two starts cannot both apply.
 
 The SQL is kept in a `sql` column of `sql_migrations`. It is not a log: the `-- pikku:tables` and check markers in it are what says a table was once declared, and only those are ever dropped. Only the last tables marker counts, and one is written when the names change even if nothing else does: a name let go of may later be a table a person made. The names have no `.sql` ending, which is how `assertNoDrift` in `@pikku/migrator-sql` knows not to look for a file.
 

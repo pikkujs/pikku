@@ -636,6 +636,24 @@ files stay recorded and only what is missing is added.
   services the code reaches, scaffolded addons included, so an unfinished
   generation leaves some out until the next run.
 
+### In a shipped build
+
+`pikku deploy apply -p standalone` works out what the project declares and puts it
+in the binary, so `<bundle> db update` brings the database of whoever runs it to
+that version, with no project, no CLI and no migration files on the machine.
+
+- It is the same planner as `pikku db update`, so the rules above hold: one
+  transaction, and the same refusals.
+- A change that loses data is refused and listed, and the command exits non-zero.
+  `--allow-destructive` applies it. A bundle never asks, since a program usually
+  starts it.
+- Run it before every start: it takes a second or so when there is nothing to do,
+  and a second copy starting at the same time waits for the first.
+- A declaration that only a migration file completes (`computed: true`) cannot be
+  carried by the build when that file is gone. The build says so, and `db update`
+  repeats the reason instead of guessing.
+- `db migrate` is still there for a project that ships migration files.
+
 ## What it does not detect
 
 - A changed foreign key or `UNIQUE` on an existing column.

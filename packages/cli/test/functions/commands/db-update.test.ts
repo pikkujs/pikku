@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { aboutDatabase } from '../../../src/functions/commands/db-update.js'
+import { aboutDatabase } from '@pikku/kysely/update'
 
 describe('aboutDatabase', () => {
   test('names the database, and never sends anyone to a migration file', () => {

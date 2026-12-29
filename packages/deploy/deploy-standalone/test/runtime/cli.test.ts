@@ -74,7 +74,7 @@ describe('parseStandaloneCommand', () => {
   it('an unknown db action names the ones that exist', () => {
     const { command, lines } = parse(['db', 'rollback'])
     assert.deepEqual(command, { kind: 'exit', code: 1 })
-    assert.match(lines.join('\n'), /Expected migrate or status/)
+    assert.match(lines.join('\n'), /Expected update, migrate or status/)
   })
 
   it('an unknown command exits non-zero with the usage', () => {
@@ -226,6 +226,140 @@ describe('the sqlite db commands', () => {
     const copy = collector()
     await runDbCommand('status', { ...db, databaseFile: destination }, copy.out)
     assert.equal(copy.lines.at(-1), '2 applied, 0 pending.')
+  })
+})
+
+describe('db update', () => {
+  const column = (name: string, over: object = {}) => ({
+    name,
+    type: 'TEXT',
+    notNull: false,
+    pk: false,
+    defaultValue: null,
+    ...over,
+  })
+  /** What a build of a project with one table carries. */
+  const declares = (...columns: string[]) => ({
+    engine: 'sqlite',
+    sources: [],
+    declaration: {
+      schema: {
+        name: 'app-tables',
+        tables: {
+          widget: {
+            columns: Object.fromEntries(
+              ['id', ...columns].map((name) => [name, { type: 'text' }])
+            ),
+          },
+        },
+      },
+      declareOnly: {},
+      annotations: {},
+      renames: [],
+      renamedTables: [],
+    },
+    declared: {
+      tables: [
+        [
+          'widget',
+          [
+            column('id', { pk: true, notNull: true }),
+            ...columns.map((name) => column(name)),
+          ],
+        ],
+      ],
+      sql: `create table "widget" ("id" text not null primary key${columns.map((name) => `, "${name}" text`).join('')});`,
+    },
+  })
+  const run = async (
+    db: StandaloneSqliteDb,
+    declaredSchema: unknown,
+    allowDestructive?: boolean
+  ) => {
+    const { lines, out } = collector()
+    await runStandaloneCommand(
+      { kind: 'db', action: 'update', allowDestructive },
+      { ...db, declaredSchema },
+      out
+    )
+    return lines
+  }
+  const rows = async (db: StandaloneSqliteDb) => {
+    const { loadSqliteRuntime } = await import('@pikku/migrator-sql/sqlite')
+    const handle = (await loadSqliteRuntime()).open(db.databaseFile)
+    try {
+      return handle
+        .prepare('SELECT * FROM widget')
+        .all()
+        .map((row) => ({ ...(row as object) }))
+    } finally {
+      handle.close()
+    }
+  }
+  const insert = async (db: StandaloneSqliteDb, sql: string) => {
+    const { loadSqliteRuntime } = await import('@pikku/migrator-sql/sqlite')
+    const handle = (await loadSqliteRuntime()).open(db.databaseFile)
+    handle.exec(sql)
+    handle.close()
+  }
+
+  it('is a command, with the flag that allows losing data', () => {
+    assert.deepEqual(parse(['db', 'update']).command, {
+      kind: 'db',
+      action: 'update',
+    })
+    assert.deepEqual(parse(['db', 'update', '--allow-destructive']).command, {
+      kind: 'db',
+      action: 'update',
+      allowDestructive: true,
+    })
+    assert.match(parse(['help']).lines.join('\n'), /db update/)
+  })
+
+  it('takes a database that migration files made to this version, and is then done', async () => {
+    const db = sqliteFixture({
+      '0001_widgets.sql': 'CREATE TABLE widget (id TEXT NOT NULL PRIMARY KEY);',
+    })
+    await runDbCommand('migrate', db, collector().out)
+    await insert(db, `INSERT INTO widget VALUES ('a')`)
+
+    const lines = await run(db, declares('label', 'note'))
+    assert.match(lines[0]!, /^applied  \S+-app-tables$/)
+    assert.equal(lines.at(-1), 'Applied 1 change(s).')
+    assert.deepEqual(await rows(db), [{ id: 'a', label: null, note: null }])
+    assert.deepEqual(await run(db, declares('label', 'note')), [
+      'Already up to date.',
+    ])
+  })
+
+  it('changes nothing when data would be lost, and says what', async () => {
+    const db = sqliteFixture({})
+    await run(db, declares('label'))
+    await insert(db, `INSERT INTO widget VALUES ('a', 'kept')`)
+
+    await assert.rejects(
+      () => run(db, declares('note')),
+      /not changed, because this version removes data:\n  DROP COLUMN widget\.label/
+    )
+    assert.deepEqual(await rows(db), [{ id: 'a', label: 'kept' }])
+
+    await run(db, declares('note'), true)
+    assert.deepEqual(await rows(db), [{ id: 'a', note: null }])
+  })
+
+  it('says why when the build could not work out its tables', async () => {
+    await assert.rejects(
+      () =>
+        run(sqliteFixture({}), {
+          engine: 'sqlite',
+          problems: ['widget.total declares computed: true.'],
+        }),
+      /not changed:\n  widget\.total/
+    )
+    await assert.rejects(
+      () => run(sqliteFixture({}), undefined),
+      /Build it again/
+    )
   })
 })
 
