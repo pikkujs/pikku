@@ -65,6 +65,11 @@ export const shellLauncher = (
           `${kind}-${change?.id ?? 'main'}-${Date.now()}.log`
         )
       )
+      // The agent's work matters more than its log: go on without one.
+      log.on('error', (error) => {
+        log = undefined
+        console.error(`The agent's output is not logged: ${error.message}`)
+      })
     }
     const output = (chunk: Buffer) => {
       log?.write(chunk)

@@ -180,6 +180,16 @@ export type ShutdownHooks = {
   afterStop?: () => void | Promise<void>
 }
 
+/** Whether every `%` escape in a URL path can be decoded. `/users/%` cannot. */
+const isDecodable = (pathname: string): boolean => {
+  try {
+    decodeURIComponent(pathname)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export class PikkuNodeHTTPServer {
   public server: Server
   private listening = false
@@ -325,6 +335,13 @@ export class PikkuNodeHTTPServer {
       if (healthPath && req.url === healthPath) {
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end('{"ok":true}')
+        return
+      }
+
+      const requestUrl = this.getRequestUrl(req)
+      if (requestUrl && !isDecodable(requestUrl.pathname)) {
+        res.writeHead(400, { 'content-type': 'application/json' })
+        res.end('{"error":"bad_request"}')
         return
       }
 

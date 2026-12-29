@@ -307,6 +307,14 @@ describe('setSession from middleware', () => {
     )
   })
 
+  test('a broken escape in a path parameter is answered with 400', async () => {
+    wireWith('users/:id', [])
+
+    const result = await fetch(new Request('http://localhost/users/%'))
+
+    assert.strictEqual(result.status, 400)
+  })
+
   test('setInitialSession reaches the function body without persisting or re-issuing', async () => {
     const seen = wireWith('restore', [COOKIE])
 
