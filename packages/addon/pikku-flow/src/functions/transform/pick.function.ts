@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
+import { setNestedValue } from '../../field-path.js'
 
 export const PickInput = z.object({
   item: z.record(z.string(), z.unknown()).describe('The input object'),
@@ -27,23 +28,6 @@ const getNestedValue = (
     current = (current as Record<string, unknown>)[key]
   }
   return current
-}
-
-const setNestedValue = (
-  obj: Record<string, unknown>,
-  path: string,
-  value: unknown
-): void => {
-  const keys = path.split('.')
-  let current = obj
-  for (let i = 0; i < keys.length - 1; i++) {
-    const key = keys[i]
-    if (!(key in current)) {
-      current[key] = {}
-    }
-    current = current[key] as Record<string, unknown>
-  }
-  current[keys[keys.length - 1]] = value
 }
 
 export const pick = pikkuSessionlessFunc({
