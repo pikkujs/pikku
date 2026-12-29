@@ -546,26 +546,25 @@ export type PikkuCLIInput = {
     | boolean
     | {
         /**
-         * The addon adds something of its own to the app: tables, agents,
-         * workflows, harnesses or Studio screens. Without it an addon is a
-         * connection, which only passes calls to an outside service, and
-         * shipping any of those fails the build (PKU923). Default false.
+         * Where the addon has to run. `embedded`: inside an app, sharing its
+         * database. `sealed`: on its own, never inside an app. Left out,
+         * whoever installs it decides, and `pikku all` records whether it can
+         * run sealed. An addon with tables, agents, workflows, harnesses or
+         * Studio screens has to say (PKU923).
          */
-        extension?: boolean
+        extension?: 'embedded' | 'sealed'
         /**
-         * Also builds `sealed/`: all of the connector in one file, for a host
-         * that runs it without a network and never gives it the key. A
-         * connection only. `true` takes its servers from what it declares: a
-         * variable whose default is an address, or a secret's `allowedHosts`.
+         * What `pikku all` cannot find itself for `sealed/`: all of the addon
+         * in one file, for a host that runs it without a network and never
+         * gives it the key. Servers are found in variables whose default is an
+         * address and in a secret's `allowedHosts`.
          */
-        sealed?:
-          | boolean
-          | {
-              /** The only servers it may reach, like `https://api.example.com`. Added to the declared ones. */
-              addresses?: string[]
-              /** The one header its key goes in. Default `authorization`. */
-              keyHeader?: string
-            }
+        sealed?: {
+          /** Servers it may reach besides those, like `https://api.example.com`. */
+          addresses?: string[]
+          /** The one header its key goes in. Default `authorization`. */
+          keyHeader?: string
+        }
         categories?: string[]
         icon?: string
         displayName?: string

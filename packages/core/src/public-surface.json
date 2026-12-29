@@ -459,7 +459,12 @@
     "signJws"
   ],
   "./keys/file": ["FileCustody", "FileKeyStore"],
-  "./sealed": ["SealedInputError", "sealConnector", "serveSealed"],
+  "./sealed": [
+    "SEALED_CONTENT_ORIGIN",
+    "SealedInputError",
+    "sealConnector",
+    "serveSealed"
+  ],
   "./secret": [
     "SECRET_GENERATE_MIN_SIZE",
     "defineSecret",

@@ -68,6 +68,7 @@ interface BunBuildApi {
     external?: string[]
     metafile?: boolean
     splitting?: boolean
+    conditions?: string[]
     naming?: { entry?: string; chunk?: string }
     plugins?: BunPlugin[]
   }): Promise<BunBuildResult>
@@ -218,6 +219,7 @@ export class BunBundler extends BaseBundler {
       define: input.define,
       banner: input.bannerJs,
       external: input.externals,
+      conditions: input.conditions,
       metafile: input.emitMetafile,
       ...(input.splitting
         ? {
