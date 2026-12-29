@@ -1,3 +1,4 @@
+import { getErrorResponse } from '../errors/error-handler.js'
 import { base64ToBytes, bytesToBase64 } from '../utils/base64.js'
 
 /** A request the connector wants made. `body` is in base64. */
@@ -49,6 +50,13 @@ export interface SealedContext {
 
 /** Thrown for input the action does not take. */
 export class SealedInputError extends Error {}
+
+/** An addon says no with the errors it would use in an app: bad request, not found, conflict, unprocessable. */
+const REFUSED_STATUS = [400, 404, 409, 422]
+const isRefusal = (error: unknown): boolean =>
+  error instanceof SealedInputError ||
+  (error instanceof Error &&
+    REFUSED_STATUS.includes(getErrorResponse(error)?.status ?? 500))
 
 /** Whoever asked has given up long before. */
 const FORGET_AFTER_MS = 120_000
@@ -147,7 +155,7 @@ export const serveSealed = (
         (value) => finish({ done: value ?? null }),
         (error) =>
           finish({
-            failed: error instanceof SealedInputError ? 'input' : 'other',
+            failed: isRefusal(error) ? 'input' : 'other',
           })
       )
     return next(call.id, running)
