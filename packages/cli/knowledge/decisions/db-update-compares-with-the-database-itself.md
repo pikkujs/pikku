@@ -1,0 +1,16 @@
+---
+type: decision
+title: pikku db update compares with the database itself and writes no files
+description: pikku db update plans against the configured database inside one transaction and records the SQL in sql_migrations
+tags: cli, db, migrations, safety
+---
+
+# pikku db update compares with the database itself and writes no files
+
+`db generate` knows a database only by replaying its migration files. An app that people download runs against databases nobody at the project has seen, so shipping files means shipping every step from every older version. `pikku db update` plans against the configured database instead.
+
+It is the same planner. `ResolvedDb.live` (`packages/cli/src/functions/db/live-database.ts`) stands in for the replay wherever "the database that exists" is read, and each source is applied as it is planned, because a later source compares with what an earlier one created. All of it is one transaction, committed only when nothing was refused and no unapproved drop came up. Postgres takes an advisory lock, SQLite `BEGIN IMMEDIATE`, so two starts cannot both apply.
+
+The SQL is kept in a `sql` column of `sql_migrations`. It is not a log: the `-- pikku:tables` and check markers in it are what says a table was once declared, and only those are ever dropped. The names have no `.sql` ending, which is how `assertNoDrift` in `@pikku/migrator-sql` knows not to look for a file.
+
+**Gotcha:** the runtime's tables depend on the services the inspector sees, so the command needs a finished `pikku all`. With half a `.pikku` folder Studio got 112 of its 124 tables; the next run adds the rest.

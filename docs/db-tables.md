@@ -589,6 +589,31 @@ still has the old `db/annotations.ts` is refused until its entries move onto the
 columns. See [DB column annotations](./db-column-annotations.md) and
 [MIGRATION.md](./MIGRATION.md#dbannotationsts-is-removed).
 
+## Updating a database without migration files
+
+`pikku db update` is `db generate` and `db migrate` in one step, for a project whose
+database belongs to whoever runs it (a desktop app, a self-hosted install). It
+compares the declaration, Better Auth's tables, the Pikku runtime's and each
+addon's with the configured database itself, applies the difference to it, and
+writes no file. A database built by migration files can move to it: the applied
+files stay recorded and only what is missing is added.
+
+- Everything runs in one transaction. A refusal, a failed statement or a drop
+  nobody approved leaves the database as it was, and the command exits non-zero.
+- Drops need the same approval as in `generate`: the prompt on a terminal, or
+  `--allowDestructive`. Back the database up first; no file is left to review.
+- The SQL it ran is kept in `sql_migrations`, in the `sql` column, under a name
+  made of the time and the source (`20261229T091500123Z-01-app-tables`). That is
+  how a later run knows which tables it declared before.
+- `--localOnly` refuses a database that is not this machine's.
+- The pending files of a migrations folder are not applied. Use one way or the
+  other for new changes: `db check` and `db migrate` replay files and do not see
+  what `db update` applied.
+- What `generate` refuses or does not detect is the same here.
+- Run `pikku all` first in a fresh checkout. The runtime's tables follow from the
+  services the code reaches, scaffolded addons included, so an unfinished
+  generation leaves some out until the next run.
+
 ## What it does not detect
 
 - A changed foreign key or `UNIQUE` on an existing column.

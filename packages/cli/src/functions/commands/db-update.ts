@@ -10,6 +10,14 @@ import { confirmDestructive, generateWithApproval } from './db-generate.js'
 import { loadUserConfigForDb } from './db-shared.js'
 import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
+/** The planner's messages name the migrations; here it read the database. */
+const aboutDatabase = (message: string) =>
+  message
+    .replaceAll('the migrations have', 'the database has')
+    .replaceAll('the migrations hold', 'the database holds')
+    .replaceAll('the migrations do not', 'the database does not')
+    .replaceAll('the migrations', 'the database')
+
 /**
  * `db generate` and `db migrate` in one step for a project that commits no
  * migrations: the declarations are compared with the configured database, and
@@ -63,9 +71,13 @@ export const dbUpdate = pikkuSessionlessFunc<
       }
     )
 
-    for (const note of result.notes) logger.warn(`db update: ${note}`)
+    for (const note of result.notes) {
+      logger.warn(`db update: ${aboutDatabase(note)}`)
+    }
     if (result.refusals.length > 0 || result.destructive.length > 0) {
-      for (const refusal of result.refusals) logger.error(`  ${refusal}`)
+      for (const refusal of result.refusals) {
+        logger.error(`  ${aboutDatabase(refusal)}`)
+      }
       logger.error(
         result.refusals.length > 0
           ? 'db update: refused, and the database was not changed.'

@@ -396,6 +396,11 @@ check` reports it, a check with a name of your own is left alone. **SQLite gets 
   not have. `security` is `public`, `private`, `pii` or `secret`.
 - **`db check` and `db migrate` stop** when `db/tables.ts` is ahead of the
   migrations, and tell you to run `generate`.
+- **`pikku db update` needs no migration files.** It compares the declarations
+  with the configured database and applies the difference in one transaction, for
+  an app that updates the database of whoever runs it. Drops need the same
+  approval (`--allowDestructive`). Use it instead of `generate` + `migrate`, not
+  beside them: `db check` replays files and does not see what it applied.
 
 ## Installation
 
