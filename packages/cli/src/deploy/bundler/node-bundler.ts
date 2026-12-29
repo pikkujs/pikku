@@ -58,6 +58,7 @@ export class NodeBundler extends BaseBundler {
       absWorkingDir: input.projectDir,
       nodePaths,
       platform: input.platform,
+      conditions: input.conditions,
       format: input.format,
       banner: input.bannerJs ? { js: input.bannerJs } : undefined,
       metafile: true,

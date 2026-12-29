@@ -8,6 +8,7 @@ import type {
   CreateSingletonServices,
   CreateWireServices,
 } from '../types/core.types.js'
+import { SealedContentService } from './sealed-content.js'
 import {
   SealedInputError,
   serveSealed,
@@ -59,7 +60,12 @@ export const sealConnector = ({
     const variables = new LocalVariablesService({ ...defaults, ...settings })
     const secrets = new LocalSecretService(new LocalVariablesService({}))
     if (slot && value !== undefined) await secrets.setSecret(slot.name, value)
-    const base = { logger: new ConsoleLogger(), variables, secrets }
+    const base = {
+      logger: new ConsoleLogger(),
+      variables,
+      secrets,
+      content: new SealedContentService(),
+    }
     const wire = {
       getCredential: async <T>(name: string) =>
         name === slot?.name && value !== undefined ? (value as T) : null,

@@ -1,4 +1,5 @@
 export { sealConnector, type SealedConnector } from './seal-connector.js'
+export { SEALED_CONTENT_ORIGIN } from './sealed-content.js'
 export {
   SealedInputError,
   serveSealed,

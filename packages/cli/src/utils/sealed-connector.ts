@@ -10,11 +10,22 @@ import { parseVersionedId } from '@pikku/core/utils'
 export const SEALED_DIR = 'sealed'
 export const SEALED_PROGRAM = 'program.js'
 export const SEALED_MANIFEST = 'manifest.json'
+/** Beside `pikku-addon-meta.gen.json`: whether the addon can run sealed. */
+export const SEALED_RESULT = 'pikku-addon-sealed.gen.json'
+
+/** What `pikku all` found when it sealed an addon, for whoever lists or installs it. */
+export type SealedResult = {
+  /** Trigger sources whose events do not arrive when it runs sealed. */
+  leavesOut: string[]
+} & ({ runsSealed: true } | { runsSealed: false; why: string[] })
 
 export interface SealedOptions {
   addresses?: string[]
   keyHeader?: string
 }
+
+/** What a sealed addon gets of its host, through requests the host answers. */
+const HOST_SERVICES = ['content']
 
 export interface SealedManifest {
   addresses: string[]
@@ -26,6 +37,8 @@ export interface SealedManifest {
   }[]
   takesKey: boolean
   keyHeader?: string
+  /** The host's services it uses, such as `content` to keep files. */
+  services: string[]
   actions: {
     name: string
     effect: 'read' | 'write'
@@ -44,12 +57,21 @@ export interface SealedPlan {
   defaults: Record<string, string>
 }
 
-type SealableState = Pick<InspectorState, 'schemas'> & {
+/** The services `sealConnector` in `@pikku/core/sealed` hands an addon. There is no app to give it others. */
+const SEALED_SERVICES = ['logger', 'variables', 'secrets', 'credentialService']
+
+type SealableState = Pick<
+  InspectorState,
+  'schemas' | 'addonRequiredParentServices'
+> & {
   functions: Pick<InspectorState['functions'], 'meta' | 'files'>
   secrets: Pick<InspectorState['secrets'], 'definitions'>
   credentials: Pick<InspectorState['credentials'], 'definitions'>
   variables: Pick<InspectorState['variables'], 'definitions'>
-  triggers: Pick<InspectorState['triggers'], 'webhookSourceMeta'>
+  triggers: Pick<
+    InspectorState['triggers'],
+    'webhookSourceMeta' | 'sourceMeta' | 'listenerSources'
+  >
 }
 
 type JsonSchema = {
@@ -96,19 +118,14 @@ const keyField = (
 export const planSealedConnector = (
   state: SealableState,
   options: SealedOptions,
-  isExtension: boolean
+  /** Servers its code names without declaring them. */
+  mentioned: string[] = []
 ): { plan: SealedPlan } | { problems: string[] } => {
   const problems: string[] = []
   const schemaOf = (schema: unknown): JsonSchema | undefined =>
     typeof schema === 'string'
       ? (state.schemas[schema] as JsonSchema | undefined)
       : ((schema ?? undefined) as JsonSchema | undefined)
-
-  if (isExtension) {
-    problems.push(
-      'An extension cannot be sealed: it adds things to an app, and a sealed connector only passes calls to a service.'
-    )
-  }
 
   // Nothing comes in to a sealed connector, so what only receives is left out.
   const receiving = new Set(
@@ -146,6 +163,16 @@ export const planSealedConnector = (
     })
   }
   if (described.size === 0) problems.push('It has no functions to call.')
+
+  const needs = [...state.addonRequiredParentServices].sort()
+  const missing = needs.filter(
+    (name) => !SEALED_SERVICES.includes(name) && !HOST_SERVICES.includes(name)
+  )
+  if (missing.length > 0) {
+    problems.push(
+      `It uses ${missing.join(', ')} of the app it is in, which a sealed addon does not get.`
+    )
+  }
 
   const settings: SealedManifest['settings'] = []
   const defaults: Record<string, string> = {}
@@ -239,9 +266,14 @@ export const planSealedConnector = (
     }
   }
 
-  if (addresses.size === 0 && !settings.some((s) => s.isAddress)) {
+  // One that takes no key and names no server needs none, like a converter.
+  const reachesNothing =
+    addresses.size === 0 && !settings.some((s) => s.isAddress)
+  if (reachesNothing && (asked || mentioned.length > 0)) {
     problems.push(
-      'It does not say which servers it talks to. List them in addon.sealed.addresses, like ["https://api.example.com"].'
+      mentioned.length > 0
+        ? `It does not say which servers it talks to. Its code names ${mentioned.join(', ')}. List the ones it needs in addon.sealed.addresses.`
+        : 'It does not say which servers it talks to. List them in addon.sealed.addresses, like ["https://api.example.com"].'
     )
   }
 
@@ -255,6 +287,7 @@ export const planSealedConnector = (
         ...(options.keyHeader && {
           keyHeader: options.keyHeader.toLowerCase(),
         }),
+        services: needs.filter((name) => HOST_SERVICES.includes(name)),
         actions: [...described.values()]
           .map(({ action }) => action)
           .sort((a, b) => (a.name < b.name ? -1 : 1)),
@@ -264,6 +297,46 @@ export const planSealedConnector = (
       defaults,
     },
   }
+}
+
+/** The trigger sources of an addon. Nothing comes in to a sealed one, so they stay silent. */
+export const silentSources = ({ triggers }: SealableState): string[] =>
+  [
+    ...new Set([
+      ...Object.keys(triggers.webhookSourceMeta),
+      ...Object.keys(triggers.sourceMeta),
+      ...(triggers.listenerSources ?? []),
+    ]),
+  ].sort()
+
+/** The servers source code names in its strings. A guess to show its maker, never something to allow. */
+export const serversNamedIn = (code: string): string[] => {
+  const spoken =
+    /\b(?:docsUrl|description|homepage|title)\s*:\s*(?:'[^'\n]*'|"[^"\n]*"|`[^`]*`)/g
+  const found = code
+    .replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '')
+    .replace(spoken, '')
+    .matchAll(/['"`](https:\/\/[^'"`\s]+)/g)
+  return [
+    ...new Set(
+      [...found].flatMap(([, address]) => {
+        const origin = originOf(address)
+        return origin && !isExample(origin) ? [origin] : []
+      })
+    ),
+  ].sort()
+}
+
+/** What of a package an app could import: a sealed addon offers only its description and `sealed/`. */
+export const importableFrom = (exports: unknown): string[] => {
+  if (typeof exports === 'string') {
+    return exports.endsWith('.json') || exports.startsWith(`./${SEALED_DIR}/`)
+      ? []
+      : [exports]
+  }
+  return typeof exports === 'object' && exports !== null
+    ? [...new Set(Object.values(exports).flatMap(importableFrom))]
+    : []
 }
 
 type Factory = { path: string; variable: string }

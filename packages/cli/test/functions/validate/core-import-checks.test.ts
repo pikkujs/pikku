@@ -168,7 +168,9 @@ describe('core import checks', () => {
 
   test('only addons may bind incident and telemetry service contracts directly', async () => {
     for (const addon of [false, true]) {
-      const root = await project(addon ? '{"addon":{"extension":true}}' : '{}')
+      const root = await project(
+        addon ? '{"addon":{"extension":"embedded"}}' : '{}'
+      )
       await write(
         root,
         'src/stage.ts',
