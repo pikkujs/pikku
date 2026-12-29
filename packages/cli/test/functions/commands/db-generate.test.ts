@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import {
   confirmDestructive,
   generateWithApproval,
+  servicesWithTables,
 } from '../../../src/functions/commands/db-generate.js'
+import { requiredPikkuSchemas } from '@pikku/kysely'
 import type { GenerateResult } from '../../../src/functions/db/local-db.js'
 
 const drop = {
@@ -115,5 +117,19 @@ describe('generateWithApproval', () => {
     assert.equal(asked, false)
     assert.equal(declined, false)
     assert.deepEqual(out.refusals, ['type changed'])
+  })
+})
+
+describe('servicesWithTables', () => {
+  const schemas = (services: Set<string>) =>
+    requiredPikkuSchemas(services).map(({ name }) => name)
+
+  test('a service only forceRequiredServices names gets its tables too', () => {
+    const asked = new Set(['kysely'])
+    assert.ok(!schemas(servicesWithTables(asked)).includes('lease'))
+    assert.ok(
+      schemas(servicesWithTables(asked, ['leaseService'])).includes('lease')
+    )
+    assert.deepEqual([...asked], ['kysely'])
   })
 })
