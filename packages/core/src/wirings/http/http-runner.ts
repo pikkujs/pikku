@@ -648,8 +648,8 @@ export const fetchData = async <In, Out>(
   const apiType = http!.request!.method()
   const apiRoute = http!.request!.path()
 
-  const matchedRoute = getMatchingRoute(apiType, apiRoute)
   try {
+    const matchedRoute = getMatchingRoute(apiType, apiRoute)
     if (!matchedRoute) {
       if (apiType.toLowerCase() === 'options') {
         const httpGroups = pikkuState(null, 'middleware', 'httpGroup')

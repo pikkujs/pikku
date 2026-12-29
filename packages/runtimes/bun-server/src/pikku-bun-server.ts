@@ -191,6 +191,16 @@ export type ShutdownHooks = {
   afterStop?: () => void | Promise<void>
 }
 
+/** Whether every `%` escape in a URL path can be decoded. `/users/%` cannot. */
+const isDecodable = (pathname: string): boolean => {
+  try {
+    decodeURIComponent(pathname)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export class PikkuBunServer {
   private server: BunServer<WsData> | null = null
   private readonly options: RunHTTPWiringOptions
@@ -335,6 +345,9 @@ export class PikkuBunServer {
       }),
 
       fetch: async (req, server) => {
+        if (!isDecodable(new URL(req.url).pathname)) {
+          return new Response('Bad Request', { status: 400 })
+        }
         const backendRequest = this.toBackendRequest(req)
 
         if (req.headers.get('upgrade')?.toLowerCase() === 'websocket') {
