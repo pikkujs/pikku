@@ -28,6 +28,8 @@ export type LiveDatabase = {
   hasApplied(source: string): boolean
   /** Where a name without a schema is created. SQLite has only one place. */
   currentSchema?: string
+  /** The first schema of the connection as it was configured, before `db.schema` was put in front. */
+  connectedTo?: string
   /** Tables the connection sees in the other schemas on its search path, and where. */
   elsewhere: ReadonlyMap<string, string>
   /** `db.schema` says where the tables belong, rather than the connection. */
@@ -108,6 +110,7 @@ type OpenHistory = () => Promise<{
   files: ReadonlySet<string>
   hasApplied(source: string): boolean
   currentSchema?: string
+  connectedTo?: string
   elsewhere: ReadonlyMap<string, string>
   insert(name: string, hash: string, sql: string): Promise<void>
   probe?: (name: string, sql: string) => Promise<void>
@@ -167,6 +170,10 @@ const openPostgresHistory =
     const { rows } = await client.query<{ name: string; sql: string | null }>(
       selectHistory(table)
     )
+    const currentSchema = async () =>
+      (await client.query<{ name: string }>('SELECT current_schema() AS name'))
+        .rows[0]!.name
+    const connectedTo = await currentSchema()
     if (schema) {
       // What names no schema, Better Auth's tables above all, belongs beside the
       // rest.
@@ -181,12 +188,10 @@ const openPostgresHistory =
        WHERE c.relkind IN ('r', 'p') AND pg_table_is_visible(c.oid)
          AND n.nspname = ANY(current_schemas(false)) AND n.nspname <> current_schema()`
     )
-    const current = await client.query<{ name: string }>(
-      'SELECT current_schema() AS name'
-    )
     return {
       ...splitHistory(rows),
-      currentSchema: current.rows[0]!.name,
+      currentSchema: await currentSchema(),
+      connectedTo,
       elsewhere: new Map(seen.rows.map((row) => [row.name, row.schema])),
       insert: async (name, hash, sql) => {
         await client.query(

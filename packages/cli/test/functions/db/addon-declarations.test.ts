@@ -387,6 +387,19 @@ describe('merging declarations', () => {
     assert.equal(mergeDeclarations(null, [addon('labels', {})]), null)
   })
 
+  test('an addon cannot rename a table the app declares', () => {
+    const labels = LABELS.labelsItem as Record<string, unknown>
+    assert.throws(
+      () =>
+        mergeDeclarations(app({ labelsOld: LABELS.labelsItem }), [
+          addon('labels', {
+            labelsItem: { ...labels, renamedFrom: ['labelsOld'] },
+          } as never),
+        ]),
+      /labels_item is renamed from 'labels_old', which .*tables\.ts has too/
+    )
+  })
+
   test('addon tables, annotations and constraints join the app’s', () => {
     const merged = mergeDeclarations(
       app({ box: { columns: { id: { type: 'key', primaryKey: true } } } }),

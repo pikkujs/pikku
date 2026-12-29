@@ -383,6 +383,19 @@ export function mergeDeclarations(
     renames.push(...declaration.renames)
     renamedTables.push(...declaration.renamedTables)
   }
+  // An old name another owner has now would move that owner's rows here.
+  const claimed = new Map<string, string>()
+  for (const { from, to, names } of renamedTables) {
+    for (const name of names ?? [from]) {
+      const other = owners.get(name) ?? claimed.get(name)
+      if (other) {
+        throw new Error(
+          `${to} is renamed from '${name}', which ${other} has too. A table can only be renamed by the one that owns it.`
+        )
+      }
+      claimed.set(name, to)
+    }
+  }
   const declareOnly = app?.declareOnly ?? {}
   try {
     compileTables({ ...tables, ...declareOnly })

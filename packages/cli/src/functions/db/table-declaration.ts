@@ -62,6 +62,8 @@ export interface ColumnRename {
   to: string
   /** Every earlier name, when the declaration lists them. `from` is one of these. */
   names?: string[]
+  /** Part of a key, an index or a reference, whose names would keep the old one. */
+  keyed?: boolean
 }
 
 /** A table that is the old one under a new name. */
@@ -175,8 +177,8 @@ const renameOf = (value: unknown, names: string[], to: string) => ({
  * What `renamedFrom` on the columns of one table asks for, and what is wrong
  * with it. A rename keeps the column's rows and nothing else, so it is refused
  * wherever the old name could still be in play: another column that has that
- * name, a second column renamed from it, and a column that a key or an index
- * names, because the key or index would keep its old name.
+ * name, and a second column renamed from it. A column that a key or an index
+ * names is only marked: that stops a rename still to be made, not one long done.
  */
 export function tableRenames(
   table: string,
@@ -216,7 +218,7 @@ export function tableRenames(
       )
       continue
     }
-    const from = declared.map(snakeCase)
+    const from = [...new Set(declared.map(snakeCase))]
     const kept = declared.find((name) => named.has(snakeCase(name)))
     const twice = declared.find((name) => claimed.has(snakeCase(name)))
     for (const name of from) claimed.add(name)
@@ -230,21 +232,17 @@ export function tableRenames(
       problems.push(
         `${table} renames '${twice}' to two columns; a column can only be renamed once`
       )
-    } else if (
-      entry.primaryKey ||
-      entry.unique ||
-      entry.index ||
-      entry.references ||
-      inKeys.has(to)
-    ) {
-      problems.push(
-        `${at}.renamedFrom is refused on a column that is part of a key, an index or a reference: ` +
-          `their names would keep the old one. A person writes that rename in a migration.`
-      )
     } else {
       renames.push({
         table: snakeCase(table),
         ...renameOf(entry.renamedFrom, from, to),
+        ...(entry.primaryKey ||
+        entry.unique ||
+        entry.index ||
+        entry.references ||
+        inKeys.has(to)
+          ? { keyed: true }
+          : {}),
       })
     }
   }
@@ -273,7 +271,7 @@ function tableRenameProblems(
       )
       continue
     }
-    const from = old.map(snakeCase)
+    const from = [...new Set(old.map(snakeCase))]
     const to = snakeCase(table)
     const kept = old.find((name) => names.has(snakeCase(name)))
     const twice = old.find((name) => claimedBy.has(snakeCase(name)))
@@ -546,6 +544,10 @@ const TABLES_MARKER = '-- pikku:tables '
 /** The header line recording which tables a generated migration declared. */
 export const declaredTablesMarker = (tables: Iterable<string>): string =>
   `${TABLES_MARKER}${[...tables].join(', ')}`
+
+/** Whether a migration says which tables were declared. */
+export const declaredTablesIn = (sql: string): boolean =>
+  sql.split('\n').some((line) => line.startsWith(TABLES_MARKER))
 
 export const rowCheckMarker = (keys: Iterable<string>) =>
   `-- pikku:row-checks ${JSON.stringify([...keys].sort())}`

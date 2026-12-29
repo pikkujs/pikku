@@ -373,6 +373,35 @@ for (const [name, { project, query }] of Object.entries(engines)) {
       assert.equal(await columnsOf(resolved, 'junk'), undefined)
     })
 
+    test('a column renamed long ago can be indexed, and one still to be renamed cannot', async () => {
+      const today = item(
+        `title: { type: 'text', renamedFrom: ['label'], index: true }`
+      )
+      const behind = project()
+      declare(item(`label: { type: 'text' }`))
+      await update(behind)
+      declare(today)
+      assert.match((await update(behind)).refusals.join(), /part of a key/)
+      declare(item(`title: { type: 'text', renamedFrom: ['label'] }`))
+      await update(behind)
+      declare(today)
+      assert.deepEqual((await update(behind)).refusals, [])
+    })
+
+    test('a table made by hand under a listed name is not taken', async () => {
+      const resolved = project()
+      declare(item().replace('item:', 'other:'))
+      await update(resolved)
+      await run(resolved, 'CREATE TABLE item (id TEXT, recipe TEXT)')
+      declare(
+        item().replace('item:', 'other:'),
+        item().replace('item: {', `widget: { renamedFrom: ['thing', 'item'],`)
+      )
+      assert.deepEqual((await update(resolved, true)).refusals, [])
+      assert.deepEqual(await columnsOf(resolved, 'item'), ['id', 'recipe'])
+      assert.ok(await columnsOf(resolved, 'widget'))
+    })
+
     test('two of the listed names at once is refused', async () => {
       const resolved = project()
       declare(item(), item().replace('item:', 'thing:'))

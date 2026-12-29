@@ -76,6 +76,7 @@ import {
   declareOnlyProblems,
   declaresOnUpdate,
   declareOnlyOnUpdateProblems,
+  declaredTablesIn,
   recordedDeclaredTables,
   rowCheckMarker,
   refuseTableChanges,
@@ -2215,7 +2216,9 @@ function applyTableRenames(
    * the databases that have not had it yet, so having it, or never having had
    * the old table, is ordinary.
    */
-  declaredBefore?: ReadonlySet<string>
+  declaredBefore?: ReadonlySet<string>,
+  /** The database was updated live before, so `declaredBefore` leaves nothing out. */
+  complete = false
 ): {
   pending: TableRename[]
   unmatched: UnmatchedRename[]
@@ -2243,13 +2246,16 @@ function applyTableRenames(
     const there = (names ?? [last]).filter((name) => keyOf(name))
     // Beside the new table, or beside each other, only one that was declared is ours.
     const held =
-      declaredBefore && (newKey || there.length > 1)
+      declaredBefore && (complete || newKey || there.length > 1)
         ? there.filter((name) => declaredBefore.has(name))
         : there
     const from = held[0] ?? last
     const oldKey = held.length > 0 ? keyOf(from) : undefined
     if (newKey && !oldKey && (declaredBefore || names)) continue
-    if (held.length > 1 || (there.length > 1 && !newKey && !oldKey)) {
+    if (
+      held.length > 1 ||
+      (there.length > 1 && !complete && !newKey && !oldKey)
+    ) {
       out.refusals.push(
         `${to} is declared renamedFrom ${there.join(' and ')}, and the migrations have ${there.length} of them. ` +
           `generate cannot tell which one to keep: a person moves the rows and drops the others.`
@@ -2315,7 +2321,7 @@ function applyRenames(
     notes: [] as string[],
     refusals: [] as string[],
   }
-  for (const { table, from: last, to, names } of renames) {
+  for (const { table, from: last, to, names, keyed } of renames) {
     const actual = coveredTable(covered, table, schemaName)
     if (!actual) continue
     const held = (names ?? [last]).filter((name) => actual.has(name))
@@ -2332,6 +2338,11 @@ function applyRenames(
       out.refusals.push(
         `${table}.${to} is declared renamedFrom '${from}', but the migrations have both columns. ` +
           `generate cannot tell which one to keep: a person moves the data and drops one.`
+      )
+    } else if (old && keyed) {
+      out.refusals.push(
+        `${table}.${to}.renamedFrom is refused on a column that is part of a key, an index or a reference: ` +
+          `their names would keep the old one. A person writes that rename in a migration.`
       )
     } else if (old) {
       actual.delete(from)
@@ -2736,7 +2747,8 @@ export async function planDeclaredTables(
     covered,
     columnIndexes,
     schemaName,
-    resolved.live && recorded
+    resolved.live && recorded,
+    resolved.live?.history.some((sql) => declaredTablesIn(sql))
   )
   const renamed = applyRenames(
     declaration.renames,
@@ -3345,14 +3357,26 @@ async function authSchema(
   resolved: ResolvedDb,
   auth: DesiredSchema
 ): Promise<string | undefined> {
-  const { currentSchema, elsewhere, hasApplied } = resolved.live!
-  if (!currentSchema || !hasApplied('better-auth')) return currentSchema
+  const { currentSchema, elsewhere, hasApplied, connectedTo } = resolved.live!
+  if (!currentSchema) return undefined
   const covered = await coveredSchema(resolved)
   const names = [...auth.tables.keys()]
   if (names.some((t) => covered.has(qualifiedTableKey(currentSchema, t)))) {
     return currentSchema
   }
-  const other = names.map((t) => elsewhere.get(t)).find(Boolean)
+  const seen = names.filter((t) => elsewhere.has(t))
+  if (!hasApplied('better-auth')) {
+    // One table can share a name by chance. Several are somebody's sign-in, and
+    // this connection reads them until empty ones stand in front.
+    if (seen.length > 1 && connectedTo === currentSchema) {
+      throw new Error(
+        `The database already has ${seen.join(', ')} in the schema ${elsewhere.get(seen[0]!)}, where this connection finds them, and nothing says who made them. ` +
+          `If they are this app's, move them to ${currentSchema}. If not, connect with search_path set to ${currentSchema} alone.`
+      )
+    }
+    return currentSchema
+  }
+  const other = seen.map((t) => elsewhere.get(t)).find(Boolean)
   if (!other || !resolved.live!.schemaConfigured) return currentSchema
   const missing = names.filter((t) => !covered.has(qualifiedTableKey(other, t)))
   if (missing.length > 0) {

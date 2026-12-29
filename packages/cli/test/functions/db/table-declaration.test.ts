@@ -1452,20 +1452,32 @@ describe('renamedFrom', () => {
     assert.match(problems(''), /must be the column's old name/)
     assert.match(problems('title'), /the column's own name/)
     assert.match(problems('other'), /still declares a column of that name/)
-    assert.match(
-      problems('old', { index: true }),
-      /part of a key, an index or a reference/
-    )
-    assert.match(problems('old', { unique: true }), /part of a key/)
-    assert.match(
-      problems('old', {}, { indexes: [{ columns: ['title'] }] }),
-      /part of a key/
-    )
-    assert.match(
-      problems('old', {}, { unique: [['id', 'title']] }),
-      /part of a key/
-    )
     assert.equal(problems('old'), '')
+  })
+
+  test('a column a key or an index names is marked, for a rename still to be made', () => {
+    const keyed = (extra: Record<string, unknown>, table = {}) =>
+      tableRenames('note', {
+        ...columns({ title: { type: 'text', renamedFrom: 'old', ...extra } }),
+        ...table,
+      }).renames[0]!.keyed
+    assert.equal(keyed({ index: true }), true)
+    assert.equal(keyed({ unique: true }), true)
+    assert.equal(keyed({}, { indexes: [{ columns: ['title'] }] }), true)
+    assert.equal(keyed({}, { unique: [['id', 'title']] }), true)
+    assert.equal(keyed({}), undefined)
+  })
+
+  test('two spellings of one old name are one', () => {
+    assert.deepEqual(
+      tableRenames(
+        'note',
+        columns({
+          a: { type: 'text', renamedFrom: ['userName', 'user_name', 'name'] },
+        })
+      ).renames[0]!.names,
+      ['user_name', 'name']
+    )
   })
 
   test('two columns cannot both come from the same one', () => {
