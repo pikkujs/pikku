@@ -524,15 +524,23 @@ export const rowCheckMarker = (keys: Iterable<string>) =>
  */
 export function recordedDeclaredTables(
   migrationsDir: string,
-  rowChecks?: Set<string>
+  rowChecks?: Set<string>,
+  /** Migrations that are in no file, applied after those that are. */
+  history: string[] = []
 ): Set<string> {
   const recorded = new Set<string>()
-  if (!existsSync(migrationsDir)) return recorded
-  for (const file of readdirSync(migrationsDir).sort()) {
-    if (!file.endsWith('.sql')) continue
-    for (const line of readFileSync(join(migrationsDir, file), 'utf8').split(
-      '\n'
-    )) {
+  const files = existsSync(migrationsDir)
+    ? readdirSync(migrationsDir)
+        .filter((file) => file.endsWith('.sql'))
+        .sort()
+        .map((file) => ({
+          file,
+          sql: readFileSync(join(migrationsDir, file), 'utf8'),
+        }))
+    : []
+  const kept = history.map((sql) => ({ file: "the database's history", sql }))
+  for (const { file, sql } of [...files, ...kept]) {
+    for (const line of sql.split('\n')) {
       if (rowChecks && line.startsWith('-- pikku:row-checks ')) {
         const keys: unknown = JSON.parse(
           line.slice('-- pikku:row-checks '.length)

@@ -1,0 +1,158 @@
+import { createHash } from 'node:crypto'
+import {
+  MIGRATION_TRACKING_TABLE,
+  checkProbeHook,
+  postgresProbeExecutor,
+} from '@pikku/migrator-sql'
+import { PostgresMigrationExecutor } from '@pikku/migrator-sql/postgres'
+import {
+  SqliteMigrationExecutor,
+  type SyncSqliteDatabase,
+} from '@pikku/migrator-sql/sqlite'
+import type { PostgresQueryClient } from './local-db.js'
+
+/**
+ * The configured database, open in a transaction, as what a declaration is
+ * compared with in place of a replay of the migration files.
+ *
+ * Everything planned is applied here as it is planned, so the later steps see
+ * it and the engine, with the real rows, is what says whether it can be done.
+ * Nothing is kept unless the whole run is: see {@link withLiveDatabase}.
+ */
+export type LiveDatabase = {
+  /** The SQL earlier runs applied, oldest first: no file holds it. */
+  history: string[]
+  /** Apply SQL, asking its check probes of the rows first. */
+  run(sql: string): Promise<void>
+  /** Keep the SQL that was run in the database's own migration history. */
+  record(label: string, sql: string): Promise<string>
+} & (
+  | { dialect: 'sqlite'; db: SyncSqliteDatabase }
+  | { dialect: 'postgres'; client: PostgresQueryClient }
+)
+
+/** Sorts after a numbered file and by time; without `.sql`, as there is no file. */
+function recordNames(): (label: string) => string {
+  const at = new Date().toISOString().replace(/[-:.]/g, '')
+  let count = 0
+  return (label) => `${at}-${String(++count).padStart(2, '0')}-${label}`
+}
+
+const hashOf = (sql: string) => createHash('sha256').update(sql).digest('hex')
+
+/**
+ * Run `work` against the database inside one transaction, and keep what it did
+ * only when `keep` says so. An error or a `false` leaves the database as it was.
+ */
+export async function withLiveDatabase<T>(
+  target:
+    | { dialect: 'sqlite'; db: SyncSqliteDatabase }
+    | { dialect: 'postgres'; client: PostgresQueryClient },
+  work: (live: LiveDatabase) => Promise<T>,
+  keep: (result: T) => boolean
+): Promise<T> {
+  const exec = async (sql: string) => {
+    if (target.dialect === 'sqlite') target.db.exec(sql)
+    else if (target.client.exec) await target.client.exec(sql)
+    else await target.client.query(sql)
+  }
+  const open =
+    target.dialect === 'sqlite'
+      ? openSqliteHistory(target.db)
+      : openPostgresHistory(target.client)
+
+  await exec(target.dialect === 'sqlite' ? 'BEGIN IMMEDIATE' : 'BEGIN')
+  try {
+    const { history, insert, probe } = await open()
+    const nameOf = recordNames()
+    const result = await work({
+      ...target,
+      history,
+      run: async (sql) => {
+        await probe?.('db update', sql)
+        await exec(sql)
+      },
+      record: async (label, sql) => {
+        const name = nameOf(label)
+        await insert(name, hashOf(sql), sql)
+        return name
+      },
+    })
+    await exec(keep(result) ? 'COMMIT' : 'ROLLBACK')
+    return result
+  } catch (error) {
+    // The engine may have ended the transaction itself; the first error is the one to report.
+    await exec('ROLLBACK').catch(() => {})
+    throw error
+  }
+}
+
+type OpenHistory = () => Promise<{
+  history: string[]
+  insert(name: string, hash: string, sql: string): Promise<void>
+  probe?: (name: string, sql: string) => Promise<void>
+}>
+
+const SELECT_HISTORY = `SELECT sql FROM ${MIGRATION_TRACKING_TABLE} WHERE sql IS NOT NULL ORDER BY name`
+
+const openSqliteHistory =
+  (db: SyncSqliteDatabase): OpenHistory =>
+  async () => {
+    await new SqliteMigrationExecutor(db).ensureTrackingTable()
+    const columns = db
+      .prepare(`PRAGMA table_info(${MIGRATION_TRACKING_TABLE})`)
+      .all() as { name: string }[]
+    if (!columns.some(({ name }) => name === 'sql')) {
+      db.exec(`ALTER TABLE ${MIGRATION_TRACKING_TABLE} ADD COLUMN sql TEXT`)
+    }
+    const rows = db.prepare(SELECT_HISTORY).all() as { sql: string }[]
+    return {
+      history: rows.map((row) => row.sql),
+      insert: async (name, hash, sql) => {
+        db.prepare(
+          `INSERT INTO ${MIGRATION_TRACKING_TABLE} (name, hash, sql) VALUES (?, ?, ?)`
+        ).run(name, hash, sql)
+      },
+    }
+  }
+
+const openPostgresHistory =
+  (client: PostgresQueryClient): OpenHistory =>
+  async () => {
+    // Two copies of an app starting together would otherwise both plan the same change.
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtext('${MIGRATION_TRACKING_TABLE}'))`
+    )
+    await new PostgresMigrationExecutor(client).ensureTrackingTable()
+    await client.query(
+      `ALTER TABLE ${MIGRATION_TRACKING_TABLE} ADD COLUMN IF NOT EXISTS sql TEXT`
+    )
+    const { rows } = await client.query<{ sql: string }>(SELECT_HISTORY)
+    return {
+      history: rows.map((row) => row.sql),
+      insert: async (name, hash, sql) => {
+        await client.query(
+          `INSERT INTO ${MIGRATION_TRACKING_TABLE} (name, hash, sql) VALUES ($1, $2, $3)`,
+          [name, hash, sql]
+        )
+      },
+      probe: checkProbeHook(
+        'postgres',
+        postgresProbeExecutor({
+          query: (sql, params) => client.query(sql, params),
+          // Its own transaction would end ours. A savepoint always undone also
+          // takes the probe's statement timeout back.
+          begin: async (handler) => {
+            await client.query('SAVEPOINT pikku_probe')
+            try {
+              return await handler({
+                query: (sql, params) => client.query(sql, params),
+              })
+            } finally {
+              await client.query('ROLLBACK TO SAVEPOINT pikku_probe')
+            }
+          },
+        })
+      ),
+    }
+  }

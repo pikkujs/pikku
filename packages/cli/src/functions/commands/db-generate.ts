@@ -22,9 +22,12 @@ import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 export const confirmDestructive = async (options: {
   interactive: boolean
   ask?: (question: string) => Promise<boolean>
+  question?: string
 }): Promise<boolean> =>
   options.interactive &&
-  (await (options.ask ?? askYesNo)('Write these migrations? [y/N] '))
+  (await (options.ask ?? askYesNo)(
+    options.question ?? 'Write these migrations? [y/N] '
+  ))
 
 /**
  * Generate, and when the only thing in the way is a change that loses data, ask

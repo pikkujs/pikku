@@ -21,6 +21,7 @@ import { devStatus } from './functions/commands/dev-status.js'
 import { serve } from './functions/commands/serve.js'
 import { dbMigrate } from './functions/commands/db-migrate.js'
 import { dbGenerate } from './functions/commands/db-generate.js'
+import { dbUpdate } from './functions/commands/db-update.js'
 import { dbCodegen } from './functions/commands/db-codegen.js'
 import {
   webhooksSetup,
@@ -862,6 +863,22 @@ wireCLI({
             allowDestructive: {
               description:
                 'Write the drops db/tables.ts asks for without asking, each marked `-- pikku:destructive` so `db migrate` still stops on it',
+              default: false,
+            },
+          },
+        }),
+        update: pikkuCLICommand({
+          func: dbUpdate,
+          description:
+            'Compare everything that declares tables with the configured database itself and apply what is missing to it, in one transaction. Reads and writes no migration files, for a project that commits none. A change that loses data is applied only once approved; a refusal leaves the database as it was',
+          options: {
+            localOnly: {
+              description: 'Refuse any database that is not on this machine',
+              default: false,
+            },
+            allowDestructive: {
+              description:
+                'Apply changes that lose data (a dropped column or table) without asking',
               default: false,
             },
           },

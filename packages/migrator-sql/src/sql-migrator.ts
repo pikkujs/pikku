@@ -197,6 +197,9 @@ function assertNoDrift(
   migrationsDir: string
 ): void {
   for (const row of applied) {
+    // `db update` records what it applied under a name without `.sql`: the SQL
+    // is in the database, and there is no file to have changed.
+    if (!row.name.endsWith('.sql')) continue
     let currentHash: string | null = null
     try {
       currentHash = sha256(readFileSync(join(migrationsDir, row.name)))

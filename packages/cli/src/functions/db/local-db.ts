@@ -63,6 +63,7 @@ import {
   tablesInSourceOrder,
 } from '@pikku/migrator-sql'
 import { APP_TABLES_SOURCE } from './migration-provenance.js'
+import type { LiveDatabase } from './live-database.js'
 import { tableRenameStatements } from './table-rename.js'
 import {
   loadMergedDeclaration,
@@ -88,7 +89,10 @@ import {
 import { SqliteMigrationExecutor } from '@pikku/migrator-sql/sqlite'
 import { SqliteIntrospector } from './sqlite/sqlite-introspector.js'
 import { createSqliteKysely } from './sqlite/sqlite-kysely.js'
-import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
+import {
+  loadSqliteRuntime,
+  type SyncSqliteDatabase,
+} from '@pikku/migrator-sql/sqlite'
 import {
   DEFAULT_SQLITE_EXTENSIONS,
   explainMissingSqliteExtension,
@@ -119,6 +123,7 @@ import {
   planConstraints,
   isRowCheck,
 } from './check-migration.js'
+import { withLiveDatabase } from './live-database.js'
 import { sqliteConstraintNotice } from './sqlite-constraint-notice.js'
 import { PostgresIntrospector } from './postgres/postgres-introspector.js'
 import type { UserConfigShape } from '../commands/db-shared.js'
@@ -137,6 +142,12 @@ interface ResolvedDbBase {
   /** The generated tree: where the `#pikku/db` forwarder `db/tables.ts` imports is written. */
   outDir: string
   migrationsDir: string
+  /**
+   * Set while planning against the configured database itself: what exists is
+   * then read from it, not from a replay of `migrationsDir`, and what is
+   * generated is applied to it, not written to a file.
+   */
+  live?: LiveDatabase
   schemaFile: string
   coercionFile: string
   manifestFile: string
@@ -1725,25 +1736,57 @@ export async function introspectSchema(
   })
 }
 
-async function coveredSqliteSchema(
-  migrationsDir: string,
-  context: SqliteExtensionContext,
-  indexes?: Map<string, string[]>
-): Promise<SchemaMap> {
-  const db = await openSqlite(context, ':memory:')
+/**
+ * Read the database that exists: the live one, or a throwaway one the
+ * migrations were replayed into.
+ */
+async function withCoveredSqlite<T>(
+  resolved: ResolvedSqliteDb,
+  read: (db: SyncSqliteDatabase) => T | Promise<T>
+): Promise<T> {
+  if (resolved.live?.dialect === 'sqlite') return read(resolved.live.db)
+  const db = await openSqlite(resolved, ':memory:')
   try {
     try {
-      await migrate(new SqliteMigrationExecutor(db), migrationsDir, REPLAY)
+      await migrate(
+        new SqliteMigrationExecutor(db),
+        resolved.migrationsDir,
+        REPLAY
+      )
     } catch (error) {
-      throw explainMissingSqliteExtension(error, context)
+      throw explainMissingSqliteExtension(error, resolved)
     }
-    const map = await introspectorToMap(new SqliteIntrospector(db))
-    if (indexes) collectSqliteColumnIndexes(db, map, indexes)
-    return map
+    return await read(db)
   } finally {
     db.close()
   }
 }
+
+/** {@link withCoveredSqlite}, for Postgres. */
+async function withCoveredPostgres<T>(
+  resolved: ResolvedPostgresDb,
+  read: (client: PostgresQueryClient) => Promise<T>
+): Promise<T> {
+  if (resolved.live?.dialect === 'postgres') return read(resolved.live.client)
+  return withScratchPostgresDatabase(resolved, async (client) => {
+    await migrate(
+      new PostgresMigrationExecutor(client),
+      resolved.migrationsDir,
+      REPLAY
+    )
+    return read(client)
+  })
+}
+
+const coveredSqliteSchema = (
+  resolved: ResolvedSqliteDb,
+  indexes?: Map<string, string[]>
+): Promise<SchemaMap> =>
+  withCoveredSqlite(resolved, async (db) => {
+    const map = await introspectorToMap(new SqliteIntrospector(db))
+    if (indexes) collectSqliteColumnIndexes(db, map, indexes)
+    return map
+  })
 
 /**
  * Which explicit indexes cover each column, keyed `table.column`. SQLite refuses
@@ -1774,20 +1817,16 @@ function collectSqliteColumnIndexes(
   }
 }
 
-/** The schema the migrations alone define, on whichever dialect `resolved` is. */
+/** The schema that exists: what the migrations alone define, or what the live database holds. */
 async function coveredSchema(
   resolved: ResolvedDb,
   columnIndexes?: Map<string, string[]>
 ): Promise<SchemaMap> {
   switch (resolved.dialect) {
     case 'sqlite':
-      return coveredSqliteSchema(
-        resolved.migrationsDir,
-        resolved,
-        columnIndexes
-      )
+      return coveredSqliteSchema(resolved, columnIndexes)
     case 'postgres':
-      return coveredPostgresSchema(resolved.migrationsDir, resolved)
+      return coveredPostgresSchema(resolved)
   }
 }
 
@@ -1818,22 +1857,12 @@ function replayKey(
 }
 
 async function coveredPostgresSchema(
-  migrationsDir: string,
-  context: PGliteExtensionContext
+  resolved: ResolvedPostgresDb
 ): Promise<SchemaMap> {
-  const key = replayKey(migrationsDir, context)
+  if (resolved.live) return withCoveredPostgres(resolved, postgresDatabaseToMap)
+  const key = replayKey(resolved.migrationsDir, resolved)
   if (lastPostgresReplay?.key !== key) {
-    const schema = await withScratchPostgresDatabase(
-      context,
-      async (client) => {
-        await migrate(
-          new PostgresMigrationExecutor(client),
-          migrationsDir,
-          REPLAY
-        )
-        return postgresDatabaseToMap(client)
-      }
-    )
+    const schema = await withCoveredPostgres(resolved, postgresDatabaseToMap)
     lastPostgresReplay = { key, schema }
   }
   // A copy, so a caller that edits what it is handed cannot change the next one's.
@@ -2062,31 +2091,17 @@ async function coveredIndexes(resolved: ResolvedDb): Promise<Set<string>> {
       (rows as Record<string, string>[]).map((row) => row[key]!.toLowerCase())
     )
   switch (resolved.dialect) {
-    case 'sqlite': {
-      const db = await openSqlite(resolved, ':memory:')
-      try {
-        await migrate(
-          new SqliteMigrationExecutor(db),
-          resolved.migrationsDir,
-          REPLAY
-        )
-        return names(
+    case 'sqlite':
+      return withCoveredSqlite(resolved, (db) =>
+        names(
           db
             .prepare(`select name from sqlite_master where type = 'index'`)
             .all(),
           'name'
         )
-      } finally {
-        db.close()
-      }
-    }
+      )
     case 'postgres':
-      return withScratchPostgresDatabase(resolved, async (client) => {
-        await migrate(
-          new PostgresMigrationExecutor(client),
-          resolved.migrationsDir,
-          REPLAY
-        )
+      return withCoveredPostgres(resolved, async (client) => {
         const { rows } = await client.query(
           `select indexname as name from pg_indexes
            where schemaname not in ('pg_catalog', 'information_schema')`
@@ -2099,14 +2114,8 @@ async function coveredIndexes(resolved: ResolvedDb): Promise<Set<string>> {
 async function coveredUpdateRules(resolved: ResolvedDb): Promise<UpdateRules> {
   const lower = (value: unknown) => String(value).toLowerCase()
   switch (resolved.dialect) {
-    case 'sqlite': {
-      const db = await openSqlite(resolved, ':memory:')
-      try {
-        await migrate(
-          new SqliteMigrationExecutor(db),
-          resolved.migrationsDir,
-          REPLAY
-        )
+    case 'sqlite':
+      return withCoveredSqlite(resolved, (db) => {
         const rows = db
           .prepare(
             `select name, tbl_name as tbl, sql from sqlite_master where type = 'trigger'`
@@ -2119,17 +2128,9 @@ async function coveredUpdateRules(resolved: ResolvedDb): Promise<UpdateRules> {
             definition: row.sql,
           })),
         }
-      } finally {
-        db.close()
-      }
-    }
+      })
     case 'postgres':
-      return withScratchPostgresDatabase(resolved, async (client) => {
-        await migrate(
-          new PostgresMigrationExecutor(client),
-          resolved.migrationsDir,
-          REPLAY
-        )
+      return withCoveredPostgres(resolved, async (client) => {
         const { rows } = await client.query(
           `select t.tgname as name, c.relname as tbl, pg_get_triggerdef(t.oid) as def
            from pg_trigger t join pg_class c on c.oid = t.tgrelid
@@ -2398,12 +2399,7 @@ async function coveredForeignKeyNames(
   resolved: ResolvedDb
 ): Promise<Set<string>> {
   if (resolved.dialect === 'sqlite') return new Set()
-  return withScratchPostgresDatabase(resolved, async (client) => {
-    await migrate(
-      new PostgresMigrationExecutor(client),
-      resolved.migrationsDir,
-      REPLAY
-    )
+  return withCoveredPostgres(resolved, async (client) => {
     const { rows } = await client.query(
       `select conname as name from pg_constraint where contype = 'f'`
     )
@@ -2424,12 +2420,7 @@ async function coveredNotNulls(
 ): Promise<Map<string, Map<string, string>>> {
   const out = new Map<string, Map<string, string>>()
   if (resolved.dialect !== 'postgres') return out
-  return withScratchPostgresDatabase(resolved, async (client) => {
-    await migrate(
-      new PostgresMigrationExecutor(client),
-      resolved.migrationsDir,
-      REPLAY
-    )
+  return withCoveredPostgres(resolved, async (client) => {
     const { rows } = await client.query(
       `select c.relname as "table", a.attname as "column", k.conname as name
        from pg_constraint k
@@ -2561,7 +2552,11 @@ export async function planDeclaredTables(
   } = {}
 ): Promise<DeclaredTablesPlan | null> {
   const owned = new Set<string>()
-  const recorded = recordedDeclaredTables(resolved.migrationsDir, owned)
+  const recorded = recordedDeclaredTables(
+    resolved.migrationsDir,
+    owned,
+    resolved.live?.history
+  )
   // No `db/tables.ts` and no wired addon owning tables is an empty declaration:
   // whatever the migrations recorded is dropped by an approved change, as when
   // a table leaves a declaration that exists. Only nothing recorded means
@@ -3029,13 +3024,31 @@ export async function planDeclaredTables(
  * Apply a migration that has not been written to a copy of the real ones.
  *
  * Copied rather than written in place and removed, so a crash halfway leaves the
- * project's migrations as they were.
+ * project's migrations as they were. On a live database it is applied for real,
+ * inside the transaction the caller keeps or drops.
  */
 async function rehearseMigration(
   resolved: ResolvedDb,
   bodies: string[],
   check: (after: SchemaMap) => string[]
 ): Promise<string[]> {
+  const mismatches = (after: SchemaMap) =>
+    check(after).map(
+      (problem) =>
+        `The migration for ${TABLES_FILE} does not bring the schema into line: ${problem}.`
+    )
+  // The live database is its own rehearsal: its transaction is only kept when
+  // nothing here is refused.
+  if (resolved.live) {
+    try {
+      for (const body of bodies) await resolved.live.run(body)
+    } catch (error: any) {
+      return [
+        `The change to ${TABLES_FILE} cannot be made to this database: ${error.message}.`,
+      ]
+    }
+    return mismatches(await coveredSchema(resolved))
+  }
   const dir = mkdtempSync(join(tmpdir(), 'pikku-rehearsal-'))
   try {
     if (existsSync(resolved.migrationsDir)) {
@@ -3061,10 +3074,7 @@ async function rehearseMigration(
           `${relative(resolved.rootDir, resolved.migrationsDir)}.`,
       ]
     }
-    return check(after).map(
-      (problem) =>
-        `The migration for ${TABLES_FILE} does not bring the schema into line: ${problem}.`
-    )
+    return mismatches(after)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -3279,6 +3289,7 @@ function orphanedColumnStatements(
 
 export interface GeneratedMigration {
   source: string
+  /** The file it was written to, or its name in a live database's history. */
   file: string
   /** Columns the migration adds that need a backfill decision before it is applied. */
   needsBackfill: string[]
@@ -3309,6 +3320,18 @@ export interface GenerateResult {
   destructive: DestructiveChange[]
 }
 
+/** Write a generated migration down: to the next file, or in the live database's history. */
+async function keepMigration(
+  resolved: ResolvedDb,
+  label: string,
+  sql: string
+): Promise<string> {
+  if (resolved.live) return resolved.live.record(label, `${sql}\n`)
+  const file = nextMigrationFile(resolved.migrationsDir, label)
+  writeFileSync(file, `${sql}\n`, 'utf8')
+  return file
+}
+
 /**
  * Write a migration for each source the migrations do not yet cover. The
  * sources are Better Auth's and the runtime's; the tables a project and its
@@ -3317,10 +3340,16 @@ export interface GenerateResult {
 export async function writeSourceMigrations(
   resolved: ResolvedDb,
   sources: SchemaSource[]
-): Promise<{ upToDate: string[]; written: GeneratedMigration[] }> {
+): Promise<{
+  upToDate: string[]
+  written: GeneratedMigration[]
+  /** Columns the migrations drop. A file is stopped on by `db migrate`; a live run has only this. */
+  destructive: DestructiveChange[]
+}> {
   const result = {
     upToDate: [] as string[],
     written: [] as GeneratedMigration[],
+    destructive: [] as DestructiveChange[],
   }
 
   for (const source of sources) {
@@ -3430,16 +3459,26 @@ export async function writeSourceMigrations(
           quote
         )
         statements.push(...dropped)
+        if (resolved.dialect === 'sqlite') {
+          result.destructive.push(
+            ...columns.map((c) => ({
+              kind: 'dropColumn' as const,
+              table,
+              column: c.name,
+              what: `DROP COLUMN ${table}.${c.name}: its data is lost`,
+            }))
+          )
+        }
         orphaned.push(...columns.map((c) => `${table}.${c.name}`))
       }
       body = statements.join('\n\n')
     }
 
-    const file = nextMigrationFile(resolved.migrationsDir, source.name)
     const header =
       `-- Generated by \`pikku db generate\` from ${source.origin}.\n` +
       '-- Re-run the command after changing that source.\n\n'
-    writeFileSync(file, header + body + '\n', 'utf8')
+    await resolved.live?.run(body)
+    const file = await keepMigration(resolved, source.name, header + body)
     result.written.push({ source: source.name, file, needsBackfill, orphaned })
   }
 
@@ -3502,6 +3541,9 @@ export async function generateMigrations(
   const fromSources = await writeSourceMigrations(resolved, sources)
   result.upToDate.push(...fromSources.upToDate)
   result.written.push(...fromSources.written)
+  if (resolved.live && !options.allowDestructive) {
+    result.destructive.push(...fromSources.destructive)
+  }
 
   // Last, and only now: a declared table may reference any of the above, and
   // what those sources just wrote is part of what it is compared against.
@@ -3515,12 +3557,15 @@ export async function generateMigrations(
       result.destructive.push(...plan.destructive)
     }
     for (const body of plan.bodies) {
-      const file = nextMigrationFile(resolved.migrationsDir, APP_TABLES_SOURCE)
       const header =
         `-- Generated by \`pikku db generate\` from ${TABLES_FILE}.\n` +
         '-- Change that file and re-run the command; do not edit this one.\n' +
         `${declaredTablesMarker(plan.tables)}\n\n`
-      writeFileSync(file, header + body + '\n', 'utf8')
+      const file = await keepMigration(
+        resolved,
+        APP_TABLES_SOURCE,
+        header + body
+      )
       result.written.push({
         source: APP_TABLES_SOURCE,
         file,
@@ -3539,3 +3584,54 @@ export async function generateMigrations(
 
   return result
 }
+
+/**
+ * Bring the configured database into line with everything that declares tables,
+ * comparing with the database itself and applying what is missing. No migration
+ * file is read as the truth and none is written, so a database that got here by
+ * any route is taken as it is.
+ *
+ * All of it is one transaction. A refusal, or a change that loses data and was
+ * not approved, leaves the database untouched, the additions included: half an
+ * update is a schema nobody declared.
+ */
+export async function updateDatabase(
+  resolved: ResolvedDb,
+  ...[rootDir, sourceDirs, logger, addons, services, options]: DropFirst<
+    Parameters<typeof generateMigrations>
+  >
+): Promise<GenerateResult> {
+  const plan = async (live: LiveDatabase) =>
+    generateMigrations(
+      { ...resolved, live },
+      rootDir,
+      sourceDirs,
+      logger,
+      addons,
+      services,
+      options
+    )
+  const blocked = (result: GenerateResult) =>
+    result.refusals.length > 0 || result.destructive.length > 0
+  const keep = (result: GenerateResult) => !blocked(result)
+
+  let result: GenerateResult
+  if (resolved.dialect === 'sqlite') {
+    mkdirSync(dirname(resolved.dbFile), { recursive: true })
+    const db = await openSqlite(resolved, resolved.dbFile)
+    try {
+      result = await withLiveDatabase({ dialect: 'sqlite', db }, plan, keep)
+    } finally {
+      db.close()
+    }
+  } else {
+    result = await withPostgresClient(resolved, (client) =>
+      withLiveDatabase({ dialect: 'postgres', client }, plan, keep)
+    )
+  }
+  return blocked(result) ? { ...result, written: [] } : result
+}
+
+type DropFirst<T extends unknown[]> = T extends [unknown, ...infer Rest]
+  ? Rest
+  : never
