@@ -161,7 +161,9 @@ export async function runQueueJob({
     updateProgress:
       updateProgress ||
       (async (progress: number | string | object) => {
-        logger.info(`Job ${job.id} progress: ${progress}`)
+        const text =
+          typeof progress === 'object' ? JSON.stringify(progress) : progress
+        logger.info(`Job ${job.id} progress: ${text}`)
       }),
     fail: async (reason?: string) => {
       throw new QueueJobFailedError(job.id, reason)

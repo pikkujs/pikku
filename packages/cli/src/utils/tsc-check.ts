@@ -176,14 +176,14 @@ const spawnTsc = (
       signal?.removeEventListener('abort', onAbort)
       running.delete(kill)
     }
-    const collect = (chunk: Buffer) => {
+    const collect = (chunk: string) => {
       if (output.length < MAX_OUTPUT_BYTES) output += chunk
     }
     killRunningOnExit()
     running.add(kill)
     signal?.addEventListener('abort', onAbort, { once: true })
-    child.stdout.on('data', collect)
-    child.stderr.on('data', collect)
+    child.stdout.setEncoding('utf8').on('data', collect)
+    child.stderr.setEncoding('utf8').on('data', collect)
     child.once('error', (error) => {
       finish()
       fail(error)

@@ -100,12 +100,12 @@ export const createProcesses = () => {
       live.add(child)
       let output = ''
       const report = createReportCollector()
-      const append = (chunk: Buffer) => {
+      const append = (chunk: string) => {
         output = (output + chunk).slice(-MAX_OUTPUT)
-        report.push(chunk.toString())
+        report.push(chunk)
       }
-      child.stdout.on('data', append)
-      child.stderr.on('data', append)
+      child.stdout.setEncoding('utf8').on('data', append)
+      child.stderr.setEncoding('utf8').on('data', append)
 
       let timedOut = false
       const timer = setTimeout(() => {
