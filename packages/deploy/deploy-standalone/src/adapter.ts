@@ -737,9 +737,10 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `  const triggerService = new InMemoryTriggerService()`,
       `  wireAgentScorerQueueWorkers()`,
       ...(ctx.db ? dbSetupLines(ctx.db) : []),
+      // Before the services that look for their tables: `db update` creates them.
+      ...commandDispatchLines(ctx),
       ...workflowServiceLines(ctx.db),
       ...triggerSourceStoreLines(ctx.db !== undefined),
-      ...commandDispatchLines(ctx),
       ...this.platformServicesCallLines(ctx),
       ...(ctx.content ? contentLines(ctx) : []),
       `  const __pikkuAnalyticsSinks = createAnalyticsSinks()`,

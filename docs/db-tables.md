@@ -652,6 +652,13 @@ that version, with no project, no CLI and no migration files on the machine.
 - A declaration that only a migration file completes (`computed: true`) cannot be
   carried by the build when that file is gone. The build says so, and `db update`
   repeats the reason instead of guessing.
+- The build also carries what the project's migration files say was declared, so a
+  database they made keeps its record. Once a project deletes those files, a
+  database whose last change came from one has no record: a table that left the
+  declaration stays in it, and a `renamedFrom` with a single name is refused where
+  neither table is there. List every old name before deleting the files.
+- With several backends, each build declares the tables of the whole project,
+  because they share the database.
 - `db migrate` is still there for a project that ships migration files.
 
 ## What it does not detect

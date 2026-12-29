@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -22,6 +23,7 @@ import {
 } from '@pikku/kysely/update'
 import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
 import {
+  generateMigrations,
   planTarget,
   materializeWith,
   introspectSchema,
@@ -55,7 +57,7 @@ const updateFromBuild = async (
   options: UpdateApproval
 ) => {
   const carried = JSON.parse(JSON.stringify(declared)) as DeclaredSchema
-  const { migrationsDir } = resolved
+  const migrationsDir = join(root, 'not-shipped')
   if (resolved.dialect === 'postgres') {
     return withPostgresClient(resolved, (client) =>
       updateFromDeclaredSchema(
@@ -330,6 +332,41 @@ for (const [name, { project, query }] of Object.entries(engines)) {
       const after = await update(resolved, true)
       assert.deepEqual(after.destructive, [])
       assert.deepEqual(await columnsOf(resolved, 'scrap'), ['mine'])
+    })
+
+    test('a skipped rename is refused in a database that migration files made', async () => {
+      const resolved = project()
+      const thing = item().replace('item:', 'thing:')
+      const widget = item('', `renamedFrom: 'item'`).replace('item:', 'widget:')
+      const made = async () => {
+        mkdirSync(resolved.migrationsDir, { recursive: true })
+        declare(thing)
+        await generateMigrations(resolved, root, ['src'], logger, [], new Set())
+        await migrateAndCodegen(resolved)
+        await run(resolved, `INSERT INTO thing (id, name) VALUES ('a', 'kept')`)
+      }
+      await made()
+      declare(widget)
+      assert.match(
+        (await update(resolved)).refusals[0]!,
+        /thing would be dropped/
+      )
+
+      // Without the files nobody knows that thing was declared.
+      for (const file of readdirSync(resolved.migrationsDir)) {
+        rmSync(join(resolved.migrationsDir, file))
+      }
+      assert.match(
+        (await update(resolved)).refusals[0]!,
+        /an older name cannot be ruled out/
+      )
+      assert.equal(await columnsOf(resolved, 'widget'), undefined)
+
+      declare(widget.replace(`'item'`, `['item', 'thing']`))
+      assert.deepEqual((await update(resolved)).refusals, [])
+      assert.deepEqual(await query(resolved, 'SELECT name FROM widget'), [
+        { name: 'kept' },
+      ])
     })
 
     test('a file the database never applied says nothing about it', async () => {

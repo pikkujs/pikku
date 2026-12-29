@@ -84,6 +84,8 @@ export async function withLiveDatabase<T>(
     await exec('BEGIN IMMEDIATE')
   } else {
     await exec('BEGIN')
+    // "already exists, skipping" is news to nobody.
+    await exec('SET LOCAL client_min_messages = warning')
   }
   try {
     const { insert, probe, ...known } = await open()

@@ -1,5 +1,5 @@
 import type { ColumnInfo } from './db-introspector.js'
-import type { LoadedDeclaration } from './declaration.js'
+import type { LoadedDeclaration, MigrationRecords } from './declaration.js'
 import {
   planMigrations,
   updateLiveDatabase,
@@ -37,6 +37,8 @@ export type DeclaredSchema =
       sources: (WrittenSchema & Pick<SchemaSource, 'name' | 'origin'>)[]
       declaration: LoadedDeclaration | null
       declared: WrittenSchema
+      /** What the project's migration files say was declared, for a database they made. */
+      records: MigrationRecords
     }
   /** Why it could not be worked out, for whoever asks for an update. */
   | { engine: 'sqlite' | 'postgres'; problems: string[] }
@@ -79,6 +81,7 @@ export async function updateFromDeclaredSchema(
         schema: declared.schema,
         rootDir: migrationsDir,
         migrationsDir,
+        records: declared.records,
       })
       const read = ({ tables, sql }: WrittenSchema): DesiredSchema => ({
         tables: readTables(tables),

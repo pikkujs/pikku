@@ -82,8 +82,74 @@ export const declaredTablesMarker = (tables: Iterable<string>): string =>
 export const declaredTablesIn = (sql: string): boolean =>
   sql.split('\n').some((line) => line.startsWith(TABLES_MARKER))
 
+const ROW_CHECKS_MARKER = '-- pikku:row-checks '
+
 export const rowCheckMarker = (keys: Iterable<string>) =>
-  `-- pikku:row-checks ${JSON.stringify([...keys].sort())}`
+  `${ROW_CHECKS_MARKER}${JSON.stringify([...keys].sort())}`
+
+/** The marker lines of each migration file, by name: all that is asked of a file already applied. */
+export type MigrationRecords = Record<string, string>
+
+export interface AppliedMigrations {
+  files: ReadonlySet<string>
+  history: string[]
+  /** What a shipped build carries of the files that are not beside it. */
+  records?: MigrationRecords
+}
+
+/** The files in order, with what is known of each: its text, or the markers a build carried. */
+const migrationFiles = (
+  migrationsDir: string,
+  records: MigrationRecords = {}
+): { file: string; sql: string }[] => {
+  const known = new Map(Object.entries(records))
+  if (existsSync(migrationsDir)) {
+    for (const file of readdirSync(migrationsDir)) {
+      if (file.endsWith('.sql')) {
+        known.set(file, readFileSync(join(migrationsDir, file), 'utf8'))
+      }
+    }
+  }
+  return [...known.keys()]
+    .sort()
+    .map((file) => ({ file, sql: known.get(file)! }))
+}
+
+/** The markers of the project's migration files, for a build to carry. */
+export const migrationRecords = (migrationsDir: string): MigrationRecords =>
+  Object.fromEntries(
+    migrationFiles(migrationsDir).flatMap(({ file, sql }) => {
+      const markers = sql
+        .split('\n')
+        .filter(
+          (line) =>
+            line.startsWith(TABLES_MARKER) || line.startsWith(ROW_CHECKS_MARKER)
+        )
+      return markers.length > 0 ? [[file, markers.join('\n')]] : []
+    })
+  )
+
+/**
+ * Whether the database was last changed by a generated file nobody has any
+ * more. Then nothing says what was declared in it, and that is not the same as
+ * nothing having been declared.
+ */
+export const recordIsLost = (
+  migrationsDir: string,
+  live: AppliedMigrations
+): boolean => {
+  if (live.history.some(declaredTablesIn)) return false
+  const last = [...live.files]
+    .filter((file) => file.endsWith(`-${APP_TABLES_SOURCE}.sql`))
+    .sort()
+    .at(-1)
+  return (
+    last !== undefined &&
+    !migrationFiles(migrationsDir, live.records).some(
+      ({ file }) => file === last
+    )
+  )
+}
 
 /**
  * Every table a generated migration has recorded as declared.
@@ -102,30 +168,20 @@ export function recordedDeclaredTables(
    * last one counts. A name from an older one was let go of, and a table with
    * that name now may be one a person made.
    */
-  live?: { files: ReadonlySet<string>; history: string[] }
+  live?: AppliedMigrations
 ): Set<string> {
   const recorded = new Set<string>()
-  const files = existsSync(migrationsDir)
-    ? readdirSync(migrationsDir)
-        .filter(
-          (file) => file.endsWith('.sql') && (!live || live.files.has(file))
-        )
-        .sort()
-        .map((file) => ({
-          file,
-          sql: readFileSync(join(migrationsDir, file), 'utf8'),
-        }))
-    : []
+  const files = migrationFiles(migrationsDir, live?.records).filter(
+    ({ file }) => !live || live.files.has(file)
+  )
   const kept = (live?.history ?? []).map((sql) => ({
     file: "the database's history",
     sql,
   }))
   for (const { file, sql } of [...files, ...kept]) {
     for (const line of sql.split('\n')) {
-      if (rowChecks && line.startsWith('-- pikku:row-checks ')) {
-        const keys: unknown = JSON.parse(
-          line.slice('-- pikku:row-checks '.length)
-        )
+      if (rowChecks && line.startsWith(ROW_CHECKS_MARKER)) {
+        const keys: unknown = JSON.parse(line.slice(ROW_CHECKS_MARKER.length))
         if (!Array.isArray(keys) || keys.some((k) => typeof k !== 'string'))
           throw new Error(`Invalid row check metadata in ${file}`)
         rowChecks.clear()

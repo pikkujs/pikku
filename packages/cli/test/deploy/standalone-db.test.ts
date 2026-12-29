@@ -25,6 +25,7 @@ const VEC0 = basename(
 
 const silentLogger = {
   info: () => {},
+  warn: () => {},
   error: () => {},
   debug: () => {},
 }

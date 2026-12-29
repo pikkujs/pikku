@@ -1,4 +1,5 @@
 import {
+  migrationRecords,
   SCHEMA_PLACEHOLDER,
   writeSchema,
   qualifiedTableKey,
@@ -2279,6 +2280,7 @@ export async function declareSchema(
       })),
       declaration,
       declared: writeSchema(desired),
+      records: migrationRecords(resolved.migrationsDir),
     }
     return written
   } catch (error: any) {

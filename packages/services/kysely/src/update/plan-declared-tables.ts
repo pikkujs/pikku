@@ -43,6 +43,7 @@ import {
   declaresOnUpdate,
   emptyDeclaration,
   recordedDeclaredTables,
+  recordIsLost,
   refuseTableChanges,
   rowCheckMarker,
   TABLES_FILE,
@@ -113,11 +114,10 @@ export async function planDeclaredTables(
   options: { materialize: Materialize; allowDestructive?: boolean }
 ): Promise<DeclaredTablesPlan | null> {
   const owned = new Set<string>()
-  const recorded = recordedDeclaredTables(
-    target.migrationsDir,
-    owned,
-    target.live
-  )
+  const applied = target.live && { ...target.live, records: target.records }
+  const recorded = recordedDeclaredTables(target.migrationsDir, owned, applied)
+  const lost =
+    applied !== undefined && recordIsLost(target.migrationsDir, applied)
   // No `db/tables.ts` and no wired addon owning tables is an empty declaration:
   // whatever the migrations recorded is dropped by an approved change, as when
   // a table leaves a declaration that exists. Only nothing recorded means
@@ -273,7 +273,8 @@ export async function planDeclaredTables(
     ...(target.live
       ? skippedRenames(
           [...tablesRenamed.unmatched, ...renamed.unmatched],
-          destructive
+          destructive,
+          lost
         )
       : [])
   )
@@ -387,7 +388,8 @@ export async function planDeclaredTables(
     const previous =
       tablesRenamed.pending.find((r) => r.to === table)?.from ?? table
     const held = rowChecks(actual)
-    const managed = (name: string) => owned.has(`${previous}.${name}`)
+    // With the record lost, the shape of the name is what says it was generated.
+    const managed = (name: string) => lost || owned.has(`${previous}.${name}`)
     const rows = planConstraints(table, table, wanted, held)
     for (const check of wanted.checks) {
       if (managed(check.name) || rows.add.some((a) => a.name === check.name))

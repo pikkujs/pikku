@@ -35,7 +35,9 @@ export type UnmatchedRename = { table?: string; from: string; to: string }
  */
 export const skippedRenames = (
   unmatched: UnmatchedRename[],
-  destructive: DestructiveChange[]
+  destructive: DestructiveChange[],
+  /** Nothing says which tables were declared, so none can be seen to be dropped. */
+  recordLost = false
 ): string[] =>
   unmatched.flatMap(({ table, from, to }) => {
     const lost = destructive.filter((d) =>
@@ -44,11 +46,13 @@ export const skippedRenames = (
         : d.kind === 'dropTable'
     )
     const at = (name: string) => (table ? `${table}.${name}` : name)
-    return lost.length === 0
+    return lost.length === 0 && (table || !recordLost)
       ? []
       : [
           `${at(to)} is declared renamedFrom '${from}', which this database does not have, and ` +
-            `${lost.map((d) => at(d.column ?? d.table)).join(', ')} would be dropped. ` +
+            (lost.length > 0
+              ? `${lost.map((d) => at(d.column ?? d.table)).join(', ')} would be dropped. `
+              : `the migration file that says which tables it had is gone, so an older name cannot be ruled out. `) +
             `List every name ${at(to)} has had, renamedFrom: ['${from}', ...], so what it holds is kept, or renamedFrom: ['${from}'] if there was no other.`,
         ]
   })

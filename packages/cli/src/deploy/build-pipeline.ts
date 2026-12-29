@@ -57,6 +57,7 @@ import {
 
 export interface BuildLogger {
   info(msg: string): void
+  warn(msg: string): void
   error(msg: string): void
   debug(msg: string): void
 }
@@ -303,7 +304,7 @@ export async function resolveStandaloneDb(
       JSON.stringify(declaredSchema)
     )
     if ('problems' in declaredSchema) {
-      logger.info(
+      logger.warn(
         `This build cannot answer \`db update\`: ${declaredSchema.problems.join(' ')}`
       )
     }

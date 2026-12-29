@@ -297,6 +297,8 @@ export const buildBackend = async (args: {
   provider: ProviderAdapter
   projectId: string
   inspectorState: InspectorState
+  /** The state no backend's filter was applied to: the database holds every backend's tables. */
+  projectState: InspectorState
   getEntryContext: Parameters<typeof runBuildPipeline>[0]['getEntryContext']
   debugArtifacts: boolean
   logger: Logger
@@ -376,8 +378,8 @@ export const buildBackend = async (args: {
             config.rootDir,
             sourceDirs,
             args.logger,
-            wiredAddons(args.inspectorState),
-            args.inspectorState.serviceAggregation.requiredServices
+            wiredAddons(args.projectState),
+            args.projectState.serviceAggregation.requiredServices
           )
         : undefined
     },

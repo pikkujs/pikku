@@ -2,7 +2,7 @@ import type { SyncSqliteDatabase } from '@pikku/migrator-sql/sqlite'
 import type { LiveDatabase, PostgresQueryClient } from './live-database.js'
 import { collectSqliteColumnIndexes, introspectorToMap } from './schema-map.js'
 import type { SchemaMap } from './schema-map.js'
-import { TABLES_FILE } from './declaration.js'
+import { TABLES_FILE, type MigrationRecords } from './declaration.js'
 import { PostgresIntrospector } from './postgres-introspector.js'
 import { SqliteIntrospector } from './sqlite-introspector.js'
 
@@ -18,6 +18,8 @@ export interface PlanTarget {
   rootDir: string
   migrationsDir: string
   live?: LiveDatabase
+  /** What a shipped build carries of the project's migration files. */
+  records?: MigrationRecords
   readSqlite<T>(read: (db: SyncSqliteDatabase) => T | Promise<T>): Promise<T>
   readPostgres<T>(read: (client: PostgresQueryClient) => Promise<T>): Promise<T>
   /** What exists. On SQLite, `columnIndexes` is filled with the indexes that name each column. */
@@ -55,6 +57,7 @@ export function liveTarget(
     schema?: string
     rootDir: string
     migrationsDir: string
+    records?: MigrationRecords
   }
 ): PlanTarget {
   const wrong = (dialect: string): never => {
