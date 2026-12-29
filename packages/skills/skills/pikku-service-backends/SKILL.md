@@ -179,8 +179,7 @@ Swapping them changes behaviour without changing types:
   becomes `1` in the wiring layer, not here.
 
 Both throw `UnprocessableContentError` (422) on a failed validation, and both
-throw a **bare string** — `Missing validator for <name>` — for a _missing_
-schema. It is not an `Error`, so `catch (e) { e.message }` reads `undefined`.
+throw a plain `Error` (`Missing validator for <name>`) for a _missing_ schema.
 That almost always means codegen did not run.
 
 Use cfworker on Cloudflare Workers: AJV compiles with `new Function`, which the

@@ -71,9 +71,8 @@ export class ExpressPikkuHTTPResponse implements PikkuHTTPResponse {
     this.#answered = true
     if (this.#streaming) {
       this.#flushHeadersOnce()
-      this.res.write(
-        `data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`
-      )
+      const text = typeof data === 'string' ? data : JSON.stringify(data)
+      this.res.write(`data: ${text.replace(/\r\n|[\r\n]/g, '\ndata: ')}\n\n`)
       return this
     }
     this.#body = data

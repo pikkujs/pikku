@@ -161,7 +161,8 @@ export class UWSPikkuHTTPResponse implements PikkuHTTPResponse {
     if (this.#ended || this.isAborted()) return
     const chunk =
       typeof data === 'string' ? data : new TextDecoder().decode(data)
-    this.#pendingChunks.push(`data: ${chunk}\n\n`)
+    const framed = chunk.replace(/\r\n|[\r\n]/g, '\ndata: ')
+    this.#pendingChunks.push(`data: ${framed}\n\n`)
     this.#drainChunks()
   }
 

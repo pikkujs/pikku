@@ -401,6 +401,8 @@ describe('runQueueJob', () => {
         func: async (services: any, data: any, wire: any) => {
           await wire.queue.updateProgress(50)
           await wire.queue.updateProgress({ stage: 'processing' })
+          await wire.queue.updateProgress(new Error('stage failed'))
+          await wire.queue.updateProgress({ processed: 1n })
           return 'ok'
         },
         auth: false,
@@ -428,6 +430,8 @@ describe('runQueueJob', () => {
     const progressLog = logs.find((l) => l.message.includes('progress: 50'))
     assert(progressLog !== undefined)
     assert(logs.some((l) => l.message.endsWith('{"stage":"processing"}')))
+    assert(logs.some((l) => l.message.endsWith('Error: stage failed')))
+    assert(logs.some((l) => l.message.endsWith('progress: [object Object]')))
   })
 
   test('should provide correct wire object to job', async () => {
