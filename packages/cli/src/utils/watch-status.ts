@@ -84,6 +84,10 @@ const insideRoot = (path: string, root: string): string | null => {
 const isSkippedDir = (part: string) =>
   part.startsWith('.') || SKIPPED_DIRS.has(part)
 
+/** Files a codegen pass writes under names of their own: the contract manifest, and the plugin cache of an inlang project (an emails package's). */
+const WRITTEN_BY_CODEGEN =
+  /(^|\/)versions\.pikku\.json$|(^|\/)[^/]*\.inlang\/cache(\/|$)/
+
 /**
  * Judged only below the watched root: a project may well live under a path such
  * as `~/.pikkustudio/local`. Generated files are skipped where codegen writes
@@ -98,7 +102,10 @@ const isSkippedBelow = (
     const rel = insideRoot(path, root)
     if (rel === null) continue
     const parts = rel.split('/')
-    return parts.some((part) => isSkippedDir(part) || isGenerated(part))
+    return (
+      WRITTEN_BY_CODEGEN.test(rel) ||
+      parts.some((part) => isSkippedDir(part) || isGenerated(part))
+    )
   }
   for (const root of typecheckDirs) {
     const rel = insideRoot(path, root)
