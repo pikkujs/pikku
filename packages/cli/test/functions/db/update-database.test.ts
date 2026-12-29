@@ -369,6 +369,32 @@ for (const [name, { project, query }] of Object.entries(engines)) {
       ])
     })
 
+    test('a table an older file named is a person’s once the newest file is gone', async () => {
+      const resolved = project()
+      mkdirSync(resolved.migrationsDir, { recursive: true })
+      const generate = (...tables: string[]) => {
+        declare(...tables)
+        return generateMigrations(
+          resolved,
+          root,
+          ['src'],
+          logger,
+          [],
+          new Set(),
+          { allowDestructive: true }
+        )
+      }
+      await generate(item(), item().replace('item:', 'gone:'))
+      await generate(item())
+      await migrateAndCodegen(resolved, { allowDestructive: true })
+      await run(resolved, 'CREATE TABLE gone (mine text)')
+      const last = readdirSync(resolved.migrationsDir).sort().at(-1)!
+      rmSync(join(resolved.migrationsDir, last))
+
+      assert.deepEqual((await update(resolved)).destructive, [])
+      assert.deepEqual(await columnsOf(resolved, 'gone'), ['mine'])
+    })
+
     test('a file the database never applied says nothing about it', async () => {
       const resolved = project()
       declare(item())
@@ -845,6 +871,25 @@ describe('db update on postgres, with another schema around', () => {
 })
 
 describe('db update against the rows on postgres', () => {
+  test('a generated check is still known after an unchanged update and lost files', async () => {
+    const { project } = engines.postgres
+    const resolved = project()
+    const bounded = item(
+      `qty: { type: 'integer', required: true }`,
+      `checks: { big: { kind: 'atLeast', left: { kind: 'column', name: 'qty' }, right: 5 } }`
+    )
+    declare(bounded)
+    await generateMigrations(resolved, root, ['src'], logger, [], new Set())
+    await migrateAndCodegen(resolved)
+    for (const file of readdirSync(resolved.migrationsDir)) {
+      rmSync(join(resolved.migrationsDir, file))
+    }
+    await update(resolved)
+    declare(item(`qty: { type: 'integer', required: true }`))
+    assert.deepEqual((await update(resolved)).refusals, [])
+    await run(resolved, `INSERT INTO item (id, name, qty) VALUES ('a', 'b', 1)`)
+  })
+
   test('a check the rows break is refused and nothing changes', async () => {
     const resolved = engines.postgres.project()
     declare(item(`state: { type: 'text' }`))

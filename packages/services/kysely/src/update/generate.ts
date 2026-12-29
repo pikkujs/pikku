@@ -122,11 +122,8 @@ export async function planMigrations(
       result.upToDate.push(APP_TABLES_SOURCE)
       // A name dropped by hand has to be let go of here, or a table a person
       // makes under it later is taken for one that was declared.
-      if (plan.recordStale) {
-        await target.live?.record(
-          APP_TABLES_SOURCE,
-          `${declaredTablesMarker(plan.tables)}\n`
-        )
+      if (plan.staleRecord) {
+        await target.live?.record(APP_TABLES_SOURCE, plan.staleRecord)
       }
     }
   }

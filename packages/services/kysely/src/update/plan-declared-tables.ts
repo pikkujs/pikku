@@ -42,6 +42,7 @@ import {
   declareOnlyProblems,
   declaresOnUpdate,
   emptyDeclaration,
+  declaredTablesMarker,
   recordedDeclaredTables,
   recordIsLost,
   refuseTableChanges,
@@ -87,8 +88,8 @@ export interface DeclaredTablesPlan {
   destructive: DestructiveChange[]
   /** What the migration changes about constraints that exist, and why: a stale check dropped, a changed bound. */
   notes?: string[]
-  /** The recorded tables are not the declared ones, though nothing has to change. */
-  recordStale?: boolean
+  /** What to record when the recorded tables are not the declared ones, though nothing has to change. */
+  staleRecord?: string
 }
 
 /**
@@ -115,9 +116,11 @@ export async function planDeclaredTables(
 ): Promise<DeclaredTablesPlan | null> {
   const owned = new Set<string>()
   const applied = target.live && { ...target.live, records: target.records }
-  const recorded = recordedDeclaredTables(target.migrationsDir, owned, applied)
   const lost =
     applied !== undefined && recordIsLost(target.migrationsDir, applied)
+  const recorded = recordedDeclaredTables(target.migrationsDir, owned, applied)
+  // An older file names tables that a missing one may have let go of.
+  if (lost) recorded.clear()
   // No `db/tables.ts` and no wired addon owning tables is an empty declaration:
   // whatever the migrations recorded is dropped by an approved change, as when
   // a table leaves a declaration that exists. Only nothing recorded means
@@ -567,9 +570,13 @@ export async function planDeclaredTables(
     bodies[last] = `${rowCheckMarker(nextOwned)}\n${bodies[last]}`
   }
   if (bodies.length === 0) {
-    const recordStale =
+    const stale =
       recorded.size !== tables.length || tables.some((t) => !recorded.has(t))
-    return { tables, bodies, refusals, destructive, notes, recordStale }
+    // The checks too: this may be the only record there is from now on.
+    const staleRecord = stale
+      ? `${declaredTablesMarker(tables)}\n${rowCheckMarker(nextOwned)}\n`
+      : undefined
+    return { tables, bodies, refusals, destructive, notes, staleRecord }
   }
 
   const dropped = destructive.filter((d) => d.kind === 'dropTable')
