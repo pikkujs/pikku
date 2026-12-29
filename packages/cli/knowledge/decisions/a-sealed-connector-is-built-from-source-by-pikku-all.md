@@ -37,6 +37,8 @@ because: The maker's own machine is the only place their code may be built, and
   allowed by themselves.
 - It is bundled with the `worker` condition, because a library such as Stripe's
   then uses `fetch`, the only way out there is.
+- Of an error only its kind gets out, never its words: the addon refused the
+  input (400, 404, 409 or 422 in an app), or it broke.
 - One key at most, in one header. OAuth is refused for now.
 - An action is a read only when its function says `readonly`.
 - It is bundled from source, not from `dist`, because the package's own build
