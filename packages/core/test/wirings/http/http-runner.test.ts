@@ -659,6 +659,31 @@ describe('http-runner helpers', () => {
     assert.equal(response.bufferBody, JSON.stringify({ hello: 'world' }))
   })
 
+  test('binary data sent on a stream reaches the response as its text', async () => {
+    setRouteMeta('/sse-binary', 'get', { sse: true })
+    const bytes = new TextEncoder().encode('é')
+    wireHTTP({
+      route: '/sse-binary',
+      method: 'get',
+      sse: true,
+      auth: false,
+      func: {
+        func: async (_services, _data, wire) => {
+          await wire.channel.sendBinary(bytes)
+          await wire.channel.sendBinary(bytes.slice().buffer)
+          await wire.channel.send(bytes)
+          await wire.channel.close()
+        },
+      },
+    })
+    httpRouter.initialize()
+
+    const response = new TestResponse()
+    await fetchData(new TestRequest('/sse-binary', 'get'), response)
+
+    assert.deepEqual(response.frames, ['é', 'é', 'é'])
+  })
+
   test('a failed pikku-protocol stream ends with error and done frames', async () => {
     setRouteMeta('/sse-error', 'get', { sse: true })
     wireHTTP({

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
+import { toText } from '../../text.js'
 
 const BranchCondition = z.object({
   left: z.unknown().describe('Left-hand operand (resolved before evaluation)'),
@@ -46,7 +47,7 @@ export const BranchOutput = z.object({
 
 type Condition = z.infer<typeof BranchCondition>
 
-const asString = (v: unknown): string => (v == null ? '' : String(v))
+const asString = (v: unknown): string => (v == null ? '' : toText(v))
 const asNumber = (v: unknown): number => Number(v)
 const asBool = (v: unknown): boolean => v === true || v === 'true'
 const asTime = (v: unknown): number => new Date(v as string).getTime()
