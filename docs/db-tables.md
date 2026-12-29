@@ -413,9 +413,11 @@ caption: { type: 'text', renamedFrom: 'label' },
 
 Delete `renamedFrom` once the migration is applied; until then `generate` says
 `already renamed from 'label': delete renamedFrom`, and writes nothing more.
-It is refused where the old name could still be in play: on a column that is
-part of a key, an index or a reference, when another column still has the old
-name, and on a `declareOnly` table. If the migrations hold both names, `generate`
+It is refused where the old name could still be in play: when another column
+still has the old name, and on a `declareOnly` table. Keys, indexes and
+references stay on the renamed column, in other tables too, and the names built
+from it (`<table>_<columns>_idx`, `_key`, `_fkey`, the `onUpdate` trigger) follow,
+so the schema is the one a fresh create writes. A name you gave yourself stays. If the migrations hold both names, `generate`
 cannot tell which to keep and refuses. A name that matches no column is treated
 as a new column, and the note says so. A renamed column's generated checks
 (Postgres) are dropped before the rename, in the same file, and added under the new

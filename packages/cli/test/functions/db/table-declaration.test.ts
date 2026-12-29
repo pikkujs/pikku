@@ -1455,19 +1455,6 @@ describe('renamedFrom', () => {
     assert.equal(problems('old'), '')
   })
 
-  test('a column a key or an index names is marked, for a rename still to be made', () => {
-    const keyed = (extra: Record<string, unknown>, table = {}) =>
-      tableRenames('note', {
-        ...columns({ title: { type: 'text', renamedFrom: 'old', ...extra } }),
-        ...table,
-      }).renames[0]!.keyed
-    assert.equal(keyed({ index: true }), true)
-    assert.equal(keyed({ unique: true }), true)
-    assert.equal(keyed({}, { indexes: [{ columns: ['title'] }] }), true)
-    assert.equal(keyed({}, { unique: [['id', 'title']] }), true)
-    assert.equal(keyed({}), undefined)
-  })
-
   test('two spellings of one old name are one', () => {
     assert.deepEqual(
       tableRenames(

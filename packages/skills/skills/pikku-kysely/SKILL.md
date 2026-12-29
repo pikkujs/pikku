@@ -303,8 +303,8 @@ pikku db migrate    # applies it and regenerates the types
   default.
 - **Rename a column with `renamedFrom`.** `caption: { type: 'text', renamedFrom:
 'label' }` writes `RENAME COLUMN` and keeps the rows. Delete `renamedFrom` once
-  the migration is applied. It is refused on a column in a key, an index or a
-  reference.
+  the migration is applied. A column in a key, an index or a reference can be
+  renamed too: they stay on it, and the names built from it follow.
 - **Rename a table with `renamedFrom`.** `dashboard: { renamedFrom: 'desk',
 columns: {...} }` writes `ALTER TABLE ... RENAME TO ...` and keeps the rows,
   renames the indexes, keys and triggers the engine named after the table, and a

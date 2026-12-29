@@ -62,8 +62,6 @@ export interface ColumnRename {
   to: string
   /** Every earlier name, when the declaration lists them. `from` is one of these. */
   names?: string[]
-  /** Part of a key, an index or a reference, whose names would keep the old one. */
-  keyed?: boolean
 }
 
 /** A table that is the old one under a new name. */
@@ -177,36 +175,16 @@ const renameOf = (value: unknown, names: string[], to: string) => ({
  * What `renamedFrom` on the columns of one table asks for, and what is wrong
  * with it. A rename keeps the column's rows and nothing else, so it is refused
  * wherever the old name could still be in play: another column that has that
- * name, and a second column renamed from it. A column that a key or an index
- * names is only marked: that stops a rename still to be made, not one long done.
+ * name, and a second column renamed from it.
  */
 export function tableRenames(
   table: string,
-  declaration: {
-    columns: Record<string, Record<string, unknown>>
-    primaryKey?: unknown
-    unique?: unknown
-    indexes?: unknown
-  }
+  declaration: { columns: Record<string, Record<string, unknown>> }
 ): { renames: ColumnRename[]; problems: string[] } {
   const renames: ColumnRename[] = []
   const problems: string[] = []
   const named = new Set(Object.keys(declaration.columns).map(snakeCase))
   const claimed = new Set<string>()
-  const inKeys = new Set(
-    [
-      declaration.primaryKey,
-      ...(Array.isArray(declaration.unique) ? declaration.unique : []),
-      ...(Array.isArray(declaration.indexes) ? declaration.indexes : []),
-    ].flatMap((key) => {
-      const columns = Array.isArray(key)
-        ? key
-        : isObject(key) && Array.isArray(key.columns)
-          ? key.columns
-          : []
-      return columns.map((c) => snakeCase(String(c)))
-    })
-  )
   for (const [column, entry] of Object.entries(declaration.columns)) {
     if (entry.renamedFrom === undefined) continue
     const at = `${table}.${column}`
@@ -236,13 +214,6 @@ export function tableRenames(
       renames.push({
         table: snakeCase(table),
         ...renameOf(entry.renamedFrom, from, to),
-        ...(entry.primaryKey ||
-        entry.unique ||
-        entry.index ||
-        entry.references ||
-        inKeys.has(to)
-          ? { keyed: true }
-          : {}),
       })
     }
   }

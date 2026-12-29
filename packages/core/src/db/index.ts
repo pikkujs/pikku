@@ -184,8 +184,8 @@ export interface ColumnFields extends ColumnAnnotation, ColumnConstraints {
   /**
    * The name this column had in the migrations, so `pikku db generate` writes
    * `RENAME COLUMN` and the rows stay, instead of dropping the old column and
-   * adding an empty one. Delete it once the migration is applied. Refused on a
-   * column that is part of a key or an index, which a person renames by hand.
+   * adding an empty one. Delete it once the migration is applied. Keys,
+   * indexes and references stay on the column.
    *
    * With `pikku db update`, keep it and list every name the column has had: each
    * database is renamed from the one it holds, however many versions it missed.

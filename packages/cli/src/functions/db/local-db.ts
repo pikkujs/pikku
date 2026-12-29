@@ -64,7 +64,10 @@ import {
 } from '@pikku/migrator-sql'
 import { APP_TABLES_SOURCE } from './migration-provenance.js'
 import type { LiveDatabase } from './live-database.js'
-import { tableRenameStatements } from './table-rename.js'
+import {
+  columnRenameStatements,
+  tableRenameStatements,
+} from './table-rename.js'
 import {
   loadMergedDeclaration,
   type AddonDeclaration,
@@ -2321,7 +2324,7 @@ function applyRenames(
     notes: [] as string[],
     refusals: [] as string[],
   }
-  for (const { table, from: last, to, names, keyed } of renames) {
+  for (const { table, from: last, to, names } of renames) {
     const actual = coveredTable(covered, table, schemaName)
     if (!actual) continue
     const held = (names ?? [last]).filter((name) => actual.has(name))
@@ -2338,11 +2341,6 @@ function applyRenames(
       out.refusals.push(
         `${table}.${to} is declared renamedFrom '${from}', but the migrations have both columns. ` +
           `generate cannot tell which one to keep: a person moves the data and drops one.`
-      )
-    } else if (old && keyed) {
-      out.refusals.push(
-        `${table}.${to}.renamedFrom is refused on a column that is part of a key, an index or a reference: ` +
-          `their names would keep the old one. A person writes that rename in a migration.`
       )
     } else if (old) {
       actual.delete(from)
@@ -2531,18 +2529,22 @@ async function coveredNotNulls(
   })
 }
 
-/** The statements for every table rename still to be written, with what they keep. */
-async function tableRenameStatementsFor(
+/** The statements for every rename still to be written, with what they keep. */
+async function renameStatementsFor(
   resolved: ResolvedDb,
-  renames: TableRename[],
+  renames: { tables: TableRename[]; columns: ColumnRename[] },
   declaration: LoadedDeclaration,
   desiredSql: string,
   quote: (name: string) => string,
   qualify: (table: string) => string,
   schemaName: string | undefined
-): Promise<{ statements: string[]; kept: Set<string> }> {
-  const out = { statements: [] as string[], kept: new Set<string>() }
-  if (renames.length === 0) return out
+): Promise<{ tables: string[]; columns: string[]; kept: Set<string> }> {
+  const out = {
+    tables: [] as string[],
+    columns: [] as string[],
+    kept: new Set<string>(),
+  }
+  if (renames.tables.length + renames.columns.length === 0) return out
   const existing = {
     indexes: await coveredIndexes(resolved),
     triggers: new Set(
@@ -2557,19 +2559,33 @@ async function tableRenameStatementsFor(
       table,
     ])
   )
-  for (const rename of renames) {
+  const shared = {
+    dialect: resolved.dialect,
+    existing,
+    quote,
+    qualify,
+    qualifyObject: (name: string) =>
+      schemaName ? `${quote(schemaName)}.${quote(name)}` : quote(name),
+  }
+  for (const rename of renames.tables) {
     const result = tableRenameStatements({
-      dialect: resolved.dialect,
+      ...shared,
       rename,
       declaration: declared[rename.to]!,
       desiredSql,
-      existing,
-      quote,
-      qualify,
-      qualifyObject: (name) =>
-        schemaName ? `${quote(schemaName)}.${quote(name)}` : quote(name),
     })
-    out.statements.push(...result.statements)
+    out.tables.push(...result.statements)
+    for (const name of result.kept) out.kept.add(name)
+  }
+  for (const table of new Set(renames.columns.map((r) => r.table))) {
+    const result = columnRenameStatements({
+      ...shared,
+      table,
+      oldTable: renames.tables.find((r) => r.to === table)?.from ?? table,
+      renames: renames.columns.filter((r) => r.table === table),
+      declaration: declared[table]!,
+    })
+    out.columns.push(...result.statements)
     for (const name of result.kept) out.kept.add(name)
   }
   return out
@@ -2898,9 +2914,9 @@ export async function planDeclaredTables(
       ? `${quoteIdentifier(schemaName)}.${quoteIdentifier(table)}`
       : quoteIdentifier(table)
 
-  const tableRenameSql = await tableRenameStatementsFor(
+  const renameSql = await renameStatementsFor(
     resolved,
-    tablesRenamed.pending,
+    { tables: tablesRenamed.pending, columns: renamed.pending },
     declaration,
     desired.sql,
     quoteIdentifier,
@@ -3116,7 +3132,7 @@ export async function planDeclaredTables(
       if (
         shape.kind === 'index' &&
         !existing.has(shape.name) &&
-        !tableRenameSql.kept.has(shape.name)
+        !renameSql.kept.has(shape.name)
       ) {
         statements.push(statement)
       }
@@ -3134,7 +3150,7 @@ export async function planDeclaredTables(
       if (
         shape.kind === 'trigger' &&
         !existing.has(shape.name) &&
-        !tableRenameSql.kept.has(shape.name)
+        !renameSql.kept.has(shape.name)
       ) {
         statements.push(statement)
       }
@@ -3153,11 +3169,12 @@ export async function planDeclaredTables(
   // One file per kind of change, in the order they can apply: a rename first
   // (nothing else names the old table or column by then), additions, drops last.
   const renames = [
-    ...tableRenameSql.statements,
+    ...renameSql.tables,
     ...renamed.pending.flatMap(({ table, from, to }) => [
       ...(beforeRename.get(`${table}.${to}`) ?? []),
       `ALTER TABLE ${qualify(table)} RENAME COLUMN ${quoteIdentifier(from)} TO ${quoteIdentifier(to)};`,
     ]),
+    ...renameSql.columns,
   ]
   const bodies = [renames, statements, afterAdditions, validations, drops]
     .filter((group) => group.length > 0)

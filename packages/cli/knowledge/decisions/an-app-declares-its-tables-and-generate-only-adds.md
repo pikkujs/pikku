@@ -92,8 +92,11 @@ words.
 `renamedFrom` on a column (physical old name, `tableRenames` validates it) is applied to
 the covered schema before anything is compared (`applyRenames`), so a rename is not
 seen as a drop plus an add, and it is not destructive: it keeps the rows and needs no
-approval. A rename refused on a column in a key, index or reference, because those
-keep the old name in their own. Once applied, the new name is in the migrations and
+approval. The engine keeps keys, indexes and references on the renamed column but under
+the old names, so `columnRenameStatements` renames those built from it; otherwise the
+index would be created a second time under its new name. An `onUpdate` trigger is dropped
+and created again, because on Postgres it carries the column's name as a text argument
+that no rename reaches. Once applied, the new name is in the migrations and
 the old is not, and `generate` says to delete `renamedFrom`.
 
 `renamedFrom` on a table is the same idea, one level up, and is explicit for the same

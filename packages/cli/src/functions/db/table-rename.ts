@@ -5,7 +5,7 @@ import {
 } from '@pikku/migrator-sql'
 import type { TablesDeclaration } from '@pikku/core/db'
 import { snakeCase } from './snake-case.js'
-import type { TableRename } from './table-declaration.js'
+import type { ColumnRename, TableRename } from './table-declaration.js'
 
 /** The most bytes an identifier can have on postgres. */
 const MAX_NAME_BYTES = 63
@@ -117,18 +117,20 @@ function derivedNames(
 }
 
 /**
- * Rename a NOT NULL constraint only where the server has it under that name:
- * Postgres 18 names them, older servers do not. The same text runs everywhere.
+ * Rename a constraint only where the table has it under that name: Postgres 18
+ * names a NOT NULL, older servers do not. The same text runs everywhere.
  */
-function guardedNotNullRename(
+function guardedConstraintRename(
   newTable: string,
   from: string,
   to: string,
+  /** `pg_constraint.contype`: `n` for NOT NULL, `f` for a foreign key. */
+  type: 'n' | 'f',
   quote: (name: string) => string
 ): string {
   const literal = (text: string) => `'${text.replace(/'/g, "''")}'`
   const body = [
-    `IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = ${literal(newTable)}::regclass AND conname = ${literal(from)} AND contype = 'n') THEN`,
+    `IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = ${literal(newTable)}::regclass AND conname = ${literal(from)} AND contype = '${type}') THEN`,
     `ALTER TABLE ${newTable} RENAME CONSTRAINT ${quote(from)} TO ${quote(to)};`,
     'END IF;',
   ].join(' ')
@@ -220,7 +222,7 @@ export function tableRenameStatements(options: {
   for (const object of moved) {
     if (dialect === 'postgres' && object.kind === 'notNull') {
       statements.push(
-        guardedNotNullRename(newTable, object.from, object.to, quote)
+        guardedConstraintRename(newTable, object.from, object.to, 'n', quote)
       )
       continue
     }
@@ -236,6 +238,106 @@ export function tableRenameStatements(options: {
     } else {
       statements.push(
         `ALTER TABLE ${newTable} RENAME CONSTRAINT ${quote(object.from)} TO ${quote(object.to)};`
+      )
+    }
+  }
+  return { statements, kept }
+}
+
+/**
+ * The statements that give what is named after a renamed column its new name,
+ * so the schema afterwards is the one a fresh create writes. The engine keeps
+ * the keys, indexes and references on the column, but under the old names.
+ * They run after the column's own rename, and the table's, when it moved too.
+ *
+ * A name the declaration gives is the author's and stays.
+ */
+export function columnRenameStatements(options: {
+  dialect: Dialect
+  /** The table as it is called now, and as the database had it. */
+  table: string
+  oldTable: string
+  renames: ColumnRename[]
+  declaration: TablesDeclaration[string]
+  existing: ExistingObjects
+  quote: (name: string) => string
+  qualify: (table: string) => string
+  qualifyObject: (name: string) => string
+}): TableRenameSql {
+  const { dialect, table, oldTable, declaration, existing, quote } = options
+  const oldNames = new Map(options.renames.map(({ from, to }) => [to, from]))
+  const statements: string[] = []
+  const kept = new Set<string>()
+  const newTable = options.qualify(table)
+
+  const named = (columns: readonly string[], suffix: string) => {
+    const now = columns.map(snakeCase)
+    if (!now.some((column) => oldNames.has(column))) return []
+    const from = [
+      oldTable,
+      ...now.map((column) => oldNames.get(column) ?? column),
+      suffix,
+    ].join('_')
+    const to = [table, ...now, suffix].join('_')
+    return Math.max(Buffer.byteLength(from), Buffer.byteLength(to)) <=
+      MAX_NAME_BYTES
+      ? [{ from, to }]
+      : []
+  }
+  const moves = (
+    set: Set<string>,
+    { from, to }: { from: string; to: string }
+  ) => set.has(from.toLowerCase()) && !set.has(to.toLowerCase())
+
+  const columns = Object.entries(declaration.columns)
+  const indexes = [
+    ...columns.flatMap(([name, { index }]) =>
+      index ? named([name], 'idx') : []
+    ),
+    ...(declaration.indexes ?? []).flatMap((index) =>
+      index.name ? [] : named(index.columns, 'idx')
+    ),
+  ]
+  // SQLite does not name these, or keeps the name where nothing reads it.
+  const keys =
+    dialect === 'sqlite'
+      ? []
+      : [
+          ...columns.flatMap(([name, { unique }]) =>
+            unique ? named([name], 'key') : []
+          ),
+          ...(declaration.unique ?? []).flatMap((group) =>
+            'name' in group ? [] : named(group as readonly string[], 'key')
+          ),
+        ]
+  for (const object of [...indexes, ...keys]) {
+    if (!moves(existing.indexes, object)) continue
+    if (dialect === 'sqlite') {
+      statements.push(`DROP INDEX ${quote(object.from)};`)
+      continue
+    }
+    // Renaming the index behind a key renames the key with it.
+    kept.add(object.to.toLowerCase())
+    statements.push(
+      `ALTER INDEX ${options.qualifyObject(object.from)} RENAME TO ${quote(object.to)};`
+    )
+  }
+
+  for (const [name, column] of columns) {
+    if (column.references && dialect === 'postgres') {
+      for (const { from, to } of named([name], 'fkey')) {
+        statements.push(guardedConstraintRename(newTable, from, to, 'f', quote))
+      }
+    }
+    if (column.onUpdate === undefined) continue
+    // Dropped rather than renamed: on Postgres it names the column in a text
+    // argument, which no rename reaches. The additions create the new one.
+    for (const object of named([name], 'on_update')) {
+      if (!moves(existing.triggers, object)) continue
+      statements.push(
+        dialect === 'sqlite'
+          ? `DROP TRIGGER ${quote(object.from)};`
+          : `DROP TRIGGER ${quote(object.from)} ON ${newTable};`
       )
     }
   }

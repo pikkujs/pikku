@@ -373,19 +373,103 @@ for (const [name, { project, query }] of Object.entries(engines)) {
       assert.equal(await columnsOf(resolved, 'junk'), undefined)
     })
 
-    test('a column renamed long ago can be indexed, and one still to be renamed cannot', async () => {
-      const today = item(
-        `title: { type: 'text', renamedFrom: ['label'], index: true }`
-      )
-      const behind = project()
-      declare(item(`label: { type: 'text' }`))
-      await update(behind)
-      declare(today)
-      assert.match((await update(behind)).refusals.join(), /part of a key/)
-      declare(item(`title: { type: 'text', renamedFrom: ['label'] }`))
-      await update(behind)
-      declare(today)
-      assert.deepEqual((await update(behind)).refusals, [])
+    test('a renamed column takes its key, its indexes and the references to it along', async () => {
+      const tables = (names: {
+        table: string
+        key: string
+        code: string
+        parent: string
+        stamp: string
+        from?: boolean
+      }) => {
+        const was = (old: string) =>
+          names.from ? `, renamedFrom: ['${old}']` : ''
+        return `${names.table}: { ${names.from ? `renamedFrom: ['item'], ` : ''}columns: {
+          ${names.key}: { type: 'key', primaryKey: true${was('id')} },
+          ${names.code}: { type: 'text', required: true, unique: true, index: true${was('code')} },
+          ${names.parent}: { type: 'key', references: '${names.table}.${names.key}', onDelete: 'cascade'${was('parent')} },
+          ${names.stamp}: { type: 'timestamp', default: { now: true }, onUpdate: { now: true }${was('changed')} },
+          place: { type: 'text' },
+        }, unique: [['${names.code}', 'place']], indexes: [{ columns: ['place', '${names.parent}'] }, { columns: ['${names.code}', 'place'], name: 'mine' }] }`
+      }
+      const old = {
+        table: 'item',
+        key: 'id',
+        code: 'code',
+        parent: 'parent',
+        stamp: 'changed',
+      }
+      const renamed = {
+        key: 'ref',
+        code: 'label',
+        parent: 'above',
+        stamp: 'touched',
+      }
+      const objects = async (resolved: ResolvedDb) =>
+        (
+          await query(
+            resolved,
+            resolved.dialect === 'sqlite'
+              ? `select name from sqlite_master where type in ('index', 'trigger') and name not like 'sqlite_%'`
+              : `select indexname as name from pg_indexes where schemaname = 'public' and tablename <> 'sql_migrations'
+                 union all select conname from pg_constraint where contype = 'f'
+                 union all select tgname from pg_trigger where not tgisinternal`
+          )
+        )
+          .map((row) => String(row.name))
+          .sort()
+
+      for (const table of ['item', 'thing']) {
+        const today = { ...renamed, table }
+        rmSync(root, { recursive: true, force: true })
+        const fresh = project()
+        declare(tables(today))
+        assert.deepEqual((await update(fresh)).refusals, [])
+        const expected = await objects(fresh)
+
+        rmSync(root, { recursive: true, force: true })
+        const resolved = project()
+        declare(
+          tables(old),
+          `other: { columns: { id: { type: 'key', primaryKey: true }, item: { type: 'key', references: 'item.id' } } }`
+        )
+        assert.deepEqual((await update(resolved)).refusals, [])
+        await run(
+          resolved,
+          `INSERT INTO item (id, code, place) VALUES ('a', 'one', 'here')`
+        )
+        await run(resolved, `INSERT INTO other (id, item) VALUES ('o', 'a')`)
+
+        const now = tables({ ...today, from: true })
+        declare(
+          table === 'item' ? now.replace(`renamedFrom: ['item'], `, '') : now,
+          `other: { columns: { id: { type: 'key', primaryKey: true }, item: { type: 'key', references: '${table}.ref' } } }`
+        )
+        const result = await update(resolved)
+        assert.deepEqual([result.refusals, result.destructive], [[], []])
+        assert.deepEqual(
+          (await objects(resolved)).filter((n) => !n.startsWith('other_')),
+          expected
+        )
+        assert.deepEqual(
+          await query(resolved, `SELECT ref, label, place FROM ${table}`),
+          [{ ref: 'a', label: 'one', place: 'here' }]
+        )
+        await assert.rejects(
+          run(
+            resolved,
+            `INSERT INTO ${table} (ref, label, place) VALUES ('b', 'one', 'there')`
+          )
+        )
+        await run(resolved, `UPDATE ${table} SET touched = '2020-01-01'`)
+        await run(resolved, `UPDATE ${table} SET place = 'there'`)
+        const [row] = await query(
+          resolved,
+          `SELECT count(*) AS n FROM ${table} WHERE touched > '2021-01-01'`
+        )
+        assert.equal(Number(row!.n), 1)
+        assert.deepEqual((await update(resolved)).written, [])
+      }
     })
 
     test('a table made by hand under a listed name is not taken', async () => {
