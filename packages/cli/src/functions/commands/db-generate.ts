@@ -54,6 +54,12 @@ export const generateWithApproval = async (
   }
 }
 
+/** The services whose tables a project gets: those its code asks for, and those `forceRequiredServices` names. */
+export const servicesWithTables = (
+  required: Iterable<string>,
+  forced: string[] = []
+) => new Set([...required, ...forced])
+
 export const dbGenerate = pikkuSessionlessFunc<
   { allowDestructive?: boolean },
   void
@@ -88,7 +94,10 @@ export const dbGenerate = pikkuSessionlessFunc<
         config.sourceDirs,
         logger,
         addons,
-        state.serviceAggregation.requiredServices,
+        servicesWithTables(
+          state.serviceAggregation.requiredServices,
+          config.forceRequiredServices
+        ),
         { allowDestructive }
       )
     const reportWritten = (list: GeneratedMigration[]) => {
