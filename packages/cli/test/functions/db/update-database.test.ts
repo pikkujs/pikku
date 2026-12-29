@@ -23,6 +23,7 @@ import {
   type ResolvedDb,
   type ResolvedPostgresDb,
 } from '../../../src/functions/db/local-db.js'
+import { withLiveDatabase } from '../../../src/functions/db/live-database.js'
 
 let root: string
 let version = 0
@@ -316,6 +317,50 @@ for (const [name, { project, query }] of Object.entries(engines)) {
       assert.deepEqual(await columnsOf(resolved, 'item'), ['mine'])
     })
 
+    test('a database that missed a rename is not asked to drop the rows', async () => {
+      const resolved = project()
+      declare(item())
+      await update(resolved)
+      await run(resolved, `INSERT INTO item (id, name) VALUES ('a', 'x')`)
+      declare(item().replace('item: {', `widget: { renamedFrom: 'thing',`))
+      const tables = await update(resolved, true)
+      assert.match(tables.refusals.join(), /item would be dropped/)
+      declare(
+        item(`title: { type: 'text', renamedFrom: 'label' }`).replace(
+          `name: { type: 'text', required: true },`,
+          ''
+        )
+      )
+      const columns = await update(resolved, true)
+      assert.match(columns.refusals.join(), /item\.name would be dropped/)
+      assert.equal((await query(resolved, 'SELECT * FROM item')).length, 1)
+    })
+
+    test('a table dropped by hand is let go of, and one made later is not ours', async () => {
+      const resolved = project()
+      declare(item(), item().replace('item:', 'scrap:'))
+      await update(resolved)
+      await run(resolved, 'DROP TABLE scrap')
+      declare(item())
+      await update(resolved)
+      await run(resolved, 'CREATE TABLE scrap (mine TEXT)')
+      assert.deepEqual((await update(resolved)).destructive, [])
+    })
+
+    test('a table goes together with the column that pointed at it', async () => {
+      const resolved = project()
+      const parent = item().replace('item:', 'parent:')
+      declare(
+        parent,
+        item(`parentId: { type: 'key', references: 'parent.id' }`)
+      )
+      await update(resolved)
+      declare(item())
+      const { refusals } = await update(resolved, true)
+      assert.deepEqual(refusals, [])
+      assert.equal(await columnsOf(resolved, 'parent'), undefined)
+    })
+
     test('a table the runtime took over is not dropped', async () => {
       const resolved = project()
       handWritten(
@@ -349,7 +394,7 @@ describe('db update on sqlite, with other rows around', () => {
     await run(resolved, `INSERT INTO mine VALUES ('m', 'p')`)
     declare(item())
     const { refusals } = await update(resolved, true)
-    assert.match(refusals.join(), /mine still has a foreign key to it/)
+    assert.match(refusals.join(), /mine\.p still has a foreign key to it/)
     assert.equal((await query(resolved, 'SELECT * FROM mine')).length, 1)
   })
 
@@ -374,6 +419,27 @@ describe('db update on sqlite, with other rows around', () => {
       'SELECT created_at FROM pikku_deployments'
     )
     assert.match(String(row!.created_at), /^\d{4}-/)
+    // The default of the table as it is made, not the moment of the update.
+    await run(
+      resolved,
+      `UPDATE pikku_deployments SET created_at = '2020-01-01 00:00:00'`
+    )
+    const [trigger] = await query(
+      resolved,
+      `SELECT sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'pikku_deployments'`
+    )
+    assert.match(String(trigger!.sql), /SET created_at = CURRENT_TIMESTAMP/)
+    await new Promise((done) => setTimeout(done, 1100))
+    await run(
+      resolved,
+      `INSERT INTO pikku_deployments (${required.map((c) => c.name).join()}) VALUES (${required.map(() => "'2'").join()})`
+    )
+    const literal = /= '([^']+)'/.exec(String(trigger!.sql))![1]!
+    const newest = await query(
+      resolved,
+      'SELECT max(created_at) AS at FROM pikku_deployments'
+    )
+    assert.ok(String(newest[0]!.at) > literal)
   })
 
   test('it waits for another writer', async () => {
@@ -391,6 +457,27 @@ describe('db update on sqlite, with other rows around', () => {
 })
 
 describe('db update on postgres, with another schema around', () => {
+  test('a table the connection sees in another schema is known to be there', async () => {
+    const resolved = engines.postgres.project()
+    await run(resolved, 'CREATE SCHEMA app')
+    await run(resolved, 'CREATE TABLE app.item (id TEXT)')
+    const seen = await withPostgresClient(
+      resolved as ResolvedPostgresDb,
+      async (client) => {
+        await client.query('SET search_path TO public, app')
+        return withLiveDatabase(
+          { dialect: 'postgres', client },
+          async ({ elsewhere, currentSchema }) => [
+            elsewhere.get('item'),
+            currentSchema,
+          ],
+          () => false
+        )
+      }
+    )
+    assert.deepEqual(seen, ['app', 'public'])
+  })
+
   test('a table, an index of the same name elsewhere is not ours', async () => {
     const { project } = engines.postgres
     const resolved = project()

@@ -16,6 +16,9 @@ import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
  */
 export const aboutDatabase = (message: string) =>
   message
+    .replace(/ in a migration(?= (or|before) )/g, ' with SQL of your own')
+    .replace(/so write that migration/g, 'so run the SQL for it yourself')
+    .replace(/^The migration for/, 'The update for')
     .replace(/no migration creates it/g, 'the database does not have it')
     .replace(
       /neither it nor any migration creates/g,

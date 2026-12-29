@@ -26,6 +26,10 @@ export type LiveDatabase = {
   files: ReadonlySet<string>
   /** Where a name without a schema is created. SQLite has only one place. */
   currentSchema?: string
+  /** Tables the connection sees in the other schemas on its search path, and where. */
+  elsewhere: ReadonlyMap<string, string>
+  /** `db.schema` says where the tables belong, rather than the connection. */
+  schemaConfigured?: boolean
   /** Apply SQL, asking its check probes of the rows first. */
   run(sql: string): Promise<void>
   /** Keep the SQL that was run in the database's own migration history. */
@@ -51,7 +55,7 @@ const hashOf = (sql: string) => createHash('sha256').update(sql).digest('hex')
 export async function withLiveDatabase<T>(
   target:
     | { dialect: 'sqlite'; db: SyncSqliteDatabase }
-    | { dialect: 'postgres'; client: PostgresQueryClient },
+    | { dialect: 'postgres'; client: PostgresQueryClient; schema?: string },
   work: (live: LiveDatabase) => Promise<T>,
   keep: (result: T) => boolean
 ): Promise<T> {
@@ -63,7 +67,7 @@ export async function withLiveDatabase<T>(
   const open =
     target.dialect === 'sqlite'
       ? openSqliteHistory(target.db)
-      : openPostgresHistory(target.client)
+      : openPostgresHistory(target.client, target.schema)
 
   if (target.dialect === 'sqlite') {
     // A second copy starting, or the app writing, is waited for rather than failed on.
@@ -101,6 +105,7 @@ type OpenHistory = () => Promise<{
   history: string[]
   files: ReadonlySet<string>
   currentSchema?: string
+  elsewhere: ReadonlyMap<string, string>
   insert(name: string, hash: string, sql: string): Promise<void>
   probe?: (name: string, sql: string) => Promise<void>
 }>
@@ -128,6 +133,7 @@ const openSqliteHistory =
     }[]
     return {
       ...splitHistory(rows),
+      elsewhere: new Map(),
       insert: async (name, hash, sql) => {
         db.prepare(
           `INSERT INTO ${MIGRATION_TRACKING_TABLE} (name, hash, sql) VALUES (?, ?, ?)`
@@ -137,7 +143,7 @@ const openSqliteHistory =
   }
 
 const openPostgresHistory =
-  (client: PostgresQueryClient): OpenHistory =>
+  (client: PostgresQueryClient, schema?: string): OpenHistory =>
   async () => {
     // Two copies of an app starting together would otherwise both plan the same change.
     await client.query(
@@ -150,12 +156,27 @@ const openPostgresHistory =
     const { rows } = await client.query<{ name: string; sql: string | null }>(
       SELECT_HISTORY
     )
+    if (schema) {
+      // What names no schema, Better Auth's tables above all, belongs beside the
+      // rest. The history stays where it is found: it was opened before this.
+      await client.query(
+        `SELECT set_config('search_path', quote_ident($1) || ', ' || current_setting('search_path'), true)`,
+        [schema]
+      )
+    }
+    const seen = await client.query<{ name: string; schema: string }>(
+      `SELECT c.relname AS name, n.nspname AS schema
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE c.relkind IN ('r', 'p') AND pg_table_is_visible(c.oid)
+         AND n.nspname = ANY(current_schemas(false)) AND n.nspname <> current_schema()`
+    )
     const current = await client.query<{ name: string }>(
       'SELECT current_schema() AS name'
     )
     return {
       ...splitHistory(rows),
       currentSchema: current.rows[0]!.name,
+      elsewhere: new Map(seen.rows.map((row) => [row.name, row.schema])),
       insert: async (name, hash, sql) => {
         await client.query(
           `INSERT INTO ${MIGRATION_TRACKING_TABLE} (name, hash, sql) VALUES ($1, $2, $3)`,
