@@ -525,20 +525,30 @@ export const rowCheckMarker = (keys: Iterable<string>) =>
 export function recordedDeclaredTables(
   migrationsDir: string,
   rowChecks?: Set<string>,
-  /** Migrations that are in no file, applied after those that are. */
-  history: string[] = []
+  /**
+   * What a database itself knows: the files it applied, and the SQL that is in
+   * no file. Each marker names everything declared at the time, so here only the
+   * last one counts. A name from an older one was let go of, and a table with
+   * that name now may be one a person made.
+   */
+  live?: { files: ReadonlySet<string>; history: string[] }
 ): Set<string> {
   const recorded = new Set<string>()
   const files = existsSync(migrationsDir)
     ? readdirSync(migrationsDir)
-        .filter((file) => file.endsWith('.sql'))
+        .filter(
+          (file) => file.endsWith('.sql') && (!live || live.files.has(file))
+        )
         .sort()
         .map((file) => ({
           file,
           sql: readFileSync(join(migrationsDir, file), 'utf8'),
         }))
     : []
-  const kept = history.map((sql) => ({ file: "the database's history", sql }))
+  const kept = (live?.history ?? []).map((sql) => ({
+    file: "the database's history",
+    sql,
+  }))
   for (const { file, sql } of [...files, ...kept]) {
     for (const line of sql.split('\n')) {
       if (rowChecks && line.startsWith('-- pikku:row-checks ')) {
@@ -551,6 +561,7 @@ export function recordedDeclaredTables(
         for (const key of keys) rowChecks.add(key)
       }
       if (!line.startsWith(TABLES_MARKER)) continue
+      if (live) recorded.clear()
       for (const table of line.slice(TABLES_MARKER.length).split(',')) {
         if (table.trim()) recorded.add(table.trim())
       }

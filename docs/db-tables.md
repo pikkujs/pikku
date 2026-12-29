@@ -397,6 +397,9 @@ data is only lost when both are said.
   table in one run and the table it pointed at in the next, or write that
   migration by hand.
 - On sqlite the indexes of a dropped column are dropped first.
+- On sqlite a table that a remaining table has a foreign key to is refused by Pikku:
+  the engine would empty it first, and `ON DELETE CASCADE` would take the other
+  table's rows along.
 - A column or table that has moved is not a drop: see `renamedFrom` below.
 
 ### Renaming a column
@@ -609,7 +612,13 @@ files stay recorded and only what is missing is added.
 - The pending files of a migrations folder are not applied. Use one way or the
   other for new changes: `db check` and `db migrate` replay files and do not see
   what `db update` applied.
-- What `generate` refuses or does not detect is the same here.
+- What a person approved is what is applied. If the database changed while the
+  question was open and more would be lost, nothing is applied.
+- Only a table the last update declared is ever offered for dropping. One made by
+  hand later, under a name that was let go of, is left alone.
+- A table's `renamedFrom` can stay for as long as there are databases that have not
+  had the rename. Where neither name exists, the table is created.
+- What `generate` refuses or does not detect is otherwise the same here.
 - Run `pikku all` first in a fresh checkout. The runtime's tables follow from the
   services the code reaches, scaffolded addons included, so an unfinished
   generation leaves some out until the next run.

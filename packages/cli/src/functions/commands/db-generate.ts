@@ -35,7 +35,10 @@ export const confirmDestructive = async (options: {
  * something a yes can fix, so it is not asked about.
  */
 export const generateWithApproval = async (
-  generate: (allowDestructive?: boolean) => Promise<GenerateResult>,
+  generate: (
+    allowDestructive?: boolean,
+    approved?: string[]
+  ) => Promise<GenerateResult>,
   allowDestructive: boolean | undefined,
   confirm: (changes: DestructiveChange[]) => Promise<boolean>
 ): Promise<{ result: GenerateResult; declined: boolean }> => {
@@ -46,7 +49,10 @@ export const generateWithApproval = async (
   if (!(await confirm(first.destructive))) {
     return { result: first, declined: true }
   }
-  const approved = await generate(true)
+  const approved = await generate(
+    true,
+    first.destructive.map(({ what }) => what)
+  )
   return {
     result: {
       ...approved,

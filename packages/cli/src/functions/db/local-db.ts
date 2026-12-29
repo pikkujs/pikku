@@ -2104,7 +2104,9 @@ async function coveredIndexes(resolved: ResolvedDb): Promise<Set<string>> {
       return withCoveredPostgres(resolved, async (client) => {
         const { rows } = await client.query(
           `select indexname as name from pg_indexes
-           where schemaname not in ('pg_catalog', 'information_schema')`
+           where schemaname not in ('pg_catalog', 'information_schema')
+             and ($1::text is null or schemaname = $1)`,
+          [resolved.schema ?? null]
         )
         return names(rows, 'name')
       })
@@ -2134,7 +2136,9 @@ async function coveredUpdateRules(resolved: ResolvedDb): Promise<UpdateRules> {
         const { rows } = await client.query(
           `select t.tgname as name, c.relname as tbl, pg_get_triggerdef(t.oid) as def
            from pg_trigger t join pg_class c on c.oid = t.tgrelid
-           where not t.tgisinternal`
+           where not t.tgisinternal
+             and ($1::text is null or c.relnamespace = to_regnamespace(quote_ident($1)))`,
+          [resolved.schema ?? null]
         )
         return {
           triggers: (rows as { name: string; tbl: string; def: string }[]).map(
@@ -2175,7 +2179,13 @@ function applyTableRenames(
   renames: TableRename[],
   covered: SchemaMap,
   columnIndexes: Map<string, string[]>,
-  schemaName: string | undefined
+  schemaName: string | undefined,
+  /**
+   * The tables a live database had declared. There a rename stays declared for
+   * the databases that have not had it yet, so having it, or never having had
+   * the old table, is ordinary.
+   */
+  declaredBefore?: ReadonlySet<string>
 ): { pending: TableRename[]; notes: string[]; refusals: string[] } {
   const out = {
     pending: [] as TableRename[],
@@ -2195,6 +2205,9 @@ function applyTableRenames(
   for (const { from, to } of renames) {
     const oldKey = keyOf(from)
     const newKey = keyOf(to)
+    if (declaredBefore && newKey && !(oldKey && declaredBefore.has(from))) {
+      continue
+    }
     if (oldKey && newKey) {
       out.refusals.push(
         `${to} is declared renamedFrom '${from}', but the migrations have both tables. ` +
@@ -2217,7 +2230,7 @@ function applyTableRenames(
       out.notes.push(
         `${to} is already renamed from '${from}' by an applied migration: delete renamedFrom from ${TABLES_FILE}.`
       )
-    } else {
+    } else if (!declaredBefore) {
       out.refusals.push(
         `${to} is declared renamedFrom '${from}', but the migrations have no table of that name, and none called ${to}.`
       )
@@ -2485,6 +2498,37 @@ async function tableRenameStatementsFor(
   return out
 }
 
+/**
+ * Why a table cannot be dropped on SQLite while another still points at it.
+ * Postgres refuses that itself. SQLite empties the table first, and the emptying
+ * cascades: the rows of the other table go too, and nobody was asked about them.
+ */
+async function sqliteDropCascades(
+  resolved: ResolvedDb,
+  dropped: string[]
+): Promise<string[]> {
+  if (resolved.dialect !== 'sqlite' || dropped.length === 0) return []
+  return withCoveredSqlite(resolved, (db) => {
+    const links = db
+      .prepare(
+        `select distinct m.name as child, lower(f."table") as parent
+         from sqlite_master m, pragma_foreign_key_list(m.name) f
+         where m.type = 'table'`
+      )
+      .all() as { child: string; parent: string }[]
+    return links
+      .filter(
+        ({ child, parent }) =>
+          dropped.includes(parent) && !dropped.includes(child.toLowerCase())
+      )
+      .map(
+        ({ child, parent }) =>
+          `${parent} is no longer declared, but ${child} still has a foreign key to it, so dropping it could take rows of ${child} with it. ` +
+          `Keep ${parent} declared, or drop ${child} too.`
+      )
+  })
+}
+
 /** What `db generate` would write for a declaration, or why it won't. */
 export interface DeclaredTablesPlan {
   /** Tables the declaration names. */
@@ -2555,7 +2599,7 @@ export async function planDeclaredTables(
   const recorded = recordedDeclaredTables(
     resolved.migrationsDir,
     owned,
-    resolved.live?.history
+    resolved.live
   )
   // No `db/tables.ts` and no wired addon owning tables is an empty declaration:
   // whatever the migrations recorded is dropped by an approved change, as when
@@ -2593,7 +2637,8 @@ export async function planDeclaredTables(
     declaration.renamedTables,
     covered,
     columnIndexes,
-    schemaName
+    schemaName,
+    resolved.live && recorded
   )
   const renamed = applyRenames(
     declaration.renames,
@@ -2601,7 +2646,10 @@ export async function planDeclaredTables(
     columnIndexes,
     schemaName
   )
-  const notes: string[] = [...tablesRenamed.notes, ...renamed.notes]
+  const notes: string[] = [
+    ...tablesRenamed.notes,
+    ...(resolved.live ? [] : renamed.notes),
+  ]
   const materialized = await materializeDeclaration(
     resolved,
     declaration,
@@ -2701,6 +2749,7 @@ export async function planDeclaredTables(
     if (
       !desired.tables.has(table) &&
       !declaredOnly.has(table) &&
+      !otherSources.some((source) => source.desired.tables.has(table)) &&
       coveredTable(covered, table, schemaName)
     ) {
       destructive.push({
@@ -2710,6 +2759,12 @@ export async function planDeclaredTables(
       })
     }
   }
+  refusals.push(
+    ...(await sqliteDropCascades(
+      resolved,
+      destructive.flatMap((d) => (d.kind === 'dropTable' ? [d.table] : []))
+    ))
+  )
   if (refusals.length > 0) return { tables, bodies: [], refusals, destructive }
 
   const { missingTables, missingColumns } = diffSchemas(
@@ -3151,6 +3206,7 @@ export async function schemaSources(
       name: 'better-auth',
       desired: auth,
       origin: 'pikkuBetterAuth (Better Auth)',
+      schema: resolved.live?.currentSchema,
     })
   }
 
@@ -3185,7 +3241,9 @@ export async function schemaSources(
 function addColumnStatements(
   table: string,
   columns: ColumnInfo[],
-  quote: (name: string) => string
+  quote: (name: string) => string,
+  /** Stands in for a default SQLite cannot give the rows that are there. */
+  backfill?: string
 ): { sql: string[]; needsBackfill: string[] } {
   const sql: string[] = []
   const needsBackfill: string[] = []
@@ -3195,7 +3253,12 @@ function addColumnStatements(
       `ALTER TABLE ${table} ADD COLUMN ${quote(column.name)} ${column.type}`,
     ]
     if (column.defaultValue !== null) {
-      parts.push(`DEFAULT ${column.defaultValue}`)
+      const computed = /^\(?\s*(CURRENT_TIMESTAMP|strftime\()/i.test(
+        column.defaultValue
+      )
+      parts.push(
+        `DEFAULT ${backfill && computed ? backfill : column.defaultValue}`
+      )
     }
     if (column.notNull) parts.push('NOT NULL')
 
@@ -3426,6 +3489,11 @@ export async function writeSourceMigrations(
           continue
         }
 
+        if (resolved.live) {
+          throw new Error(
+            `${source.origin} declares ${table}, but not the SQL that creates it`
+          )
+        }
         const columns = source.desired.tables.get(table)
         statements.push(
           `-- REVIEW: ${table} is new, and its CREATE TABLE could not be found in the\n` +
@@ -3445,7 +3513,14 @@ export async function writeSourceMigrations(
         const infos = columns
           .map((name) => source.desired.tables.get(table)?.get(name))
           .filter((c): c is ColumnInfo => c !== undefined)
-        const added = addColumnStatements(qualify(table), infos, quote)
+        const added = addColumnStatements(
+          qualify(table),
+          infos,
+          quote,
+          resolved.live?.dialect === 'sqlite'
+            ? sqliteBackfillDefault()
+            : undefined
+        )
         statements.push(...added.sql)
         needsBackfill.push(...added.needsBackfill)
       }
@@ -3513,7 +3588,11 @@ export async function generateMigrations(
   logger: { error: (msg: string) => void },
   addons: AddonDeclaration[] = [],
   services?: ReadonlySet<string>,
-  options: { allowDestructive?: boolean } = {}
+  options: {
+    allowDestructive?: boolean
+    /** The changes a person was shown and said yes to. Without it, all of them. */
+    approved?: string[]
+  } = {}
 ): Promise<GenerateResult> {
   // Read and checked first: a retired or unreadable declaration refuses the
   // whole command, so no source's migration may be written before it does.
@@ -3538,11 +3617,18 @@ export async function generateMigrations(
     notes: [],
   }
 
+  const unapproved = (changes: DestructiveChange[]) =>
+    options.allowDestructive
+      ? changes.filter(
+          ({ what }) => options.approved && !options.approved.includes(what)
+        )
+      : changes
+
   const fromSources = await writeSourceMigrations(resolved, sources)
   result.upToDate.push(...fromSources.upToDate)
   result.written.push(...fromSources.written)
-  if (resolved.live && !options.allowDestructive) {
-    result.destructive.push(...fromSources.destructive)
+  if (resolved.live) {
+    result.destructive.push(...unapproved(fromSources.destructive))
   }
 
   // Last, and only now: a declared table may reference any of the above, and
@@ -3553,9 +3639,7 @@ export async function generateMigrations(
   if (plan) {
     result.refusals.push(...plan.refusals)
     result.notes.push(...(plan.notes ?? []))
-    if (plan.destructive.length > 0 && !options.allowDestructive) {
-      result.destructive.push(...plan.destructive)
-    }
+    result.destructive.push(...unapproved(plan.destructive))
     for (const body of plan.bodies) {
       const header =
         `-- Generated by \`pikku db generate\` from ${TABLES_FILE}.\n` +
@@ -3603,7 +3687,10 @@ export async function updateDatabase(
 ): Promise<GenerateResult> {
   const plan = async (live: LiveDatabase) =>
     generateMigrations(
-      { ...resolved, live },
+      resolved.dialect === 'postgres'
+        ? // Named, so a table of the same name in another schema is not taken for ours.
+          { ...resolved, live, schema: resolved.schema ?? live.currentSchema }
+        : { ...resolved, live },
       rootDir,
       sourceDirs,
       logger,

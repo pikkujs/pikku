@@ -8,6 +8,8 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
@@ -15,6 +17,7 @@ import {
   introspectSchema,
   migrateAndCodegen,
   resolveDb,
+  planDeclaredTables,
   updateDatabase,
   withPostgresClient,
   type ResolvedDb,
@@ -36,7 +39,11 @@ function declare(...tables: string[]) {
   utimesSync(file, at, at)
 }
 
-const update = async (resolved: ResolvedDb, allowDestructive?: boolean) => {
+const update = async (
+  resolved: ResolvedDb,
+  allowDestructive?: boolean,
+  approved?: string[]
+) => {
   const result = await updateDatabase(
     resolved,
     root,
@@ -44,7 +51,7 @@ const update = async (resolved: ResolvedDb, allowDestructive?: boolean) => {
     logger,
     [],
     new Set(),
-    { allowDestructive }
+    { allowDestructive, approved }
   )
   return {
     ...result,
@@ -253,6 +260,151 @@ for (const [name, { project, query }] of Object.entries(engines)) {
     })
   })
 }
+
+for (const [name, { project, query }] of Object.entries(engines)) {
+  describe(`what db update must not lose on ${name}`, () => {
+    test('an approval covers only what was shown', async () => {
+      const resolved = project()
+      declare(item(`note: { type: 'text' }`))
+      await update(resolved)
+      declare(item())
+      const shown = await update(resolved)
+      await run(resolved, 'ALTER TABLE item ADD COLUMN later TEXT')
+      const approved = await update(
+        resolved,
+        true,
+        shown.destructive.map(({ what }) => what)
+      )
+      assert.equal(approved.destructive.length, 1)
+      assert.match(approved.destructive[0]!.what, /item\.later/)
+      assert.deepEqual(approved.written, [])
+      assert.ok((await columnsOf(resolved, 'item'))!.includes('note'))
+    })
+
+    test('a table made by hand under a name that was let go of is left alone', async () => {
+      const resolved = project()
+      declare(item(), item().replace('item:', 'scrap:'))
+      await update(resolved)
+      declare(item())
+      await update(resolved, true)
+      assert.equal(await columnsOf(resolved, 'scrap'), undefined)
+      await run(resolved, 'CREATE TABLE scrap (mine TEXT)')
+      const after = await update(resolved, true)
+      assert.deepEqual(after.destructive, [])
+      assert.deepEqual(await columnsOf(resolved, 'scrap'), ['mine'])
+    })
+
+    test('a file the database never applied says nothing about it', async () => {
+      const resolved = project()
+      declare(item())
+      await update(resolved)
+      await run(resolved, 'CREATE TABLE scrap (mine TEXT)')
+      handWritten(resolved, '-- pikku:tables scrap\n')
+      const after = await update(resolved, true)
+      assert.deepEqual(after.destructive, [])
+      assert.deepEqual(await columnsOf(resolved, 'scrap'), ['mine'])
+    })
+
+    test('a table renamed in the declaration is created where neither exists, and the rename can stay', async () => {
+      const resolved = project()
+      declare(item().replace('item: {', `thing: { renamedFrom: 'item',`))
+      assert.deepEqual((await update(resolved)).refusals, [])
+      const again = await update(resolved)
+      assert.deepEqual([again.refusals, again.notes], [[], []])
+      await run(resolved, 'CREATE TABLE item (mine TEXT)')
+      assert.deepEqual((await update(resolved)).refusals, [])
+      assert.deepEqual(await columnsOf(resolved, 'item'), ['mine'])
+    })
+
+    test('a table the runtime took over is not dropped', async () => {
+      const resolved = project()
+      handWritten(
+        resolved,
+        '-- pikku:tables taken\nCREATE TABLE taken (id TEXT);'
+      )
+      const plan = await planDeclaredTables(resolved, null, [
+        {
+          name: 'pikku-runtime',
+          origin: 'the runtime',
+          desired: { tables: new Map([['taken', new Map()]]), sql: '' },
+        },
+      ])
+      assert.deepEqual(plan!.destructive, [])
+    })
+  })
+}
+
+describe('db update on sqlite, with other rows around', () => {
+  const { project, query } = engines.sqlite
+
+  test('a drop that would take rows of another table is refused', async () => {
+    const resolved = project()
+    declare(item(), item().replace('item:', 'parent:'))
+    await update(resolved)
+    await run(resolved, `INSERT INTO parent (id, name) VALUES ('p', 'x')`)
+    await run(
+      resolved,
+      'CREATE TABLE mine (id TEXT, p TEXT REFERENCES parent(id) ON DELETE CASCADE)'
+    )
+    await run(resolved, `INSERT INTO mine VALUES ('m', 'p')`)
+    declare(item())
+    const { refusals } = await update(resolved, true)
+    assert.match(refusals.join(), /mine still has a foreign key to it/)
+    assert.equal((await query(resolved, 'SELECT * FROM mine')).length, 1)
+  })
+
+  test('a runtime table with rows gains a date it had not', async () => {
+    const resolved = project()
+    declare(item())
+    const services = new Set(['deploymentService'])
+    const all = () =>
+      updateDatabase(resolved, root, ['src'], logger, [], services, {})
+    await all()
+    await run(resolved, 'ALTER TABLE pikku_deployments DROP COLUMN created_at')
+    const required = (
+      await query(resolved, 'PRAGMA table_info(pikku_deployments)')
+    ).filter((c) => c.notnull && c.dflt_value === null)
+    await run(
+      resolved,
+      `INSERT INTO pikku_deployments (${required.map((c) => c.name).join()}) VALUES (${required.map(() => "'1'").join()})`
+    )
+    assert.equal((await all()).written.length, 1)
+    const [row] = await query(
+      resolved,
+      'SELECT created_at FROM pikku_deployments'
+    )
+    assert.match(String(row!.created_at), /^\d{4}-/)
+  })
+
+  test('it waits for another writer', async () => {
+    const resolved = project()
+    declare(item())
+    await update(resolved)
+    declare(item(`note: { type: 'text' }`))
+    const holder = spawn('bun', [
+      '-e',
+      `const {Database}=require('bun:sqlite');const db=new Database(${JSON.stringify((resolved as { dbFile: string }).dbFile)});db.exec('BEGIN IMMEDIATE');console.log('held');await Bun.sleep(700);db.exec('COMMIT')`,
+    ])
+    await once(holder.stdout, 'data')
+    assert.equal((await update(resolved)).written.length, 1)
+  })
+})
+
+describe('db update on postgres, with another schema around', () => {
+  test('a table, an index of the same name elsewhere is not ours', async () => {
+    const { project } = engines.postgres
+    const resolved = project()
+    await run(resolved, 'CREATE SCHEMA other')
+    await run(resolved, 'CREATE TABLE other.item (id TEXT, name TEXT)')
+    declare(item())
+    assert.equal((await update(resolved)).written.length, 1)
+    assert.ok(await columnsOf(resolved, 'item'))
+    declare(item(`note: { type: 'text' }`))
+    await update(resolved)
+    assert.ok((await columnsOf(resolved, 'item'))!.includes('note'))
+    assert.ok(!(await columnsOf(resolved, 'other.item'))!.includes('note'))
+  })
+})
 
 describe('db update against the rows on postgres', () => {
   test('a check the rows break is refused and nothing changes', async () => {

@@ -22,6 +22,10 @@ import type { PostgresQueryClient } from './local-db.js'
 export type LiveDatabase = {
   /** The SQL earlier runs applied, oldest first: no file holds it. */
   history: string[]
+  /** The migration files this database has applied. One it has not says nothing about it. */
+  files: ReadonlySet<string>
+  /** Where a name without a schema is created. SQLite has only one place. */
+  currentSchema?: string
   /** Apply SQL, asking its check probes of the rows first. */
   run(sql: string): Promise<void>
   /** Keep the SQL that was run in the database's own migration history. */
@@ -61,13 +65,19 @@ export async function withLiveDatabase<T>(
       ? openSqliteHistory(target.db)
       : openPostgresHistory(target.client)
 
-  await exec(target.dialect === 'sqlite' ? 'BEGIN IMMEDIATE' : 'BEGIN')
+  if (target.dialect === 'sqlite') {
+    // A second copy starting, or the app writing, is waited for rather than failed on.
+    await exec('PRAGMA busy_timeout = 30000')
+    await exec('BEGIN IMMEDIATE')
+  } else {
+    await exec('BEGIN')
+  }
   try {
-    const { history, insert, probe } = await open()
+    const { insert, probe, ...known } = await open()
     const nameOf = recordNames()
     const result = await work({
       ...target,
-      history,
+      ...known,
       run: async (sql) => {
         await probe?.('db update', sql)
         await exec(sql)
@@ -89,11 +99,18 @@ export async function withLiveDatabase<T>(
 
 type OpenHistory = () => Promise<{
   history: string[]
+  files: ReadonlySet<string>
+  currentSchema?: string
   insert(name: string, hash: string, sql: string): Promise<void>
   probe?: (name: string, sql: string) => Promise<void>
 }>
 
-const SELECT_HISTORY = `SELECT sql FROM ${MIGRATION_TRACKING_TABLE} WHERE sql IS NOT NULL ORDER BY name`
+const SELECT_HISTORY = `SELECT name, sql FROM ${MIGRATION_TRACKING_TABLE} ORDER BY name`
+
+const splitHistory = (rows: { name: string; sql: string | null }[]) => ({
+  history: rows.flatMap((row) => (row.sql === null ? [] : [row.sql])),
+  files: new Set(rows.flatMap((row) => (row.sql === null ? [row.name] : []))),
+})
 
 const openSqliteHistory =
   (db: SyncSqliteDatabase): OpenHistory =>
@@ -105,9 +122,12 @@ const openSqliteHistory =
     if (!columns.some(({ name }) => name === 'sql')) {
       db.exec(`ALTER TABLE ${MIGRATION_TRACKING_TABLE} ADD COLUMN sql TEXT`)
     }
-    const rows = db.prepare(SELECT_HISTORY).all() as { sql: string }[]
+    const rows = db.prepare(SELECT_HISTORY).all() as {
+      name: string
+      sql: string | null
+    }[]
     return {
-      history: rows.map((row) => row.sql),
+      ...splitHistory(rows),
       insert: async (name, hash, sql) => {
         db.prepare(
           `INSERT INTO ${MIGRATION_TRACKING_TABLE} (name, hash, sql) VALUES (?, ?, ?)`
@@ -127,9 +147,15 @@ const openPostgresHistory =
     await client.query(
       `ALTER TABLE ${MIGRATION_TRACKING_TABLE} ADD COLUMN IF NOT EXISTS sql TEXT`
     )
-    const { rows } = await client.query<{ sql: string }>(SELECT_HISTORY)
+    const { rows } = await client.query<{ name: string; sql: string | null }>(
+      SELECT_HISTORY
+    )
+    const current = await client.query<{ name: string }>(
+      'SELECT current_schema() AS name'
+    )
     return {
-      history: rows.map((row) => row.sql),
+      ...splitHistory(rows),
+      currentSchema: current.rows[0]!.name,
       insert: async (name, hash, sql) => {
         await client.query(
           `INSERT INTO ${MIGRATION_TRACKING_TABLE} (name, hash, sql) VALUES ($1, $2, $3)`,

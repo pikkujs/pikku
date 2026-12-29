@@ -10,9 +10,21 @@ import { confirmDestructive, generateWithApproval } from './db-generate.js'
 import { loadUserConfigForDb } from './db-shared.js'
 import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
-/** The planner's messages name the migrations; here it read the database. */
-const aboutDatabase = (message: string) =>
+/**
+ * The planner's messages name the migrations, and send people to write one.
+ * Here it read the database, and no file would be applied.
+ */
+export const aboutDatabase = (message: string) =>
   message
+    .replace(/no migration creates it/g, 'the database does not have it')
+    .replace(
+      /neither it nor any migration creates/g,
+      'neither it creates nor the database has'
+    )
+    .replace(
+      /a person writes .*?(?=\.(\s|$))/gi,
+      'run the SQL for it on the database yourself'
+    )
     .replaceAll('the migrations have', 'the database has')
     .replaceAll('the migrations hold', 'the database holds')
     .replaceAll('the migrations do not', 'the database does not')
@@ -49,8 +61,8 @@ export const dbUpdate = pikkuSessionlessFunc<
 
     await repairStubScenarioBarrel(logger, config)
     const state = await getInspectorState()
-    const { result } = await generateWithApproval(
-      (allowDestructive) =>
+    const { result, declined } = await generateWithApproval(
+      (allowDestructive, approved) =>
         updateDatabase(
           resolved,
           config.rootDir,
@@ -58,7 +70,7 @@ export const dbUpdate = pikkuSessionlessFunc<
           logger,
           wiredAddons(state),
           state.serviceAggregation.requiredServices,
-          { allowDestructive }
+          { allowDestructive, approved }
         ),
       data?.allowDestructive,
       async (changes) => {
@@ -77,6 +89,17 @@ export const dbUpdate = pikkuSessionlessFunc<
     if (result.refusals.length > 0 || result.destructive.length > 0) {
       for (const refusal of result.refusals) {
         logger.error(`  ${aboutDatabase(refusal)}`)
+      }
+      const changedMeanwhile = !declined && result.refusals.length === 0
+      if (changedMeanwhile) {
+        logger.error(
+          'db update: the database changed while you were answering, and these would now be lost too:'
+        )
+        for (const change of result.destructive) {
+          logger.error(`  ${change.what}`)
+        }
+        logger.error('  Nothing was applied. Run it again to decide.')
+        throw new CLIError('db update refused')
       }
       logger.error(
         result.refusals.length > 0
