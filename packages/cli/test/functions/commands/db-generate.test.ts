@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   confirmDestructive,
   generateWithApproval,
-  servicesWithTables,
+  servicesStoring,
 } from '../../../src/functions/commands/db-generate.js'
 import { requiredPikkuSchemas } from '@pikku/kysely'
 import type { GenerateResult } from '../../../src/functions/db/local-db.js'
@@ -120,16 +120,17 @@ describe('generateWithApproval', () => {
   })
 })
 
-describe('servicesWithTables', () => {
-  const schemas = (services: Set<string>) =>
-    requiredPikkuSchemas(services).map(({ name }) => name)
+describe('servicesStoring', () => {
+  const schemas = (projectServicesRead?: string[]) =>
+    requiredPikkuSchemas(
+      servicesStoring({
+        serviceAggregation: { requiredServices: new Set(['kysely']) },
+        projectServicesRead,
+      } as Parameters<typeof servicesStoring>[0])
+    ).map(({ name }) => name)
 
-  test('a service only forceRequiredServices names gets its tables too', () => {
-    const asked = new Set(['kysely'])
-    assert.ok(!schemas(servicesWithTables(asked)).includes('lease'))
-    assert.ok(
-      schemas(servicesWithTables(asked, ['leaseService'])).includes('lease')
-    )
-    assert.deepEqual([...asked], ['kysely'])
+  test('what only the project’s own setup uses is stored too', () => {
+    assert.ok(!schemas().includes('lease'))
+    assert.ok(schemas(['kysely', 'leaseService']).includes('lease'))
   })
 })
