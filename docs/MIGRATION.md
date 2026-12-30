@@ -106,7 +106,7 @@ Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached the way ev
 
 **Do:**
 
-1. `S3Content` takes the CloudFront keys as `cloudFront` in its config, not as a third argument. Without them it now hands out presigned S3 links.
+1. `S3Content` takes the CloudFront keys as `cloudFront` in its config, not as a third argument, with the distribution's address as `baseUrl`. Public links default to the bucket's own address, not `https://<bucket>`: set `publicBaseUrl` if you serve them from your own domain. Without them it now hands out presigned S3 links.
 2. A link that cannot be signed is an error. It used to come back unsigned.
 3. On Backblaze, make an application key that works with the S3 API, and set `publicBucketName` if you store public files. Existing files stay where they are: both classes use `<bucket>/<key>`.
 4. `SQSQueueService` from `@pikku/lambda` shortens a delay over 15 minutes, where the removed one threw. `region` and `endpoint` come from `AWS_REGION` and `AWS_ENDPOINT_URL_SQS`.

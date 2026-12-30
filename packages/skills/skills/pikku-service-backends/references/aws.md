@@ -32,7 +32,7 @@ does not have to be wired for this.
 - `endpoint` points it at another S3-compatible store, with `forcePathStyle` on
   by default. `credentials` is optional: the SDK's provider chain supplies them.
 - Private links are presigned S3 links, at most 7 days. Set
-  `cloudFront: { keyPairId, privateKey, baseUrl? }` for longer ones. `signURL`
+  `cloudFront: { keyPairId, privateKey, baseUrl }` for longer ones. `signURL`
   only works with `cloudFront`.
 - `uploadExpiresInSeconds` sets how long an upload link works, an hour by default.
 - `publicBucketName` and `publicBaseUrl` say where public files live.
