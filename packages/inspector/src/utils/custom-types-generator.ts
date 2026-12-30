@@ -138,7 +138,8 @@ export function generateCustomTypes(
 
       const typeString = stripClassificationWrappers(type)
       const typeNameRegex = /\b[A-Z][a-zA-Z0-9]*\b/g
-      const potentialTypes = typeString.match(typeNameRegex) || []
+      // Each name once: a large type repeats the same few names thousands of times.
+      const potentialTypes = new Set(typeString.match(typeNameRegex))
 
       potentialTypes.forEach((typeName) => {
         if (
