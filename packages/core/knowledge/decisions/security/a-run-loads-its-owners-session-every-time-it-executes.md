@@ -61,7 +61,7 @@ offered. So a session or session accessor the starter's wire carried (an inline
 run with no queue) cannot pass through. The step engine makes no store check of
 its own: it leaves that judgment to `runPikkuFunc`,
 which fails closed. Use a store, for example `KyselySessionStore` from
-`@pikku/kysely`, `RedisSessionStore` from `@pikku/redis`, or `MongoDBSessionStore` from `@pikku/mongodb`. `InMemorySessionStore` from `@pikku/core/services` is for local, single-process use only. (`@pikku/better-auth` exports no `SessionStore`.) No stand-in
+`@pikku/kysely`, `RedisSessionStore` from `@pikku/redis`, or `MongoDBSessionStore` from `@pikku/addon-mongodb/services`. `InMemorySessionStore` from `@pikku/core/services` is for local, single-process use only. (`@pikku/better-auth` exports no `SessionStore`.) No stand-in
 session is built from the user id.
 
 **What this rules out:** a pre-check made on the workflow's behalf by a route or

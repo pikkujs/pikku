@@ -90,6 +90,44 @@ Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached the way ev
 
 **Find:** `rg -n "kysely-mysql|mysqlUrl|MySQLKysely|migrator-sql/mysql|MysqlDialect|mysql:" --glob '!node_modules'`
 
+### S3 is an add-on, and `@pikku/aws-services` and `@pikku/backblaze` are removed
+
+**What:** both packages are gone, with no aliases.
+
+| Before                                         | Now                                                                     |
+| ---------------------------------------------- | ----------------------------------------------------------------------- |
+| `S3Content` from `@pikku/aws-services`         | `S3Content` from `@pikku/addon-aws-s3/content`                          |
+| `B2Content` from `@pikku/backblaze`            | the same `S3Content`, with Backblaze's S3 `endpoint`                    |
+| `AWSSecrets` from `@pikku/aws-services`        | `AWSSecrets` from `@pikku/lambda/secrets`                               |
+| `SQSQueueService` from `@pikku/aws-services`   | `SQSQueueService` from `@pikku/lambda`, which takes a map of queue URLs |
+| the `db-*.sh` scripts in `@pikku/aws-services` | removed                                                                 |
+
+**Why:** Pikku keeps the `ContentService` interface. A store that belongs to one company is an add-on.
+
+**Do:**
+
+1. `S3Content` takes the CloudFront keys as `cloudFront` in its config, not as a third argument. Without them it now hands out presigned S3 links.
+2. A link that cannot be signed is an error. It used to come back unsigned.
+3. On Backblaze, make an application key that works with the S3 API, and set `publicBucketName` if you store public files. Existing files stay where they are: both classes use `<bucket>/<key>`.
+4. `SQSQueueService` from `@pikku/lambda` shortens a delay over 15 minutes, where the removed one threw. `region` and `endpoint` come from `AWS_REGION` and `AWS_ENDPOINT_URL_SQS`.
+
+**Find:** `rg -n "@pikku/(aws-services|backblaze)|B2Content"`
+
+### MongoDB storage and DeepInfra are add-ons
+
+**What:** `@pikku/mongodb` and `@pikku/ai-deepinfra` are gone from Pikku, with no aliases. The empty `@pikku/kysely-mysql` is gone too.
+
+| Before                                       | Now                                                    |
+| -------------------------------------------- | ------------------------------------------------------ |
+| `MongoDB*` classes from `@pikku/mongodb`     | the same classes from `@pikku/addon-mongodb/services`  |
+| `createDeepInfra` from `@pikku/ai-deepinfra` | the same function from `@pikku/addon-deepinfra/models` |
+
+**Why:** what connects Pikku to one product is an add-on.
+
+**Do:** change the imports. The MongoDB collections are the same, so the data stays where it is.
+
+**Find:** `rg -n "@pikku/(mongodb|ai-deepinfra|kysely-mysql)"`
+
 ### Compiled workflow cancellation
 
 Upgrade core alongside the inspectors before deploying new graphs. Compiled cancellation now evaluates the arguments to `new WorkflowCancelledException(workflow.runId, reason)` in order. A single argument supplies the run ID and leaves the message at its default. Stored graphs with a literal `reason` retain their previous behaviour.

@@ -16,7 +16,7 @@ audit reference at all.
 
 The Kysely and MongoDB secret services both have an audit option and record writes,
 deletes and rotations when it is on (`packages/services/kysely/src/kysely-secret-service.ts:21`,
-`packages/services/mongodb/src/mongodb-secret-service.ts:17`).
+`packages/database/mongodb/src/services/mongodb-secret.service.ts` in the add-ons repository).
 
 Current behaviour: secret reads, writes, deletes and KEK rotations leave no record in
 this store.

@@ -1,4 +1,4 @@
-# MongoDB (`@pikku/mongodb`)
+# MongoDB (`@pikku/addon-mongodb`)
 
 ## Contents
 
@@ -8,8 +8,14 @@
 - [Full setup](#full-setup)
 
 ```bash
-bun add @pikku/mongodb
+bun add @pikku/addon-mongodb
 ```
+
+Without code: `--platform-services @pikku/addon-mongodb/platform-services` with
+`MONGODB_URL` and `MONGODB_DATABASE`. It sets `agentStorage`, `agentRunState`,
+`agentRunService` and `sessionStore`, and `workflowService` with
+`workflowRunService` when an earlier module returned a `leaseService`. The other
+services below you build yourself.
 
 ## `PikkuMongoDB` — connection wrapper
 
@@ -17,7 +23,7 @@ Every service below takes a `Db`, so the wrapper is constructed and initialised
 first.
 
 ```typescript
-import { PikkuMongoDB } from '@pikku/mongodb'
+import { PikkuMongoDB } from '@pikku/addon-mongodb/services'
 
 const mongo = new PikkuMongoDB(
   logger: Logger,
@@ -56,7 +62,7 @@ Keeping `previousKey` set is what makes `rotateKEK()` possible — it re-wraps
 every secret onto the current key and returns the new version.
 
 ```typescript
-import { MongoDBSecretService } from '@pikku/mongodb'
+import { MongoDBSecretService } from '@pikku/addon-mongodb/services'
 
 const secrets = new MongoDBSecretService(mongo.db, {
   key: 'your-key-encryption-passphrase',
@@ -79,7 +85,7 @@ import {
   PikkuMongoDB,
   MongoDBChannelStore,
   MongoDBWorkflowService,
-} from '@pikku/mongodb'
+} from '@pikku/addon-mongodb/services'
 import { RedisLeaseService } from '@pikku/redis'
 import { pikkuPlatformServices } from '#pikku/setup'
 
@@ -122,5 +128,5 @@ building them in `pikkuServices` is PKU726. The platform module and the app
 each open their own connection.
 
 `MongoDBWorkflowService` requires a `leaseService` to lock runs and steps, and
-`@pikku/mongodb` ships none — pair it with Redis, a Kysely lease service, or
+`@pikku/addon-mongodb` ships none — pair it with Redis, a Kysely lease service, or
 `InMemoryLeaseService` for a single process.

@@ -94,7 +94,6 @@ const HIDDEN: Record<string, Record<string, string[]>> = {
   'packages/runtimes/uws-handler': { '.': ['PikkuuWSHandlerOptions'] },
   'packages/runtimes/uws-server': { '.': ['UWSCoreConfig'] },
   'packages/runtimes/ws': { '.': ['PikkuWSHandlerOptions'] },
-  'packages/services/aws-services': { '.': ['SQSQueueServiceConfig'] },
   'packages/services/browser': {
     '.': [
       'BrowserLaunchOptions',

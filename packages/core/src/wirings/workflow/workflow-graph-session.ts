@@ -44,7 +44,7 @@ export async function resolveRunSession(
   if (!graph || graph.auth === false) return
   if (!services?.sessionStore)
     throw new MissingSessionError(
-      'workflows that need a session require a sessionStore (for example KyselySessionStore from @pikku/kysely, RedisSessionStore from @pikku/redis or MongoDBSessionStore from @pikku/mongodb; InMemorySessionStore from @pikku/core/services is for local, single-process use only)'
+      'workflows that need a session require a sessionStore (for example KyselySessionStore from @pikku/kysely, RedisSessionStore from @pikku/redis or MongoDBSessionStore from @pikku/addon-mongodb/services; InMemorySessionStore from @pikku/core/services is for local, single-process use only)'
     )
   return services.sessionStore.get(userId)
 }

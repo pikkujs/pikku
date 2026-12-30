@@ -35,7 +35,7 @@ export const CLOUDSUPPORT: CloudSupportData = {
         },
       },
     ],
-    '@pikku/ai-deepinfra': [
+    '@pikku/addon-deepinfra': [
       {
         versions: '*',
         cloud: {
@@ -51,28 +51,6 @@ export const CLOUDSUPPORT: CloudSupportData = {
           edge: ['cloudflare-workers'],
           serverless: true,
         },
-      },
-    ],
-    '@pikku/aws-services': [
-      {
-        versions: '*',
-        cloud: {
-          edge: false,
-          serverless: false,
-        },
-        reason:
-          'AWS SDK clients and Node streams. Carried over from the declaration in pikkujs/pikku#1962 (pikku-edge); not re-audited since.',
-      },
-    ],
-    '@pikku/backblaze': [
-      {
-        versions: '*',
-        cloud: {
-          edge: false,
-          serverless: true,
-        },
-        reason:
-          'Uses node:crypto, which the edge runtime does not provide; it is available under serverless nodejs_compat.',
       },
     ],
     '@pikku/better-auth': [

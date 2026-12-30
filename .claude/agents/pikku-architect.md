@@ -25,7 +25,7 @@ You are an expert Pikku framework architect. You design service topologies, choo
 | ------------------- | ------------------------ | -------------------------------------------------------- |
 | PostgreSQL + Kysely | `@pikku/kysely-postgres` | Most apps — relational data, workflows, secrets, ACID    |
 | SQLite + Kysely     | `@pikku/kysely-sqlite`   | Local dev, embedded, edge, single-instance               |
-| MongoDB             | `@pikku/mongodb`         | Document-heavy workloads, flexible schemas               |
+| MongoDB             | `@pikku/addon-mongodb`   | Document-heavy workloads, flexible schemas               |
 | Redis               | `@pikku/redis`           | Ephemeral state, caching, high-throughput channel stores |
 
 All provide the same service interfaces (ChannelStore, WorkflowService, SecretService, etc.), so switching databases is a config change, not a rewrite.
@@ -36,7 +36,7 @@ All provide the same service interfaces (ChannelStore, WorkflowService, SecretSe
 | ------------------- | ---------------------- | ------------------------------------------------------- |
 | BullMQ (Redis)      | `@pikku/queue-bullmq`  | High throughput, job priorities, Redis already in stack |
 | PgBoss (PostgreSQL) | `@pikku/queue-pg-boss` | No Redis needed, transactional consistency with DB      |
-| SQS                 | `@pikku/aws-services`  | AWS-native, serverless (no `supportsResults`)           |
+| SQS                 | `@pikku/lambda`        | AWS-native, serverless (no `supportsResults`)           |
 | In-memory           | `@pikku/schedule`      | Dev/single-instance cron only                           |
 
 ### Auth Strategy
@@ -53,10 +53,9 @@ Use `pikku dev`, `pikku serve` and the standalone provider. Follow `pikku-deploy
 
 ### Content/File Storage
 
-| Option       | Package               | Best For                              |
-| ------------ | --------------------- | ------------------------------------- |
-| S3           | `@pikku/aws-services` | AWS ecosystem, CloudFront CDN         |
-| Backblaze B2 | `@pikku/backblaze`    | Cost-effective storage, S3-compatible |
+| Option | Package               | Best For                                                  |
+| ------ | --------------------- | --------------------------------------------------------- |
+| S3     | `@pikku/addon-aws-s3` | AWS, and S3-compatible stores such as Backblaze B2 and R2 |
 
 ## Project Structure Patterns
 

@@ -11,6 +11,7 @@ caller is entitled to assume.
 
 <!-- pikku:knowledge-index -->
 
+- [A product behind a core interface is implemented by its addon](a-product-behind-a-core-interface-is-implemented-by-its-addon.md) — Core keeps the interfaces, the local defaults, the queues and storage on Postgres, SQLite and Redis; what connects an interface to one product ships in that product's addon
 - [Each temporary file instance owns its directory](each-temporary-file-instance-owns-its-directory.md) — Cleanup removes the invocation’s staged files and processor output without touching the root or other invocations
 - [There is no GreptimeDB time series provider](there-is-no-greptimedb-time-series-provider.md) — GreptimeDB keeps the last row per primary key and timestamp, or every row with no deletion, and the contract needs neither
 - [An addon's named services are bound by its package file](an-addons-named-services-are-bound-by-its-package-file.md) — The addon runner binds an addon's own graphs and time series to the provider, hiding the app's

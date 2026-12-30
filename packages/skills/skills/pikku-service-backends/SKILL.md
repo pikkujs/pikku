@@ -1,7 +1,7 @@
 ---
 name: pikku-service-backends
 description: >-
-  Pick or wire backends for Pikku services: S3/B2 files, SQS, AWS/Redis/MongoDB secrets and stores, AJV/cfworker schemas, sessions. Service factories are pikku-services; SQL is pikku-kysely.
+  Pick or wire backends for Pikku services: S3 files, SQS, AWS/Redis/MongoDB secrets and stores, AJV/cfworker schemas, sessions. Service factories are pikku-services; SQL is pikku-kysely.
 installGroups: [core]
 ---
 
@@ -30,18 +30,22 @@ plan` or `pikku ci`, or a deploy provider's `platformServicesModule`).
 // platform-services.ts, named by the host
 import { pikkuPlatformServices } from '#pikku/setup'
 import { ConsoleLogger } from '@pikku/core/services'
-import { S3Content } from '@pikku/aws-services'
+import { S3Content } from '@pikku/addon-aws-s3/content'
 
 export const createPlatformServices = pikkuPlatformServices(
   async (env, services) => ({
     content: new S3Content(
       { bucketName: env.S3_BUCKET!, region: env.AWS_REGION! },
-      services.logger ?? new ConsoleLogger(),
-      { keyPairId: env.CF_KEY_PAIR_ID!, privateKey: env.CF_PRIVATE_KEY! }
+      services.logger ?? new ConsoleLogger()
     ),
   })
 )
 ```
+
+Many backends come from a product's addon, and an addon can export the module
+ready-made. Then there is no file to write:
+`--platform-services @pikku/addon-aws-s3/platform-services` with `S3_BUCKET` set,
+or `@pikku/addon-valkey/platform-services` with `VALKEY_URL`.
 
 The app's `pikkuServices` receives it as `existingServices.content` and needs
 no line for it: whatever the host passed is in the services unless the app
@@ -67,22 +71,22 @@ deployed build gets the host's content, queue or cache backend, or none.
 
 ## Pick a backend
 
-| Interface                                              | Backends                                                                         | Package                                                       |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `ContentService`                                       | `S3Content`, `B2Content`                                                         | `@pikku/aws-services`, `@pikku/backblaze`                     |
-| `QueueService`                                         | `SQSQueueService`                                                                | `@pikku/aws-services`                                         |
-| `SecretService`                                        | `AWSSecrets`, `RedisSecretService`, `MongoDBSecretService`                       | `@pikku/aws-services`, `@pikku/redis`, `@pikku/mongodb`       |
-| `SchemaService`                                        | `AjvSchemaService`, `CFWorkerSchemaService`                                      | `@pikku/schema-ajv`, `@pikku/schema-cfworker`                 |
-| `ClusterRelay`                                         | `PgClusterRelay`, `RedisClusterRelay`, `NatsClusterRelay`                        | `@pikku/kysely-postgres`, `@pikku/redis`, `@pikku/queue-nats` |
-| `ChannelStore`, `EventHubStore`                        | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/mongodb`                              |
-| `PikkuWorkflowService`, `WorkflowRunService`           | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/mongodb`                              |
-| `SessionStore`, `AgentRunService`, `DeploymentService` | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/mongodb`                              |
-| `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                                                 | `@pikku/mongodb`                                              |
-| `AtomicStoreService`                                   | `createValkeyAtomicStore` with the generated atomic functions                    | `@pikku/redis`                                                |
-| `AIGatewayCacheService`                                | `RedisAIGatewayCacheService.create` with the generated atomic functions          | `@pikku/redis`                                                |
-| `AIGatewayService`                                     | `KyselyAIGatewayService` with a host-owned database and stable gateway namespace | `@pikku/kysely`                                               |
-| `AIGatewayUsageService`                                | `KyselyAIGatewayUsageService` with a host-owned database                         | `@pikku/kysely`                                               |
-| `LeaseService`                                         | `RedisLeaseService`                                                              | `@pikku/redis`                                                |
+| Interface                                              | Backends                                                                         | Package                                                         |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `ContentService`                                       | `S3Content`                                                                      | `@pikku/addon-aws-s3`                                           |
+| `QueueService`                                         | `SQSQueueService`                                                                | `@pikku/lambda`                                                 |
+| `SecretService`                                        | `AWSSecrets`, `RedisSecretService`, `MongoDBSecretService`                       | `@pikku/lambda/secrets`, `@pikku/redis`, `@pikku/addon-mongodb` |
+| `SchemaService`                                        | `AjvSchemaService`, `CFWorkerSchemaService`                                      | `@pikku/schema-ajv`, `@pikku/schema-cfworker`                   |
+| `ClusterRelay`                                         | `PgClusterRelay`, `RedisClusterRelay`, `NatsClusterRelay`                        | `@pikku/kysely-postgres`, `@pikku/redis`, `@pikku/queue-nats`   |
+| `ChannelStore`, `EventHubStore`                        | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/addon-mongodb`                          |
+| `PikkuWorkflowService`, `WorkflowRunService`           | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/addon-mongodb`                          |
+| `SessionStore`, `AgentRunService`, `DeploymentService` | Redis, MongoDB                                                                   | `@pikku/redis`, `@pikku/addon-mongodb`                          |
+| `AgentStorageService`, `AgentRunStateService`          | MongoDB **only**                                                                 | `@pikku/addon-mongodb`                                          |
+| `AtomicStoreService`                                   | `createValkeyAtomicStore` with the generated atomic functions                    | `@pikku/redis`                                                  |
+| `AIGatewayCacheService`                                | `RedisAIGatewayCacheService.create` with the generated atomic functions          | `@pikku/redis`                                                  |
+| `AIGatewayService`                                     | `KyselyAIGatewayService` with a host-owned database and stable gateway namespace | `@pikku/kysely`                                                 |
+| `AIGatewayUsageService`                                | `KyselyAIGatewayUsageService` with a host-owned database                         | `@pikku/kysely`                                                 |
+| `LeaseService`                                         | `RedisLeaseService`                                                              | `@pikku/redis`                                                  |
 
 Keep gateway policy and `pikkuAtomicFunc` declarations in the application or addon.
 The host can supply `aiGatewayService` for persistent model assignments and
@@ -103,8 +107,7 @@ SQL also supports several of these store interfaces.
 live in `@pikku/kysely` and are covered by `pikku-kysely`, because using them
 means writing queries.
 
-Per-package detail: `references/aws.md`, `references/backblaze.md`,
-`references/redis.md`, `references/mongodb.md`, `references/schema.md`.
+Per-package detail: `references/aws.md`, `references/redis.md`, `references/mongodb.md`, `references/schema.md`.
 
 ## What changes when you swap a backend
 
@@ -125,30 +128,18 @@ Redis services take the connection directly (an ioredis `Redis`, `RedisOptions`,
 or a URL string). MongoDB services take a `Db`, which means a `PikkuMongoDB`
 wrapper has to be constructed and initialised before any of them.
 
-### The two content backends share a design and a trap
+### `S3Content` covers every S3-compatible store
 
-`S3Content` and `B2Content` are close enough to swap, and both:
+Set `endpoint` for Backblaze B2, Cloudflare R2, SeaweedFS or MinIO. It:
 
-- treat `bucket` on every call as a **logical** bucket stored as a path prefix
+- treats `bucket` on every call as a **logical** bucket stored as a path prefix
   (`${bucket}/${key}`) inside the one real bucket the config names. Do not
-  provision a bucket per logical bucket — the config takes exactly one.
-- **ignore `visibility` on `getUploadURL`**.
-- **swallow write failures**: `writeFile`, `copyFile` and `deleteFile` log and
-  return `false` rather than throwing, while the read paths throw. An ignored
-  return value is a silently lost file.
-
-Where they diverge:
-
-|                              | `S3Content`                                          | `B2Content`                                                              |
-| ---------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------ |
-| Signing failure              | **Fails open** — logs and returns the _unsigned_ URL | Throws                                                                   |
-| `writeFile` memory           | Streams                                              | **Buffers the whole stream** to compute a SHA-1                          |
-| Client-side upload integrity | Presigned, expires at a fixed 3600s                  | `X-Bz-Content-Sha1: do_not_verify` — unverified                          |
-| Credential rotation          | Picked up by the SDK provider chain                  | Auth is cached for the instance's lifetime — construct a new `B2Content` |
-
-The S3 fail-open is the one to design around: on a private CloudFront
-distribution the client gets a 403, and on a public one you have just handed out
-an unrestricted link. Validate `signConfig` at boot rather than trusting a throw.
+  provision a bucket per logical bucket.
+- **swallows write failures**: `writeFile`, `copyFile` and `deleteFile` log and
+  return `false` rather than throwing, while the read and signing paths throw.
+  An ignored return value is a silently lost file.
+- stores public files with a `public-read` ACL. B2 and R2 have no per-file ACL,
+  so there set `publicBucketName` to a second bucket anyone can read.
 
 ### Secret backends differ on whether the app can write
 
@@ -194,10 +185,8 @@ for BullMQ or PgBoss (see `pikku-wiring`) when a caller needs the job's result.
 
 ## What NOT to do
 
-- Do not ignore the boolean from `writeFile`, `copyFile` or `deleteFile`. Both
-  content backends report failure that way and neither throws.
-- Do not rely on `S3Content.signURL` throwing. It fails open and hands back an
-  unsigned URL.
+- Do not ignore the boolean from `writeFile`, `copyFile` or `deleteFile`.
+  `S3Content` reports failure that way and does not throw.
 - Do not construct a MongoDB-backed service without awaiting `init()`.
 - Do not assume AJV and cfworker validate identically — `useDefaults` alone
   changes what your function receives.

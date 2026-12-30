@@ -6,7 +6,7 @@
     "url": "git+https://github.com/pikkujs/pikku.git",
     "directory": "packages/runtimes/aws-lambda"
   },
-  "description": "AWS Lambda runtime for Pikku — HTTP, WebSocket, SQS queue and scheduled handlers",
+  "description": "AWS Lambda runtime for Pikku — HTTP, WebSocket, SQS queue and scheduled handlers, and secrets from Secrets Manager",
   "license": "MIT",
   "author": "yasser.fadl@gmail.com",
   "module": "dist/index.js",
@@ -29,6 +29,7 @@
     "./websocket": "./dist/websocket/index.js",
     "./queue": "./dist/queue/index.js",
     "./scheduled": "./dist/scheduled/index.js",
+    "./secrets": "./dist/aws-secrets.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -38,16 +39,25 @@
   "peerDependencies": {
     "@aws-sdk/client-apigatewaymanagementapi": "^3.713.0",
     "@aws-sdk/client-lambda": "^3.713.0",
+    "@aws-sdk/client-secrets-manager": "^3.714.0",
     "@aws-sdk/client-sqs": "^3.713.0",
     "@pikku/core": "^0.12.176",
     "@types/aws-lambda": "^8.10.161"
   },
+  "peerDependenciesMeta": {
+    "@aws-sdk/client-secrets-manager": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@aws-sdk/client-apigatewaymanagementapi": "^3.1192.0",
     "@aws-sdk/client-lambda": "^3.1192.0",
+    "@aws-sdk/client-secrets-manager": "^3.1192.0",
     "@aws-sdk/client-sqs": "^3.1192.0",
     "@pikku/test": "^0.12.7",
-    "@types/aws-lambda": "^8.10.165"
+    "@types/aws-lambda": "^8.10.165",
+    "@types/sinon": "^22.0.2",
+    "sinon": "^22.1.0"
   },
   "engines": {
     "node": ">=26"

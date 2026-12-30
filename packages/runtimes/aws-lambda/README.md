@@ -1,7 +1,9 @@
 # @pikku/lambda
 
 AWS Lambda runtime for Pikku — HTTP (API Gateway v1 and v2), WebSocket, SQS
-queue and scheduled handlers, plus `SQSQueueService`.
+queue and scheduled handlers, plus `SQSQueueService`. `AWSSecrets`, which reads
+secrets from AWS Secrets Manager, is in `@pikku/lambda/secrets` and needs
+`@aws-sdk/client-secrets-manager`.
 
 ## Install
 
