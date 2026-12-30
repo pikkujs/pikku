@@ -33,9 +33,14 @@ import { resolve } from 'node:path'
 import { getEventHubDistributor } from '@pikku/core/internal/event-hub'
 
 import {
+  asContentRequestResponder,
   asSignedContentVerifier,
+  parseContentSizeLimit,
   type SignedContentVerifier,
 } from '@pikku/core/services/local-content'
+
+/** The largest request body Bun takes unless it is told otherwise. */
+const BUN_MAX_REQUEST_BODY_SIZE = 128 * 1024 * 1024
 
 export type StaticMount = {
   urlPrefix: string
@@ -117,6 +122,9 @@ export type BunServerConfig = CoreConfig & {
    * `LocalContent` service was built from — it is that service which hands the
    * browser these URLs, and a prefix that disagrees produces a 404 naming
    * nothing. Mirrors `PikkuNodeHTTPServerConfig.content`.
+   *
+   * Leave it out when `singletonServices.content` answers the requests for its
+   * own URLs (`ContentRequestResponder`).
    */
   content?: LocalContentConfig
 }
@@ -253,6 +261,28 @@ export class PikkuBunServer {
       : undefined
   }
 
+  /** The app's content service, when it answers the requests for its own URLs. */
+  private hostContent() {
+    return asContentRequestResponder(
+      pikkuState(null, 'package', 'singletonServices')?.content
+    )
+  }
+
+  /**
+   * What Bun may let through: as much as the largest upload or body the config
+   * allows. Bun refuses anything over 128 MiB by itself, whatever `sizeLimit`
+   * says. Everything but an upload is still held to `maxBodySize`.
+   */
+  private largestRequestBody(): number {
+    const { sizeLimit } = this.config.content ?? {}
+    return Math.max(
+      BUN_MAX_REQUEST_BODY_SIZE,
+      this.options.maxBodySize ?? 0,
+      sizeLimit ? parseContentSizeLimit(sizeLimit) : 0,
+      this.hostContent()?.maxUploadBytes ?? 0
+    )
+  }
+
   public async init(): Promise<void> {
     compileAllSchemas(this.logger)
     logRegisterRoutes(this.logger)
@@ -343,6 +373,7 @@ export class PikkuBunServer {
       ...(config.idleTimeout !== undefined && {
         idleTimeout: config.idleTimeout,
       }),
+      maxRequestBodySize: this.largestRequestBody(),
 
       fetch: async (req, server) => {
         if (!isDecodable(new URL(req.url).pathname)) {
@@ -398,7 +429,9 @@ export class PikkuBunServer {
         // Ahead of static mounts and routing: these prefixes belong to the
         // content service, and `fetchData` would answer them with a 404 since
         // no wiring claims them.
-        const contentResponse = await this.localContent?.(req)
+        const contentResponse = this.localContent
+          ? await this.localContent(req)
+          : await this.hostContent()?.handleContentRequest(req)
         if (contentResponse) {
           return contentResponse
         }

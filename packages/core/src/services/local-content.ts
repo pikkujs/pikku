@@ -79,6 +79,27 @@ export const asSignedContentVerifier = (
     : undefined
 
 /**
+ * A content service that answers the requests for the URLs it hands out, for a
+ * host whose files are not on this server's disk but are read and sent through
+ * it all the same.
+ */
+export interface ContentRequestResponder {
+  /** The answer to an upload or a read, or `null` when the URL is not one of its own. It checks the signature itself. */
+  handleContentRequest(request: Request): Promise<Response | null>
+  /** The largest upload it takes, in bytes. */
+  maxUploadBytes?: number
+}
+
+/** Returns the service when it answers the requests for its own URLs. */
+export const asContentRequestResponder = (
+  service: unknown
+): ContentRequestResponder | undefined =>
+  typeof (service as ContentRequestResponder | undefined)
+    ?.handleContentRequest === 'function'
+    ? (service as ContentRequestResponder)
+    : undefined
+
+/**
  * The leading URL segment that marks public content. A private bucket cannot
  * use this name.
  */
