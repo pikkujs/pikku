@@ -101,6 +101,7 @@ type AgentMeta struct {
 	Tags                []string  `json:"tags,omitempty"`
 	InputSchema         *string   `json:"inputSchema"`
 	OutputSchema        *string   `json:"outputSchema"`
+	Memory              Raw       `json:"memory,omitempty"`
 	WorkingMemorySchema *string   `json:"workingMemorySchema"`
 	Middleware          []WireRef `json:"middleware,omitempty"`
 	ChannelMiddleware   []WireRef `json:"channelMiddleware,omitempty"`

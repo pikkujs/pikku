@@ -52,6 +52,12 @@ export {
   isOwnedByPrincipal,
   threadOwnerConstraint,
 } from './agent-prepare.js'
+export {
+  SEALED_AGENT_RUNNER_ORIGIN,
+  sealAgents,
+  type SealedAgentRequest,
+  type SealedAgents,
+} from './sealed-agents.js'
 export { addAgent } from './agent-registry.js'
 export {
   APPROVAL_EXPIRED_MESSAGE,

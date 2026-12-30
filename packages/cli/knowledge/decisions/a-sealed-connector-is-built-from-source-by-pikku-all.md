@@ -33,6 +33,13 @@ because: The maker's own machine is the only place their code may be built, and
 - What it uses of an app comes from the inspector. `content` works through
   requests to `https://content.invalid`, which only its host can answer; any
   other service, such as `kysely`, stands in the way.
+- An agent works through `rpc.agent.run`, as one request to
+  `https://agent-runner.invalid` with the name of its `defineModel`. The host
+  picks the model, keeps its key, pays and sets the limit, so `models` in the
+  manifest lists the names and an agent that names a provider's model is
+  refused. It gets whole answers. Tools, other agents, workflows, memory
+  and middleware stand in the way for now, and `providerOptions` are not passed
+  on.
 - Servers its code names without declaring them are shown to its maker, and never
   allowed by themselves.
 - It is bundled with the `worker` condition, because a library such as Stripe's

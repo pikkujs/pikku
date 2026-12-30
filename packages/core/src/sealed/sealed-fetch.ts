@@ -37,6 +37,7 @@ type Running = {
   >
   result?: SealedAnswer
   wake: () => void
+  forget?: ReturnType<typeof setTimeout>
 }
 
 /**
@@ -58,8 +59,8 @@ const isRefusal = (error: unknown): boolean =>
   (error instanceof Error &&
     REFUSED_STATUS.includes(getErrorResponse(error)?.status ?? 500))
 
-/** Whoever asked has given up long before. */
-const FORGET_AFTER_MS = 120_000
+/** Whoever asked has given up long before, also when a model took its time. */
+const FORGET_AFTER_MS = 900_000
 const BODILESS_STATUS = [204, 205, 304]
 
 const calls = new Map<string, Running>()
@@ -95,6 +96,8 @@ const next = async (id: string, running: Running): Promise<SealedAnswer> => {
   await new Promise((resolve) => setTimeout(resolve, 0))
   if (!running.result) return { wants: running.wants.splice(0) }
   calls.delete(id)
+  // The timer would hold on to what the call was given, its key too.
+  clearTimeout(running.forget)
   return running.result
 }
 
@@ -144,7 +147,7 @@ export const serveSealed = (
       wake: () => {},
     }
     calls.set(call.id, running)
-    setTimeout(() => calls.delete(call.id), FORGET_AFTER_MS)
+    running.forget = setTimeout(() => calls.delete(call.id), FORGET_AFTER_MS)
     const finish = (result: SealedAnswer) => {
       running.result = result
       running.wake()

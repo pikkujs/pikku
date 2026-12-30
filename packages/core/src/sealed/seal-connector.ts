@@ -8,6 +8,7 @@ import type {
   CreateSingletonServices,
   CreateWireServices,
 } from '../types/core.types.js'
+import type { sealAgents } from '../wirings/agent/sealed-agents.js'
 import { SealedContentService } from './sealed-content.js'
 import {
   SealedInputError,
@@ -28,6 +29,8 @@ export type SealedConnector = {
   key?: { name: string; field?: string }
   /** What its variables are when nobody sets them. */
   defaults?: Record<string, string>
+  /** What `sealAgents` made of its agents. Left out, `rpc.agent` is not there, nor in its file. */
+  agents?: ReturnType<typeof sealAgents>
   createSingletonServices?: CreateSingletonServices<any, any>
   createWireServices?: CreateWireServices<any, any, any>
 }
@@ -48,6 +51,7 @@ export const sealConnector = ({
   actions,
   key: slot,
   defaults,
+  agents,
   createSingletonServices,
   createWireServices,
 }: SealedConnector) =>
@@ -69,6 +73,7 @@ export const sealConnector = ({
     const wire = {
       getCredential: async <T>(name: string) =>
         name === slot?.name && value !== undefined ? (value as T) : null,
+      ...(agents && { rpc: { agent: agents(base) } }),
     }
     const config: CoreConfig = {}
     const services: Partial<CoreSingletonServices> = {

@@ -25,7 +25,16 @@ export interface SealedOptions {
 }
 
 /** What a sealed addon gets of its host, through requests the host answers. */
-const HOST_SERVICES = ['content']
+const HOST_SERVICES = ['content', 'agentRunner']
+
+/** What the inspector asks for as soon as an addon has an agent. A sealed one brings all but the model. */
+const AGENT_SERVICES = [
+  'agentRunner',
+  'agentModelResolver',
+  'agentRunState',
+  'agentRunService',
+  'agentStorage',
+]
 
 export interface SealedManifest {
   addresses: string[]
@@ -39,6 +48,13 @@ export interface SealedManifest {
   keyHeader?: string
   /** The host's services it uses, such as `content` to keep files. */
   services: string[]
+  /** What it asks a model for. The host decides which model each one is. */
+  models: {
+    name: string
+    title: string
+    description: string
+    capabilities: string[]
+  }[]
   actions: {
     name: string
     effect: 'read' | 'write'
@@ -52,6 +68,7 @@ export interface SealedPlan {
   manifest: SealedManifest
   /** The function each action runs. */
   actions: Record<string, Source>
+  agents: Record<string, Source & { outputSchema?: object }>
   key?: { name: string; field?: string }
   /** What its variables are when nobody sets them. */
   defaults: Record<string, string>
@@ -62,9 +79,10 @@ const SEALED_SERVICES = ['logger', 'variables', 'secrets', 'credentialService']
 
 type SealableState = Pick<
   InspectorState,
-  'schemas' | 'addonRequiredParentServices'
+  'schemas' | 'addonRequiredParentServices' | 'addonFactoryServices'
 > & {
   functions: Pick<InspectorState['functions'], 'meta' | 'files'>
+  agents: Pick<InspectorState['agents'], 'agentsMeta' | 'files' | 'models'>
   secrets: Pick<InspectorState['secrets'], 'definitions'>
   credentials: Pick<InspectorState['credentials'], 'definitions'>
   variables: Pick<InspectorState['variables'], 'definitions'>
@@ -164,9 +182,22 @@ export const planSealedConnector = (
   }
   if (described.size === 0) problems.push('It has no functions to call.')
 
-  const needs = [...state.addonRequiredParentServices].sort()
+  const { agents, models } = planAgents(state, schemaOf, problems)
+  const asksModels = Object.keys(agents).length > 0
+  // An agent brings these along by itself. A function or factory that names one wants more than `rpc.agent.run`.
+  const named = new Set([
+    ...(state.addonFactoryServices ?? []),
+    ...Object.values(state.functions.meta).flatMap(
+      ({ services }) => services?.services ?? []
+    ),
+  ])
+  const needs = state.addonRequiredParentServices
+    .filter(
+      (name) => !asksModels || !AGENT_SERVICES.includes(name) || named.has(name)
+    )
+    .sort()
   const missing = needs.filter(
-    (name) => !SEALED_SERVICES.includes(name) && !HOST_SERVICES.includes(name)
+    (name) => !SEALED_SERVICES.includes(name) && name !== 'content'
   )
   if (missing.length > 0) {
     problems.push(
@@ -287,16 +318,69 @@ export const planSealedConnector = (
         ...(options.keyHeader && {
           keyHeader: options.keyHeader.toLowerCase(),
         }),
-        services: needs.filter((name) => HOST_SERVICES.includes(name)),
+        services: HOST_SERVICES.filter((name) =>
+          name === 'agentRunner' ? asksModels : needs.includes(name)
+        ),
+        models,
         actions: [...described.values()]
           .map(({ action }) => action)
           .sort((a, b) => (a.name < b.name ? -1 : 1)),
       },
       actions,
+      agents,
       key,
       defaults,
     },
   }
+}
+
+/** The agents a sealed addon can ask. Each asks a declared model once, and gets its whole answer. */
+const planAgents = (
+  state: SealableState,
+  schemaOf: (schema: unknown) => JsonSchema | undefined,
+  problems: string[]
+) => {
+  const agents: SealedPlan['agents'] = {}
+  const used = new Set<string>()
+  for (const [name, meta] of Object.entries(state.agents.agentsMeta)) {
+    const source = state.agents.files.get(name)
+    if (!source) continue
+    const more = [
+      meta.tools?.length && 'tools',
+      meta.agents?.length && 'other agents',
+      meta.workflows?.length && 'workflows',
+      meta.memory && 'memory',
+      // It gets the app's services, and there is no app.
+      (meta.middleware?.length || meta.agentMiddleware?.length) && 'middleware',
+    ].filter((part) => typeof part === 'string')
+    if (more.length > 0) {
+      problems.push(
+        `Its agent '${name}' uses ${more.join(', ')}, which a sealed addon cannot do yet.`
+      )
+    }
+    if (!state.agents.models?.[meta.model]) {
+      problems.push(
+        `Its agent '${name}' names the model '${meta.model}'. Declare it with defineModel, so whoever installs the addon can choose one.`
+      )
+    }
+    used.add(meta.model)
+    const outputSchema = meta.outputSchema
+      ? schemaOf(meta.outputSchema)
+      : undefined
+    agents[name] = { ...source, ...(outputSchema && { outputSchema }) }
+  }
+  const models: SealedManifest['models'] = Object.entries(
+    state.agents.models ?? {}
+  )
+    .filter(([name]) => used.has(name))
+    .map(([name, model]) => ({
+      name,
+      title: model.name.slice(0, 100),
+      description: model.description.slice(0, 500),
+      capabilities: [...(model.capabilities ?? [])],
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
+  return { agents, models }
 }
 
 /** The trigger sources of an addon. Nothing comes in to a sealed one, so they stay silent. */
@@ -343,7 +427,7 @@ type Factory = { path: string; variable: string }
 
 /** The module everything is bundled from. `importPath` says how it reaches a source file. */
 export const serializeSealedEntry = (
-  { actions, key, defaults }: SealedPlan,
+  { manifest, actions, agents, key, defaults }: SealedPlan,
   factories: { singleton?: Factory; wire?: Factory },
   importPath: (file: string) => string
 ): string => {
@@ -357,6 +441,25 @@ export const serializeSealedEntry = (
     `defaults: ${JSON.stringify(defaults)}`,
   ]
   if (key) options.push(`key: ${JSON.stringify(key)}`)
+  const asked = Object.entries(agents).map(
+    ([name, { path, exportedName, outputSchema }], i) => {
+      imports.push(
+        `import { ${exportedName} as agent${i} } from ${JSON.stringify(importPath(path))}`
+      )
+      return `${JSON.stringify(name)}: { agent: agent${i}${outputSchema ? `, outputSchema: ${JSON.stringify(outputSchema)}` : ''} }`
+    }
+  )
+  if (asked.length > 0) {
+    const models = Object.fromEntries(
+      manifest.models.map(({ name, title, description, capabilities }) => [
+        name,
+        { name: title, description, capabilities },
+      ])
+    )
+    options.push(
+      `agents: sealAgents({ agents: { ${asked.join(', ')} }, models: ${JSON.stringify(models)} })`
+    )
+  }
   for (const [option, factory] of [
     ['createSingletonServices', factories.singleton],
     ['createWireServices', factories.wire],
@@ -369,7 +472,7 @@ export const serializeSealedEntry = (
   }
   return `import { AsyncLocalStorage } from 'node:async_hooks'
 import { sealConnector } from '@pikku/core/sealed'
-${imports.join('\n')}
+${asked.length > 0 ? "import { sealAgents } from '@pikku/core/agent'\n" : ''}${imports.join('\n')}
 
 export default sealConnector({
   context: new AsyncLocalStorage(),
