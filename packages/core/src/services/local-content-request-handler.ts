@@ -64,7 +64,11 @@ const PUBLIC_IMAGE_TYPES: Record<string, string> = {
   '.gif': 'image/gif',
   '.avif': 'image/avif',
 }
-const publicContentType = (path: string): string =>
+/**
+ * The type a public file is served as: a picture's own, and for everything else
+ * one a browser only downloads, so an uploaded page never runs on the app's origin.
+ */
+export const publicContentType = (path: string): string =>
   PUBLIC_IMAGE_TYPES[path.slice(path.lastIndexOf('.')).toLowerCase()] ??
   'application/octet-stream'
 
