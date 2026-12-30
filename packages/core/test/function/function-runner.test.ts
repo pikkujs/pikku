@@ -537,7 +537,8 @@ describe('runPikkuFunc - Integration Tests', () => {
       } as any
     }
     add('mistyped', ['api'])
-    add('really', ['logger', 'analytics'])
+    // `tracer` is a service the app may not have.
+    add('really', ['logger', 'analytics', 'tracer'])
     const run = (name: string) =>
       runPikkuFunc('rpc', name, name, {
         singletonServices: mockSingletonServices,

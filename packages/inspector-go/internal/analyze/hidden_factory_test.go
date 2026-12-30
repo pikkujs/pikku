@@ -137,9 +137,15 @@ func TestAgentMemoryIsRecorded(t *testing.T) {
 		"export const none = pikkuAgent({ name: 'none', description: 'd', goal: 'g', model: 'openai/gpt-5' })",
 		"export const some = pikkuAgent({ name: 'some', description: 'd', goal: 'g', model: 'openai/gpt-5', memory: { storage: 'agentStorage', lastMessages: 5, workingMemory: Notes } })",
 		"export const computed = pikkuAgent({ name: 'computed', description: 'd', goal: 'g', model: 'openai/gpt-5', memory: kept })",
+		"const shared = { memory: { lastMessages: 5 } }",
+		"export const spread = pikkuAgent({ name: 'spread', description: 'd', goal: 'g', model: 'openai/gpt-5', ...shared })",
+		"export const quoted = pikkuAgent({ name: 'quoted', description: 'd', goal: 'g', model: 'openai/gpt-5', ['memory']: kept })",
+		"const plain = { temperature: 1 }",
+		"export const other = pikkuAgent({ name: 'other', description: 'd', goal: 'g', model: 'openai/gpt-5', ...plain })",
 	}}, false)
 	for name, want := range map[string]string{
 		"none": "", "some": `{"storage":"agentStorage","lastMessages":5}`, "computed": "{}",
+		"spread": "{}", "quoted": "{}", "other": "",
 	} {
 		meta := res.State.Agents.AgentsMeta.At(name)
 		if meta == nil || string(meta.Memory) != want {

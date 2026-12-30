@@ -18,6 +18,7 @@ const connector = (changes: {
   webhooks?: object
   needs?: string[]
   factory?: string[]
+  hasFactory?: boolean
   agents?: object
   models?: object
 }): State => {
@@ -26,6 +27,15 @@ const connector = (changes: {
     schemas: changes.schemas ?? {},
     addonRequiredParentServices: changes.needs ?? [],
     addonFactoryServices: changes.factory,
+    filesAndMethods: changes.hasFactory
+      ? {
+          singletonServicesFactory: {
+            file: '/src/services.ts',
+            variable: 'createSingletonServices',
+            type: 'CreateSingletonServices',
+          },
+        }
+      : {},
     agents: {
       agentsMeta: changes.agents ?? {},
       models: changes.models,
@@ -259,6 +269,23 @@ describe('planSealedConnector', () => {
       problems(connector({ needs: ['secrets', 'kysely', 'aiEmbedding'] })),
       /uses aiEmbedding, kysely of the app/
     )
+  })
+
+  test('without a factory, needs what its functions read', () => {
+    const reads = (...services: string[]) => ({
+      list: {
+        functionType: 'user',
+        services: { optimized: true, services },
+      },
+    })
+    assert.deepEqual(
+      planned(connector({ meta: reads('content', 'config', 'rpc') })).manifest
+        .services,
+      ['content']
+    )
+    assert.match(problems(connector({ meta: reads('kysely') })), /uses kysely/)
+    // Its factory made the client, so the app is not asked for one.
+    planned(connector({ meta: reads('client'), hasFactory: true }))
   })
 
   // What the inspector asks for as soon as an addon has an agent.
