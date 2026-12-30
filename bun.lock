@@ -289,27 +289,6 @@
         "@pikku/better-auth",
       ],
     },
-    "packages/addon/pikku-altcha": {
-      "name": "@pikku/addon-altcha",
-      "version": "0.0.4",
-      "dependencies": {
-        "@pikku/kysely": "^0.13.55",
-        "altcha-lib": "^2.10.0",
-      },
-      "devDependencies": {
-        "@pikku/cli": "^0.12.234",
-        "@pikku/core": "*",
-        "@pikku/kysely-bun-sqlite": "*",
-        "@standard-schema/spec": "^1.1.0",
-        "kysely": "^0.29.10",
-        "zod": "^4",
-      },
-      "peerDependencies": {
-        "@pikku/core": "^0.12.176",
-        "kysely": "^0.29.0",
-        "zod": "^4",
-      },
-    },
     "packages/addon/pikku-changes-cli": {
       "name": "@pikku/addon-changes-cli",
       "version": "0.12.2",
@@ -4339,8 +4318,6 @@
 
     "@pikku/addon-airtop": ["@pikku/addon-airtop@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-OTJedObEyci0S9/VXLeqkeRc5jnTuhDelv7EYQl27EshsOC0eVetP70Ed2IdRbX+5fXIdx0sjaJ9A4OgJOGwXg=="],
 
-    "@pikku/addon-altcha": ["@pikku/addon-altcha@workspace:packages/addon/pikku-altcha"],
-
     "@pikku/addon-amqp": ["@pikku/addon-amqp@0.0.8", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-Vh2HKr0gMKa54D1WyG4eJGtmTpZ5p114tUZfXBLEz9MVa6O9CBDvyAOG+5gHX5LfZ3NVp+cFYdyiA/gGTkdtVA=="],
 
     "@pikku/addon-asana": ["@pikku/addon-asana@0.1.1", "", { "peerDependencies": { "@pikku/core": "^0.12.142", "zod": "^4" } }, "sha512-iP2ahhl4u5pGa8Cs71RTt/GJMX/Q0+BfsgAGBFQA0kMS/rqtE/C4VJ6oDDN5Alhl9+jvo0IH0CcVXGqD8DW2uQ=="],
@@ -5632,8 +5609,6 @@
     "ajv": ["ajv@8.20.0", "", { "dependencies": { "fast-deep-equal": "^3.1.3", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA=="],
 
     "ajv-formats": ["ajv-formats@3.0.1", "", { "dependencies": { "ajv": "^8.0.0" } }, "sha512-8iUql50EUR+uUcdRQ3HDqa6EVyo3docL8g5WJ3FNcWmu62IbkGUue/pEyLBW8VGKKucTPgqeks4fIU1DA4yowQ=="],
-
-    "altcha-lib": ["altcha-lib@2.10.0", "", { "peerDependencies": { "@fastify/cookie": "^11.0.0", "@fastify/cors": "^11.0.0", "@fastify/formbody": "^8.0.0 || ^9.0.0", "@nestjs/common": "^10.0.0 || ^11.0.0 || ^12.0.0", "@nestjs/core": "^10.0.0 || ^11.0.0 || ^12.0.0", "@nestjs/platform-express": "^10.0.0 || ^11.0.0 || ^12.0.0", "@nestjs/platform-fastify": "^10.0.0 || ^11.0.0 || ^12.0.0", "@sveltejs/kit": "^2.0.0 || ^3.0.0", "cookie-parser": "^1.0.0", "cors": "^2.0.0", "express": "^4.0.0 || ^5.0.0", "fastify": "^5.0.0", "h3": "^1.15.0 || ^2.0.0", "hono": "^4.0.0" }, "optionalPeers": ["@fastify/cookie", "@fastify/cors", "@fastify/formbody", "@nestjs/common", "@nestjs/core", "@nestjs/platform-express", "@nestjs/platform-fastify", "@sveltejs/kit", "cookie-parser", "cors", "express", "fastify", "h3", "hono"], "bin": { "altcha-lib": "bin/cli.mjs" } }, "sha512-g0XjY95BVYGbXlgbX32jH7uraoKr/ZA5ePf5mWdX8KJXX+8p5mZiEmvzaSUSE3DBv1AZxNqhE9hCz8xEAyc/oQ=="],
 
     "angular-html-parser": ["angular-html-parser@10.11.0", "", {}, "sha512-3vERzJ65UFDr3C7uozLJwsNcQS3FS784dSh583oDgDTTZMgXe3/pdyXgKndxiP5R2lvYRfW6gSl145Hnyf2OFA=="],
 

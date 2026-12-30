@@ -11,3 +11,5 @@ What connects Pikku to one product is now an add-on. `@pikku/aws-services`, `@pi
 - The MongoDB services are in `@pikku/addon-mongodb/services`.
 - `createDeepInfra` is in `@pikku/addon-deepinfra/models`.
 - `AWSSecrets` moved to `@pikku/lambda/secrets`.
+
+`@pikku/addon-altcha` keeps its name and is now published from the add-ons repository.
