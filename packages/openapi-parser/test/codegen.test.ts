@@ -1860,3 +1860,84 @@ describe('malformed composition keywords', () => {
     assert.ok(Object.keys(files).length > 0)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Large and shared shapes
+// ---------------------------------------------------------------------------
+describe('large and shared schemas', () => {
+  const fields = (count: number) => ({
+    type: 'object' as const,
+    properties: Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        `field${i}`,
+        { type: 'string' as const },
+      ])
+    ),
+  })
+  const generate = (componentSchemas: any, responseSchema: any) =>
+    generateAddonFromOpenAPI(
+      makeSpec({
+        componentSchemas,
+        // A schema is shared once two operations use it.
+        operations: ['/board', '/archive'].map((path) =>
+          makeOp({ path, responseSchema })
+        ),
+      }),
+      makeVars(),
+      { oauth: false, secret: false }
+    )
+  const typesFile = (files: Record<string, string>) =>
+    files['src/test-api.types.ts']!
+
+  test('a large shared schema has an id, a small one does not', () => {
+    const small = fields(3)
+    const large = fields(100)
+    const types = typesFile(
+      generate(
+        { Small: small, Large: large },
+        {
+          type: 'object',
+          properties: { small, large },
+        }
+      )
+    )
+    assert.match(types, /\.meta\(\{ id: 'Large' \}\)/)
+    assert.doesNotMatch(types, /id: 'Small'/)
+  })
+
+  test('a schema too large for TypeScript keeps its shape', () => {
+    const huge = fields(1200)
+    const types = typesFile(generate({ Huge: huge }, huge))
+    assert.match(types, /const _HugeSchema = z\.object\(/)
+    assert.match(
+      types,
+      /export const HugeSchema: z\.ZodType<any> = _HugeSchema/
+    )
+    assert.match(types, /field1199: z\.string\(\)/)
+    assert.doesNotMatch(types, /= z\.any\(\)/)
+  })
+
+  test('a function imports a shared schema used only inside a list', () => {
+    const card = fields(5)
+    const files = generate(
+      { Card: card },
+      { type: 'object', properties: { cards: { type: 'array', items: card } } }
+    )
+    const users = Object.entries(files).filter(
+      ([name, code]) =>
+        !name.endsWith('test-api.types.ts') && /\bCardSchema\b/.test(code)
+    )
+    assert.ok(users.length > 0)
+    for (const [name, code] of users) {
+      assert.match(code, /import \{[^}]*\bCardSchema\b[^}]*\} from/, name)
+    }
+  })
+
+  test('a schema named after a reserved word still parses', () => {
+    const schema = fields(5)
+    const files = generate({ package: schema }, schema)
+    const types = typesFile(files)
+    const parsed = ts.transpileModule(types, { reportDiagnostics: true })
+    assert.deepEqual(parsed.diagnostics, [])
+  })
+})
