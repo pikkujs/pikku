@@ -67,8 +67,10 @@ and the build goes on, unless it said `"sealed"`.
   `"sealed": { "addresses": ["https://api.example.com"] }`.
 - The key goes in `authorization`, or in the header `keyHeader` names. A key in
   an address or a body does not work, and neither does OAuth or a second key.
-- Of the app's services it gets only `content`, for files its host keeps. A
-  library with parts made for one kind of computer does not work.
+- Of the app's services it gets only `content`, for files its host keeps. As in
+  an app, `createSingletonServices` has to return the `content` it was given, or
+  the functions do not have it. A library with parts made for one kind of
+  computer does not work.
 - Its functions can call `rpc.agent.run`. The host picks the model and pays, so
   every agent names a `defineModel` export, never `provider/model`. No tools,
   other agents, workflows, memory or middleware, and no `rpc.agent.stream`. It
