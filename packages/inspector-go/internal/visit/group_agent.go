@@ -224,6 +224,7 @@ func (s *Context) addAgent(node *ast.Node) {
 		Tags:                tags,
 		InputSchema:         inputSchema,
 		OutputSchema:        outputSchema,
+		Memory:              memoryMeta(obj),
 		WorkingMemorySchema: workingMemorySchema,
 		Middleware:          middleware,
 		ChannelMiddleware:   channelMiddleware,
@@ -280,6 +281,34 @@ func propRaw(v tsutil.PropValue) state.Raw {
 		return state.RawOf(*v.Str)
 	}
 	return state.RawOf(v.Strs)
+}
+
+// memoryMeta is the part of an agent's `memory` that can be read statically,
+// property by property, because its working memory is a schema. An agent whose
+// memory is computed still says that it has one.
+func memoryMeta(obj *ast.Node) state.Raw {
+	declared := false
+	for _, p := range obj.Properties() {
+		if name := p.Name(); name != nil && (ast.IsIdentifier(name) || ast.IsStringLiteral(name)) && name.Text() == "memory" {
+			declared = true
+		}
+	}
+	if !declared {
+		return nil
+	}
+	var fields []string
+	if value := literalProperty(obj, "memory"); value != nil {
+		if value = tsutil.UnwrapAs(value); ast.IsObjectLiteralExpression(value) {
+			for _, name := range []string{"storage", "vector", "embedder", "lastMessages"} {
+				if init := literalProperty(value, name); init != nil {
+					if v, ok := readJSONLiteral(init); ok {
+						fields = append(fields, strconv.Quote(name)+":"+string(v))
+					}
+				}
+			}
+		}
+	}
+	return state.Raw("{" + strings.Join(fields, ",") + "}")
 }
 
 // resolveProviderOptions reads `providerOptions` as a JSON object literal

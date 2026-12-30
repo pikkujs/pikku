@@ -16,18 +16,18 @@ export type AddonExtension = 'embedded' | 'sealed'
 const named = (what: string, names: string[]): string[] =>
   names.length > 0 ? [`${what} (${names.sort().join(', ')})`] : []
 
-const harnessesOf = ({ harness }: ExtensionState): string[] =>
-  named('harnesses', Object.keys(harness?.harnessesMeta ?? {}))
+/** More than a connection, and still able to run on its own. What an agent may do there, `planSealedConnector` checks. */
+const ownParts = ({ agents, harness }: ExtensionState): string[] => [
+  ...named('agents', Object.keys(agents.agentsMeta)),
+  ...named('harnesses', Object.keys(harness?.harnessesMeta ?? {})),
+]
 
-/** What this addon ships that needs an app around it: only an app has the database, agents, workflows and screens. */
+/** What this addon ships that needs an app around it: only an app has the database, workflows and screens. */
 const appParts = (state: ExtensionState, tables: string[]): string[] => {
   const { studio, harness } = state
   return [
     ...named('tables', [...tables]),
-    ...named('agents', [
-      ...Object.keys(state.agents.agentsMeta),
-      ...Object.keys(harness?.gateAgentsMeta ?? {}),
-    ]),
+    ...named('gate agents', Object.keys(harness?.gateAgentsMeta ?? {})),
     // A scenario is a workflow in the inspected state, and only tests the addon.
     ...named(
       'workflows',
@@ -53,7 +53,7 @@ const appParts = (state: ExtensionState, tables: string[]): string[] => {
 export const extensionParts = (
   state: ExtensionState,
   tables: string[]
-): string[] => [...appParts(state, tables), ...harnessesOf(state)]
+): string[] => [...appParts(state, tables), ...ownParts(state)]
 
 export const extensionOf = (
   addon: PikkuCLIConfig['addon']

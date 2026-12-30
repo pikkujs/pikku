@@ -262,6 +262,7 @@ func (s *Context) addFileWithFactory(node *ast.Node, methods *state.PathToNameAn
 					}
 					forwarded := tsutil.Dedupe(extractForwardedServices(fn, idx))
 					s.State.AddonRequiredParentServices = append(s.State.AddonRequiredParentServices, forwarded...)
+					s.State.AddonFactoryServices = append(s.State.AddonFactoryServices, forwarded...)
 					isForwarded := map[string]bool{}
 					for _, f := range forwarded {
 						isForwarded[f] = true

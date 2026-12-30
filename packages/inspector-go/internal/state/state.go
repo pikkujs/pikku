@@ -26,7 +26,10 @@ type State struct {
 	SingletonServicesFactories     PathToNameAndType `json:"singletonServicesFactories"`
 	WireServicesFactories          PathToNameAndType `json:"wireServicesFactories"`
 	WireServicesMeta               Map[Strings]      `json:"wireServicesMeta"`
-	AddonRequiredParentServices    Strings           `json:"addonRequiredParentServices"`
+	// AddonFactoryServices is what the addon's own factories name of the parent,
+	// without what its functions and agents need.
+	AddonFactoryServices        Strings `json:"addonFactoryServices,omitempty"`
+	AddonRequiredParentServices Strings `json:"addonRequiredParentServices"`
 	// AddonRequiredParentServicesByNamespace is the same list per wired addon,
 	// which PKU368 needs to blame a function only for what its own addon takes
 	// from the project. It is not written to the serialized state.
