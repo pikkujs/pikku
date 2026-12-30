@@ -7,12 +7,14 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { ErrorCode } from '@pikku/inspector'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
 import {
+  type AiPackages,
   importableFrom,
   planSealedConnector,
   SEALED_DIR,
@@ -35,6 +37,25 @@ const sourceOf = (folder: string): string =>
         .map((file) => readFileSync(join(folder, file), 'utf8'))
         .join('\n')
     : ''
+
+/**
+ * What asks a model, from the addon's own packages, else from the CLI's. Both
+ * from one place, because a provider and a runner of two `ai` majors do not fit.
+ */
+const aiPackages = (rootDir: string): AiPackages | undefined => {
+  for (const from of [join(rootDir, 'package.json'), import.meta.url]) {
+    const { resolve } = createRequire(from)
+    try {
+      return {
+        runner: resolve('@pikku/ai-vercel'),
+        provider: resolve('@ai-sdk/openai-compatible'),
+      }
+    } catch {
+      // The next place may have them.
+    }
+  }
+  return undefined
+}
 
 /**
  * Writes `sealed/` beside package.json for every addon that can run sealed:
@@ -87,7 +108,12 @@ export const pikkuSealedConnector = pikkuSessionlessFunc<void, boolean>({
     const why = 'problems' in planned ? [...planned.problems] : []
     const pkg = JSON.parse(
       await readFile(join(rootDir, 'package.json'), 'utf-8')
-    ) as { files?: string[]; main?: string; exports?: unknown }
+    ) as {
+      name: string
+      files?: string[]
+      main?: string
+      exports?: unknown
+    }
     const isPublished =
       !pkg.files ||
       pkg.files.some((f) => f.replace(/^\.\/|\/.*$/g, '') === SEALED_DIR)
@@ -121,23 +147,24 @@ export const pikkuSealedConnector = pikkuSessionlessFunc<void, boolean>({
     return finish({ runsSealed: true, leavesOut })
 
     async function bundle(plan: SealedPlan): Promise<string | undefined> {
-      const { singletonServicesFactory, wireServicesFactory } =
-        state.filesAndMethods
+      const asksModels = plan.manifest.models.length > 0
+      const ai = asksModels ? aiPackages(rootDir) : undefined
+      if (asksModels && !ai) {
+        return 'Its agents need @pikku/ai-vercel and @ai-sdk/openai-compatible, which are not installed.'
+      }
       const entryPath = join(dirname(config.outDir), SEALED_DIR, 'entry.gen.ts')
-      const factory = (found?: { file: string; variable: string }) =>
-        found && { path: found.file, variable: found.variable }
       mkdirSync(dirname(entryPath), { recursive: true })
       writeFileSync(
         entryPath,
-        serializeSealedEntry(
-          plan,
-          {
-            singleton: factory(singletonServicesFactory),
-            wire: factory(wireServicesFactory),
-          },
-          (file) =>
-            getFileImportRelativePath(entryPath, file, config.packageMappings)
-        )
+        serializeSealedEntry(plan, {
+          packageName: pkg.name,
+          bootstrap: getFileImportRelativePath(
+            entryPath,
+            config.bootstrapFile,
+            config.packageMappings
+          ),
+          ai,
+        })
       )
       const bundlePath = join(outDir, SEALED_PROGRAM)
       mkdirSync(outDir, { recursive: true })

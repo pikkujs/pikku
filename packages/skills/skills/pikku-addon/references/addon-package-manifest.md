@@ -69,6 +69,11 @@ and the build goes on, unless it said `"sealed"`.
   an address or a body does not work, and neither does OAuth or a second key.
 - Of the app's services it gets only `content`, for files its host keeps. A
   library with parts made for one kind of computer does not work.
+- Its functions can call `rpc.agent.run`. The host picks the model and pays, so
+  every agent names a `defineModel` export, never `provider/model`. No tools,
+  other agents, workflows, memory or middleware, and no `rpc.agent.stream`. It
+  throws when the host has no AI or a limit is reached: catch that if the addon
+  is still useful without.
 - Webhooks are left out. Mark a function that only reads `readonly: true`, or
   whoever installs it sees it as one that changes things. A connector generated
   from an OpenAPI spec has that on every `GET`.

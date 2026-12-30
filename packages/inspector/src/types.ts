@@ -852,6 +852,7 @@ export interface InspectorState {
   wireServicesFactories: PathToNameAndType
   wireServicesMeta: Map<string, string[]> // variable name -> singleton services consumed
   addonRequiredParentServices: string[] // services an addon needs from the parent (extracted from pikkuAddonServices 2nd param)
+  addonFactoryServices?: string[] // the part of those its own factories name
   addonCreatedServices: string[] // services an addon's own pikkuAddonServices factory builds itself
   addonServicesFactorySeen: boolean // this project declares a pikkuAddonServices factory, i.e. it is an addon
   /**
