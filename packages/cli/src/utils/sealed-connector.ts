@@ -78,10 +78,24 @@ export interface SealedPlan {
 /** The services a sealed addon always has. There is no app to give it others. */
 const SEALED_SERVICES = ['logger', 'variables', 'secrets', 'credentialService']
 
+/** What functions read that no app has to give, as the inspector leaves out too. */
+const NOT_OF_AN_APP = [
+  'rpc',
+  'mcp',
+  'channel',
+  'userSession',
+  'config',
+  'schema',
+]
+
 type SealableState = Pick<
   InspectorState,
   'schemas' | 'addonRequiredParentServices' | 'addonFactoryServices'
 > & {
+  filesAndMethods: Pick<
+    InspectorState['filesAndMethods'],
+    'singletonServicesFactory' | 'wireServicesFactory'
+  >
   functions: Pick<InspectorState['functions'], 'meta' | 'files'>
   agents: Pick<InspectorState['agents'], 'agentsMeta' | 'files' | 'models'>
   secrets: Pick<InspectorState['secrets'], 'definitions'>
@@ -188,13 +202,21 @@ export const planSealedConnector = (
     state.agents.files.has(name)
   )
   // An agent brings these along by itself. A function or factory that names one wants more than `rpc.agent.run`.
-  const named = new Set([
-    ...(state.addonFactoryServices ?? []),
-    ...Object.values(state.functions.meta).flatMap(
-      ({ services }) => services?.services ?? []
-    ),
-  ])
-  const needs = state.addonRequiredParentServices
+  const byFunctions = Object.entries(state.functions.meta)
+    .filter(([id]) => !(id in state.agents.agentsMeta))
+    .flatMap(([, { services }]) => services?.services ?? [])
+    .filter((name) => !NOT_OF_AN_APP.includes(name))
+  const named = new Set([...(state.addonFactoryServices ?? []), ...byFunctions])
+  // Without a factory its functions get the app's services as they are.
+  const { singletonServicesFactory, wireServicesFactory } =
+    state.filesAndMethods
+  const hasFactory = singletonServicesFactory || wireServicesFactory
+  const needs = [
+    ...new Set([
+      ...state.addonRequiredParentServices,
+      ...(hasFactory ? [] : byFunctions),
+    ]),
+  ]
     .filter(
       (name) => !asksModels || !AGENT_SERVICES.includes(name) || named.has(name)
     )
@@ -525,6 +547,13 @@ ${hasContent ? "import type { ContentService } from '@pikku/core/services'\n" : 
 import type { CoreSingletonServices } from '@pikku/core'
 ${ai ? ai.imports.join('\n') + '\n' : ''}
 const actions = new Map(${JSON.stringify(Object.entries(actions).map(([name, { id }]) => [name, `sealed:${id}`]))})
+const idOf = (name: string): string | undefined => {
+  try {
+    return actions.get(decodeURIComponent(name))
+  } catch {
+    return undefined
+  }
+}
 // Its host has already checked who is asking, and gives it one folder.
 wireAddon({ name: 'sealed', package: ${JSON.stringify(addon.packageName)}, globalContent: 'Its host scopes it.' })
 const session = { userId: 'host', scopes: ['*'] }
@@ -569,11 +598,13 @@ pikkuState(null, 'package', 'singletonServices', services)
 
 export default {
   fetch: async (request: Request): Promise<Response> => {
-    const { pathname } = new URL(request.url)
-    const id = actions.get(decodeURIComponent(pathname.replace(/^\\/rpc\\//, '')))
+    const name = new URL(request.url).pathname.replace(/^\\/rpc\\//, '')
+    const id = idOf(name)
     if (request.method !== 'POST' || !id) return new Response(null, { status: 404 })
+    const body = (await request.json().catch(() => undefined)) as { data?: unknown } | null | undefined
+    if (typeof body !== 'object' || !body) return new Response(null, { status: 422 })
     try {
-      ${key ? 'await ready\n      ' : ''}const { data } = (await request.json()) as { data?: unknown }
+      ${key ? 'await ready\n      ' : ''}const { data } = body
       const sessionService = new PikkuSessionService()
       sessionService.setInitial(session)
       const result = await runPikkuFunc('rpc', id, id, {

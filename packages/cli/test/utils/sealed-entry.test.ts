@@ -112,7 +112,14 @@ ${addon.more ?? ''}
     if (before[key] === undefined) delete process.env[key]
     else process.env[key] = before[key]
   }
-  return async (
+  const raw = (path: string, body: string | null) =>
+    program.default.fetch(
+      new Request(`http://program/rpc/${path}`, {
+        method: body === null ? 'GET' : 'POST',
+        body,
+      })
+    )
+  const call = async (
     action: string,
     data?: unknown,
     answer: (asked: Asked) => Response = () => new Response(null)
@@ -140,6 +147,7 @@ ${addon.more ?? ''}
       asked,
     }
   }
+  return Object.assign(call, { raw })
 }
 
 describe('the entry of a sealed addon', () => {
@@ -176,6 +184,21 @@ describe('the entry of a sealed addon', () => {
     assert.equal((await call('add', { n: 'x' })).status, 422)
     for (const name of ['hidden', 'toString', 'sealed:add', ''])
       assert.equal((await call(name)).status, 404, name)
+  })
+
+  test('a request that makes no sense is refused as one', async () => {
+    const call = await sealed({
+      functions: { add: { config: `{ func: async () => 1 }` } },
+    })
+    for (const [path, body, status] of [
+      ['%', '{}', 404],
+      ['add', '', 422],
+      ['add', '{', 422],
+      ['add', 'null', 422],
+      ['add', '{}', 200],
+    ] as const)
+      assert.equal((await call.raw(path, body)).status, status, path + body)
+    assert.equal((await call.raw('%', null)).status, 404)
   })
 
   test('says what kind of error it was, and never its words', async () => {

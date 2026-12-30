@@ -224,7 +224,7 @@ func (s *Context) addAgent(node *ast.Node) {
 		Tags:                tags,
 		InputSchema:         inputSchema,
 		OutputSchema:        outputSchema,
-		Memory:              memoryMeta(obj),
+		Memory:              s.memoryMeta(obj),
 		WorkingMemorySchema: workingMemorySchema,
 		Middleware:          middleware,
 		ChannelMiddleware:   channelMiddleware,
@@ -285,15 +285,9 @@ func propRaw(v tsutil.PropValue) state.Raw {
 
 // memoryMeta is the part of an agent's `memory` that can be read statically,
 // property by property, because its working memory is a schema. An agent whose
-// memory is computed still says that it has one.
-func memoryMeta(obj *ast.Node) state.Raw {
-	declared := false
-	for _, p := range obj.Properties() {
-		if name := p.Name(); name != nil && (ast.IsIdentifier(name) || ast.IsStringLiteral(name)) && name.Text() == "memory" {
-			declared = true
-		}
-	}
-	if !declared {
+// memory is computed or spread in still says that it has one.
+func (s *Context) memoryMeta(obj *ast.Node) state.Raw {
+	if s.Checker.GetPropertyOfType(s.Checker.GetTypeAtLocation(obj), "memory") == nil {
 		return nil
 	}
 	var fields []string
