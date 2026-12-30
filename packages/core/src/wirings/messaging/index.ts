@@ -42,6 +42,8 @@ export type {
   EnqueueMessage,
 } from './registry.js'
 export { MessageRouter } from './router.js'
+export { MessageNotSentError } from './failure.js'
+export type { MessageFailureReason } from './failure.js'
 export type * from './router.js'
 export { createMessagingHost } from './host.js'
 export type {
