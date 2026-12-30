@@ -97,6 +97,14 @@ const agentParams = (wire: PikkuRawWire, options: AgentRPCOptions) => ({
   trace: wire.trace,
 })
 
+/** An addon calls its own agents by their bare names, as it does its functions. */
+const nameOnHost = (addon: string | undefined, agentName: string): string => {
+  const own = addon && pikkuState(null, 'addons', 'packages').get(addon)
+  return own && pikkuState(own.package, 'agent', 'agents').has(agentName)
+    ? `${addon}:${agentName}`
+    : mapAddonCall(addon, agentName)
+}
+
 const createAgent = (
   wire: PikkuRawWire,
   options: AgentRPCOptions
@@ -124,7 +132,7 @@ const createAgent = (
     run: async (agentName: string, input: AgentInput) =>
       asRunResult(
         await runAgent(
-          mapAddonCall(wire.addonNamespace, agentName),
+          nameOnHost(wire.addonNamespace, agentName),
           input,
           params()
         )
@@ -143,7 +151,7 @@ const createAgent = (
     ) => {
       let currentRunId: string | undefined
       await streamAgent(
-        mapAddonCall(wire.addonNamespace, agentName),
+        nameOnHost(wire.addonNamespace, agentName),
         input,
         wrapChannelWithAGUI(streamingChannel(), {
           threadId: input.threadId,

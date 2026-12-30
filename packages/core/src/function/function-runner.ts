@@ -209,6 +209,9 @@ export const getAllFunctionNames = (): string[] => {
   return functions
 }
 
+/** Services this runner makes itself when nobody else did. */
+const BUILT_BY_RUNNER = new Set(['analytics', 'auditLog'])
+
 type FunctionBody = (services: any, data: any, wire: any) => Promise<any>
 
 const bodyOverrides = new WeakMap<object, FunctionBody>()
@@ -423,6 +426,19 @@ export const runPikkuFunc = async <In = any, Out = any>(
   const packageCreateWireServices = funcPackageName
     ? pikkuState(funcPackageName, 'package', 'factories')?.createWireServices
     : undefined
+  // An addon published with its per-call service typed as a singleton says no
+  // function needs `createWireServices`, so what is missing decides instead.
+  const singletonServicesOnly =
+    funcMeta.singletonServicesOnly &&
+    !(
+      packageCreateWireServices &&
+      funcMeta.services?.services.some(
+        (name) =>
+          !BUILT_BY_RUNNER.has(name) &&
+          resolvedSingletonServices[name as keyof CoreSingletonServices] ===
+            undefined
+      )
+    )
   const reusedWireServices = packageCreateWireServices
     ? undefined
     : providedWireServices
@@ -700,13 +716,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
     let invocationAuditLog: AuditLog | undefined
     let invocationAnalytics: AnalyticsLog | undefined
     try {
-      if (!funcMeta.singletonServicesOnly && !reusedWireServices) {
+      if (!singletonServicesOnly && !reusedWireServices) {
         wireServices = (await resolvedCreateWireServices?.(
           resolvedSingletonServices,
           invocationWire
         )) as Record<string, unknown> | undefined
       }
-      const invocationWireServices = funcMeta.singletonServicesOnly
+      const invocationWireServices = singletonServicesOnly
         ? undefined
         : (reusedWireServices ?? wireServices)
       let services =
