@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { resetPikkuState } from '../../src/pikku-state.js'
 import { deliveryFailure } from '../../src/wirings/messaging/failure.js'
 import {
+  createEmailProvider,
   createMessaging,
   wireMessaging,
   defineMessage,
@@ -28,6 +29,9 @@ const configuration: MessagingConfiguration = {
   destinations: [{ id: 'ops', connection: 'one', target: 'ops@example.com' }],
   routes: [{ id: 'all', message: 'notice', destinations: ['ops'] }],
 }
+
+/** Set while a provider should take a message and never answer. */
+let neverAnswers = false
 
 const setup = async (idempotent: boolean, answers: (Error | undefined)[]) => {
   const rows = new Map<string, MessageRecord & { revision: number }>()
@@ -56,6 +60,7 @@ const setup = async (idempotent: boolean, answers: (Error | undefined)[]) => {
         destination: (value) => value as string,
         render: ({ text }) => text,
         async deliver() {
+          if (neverAnswers) return new Promise<never>(() => {})
           const error = answers.shift()
           if (error) throw error
           return { reference: 'receipt' }
@@ -92,24 +97,71 @@ const setup = async (idempotent: boolean, answers: (Error | undefined)[]) => {
 test('what an error says about a delivery', () => {
   const of = (extra: object, cause?: unknown) =>
     deliveryFailure(Object.assign(new Error('x', { cause }), extra))
-  const maybe = (reason: string) => ({ reason, notSent: false })
-  assert.deepEqual(of({ status: 401 }), maybe('credential'))
-  assert.deepEqual(of({ statusCode: 429 }), maybe('rate-limited'))
-  assert.deepEqual(of({ status: 422 }), maybe('refused'))
-  assert.deepEqual(
-    of({ $metadata: { httpStatusCode: 503 } }),
-    maybe('unavailable')
-  )
-  assert.deepEqual(of({ name: 'TimeoutError' }), maybe('unreachable'))
-  assert.deepEqual(of({}), maybe('unknown'))
-  assert.deepEqual(deliveryFailure('text'), maybe('unknown'))
-  // Never connected, so nothing left.
+  const cases: [object, string][] = [
+    [{ status: 401 }, 'credential'],
+    [{ status: 403 }, 'refused'],
+    [{ statusCode: 429 }, 'rate-limited'],
+    [{ response: { status: 422 } }, 'refused'],
+    [{ $metadata: { httpStatusCode: 503 } }, 'unavailable'],
+    [{ code: 'EAUTH', responseCode: 535 }, 'credential'],
+    [{ code: 'EENVELOPE' }, 'recipient'],
+    [{ name: 'TimeoutError' }, 'unreachable'],
+    [{ code: 'toString' }, 'unknown'],
+    [{}, 'unknown'],
+  ]
+  for (const [extra, reason] of cases)
+    assert.deepEqual(of(extra), { reason, notSent: false })
+  assert.equal(deliveryFailure('text').reason, 'unknown')
+})
+
+test('only the thrown error itself can say that nothing was sent', () => {
+  // An attempt before the refused one, or another transport, may have got through.
   const refused = Object.assign(new Error('x'), { code: 'ECONNREFUSED' })
-  assert.deepEqual(of({}, refused), { reason: 'unreachable', notSent: true })
-  assert.deepEqual(of({}, new MessageNotSentError('recipient')), {
+  assert.deepEqual(deliveryFailure(refused), {
+    reason: 'unreachable',
+    notSent: false,
+  })
+  const inner = new MessageNotSentError('recipient')
+  assert.deepEqual(deliveryFailure(new Error('B', { cause: inner })), {
+    reason: 'unknown',
+    notSent: false,
+  })
+  assert.deepEqual(deliveryFailure(inner), {
     reason: 'recipient',
     notSent: true,
   })
+  const wrote = new MessageNotSentError('key abc' as never)
+  assert.equal(deliveryFailure(wrote).reason, 'unknown')
+})
+
+test('the built-in providers know that nothing was sent when they never got to it', async () => {
+  const context = {
+    scope: 'shop',
+    deliveryId: 'one',
+    connectionId: 'one',
+    credentialId: 'default',
+  }
+  const service = { send: async () => ({}) }
+  const missing = createEmailProvider(service, async () => {
+    throw new Error('no such key')
+  })
+  const mail = createEmailProvider(service)
+  const text = { text: 'Hello' }
+  const failing: [() => Promise<unknown>, string][] = [
+    [() => missing.deliver('a@example.com', text, context), 'credential'],
+    [() => mail.deliver('nobody', text, context), 'recipient'],
+    [() => mail.deliver('a@example.com', {}, context), 'refused'],
+    [
+      () =>
+        mail.deliver('a@example.com', text, { ...context, credentialId: 'b' }),
+      'credential',
+    ],
+  ]
+  for (const [send, reason] of failing)
+    await assert.rejects(send, (error) => {
+      assert.deepEqual(deliveryFailure(error), { reason, notSent: true })
+      return true
+    })
 })
 
 test('a delivery keeps the reason, never what the provider wrote', async () => {
@@ -214,4 +266,23 @@ test('a blocked delivery says what changed since it was sent', async () => {
     assert.equal((await moved.target()).reason, why)
     resetPikkuState()
   }
+})
+
+test('a refused connection is not proof, and a send nobody finished is unsure too', async () => {
+  const refused = await setup(false, [
+    Object.assign(new Error('x'), { code: 'ECONNREFUSED' }),
+  ])
+  await refused.dispatch()
+  const first = await refused.target()
+  assert.deepEqual([first.status, first.reason], ['ambiguous', 'unreachable'])
+  resetPikkuState()
+
+  const hangs = await setup(false, [])
+  neverAnswers = true
+  void hangs.dispatch()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  await hangs.dispatch()
+  neverAnswers = false
+  const { status, reason } = await hangs.target()
+  assert.deepEqual([status, reason], ['ambiguous', 'interrupted'])
 })

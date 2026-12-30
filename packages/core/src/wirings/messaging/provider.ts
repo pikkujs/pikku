@@ -11,7 +11,7 @@ import {
   type MessageDefinition,
   type MessageContent,
 } from './message.js'
-import { MessageNotSentError } from './failure.js'
+import { beforeSending, MessageNotSentError } from './failure.js'
 
 /** Routing and credential identifiers for one delivery attempt. */
 export interface DeliveryContext {
@@ -62,8 +62,12 @@ export function defineMessagingProvider<
       assertPlain(content)
       return content
     },
-    deliver: (target: unknown, content: Content, context: DeliveryContext) =>
-      adapter.deliver(adapter.destination(target), content, context),
+    async deliver(target: unknown, content: Content, context: DeliveryContext) {
+      const to = await beforeSending('recipient', () =>
+        adapter.destination(target)
+      )
+      return adapter.deliver(to, content, context)
+    },
   }
 }
 
@@ -93,7 +97,9 @@ export function createEmailProvider(
     async deliver(to, body, context) {
       if (!resolve && context.credentialId !== 'default')
         throw new MessageNotSentError('credential', 'Unknown email connection')
-      const transport = resolve ? await resolve(context) : service
+      const transport = resolve
+        ? await beforeSending('credential', () => resolve(context))
+        : service
       const { subject } = body
       if (body.html === undefined && body.text === undefined)
         throw new MessageNotSentError('refused', 'Missing email body')
@@ -138,7 +144,9 @@ export function createTextProvider<Destination>(
           'credential',
           'Missing messaging credential resolver'
         )
-      const client = resolve ? await resolve(context) : connector
+      const client = resolve
+        ? await beforeSending('credential', () => resolve(context))
+        : connector
       return client.send({ to, text })
     },
   })
