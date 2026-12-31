@@ -12,6 +12,8 @@ Read the implementation and imports of every changed `lib/` module. A helper com
 
 ## Critical checks for service ownership and tree shaking
 
+Start at the directory. For each implementation under `services/`, name the class, its factory registration and the consumer that receives the instance. A `.service.ts` file exporting free functions that take a connection on every call still fails the service check. Move ordinary pure functions to `lib/`. Trace operations that depend on a connection, content storage or another service to their injected owner. Verify that transaction-bound work uses the active transaction and that singletons retain no user or request state. A parameter alone does not establish a service lifetime.
+
 Start at the consumer too. Search runners, handlers and middleware for constructors, module-level maps, `WeakMap` caches and lazy fallbacks around optional services. Trace what each value owns. If a runner creates a missing singleton and keys it by the services object, it has become a second service factory. Flag that misplaced construction as blocking. Identify the existing host factory, verify that an injected implementation wins, then check a missing service, a replaced service bag, two hosts and shutdown. A cache of derived values with no independent service lifetime is a different case.
 
 1. Locate the service class under `src/services/` and its type in the application's service declarations. Flag a missing class, an implementation in `lib/` or a group of methods returned inline.

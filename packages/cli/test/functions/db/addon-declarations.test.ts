@@ -132,9 +132,13 @@ describe('publishing an addon declaration', () => {
 
   test('an addon that still ships SQL without declaring tables is refused', async () => {
     mkdirSync(join(root, 'db', 'postgres'), { recursive: true })
+    writeFileSync(
+      join(root, 'db', 'postgres', '0001-custom.sql'),
+      'create table notes(id int)'
+    )
     await assert.rejects(
       writeAddonDeclaration(root, join(root, 'out')),
-      /db\/postgres but no db\/tables\.ts/
+      /0001-custom\.sql.*db\/tables\.ts/
     )
     assert.equal(existsSync(join(root, 'out')), false)
   })
