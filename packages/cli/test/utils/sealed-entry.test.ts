@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { after, afterEach, describe, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import ts from 'typescript'
 import { resetPikkuState } from '@pikku/core/state'
 import { BunBundler } from '../../src/deploy/bundler/bun-bundler.js'
 import {
@@ -395,4 +396,62 @@ addAgent('writer', { name: 'writer', role: 'An editor', goal: 'One title', model
     const { status, asked } = await call('title', { text: 'A fox ran.' })
     assert.deepEqual([status, asked], [503, []])
   })
+})
+
+/** An addon's own build compiles the entry too, and nothing says it has the types of Node. */
+test('it compiles in an addon without the types of Node', async () => {
+  const bootstrap = join(root, 'typed-bootstrap.ts')
+  await writeFile(bootstrap, 'export {}\n')
+  const entries = await Promise.all(
+    [
+      { services: [] },
+      {
+        services: ['content', 'agentRunner'],
+        ai,
+        key: { name: 'acme', field: 'token', isCredential: true },
+      },
+      { services: [], key: { name: 'ACME_KEY', isCredential: false } },
+    ].map(async ({ services, ai, key }, i) => {
+      const path = join(root, `typed-${i}.ts`)
+      await writeFile(
+        path,
+        serializeSealedEntry(
+          {
+            manifest: {
+              addresses: [],
+              settings: [],
+              takesKey: !!key,
+              services,
+              models: [],
+              actions: [],
+            },
+            actions: { list: { id: 'list' } },
+            defaults: { region: 'eu' },
+            key: key as SealedPlan['key'],
+          },
+          {
+            packageName: '@acme/addon-typed',
+            bootstrap: './typed-bootstrap.js',
+            ai,
+          }
+        )
+      )
+      return path
+    })
+  )
+  const program = ts.createProgram(entries, {
+    target: ts.ScriptTarget.ES2021,
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+    types: [],
+  })
+  const problems = entries.flatMap((path) =>
+    ts
+      .getPreEmitDiagnostics(program, program.getSourceFile(path))
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
+  )
+  assert.deepEqual(problems, [])
 })

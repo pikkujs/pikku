@@ -429,7 +429,7 @@ try {
         `${addon.name}: per-user ${addon.credential} must declare a credential`
       )
       const service = read(
-        join(addonDir, 'src', `${addon.name}-api.service.ts`)
+        join(addonDir, 'src', 'services', `${addon.name}-api.service.ts`)
       )
       check(
         service.includes('CredentialRejectedError'),
