@@ -69,7 +69,7 @@ export function evidenceProblems(plan: PlannedChange[], top: string): string[] {
   plan.forEach((change, index) => {
     const where = `change ${index + 1} ("${change.ref}")`
     if (
-      change.specialist === 'artifacts' &&
+      change.specialist === 'assets' &&
       /\b(captur|reference)/i.test(`${change.title} ${change.body}`)
     )
       problems.push(

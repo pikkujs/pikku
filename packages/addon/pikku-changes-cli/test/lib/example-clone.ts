@@ -27,17 +27,16 @@ export const clonePlan = () => [
   },
 ]
 
-/** A throwaway repo that holds a capture of an invented website (so it is a clone project) and `plan` as artifacts/plan.json. */
+/** A throwaway repo that holds a capture of an invented website (so it is a clone project) and `plan` as assets/plan.json. */
 export const cloneProject = (plan: unknown = clonePlan()) =>
   throwawayRepo({
-    'artifacts/references/www.example-bakery.test/reference.json':
-      JSON.stringify({
-        version: 1,
-        id: 'www.example-bakery.test',
-        kind: 'website',
-        input: { url: 'https://www.example-bakery.test/' },
-        source: { at: '2026-01-01T00:00:00.000Z' },
-        parts: [],
-      }),
-    'artifacts/plan.json': JSON.stringify(plan, null, 1),
+    'assets/references/www.example-bakery.test/reference.json': JSON.stringify({
+      version: 1,
+      id: 'www.example-bakery.test',
+      kind: 'website',
+      input: { url: 'https://www.example-bakery.test/' },
+      source: { at: '2026-01-01T00:00:00.000Z' },
+      parts: [],
+    }),
+    'assets/plan.json': JSON.stringify(plan, null, 1),
   })

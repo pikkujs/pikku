@@ -16,7 +16,7 @@ const project = async (files: Record<string, unknown>) => {
   const root = await mkdtemp(join(tmpdir(), 'references-'))
   made.push(root)
   for (const [path, value] of Object.entries(files)) {
-    const file = join(root, 'artifacts/references', path)
+    const file = join(root, 'assets/references', path)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(
       file,

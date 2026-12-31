@@ -17,9 +17,9 @@
 //   opener pictures in interactions/) and behaviour.json, the site's summary with robots.txt and its outside hosts.
 //   <id>.json lists the page's pictures ({ src, file }); capture downloads them into <out-dir>/pictures/ and sets `file`
 //   (relative to <out-dir>); pictures/index.json maps each original address to its file and pages. capture.json lists the run.
-// `pikku ui pages capture <url> --out artifacts/references/<site>` runs the same capture (page list included) from the CLI.
-// <out-dir>/<reference-dir> is the project's reference artifact: artifacts/references/<site> (site = the original's host name).
-// To compare your pages with it use `pikku ui pages compare --reference artifacts/references/<site> --baseUrl <url>`.
+// `pikku ui pages capture <url> --out assets/references/<site>` runs the same capture (page list included) from the CLI.
+// <out-dir>/<reference-dir> is the project's reference folder: assets/references/<site> (site = the original's host name).
+// To compare your pages with it use `pikku ui pages compare --reference assets/references/<site> --baseUrl <url>`.
 // Needs a Chromium and playwright-core: PIKKU_CHROMIUM (or PLAYWRIGHT_CHROMIUM_PATH) = path of the chrome binary, PLAYWRIGHT_CORE = path of the playwright-core
 // module (default: `playwright-core` resolved from the current directory). Browser profile, tmp and downloads stay under <out-dir>/.browser while it runs, and are removed after.
 // Tiles and pixel scores use ImageMagick (`convert`, `compare`) when it is installed.
@@ -2582,7 +2582,7 @@ export function blocksToMarkdown(blocks) {
 }
 
 /**
- * A capture kept as one of the project's references (`artifacts/references/<id>/`)
+ * A capture kept as one of the project's references (`assets/references/<id>/`)
  * says what it holds in `reference.json`. A later capture of some pages adds to
  * the pages already listed. A capture written anywhere else (the app's own pages,
  * to compare with) is not a reference and gets none.
@@ -3123,6 +3123,6 @@ if (
     else await check(rest[0], rest[1])
   } else
     console.log(
-      'usage (out-dir/reference-dir: artifacts/references/<site>): pages <root-url> | pictures <out-dir> | capture <out-dir> [--viewports 1440,390,1920] [--tiles] <url|@file>... | shot <out-dir> <url> [--width 1440] | compare <reference-dir> <clone-dir> [--page id] [--width 1440] | check <base-url> <reference-dir> [--page id | --all]'
+      'usage (out-dir/reference-dir: assets/references/<site>): pages <root-url> | pictures <out-dir> | capture <out-dir> [--viewports 1440,390,1920] [--tiles] <url|@file>... | shot <out-dir> <url> [--width 1440] | compare <reference-dir> <clone-dir> [--page id] [--width 1440] | check <base-url> <reference-dir> [--page id | --all]'
     )
 }

@@ -12,7 +12,7 @@ import type {
 } from './reference.types.js'
 
 /** What an intake agent may commit: its notes and its plan, never the capture it plans from. */
-export const INTAKE_WRITES = ['knowledge/**', 'artifacts/plan.json']
+export const INTAKE_WRITES = ['knowledge/**', 'assets/plan.json']
 
 /**
  * A gate where a model reads the plan: it runs after the cheap gates, and each

@@ -195,7 +195,7 @@ describe('next --parallel offering every kind of change at once (PIKKU_CHANGES_M
   test('a capture that gates the screens is offered before backend changes nothing waits on; without the marker only one kind is', async () => {
     const { root, rpc, make } = await setup()
     await make('Appointments', 'build')
-    const capture = await make('Capture original', 'artifacts')
+    const capture = await make('Capture original', 'assets')
     await make('Frame', 'frontend', [capture])
     delete process.env.PIKKU_CHANGES_MIXED
     const single = await pick(root, rpc, 'local', true)

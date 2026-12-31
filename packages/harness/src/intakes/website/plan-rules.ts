@@ -41,7 +41,7 @@ export function websitePlanShapeProblems(
   const loaders = plan.filter((c) => SEED_COMMAND.test(c.body))
   if (!loaders.length)
     problems.push(
-      `no change loads the capture's seed: the change that declares sitePage and siteBlock says "Done when" \`pikku db seed --from artifacts/references/${sites[0]}/seed --tables site_page,site_block\` fills an empty database, and a second run changes nothing`
+      `no change loads the capture's seed: the change that declares sitePage and siteBlock says "Done when" \`pikku db seed --from assets/references/${sites[0]}/seed --tables site_page,site_block\` fills an empty database, and a second run changes nothing`
     )
 
   for (const c of plan) {

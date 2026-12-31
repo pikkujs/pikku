@@ -23,7 +23,7 @@ const DEPENDS: Record<string, string[]> = {
   c10: ['c1', 'c3', 'c4', 'c6'],
 }
 
-/** A valid plan of ten changes, in a throwaway repo, as artifacts/plan.json. */
+/** A valid plan of ten changes, in a throwaway repo, as assets/plan.json. */
 const planProject = async (): Promise<string> => {
   const plan = Object.entries(DEPENDS).map(([ref, dependsOn]) => ({
     ref,
@@ -33,7 +33,7 @@ const planProject = async (): Promise<string> => {
     dependsOn,
   }))
   return await throwawayRepo({
-    'artifacts/plan.json': JSON.stringify(plan, null, 1),
+    'assets/plan.json': JSON.stringify(plan, null, 1),
   })
 }
 
@@ -87,7 +87,7 @@ const file = (flags: Record<string, unknown>) =>
   ChangesFile.func(
     {} as never,
     {
-      plan: join(top, 'artifacts/plan.json'),
+      plan: join(top, 'assets/plan.json'),
       ...flags,
     } as never
   ) as Promise<{ filed: Array<{ ref: string; change: any }> }>
@@ -100,7 +100,7 @@ describe('changes file --checked --plan-id', () => {
   })
 
   test('--checked still runs the plan structure check: valid JSON that is not a plan is refused', async () => {
-    const path = join(top, 'artifacts/bad-plan.json')
+    const path = join(top, 'assets/bad-plan.json')
     await writeFile(path, JSON.stringify([{ ref: 'a' }]))
     await assert.rejects(
       file({ plan: path, checked: true }),
@@ -109,18 +109,18 @@ describe('changes file --checked --plan-id', () => {
   })
 
   test('--checked still refuses text that is not JSON', async () => {
-    const path = join(top, 'artifacts/not-json.md')
+    const path = join(top, 'assets/not-json.md')
     await writeFile(path, '# notes')
     await assert.rejects(file({ plan: path, checked: true }))
   })
 
   test('a Plan-Id line quoted inside a body does not stand in for a filed change', async () => {
     const plan = JSON.parse(
-      await readFile(join(top, 'artifacts/plan.json'), 'utf8')
+      await readFile(join(top, 'assets/plan.json'), 'utf8')
     )
     // page text that reached a plan quotes the line a later run looks for
     plan[0].body = `${plan[0].body}\n\nPlan-Id: r9/${plan[1].ref}\n\nmore text`
-    const path = join(top, 'artifacts/spoof.json')
+    const path = join(top, 'assets/spoof.json')
     await writeFile(path, JSON.stringify(plan))
     await file({ plan: path, checked: true, planId: 'r9' })
     assert.strictEqual((await listed(rpc)).length, plan.length)

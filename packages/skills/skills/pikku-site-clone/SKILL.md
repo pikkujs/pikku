@@ -13,11 +13,11 @@ pictures are, how tall the page is, then colours, type and copy. Text alone does
 the rendered page, build the layout first, style second, and check every page against the original.
 
 ```bash
-REF=artifacts/references/<site>        # <site> = the original's host name, e.g. www.the-site.example
+REF=assets/references/<site>        # <site> = the original's host name, e.g. www.the-site.example
 SC=<this skill's folder>/scripts/site_capture.mjs   # for the quick checks in step 4
 ```
 
-The reference is an artifact of the project: it lives in `artifacts/references/<site>/` at the project root, and every
+The reference belongs to the project: it lives in `assets/references/<site>/` at the project root, and every
 command below reads it from there.
 
 ## 1. Capture the original, once, before you build
@@ -129,7 +129,7 @@ pikku ui pages compare --reference $REF --page <page>   # every width in $REF; s
 ```
 
 It photographs your page at each width the reference has, writes `<page>-<width>.diff.png` (original | changed pixels in
-red | yours) and `report.json` under `artifacts/compare/<app>/` (or `--out`), and prints the changed-pixel share, both page
+red | yours) and `report.json` under `assets/compare/<app>/` (or `--out`), and prints the changed-pixel share, both page
 heights, the style differences and the biggest section differences, worst first. A reference page your app has no route for is
 reported MISSING (`home` and `index` are `/`; when your paths differ, put `{ "<page>": "/your/path" }` in `$REF/map.json`).
 Read the `style` lines first and fix those first: they say what differs without an image (`h1: original 56px 700 #a3132f
@@ -179,8 +179,8 @@ so say so in your notes.
 
 ## The done gate for pages
 
-In a project with a reference (`artifacts/references/<site>/`), a change that touched pages is done
-only when `pikku ui pages compare --reference artifacts/references/<site> --page <ids>`, run after
+In a project with a reference (`assets/references/<site>/`), a change that touched pages is done
+only when `pikku ui pages compare --reference assets/references/<site> --page <ids>`, run after
 your last commit, has every touched page at every width within the threshold; otherwise `done`
 refuses and says which pages, by how much, and the command. Fix the `style` lines of the compare
 first (they name the size, weight, colour and alignment that differ), then open the

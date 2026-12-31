@@ -7,7 +7,7 @@ type C = {
   changeId: string
   status: string
   title: string
-  specialist: 'build' | 'frontend' | 'artifacts'
+  specialist: 'build' | 'frontend' | 'assets'
   dependsOn: string[]
 }
 const c = (
@@ -22,7 +22,7 @@ const plan = [
   c('1', 'build', [], 'done'),
   c('15', 'build', ['1']),
   c('18', 'build', ['15']),
-  c('2', 'artifacts', ['1']),
+  c('2', 'assets', ['1']),
   c('3', 'frontend', ['2']),
   c('4', 'frontend', ['3']),
   c('5', 'frontend', ['3']),
@@ -59,7 +59,7 @@ describe('the critical path in a parallel loop', () => {
   test('the capture that gates a long frontend chain starts before backend changes nothing waits on', () => {
     const open = [
       c('9', 'build', ['1']),
-      c('2', 'artifacts', ['1']),
+      c('2', 'assets', ['1']),
       c('3', 'frontend', ['2']),
       c('4', 'frontend', ['3']),
       c('1', 'build', [], 'done'),

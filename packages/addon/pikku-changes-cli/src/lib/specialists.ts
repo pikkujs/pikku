@@ -1,7 +1,7 @@
 export const SPECIALISTS = [
   'build',
   'frontend',
-  'artifacts',
+  'assets',
   'knowledge',
   'emails',
 ] as const
@@ -25,7 +25,7 @@ const BACKEND =
 const RULES: Array<[RegExp, Specialist]> = [
   [/\b(emails?|newsletters?|e-mails?)\b/i, 'emails'],
   [/\b(knowledge( base)?|interview|open questions?)\b/i, 'knowledge'],
-  [/\b(artifacts?|mockups?|mocks?|prototypes?)\b/i, 'artifacts'],
+  [/\b(assets?|mockups?|mocks?|prototypes?)\b/i, 'assets'],
   [
     /\b(screens?|pages?|buttons?|forms?|layout|menu|themes?|colou?rs?|fonts?|styl\w*|copy|wording)\b/i,
     'frontend',

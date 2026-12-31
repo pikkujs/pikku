@@ -21,7 +21,7 @@ differ, so what is checked, and how, is declared by the source's reference and n
 
 A reference's intake runs on its own, once per reference and again on a refresh. It is a full flow:
 
-1. **Gather and extract.** Plain code reads the source into `artifacts/references/<id>/` (the website's capture runs
+1. **Gather and extract.** Plain code reads the source into `assets/references/<id>/` (the website's capture runs
    by code, so no agent decides whether it ran or finished); an agent writes the notes a planner needs.
 2. **Validate deterministically where it can.** Code checks the snapshot is whole and consistent (the website's
    capture check). It does not claim the content is faithful, because code cannot know.

@@ -31,7 +31,7 @@ const findingsOf = async (gate: typeof planShapeGate, worktree: string) =>
 describe('the plan gates over the example plan and its variants', () => {
   test('evidence: a change with no Evidence lines is a finding', async () => {
     const top = await exampleProject()
-    const file = join(top, 'artifacts/plan.json')
+    const file = join(top, 'assets/plan.json')
     const plan = JSON.parse(readFileSync(file, 'utf8'))
     plan[0].body = plan[0].body.replace(/Evidence:[\s\S]*$/, '')
     writeFileSync(file, JSON.stringify(plan))
@@ -42,7 +42,7 @@ describe('the plan gates over the example plan and its variants', () => {
 
   test('the reviewer gate stops, and does not pass, when there is no valid plan to read', async () => {
     const top = await exampleProject()
-    rmSync(join(top, 'artifacts/plan.json'))
+    rmSync(join(top, 'assets/plan.json'))
     await assert.rejects(
       websitePlanReviewGate.func(
         { planReview: async () => [] } as never,
@@ -116,14 +116,12 @@ const planStructureGate = pikkuHarnessGate({
   writes: [],
   func: async (_services, _data, { gate }) =>
     Array.isArray(
-      JSON.parse(
-        readFileSync(join(gate.worktree, 'artifacts/plan.json'), 'utf8')
-      )
+      JSON.parse(readFileSync(join(gate.worktree, 'assets/plan.json'), 'utf8'))
     )
       ? []
       : [
           {
-            file: 'artifacts/plan.json',
+            file: 'assets/plan.json',
             severity: 'high' as const,
             rule: 'plan/structure',
             message: 'not a list',

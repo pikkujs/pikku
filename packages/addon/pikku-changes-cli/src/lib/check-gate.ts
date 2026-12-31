@@ -10,7 +10,7 @@ import { HarnessInfraError, runCli } from '@pikku/harness/engine'
  * instead of parking the change. A repository with no pikku.config.json has nothing to check and
  * passes.
  *
- * `artifacts/compare/` (the compare reports and diff images `pikku ui pages compare` writes) is an
+ * `assets/compare/` (the compare reports and diff images `pikku ui pages compare` writes) is an
  * artifact kept in git (the images in LFS), but a change need not commit it: `done` writes a fresh
  * compare itself, so it does not make the tree dirty.
  */
@@ -71,7 +71,7 @@ export const hasPikkuProject = (top: string): boolean => {
 }
 
 /** Compare reports and diff images: kept in git, never required to be committed. */
-export const COMPARE_OUTPUT_PATH = /^"?(?:.*\/)?artifacts\/compare\//
+export const COMPARE_OUTPUT_PATH = /^"?(?:.*\/)?assets\/compare\//
 
 /** The `git status --porcelain` lines that are real uncommitted work. */
 export const uncommitted = (porcelain: string): string[] =>
