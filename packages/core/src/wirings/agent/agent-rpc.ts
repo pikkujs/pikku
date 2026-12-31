@@ -1,3 +1,4 @@
+import { withAppCredentials } from '../../services/credential-wire-service.js'
 import type { PikkuRawWire } from '../../types/core.types.js'
 import type { PikkuRPC } from '../rpc/rpc-types.js'
 import type {
@@ -93,7 +94,8 @@ export const createAgentRPC = (
 
 const agentParams = (wire: PikkuRawWire, options: AgentRPCOptions) => ({
   sessionService: options.sessionService,
-  getCredential: wire.getCredential?.bind(wire),
+  // The key the run is billed to is the user's, also when an addon starts it.
+  getCredential: withAppCredentials(wire).getCredential?.bind(wire),
   trace: wire.trace,
 })
 

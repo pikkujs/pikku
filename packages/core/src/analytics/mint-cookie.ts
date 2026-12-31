@@ -44,7 +44,7 @@ const permitted = (
  * writes them. It is the mechanism behind server-side tagging, and the reason
  * pikku can offer it as a wired service rather than a second container to run.
  *
- * Minted once per wire, not once per call. The resolver runs for every event,
+ * Minted once per response, not once per call. The resolver runs for every event,
  * and a second mint within one request would hand the same visitor two
  * identities — which reads downstream as two people rather than as a bug.
  *
@@ -64,18 +64,18 @@ export const mintCookie = (
   const existing = options.overwrite ? null : wire.http?.request?.cookie(name)
   if (existing) return existing
 
-  const cache = minted.get(wire) ?? new Map<string, string>()
+  const response = wire.http?.response
+  if (!response) return undefined
+  const cache = minted.get(response) ?? new Map<string, string>()
   const already = cache.get(name)
   if (already) return already
-
-  const response = wire.http?.response
-  if (!response || response.headersSent) return undefined
+  if (response.headersSent) return undefined
   if (!permitted(options.requires, options.consent)) return undefined
 
   const value = mint()
   response.cookie(name, value, options.cookie)
   cache.set(name, value)
-  minted.set(wire, cache)
+  minted.set(response, cache)
   return value
 }
 

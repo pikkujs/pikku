@@ -25,6 +25,10 @@ import {
 import type { SessionService } from '../../services/user-session-service.js'
 import type { CoreUserSession } from '../../types/core.types.js'
 import type { runPikkuFunc as RunPikkuFunc } from '../../function/function-runner.js'
+import {
+  passedOnCredentials,
+  withAppCredentials,
+} from '../../services/credential-wire-service.js'
 import type { AddonInstance } from '../addon/addon-runner.js'
 import { addonInstanceForNamespace } from '../addon/addon-runner.js'
 import { isAddonFunctionExposed } from '../addon/wire-addon.js'
@@ -458,7 +462,10 @@ export class ContextAwareRPCService {
   ): Promise<Out> {
     // A local function is a span of its own. Across a boundary the callee's
     // parent must be a span that exists, so that is the caller's.
-    const updatedWire: PikkuRawWire = { ...this.wire }
+    const updatedWire: PikkuRawWire = {
+      ...this.wire,
+      ...passedOnCredentials(this.wire),
+    }
     const localWire: PikkuRawWire = { ...updatedWire, ...this.callSpan() }
 
     if (funcName.includes(':')) {
@@ -691,10 +698,11 @@ export class ContextAwareRPCService {
     const remoteFn = cfg.remoteName
       ? `${cfg.remoteName(baseName)}${version !== null ? `@v${version}` : ''}`
       : versionedFn
+    const appWire = withAppCredentials(this.wire)
     const token = await resolveRemoteAddonToken(
       cfg.remoteAuth,
       this.addonCallServices,
-      this.wire,
+      appWire,
       namespace
     )
 
@@ -704,7 +712,7 @@ export class ContextAwareRPCService {
     }
     if (cfg.remoteHeaders) {
       for (const [name, value] of Object.entries(
-        await cfg.remoteHeaders(this.addonCallServices, this.wire)
+        await cfg.remoteHeaders(this.addonCallServices, appWire)
       )) {
         // Matched case-insensitively: `Authorization` next to `authorization`
         // would reach the host as one combined value.
@@ -777,6 +785,7 @@ export class ContextAwareRPCService {
     const mergedWire: PikkuRawWire = {
       ...this.wire,
       ...wire,
+      ...passedOnCredentials(this.wire),
     }
 
     if (rpcName.includes(':')) {

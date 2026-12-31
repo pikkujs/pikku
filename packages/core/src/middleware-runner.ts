@@ -40,7 +40,7 @@ const sortByPriority = (
  * within a priority), and returns `main`'s result. A middleware that does not
  * call `next` stops the chain: `main` is never run and the result is
  * `undefined`. `servicesFor` picks the services one middleware is handed;
- * without it every middleware gets `services`.
+ * without it every middleware gets `services`. `wireFor` does so for the wire.
  * @internal
  */
 export const runMiddleware = async <
@@ -50,7 +50,8 @@ export const runMiddleware = async <
   wire: Parameters<Middleware>[1],
   middlewares: readonly Middleware[],
   main?: () => Promise<unknown>,
-  servicesFor?: (middleware: Middleware) => Parameters<Middleware>[0]
+  servicesFor?: (middleware: Middleware) => Parameters<Middleware>[0],
+  wireFor?: (middleware: Middleware) => Parameters<Middleware>[1]
 ): Promise<unknown> => {
   const sorted = isSortedByPriority(middlewares)
     ? middlewares
@@ -63,7 +64,7 @@ export const runMiddleware = async <
       const middleware = sorted[index]!
       return await middleware(
         servicesFor ? servicesFor(middleware) : services,
-        wire,
+        wireFor ? wireFor(middleware) : wire,
         () => dispatch(index + 1)
       )
     } else if (main) {
@@ -127,6 +128,39 @@ export const addGlobalMiddleware = <
 }
 
 /**
+ * Whether a middleware around an addon's function is one of the application's
+ * globals or HTTP groups.
+ */
+const isAppMiddleware = (): ((middleware: CorePikkuMiddleware) => boolean) => {
+  const appGroups: readonly (readonly unknown[])[] = [
+    pikkuState(null, 'middleware', 'global'),
+    ...Object.values(pikkuState(null, 'middleware', 'httpGroup')),
+  ]
+  return (middleware) => appGroups.some((group) => group.includes(middleware))
+}
+
+/**
+ * The wire each middleware around an addon's function is handed: `appWire` for
+ * the application's own, and the addon's for everything else. `fromApp` are
+ * those of the application's own route.
+ * @internal
+ */
+export const wireForAddonMiddleware = <Wire>(
+  addonWire: Wire,
+  appWire: Wire,
+  fromApp: readonly CorePikkuMiddleware[]
+): ((middleware: CorePikkuMiddleware) => Wire) => {
+  const isApp = isAppMiddleware()
+  const tagged = Object.values(pikkuState(null, 'middleware', 'tagGroup'))
+  return (middleware) =>
+    isApp(middleware) ||
+    fromApp.includes(middleware) ||
+    tagged.some((group) => (group as readonly unknown[]).includes(middleware))
+      ? appWire
+      : addonWire
+}
+
+/**
  * The services each middleware around an addon's function is handed. The
  * application's own globals and HTTP groups get the application's services;
  * everything else gets the addon's. `callerServices` stand in until the
@@ -138,18 +172,12 @@ export const servicesForAddonMiddleware = (
   addonServices: CoreSingletonServices,
   callerServices: CoreSingletonServices
 ): ((middleware: CorePikkuMiddleware) => CoreSingletonServices) => {
-  const appGroups: readonly (readonly unknown[])[] = [
-    pikkuState(null, 'middleware', 'global'),
-    ...Object.values(pikkuState(null, 'middleware', 'httpGroup')),
-  ]
+  const isApp = isAppMiddleware()
   // A call made from inside an addon carries that addon's services, so the
   // application's are read from its own state.
   const appServices =
     pikkuState(null, 'package', 'singletonServices') ?? callerServices
-  return (middleware) =>
-    appGroups.some((group) => group.includes(middleware))
-      ? appServices
-      : addonServices
+  return (middleware) => (isApp(middleware) ? appServices : addonServices)
 }
 
 /**

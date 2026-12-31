@@ -1,4 +1,7 @@
-import { createUserCredentialWireProps } from './credential-wire-props.js'
+import {
+  appViewOfWire,
+  setCredentialWireProps,
+} from './credential-wire-props.js'
 import { traceCacheService } from './trace-cache-service.js'
 import { beginChanges } from './abort-scope.js'
 import {
@@ -9,6 +12,7 @@ import {
   runMiddleware,
   combineMiddleware,
   servicesForAddonMiddleware,
+  wireForAddonMiddleware,
 } from '../middleware-runner.js'
 import {
   combineChannelMiddleware,
@@ -58,13 +62,9 @@ import {
 import { verifyScopes, withLiveScopes } from '../scopes.js'
 import { assertFeatureAvailable } from '../wirings/flag/assert-feature-available.js'
 import {
-  PikkuCredentialWireService,
+  type PikkuCredentialWireService,
   createWireServicesCredentialWireProps,
 } from '../services/credential-wire-service.js'
-import {
-  buildCredentialResolutions,
-  credentialOverrideAliases,
-} from '../wirings/credential/credential-overrides.js'
 import { defaultPikkuUserIdResolver } from '../services/pikku-user-id.js'
 import {
   createInvocationAudit,
@@ -444,49 +444,28 @@ export const runPikkuFunc = async <In = any, Out = any>(
         )
       : wire
 
-  const declaredCredentials = pikkuState(
-    funcPackageName ?? null,
-    'package',
-    'credentialsMeta'
-  )
-
-  // Set up early so middleware can use setCredential. An addon instance with
-  // credentialOverrides always gets a fresh alias-aware service, even when a
-  // parent credential service is already present on the wire.
-  if (addonInstance?.credentialOverrides) {
-    // Credentials belong to the consuming project, so resolve them via the
-    // project's credentialService (the addon's own singletons may not carry it).
-    const aliasedCredentialWireService = new PikkuCredentialWireService(
-      singletonServices.credentialService ??
-        resolvedSingletonServices.credentialService,
-      resolvedWire,
-      credentialOverrideAliases(addonInstance.credentialOverrides),
-      {
-        resolutions: buildCredentialResolutions(
-          declaredCredentials,
-          addonInstance.credentialOverrides
-        ),
-      }
-    )
+  // Set up early so middleware can use setCredential.
+  if (credentialWireService && !resolvedWire.getCredentials) {
     Object.assign(
       resolvedWire,
-      createWireServicesCredentialWireProps(aliasedCredentialWireService)
-    )
-  } else if (!resolvedWire.getCredentials) {
-    Object.assign(
-      resolvedWire,
-      credentialWireService
-        ? createWireServicesCredentialWireProps(credentialWireService)
-        : createUserCredentialWireProps(
-            resolvedSingletonServices.credentialService,
-            resolvedWire,
-            funcPackageName ?? null
-          )
+      createWireServicesCredentialWireProps(credentialWireService)
     )
   }
+  setCredentialWireProps(
+    resolvedWire,
+    singletonServices.credentialService ??
+      resolvedSingletonServices.credentialService,
+    funcPackageName ?? null,
+    addonInstance
+  )
 
   const resolvedAuditConfig = resolveAuditConfig(funcConfig.audit)
   const invocationWire = resolvedWire as PikkuWire
+  const appWire = appViewOfWire(
+    invocationWire,
+    funcPackageName ?? null,
+    addonInstance
+  )
   // A wire no runner gave a trace is the root of one.
   const rootTrace = !invocationWire.trace
   if (rootTrace) {
@@ -703,7 +682,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
       if (!funcMeta.singletonServicesOnly && !reusedWireServices) {
         wireServices = (await resolvedCreateWireServices?.(
           resolvedSingletonServices,
-          invocationWire
+          // The app's own factory, when the addon brings none.
+          packageCreateWireServices ? invocationWire : appWire
         )) as Record<string, unknown> | undefined
       }
       const invocationWireServices = funcMeta.singletonServicesOnly
@@ -930,6 +910,14 @@ export const runPikkuFunc = async <In = any, Out = any>(
             ? servicesForAddonMiddleware(
                 resolvedSingletonServices,
                 singletonServices
+              )
+            : undefined,
+          funcPackageName
+            ? wireForAddonMiddleware(
+                invocationWire,
+                appWire,
+                // On a route of the app that refers to an addon's function.
+                packageName ? [] : (wireMiddleware ?? [])
               )
             : undefined
         )

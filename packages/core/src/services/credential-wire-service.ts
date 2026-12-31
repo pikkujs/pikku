@@ -2,6 +2,7 @@ import { isSecretValue } from '../classification/secret-value.js'
 import type { CredentialService } from './credential-service.js'
 import { defaultPikkuUserIdResolver } from './pikku-user-id.js'
 import type { PikkuRawWire } from '../types/core.types.js'
+import type { AddonInstance } from '../wirings/addon/addon-runner.js'
 
 /**
  * Where one credential's value is read from. Decided by what the credential IS
@@ -31,10 +32,12 @@ export class PikkuCredentialWireService {
   private loadPromise: Promise<void> | undefined
 
   constructor(
-    private credentialService?: CredentialService,
+    private credentialService?: Pick<CredentialService, 'get' | 'getAll'>,
     private wire?: PikkuRawWire,
     private aliases?: Record<string, string>,
-    private resolution?: CredentialResolutionConfig
+    private resolution?: CredentialResolutionConfig,
+    /** What `set` wrote. Shared by the services of one call. */
+    private assigned: Record<string, unknown> = {}
   ) {}
 
   private resolveName(name: string): string {
@@ -47,20 +50,25 @@ export class PikkuCredentialWireService {
    * raw material, and storing the wrapper would make that a lie.
    */
   set(name: string, value: unknown): void {
-    this.credentials[this.resolveName(name)] = isSecretValue(value)
+    this.assigned[this.resolveName(name)] = isSecretValue(value)
       ? value.reveal()
       : value
   }
 
   get<T = unknown>(name: string): T | null | Promise<T | null> {
     const key = this.resolveName(name)
-    if (this.loaded) return (this.credentials[key] as T) ?? null
-    return this.lazyLoad().then(() => (this.credentials[key] as T) ?? null)
+    const read = () => (this.current()[key] as T) ?? null
+    return this.loaded ? read() : this.lazyLoad().then(read)
   }
 
   getAll(): Record<string, unknown> | Promise<Record<string, unknown>> {
-    if (this.loaded) return this.credentials
-    return this.lazyLoad().then(() => this.credentials)
+    if (this.loaded) return this.current()
+    return this.lazyLoad().then(() => this.current())
+  }
+
+  /** What `set` wrote goes before what was loaded, also when it came later. */
+  private current(): Record<string, unknown> {
+    return Object.assign(this.credentials, this.assigned)
   }
 
   getScoped(
@@ -68,6 +76,7 @@ export class PikkuCredentialWireService {
   ): Record<string, unknown> | Promise<Record<string, unknown>> {
     const buildScoped = () => {
       const scoped: Record<string, unknown> = {}
+      this.current()
       for (const name of allowedNames) {
         if (name in this.credentials) {
           scoped[name] = this.credentials[name]
@@ -108,9 +117,7 @@ export class PikkuCredentialWireService {
         }
       }
       await this.loadDeploymentCredentials(fetched)
-      for (const [name, value] of fetched) {
-        if (!(name in this.credentials)) this.credentials[name] = value
-      }
+      for (const [name, value] of fetched) this.credentials[name] = value
     }
     this.loaded = true
   }
@@ -139,7 +146,7 @@ export class PikkuCredentialWireService {
     if (!this.credentialService) return
 
     for (const [name, resolution] of Object.entries(resolutions)) {
-      if (resolution.mode === 'wire' || name in this.credentials) continue
+      if (resolution.mode === 'wire' || name in this.assigned) continue
 
       const value = await this.credentialService.get(name)
       if (value !== null) {
@@ -184,4 +191,78 @@ export function createLazyCredentialWireProps(
     getCredential: <T = unknown>(name: string) => resolve().get<T>(name),
     getCredentials: () => resolve().getAll(),
   }
+}
+
+export type CredentialWireProps = Required<
+  Pick<PikkuRawWire, 'getCredential' | 'getCredentials' | 'setCredential'>
+>
+
+type CredentialOrigin = {
+  /** The addon instance the accessors were made for, or null for the app. */
+  viewer: string | null
+  /** The application's store the call reads from. */
+  credentials: CredentialService | undefined
+  /** The accessor made together with these, to tell when it was replaced. */
+  getCredential: CredentialWireProps['getCredential']
+  /** Whether the accessors serve `viewer` for the user of `wire` as they are. */
+  isFor: (wire: PikkuRawWire, viewer: string | null) => boolean
+  /** Whether `wire` names a user, and another one than this call's. */
+  isForAnotherUser: (wire: PikkuRawWire) => boolean
+  /** The same call's credentials, as another package sees them. */
+  viewFor: (
+    wire: PikkuRawWire,
+    packageName: string | null,
+    addonInstance?: AddonInstance
+  ) => Partial<CredentialWireProps>
+}
+
+/**
+ * Where the accessors on a wire came from. Kept beside them and not on the
+ * wire, so an addon that holds its own view cannot get to the app's.
+ */
+const origins = new WeakMap<object, CredentialOrigin>()
+
+export const setCredentialOrigin = (
+  getCredentials: CredentialWireProps['getCredentials'],
+  origin: CredentialOrigin
+): void => {
+  origins.set(getCredentials, origin)
+}
+
+/** What core gave the addon whose function runs on a wire. */
+const addonAccessors = new WeakMap<object, Partial<CredentialWireProps>>()
+
+export const setAddonAccessors = (
+  wire: PikkuRawWire,
+  accessors: Partial<CredentialWireProps> | undefined
+): void => {
+  if (accessors) addonAccessors.set(wire, accessors)
+  else addonAccessors.delete(wire)
+}
+
+/**
+ * What a call made on `wire` takes its credentials from. An addon can replace
+ * the accessors on its own wire. Passed on, they would be read by, and be given
+ * what is set by, the app and other addons, so a call takes those core made.
+ */
+export const passedOnCredentials = (
+  wire: PikkuRawWire
+): Partial<CredentialWireProps> | undefined => addonAccessors.get(wire)
+
+export const credentialOriginOf = (
+  wire: PikkuRawWire
+): CredentialOrigin | undefined => {
+  const { getCredentials } = addonAccessors.get(wire) ?? wire
+  return getCredentials ? origins.get(getCredentials) : undefined
+}
+
+/**
+ * The same wire with the credentials the app sees, for what the app configured
+ * itself: the token of a remote addon, and the key an agent runs on.
+ */
+export const withAppCredentials = (wire: PikkuRawWire): PikkuRawWire => {
+  const origin = credentialOriginOf(wire)
+  return !origin || origin.viewer === null
+    ? wire
+    : { ...wire, ...origin.viewFor(wire, null) }
 }
