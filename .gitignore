@@ -173,6 +173,7 @@ verifiers/workflows/db/
 # The addon-openapi verifier scaffolds each spec into its own Pikku project
 # here, wiping and regenerating them on every run.
 verifiers/addon-openapi/generated/
+verifiers/addon-dependencies/*/sealed/
 
 # This repo's OWN OKF knowledge bundle: untracked on purpose. It holds commercial
 # strategy, open security findings and memories from unrelated repos, and
