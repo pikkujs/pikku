@@ -1,4 +1,4 @@
-import type { CoreUserSession } from '../types/core.types.js'
+import type { CoreUserSession, PikkuRawWire } from '../types/core.types.js'
 import type { SessionStore } from './session-store.js'
 
 /**
@@ -101,21 +101,25 @@ export function createMiddlewareSessionWireProps<
   UserSession extends CoreUserSession,
 >(session: SessionService<UserSession>) {
   return {
-    session: session.get() as UserSession | undefined,
+    session: session.get(),
     ...createSessionAccessors(session),
   }
 }
 
-export function createFunctionSessionWireProps<
-  UserSession extends CoreUserSession,
->(session: SessionService<UserSession>) {
-  return {
-    session: session.freezeInitial(),
-    ...createSessionAccessors(session),
-  }
+export function attachFunctionSession(
+  wire: PikkuRawWire,
+  session: SessionService<CoreUserSession>
+) {
+  const bound = createSessionAccessors(session)
+  wire.session = session.freezeInitial()
+  wire.setSession = bound.setSession
+  wire.setInitialSession = bound.setInitialSession
+  wire.clearSession = bound.clearSession
+  wire.getSession = bound.getSession
+  wire.hasSessionChanged = bound.hasSessionChanged
 }
 
-export function createSessionAccessors<UserSession extends CoreUserSession>(
+function bindSessionAccessors<UserSession extends CoreUserSession>(
   session: SessionService<UserSession>
 ) {
   return {
@@ -125,4 +129,20 @@ export function createSessionAccessors<UserSession extends CoreUserSession>(
     getSession: () => session.get(),
     hasSessionChanged: () => session.sessionChanged,
   }
+}
+
+type SessionAccessors<S extends CoreUserSession> = ReturnType<
+  typeof bindSessionAccessors<S>
+>
+const accessors = new WeakMap<object, SessionAccessors<any>>()
+
+function createSessionAccessors<S extends CoreUserSession>(
+  session: SessionService<S>
+): SessionAccessors<S> {
+  let bound = accessors.get(session)
+  if (!bound) {
+    bound = bindSessionAccessors(session)
+    accessors.set(session, bound)
+  }
+  return bound
 }

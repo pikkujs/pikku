@@ -19,6 +19,11 @@ are rebuilt per invocation (wire services, audit, trace-scoped queue and schedul
 wrappers, the analytics accessor) and still go through uncached `withoutSecrets`;
 caching them would pin a per-request object.
 
+Install the lazy analytics getter on the final function services object after
+`withoutSecrets`. Its object spread reads enumerable getters. Installing the
+getter before that copy creates an analytics log even for a function that only
+reads the logger.
+
 The view is a snapshot. A service added to or replaced on the singleton services
 object after the first request is not seen by permissions. Singleton services are
 assembled at startup and not mutated afterwards; a test that swaps one on a shared

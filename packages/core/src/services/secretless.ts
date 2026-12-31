@@ -23,7 +23,14 @@ export const withoutSecrets = <T extends object>(
   if (!('secrets' in services)) {
     return services as SecretlessServices<T>
   }
-  const stripped = { ...services } as Record<string, unknown>
+  return protectInvocationSecrets({ ...services }, context)
+}
+
+/** Install the guard on a private copy owned by the invocation. */
+export const protectInvocationSecrets = <T extends object>(
+  stripped: T,
+  context: string
+): SecretlessServices<T> => {
   Object.defineProperty(stripped, 'secrets', {
     get() {
       throw new SecretAccessDeniedError(context)

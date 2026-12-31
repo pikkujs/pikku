@@ -21,6 +21,7 @@ const operators = new Map(
     AsteriskToken: '*',
   })
 )
+const arithmetic = new Set(['+', '-', '*'])
 const reads = new Map(
   Object.entries({
     get: 2,
@@ -153,6 +154,19 @@ export function compileAtomic({
     if (write) writing = true
     return `store.${op}(${argsLua.join(', ')})`
   }
+  function condition(n: Node): string {
+    if (n.kind === 'ParenthesizedExpression') {
+      return condition(parts(n, n.kind, 1)[0])
+    }
+    const value = expr(n)
+    if (n.kind === 'TrueKeyword' || n.kind === 'FalseKeyword') return value
+    if (n.kind === 'BinaryExpression') {
+      const [, token] = parts(n, n.kind, 3)
+      // Comparisons return booleans. Logical operands are checked recursively.
+      if (!arithmetic.has(operators.get(token.kind)!)) return value
+    }
+    return `boolean(${value})`
+  }
   function expr(n: Node): string {
     switch (n.kind) {
       case 'Identifier':
@@ -184,12 +198,12 @@ export function compileAtomic({
         const op =
           operators.get(token.kind) ??
           fail(`Unsupported operator ${token.kind}`)
+        if (op === 'and' || op === 'or')
+          return `(${condition(a)} ${op} ${condition(b)})`
         const left = expr(a)
         const right = expr(b)
-        if (['+', '-', '*'].includes(op))
+        if (arithmetic.has(op))
           return `integer(integer(${left}) ${op} integer(${right}))`
-        if (op === 'and' || op === 'or')
-          return `(boolean(${left}) ${op} boolean(${right}))`
         return `(${left} ${op} ${right})`
       }
       case 'ObjectLiteralExpression': {
@@ -210,6 +224,9 @@ export function compileAtomic({
         return fail(`Unsupported expression ${n.kind}`)
     }
   }
+  // Loops are top-level and inputs are immutable. Reaching a second loop
+  // over the same list means the first one already checked its bound.
+  const checkedLists = new Set<string>()
   function statement(n: Node, inLoop = false): string {
     switch (n.kind) {
       case 'ReturnStatement':
@@ -230,7 +247,7 @@ export function compileAtomic({
       case 'IfStatement': {
         if (writing) fail('All guard returns must precede writes')
         const [check, branch] = parts(n, n.kind, 2)
-        const when = `boolean(${expr(check)})`
+        const when = condition(check)
         const body = branch.kind === 'Block' ? parts(branch, 'Block') : [branch]
         const ret = body.at(-1)
         if (ret?.kind !== 'ReturnStatement') fail('End a guard with a return')
@@ -267,7 +284,10 @@ export function compileAtomic({
           fail('Check every item in one loop, then write in a second')
         locals.clear()
         for (const [k, v] of scope) locals.set(k, v)
-        return `for _, ${item} in ipairs(list(${expr(source)})) do\n${loop.join('\n')}\nend`
+        const ref = expr(source)
+        const iterable = checkedLists.has(ref) ? ref : `list(${ref})`
+        checkedLists.add(ref)
+        return `for _, ${item} in ipairs(${iterable}) do\n${loop.join('\n')}\nend`
       }
       default:
         return fail(`Unsupported statement ${n.kind}`)

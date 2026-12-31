@@ -79,8 +79,9 @@ export const openFunctionSpan = (
   logger: Logger,
   wire: PikkuWire,
   wireType: PikkuWiringTypes,
-  attributes: Record<string, SpanAttributeValue>,
-  name?: string
+  getAttributes: () => Record<string, SpanAttributeValue>,
+  name?: string,
+  httpRoot = false
 ): FunctionSpan | undefined => {
   const trace = wire.trace
   if (
@@ -89,11 +90,7 @@ export const openFunctionSpan = (
     tracer.active === false ||
     isTracerDisabled(tracer)
   ) {
-    if (
-      wireType === 'http' &&
-      attributes['pikku.trace.root'] === true &&
-      tracer
-    ) {
+    if (httpRoot && tracer) {
       try {
         tracer.onSkippedHttpRoot?.()
       } catch (error) {
@@ -107,7 +104,7 @@ export const openFunctionSpan = (
     // The live feed classifies a hop when its start arrives. A later update
     // cannot tell it that this RPC belongs to a workflow.
     const step = workflowStepOfTrace(trace)
-    const startAttributes = { ...stamped, ...attributes }
+    const startAttributes = { ...stamped, ...getAttributes() }
     if (step) {
       startAttributes['pikku.workflow.run_id'] = step.runId
       startAttributes['pikku.workflow.step'] = step.stepId

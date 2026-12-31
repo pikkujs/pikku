@@ -22,7 +22,10 @@ const register = (name: string, func: (...args: any[]) => unknown) => {
   }
 }
 
-export const runApp = async (services: { logger: Logger; tracer: Tracer }) => {
+export const runApp = async (
+  services: { logger: Logger; tracer: Tracer },
+  trace = createTrace()
+) => {
   resetPikkuState()
   const run = (
     wireType: 'http' | 'rpc',
@@ -50,7 +53,6 @@ export const runApp = async (services: { logger: Logger; tracer: Tracer }) => {
     throw new Error(ERROR_MESSAGE)
   })
 
-  const trace = createTrace()
   await run('http', 'createInvoice', {
     trace,
     http: {

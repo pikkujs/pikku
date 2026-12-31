@@ -122,6 +122,9 @@ const resolveGlobalPermissions = (
   return resolved
 }
 
+export const hasGlobalPermissions = (packageName: string | null) =>
+  resolveGlobalPermissions(packageName).length > 0
+
 const asGroup = (
   entry: CorePermissionGroup | CorePikkuPermission
 ): CorePermissionGroup =>

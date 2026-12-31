@@ -51,7 +51,7 @@ const services = (extra: Record<string, unknown> = {}) => {
     info: (message: unknown) => logs.push({ level: 'info', message, scope }),
     warn: (message: unknown) => logs.push({ level: 'warn', message, scope }),
     error: (message: unknown) => logs.push({ level: 'error', message, scope }),
-    debug() {},
+    debug: (message: unknown) => logs.push({ level: 'debug', message, scope }),
     setLevel() {},
     scope: (traceId: string) => make(traceId),
   })
@@ -77,6 +77,20 @@ describe('an HTTP trace id is generated only where it is read', () => {
   })
   afterEach(() => {
     ;(globalThis.crypto as any).getRandomValues = realGetRandomValues
+  })
+
+  test('matched routes are logged only at debug without drawing a trace id', async () => {
+    const logs = services()
+    wire('/plain', async () => ({ ok: true }))
+
+    assert.equal((await get('/plain')).status, 200)
+
+    const message = 'Matched route: /plain | method: GET | auth: false'
+    assert.deepEqual(
+      logs.filter((log) => log.message === message).map((log) => log.level),
+      ['debug']
+    )
+    assert.equal(idDraws, 0)
   })
 
   test('a successful request with no tracer and no traceparent draws no trace id', async () => {

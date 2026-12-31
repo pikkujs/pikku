@@ -5,7 +5,9 @@ import '../../../.pikku/pikku-bootstrap.gen.js'
 import { fetch, PikkuFetchHTTPRequest } from '@pikku/core/http'
 import { PikkuFetchHTTPResponse } from '@pikku/core/http'
 import { runLocalChannel } from '@pikku/core/channel/local'
-import { pikkuState } from '@pikku/core/state'
+import { rpcService } from '@pikku/core/rpc'
+import { getSingletonServices, pikkuState } from '@pikku/core/state'
+import { runPikkuFunc } from '@pikku/core/function'
 import {
   auditedStoresClosed,
   closedStamps,
@@ -37,6 +39,103 @@ describe('wire services verifier', () => {
     const before = wireServicesBuilt()
     assert.equal(await get('/wire-services/singletons-only'), 'singleton')
     assert.equal(wireServicesBuilt(), before)
+  })
+
+  test('local RPC only looks up the app wire factory for a function that needs it', async () => {
+    const services = pikkuState(null, 'package', 'singletonServices')!
+    const rpc = rpcService.getContextRPCService(services, {})
+    const factories = pikkuState(null, 'package', 'factories')!
+    let reads = 0
+    pikkuState(null, 'package', 'factories', {
+      ...factories,
+      get createWireServices() {
+        reads++
+        return factories.createWireServices
+      },
+    })
+    try {
+      assert.equal(await rpc.invoke('readsSingletonsOnly', null), 'singleton')
+      assert.equal(reads, 0)
+      assert.equal(
+        typeof (await rpc.invoke('readsWireService', null)),
+        'string'
+      )
+      assert.equal(reads, 1)
+    } finally {
+      pikkuState(null, 'package', 'factories', factories)
+    }
+  })
+
+  test('a channel-less invocation never resolves inherited channel middleware', async () => {
+    const result = await runPikkuFunc(
+      'rpc',
+      'withoutChannel',
+      'readsSingletonsOnly',
+      {
+        singletonServices: getSingletonServices(),
+        data: () => undefined,
+        wire: {},
+        inheritedChannelMiddleware: [
+          {
+            type: 'tag',
+            get tag(): string {
+              throw new Error('Resolved channel metadata without a channel')
+            },
+          },
+        ],
+      }
+    )
+    assert.equal(result, 'singleton')
+  })
+
+  test('singleton dispatch leaves the wire factory unresolved', async () => {
+    const factories = pikkuState(null, 'package', 'factories')
+    let lookups = 0
+    pikkuState(null, 'package', 'factories', {
+      ...factories,
+      get createWireServices() {
+        lookups++
+        return factories?.createWireServices
+      },
+    })
+    try {
+      const invoke = () =>
+        runPikkuFunc('rpc', 'readsSingletonsOnly', 'readsSingletonsOnly', {
+          singletonServices: getSingletonServices(),
+          data: () => undefined,
+          wire: {},
+        })
+      assert.equal(await invoke(), 'singleton')
+      assert.equal(await invoke(), 'singleton')
+      assert.equal(lookups, 0)
+    } finally {
+      pikkuState(null, 'package', 'factories', factories)
+    }
+  })
+
+  test('a function that never reads analytics skips its setup', async () => {
+    const services = pikkuState(null, 'package', 'singletonServices')!
+    const previous = Object.getOwnPropertyDescriptor(
+      services,
+      'analyticsIdentity'
+    )
+    let reads = 0
+    Object.defineProperty(services, 'analyticsIdentity', {
+      configurable: true,
+      enumerable: false,
+      get() {
+        reads++
+        return undefined
+      },
+    })
+    try {
+      assert.equal(await get('/wire-services/singletons-only'), 'singleton')
+      assert.equal(reads, 0)
+    } finally {
+      if (previous)
+        Object.defineProperty(services, 'analyticsIdentity', previous)
+      else delete services.analyticsIdentity
+    }
   })
 
   test('an audited function gets the factory’s replacement for a singleton', async () => {

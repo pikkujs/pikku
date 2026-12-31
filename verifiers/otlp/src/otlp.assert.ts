@@ -48,6 +48,26 @@ const receiver = async () => {
 const quiet = new ConsoleLogger()
 quiet.setLevel(5)
 
+test('an empty sink registry skips span metadata on the two-hop app', async () => {
+  const telemetry = createRuntimeTelemetry(
+    {},
+    { logger: quiet, serviceName: 'verifier' }
+  )
+  let parentReads = 0
+  try {
+    await runApp(telemetry, {
+      ...createTrace(),
+      get parentSpanId() {
+        parentReads++
+        return undefined
+      },
+    })
+    assert.equal(parentReads, 0)
+  } finally {
+    await telemetry.close()
+  }
+})
+
 describe('createRuntimeTelemetry against a real HTTP receiver', () => {
   test('a two-hop app exports its spans, logs and process metrics as protobuf', async () => {
     const sink = await receiver()
