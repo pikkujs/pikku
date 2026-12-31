@@ -165,7 +165,7 @@ test('the built-in providers know that nothing was sent when they never got to i
 })
 
 test('a delivery keeps the reason, never what the provider wrote', async () => {
-  const wrote = Object.assign(new Error('ops@example.com, key abc'), {
+  const wrote = Object.assign(new Error('ops@example.com, key xyz'), {
     status: 401,
   })
   const { router, deliveryId, dispatch, target } = await setup(false, [wrote])
@@ -175,7 +175,7 @@ test('a delivery keeps the reason, never what the provider wrote', async () => {
   assert.equal(history.at(-1)!.reason, 'credential')
   assert.doesNotMatch(
     JSON.stringify(await router.get('admin', deliveryId)),
-    /example\.com|abc/
+    /example\.com|xyz/
   )
 })
 
