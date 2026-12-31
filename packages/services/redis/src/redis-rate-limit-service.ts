@@ -57,7 +57,9 @@ export class RedisRateLimitService implements RateLimitService {
     } else {
       this.redis = new Redis(connectionOrConfig ?? {})
     }
-    this.prefix = `{${config.keyPrefix ?? 'pikku'}:rate-limit}`
+    const keyPrefix = config.keyPrefix ?? 'pikku'
+    // First as it is, for a login limited to it, then as the cluster's hash tag.
+    this.prefix = `${keyPrefix}:{${keyPrefix}:rate-limit}`
   }
 
   async hit(
@@ -70,9 +72,10 @@ export class RedisRateLimitService implements RateLimitService {
     const now = Date.now()
     const store = await this.open()
     const { allowed, count, retryAfterMs } = await store.run(hitRateLimit, {
-      window: `window:${key}`,
+      // Valkey's JSON reader refuses half a surrogate pair.
+      window: `window:${key}`.toWellFormed(),
       refused: `refused:${Math.floor(now / DAY_MS)}`,
-      total: `${Math.floor((now % DAY_MS) / HOUR_MS)}:${scope}`,
+      total: `${Math.floor((now % DAY_MS) / HOUR_MS)}:${scope}`.toWellFormed(),
       limit,
       windowMs,
       keepMs: KEEP_MS,
