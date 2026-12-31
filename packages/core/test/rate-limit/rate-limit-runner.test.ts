@@ -62,6 +62,16 @@ describe('enforceRateLimit', () => {
     for (let i = 0; i < 5; i++) await enforceRateLimit(check(limiter))
   })
 
+  test('totals a refusal under its route, without the caller', async () => {
+    addGlobalRateLimiter({ ...LIMIT_TWO, limit: 1 })
+    const limiter = new InMemoryRateLimitService()
+    await enforceRateLimit(check(limiter))
+    await assert.rejects(enforceRateLimit(check(limiter)))
+    const [total, ...rest] = await limiter.refusals({ since: 0 })
+    assert.deepEqual(rest, [])
+    assert.deepEqual([total?.scope, total?.count], ['http:post:/contact', 1])
+  })
+
   test('admits the limit, then refuses with a 429 carrying retryAfterMs', async () => {
     addGlobalRateLimiter(LIMIT_TWO)
     const limiter = new InMemoryRateLimitService()
