@@ -58,8 +58,9 @@ secrets over those variables and the installed schema package's service when
 the host did not. So a secret backend (`AWSSecrets`, `RedisSecretService`,
 `MongoDBSecretService`), a logger (`PinoLogger`) and a schema service the
 project wants instead of the default go in the platform services module.
-`config` is the factory's first parameter. Only `jwt` is still built in
-`pikkuServices`: its signing keys are the app's. Stores with no core key
+`config` is the factory's first parameter. Only `jwt` and
+`messagingHost` are built in `pikkuServices`: the signing keys and the messages
+are the app's. Stores with no core key
 (`channelStore`, a `PikkuMongoDB` handle) are the app's own and stay there too.
 
 There is no config key for choosing a backend: the host picks the module. A

@@ -65,7 +65,15 @@ export const serializePackageFactories = (
     factoryEntries.push(`  createWireServices,`)
   }
 
-  if (factoryEntries.length === 0 && !bindNamedServices) {
+  // Without a factory its functions still read what it declares, and may read
+  // nothing that is not declared here.
+  if (
+    factoryEntries.length === 0 &&
+    !bindNamedServices &&
+    !declaredSecrets?.length &&
+    !declaredVariables?.length &&
+    !Object.keys(credentialsMeta ?? {}).length
+  ) {
     return null
   }
 

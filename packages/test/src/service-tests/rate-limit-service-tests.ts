@@ -50,7 +50,9 @@ export const defineRateLimitServiceTests = (
       const refused = await limiter.hit('k', 1, HOUR)
       assert.equal(refused.allowed, false)
       assert.ok(refused.retryAfterMs > 0 && refused.retryAfterMs <= HOUR)
-      assert.equal(refused.resetAt.getTime(), hit.resetAt.getTime())
+      // A store that answers with the time left is off by its own round trips.
+      const drift = refused.resetAt.getTime() - hit.resetAt.getTime()
+      assert.ok(Math.abs(drift) < 1_000, `resetAt moved by ${drift}ms`)
     })
 
     test('a new window opens once the last one ends', async () => {
@@ -69,6 +71,32 @@ export const defineRateLimitServiceTests = (
         Array.from({ length: 50 }, () => limiter.hit('burst', 10, HOUR))
       )
       assert.equal(hits.filter((h) => h.allowed).length, 10)
+    })
+
+    test('totals the refusals of a scope, whoever the caller was', async (t) => {
+      const limiter = await create()
+      if (!limiter.refusals) return t.skip('keeps no refusal totals')
+      const since = Date.now()
+      assert.deepEqual(await limiter.refusals({ since }), [])
+      for (const caller of ['a', 'b'])
+        for (let i = 0; i < 3; i++)
+          await limiter.hit(`contact:${caller}`, 1, HOUR, 'http:post:/contact')
+      await limiter.hit('order', 1, HOUR, 'http:post:/order')
+      await limiter.hit('order', 1, HOUR, 'http:post:/order')
+      // Two hours when the clock passes one while this runs.
+      const totals = new Map<string, number>()
+      for (const { scope, hour, count } of await limiter.refusals({ since })) {
+        assert.equal(hour % HOUR, 0)
+        totals.set(scope, (totals.get(scope) ?? 0) + count)
+      }
+      assert.deepEqual(Object.fromEntries(totals), {
+        'http:post:/contact': 4,
+        'http:post:/order': 1,
+      })
+      assert.deepEqual(
+        await limiter.refusals({ since: Date.now() + 2 * HOUR }),
+        []
+      )
     })
 
     test('rejects a limit or window it cannot count against', async () => {

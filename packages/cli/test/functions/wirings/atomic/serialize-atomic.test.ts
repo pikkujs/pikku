@@ -24,6 +24,11 @@ test('atomic declarations compile only closed, bounded operations', async (t) =>
     stale:
       "await store.set('rows', id, 'a'); const row = await store.read('rows', id)",
     late: "await store.increment('stock', id, units); if (units > 1) return false",
+    openGuard: "if (units > 1) { await store.increment('stock', id, 1) }",
+    guardRead:
+      "if (units > 1) { await store.increment('stock', id, 1); const n = await store.get('stock', id); return false }",
+    guardAfterItem:
+      "for (const item of items) { if (item.units > 1) return false; await store.decrement('stock', item.id, item.units) }",
     nested: 'for (const a of items) { for(const b of items) {} }',
   }
   const declaration = (name: string, body: string) =>
@@ -39,16 +44,26 @@ test('atomic declarations compile only closed, bounded operations', async (t) =>
         'valid',
         "const stock = await store.get('stock', id); if(stock < units) return false; await store.decrement('stock', id, units)"
       ),
+      declaration(
+        'refuse',
+        "const used = await store.get('window', id); if (used >= units) { await store.increment('refused', id, 1); await store.expire('refused', 1000); return false } await store.increment('window', id, 1)"
+      ),
       ...Object.entries(cases).map(([name, body]) => declaration(name, body)),
     ].join('\n')
   )
   const state = await inspect(createRecordingLogger(), [file], { rootDir })
   const ops = state.atomicFunctions!
-  assert.equal(ops.length, 1 + Object.keys(cases).length)
-  const [first, ...bad] = ops
+  assert.equal(ops.length, 2 + Object.keys(cases).length)
+  const [first, refuse, ...bad] = ops
   const valid = compileAtomic(first!)
   assert.deepEqual(valid.keys, ['stock'])
   assert.match(valid.lua, /store.decrement/)
+  const { lua, keys } = compileAtomic(refuse!)
+  assert.deepEqual(keys, ['window', 'refused'])
+  assert.match(
+    lua,
+    /then store\.increment\(keys\[2\], data\["id"\], 1\)\nstore\.expire\(keys\[2\], 1000\)\nreturn false end\nstore\.increment\(keys\[1\], data\["id"\], 1\)\nreturn true$/
+  )
   assert.equal(Object.hasOwn(state.functions.meta, 'valid'), false)
   assert.throws(
     () => compileAtomic(bad.find((entry) => entry.name === 'effect')!),

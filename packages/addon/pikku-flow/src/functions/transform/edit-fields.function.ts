@@ -1,5 +1,11 @@
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
+import {
+  assertFieldPath,
+  deleteNestedValue,
+  getNestedValue,
+  setNestedValue,
+} from '../../field-path.js'
 
 const FieldOperationSchema = z.object({
   field: z
@@ -36,60 +42,6 @@ export const EditFieldsOutput = z
   .record(z.string(), z.unknown())
   .describe('The transformed object')
 
-const setNestedValue = (
-  obj: Record<string, unknown>,
-  path: string,
-  value: unknown
-): void => {
-  const keys = path.split('.')
-  let current = obj
-  for (let i = 0; i < keys.length - 1; i++) {
-    const key = keys[i]
-    if (
-      !(key in current) ||
-      typeof current[key] !== 'object' ||
-      current[key] === null
-    ) {
-      current[key] = {}
-    }
-    current = current[key] as Record<string, unknown>
-  }
-  current[keys[keys.length - 1]] = value
-}
-
-const getNestedValue = (
-  obj: Record<string, unknown>,
-  path: string
-): unknown => {
-  const keys = path.split('.')
-  let current: unknown = obj
-  for (const key of keys) {
-    if (current === null || typeof current !== 'object') return undefined
-    current = (current as Record<string, unknown>)[key]
-  }
-  return current
-}
-
-const deleteNestedValue = (
-  obj: Record<string, unknown>,
-  path: string
-): void => {
-  const keys = path.split('.')
-  let current = obj
-  for (let i = 0; i < keys.length - 1; i++) {
-    const key = keys[i]
-    if (
-      !(key in current) ||
-      typeof current[key] !== 'object' ||
-      current[key] === null
-    ) {
-      return
-    }
-    current = current[key] as Record<string, unknown>
-  }
-  delete current[keys[keys.length - 1]]
-}
-
 export const editFields = pikkuSessionlessFunc({
   description: 'Modify, add, or remove item fields',
   node: { displayName: 'Edit Fields', category: 'Transform', type: 'action' },
@@ -108,6 +60,7 @@ export const editFields = pikkuSessionlessFunc({
           break
         case 'rename':
           if (op.newName) {
+            assertFieldPath(op.newName)
             const value = getNestedValue(result, op.field)
             deleteNestedValue(result, op.field)
             setNestedValue(result, op.newName, value)

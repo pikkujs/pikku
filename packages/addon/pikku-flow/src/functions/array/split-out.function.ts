@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
+import { deleteNestedValue, getNestedValue } from '../../field-path.js'
 
 export const SplitOutInput = z.object({
   item: z
@@ -24,41 +25,6 @@ export const SplitOutOutput = z.object({
 
 type Output = z.infer<typeof SplitOutOutput>
 
-const getNestedValue = (
-  obj: Record<string, unknown>,
-  path: string
-): unknown => {
-  const keys = path.split('.')
-  let current: unknown = obj
-  for (const key of keys) {
-    if (current === null || typeof current !== 'object') return undefined
-    current = (current as Record<string, unknown>)[key]
-  }
-  return current
-}
-
-const deleteNestedValue = (
-  obj: Record<string, unknown>,
-  path: string
-): Record<string, unknown> => {
-  const result = JSON.parse(JSON.stringify(obj))
-  const keys = path.split('.')
-  let current = result
-  for (let i = 0; i < keys.length - 1; i++) {
-    const key = keys[i]
-    if (
-      !(key in current) ||
-      typeof current[key] !== 'object' ||
-      current[key] === null
-    ) {
-      return result
-    }
-    current = current[key] as Record<string, unknown>
-  }
-  delete current[keys[keys.length - 1]]
-  return result
-}
-
 export const splitOut = pikkuSessionlessFunc({
   description: 'Turn a list inside item(s) into separate items',
   node: { displayName: 'Split Out', category: 'Array', type: 'action' },
@@ -72,9 +38,10 @@ export const splitOut = pikkuSessionlessFunc({
       return { items: [data.item] }
     }
 
-    const parentWithoutArray = includeParent
-      ? deleteNestedValue(data.item, data.field)
+    const parentWithoutArray: Record<string, unknown> = includeParent
+      ? JSON.parse(JSON.stringify(data.item))
       : {}
+    deleteNestedValue(parentWithoutArray, data.field)
 
     const items = arrayValue.map((element) => {
       if (

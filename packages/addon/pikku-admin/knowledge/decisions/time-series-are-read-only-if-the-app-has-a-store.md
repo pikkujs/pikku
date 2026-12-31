@@ -24,6 +24,9 @@ holds both.
 app's `graph` provider through `ifPresent.graph`, for the same reason: naming it
 would make every app that wires admin create the two graph tables.
 
+**Rate limits too.** `getRateLimitRefusals` reads `ifPresent.rateLimitService`.
+Naming it would have every app that wires admin supply one.
+
 **When there is nothing to read.** `available: false` means the app has no store.
 `listable: false` means it has one that does not implement `catalog`. An empty
 list means nothing has been recorded.

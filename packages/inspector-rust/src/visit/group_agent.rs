@@ -339,6 +339,7 @@ impl Context<'_> {
             tags,
             input_schema,
             output_schema,
+            memory: self.memory_meta(obj),
             working_memory_schema,
             middleware,
             channel_middleware,
@@ -354,6 +355,25 @@ impl Context<'_> {
                 }
             }
         }
+    }
+
+    /// The part of an agent's `memory` that can be read statically, property by
+    /// property, because its working memory is a schema. An agent whose memory
+    /// is computed or spread in still says that it has one.
+    fn memory_meta(&mut self, obj: P<Node>) -> Raw {
+        let t = self.checker.get_type_at_location(obj);
+        if self.checker.get_property_of_type_exported(t, "memory").is_none() {
+            return Raw::default();
+        }
+        let mut fields = serde_json::Map::new();
+        if let Some(value) = literal_property(obj, "memory").map(unwrap_as).filter(|v| ast::is_object_literal_expression(*v)) {
+            for name in ["storage", "vector", "embedder", "lastMessages"] {
+                if let Some(v) = literal_property(value, name).and_then(read_json_literal) {
+                    fields.insert(name.to_string(), v);
+                }
+            }
+        }
+        Raw::of(Value::Object(fields))
     }
 
     /// Reads `providerOptions` as a JSON object literal (literal-properties.ts
