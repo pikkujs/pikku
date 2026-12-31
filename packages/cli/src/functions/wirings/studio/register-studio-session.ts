@@ -48,8 +48,8 @@ const MESSAGING_SCOPES = {
 }
 
 /**
- * Those of `MESSAGING_SCOPES` whose function the messaging scaffold generated: a
- * function of the project's own that requires such a scope grants nothing.
+ * Those of `MESSAGING_SCOPES` whose function, by the name the messaging scaffold
+ * gives it, the project has. Any other function requiring such a scope grants nothing.
  */
 const messagingScopes = () => {
   const meta = pikkuState(null, 'function', 'meta')

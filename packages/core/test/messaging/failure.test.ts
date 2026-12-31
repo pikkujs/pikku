@@ -324,14 +324,15 @@ test('who else gets a message can change while it waits, but not this route itse
   }
 })
 
-test('a message stored before an update, with a digest of the whole route, is still sent', async () => {
+test('a message is sent by a worker of the version before, and the other way round', async () => {
+  // The digest of the whole route is all the version before stores and compares.
+  const whole = createHash('sha256')
+    .update('{"destinations":["ops"],"id":"all","message":"notice"}')
+    .digest('hex')
   const waiting = await setup(false, [])
   const stored = JSON.parse(waiting.row.value)
-  stored.targets[0].routes = [
-    createHash('sha256')
-      .update('{"destinations":["ops"],"id":"all","message":"notice"}')
-      .digest('hex'),
-  ]
+  assert.ok(stored.targets[0].routes.includes(whole))
+  stored.targets[0].routes = [whole]
   waiting.row.value = JSON.stringify(stored)
   await waiting.dispatch()
   assert.equal((await waiting.target()).status, 'delivered')
