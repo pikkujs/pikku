@@ -52,11 +52,11 @@ const project = ({
       'about-1440.jpg',
       'about-390.jpg',
     ]) {
-      write(join(dir, 'artifacts', 'references', 'example.com', name), 'x')
+      write(join(dir, 'assets', 'references', 'example.com', name), 'x')
       write(
         join(
           dir,
-          'artifacts',
+          'assets',
           'references',
           'example.com',
           name.replace('.jpg', '.style.json')
@@ -110,12 +110,12 @@ const row = (
 const report = (
   dir: string,
   body: Record<string, unknown>,
-  where = join('artifacts', 'compare', 'app')
+  where = join('assets', 'compare', 'app')
 ) =>
   write(
     join(dir, where, 'report.json'),
     JSON.stringify({
-      reference: 'artifacts/references/example.com',
+      reference: 'assets/references/example.com',
       gitSha: HEAD,
       dirty: false,
       generatedAt: '2026-11-16T10:00:00.000Z',
@@ -158,7 +158,7 @@ describe('the page gate on changes done', () => {
     assert.match(message, /about @1440, about @390/)
     assert.match(
       message,
-      /pikku ui pages compare --reference artifacts\/references\/example\.com --page about/
+      /pikku ui pages compare --reference assets\/references\/example\.com --page about/
     )
     assert.doesNotMatch(message, /waive/)
   })
@@ -230,7 +230,7 @@ describe('the page gate on changes done', () => {
     assert.ok(message.indexOf('about @390') < message.indexOf('about @1440'))
     assert.match(
       message,
-      /70% of pixels differ, height 2400 px vs 3000 px in the original\. Diff: artifacts\/compare\/app\/about-390\.diff\.png/
+      /70% of pixels differ, height 2400 px vs 3000 px in the original\. Diff: assets\/compare\/app\/about-390\.diff\.png/
     )
   })
 
@@ -360,7 +360,7 @@ describe('the page gate on changes done', () => {
     const dir = project({ reference: false })
     assert.deepStrictEqual(
       await checkPageGate({ git: fakeGit(dir, ABOUT), cwd: dir, cli, env: {} }),
-      { kind: 'skip', why: 'no reference under artifacts/references' }
+      { kind: 'skip', why: 'no reference under assets/references' }
     )
   })
 
@@ -411,13 +411,13 @@ describe('the page gate on changes done', () => {
     assert.match(message, /There is no capture of the original/)
     assert.match(
       message,
-      /Run: pikku ui pages capture https:\/\/www\.example\.com\/ --out artifacts\/references\/<site>/
+      /Run: pikku ui pages capture https:\/\/www\.example\.com\/ --out assets\/references\/<site>/
     )
   })
 
   test('a reference written by hand in viewport folders is refused: no style.json, so capture it again', async () => {
     const dir = project({ reference: false })
-    const ref = join(dir, 'artifacts', 'references', 'www.example.com')
+    const ref = join(dir, 'assets', 'references', 'www.example.com')
     // a 1440 x 10 PNG header is all the reader needs for the width
     const png = Buffer.alloc(33)
     png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -440,13 +440,13 @@ describe('the page gate on changes done', () => {
     assert.match(message, /was not made by pikku ui pages capture/)
     assert.match(
       message,
-      /Run: pikku ui pages capture https:\/\/www\.example\.com\/ --out artifacts\/references\/www\.example\.com/
+      /Run: pikku ui pages capture https:\/\/www\.example\.com\/ --out assets\/references\/www\.example\.com/
     )
   })
 
   test('a capture whose pictures were not downloaded is refused; with them it goes on to the compare', async () => {
     const dir = project()
-    const ref = join(dir, 'artifacts', 'references', 'example.com')
+    const ref = join(dir, 'assets', 'references', 'example.com')
     write(
       join(ref, 'about.json'),
       JSON.stringify({
@@ -464,7 +464,7 @@ describe('the page gate on changes done', () => {
     assert.strictEqual(refused.kind, 'refuse')
     assert.match(
       (refused as { message: string }).message,
-      /none were downloaded into artifacts\/references\/example\.com\/pictures[\s\S]*Run: pikku ui pages capture https:\/\/example\.com\/ --out artifacts\/references\/example\.com/
+      /none were downloaded into assets\/references\/example\.com\/pictures[\s\S]*Run: pikku ui pages capture https:\/\/example\.com\/ --out assets\/references\/example\.com/
     )
     write(join(ref, 'pictures', 'a-1234abcd.jpg'), 'x')
     const outcome = await checkPageGate({
@@ -551,7 +551,7 @@ describe('the page gate for a builder (PIKKU_CHANGES_BUILDER=1)', () => {
       write(
         join(args.out, 'report.json'),
         JSON.stringify({
-          reference: 'artifacts/references/example.com',
+          reference: 'assets/references/example.com',
           gitSha: HEAD,
           dirty: false,
           generatedAt: new Date().toISOString(),

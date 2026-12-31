@@ -20,7 +20,7 @@ const findingsOf = async (gate: typeof planStructureGate, worktree: string) =>
 describe('the plan structure gate over an example clone plan', () => {
   test('a clone plan whose frontend change lists no pages, or more than five, is refused as filing would refuse it', async () => {
     const top = await cloneProject()
-    const file = join(top, 'artifacts/plan.json')
+    const file = join(top, 'assets/plan.json')
     const plan = JSON.parse(readFileSync(file, 'utf8'))
     const frontend = plan.find((c: any) => c.specialist === 'frontend')
     delete frontend.pages
@@ -41,7 +41,7 @@ describe('the plan structure gate over an example clone plan', () => {
       []
     )
     const top = await cloneProject()
-    const file = join(top, 'artifacts/plan.json')
+    const file = join(top, 'assets/plan.json')
     const plan = JSON.parse(readFileSync(file, 'utf8'))
     plan[1].dependsOn = ['nowhere']
     writeFileSync(file, JSON.stringify(plan))
@@ -53,16 +53,16 @@ describe('the plan structure gate over an example clone plan', () => {
 
   test('a plan file that is too large is a finding and is not read', async () => {
     const top = await cloneProject()
-    writeFileSync(join(top, 'artifacts/plan.json'), ' '.repeat(600_000))
+    writeFileSync(join(top, 'assets/plan.json'), ' '.repeat(600_000))
     const findings = await findingsOf(planStructureGate, top)
     assert.match(findings[0]!.message, /larger than/)
   })
 
   test('a missing plan file is a finding', async () => {
     const top = await cloneProject()
-    rmSync(join(top, 'artifacts/plan.json'))
+    rmSync(join(top, 'assets/plan.json'))
     const findings = await findingsOf(planStructureGate, top)
-    assert.match(findings[0]!.message, /artifacts\/plan\.json is missing/)
+    assert.match(findings[0]!.message, /assets\/plan\.json is missing/)
   })
 
   test('the gate reads the plan and changes nothing', () => {

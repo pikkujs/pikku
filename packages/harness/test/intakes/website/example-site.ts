@@ -11,8 +11,8 @@ import { throwawayRepo } from '../../engine/test-support.js'
  */
 
 export const HOST = 'www.example-bakery.test'
-export const SITE = join('artifacts', 'references', HOST)
-export const SEED_DIR = `artifacts/references/${HOST}/seed`
+export const SITE = join('assets', 'references', HOST)
+export const SEED_DIR = `assets/references/${HOST}/seed`
 export const WIDTHS = [390, 1440, 1920]
 export const OWNER = {
   name: 'Alex Example',
@@ -377,7 +377,7 @@ export const examplePlan = (flaw?: PlanFlaw): ExampleChange[] => {
 
 /**
  * A throwaway git repo holding the invented capture, its site notes and a plan
- * as `artifacts/plan.json` (the good plan, or one with `flaw`). Each screenshot
+ * as `assets/plan.json` (the good plan, or one with `flaw`). Each screenshot
  * and seed picture is a 4-byte file with an image's magic bytes. `drop` names
  * files of the capture (relative to it) to leave out.
  */
@@ -391,7 +391,7 @@ export const exampleProject = async (
     files.set(join(SITE, name), text)
   for (const [name, text] of Object.entries(NOTES))
     files.set(join('knowledge', 'site', name), text)
-  files.set(join('artifacts', 'plan.json'), json(examplePlan(flaw)))
+  files.set(join('assets', 'plan.json'), json(examplePlan(flaw)))
   for (const id of PAGE_IDS)
     for (const width of WIDTHS)
       files.set(join(SITE, `${id}-${width}.jpg`), JPEG)

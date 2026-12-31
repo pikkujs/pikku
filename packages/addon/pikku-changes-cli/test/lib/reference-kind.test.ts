@@ -23,7 +23,7 @@ const project = (files: Record<string, unknown>) => {
   const root = mkdtempSync(join(tmpdir(), 'reference-kind-'))
   made.push(root)
   for (const [path, value] of Object.entries(files)) {
-    const file = join(root, 'artifacts/references', path)
+    const file = join(root, 'assets/references', path)
     mkdirSync(join(file, '..'), { recursive: true })
     writeFileSync(file, JSON.stringify(value))
   }
@@ -64,7 +64,7 @@ describe('which references make a project a website clone', () => {
 
 describe("the capture's manifest", () => {
   test('lists the pages, and a later capture of one page keeps the others', () => {
-    const out = join(project({}), 'artifacts/references/www.a.test')
+    const out = join(project({}), 'assets/references/www.a.test')
     mkdirSync(out, { recursive: true })
     writeReferenceManifest(out, [
       'https://www.a.test/',
@@ -82,7 +82,7 @@ describe("the capture's manifest", () => {
   })
 
   test('a capture that is not kept as a reference gets none', () => {
-    const out = join(project({}), 'artifacts/compare/mine')
+    const out = join(project({}), 'assets/compare/mine')
     mkdirSync(out, { recursive: true })
     writeReferenceManifest(out, ['http://localhost:3000/'])
     assert.equal(existsSync(join(out, 'reference.json')), false)

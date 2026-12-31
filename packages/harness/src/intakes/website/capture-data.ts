@@ -143,7 +143,7 @@ const hasImageBytes = (file: string): boolean => {
 }
 
 /**
- * What is wrong with one website capture (`artifacts/references/<site>`), found
+ * What is wrong with one website capture (`assets/references/<site>`), found
  * by reading its files. `widths` default to the viewports in `capture.json`.
  */
 export function captureDataProblems(

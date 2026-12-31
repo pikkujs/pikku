@@ -18,7 +18,7 @@ import type { AppPage, ReferenceShot } from '@pikku/cli/addon-support/pages'
 export const DEFAULT_THRESHOLD = 40
 /** A person may waive a page only at widths under this: a desktop page has no excuse not to match. */
 export const WAIVABLE_BELOW = 1000
-export const REFERENCES_DIR = join('artifacts', 'references')
+export const REFERENCES_DIR = join('assets', 'references')
 /** The archaeology notes of a site being rebuilt (the pikku-site-archaeology skill). */
 export const SITE_NOTES = join('knowledge', 'site', 'index.md')
 
@@ -38,7 +38,7 @@ const readJson = (file: string): { kind?: unknown } | null => {
 }
 
 /**
- * Whether a folder under `artifacts/references/` holds a website. Its
+ * Whether a folder under `assets/references/` holds a website. Its
  * `reference.json` says so. Without one (or with one that names no kind) it
  * is taken as a website, as every capture was before manifests, unless it is
  * a Claude artifact's capture.
@@ -214,7 +214,7 @@ const SKIP_DIRS = new Set([
   'build',
   '.output',
   '.tanstack',
-  'artifacts',
+  'assets',
   'tmp',
 ])
 

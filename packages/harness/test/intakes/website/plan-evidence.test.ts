@@ -11,7 +11,7 @@ import { evidenceProblems } from '../../../src/intakes/website/plan-evidence.js'
 const captured = async () => {
   const top = await mkdtemp(join(tmpdir(), 'pikku-evidence-'))
   execFileSync('git', ['init', '-q'], { cwd: top })
-  const site = join(top, 'artifacts', 'references', 'example.com')
+  const site = join(top, 'assets', 'references', 'example.com')
   await mkdir(site, { recursive: true })
   await mkdir(join(top, 'knowledge', 'site'), { recursive: true })
   await writeFile(join(top, 'knowledge', 'site', 'forms.md'), '# forms')
@@ -89,7 +89,7 @@ describe('a site plan’s evidence against the capture', () => {
           'capture',
           'Complete the reference where capture was blocked. Done when you can see it.\n\nEvidence:\n- Page: page:index'
         ),
-        specialist: 'artifacts' as const,
+        specialist: 'assets' as const,
       },
     ]
     assert.match(

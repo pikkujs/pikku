@@ -26,8 +26,8 @@ const project = (files: Record<string, string>, kind = 'website') => {
   const root = mkdtempSync(join(tmpdir(), 'typed-content-'))
   made.push(root)
   const all = {
-    'artifacts/references/a.test/reference.json': JSON.stringify({ kind }),
-    'artifacts/references/a.test/content/pages/index.json': JSON.stringify({
+    'assets/references/a.test/reference.json': JSON.stringify({ kind }),
+    'assets/references/a.test/content/pages/index.json': JSON.stringify({
       blocks: [
         { type: 'heading', text: 'Circle' },
         { type: 'markdown', markdown: SENTENCE },
@@ -91,8 +91,8 @@ describe("the original's text typed into a clone", () => {
 
   test('survives a malformed page file and a block that is not text', async () => {
     const root = project({
-      'artifacts/references/a.test/content/pages/bad.json': '{ nope',
-      'artifacts/references/a.test/content/pages/odd.json': JSON.stringify({
+      'assets/references/a.test/content/pages/bad.json': '{ nope',
+      'assets/references/a.test/content/pages/odd.json': JSON.stringify({
         blocks: [{ type: 'list', items: [1, null, { x: 1 }] }, { markdown: 7 }],
       }),
       'apps/app/a.ts': `// ${SPOKEN}`,
@@ -102,10 +102,10 @@ describe("the original's text typed into a clone", () => {
 
   test('reads only website references, and a manifest naming no kind is one', async () => {
     const other = project({
-      'artifacts/references/b.test/reference.json': JSON.stringify({
+      'assets/references/b.test/reference.json': JSON.stringify({
         kind: 'claude-artifact',
       }),
-      'artifacts/references/b.test/content/pages/x.json': JSON.stringify({
+      'assets/references/b.test/content/pages/x.json': JSON.stringify({
         blocks: [
           {
             type: 'markdown',
@@ -120,7 +120,7 @@ describe("the original's text typed into a clone", () => {
     await refuseTypedContent(other, git, '#3')
     const bare = project({
       'apps/app/a.ts': `// ${SPOKEN}`,
-      'artifacts/references/a.test/reference.json': '{}',
+      'assets/references/a.test/reference.json': '{}',
     })
     await assert.rejects(refuseTypedContent(bare, git, '#3'), /not done/)
   })
