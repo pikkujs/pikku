@@ -209,69 +209,6 @@ export const getAllFunctionNames = (): string[] => {
   return functions
 }
 
-/**
- * Services an app may leave out, and the two this runner makes itself. One of
- * them missing says nothing about an addon's own `createWireServices`.
- */
-const MAY_BE_MISSING: Record<string, true> = {
-  analytics: true,
-  auditLog: true,
-  schema: true,
-  jwt: true,
-  config: true,
-  logger: true,
-  variables: true,
-  secrets: true,
-  tracer: true,
-  workflowService: true,
-  queueService: true,
-  eventHub: true,
-  clusterRelay: true,
-  schedulerService: true,
-  deploymentService: true,
-  agentStorage: true,
-  content: true,
-  agentRunner: true,
-  agentModelResolver: true,
-  aiEmbedding: true,
-  agentRunState: true,
-  attentionResults: true,
-  agentRunService: true,
-  workflowRunService: true,
-  credentialService: true,
-  messaging: true,
-  webhookService: true,
-  incomingWebhookService: true,
-  triggerSourceStore: true,
-  leaseService: true,
-  rateLimitService: true,
-  graph: true,
-  timeSeries: true,
-  atomicStore: true,
-  aiGatewayService: true,
-  aiGatewayUsageService: true,
-  cache: true,
-  metaService: true,
-  virtualUserRunStore: true,
-  virtualUserScheduleStore: true,
-  coverageService: true,
-  messagingHost: true,
-  incidentHost: true,
-  audit: true,
-  analyticsSinks: true,
-  otlpLive: true,
-  metrics: true,
-  analyticsIdentity: true,
-  sessionStore: true,
-  channelStore: true,
-  scopeService: true,
-  featureFlags: true,
-  auth: true,
-} satisfies Record<keyof CoreSingletonServices, true> & {
-  analytics: true
-  auditLog: true
-}
-
 type FunctionBody = (services: any, data: any, wire: any) => Promise<any>
 
 const bodyOverrides = new WeakMap<object, FunctionBody>()
@@ -486,18 +423,6 @@ export const runPikkuFunc = async <In = any, Out = any>(
   const packageCreateWireServices = funcPackageName
     ? pikkuState(funcPackageName, 'package', 'factories')?.createWireServices
     : undefined
-  // An addon published with its per-call service typed as a singleton says no
-  // function needs `createWireServices`, so what is missing decides instead.
-  const singletonServicesOnly =
-    funcMeta.singletonServicesOnly &&
-    !(
-      packageCreateWireServices &&
-      funcMeta.services?.services.some(
-        (name) =>
-          !Object.hasOwn(MAY_BE_MISSING, name) &&
-          !(name in resolvedSingletonServices)
-      )
-    )
   const reusedWireServices = packageCreateWireServices
     ? undefined
     : providedWireServices
@@ -775,13 +700,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
     let invocationAuditLog: AuditLog | undefined
     let invocationAnalytics: AnalyticsLog | undefined
     try {
-      if (!singletonServicesOnly && !reusedWireServices) {
+      if (!funcMeta.singletonServicesOnly && !reusedWireServices) {
         wireServices = (await resolvedCreateWireServices?.(
           resolvedSingletonServices,
           invocationWire
         )) as Record<string, unknown> | undefined
       }
-      const invocationWireServices = singletonServicesOnly
+      const invocationWireServices = funcMeta.singletonServicesOnly
         ? undefined
         : (reusedWireServices ?? wireServices)
       let services =
