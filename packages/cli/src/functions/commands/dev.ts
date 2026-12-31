@@ -60,6 +60,7 @@ import {
   loadUserModule,
 } from './load-user-project.js'
 import { createDevCredentialService } from './dev-credentials.js'
+import { catchMessages } from './catch-messages.js'
 import { loadPlatformServicesOption } from './platform-services-option.js'
 import { runShutdownPhases, shutdownOnce } from './shutdown-phases.js'
 import { appLifecycleFactory } from '../../deploy/platform-services.js'
@@ -652,6 +653,7 @@ export const dev = pikkuSessionlessFunc<
     const {
       services: localServices,
       serverLifecycle: hostLifecycle,
+      catchMessage,
       paths: hostModulePaths,
     } = await loadPlatformServicesOption(platformServices, baseLocalServices, {
       rootDir: config.rootDir,
@@ -694,10 +696,16 @@ export const dev = pikkuSessionlessFunc<
           )
         : undefined
 
+    // A test run reads the calls its own email spy recorded.
+    const catchServices =
+      catchMessage && !test ? catchMessages(catchMessage) : undefined
+    // Before the app's factory runs, which may itself send.
+    catchServices?.(localServices.messaging)
     const singletonServices = await userCreateSingletonServices(userConfig, {
       ...localServices,
       ...(ownContent ? { content: ownContent.localContent } : {}),
     })
+    catchServices?.(singletonServices.messaging)
     let channelStore =
       singletonServices.channelStore ?? localServices.channelStore
     if (

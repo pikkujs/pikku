@@ -1,31 +1,7 @@
-import { basename, dirname } from 'node:path'
-import { LocalVariablesService } from '@pikku/core/services'
 import { pikkuServerLifecycle } from '#pikku/setup'
-import {
-  createScriptContent,
-  getText,
-  hasKey,
-  putText,
-} from './script-content.js'
-
-let queue: Promise<unknown> = Promise.resolve()
-
-// The log is a content store under
-// `<dir of PIKKU_HOOK_LOG>/private/hooks/<basename>`.
-const log = (line: string): Promise<void> => {
-  const file = new LocalVariablesService().get<string>('PIKKU_HOOK_LOG')
-  if (!file) return Promise.resolve()
-  const store = createScriptContent(dirname(file))
-  const key = basename(file)
-  const next = queue.then(async () => {
-    const previous = (await hasKey(store, 'hooks', key))
-      ? await getText(store, 'hooks', key)
-      : ''
-    await putText(store, 'hooks', key, `${previous}${line}\n`)
-  })
-  queue = next.catch(() => {})
-  return next
-}
+import { LocalVariablesService } from '@pikku/core/services'
+import { log } from './hook-log.js'
+import { chat } from './mail.messaging.js'
 
 // `hostTag` reaches the app only when the platform services were loaded before
 // createSingletonServices.
@@ -34,7 +10,29 @@ export const lifecycle = pikkuServerLifecycle({
     log(
       `app:beforeStart hostTag=${(services as any).hostTag?.tag ?? 'missing'}`
     ),
-  afterStart: () => log('app:afterStart'),
+  afterStart: async ({ messaging }) => {
+    await log('app:afterStart')
+    if (!new LocalVariablesService().get<string>('PIKKU_APP_SENDS')) return
+    const direct = await chat.send({ to: 'C1', text: 'direct' })
+    const routed = await chat.deliver(
+      'C2',
+      { text: 'routed' },
+      {
+        scope: 'app',
+        deliveryId: 'd1',
+        connectionId: 'c1',
+        credentialId: 'default',
+      }
+    )
+    const email = await messaging!.email!.send({
+      to: 'a@example.com',
+      subject: 'Hi',
+      text: 'email',
+    })
+    await log(
+      `app told ${direct.reference} ${routed.reference} ${email.messageId}`
+    )
+  },
   beforeStop: () => log('app:beforeStop'),
   afterStop: () => log('app:afterStop'),
 })

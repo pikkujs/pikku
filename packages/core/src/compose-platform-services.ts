@@ -87,7 +87,11 @@ export const composePlatformServices = async (
   const returnedBy = new Map<string, string>()
   for (const { name, module } of modules) {
     const create = module.createPlatformServices
-    if (typeof create !== 'function' && !module.serverLifecycle) {
+    if (
+      typeof create !== 'function' &&
+      !module.serverLifecycle &&
+      !module.createMessageCatcher
+    ) {
       throw new Error(
         `Platform services module '${name}' exports neither createPlatformServices nor serverLifecycle.`
       )

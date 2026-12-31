@@ -125,6 +125,29 @@ bindings.
 - Teardown is each service's `stop()`.
 - It is host code and reads the whole `env`. An addon's services never do.
 
+A module may also export `createMessageCatcher(env)`, which `pikku dev` alone
+reads. The function it returns takes a message in place of its provider:
+`{ provider, input }` for a direct send (`messaging.email.send`),
+`{ provider, to, content, deliveryId }` for one a route sent. The app is given
+the `reference` it answers, as `reference` and as `messageId`, and not what the
+provider itself would have answered. When it throws the send fails; the message
+never goes to the provider instead. Return `undefined` to leave messages alone.
+
+It catches the `send` and `deliver` of every provider registered with
+`wireMessaging` and of every service on the app's `messaging`. It does not catch
+replies in an inbound conversation, another method of a provider (`sendBatch`),
+a client the app calls without `messaging`, such as an addon's own email
+service, or anything under `pikku dev --test`.
+
+```ts
+import type { CatchMessage } from '@pikku/core/lifecycle'
+
+export const createMessageCatcher = (
+  env: Record<string, string | undefined>
+): CatchMessage | undefined =>
+  env.INBOX_URL ? (message) => inbox(env.INBOX_URL).keep(message) : undefined
+```
+
 A module may also export a `serverLifecycle`, built with `pikkuServerLifecycle`.
 A built entry, `pikku dev` and `pikku serve` run it around the app's own
 lifecycle: its `beforeStart` and `afterStart` run before the app's, its

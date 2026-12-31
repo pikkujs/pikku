@@ -3,7 +3,10 @@ import { createRequire } from 'node:module'
 import { buildSync } from 'esbuild'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { PikkuError } from '@pikku/core/errors'
-import type { PlatformServicesModule } from '@pikku/core/lifecycle'
+import type {
+  CatchMessage,
+  PlatformServicesModule,
+} from '@pikku/core/lifecycle'
 import {
   composePlatformServices,
   composeServerLifecycles,
@@ -196,6 +199,10 @@ const exportsOf = (
       ? (module.createPlatformServices as PlatformServicesModule['createPlatformServices'])
       : undefined,
   serverLifecycle: module.serverLifecycle as ServerLifecycle<any> | undefined,
+  createMessageCatcher:
+    typeof module.createMessageCatcher === 'function'
+      ? (module.createMessageCatcher as PlatformServicesModule['createMessageCatcher'])
+      : undefined,
 })
 
 const loadHostModule = async (
@@ -203,7 +210,11 @@ const loadHostModule = async (
   name: string
 ): Promise<PlatformServicesModule> => {
   const module = exportsOf(await loadUserModule(path))
-  if (!module.createPlatformServices && !module.serverLifecycle) {
+  if (
+    !module.createPlatformServices &&
+    !module.serverLifecycle &&
+    !module.createMessageCatcher
+  ) {
     throw new PikkuPlatformServicesOptionError(
       `Platform services module '${name}' exports neither createPlatformServices nor serverLifecycle.`
     )
@@ -212,8 +223,8 @@ const loadHostModule = async (
 }
 
 /**
- * Loads each resolved build module once, before bundling, so one with neither
- * export fails the build rather than the deployed process. Loading runs the
+ * Loads each resolved build module once, before bundling, so one with no
+ * host export fails the build rather than the deployed process. Loading runs the
  * module's top-level code; a host module keeps its work inside its exports.
  */
 export const assertPlatformServicesExports = async (
@@ -240,6 +251,8 @@ export const loadPlatformServicesOption = async <T extends Record<string, any>>(
 ): Promise<{
   services: T
   serverLifecycle?: ServerLifecycle<any>
+  /** The last module's that has one: a message is caught once. */
+  catchMessage?: CatchMessage
   /** The files the modules resolved to, to keep out of the app's lifecycle. */
   paths: string[]
 }> => {
@@ -263,10 +276,14 @@ export const loadPlatformServicesOption = async <T extends Record<string, any>>(
     services,
     { requiredServices: options.requiredServices }
   )) as T
+  const catchMessage = modules
+    .map(({ module }) => module.createMessageCatcher?.(options.env))
+    .findLast(Boolean)
   const lifecycles = modules.map(({ module }) => module.serverLifecycle)
   return {
     services: composed,
     paths,
+    catchMessage,
     serverLifecycle: lifecycles.some(Boolean)
       ? composeServerLifecycles(lifecycles)
       : undefined,
