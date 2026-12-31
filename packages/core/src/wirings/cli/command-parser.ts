@@ -1,3 +1,4 @@
+import { hasCLIHelpFlag } from './help.js'
 import type {
   CLIMeta,
   CLIProgramMeta,
@@ -143,13 +144,17 @@ function applySchemaOptionTypes(
 function commandInputProperties(
   commandMeta: CLICommandMeta
 ): Record<string, any> | null {
-  const funcMeta = pikkuState(null, 'function', 'meta')[commandMeta.pikkuFuncId]
+  const funcMeta = pikkuState(
+    commandMeta.packageName ?? null,
+    'function',
+    'meta'
+  )[commandMeta.pikkuFuncId]
   const schemaName = funcMeta?.inputSchemaName
   if (!schemaName) {
     return null
   }
   const schema = pikkuState(
-    funcMeta.packageName ?? null,
+    commandMeta.packageName ?? funcMeta.packageName ?? null,
     'misc',
     'schemas'
   ).get(schemaName)
@@ -222,10 +227,116 @@ function assignOptionValue(
 ) {
   const existing = optionArgs[key]
   if (Array.isArray(existing) && Array.isArray(value)) {
-    optionArgs[key] = [...existing, ...value]
+    for (const item of value) existing.push(item)
   } else {
     optionArgs[key] = value
   }
+}
+
+type Options = Record<string, CLIOption>
+type Commands = Record<string, CLICommandMeta>
+
+/** A group may default to another group before reaching its runnable child. */
+function defaultCommand(commands: Commands, inherited: Options) {
+  const path: string[] = []
+  const options = { ...inherited }
+  let command: CLICommandMeta | undefined
+  while (true) {
+    const entry = Object.entries(commands).find(([, child]) => child.isDefault)
+    if (!entry) break
+    path.push(entry[0])
+    command = entry[1]
+    Object.assign(options, command.options)
+    commands = command.subcommands ?? {}
+  }
+  return {
+    path,
+    command,
+    options: command ? applySchemaOptionTypes(options, command) : options,
+  }
+}
+
+function optionToken(arg: string): boolean {
+  return (
+    arg.startsWith('-') &&
+    arg !== '-' &&
+    !/^-(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(arg)
+  )
+}
+
+/** Returns the number of argv tokens consumed, including any separate value. */
+function readFlag(
+  arg: string,
+  next: string | undefined,
+  options: Options,
+  result: ParsedCommand,
+  allowUnknownValue: boolean
+): number {
+  const assign = (key: string, option: CLIOption) => {
+    if (resolveOptionType(option) === 'boolean') {
+      const literal = readBooleanLiteral(next)
+      result.options[key] = literal ?? true
+      return literal === undefined ? 1 : 2
+    }
+    if (next === undefined) {
+      result.options[key] = true
+      return 1
+    }
+    assignOptionValue(result.options, key, readOptionValue(next, option))
+    return 2
+  }
+
+  if (arg.startsWith('--')) {
+    const equalIndex = arg.indexOf('=')
+    const raw = arg.slice(2, equalIndex === -1 ? undefined : equalIndex)
+    if (equalIndex === -1 && raw.startsWith('no-')) {
+      const positive = toCamelCase(raw.slice(3))
+      if (
+        Object.hasOwn(options, positive) &&
+        resolveOptionType(options[positive]) === 'boolean'
+      ) {
+        result.options[positive] = false
+        return 1
+      }
+    }
+    const key = toCamelCase(raw)
+    const option = Object.hasOwn(options, key) ? options[key] : undefined
+    if (!option) warnUnknownOption(raw, options, result)
+    if (equalIndex !== -1) {
+      const value = arg.slice(equalIndex + 1)
+      assignOptionValue(
+        result.options,
+        key,
+        option ? readOptionValue(value, option) : parseOptionValue(value)
+      )
+      return 1
+    }
+    if (option) return assign(key, option)
+    if (allowUnknownValue && next !== undefined && !next.startsWith('-')) {
+      result.options[key] = parseOptionValue(next)
+      return 2
+    }
+    result.options[key] = true
+    return 1
+  }
+
+  if (arg.length > MAX_SHORT_FLAG_CLUSTER) {
+    result.errors.push(
+      `Unknown option: ${arg.slice(0, MAX_SHORT_FLAG_CLUSTER)}… (too long)`
+    )
+    return 1
+  }
+  for (let i = 1; i < arg.length; i++) {
+    const name = findLongOption(arg[i], options)
+    if (!name) {
+      result.errors.push(`Unknown option: -${arg[i]}`)
+    } else if (i === arg.length - 1) {
+      return assign(name, options[name])
+    } else {
+      result.options[name] = true
+    }
+  }
+  return 1
 }
 
 /**
@@ -244,6 +355,25 @@ export function parseCLIArguments(
   programName: string,
   allMeta: CLIMeta
 ): ParsedCommand {
+  return parseArguments(args, programName, allMeta).result
+}
+
+const hasUnknownOption = ({ errors }: ParsedCommand): boolean =>
+  errors.some((error) => error.startsWith('Unknown option:'))
+
+/**
+ * Naming a runnable group runs the group when it is given an argument, and its
+ * default command otherwise. The two can type a flag differently, which decides
+ * whether the next token is the flag's value or an argument. So the default
+ * command's reading comes first, and the group's (`groupDepth` is the length of
+ * its command path) is used when either one leaves an argument for the group.
+ */
+function parseArguments(
+  args: string[],
+  programName: string,
+  allMeta: CLIMeta,
+  groupDepth?: number
+): { result: ParsedCommand; positionals: string[] } {
   const result: ParsedCommand = {
     program: programName,
     commandPath: [],
@@ -253,216 +383,118 @@ export function parseCLIArguments(
     warnings: [],
   }
 
+  const positionals: string[] = []
+  const parsed = { result, positionals }
+
   const meta = allMeta.programs[programName]
   if (!meta) {
     result.errors.push(`Program not found: ${programName}`)
-    return result
+    return parsed
   }
 
-  let currentIndex = 0
-  let currentMeta = meta
+  const help = hasCLIHelpFlag(args)
+  if (help) result.options.help = true
+  let command: CLICommandMeta | undefined
+  let commands = meta.commands
+  const inherited = { ...meta.options }
+  let options = inherited
+  let selecting = true
+  let fallback = defaultCommand(commands, inherited)
+  // The default command's options include the inherited ones, with schema types.
+  let flags = fallback.command ? fallback.options : options
 
-  while (currentIndex < args.length && !args[currentIndex].startsWith('-')) {
-    const arg = args[currentIndex]
-
-    if (currentMeta.commands && currentMeta.commands[arg]) {
-      result.commandPath.push(arg)
-      currentMeta = {
-        program: currentMeta.program,
-        commands: currentMeta.commands[arg].subcommands || {},
-        options: {
-          ...currentMeta.options,
-          ...currentMeta.commands[arg].options,
-        },
-        defaultRenderName:
-          currentMeta.commands[arg].renderName || currentMeta.defaultRenderName,
-      }
-      currentIndex++
-    } else {
+  for (let index = 0; index < args.length;) {
+    const token = args[index]
+    if (token === '--') {
+      for (let i = index + 1; i < args.length; i++) positionals.push(args[i])
       break
     }
-  }
-
-  // A default command only applies when the user named no command at all.
-  const hasNonFlagArgs = args.some(
-    (arg, idx) => idx >= currentIndex && !arg.startsWith('-')
-  )
-  if (result.commandPath.length === 0 && meta.commands && !hasNonFlagArgs) {
-    for (const [name, cmd] of Object.entries(meta.commands)) {
-      if (cmd.isDefault) {
-        result.commandPath.push(name)
-        currentMeta = {
-          program: currentMeta.program,
-          commands: cmd.subcommands || {},
-          options: {
-            ...currentMeta.options,
-            ...cmd.options,
-          },
-          defaultRenderName: cmd.renderName || currentMeta.defaultRenderName,
-        }
-        break
-      }
+    if (token === '--help' || token === '-h') {
+      index++
+      continue
     }
-  }
-
-  const commandMeta = getCommandMeta(meta, result.commandPath)
-  if (!commandMeta) {
     if (
-      result.commandPath.length === 0 &&
-      hasNonFlagArgs &&
-      args.length > 0 &&
-      !args[0].startsWith('-')
+      optionToken(token) ||
+      (token.startsWith('-') &&
+        token.length > 1 &&
+        findLongOption(token[1], flags))
     ) {
-      result.errors.push(`Unknown command: ${args[0]}`)
-    } else {
-      result.errors.push(`Unknown command: ${result.commandPath.join(' ')}`)
+      const next = args[index + 1]
+      index += readFlag(
+        token,
+        next === '--' || next === '--help' || next === '-h' ? undefined : next,
+        flags,
+        result,
+        !selecting || (!!command?.pikkuFuncId && !Object.hasOwn(commands, next))
+      )
+      continue
     }
-    return result
+    if (selecting && Object.hasOwn(commands, token)) {
+      command = commands[token]
+      result.commandPath.push(token)
+      Object.assign(inherited, command.options)
+      options = applySchemaOptionTypes(inherited, command)
+      commands = command.subcommands ?? {}
+      fallback = defaultCommand(commands, inherited)
+      flags =
+        fallback.command && result.commandPath.length !== groupDepth
+          ? fallback.options
+          : options
+    } else if (command?.pikkuFuncId) {
+      if (selecting && fallback.command && groupDepth === undefined) {
+        const depth = result.commandPath.length
+        return parseArguments(args, programName, allMeta, depth)
+      }
+      selecting = false
+      flags = options
+      positionals.push(token)
+    } else {
+      result.errors.push(
+        `Unknown command: ${[...result.commandPath, token].join(' ')}`
+      )
+      return parsed
+    }
+    index++
   }
 
-  // knowledge: decisions/internals/cli-parse-errors-are-routed-by-message-prefix.md
+  if (help) return parsed
   if (
-    !commandMeta.pikkuFuncId &&
-    commandMeta.subcommands &&
-    Object.keys(commandMeta.subcommands).length > 0
+    selecting &&
+    fallback.command &&
+    command?.pikkuFuncId &&
+    groupDepth === undefined
   ) {
-    result.errors.push(`Missing subcommand: ${result.commandPath.join(' ')}`)
-    return result
-  }
-
-  const availableOptions = applySchemaOptionTypes(
-    collectAvailableOptions(meta, result.commandPath),
-    commandMeta
-  )
-
-  const positionalArgs: string[] = []
-  const optionArgs: Record<string, any> = {}
-
-  while (currentIndex < args.length) {
-    const arg = args[currentIndex]
-
-    if (arg.startsWith('--')) {
-      const negatedKey = arg.startsWith('--no-')
-        ? toCamelCase(arg.slice(5))
-        : undefined
-      const equalIndex = arg.indexOf('=')
-      if (
-        negatedKey &&
-        availableOptions[negatedKey] &&
-        resolveOptionType(availableOptions[negatedKey]) === 'boolean'
-      ) {
-        // Requiring a boolean type keeps a literal `--no-something` option
-        // name parsing as itself rather than as a negation.
-        optionArgs[negatedKey] = false
-      } else if (equalIndex > 0) {
-        const key = toCamelCase(arg.slice(2, equalIndex))
-        const optionDef = availableOptions[key]
-
-        if (!optionDef) {
-          warnUnknownOption(arg.slice(2, equalIndex), availableOptions, result)
-        }
-
-        const value = arg.slice(equalIndex + 1)
-        if (optionDef) {
-          assignOptionValue(optionArgs, key, readOptionValue(value, optionDef))
-        } else {
-          optionArgs[key] = parseOptionValue(value, optionDef)
-        }
-      } else {
-        const key = toCamelCase(arg.slice(2))
-        const optionDef = availableOptions[key]
-
-        if (!optionDef) {
-          warnUnknownOption(arg.slice(2), availableOptions, result)
-        }
-
-        if (!optionDef) {
-          // With no spec there is nothing to consult, so the lookahead
-          // heuristic is all that is left.
-          if (
-            currentIndex + 1 < args.length &&
-            !args[currentIndex + 1].startsWith('-')
-          ) {
-            currentIndex++
-            optionArgs[key] = parseOptionValue(args[currentIndex], optionDef)
-          } else {
-            optionArgs[key] = true
-          }
-        } else if (resolveOptionType(optionDef) === 'boolean') {
-          const literal = readBooleanLiteral(args[currentIndex + 1])
-          if (literal === undefined) {
-            optionArgs[key] = true
-          } else {
-            currentIndex++
-            optionArgs[key] = literal
-          }
-        } else if (currentIndex + 1 < args.length) {
-          currentIndex++
-          assignOptionValue(
-            optionArgs,
-            key,
-            readOptionValue(args[currentIndex], optionDef)
-          )
-        } else {
-          optionArgs[key] = true
-        }
-      }
-    } else if (arg.startsWith('-') && arg.length > 1) {
-      if (arg.length > MAX_SHORT_FLAG_CLUSTER) {
-        result.errors.push(
-          `Unknown option: ${arg.slice(0, MAX_SHORT_FLAG_CLUSTER)}… (too long)`
-        )
-        currentIndex++
-        continue
-      }
-      for (let i = 1; i < arg.length; i++) {
-        const shortFlag = arg[i]
-
-        const longOption = findLongOption(shortFlag, availableOptions)
-        if (longOption) {
-          const optionDef = availableOptions[longOption]
-          // Only the last flag in a cluster can take a value.
-          const isLast = i === arg.length - 1
-          const literal =
-            isLast && resolveOptionType(optionDef) === 'boolean'
-              ? readBooleanLiteral(args[currentIndex + 1])
-              : undefined
-
-          if (literal !== undefined) {
-            currentIndex++
-            optionArgs[longOption] = literal
-          } else if (
-            isLast &&
-            resolveOptionType(optionDef) !== 'boolean' &&
-            currentIndex + 1 < args.length
-          ) {
-            currentIndex++
-            assignOptionValue(
-              optionArgs,
-              longOption,
-              readOptionValue(args[currentIndex], optionDef)
-            )
-          } else {
-            optionArgs[longOption] = true
-          }
-        } else {
-          result.errors.push(`Unknown option: -${shortFlag}`)
-        }
-      }
-    } else {
-      positionalArgs.push(arg)
+    const depth = result.commandPath.length
+    const group = parseArguments(args, programName, allMeta, depth)
+    // A short option only the default command defines is not the group's.
+    const misread = hasUnknownOption(group.result) && !hasUnknownOption(result)
+    if (
+      !misread &&
+      (group.positionals.length > 0 ||
+        group.result.commandPath.length !== depth)
+    ) {
+      return group
     }
-
-    currentIndex++
   }
-
-  mapPositionalArguments(commandMeta.positionals, positionalArgs, result)
-
-  applyOptionDefaults(availableOptions, optionArgs, result)
-
-  result.options = optionArgs
-
-  return result
+  if (
+    selecting &&
+    fallback.command &&
+    result.commandPath.length !== groupDepth
+  ) {
+    result.commandPath.push(...fallback.path)
+    command = fallback.command
+    options = fallback.options
+  }
+  // knowledge: decisions/internals/cli-parse-errors-are-routed-by-message-prefix.md
+  if (!command) {
+    result.errors.push('Unknown command: ')
+  } else if (!command.pikkuFuncId && command.subcommands) {
+    result.errors.push(`Missing subcommand: ${result.commandPath.join(' ')}`)
+  } else {
+    mapPositionalArguments(command.positionals, positionals, result)
+    applyOptionDefaults(options, result.options, result)
+  }
+  return parsed
 }
 
 function getCommandMeta(
@@ -479,7 +511,7 @@ function getCommandMeta(
   }
 
   for (let i = 1; i < path.length; i++) {
-    if (!current.subcommands || !current.subcommands[path[i]]) {
+    if (!current.subcommands?.[path[i]]) {
       return null
     }
     current = current.subcommands[path[i]]
@@ -503,7 +535,7 @@ function collectAvailableOptions(
     options = { ...options, ...current.options }
 
     for (let i = 1; i < path.length; i++) {
-      if (current.subcommands && current.subcommands[path[i]]) {
+      if (current.subcommands?.[path[i]]) {
         current = current.subcommands[path[i]]
         options = { ...options, ...current.options }
       }
@@ -683,7 +715,8 @@ export function generateCommandHelp(
       for (const [name, sub] of Object.entries(commandMeta.subcommands)) {
         if (sub.hidden) continue
         const desc = sub.description || ''
-        lines.push(`  ${name.padEnd(20)} ${desc}`)
+        const defaultMarker = sub.isDefault ? ' (default)' : ''
+        lines.push(`  ${name.padEnd(20)} ${desc}${defaultMarker}`)
       }
     }
 

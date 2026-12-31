@@ -229,36 +229,48 @@ describe('virtual user schedule', () => {
     assert.ok(claims[0]!.nextRunAt.getTime() >= NOW.getTime() + HOUR)
   })
 
-  test('two ticks racing over one virtual user produce a single run', async () => {
-    const row = schedule()
-    const { scheduleStore, runStore } = stores([row], [])
-    const dispatched: string[] = []
-    const tick = () =>
-      tickVirtualUserSchedules({
-        schedules: scheduleStore,
-        runs: runStore,
-        now: NOW,
-        random: () => 0.5,
-        dispatch: async ({ virtualUserId }) => {
-          const runId = `run-${dispatched.length + 1}`
-          dispatched.push(virtualUserId)
-          return runId
-        },
+  for (const interval of [HOUR, 0, 0.5, -1]) {
+    test(`two ticks racing at the due time produce a single run with a ${interval}ms interval`, async () => {
+      const row = schedule({
+        nextRunAt: NOW,
+        minIntervalMs: interval,
+        maxIntervalMs: interval,
       })
 
-    // Both read the row while it is still due — the state two cron processes
-    // are in the moment before either of them writes.
-    const [first, second] = await Promise.all([tick(), tick()])
+      const { scheduleStore, runStore } = stores([row], [])
+      const dispatched: string[] = []
+      const tick = () =>
+        tickVirtualUserSchedules({
+          schedules: scheduleStore,
+          runs: runStore,
+          now: NOW,
+          random: () => 0.5,
+          dispatch: async ({ virtualUserId }) => {
+            const runId = `run-${dispatched.length + 1}`
+            dispatched.push(virtualUserId)
+            return runId
+          },
+        })
 
-    assert.equal(dispatched.length, 1)
-    const [won, lost] =
-      first.dispatched.length > 0 ? [first, second] : [second, first]
-    assert.equal(won.dispatched.length, 1)
-    assert.deepEqual(lost.dispatched, [])
-    assert.deepEqual(lost.skipped, [
-      { virtualUserId: 'guest', reason: 'claimed-elsewhere' },
-    ])
-  })
+      // Both read the row while it is still due — the state two cron processes
+      // are in the moment before either of them writes.
+      const [first, second] = await Promise.all([tick(), tick()])
+
+      assert.equal(dispatched.length, 1)
+      assert.equal(
+        row.nextRunAt.getTime(),
+        NOW.getTime() + Math.max(1, interval)
+      )
+      assert.equal(row.lastRunId, 'run-1')
+      const [won, lost] =
+        first.dispatched.length > 0 ? [first, second] : [second, first]
+      assert.equal(won.dispatched.length, 1)
+      assert.deepEqual(lost.dispatched, [])
+      assert.deepEqual(lost.skipped, [
+        { virtualUserId: 'guest', reason: 'claimed-elsewhere' },
+      ])
+    })
+  }
 
   test('one virtual user failing does not stop the others from running', async () => {
     const { scheduleStore, runStore } = stores(

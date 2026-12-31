@@ -3,6 +3,67 @@ import assert from 'node:assert'
 import { validateAndBuildVariableDefinitionsMeta } from '../../../src/wirings/variable/validate-variable-definitions.js'
 
 describe('validateAndBuildVariableDefinitionsMeta', () => {
+  const shared = (name: string, schema?: string) => ({
+    name,
+    displayName: name,
+    variableId: 'SHARED',
+    schema,
+    sourceFile: `${name}.ts`,
+  })
+
+  test('a declaration without a schema cannot hide a later conflict', () => {
+    const lookup = new Map([
+      ['a', { variableName: 'Text', sourceFile: 'schemas.ts' }],
+      ['b', { variableName: 'Count', sourceFile: 'schemas.ts' }],
+    ])
+    assert.throws(
+      () =>
+        validateAndBuildVariableDefinitionsMeta(
+          [shared('empty'), shared('one', 'a'), shared('two', 'b')],
+          lookup
+        ),
+      /different schemas[\s\S]*one\.ts[\s\S]*two\.ts/
+    )
+  })
+
+  test('unresolved schema references must have the same key', () => {
+    const first = shared('first', 'key')
+    assert.doesNotThrow(() =>
+      validateAndBuildVariableDefinitionsMeta(
+        [first, shared('two', 'key')],
+        new Map()
+      )
+    )
+    assert.throws(
+      () =>
+        validateAndBuildVariableDefinitionsMeta(
+          [first, shared('two', 'other')],
+          new Map()
+        ),
+      /different schemas/
+    )
+  })
+
+  test('aliases for the same declaration retain the first metadata for every logical name', () => {
+    const ref = { variableName: 'Shared', sourceFile: 'schemas.ts' }
+    const lookup = new Map([
+      ['a', ref],
+      ['b', { ...ref }],
+    ])
+    const result = validateAndBuildVariableDefinitionsMeta(
+      [
+        shared('constructor', 'a'),
+        shared('__proto__', 'b'),
+        { ...shared('constructor', 'b'), displayName: 'later' },
+      ],
+      lookup
+    )
+    assert.deepStrictEqual(Object.keys(result), ['constructor', '__proto__'])
+    assert.strictEqual(Object.getPrototypeOf(result), Object.prototype)
+    assert.strictEqual(result['constructor']!.displayName, 'constructor')
+    assert.strictEqual(result['__proto__']!.schema, 'b')
+  })
+
   test('should build meta from single definition', () => {
     const definitions = [
       {

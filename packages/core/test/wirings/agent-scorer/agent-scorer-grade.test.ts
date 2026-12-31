@@ -22,6 +22,61 @@ const job = (overrides: Partial<ScoreJob> = {}): ScoreJob => ({
 describe('gradeRun', () => {
   beforeEach(() => resetPikkuState())
 
+  test('both declarations reject non-finite and out-of-range sampling rates', () => {
+    for (const sampleRate of [NaN, Infinity, -Infinity, -0.01, 1.01]) {
+      const config = {
+        name: 'quality',
+        description: 'Answer quality',
+        sampleRate,
+      }
+      assert.throws(
+        () => pikkuAgentScorer({ ...config, score: () => ({ score: 1 }) }),
+        /quality.*sampleRate/
+      )
+      assert.throws(
+        () =>
+          pikkuAgentJudge({ ...config, model: 'judge', goal: 'Grade quality' }),
+        /quality.*sampleRate/
+      )
+    }
+  })
+
+  test('a heuristic must return a finite fraction before a grade is used or saved', async () => {
+    const saved: number[] = []
+    const services = {
+      agentRunState: {
+        saveScore: async ({ score }: { score: number }) => {
+          saved.push(score)
+        },
+      },
+    }
+    let score = 0
+    pikkuState(null, 'agent', 'scorers').set(
+      'correctness',
+      pikkuAgentScorer({
+        name: 'correctness',
+        description: 'Matches the answer key',
+        score: async () => ({ score, reason: 'checked' }),
+      })
+    )
+    for (score of [NaN, Infinity, -Infinity, -0.01, 1.01]) {
+      for (const persist of [false, true]) {
+        await assert.rejects(
+          gradeRun(job(), services, { persist }),
+          /correctness.*score.*between 0 and 1/
+        )
+      }
+    }
+    assert.deepEqual(saved, [])
+    for (score of [0, 0.5, 1]) {
+      assert.deepEqual(await gradeRun(job(), services, { persist: true }), {
+        score,
+        reason: 'checked',
+      })
+    }
+    assert.deepEqual(saved, [0, 0.5, 1])
+  })
+
   test('a scenario grade is returned and not written to the live record', async () => {
     pikkuState(null, 'agent', 'scorers').set(
       'correctness',

@@ -967,6 +967,7 @@ export class IncidentManager {
         const same = (s: TerminalOutcome, other?: TerminalOutcome) =>
           s.at === other?.at &&
           s.outcome === other.outcome &&
+          s.durationMs === other.durationMs &&
           s.eventId === other.eventId
         if (
           facts.size !== read.facts.length ||

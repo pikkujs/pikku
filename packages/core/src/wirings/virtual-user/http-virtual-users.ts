@@ -392,7 +392,9 @@ async function collectAgentStream(res: Response): Promise<TargetAgentReply> {
       })
     } else if (event.type === 'RUN_ERROR' || event.type === 'error') {
       const message = event.message ?? event.errorText ?? 'the agent run failed'
-      throw new Error(`[virtual user] agent run failed: ${String(message)}`)
+      throw new Error(
+        `[virtual user] agent run failed: ${typeof message === 'string' ? message : JSON.stringify(message)}`
+      )
     }
   }
 

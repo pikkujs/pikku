@@ -274,9 +274,18 @@ describe('an attention func as plain function calls', () => {
     assert.equal(calls, 1)
   })
 
-  test('a check stays in flight until its result is stored', async () => {
+  test('a completed check stays in flight without timing out during a slow store write', async () => {
     let calls = 0
-    declare(async () => void calls++)
+    let signal: AbortSignal | undefined
+    declare(
+      async (_s, _input, wire) => {
+        signal = wire.signal
+        calls++
+        return undefined
+      },
+      'health.verdict',
+      { timeout: 100 }
+    )
     await store.watch('p1', 'health.verdict')
     const put = store.put.bind(store)
     let save!: () => void
@@ -287,11 +296,14 @@ describe('an attention func as plain function calls', () => {
     }
     const first = tickNow()
     await new Promise((resolve) => setImmediate(resolve))
+    mock.timers.tick(100)
     const second = tickNow()
     await new Promise((resolve) => setImmediate(resolve))
     save()
     await Promise.all([first, second])
     assert.equal(calls, 1)
+    assert.equal(signal?.aborted, false)
+    assert.equal((await stored())?.status, 'quiet')
   })
 
   test('instances sharing a leaseService do not check the same one at once', async () => {

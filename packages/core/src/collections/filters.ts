@@ -39,7 +39,7 @@ export const collectionFilterOperatorNames = [
  * exist is refused instead of rolling into the next month.
  */
 export const collectionDatetime = (value: string): string => {
-  const [, day = '', clock = '', zone = ''] =
+  const [, day = '', clock, zone = ''] =
     /^([^T ]*)(?:[T ](.*?)(Z|[+-]\d{2}(?::?\d{2})?)?)?$/.exec(value) ?? []
   const midnight = new Date(`${day}T00:00:00Z`)
   const time = new Date(
@@ -48,6 +48,7 @@ export const collectionDatetime = (value: string): string => {
       : midnight
   )
   if (
+    clock === '' ||
     Number.isNaN(midnight.getTime()) ||
     Number.isNaN(time.getTime()) ||
     midnight.toISOString().slice(0, 10) !== day
@@ -108,7 +109,27 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const collectionFilterTree = (
   filter: unknown,
   columns: Record<string, CollectionFilterColumn>
-): CollectionFilterTree | undefined => {
+): CollectionFilterTree | undefined =>
+  parseFilterTree(filter, columns, collectionFilterOperatorNames)
+
+const BASIC_OPERATORS = [
+  'equals',
+  'in',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+] as const satisfies readonly CollectionListCondition['operator'][]
+
+const parseFilterTree = <Operator extends CollectionFilterOperator>(
+  filter: unknown,
+  columns: Record<string, CollectionFilterColumn>,
+  operators: readonly Operator[]
+):
+  | CollectionFilterTree<CollectionFilterCondition & { operator: Operator }>
+  | undefined => {
+  type Condition = CollectionFilterCondition & { operator: Operator }
+  type Tree = CollectionFilterTree<Condition>
   if (filter === undefined) return undefined
   let conditions = 0
   let values = 0
@@ -140,9 +161,9 @@ export const collectionFilterTree = (
   const condition = (
     column: string,
     { kind }: CollectionFilterColumn,
-    operator: CollectionFilterOperator,
+    operator: Operator,
     given: unknown
-  ): CollectionFilterCondition => {
+  ): Condition => {
     if (++conditions > MAX_FILTER_CONDITIONS) {
       refuse(`A filter has more than ${MAX_FILTER_CONDITIONS} conditions`)
     }
@@ -178,33 +199,29 @@ export const collectionFilterTree = (
     }
   }
 
-  const leaf = (node: Record<string, unknown>): CollectionFilterTree => {
-    const found = Object.entries(node).flatMap(([column, operators]) => {
+  const leaf = (node: Record<string, unknown>): Tree => {
+    const found = Object.entries(node).flatMap(([column, input]) => {
       if (!Object.hasOwn(columns, column)) {
         return refuse(`A filter on '${column}' is not valid`)
       }
       const allowed = columns[column]!
-      const used = isRecord(operators)
-        ? Object.entries(operators).filter(([, given]) => given !== undefined)
+      const used = isRecord(input)
+        ? Object.entries(input).filter(([, given]) => given !== undefined)
         : []
       if (used.length === 0) refuse(`A filter on '${column}' is not valid`)
-      return used.map(([operator, given]) => {
-        if (!allowed.operators.includes(operator as CollectionFilterOperator)) {
-          refuse(`'${operator}' is not a filter operator of '${column}'`)
+      return used.map(([name, given]) => {
+        const operator = operators.find((op) => op === name)
+        if (!operator || !allowed.operators.includes(operator)) {
+          return refuse(`'${name}' is not a filter operator of '${column}'`)
         }
-        return condition(
-          column,
-          allowed,
-          operator as CollectionFilterOperator,
-          given
-        )
+        return condition(column, allowed, operator, given)
       })
     })
     if (found.length === 0) refuse('A filter names a column')
     return found.length === 1 ? found[0]! : { and: found }
   }
 
-  const parse = (node: unknown, depth: number): CollectionFilterTree => {
+  const parse = (node: unknown, depth: number): Tree => {
     if (!isRecord(node)) return refuse('A filter is an object')
     const keys = Object.keys(node).filter((key) => node[key] !== undefined)
     const group = keys.find((key) =>
@@ -236,8 +253,7 @@ export const collectionBasicFilterTree = (
   filter: unknown,
   columns: Record<string, CollectionFilterColumn>
 ): CollectionFilterTree<CollectionListCondition> | undefined =>
-  collectionFilterTree(filter, columns) as
-    CollectionFilterTree<CollectionListCondition> | undefined
+  parseFilterTree(filter, columns, BASIC_OPERATORS)
 
 /** Where a sort looks: a column, or the title of the record a relation links. */
 export interface CollectionSortSpec {
@@ -322,11 +338,7 @@ export const collectionFilterOperators = (
     const ordered =
       !column.enum &&
       (kind === 'number' || kind === 'datetime' || column.format === 'isoDate')
-    return [
-      'equals',
-      'in',
-      ...(ordered ? (['gt', 'gte', 'lt', 'lte'] as const) : []),
-    ]
+    return ordered ? [...BASIC_OPERATORS] : ['equals', 'in']
   }
   if (collectionUnordered(input)) return ['isEmpty']
   const empty = column.primaryKey ? [] : (['isEmpty'] as const)

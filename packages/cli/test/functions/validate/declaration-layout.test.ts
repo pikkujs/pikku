@@ -100,3 +100,58 @@ test('checks top-level bindings by import identity, ignoring nested calls', asyn
   assert.ok(issues.some((f) => f.fixHint?.includes('wirings/<name>.http.ts')))
   assert.ok(issues.some((f) => f.fixHint?.includes('wirings/<name>.queue.ts')))
 })
+
+test('a class belongs in src/services/<name>.service.ts, exported or not', async () => {
+  const issues = await review({
+    'services/mail.service.ts': 'export class Mail {}',
+    'services/billing/invoices.service.ts': 'export default class Invoices {}',
+    'services/store.ts': 'export class Store {}',
+    'teams.service.ts': 'export abstract class Teams {}',
+    'lib/queue.ts': 'class Queue {}\nexport const queue = new Queue()',
+    'lib/clock.ts': 'export const Clock = class { now() {} }',
+    'functions/cart.ts': 'export class Cart {}',
+  })
+  assert.deepEqual(issues.map((f) => f.message.split(' ')[0]).sort(), [
+    'src/functions/cart.ts',
+    'src/lib/clock.ts',
+    'src/lib/queue.ts',
+    'src/services/store.ts',
+    'src/teams.service.ts',
+  ])
+  assert.ok(issues.every((f) => f.severity === 'error'))
+  assert.ok(
+    issues.every((f) => f.fixHint?.includes('src/services/<name>.service.ts'))
+  )
+})
+
+test('an error, a React component and a described class are not services', async () => {
+  assert.deepEqual(
+    await review({
+      'errors.ts':
+        "import {NotFoundError} from '@pikku/core/errors'; export class NoCart extends NotFoundError {}\nclass Refused extends Error {}",
+      'Boundary.tsx':
+        "import * as React from 'react'; export class Boundary extends React.Component<{a:string}> {}",
+      'Plain.tsx':
+        "import {Component} from 'react'; export class Plain extends Component {}",
+      'lib/socket.ts':
+        'declare class Socket {}\nexport const word = "class X {}"',
+      'lib/mail.test.ts': 'class FakeMail {}',
+    }),
+    []
+  )
+})
+
+test('a type file belongs in a types folder, unless it is generated', async () => {
+  const issues = await review({
+    'application-types.d.ts': 'export interface Config {}',
+    'lib/connectors.d.ts': 'export declare const names: string[]',
+    'types/application-types.d.ts': 'export interface Config {}',
+    'lib/db.gen.d.ts': 'export interface DB {}',
+    'lib/names.ts': 'export type Name = string',
+  })
+  assert.deepEqual(issues.map((f) => f.message.split(' ')[0]).sort(), [
+    'src/application-types.d.ts',
+    'src/lib/connectors.d.ts',
+  ])
+  assert.ok(issues.every((f) => f.severity === 'error'))
+})

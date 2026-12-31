@@ -9,8 +9,9 @@ tags: http
 
 `PikkuFetchHTTPResponse.toResponse` in
 `packages/core/src/wirings/http/pikku-fetch-http-response.ts` serializes each
-cookie separately and calls `headers.append('Set-Cookie', cookie)` per value
-rather than setting one joined string. `collectSetCookieHeaders` in
+cookie separately and appends it to the newly built web response. Keeping
+the collected headers unchanged means a second conversion also emits
+exactly one copy of each cookie. `collectSetCookieHeaders` in
 `web-request.ts` mirrors this when copying a web `Response` back onto a
 `PikkuHTTPResponse`: it prefers `Headers.getSetCookie()` where the runtime
 provides it, falls back to scanning for the header by name, de-duplicates, and
@@ -26,3 +27,9 @@ that treats `set-cookie` like any other header, produces exactly that.
 `set('Set-Cookie', cookies.join(', '))`, and dropping the special-cased
 `set-cookie` branch in `applyWebResponse` in favour of the generic
 `headers.forEach` copy.
+
+On a successful conversion, `PikkuFetchHTTPResponse.headersSent` becomes
+`true`. Adapters can report the same state through the optional
+`PikkuHTTPResponse.headersSent` property. After that point `mintCookie`
+can still read a request cookie or reuse an ID already minted on this wire.
+It skips creating a new one because the client cannot receive it.

@@ -87,13 +87,19 @@ impl Context<'_> {
     /// `resolveHTTPMiddleware` ports resolveHTTPMiddlewareFromObject: matching
     /// addHTTPMiddleware patterns first, then resolveMiddleware.
     pub fn resolve_http_middleware(&mut self, route: &str, obj: P<Node>, tags: Option<&[String]>) -> Vec<WireRef> {
+        let mut out = self.route_group_refs(route);
+        out.extend(self.resolve_middleware(obj, tags));
+        out
+    }
+
+    /// `routeGroupRefs`: the addHTTPMiddleware patterns that match a route.
+    pub fn route_group_refs(&self, route: &str) -> Vec<WireRef> {
         let mut out = Vec::new();
         for pattern in self.state.http.route_middleware.keys() {
             if tsutil::route_matches_pattern(route, pattern) {
                 out.push(WireRef { ty: "http".into(), route: pattern.to_string(), ..Default::default() });
             }
         }
-        out.extend(self.resolve_middleware(obj, tags));
         out
     }
 

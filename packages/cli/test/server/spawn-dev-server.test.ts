@@ -288,3 +288,20 @@ test('a server whose pid cannot be recorded is not left running', async () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('a server that cannot start fails the wait and says why', async () => {
+  const { port, close } = await listenOnFreePort()
+  await close()
+  let output = ''
+  const server = await spawnDevServer({
+    cwd: tmpdir(),
+    port,
+    cli: { command: join(tmpdir(), 'no-such-pikku'), args: [] },
+    onOutput: (text) => (output += text),
+  })
+  await assert.rejects(
+    server.waitUntilReady({ timeoutMs: 5000 }),
+    /before it was ready/
+  )
+  assert.match(output, /failed to start: .*ENOENT/)
+})

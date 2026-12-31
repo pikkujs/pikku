@@ -214,3 +214,22 @@ describe('generateCustomTypes — JSONValue', () => {
     assert.match(out, /import type \{ JSONValue \} from '\/src\/json\.ts'/)
   })
 })
+
+describe('generateCustomTypes — a large type', () => {
+  test('looks each name up once, however often it is used', () => {
+    const tm = new TypesMap()
+    tm.addType('Card', '/src/card.ts')
+    const getTypeMeta = tm.getTypeMeta.bind(tm)
+    let lookups = 0
+    tm.getTypeMeta = (name) => {
+      if (name === 'Card') lookups++
+      return getTypeMeta(name)
+    }
+    tm.addCustomType('Board', Array(500).fill('Card').join(' | '), [])
+    const required = new Set<string>()
+    generateCustomTypes(tm, required)
+    assert.ok(required.has('Card'))
+    // Once for the type's text, once for the import line.
+    assert.equal(lookups, 2)
+  })
+})

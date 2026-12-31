@@ -268,17 +268,21 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
         ? (current?.connected ?? false)
         : changes.findLast((change) => change.validAt === at)?.connected
     if (stated === connected) return false
+    const last = changes.at(-1)
+    const recordedAt = last ? Math.max(now, last.recordedAt + 1) : now
+    if (!Number.isSafeInteger(recordedAt)) {
+      throw new RangeError('Graph record time is outside the safe integers')
+    }
     if (!edges) {
       edges = { outgoing: new Map(), incoming: new Map() }
       this.relations.set(id, edges)
     }
     const outgoing = changesOf(edges.outgoing, from, to)
-    const last = outgoing[outgoing.length - 1]
     outgoing.push({
       // Never before the change it replaces, which a clock behind could be.
       validAt: at ?? Math.max(now, current?.validAt ?? now),
       due: at === undefined || at <= now,
-      recordedAt: last ? Math.max(now, last.recordedAt + 1) : now,
+      recordedAt,
       connected,
     })
     // Both directions share one list, so they cannot disagree.

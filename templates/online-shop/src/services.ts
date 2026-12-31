@@ -1,14 +1,10 @@
-import {
-  TemplateEmailService,
-  createInvocationAudit,
-} from '@pikku/core/services'
+import { createInvocationAudit } from '@pikku/core/services'
 import { createAuditedKysely } from '@pikku/kysely'
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { TypedSecretService } from '#pikku/secrets/pikku-secrets.gen.js'
 import { TypedVariablesService } from '#pikku/variables/pikku-variables.gen.js'
 import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 import type { Kysely } from 'kysely'
-import * as emails from '@pikku/example-online-shop-emails'
 import type { DB } from '#pikku/db/schema.gen.js'
 
 // @snippet start shopServices
@@ -17,13 +13,6 @@ export const createSingletonServices = pikkuServices(
     const variables = new TypedVariablesService(existingServices.variables)
     const secrets = new TypedSecretService(existingServices.secrets)
     const { logger, schema } = existingServices
-    // What a runtime injects is the transport: `pikku dev` passes one that only
-    // logs, and renders the built emails afresh when they changed. This service
-    // renders the templates and hands the result to it.
-    const emailService = new TemplateEmailService({
-      emails,
-      delegate: existingServices?.messaging?.email,
-    })
     const audit = existingServices?.audit
     // kysely is injected by pikku dev (node:sqlite) or the CF Worker workflow (libsql).
     // The template never constructs its own dialect — dialects are cloud/runtime
@@ -54,9 +43,6 @@ export const createSingletonServices = pikkuServices(
       secrets,
       schema,
       logger,
-      messaging: Object.assign({}, existingServices?.messaging, {
-        email: emailService,
-      }),
       audit,
       kysely,
       cache: existingServices.cache

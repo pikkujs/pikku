@@ -2,9 +2,9 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  extensionOf,
   extensionParts,
-  isExtension,
-  undeclaredExtension,
+  extensionProblem,
 } from '../../../../src/functions/wirings/package/addon-extension.js'
 import { assertKnownConfigKeys } from '../../../../src/utils/config-keys.js'
 
@@ -61,17 +61,12 @@ const PARTS: Array<[string, State, string[], RegExp]> = [
 
 describe('an addon that ships more than a connection', () => {
   for (const [what, inspected, tables, names] of PARTS) {
-    test(`${what}: refused undeclared, accepted as an extension`, () => {
-      const refused = undeclaredExtension(
-        { displayName: 'X' },
-        inspected,
-        tables
-      )
+    test(`${what}: refused undeclared, accepted when embedded`, () => {
+      const refused = extensionProblem({ displayName: 'X' }, inspected, tables)
       assert.match(refused!, names)
-      assert.match(refused!, /"extension": true/)
-      assert.ok(undeclaredExtension({ extension: false }, inspected, tables))
+      assert.match(refused!, /"embedded"/)
       assert.equal(
-        undeclaredExtension({ extension: true }, inspected, tables),
+        extensionProblem({ extension: 'embedded' }, inspected, tables),
         undefined
       )
     })
@@ -92,39 +87,70 @@ describe('an addon that ships more than a connection', () => {
 
   test('"addon": true is told to become a block', () => {
     assert.match(
-      undeclaredExtension(true, state(), ['t'])!,
+      extensionProblem(true, state(), ['t'])!,
       /Replace "addon": true/
     )
   })
 })
 
 describe('a connection', () => {
-  test('needs no flag, and may still say it is an extension', () => {
-    assert.equal(undeclaredExtension(true, state(), []), undefined)
-    assert.equal(undeclaredExtension({}, state(), []), undefined)
+  test('needs no flag, and may still say it is embedded', () => {
+    assert.equal(extensionProblem(true, state(), []), undefined)
+    assert.equal(extensionProblem({}, state(), []), undefined)
     assert.equal(
-      undeclaredExtension({ extension: true }, state(), []),
+      extensionProblem({ extension: 'embedded' }, state(), []),
       undefined
     )
   })
 
   test('may ship its own scenarios', () => {
     const scenarios = { workflows: { meta: { checksIt: { scenario: true } } } }
-    assert.equal(undeclaredExtension({}, state(scenarios), []), undefined)
+    assert.equal(extensionProblem({}, state(scenarios), []), undefined)
   })
 
   test('may say how Studio sets up its messaging and webhooks', () => {
     const setups = studio({ messaging: [{}], triggerSources: [{}] })
-    assert.equal(undeclaredExtension({}, state(setups), []), undefined)
+    assert.equal(extensionProblem({}, state(setups), []), undefined)
   })
 })
 
-test('only true makes an extension', () => {
-  assert.equal(isExtension({ extension: true }), true)
-  for (const addon of [undefined, true, false, {}, { extension: false }])
-    assert.equal(isExtension(addon), false)
+describe('a sealed addon', () => {
+  const sealed = { extension: 'sealed' as const }
+
+  test('may ship a harness, and nothing else that needs an app', () => {
+    for (const [what, inspected, tables, names] of PARTS) {
+      const problem = extensionProblem(sealed, inspected, tables)
+      if (what === 'a harness') assert.equal(problem, undefined)
+      else assert.match(problem!, names)
+    }
+  })
+
+  test('a harness that says nothing may choose either', () => {
+    const [, inspected, tables] = PARTS.find(([what]) => what === 'a harness')!
+    assert.match(
+      extensionProblem({}, inspected, tables)!,
+      /"sealed".*"embedded"/
+    )
+  })
 })
 
-test('pikku.config.json accepts addon.extension', () => {
-  assertKnownConfigKeys({ addon: { extension: true } }, 'pikku.config.json')
+test('only the two words count, and the old true is told which one it was', () => {
+  assert.equal(extensionOf({ extension: 'embedded' }), 'embedded')
+  assert.equal(extensionOf({ extension: 'sealed' }), 'sealed')
+  for (const addon of [undefined, true, false, {}])
+    assert.equal(extensionOf(addon), undefined)
+  for (const extension of [true, false, 'server']) {
+    const addon = { extension } as unknown as { extension: 'sealed' }
+    assert.equal(extensionOf(addon), undefined)
+    assert.match(extensionProblem(addon, state(), [])!, /Use "embedded"/)
+  }
+})
+
+test('pikku.config.json accepts addon.extension and the details of sealing', () => {
+  assertKnownConfigKeys(
+    {
+      addon: { extension: 'sealed', sealed: { addresses: [], keyHeader: 'x' } },
+    },
+    'pikku.config.json'
+  )
 })

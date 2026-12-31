@@ -4,6 +4,8 @@ import { MAX_DELAY_MS } from './mock-endpoint.js'
 export interface Situation {
   scenarios: Record<string, string>
   delays?: Record<string, number>
+  /** `false`: answers are made up from the output schema alone, never shaped from a real answer, so every server gives the same. */
+  samples?: boolean
 }
 
 export const FRAME_TTL_MS = 60 * 60 * 1000
@@ -17,7 +19,7 @@ export const parseSituation = (
   const record = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value)
   if (!record(body)) return { error: 'The body must be an object' }
-  const { frame: _frame, scenarios = {}, delays, ...rest } = body
+  const { frame: _frame, scenarios = {}, delays, samples, ...rest } = body
   if (Object.keys(rest).length)
     return { error: `Unknown field ${Object.keys(rest)[0]}` }
   if (
@@ -39,10 +41,13 @@ export const parseSituation = (
         error: `delays must map a function name to whole milliseconds from 0 to ${MAX_DELAY_MS}`,
       }
   }
+  if (samples !== undefined && typeof samples !== 'boolean')
+    return { error: 'samples must be true or false' }
   return {
     situation: {
       scenarios: scenarios as Record<string, string>,
       ...(delays ? { delays: delays as Record<string, number> } : {}),
+      ...(samples === undefined ? {} : { samples }),
     },
   }
 }

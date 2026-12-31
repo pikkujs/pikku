@@ -75,6 +75,7 @@ const SHAPE: Shape = obj({
   packageMappings: 'any',
   addon: obj({
     extension: 'any',
+    sealed: obj({ addresses: 'any', keyHeader: 'any' }),
     categories: 'any',
     icon: 'any',
     displayName: 'any',
@@ -268,7 +269,7 @@ const MOVED_TOP_LEVEL: Record<
   clientAuthFile: UNREAD,
   workflows: WORKFLOWS_UNREAD,
   emailTemplatesDir:
-    'is no longer a key: HTML email templates are not compiled any more. Write the emails as React components in a packages/emails workspace package built with `@pikku/react-email`, send them through your messaging.email, then delete this key and the template directory. The `pikku-emails` skill describes the package',
+    'is no longer a key: Pikku has no email templates. Render the email first and send the result with `messaging.email.send({ to, subject, html, text })`, then delete the key and the directory (pikku-emails skill, docs/MIGRATION.md)',
 }
 
 const NESTED_MOVED: Record<string, string> = {

@@ -45,18 +45,18 @@ function isSentenceBoundary(text: string): boolean {
  * that handle one Latin-script language generally handle the others. What a
  * model cannot do is invent a phoneme set it was never given.
  */
-const SCRIPT_RANGES: Record<string, RegExp> = {
-  latin: /[A-ɏ]/,
-  devanagari: /[ऀ-ॿ]/,
-  han: /[㐀-鿿]/,
-  kana: /[぀-ヿ]/,
-  arabic: /[؀-ۿݐ-ݿ]/,
-  cyrillic: /[Ѐ-ӿ]/,
-  hangul: /[가-힯ᄀ-ᇿ]/,
-  hebrew: /[֐-׿]/,
-  greek: /[Ͱ-Ͽ]/,
-  thai: /[฀-๿]/,
-}
+const SCRIPT_LETTERS = new Map<string, RegExp>([
+  ['latin', /(?=\p{Letter})\p{Script=Latin}/u],
+  ['devanagari', /(?=\p{Letter})\p{Script=Devanagari}/u],
+  ['han', /(?=\p{Letter})\p{Script=Han}/u],
+  ['kana', /(?=\p{Letter})[\p{Script=Hiragana}\p{Script=Katakana}]/u],
+  ['arabic', /(?=\p{Letter})\p{Script=Arabic}/u],
+  ['cyrillic', /(?=\p{Letter})\p{Script=Cyrillic}/u],
+  ['hangul', /(?=\p{Letter})\p{Script=Hangul}/u],
+  ['hebrew', /(?=\p{Letter})\p{Script=Hebrew}/u],
+  ['greek', /(?=\p{Letter})\p{Script=Greek}/u],
+  ['thai', /(?=\p{Letter})\p{Script=Thai}/u],
+])
 
 /**
  * The scripts a model can pronounce, and optionally the voice each one needs.
@@ -84,9 +84,8 @@ export type SpeakableScripts = string[] | Record<string, string>
  *
  * Everything else — Han included — sits between the two in config order.
  */
-const SCRIPT_PRECEDENCE: Record<string, number> = { kana: -1, latin: 1 }
-
-const scriptRank = (name: string): number => SCRIPT_PRECEDENCE[name] ?? 0
+const scriptRank = (name: string): number =>
+  name === 'kana' ? -1 : name === 'latin' ? 1 : 0
 
 const scriptNames = (speakable: SpeakableScripts): string[] =>
   Array.isArray(speakable) ? speakable : Object.keys(speakable)
@@ -105,9 +104,11 @@ export const unspeakableScripts = (
   speakable: SpeakableScripts
 ): string[] => {
   const allowed = new Set(scriptNames(speakable))
-  return Object.entries(SCRIPT_RANGES)
-    .filter(([name, range]) => !allowed.has(name) && range.test(text))
-    .map(([name]) => name)
+  const missing: string[] = []
+  for (const [name, letters] of SCRIPT_LETTERS) {
+    if (!allowed.has(name) && letters.test(text)) missing.push(name)
+  }
+  return missing
 }
 
 /**
@@ -127,7 +128,7 @@ export const voiceForText = (
     ([a], [b]) => scriptRank(a) - scriptRank(b)
   )
   for (const [name, voice] of mapped) {
-    if (SCRIPT_RANGES[name]?.test(text)) return voice
+    if (SCRIPT_LETTERS.get(name)?.test(text)) return voice
   }
   return fallback
 }

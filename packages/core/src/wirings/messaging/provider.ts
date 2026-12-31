@@ -1,13 +1,9 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import type {
-  EmailTemplateReference,
+  EmailService,
   SendEmailInput,
   SendEmailResult,
 } from '../../services/email-service.js'
-import type {
-  TypedEmailService,
-  TemplateEmailInput,
-} from '../../services/template-email-service.js'
 import type { Safe } from '../../classification/secret-value.js'
 import {
   assertPlain,
@@ -15,6 +11,7 @@ import {
   type MessageDefinition,
   type MessageContent,
 } from './message.js'
+import { beforeSending, MessageNotSentError } from './failure.js'
 
 /** Routing and credential identifiers for one delivery attempt. */
 export interface DeliveryContext {
@@ -32,6 +29,7 @@ export interface MessagingProvider<Destination, Content> {
   readonly idempotent: boolean
   destination(input: unknown): Destination
   render(message: MessageContent): Content
+  /** Throw a `MessageNotSentError` when it is certain that nothing was sent. */
   deliver(
     destination: Destination,
     content: Content,
@@ -64,71 +62,62 @@ export function defineMessagingProvider<
       assertPlain(content)
       return content
     },
-    deliver: (target: unknown, content: Content, context: DeliveryContext) =>
-      adapter.deliver(adapter.destination(target), content, context),
+    async deliver(target: unknown, content: Content, context: DeliveryContext) {
+      const to = await beforeSending('recipient', () =>
+        adapter.destination(target)
+      )
+      return adapter.deliver(to, content, context)
+    },
   }
 }
 
-type Body<T> = T extends unknown
-  ? Pick<T, Extract<keyof T, 'template' | 'subject' | 'text' | 'html'>>
-  : never
-export type EmailContent<Ref extends EmailTemplateReference> = Body<
-  TemplateEmailInput<Ref>
->
+/** What a routed email says; the route supplies who it goes to. */
+export type EmailContent = Pick<SendEmailInput, 'subject' | 'text' | 'html'>
 
-export function createEmailProvider<Ref extends EmailTemplateReference>(
-  service: TypedEmailService<Ref>,
-  resolve?: (context: DeliveryContext) => Promise<TypedEmailService<Ref>>
+export function createEmailProvider(
+  service: EmailService,
+  resolve?: (context: DeliveryContext) => Promise<EmailService>
 ) {
   const direct = {
     send: <T extends SendEmailInput>(
-      input: T & Safe<T> & TemplateEmailInput<Ref>
-    ): Promise<SendEmailResult> => service.send(input),
+      input: Safe<T>
+    ): Promise<SendEmailResult> => service.send<T>(input),
   }
-  return defineMessagingProvider<typeof direct, string, EmailContent<Ref>>(
-    direct,
-    {
-      idempotent: false,
-      destination(value) {
-        if (
-          typeof value !== 'string' ||
-          !/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(value)
-        )
-          throw new Error('Expected one email recipient')
-        return value
-      },
-      render(content) {
-        const { title, ...body } = content
-        return { subject: title ?? 'Notification', text: renderText(body) }
-      },
-      async deliver(to, body, context) {
-        if (!resolve && context.credentialId !== 'default')
-          throw new Error('Unknown email connection')
-        const transport = resolve ? await resolve(context) : service
-        const { subject } = body
-        if (
-          !body.template &&
-          body.html === undefined &&
-          body.text === undefined
-        )
-          throw new Error('Missing email body')
-        if (subject && /[\r\n]/.test(subject))
-          throw new Error('Invalid subject')
-        // Reconstruct each variant. Never spread a renderer into the transport envelope.
-        const result = body.template
-          ? await transport.send({ to, subject, template: body.template })
-          : body.html !== undefined
-            ? await transport.send({
-                to,
-                subject,
-                html: body.html,
-                text: body.text,
-              })
-            : await transport.send({ to, subject, text: body.text! })
-        return { reference: result.messageId }
-      },
-    }
-  )
+  return defineMessagingProvider<typeof direct, string, EmailContent>(direct, {
+    idempotent: false,
+    destination(value) {
+      if (typeof value !== 'string' || !/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(value))
+        throw new Error('Expected one email recipient')
+      return value
+    },
+    render(content) {
+      const { title, ...body } = content
+      return { subject: title ?? 'Notification', text: renderText(body) }
+    },
+    async deliver(to, body, context) {
+      if (!resolve && context.credentialId !== 'default')
+        throw new MessageNotSentError('credential', 'Unknown email connection')
+      const transport = resolve
+        ? await beforeSending('credential', () => resolve(context))
+        : service
+      const { subject } = body
+      if (body.html === undefined && body.text === undefined)
+        throw new MessageNotSentError('refused', 'Missing email body')
+      if (subject && /[\r\n]/.test(subject))
+        throw new MessageNotSentError('refused', 'Invalid subject')
+      // Reconstruct each variant. Never spread a renderer into the transport envelope.
+      const result =
+        body.html !== undefined
+          ? await transport.send({
+              to,
+              subject,
+              html: body.html,
+              text: body.text,
+            })
+          : await transport.send({ to, subject, text: body.text! })
+      return { reference: result.messageId }
+    },
+  })
 }
 
 /** One authenticated connector per credential binding. */
@@ -151,8 +140,13 @@ export function createTextProvider<Destination>(
     render: (message) => ({ text: renderText(message) }),
     async deliver(to, { text }, context) {
       if (!resolve && context.credentialId !== 'default')
-        throw new Error('Missing messaging credential resolver')
-      const client = resolve ? await resolve(context) : connector
+        throw new MessageNotSentError(
+          'credential',
+          'Missing messaging credential resolver'
+        )
+      const client = resolve
+        ? await beforeSending('credential', () => resolve(context))
+        : connector
       return client.send({ to, text })
     },
   })

@@ -11,6 +11,9 @@ import { afterEach, describe, test } from 'node:test'
 import { betterAuth } from 'better-auth'
 import { memoryAdapter } from 'better-auth/adapters/memory'
 import { pikkuVirtualUser } from '@pikku/better-auth'
+import { PikkuRPCService } from '@pikku/core/rpc'
+import type { TypedPikkuRPC } from '#pikku/rpc/pikku-rpc-wirings-map.gen.d.js'
+import type { AgentRunnerService } from '@pikku/core/services'
 import { LocalVariablesService } from '@pikku/core/services'
 import { runQueueJob } from '@pikku/core/queue'
 import { runScheduledTask } from '@pikku/core/scheduler'
@@ -94,6 +97,15 @@ const startApp = async (gateOpen: boolean) => {
   }
 }
 
+const scriptedResponse = (object: unknown) => ({
+  text: '',
+  object,
+  toolCalls: [],
+  toolResults: [],
+  usage: { inputTokens: 1, outputTokens: 1 },
+  finishReason: 'stop' as const,
+})
+
 /** The virtual user's turns, scripted: read the endpoint, call it, finish. */
 const scriptedRunner = (rpcName = 'whoAmI') => {
   const actions = [
@@ -103,14 +115,7 @@ const scriptedRunner = (rpcName = 'whoAmI') => {
   ]
   let turn = 0
   return {
-    run: async () => ({
-      text: '',
-      object: actions[turn++] ?? actions[2],
-      toolCalls: [],
-      toolResults: [],
-      usage: { inputTokens: 1, outputTokens: 1 },
-      finishReason: 'stop',
-    }),
+    run: async () => scriptedResponse(actions[turn++] ?? actions[2]),
   }
 }
 
@@ -134,18 +139,24 @@ describe('a scheduled virtual user run signs in and uses the app', () => {
     await app.close()
   })
 
-  const startRun = async (
+  const visit = (
     nodeEnv: string,
-    { goals = dueNow.goals, rpcName = 'whoAmI' } = {}
-  ) => {
-    const world = await boot(nodeEnv, {
+    agentRunner: Pick<AgentRunnerService, 'run'>
+  ) =>
+    boot(nodeEnv, {
       auth: async () => app.auth,
-      agentRunner: scriptedRunner(rpcName),
+      agentRunner,
       variables: new LocalVariablesService({
         VIRTUAL_USER_API_URL: app.apiUrl,
         VIRTUAL_USER_MODEL: 'scripted',
       }),
     })
+
+  const startRun = async (
+    nodeEnv: string,
+    { goals = dueNow.goals, rpcName = 'whoAmI' } = {}
+  ) => {
+    const world = await visit(nodeEnv, scriptedRunner(rpcName))
     await world.virtualUserScheduleStore.set({ ...dueNow, goals })
     await runScheduledTask({ name: 'virtualUsers' })
     return world
@@ -162,6 +173,54 @@ describe('a scheduled virtual user run signs in and uses the app', () => {
       } as any,
     })
   }
+
+  test('a visit resumes its original goal and spends only its last write on a double click', async () => {
+    app = await startApp(true)
+    const reminders: boolean[] = []
+    const actions = [
+      { kind: 'describe', rpcName: 'signOff' },
+      { kind: 'complete' },
+      { kind: 'call', rpcName: 'signOff', args: {} },
+    ]
+    const world = await visit('staging', {
+      run: async ({ messages }) => {
+        reminders.push(
+          messages.some(
+            (m) =>
+              typeof m.content === 'string' && m.content.includes('pulled away')
+          )
+        )
+        return scriptedResponse(actions.shift())
+      },
+    })
+    const rpc = new PikkuRPCService<
+      typeof world.services,
+      TypedPikkuRPC
+    >().getContextRPCService(world.services, {
+      session: { userId: 'operator', scopes: ['virtualUser:run'] },
+    })
+    const { runId } = await rpc.invoke('runVirtualUser', {
+      virtualUserId: 'guest',
+      disposition: 'careless',
+      goals: ['check a second task'],
+      // This seed switches goals on turn two and double-clicks on turn three.
+      seed: 92,
+      budget: { steps: 4, mutations: 1 },
+    })
+    await runQueued(world)
+    const run = await world.virtualUserRunStore.get(runId)
+    assert.equal(run?.status, 'completed', run?.error ?? 'the visit failed')
+    assert.deepEqual(reminders, [false, false, true])
+    assert.deepEqual(
+      run.intents.map(({ status, suspensions }) => [status, suspensions]),
+      [
+        ['open', 1],
+        ['completed', 0],
+      ]
+    )
+    assert.equal(app.hits.length, 1)
+    assert.equal(run.stoppedBy, 'budget-mutations')
+  })
 
   test('the tick starts the run, which signs in in-process and gets data over HTTP', async () => {
     app = await startApp(true)

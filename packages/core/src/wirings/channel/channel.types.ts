@@ -159,9 +159,9 @@ export type CoreChannel<
         }
     >
   >
-  /** Wraps the connection: it runs on connect, where the session is established, not on every message. */
+  /** Runs before each incoming message handler, ahead of any middleware on that handler. */
   middleware?: PikkuMiddleware[]
-  /** Wraps every message, which is where per-message concerns like rate limiting belong. */
+  /** Wraps outgoing `channel.send` calls and handler replies. Binary frames bypass this chain. */
   channelMiddleware?: Array<
     CorePikkuChannelMiddleware | CorePikkuChannelMiddlewareFactory
   >

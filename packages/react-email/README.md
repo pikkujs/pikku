@@ -57,13 +57,9 @@ export default emailsViteConfig({ theme: '../theme/theme.css' })
 
 `emailsViteConfig` is the `emailStyles` plugin and a library build of `src/index.ts` into one `dist/index.js` that imports
 only `react` and `react-dom` (`config: {...}` adds to or changes it). `pikku-react-email build` compiles the paraglide
-messages, builds with Vite and writes the declarations; `watch` does the same on change and is what `pikku dev` runs.
-`pikku all` runs the package's `build`, renders every email with its `samples` and writes
-`.pikku/email/pikku-emails-meta.gen.json`. The app sends through `TemplateEmailService` from `@pikku/core/services`, which
-takes the built emails module.
-
-`@pikku/react-email/dev` (`reloadingRender`) is for `pikku dev`: the transport it passes in re-imports the built file when it
-changed. Nothing that ships imports it.
+messages, builds with Vite and writes the declarations; `watch` does the same on change. Run `build` before `pikku all`
+and `pikku dev`: Pikku does not build a project's emails. The app renders with the built module and spreads the result into
+the send: `messaging.email.send({ to, ...renderEmail({ name, data }) })`.
 
 `theme` is the project's Tailwind theme stylesheet. A relative path is resolved against the Vite root. `@custom-variant` rules and the `.dark` block are ignored: an email is rendered with the light theme.
 
@@ -113,6 +109,5 @@ await compileMessages(process.cwd())
 
 ## `pikku dev`
 
-There is no dev loader: the app always renders the built `dist/index.js`. `pikku dev` runs the package's `watch` script, and
-passes the email transport a `renderTemplate` (from `@pikku/react-email/dev`) that imports the built file again when it
-changed, so an edit shows on the next send and what is sent is what ships.
+There is no dev loader: the app always renders the built `dist/index.js`, so what is sent in dev is what ships. Run the
+package's `watch` script beside `pikku dev`, and restart the app to send an edited email.

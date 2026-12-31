@@ -26,3 +26,9 @@ every `startsWith` site, and adding a new "this is a routing problem" parse erro
 without registering its prefix in both runners. If this needs to grow, replace
 the whole scheme with a discriminated error type in one change — do not add a
 fourth magic prefix.
+
+The parser reads flags in the scope of the selected command. A value
+consumed by a flag cannot select a child command. If the caller leaves
+the command out, a group may select its default child. After `--` the
+remaining tokens are arguments, including `--help` and `-h`. Both CLI
+channel runners use the same help check.

@@ -9,7 +9,6 @@ import {
 } from './codegen-child.js'
 import { startDevWatch } from './dev-watch.js'
 import { partitionScenarioFunctions } from '../wirings/scenarios/scenario-partition.js'
-import { devEmailRender, startEmailsWatch } from './dev-emails.js'
 import {
   BACKEND_RELOAD_SIGNAL,
   planDev,
@@ -444,7 +443,6 @@ export const dev = pikkuSessionlessFunc<
       writeDevAddress(resolvedRuntimeDir, primaryUrl)
       process.once('exit', () => clearDevAddress(resolvedRuntimeDir))
       if (!(await launchFrontends(primaryUrl, shutdownParent))) return
-      if (enableWatch) startEmailsWatch({ rootDir: config.rootDir, logger })
       if (enableWatch && startupPass) {
         watcher = startDevWatch({
           config,
@@ -600,14 +598,6 @@ export const dev = pikkuSessionlessFunc<
     // rather than the ones baked in at the last codegen. Workflow runs live where
     // `pikku serve` keeps them: in that database when it has their tables.
     await devServerRunner.prepare()
-    // A project whose emails are built with @pikku/react-email has its transport render
-    // them from the build on disk, read again when the watch build rewrote it.
-    const devEmails = await devEmailRender(config.rootDir)
-    const localEmailService = () => {
-      const email = new LocalEmailService()
-      if (devEmails) email.renderTemplate = devEmails as never
-      return test ? spy('email', email) : email
-    }
     const baseLocalServices = await createLocalServices(
       userConfig,
       {
@@ -620,8 +610,8 @@ export const dev = pikkuSessionlessFunc<
         ...(telemetry.enabled ? { tracer: telemetry.tracer } : {}),
         ...(vaultSecrets ? { secrets: vaultSecrets } : {}),
         ...(agentRunner ? { agentRunner } : {}),
-        ...(test || devEmails
-          ? { messaging: { email: localEmailService() } }
+        ...(test
+          ? { messaging: { email: spy('email', new LocalEmailService()) } }
           : {}),
         metaService: new LocalMetaService(pikkuDir),
         ...(coverageService ? { coverageService } : {}),
@@ -931,7 +921,6 @@ export const dev = pikkuSessionlessFunc<
       })
     }
 
-    if (enableWatch) startEmailsWatch({ rootDir: config.rootDir, logger })
     if (enableWatch && startupPass) {
       watcher = startDevWatch({
         config,

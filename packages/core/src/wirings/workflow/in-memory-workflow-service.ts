@@ -76,7 +76,7 @@ export class InMemoryWorkflowService
     super({ ...options, wireQueues: false })
   }
 
-  private sleepTimers = new Set<ReturnType<typeof setTimeout>>()
+  private sleepTimers = new Map<string, Set<ReturnType<typeof setTimeout>>>()
   private runRpc = new Map<string, PikkuRPC>()
 
   override async startWorkflow<I>(
@@ -108,7 +108,7 @@ export class InMemoryWorkflowService
     await this.orchestrateWorkflow(runId, rpcService)
   }
   private runs = new Map<string, WorkflowRun>()
-  private steps = new Map<string, StepState>() // keyed by `${runId}:${stepName}`
+  private steps = new Map<string, Map<string, StepState>>()
   private stepData = new Map<string, InternalStepData>() // keyed by stepId
   private stepHistory = new Map<
     string,
@@ -142,16 +142,28 @@ export class InMemoryWorkflowService
     this.storageBuckets.set(key, bucket)
   }
 
-  /** The steps of exactly this run: `order` never owns `order:123`'s steps. */
-  private *stepsOf(
-    runId: string
-  ): Generator<[stepName: string, step: StepState]> {
-    const prefix = `${runId}:`
-    for (const [key, step] of this.steps) {
-      if (!key.startsWith(prefix)) continue
-      if (this.stepData.get(step.stepId)?.runId !== runId) continue
-      yield [key.slice(prefix.length), step]
+  /** Run ids and step names can both contain colons. Keep the two keys separate. */
+  private stepsOf(runId: string): Iterable<[string, StepState]> {
+    return this.steps.get(runId) ?? []
+  }
+
+  private recordAttempt(
+    step: StepState & { stepName: string },
+    data: InternalStepData
+  ): void {
+    const { runId, stepName } = data
+    let current = this.steps.get(runId)
+    if (!current) {
+      current = new Map()
+      this.steps.set(runId, current)
     }
+    current.set(stepName, step)
+    this.stepData.set(step.stepId, data)
+
+    // knowledge: decisions/internals/in-memory-workflow-history-aliases-the-live-step-object.md
+    const history = this.stepHistory.get(runId) ?? []
+    history.push(step)
+    this.stepHistory.set(runId, history)
   }
 
   private countRunBytes(runId: string | undefined, bytes: number): void {
@@ -230,8 +242,11 @@ export class InMemoryWorkflowService
     stepId: string,
     duration: number
   ): Promise<boolean> {
+    const timers =
+      this.sleepTimers.get(runId) ?? new Set<ReturnType<typeof setTimeout>>()
     const resume = async () => {
-      this.sleepTimers.delete(timer)
+      if (!timers.delete(timer)) return
+      if (!timers.size) this.sleepTimers.delete(runId)
       try {
         await this.executeWorkflowSleepCompleted(runId, stepId)
       } catch (error: any) {
@@ -242,8 +257,17 @@ export class InMemoryWorkflowService
     }
     // Fire-and-forget timer callback: resume catches and logs every error.
     const timer = setTimeout(() => void resume(), duration)
-    this.sleepTimers.add(timer)
+    timers.add(timer)
+    this.sleepTimers.set(runId, timers)
     return true
+  }
+
+  private cancelSleeps(runId: string): void {
+    const timers = this.sleepTimers.get(runId)
+    if (!timers) return
+    this.sleepTimers.delete(runId)
+    for (const timer of timers) clearTimeout(timer)
+    timers.clear()
   }
 
   async getRun(id: string): Promise<WorkflowRun | null> {
@@ -302,25 +326,17 @@ export class InMemoryWorkflowService
       stepName,
     }
 
-    const key = `${runId}:${stepName}`
-    this.steps.set(key, step)
-    this.stepData.set(stepId, { runId, rpcName, data, stepName })
+    this.recordAttempt(step, { runId, rpcName, data, stepName })
     this.countRunBytes(
       runId,
       payloadBytes(data != null ? safeJson(data) : undefined)
     )
 
-    // knowledge: decisions/internals/in-memory-workflow-history-aliases-the-live-step-object.md
-    const history = this.stepHistory.get(runId) || []
-    history.push(step)
-    this.stepHistory.set(runId, history)
-
     return step
   }
 
   async getStepState(runId: string, stepName: string): Promise<StepState> {
-    const key = `${runId}:${stepName}`
-    const step = this.steps.get(key)
+    const step = this.steps.get(runId)?.get(stepName)
     if (!step) {
       throw new Error(
         `Step not found: runId=${runId}, stepName=${stepName}. Use insertStepState to create it.`
@@ -330,14 +346,11 @@ export class InMemoryWorkflowService
   }
 
   protected async setStepRunningImpl(stepId: string): Promise<void> {
-    for (const step of this.steps.values()) {
-      if (step.stepId === stepId) {
-        step.status = 'running'
-        step.runningAt = new Date()
-        step.updatedAt = new Date()
-        break
-      }
-    }
+    const step = this.ownedStep(stepId)
+    if (!step) return
+    step.status = 'running'
+    step.runningAt = new Date()
+    step.updatedAt = new Date()
   }
 
   public override async refreshStepLease(
@@ -345,29 +358,20 @@ export class InMemoryWorkflowService
     leaseMs: number | null,
     attempt?: number
   ): Promise<boolean> {
-    for (const step of this.steps.values()) {
-      if (step.stepId === stepId) {
-        if (attempt !== undefined && step.attemptCount !== attempt) {
-          return false
-        }
-        step.leaseExpiresAt =
-          leaseMs === null ? undefined : new Date(Date.now() + leaseMs)
-        return true
-      }
-    }
-    return false
+    const step = this.ownedStep(stepId)
+    if (!step || (attempt !== undefined && step.attemptCount !== attempt))
+      return false
+    step.leaseExpiresAt =
+      leaseMs === null ? undefined : new Date(Date.now() + leaseMs)
+    return true
   }
 
   protected async setStepScheduledImpl(stepId: string): Promise<void> {
-    for (const step of this.steps.values()) {
-      if (step.stepId === stepId) {
-        if (step.status !== 'pending') return
-        step.status = 'scheduled'
-        step.scheduledAt = new Date()
-        step.updatedAt = new Date()
-        break
-      }
-    }
+    const step = this.ownedStep(stepId)
+    if (step?.status !== 'pending') return
+    step.status = 'scheduled'
+    step.scheduledAt = new Date()
+    step.updatedAt = new Date()
   }
 
   /**
@@ -376,13 +380,9 @@ export class InMemoryWorkflowService
    * live step at all.
    */
   private ownedStep(stepId: string, attempt?: number): StepState | undefined {
-    let live: StepState | undefined
-    for (const step of this.steps.values()) {
-      if (step.stepId === stepId) {
-        live = step
-        break
-      }
-    }
+    const owner = this.stepData.get(stepId)
+    const current = owner && this.steps.get(owner.runId)?.get(owner.stepName)
+    const live = current?.stepId === stepId ? current : undefined
     if (attempt !== undefined && live?.attemptCount !== attempt) {
       throw new WorkflowStepSupersededError(stepId, attempt)
     }
@@ -427,13 +427,10 @@ export class InMemoryWorkflowService
     stepId: string,
     childRunId: string
   ): Promise<void> {
-    for (const step of this.steps.values()) {
-      if (step.stepId === stepId) {
-        step.childRunId = childRunId
-        step.updatedAt = new Date()
-        break
-      }
-    }
+    const step = this.ownedStep(stepId)
+    if (!step) return
+    step.childRunId = childRunId
+    step.updatedAt = new Date()
   }
 
   protected async createRetryAttemptImpl(
@@ -441,25 +438,12 @@ export class InMemoryWorkflowService
     status: 'pending' | 'running',
     retryBudget?: number
   ): Promise<StepState> {
-    let failedStep: StepState | undefined
-    let runId: string | undefined
-    let stepName: string | undefined
-
-    for (const [key, step] of this.steps.entries()) {
-      if (step.stepId === failedStepId) {
-        failedStep = step
-        const parts = key.split(':')
-        runId = parts[0]
-        stepName = parts.slice(1).join(':')
-        break
-      }
-    }
-
-    if (!failedStep || !runId || !stepName) {
+    const failedStep = this.ownedStep(failedStepId)
+    const failedStepData = this.stepData.get(failedStepId)
+    if (!failedStep || !failedStepData) {
       throw new Error(`Step not found: ${failedStepId}`)
     }
 
-    const failedStepData = this.stepData.get(failedStepId)
     const newStepId = globalThis.crypto.randomUUID()
     const now = new Date()
 
@@ -473,25 +457,14 @@ export class InMemoryWorkflowService
       fromStepName: failedStep.fromStepName,
       createdAt: now,
       updatedAt: now,
-      stepName: stepName,
+      stepName: failedStepData.stepName,
     }
 
     if (status === 'running') {
       newStep.runningAt = now
     }
 
-    const key = `${runId}:${stepName}`
-    this.steps.set(key, newStep)
-
-    if (failedStepData) {
-      this.stepData.set(newStepId, { ...failedStepData })
-    }
-
-    // knowledge: decisions/internals/in-memory-workflow-history-aliases-the-live-step-object.md
-    const history = this.stepHistory.get(runId) || []
-    history.push(newStep)
-    this.stepHistory.set(runId, history)
-
+    this.recordAttempt(newStep, { ...failedStepData })
     return newStep
   }
 
@@ -801,8 +774,7 @@ export class InMemoryWorkflowService
       }
       // Earlier attempts survive only in the history; the live attempt is in both.
       for (const attempt of this.stepHistory.get(run.id) ?? []) {
-        if (this.steps.get(`${run.id}:${attempt.stepName}`) === attempt)
-          continue
+        if (this.steps.get(run.id)?.get(attempt.stepName) === attempt) continue
         bytes += payloadBytes(
           undefined,
           attempt.result !== undefined ? safeJson(attempt.result) : undefined,
@@ -839,17 +811,17 @@ export class InMemoryWorkflowService
     const run = this.runs.get(id)
     if (run) this.forgetRunBytes(run)
     this.runs.delete(id)
-    this.stepHistory.delete(id)
+    this.runRpc.delete(id)
+    this.cancelSleeps(id)
+    this.unregisterInlineRun(id)
     this.runState.delete(id)
-    for (const [stepName] of [...this.stepsOf(id)]) {
-      this.steps.delete(`${id}:${stepName}`)
-    }
-    // Superseded retry attempts keep their own entries; drop every one this run owns.
-    for (const [stepId, data] of this.stepData) {
-      if (data.runId !== id) continue
+    this.steps.delete(id)
+    // Each attempt retains its input and may have selected a branch.
+    for (const { stepId } of this.stepHistory.get(id) ?? []) {
       this.stepData.delete(stepId)
       this.branchKeys.delete(stepId)
     }
+    this.stepHistory.delete(id)
     return existed
   }
 
@@ -867,11 +839,10 @@ export class InMemoryWorkflowService
   }
 
   async close(): Promise<void> {
-    for (const timer of this.sleepTimers) {
-      clearTimeout(timer)
-    }
-    this.sleepTimers.clear()
+    for (const runId of this.sleepTimers.keys()) this.cancelSleeps(runId)
+    for (const runId of this.runs.keys()) this.unregisterInlineRun(runId)
     this.runs.clear()
+    this.runRpc.clear()
     this.steps.clear()
     this.stepData.clear()
     this.stepHistory.clear()
@@ -889,10 +860,10 @@ export class InMemoryWorkflowService
   }> {
     const completedNodeIds: string[] = []
     const failedNodeIds: string[] = []
-    const prefix = `${runId}:`
-    for (const [key, step] of this.steps.entries()) {
-      if (!key.startsWith(prefix)) continue
-      const nodeId = key.substring(prefix.length)
+    const branches: [string, string][] = []
+    for (const [nodeId, step] of this.stepsOf(runId)) {
+      const branch = this.branchKeys.get(step.stepId)
+      if (branch !== undefined) branches.push([nodeId, branch])
       if (step.status === 'succeeded') {
         completedNodeIds.push(nodeId)
       } else if (step.status === 'failed') {
@@ -903,27 +874,20 @@ export class InMemoryWorkflowService
       }
     }
 
-    const branchKeys: Record<string, string> = {}
-    for (const [stepId, branchKey] of this.branchKeys.entries()) {
-      const stepData = this.stepData.get(stepId)
-      if (stepData) {
-        branchKeys[stepData.stepName] = branchKey
-      }
+    return {
+      completedNodeIds,
+      failedNodeIds,
+      branchKeys: Object.fromEntries(branches),
     }
-
-    return { completedNodeIds, failedNodeIds, branchKeys }
   }
 
   protected override async listStepStates(
     runId: string
   ): Promise<Array<StepState & { stepName: string }>> {
-    const prefix = `${runId}:`
-    const steps: Array<StepState & { stepName: string }> = []
-    for (const [key, step] of this.steps.entries()) {
-      if (!key.startsWith(prefix)) continue
-      steps.push({ ...step, stepName: key.substring(prefix.length) })
-    }
-    return steps
+    return Array.from(this.stepsOf(runId), ([stepName, step]) => ({
+      ...step,
+      stepName,
+    }))
   }
 
   async getStepInstances(runId: string): Promise<
@@ -934,17 +898,15 @@ export class InMemoryWorkflowService
       leaseExpiresAt?: Date
     }>
   > {
-    const prefix = `${runId}:`
     const instances: Array<{
       stepName: string
       status: StepStatus
       fromStepName?: string
       leaseExpiresAt?: Date
     }> = []
-    for (const [key, step] of this.steps.entries()) {
-      if (!key.startsWith(prefix)) continue
+    for (const [stepName, step] of this.stepsOf(runId)) {
       instances.push({
-        stepName: key.substring(prefix.length),
+        stepName,
         status: step.status,
         fromStepName: step.fromStepName,
         leaseExpiresAt: step.leaseExpiresAt,
@@ -957,15 +919,15 @@ export class InMemoryWorkflowService
     runId: string,
     nodeIds: string[]
   ): Promise<Record<string, any>> {
-    const results: Record<string, any> = {}
+    const results: [string, unknown][] = []
+    const current = this.steps.get(runId)
     for (const nodeId of nodeIds) {
-      const key = `${runId}:${nodeId}`
-      const step = this.steps.get(key)
+      const step = current?.get(nodeId)
       if (step?.result !== undefined) {
-        results[nodeId] = step.result
+        results.push([nodeId, step.result])
       }
     }
-    return results
+    return Object.fromEntries(results)
   }
 
   async setBranchKey(
@@ -973,8 +935,7 @@ export class InMemoryWorkflowService
     nodeId: string,
     branchKey: string
   ): Promise<void> {
-    const key = `${runId}:${nodeId}`
-    const step = this.steps.get(key)
+    const step = this.steps.get(runId)?.get(nodeId)
     if (step) {
       this.branchKeys.set(step.stepId, branchKey)
     }
@@ -984,7 +945,7 @@ export class InMemoryWorkflowService
     stepId: string,
     branchKey: string
   ): Promise<void> {
-    this.branchKeys.set(stepId, branchKey)
+    if (this.ownedStep(stepId)) this.branchKeys.set(stepId, branchKey)
   }
 
   protected async updateRunStateImpl(

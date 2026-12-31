@@ -8,15 +8,19 @@ tags: core, flags, validation
 # Feature flag declarations refuse an empty anyOf and conflicting scopes
 
 `validateAndBuildFeatureFlagDefinitionsMeta` in
-`packages/core/src/wirings/flag/validate-flag-definitions.ts:70-98` checks each
-declaration in two ways.
+`packages/core/src/wirings/flag/validate-flag-definitions.ts` checks the
+declared names, scopes and descriptions.
 
-An `anyOf` that is an empty array throws (`:78-84`). The message says an empty
-list satisfies nobody, and that a pure switch should omit `anyOf`.
+`__proto__`, `constructor` and `prototype` are reserved. A permitted name like
+`toString` must still become an own property of the generated metadata.
+Only an earlier declaration can supply the scopes or description for a
+duplicate check. The same rule applies to configuration rows and subject
+overrides at runtime. An absent key must follow the fallback path even when
+its name matches a method on `Object.prototype`.
 
-When a flag name is declared twice, the two `anyOf` lists are compared as sorted
-JSON (`:86-90`). A difference throws (`:91-97`), and the message says flags sharing
-a name must name the same scopes.
+An empty `anyOf` list satisfies nobody. Omit it for a pure switch. Two
+declarations for the same name must agree on their descriptions and their
+`anyOf` lists, compared as sorted JSON so scope order is immaterial.
 
 **What this rules out:** a flag that no session can satisfy, and two declarations
 of one flag that disagree about who may see it.

@@ -1,10 +1,7 @@
 import * as uWS from 'uWebSockets.js'
 
 import type { CoreConfig } from '@pikku/core/types'
-import {
-  onShutdownSignals,
-  stopSingletonServices,
-} from '@pikku/core/lifecycle'
+import { onShutdownSignals, stopSingletonServices } from '@pikku/core/lifecycle'
 import { installNodeHostResolver } from '@pikku/core/node-host-resolver'
 import type { Logger } from '@pikku/core/services'
 import type { RunHTTPWiringOptions } from '@pikku/core/http'
@@ -99,7 +96,9 @@ export class PikkuUWSServer {
   public async stop(): Promise<void> {
     return await new Promise<void>((resolve) => {
       if (this.listenSocket == null) {
-        throw 'Unable to stop server as it hasn`t been correctly started'
+        throw new Error(
+          'Unable to stop server as it hasn`t been correctly started'
+        )
       }
       uWS.us_listen_socket_close(this.listenSocket)
       this.listenSocket = null

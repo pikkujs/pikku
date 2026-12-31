@@ -5,6 +5,7 @@ import { stringifySetCookie } from 'cookie'
 /** A {@link PikkuHTTPResponse} that collects status, headers, cookies and body in memory, or as a stream for SSE, and converts them to a web `Response` with `toResponse()`. */
 export class PikkuFetchHTTPResponse implements PikkuHTTPResponse {
   #statusCode: number = 200
+  #headersSent = false
   #headers = new Headers()
   #cookies = new Map<string, { value: string; flags: CookieSerializeOptions }>()
 
@@ -21,6 +22,10 @@ export class PikkuFetchHTTPResponse implements PikkuHTTPResponse {
     if (mode === 'stream') {
       this.#body = this.createStream()
     }
+  }
+
+  public get headersSent(): boolean {
+    return this.#headersSent
   }
 
   public get statusCode(): number {
@@ -137,12 +142,15 @@ export class PikkuFetchHTTPResponse implements PikkuHTTPResponse {
       ([name, { value, flags }]) =>
         stringifySetCookie({ name, value, ...flags }, flags)
     )
-    cookieHeader.forEach((cookie) => this.#headers.append('Set-Cookie', cookie))
-    return new Response(this.#body, {
+    const response = new Response(this.#body, {
       ...args,
       status: this.#statusCode,
       headers: this.#headers,
     })
+    for (const cookie of cookieHeader)
+      response.headers.append('Set-Cookie', cookie)
+    this.#headersSent = true
+    return response
   }
 
   private createStream(): ReadableStream<Uint8Array> {
@@ -153,7 +161,8 @@ export class PikkuFetchHTTPResponse implements PikkuHTTPResponse {
 
         const send = (data: string) => {
           if (closed) return
-          controller.enqueue(encoder.encode(`data: ${data}\n\n`))
+          const framed = String(data).replace(/\r\n|[\r\n]/g, '\ndata: ')
+          controller.enqueue(encoder.encode(`data: ${framed}\n\n`))
         }
 
         const close = () => {

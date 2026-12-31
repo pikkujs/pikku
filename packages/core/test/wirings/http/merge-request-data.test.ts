@@ -48,11 +48,26 @@ test('mergeRequestData rejects a string that differs from a boolean', () => {
   )
 })
 
+test('mergeRequestData accepts the same list twice', () => {
+  assert.deepEqual(mergeRequestData({ ids: ['1', '2'] }, { ids: [1, 2] }), {
+    ids: ['1', '2'],
+  })
+})
+
+test('mergeRequestData rejects lists that differ in a value, the order or the length', () => {
+  for (const ids of [['1', '3'], ['2', '1'], ['1'], ['1', '2', '3']]) {
+    assert.throws(
+      () => mergeRequestData({ ids: ['1', '2'] }, { ids }),
+      UnprocessableContentError
+    )
+  }
+})
+
 test('mergeRequestData compares objects by reference', () => {
-  const tags = ['a']
-  assert.deepEqual(mergeRequestData({ tags }, { tags }), { tags })
+  const filter = { tag: 'a' }
+  assert.deepEqual(mergeRequestData({ filter }, { filter }), { filter })
   assert.throws(
-    () => mergeRequestData({ tags: ['a'] }, { tags: ['a'] }),
+    () => mergeRequestData({ filter }, { filter: { tag: 'a' } }),
     UnprocessableContentError
   )
 })

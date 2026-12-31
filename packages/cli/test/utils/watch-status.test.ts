@@ -84,10 +84,23 @@ describe('which files count', () => {
       '/home/me/.studio/app/apps/web/.tanstack/x.ts',
       '/home/me/.studio/app/src/routes.gen.ts',
       '/home/me/.studio/app/src/packages/directory/project-directory-0.0.1.sdk.tgz',
+      '/home/me/.studio/app/src/versions.pikku.json',
+      '/home/me/.studio/app/src/packages/emails/project.inlang/cache',
+      '/home/me/.studio/app/src/packages/emails/project.inlang/cache/plugins/abc',
     ]) {
       assert.equal(isIgnoredByWatcher(path, dirs), true, path)
       assert.equal(classifyChange(path, dirs), null, path)
     }
+  })
+
+  test('the settings beside a cache still count', () => {
+    assert.equal(
+      classifyChange(
+        '/home/me/.studio/app/src/packages/emails/project.inlang/settings.json',
+        dirs
+      ),
+      'codegen'
+    )
   })
 
   test('compiled and generated frontend files count, as tsc reads them', () => {

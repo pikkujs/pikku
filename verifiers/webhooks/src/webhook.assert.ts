@@ -5,6 +5,8 @@ import { after, before, beforeEach, describe, test } from 'node:test'
 import '../.pikku/pikku-bootstrap.gen.js'
 import {
   LocalVariablesService,
+  PIKKU_OUTGOING_WEBHOOK_QUEUE_NAME,
+  type WebhookJobData,
   type WebhookService,
 } from '@pikku/core/services'
 import type { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'
@@ -95,6 +97,27 @@ describe('outgoing webhook delivery (scaffolded pikku-outgoing-webhooks queue wo
       await webhookService.verify(SIGNING_KEY, expectedSignature, request.body),
       'the receiver-side verify() accepts the signature it sent'
     )
+  })
+
+  test('a tracked delivery completes once on a worker without history storage', async () => {
+    receiver.respondWith([200, 200])
+    const queue = PIKKU_OUTGOING_WEBHOOK_QUEUE_NAME
+    const before = await queueService.inspect(queue)
+    await queueService.add<WebhookJobData>(
+      queue,
+      {
+        url: receiver.url,
+        body: JSON.stringify({ event: 'order.shipped' }),
+        headers: { 'content-type': 'application/json' },
+        deliveryId: 'tracked-before-restart',
+      },
+      { attempts: 2 }
+    )
+    await drainQueue()
+    assert.equal(receiver.received.length, 1)
+    const after = await queueService.inspect(queue)
+    assert.equal(after.counts.completed, before.counts.completed + 1)
+    assert.equal(after.counts.failed, before.counts.failed)
   })
 
   test('retries with backoff on non-2xx until the delivery succeeds', async () => {

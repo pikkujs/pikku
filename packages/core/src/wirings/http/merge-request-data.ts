@@ -5,8 +5,8 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 /**
  * Merges route params, query and body into the single input object a Pikku
  * function receives. Earlier parts win; a key present in more than one part
- * must carry an equivalent value (`'1'` and `1`, `'true'` and `true`), or the
- * request is rejected. Prototype-polluting keys are dropped.
+ * must carry an equivalent value (`'1'` and `1`, `'true'` and `true`, or lists
+ * of such values), or the request is rejected. Prototype-polluting keys are dropped.
  *
  * Every HTTP runtime calls this from `PikkuHTTPRequest.data()`, so the merge
  * and the conflict rule are identical wherever a function is served.
@@ -35,7 +35,10 @@ export const mergeRequestData = <In = unknown>(
 }
 
 const valuesAreEquivalent = (a: unknown, b: unknown): boolean =>
-  coerce(a) === coerce(b)
+  Array.isArray(a) && Array.isArray(b)
+    ? a.length === b.length &&
+      a.every((item, index) => valuesAreEquivalent(item, b[index]))
+    : coerce(a) === coerce(b)
 
 const coerce = (value: unknown): unknown => {
   if (typeof value === 'string') {

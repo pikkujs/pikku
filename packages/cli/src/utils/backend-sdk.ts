@@ -1,9 +1,10 @@
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -135,6 +136,41 @@ const filesIn = (dir: string): string[] =>
     : []
 
 /**
+ * Make `dir` hold exactly `files` while others read it: a frontend or a
+ * scenario run bundles these clients whenever it likes, also in the middle of a
+ * regeneration. So each file is swapped in whole, one that did not change is
+ * left alone, and what is no longer generated goes last.
+ */
+const replaceFiles = (dir: string, files: Map<string, string | Buffer>) => {
+  for (const [file, content] of files) {
+    const next = Buffer.from(content)
+    if (existsSync(file) && readFileSync(file).equals(next)) continue
+    mkdirSync(dirname(file), { recursive: true })
+    const tmp = `${file}.${process.pid}.tmp`
+    try {
+      writeFileSync(tmp, next)
+      renameSync(tmp, file)
+    } catch (error) {
+      rmSync(tmp, { force: true })
+      throw error
+    }
+  }
+  for (const file of filesIn(dir)) {
+    if (!files.has(file)) rmSync(file, { force: true })
+  }
+  removeEmptyDirs(dir)
+}
+
+const removeEmptyDirs = (dir: string) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const inner = join(dir, entry.name)
+    removeEmptyDirs(inner)
+    if (readdirSync(inner).length === 0) rmdirSync(inner)
+  }
+}
+
+/**
  * A relative `import.meta.glob('<dir>/*…')` (the mocks module globs the
  * project's `.mocks/`) is not an import, so the specifier rewrite misses it;
  * moving the file a level up would leave it globbing the wrong directory. Its
@@ -159,12 +195,15 @@ const repointGlobs = (content: string, file: string, newFile: string) =>
   )
 
 /**
- * Move the backend pass's `exposed/` files, and every file of the pass they
- * reach by relative import, to `<sdkDir>/exposed/`. Imports are re-pointed at
+ * The backend pass's `exposed/` files, and every file of the pass they reach by
+ * relative import, as they belong in `<sdkDir>/exposed/`. Imports are re-pointed at
  * the new places; imports of project source (outside the pass) keep their
  * target and only change spelling.
  */
-const relocateExposed = (backendOutDir: string, sdkDir: string): string[] => {
+const relocateExposed = (
+  backendOutDir: string,
+  sdkDir: string
+): Map<string, string> => {
   const fromExposed = join(backendPassSdkDir(backendOutDir), EXPOSED)
   const toExposed = join(sdkDir, EXPOSED)
   const place = (file: string) => {
@@ -177,7 +216,7 @@ const relocateExposed = (backendOutDir: string, sdkDir: string): string[] => {
 
   const queue = filesIn(fromExposed).filter((f) => /\.tsx?$/.test(f))
   const seen = new Set(queue)
-  const written: string[] = []
+  const relocated: [string, string][] = []
   while (queue.length > 0) {
     const file = queue.shift()!
     const newFile = place(file)
@@ -204,11 +243,10 @@ const relocateExposed = (backendOutDir: string, sdkDir: string): string[] => {
       )
     }
     content = repointGlobs(content, file, newFile)
-    mkdirSync(dirname(newFile), { recursive: true })
-    writeFileSync(newFile, content, 'utf-8')
-    written.push(relative(sdkDir, newFile).split(sep).join('/'))
+    relocated.push([newFile, content])
   }
-  return written.sort()
+  // Found from the clients inwards, so reversed a file mostly comes after what it imports.
+  return new Map(relocated.reverse())
 }
 
 interface PassSummary {
@@ -326,8 +364,8 @@ export const assembleBackendSdk = (options: {
   }
 
   const dir = backendSdkDir(projectDir, backend)
-  rmSync(dir, { recursive: true, force: true })
   const exposedFiles = relocateExposed(backendOutDir, dir)
+  const files = new Map<string, string | Buffer>(exposedFiles)
 
   const remoteFiles = filesIn(join(backendPassSdkDir(backendOutDir), REMOTE))
   for (const file of remoteFiles) {
@@ -336,8 +374,7 @@ export const assembleBackendSdk = (options: {
       REMOTE,
       relative(join(backendPassSdkDir(backendOutDir), REMOTE), file)
     )
-    mkdirSync(dirname(target), { recursive: true })
-    copyFileSync(file, target)
+    files.set(target, readFileSync(file))
   }
   if (publish && remoteFiles.length === 0) {
     throw new Error(
@@ -345,16 +382,15 @@ export const assembleBackendSdk = (options: {
     )
   }
 
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(
+  files.set(
     join(dir, MANIFEST),
     JSON.stringify(
       { backend, exposed: summary.exposed, remote: summary.remote },
       null,
       2
-    ) + '\n',
-    'utf-8'
+    ) + '\n'
   )
+  replaceFiles(dir, files)
 
   let tarball: string | undefined
   if (publish) {
@@ -376,7 +412,10 @@ export const assembleBackendSdk = (options: {
       )
     )
   }
-  return { dir, exposed: exposedFiles, remote: summary.remote, tarball }
+  const exposed = [...exposedFiles.keys()]
+    .map((file) => relative(dir, file).split(sep).join('/'))
+    .sort()
+  return { dir, exposed, remote: summary.remote, tarball }
 }
 
 /** The react-query client of a project's only (or first) backend, if it has one. */

@@ -4,11 +4,7 @@ import {
   WorkflowRunFailedError,
 } from './workflow-errors.js'
 import type { HistoryEntry } from './run-timeline.js'
-import type {
-  StepStatus,
-  WorkflowRun,
-  WorkflowRunStatus,
-} from './workflow.types.js'
+import type { WorkflowRun, WorkflowRunStatus } from './workflow.types.js'
 
 /** A run's status with each step folded to its latest attempt. */
 export function summarizeRunStatus(
@@ -17,36 +13,31 @@ export function summarizeRunStatus(
 ): WorkflowRunStatus {
   const terminalStatuses = WORKFLOW_TERMINAL_STATES
 
-  const stepMap = new Map<
-    string,
-    {
-      status: StepStatus
-      startedAt?: Date
-      completedAt?: Date
-      attempts: number
-    }
-  >()
+  const stepMap = new Map<string, HistoryEntry>()
   for (const step of history) {
     const existing = stepMap.get(step.stepName)
-    if (!existing || step.updatedAt > existing.completedAt!) {
-      stepMap.set(step.stepName, {
-        status: step.status,
-        startedAt: step.runningAt ?? step.createdAt,
-        completedAt: step.succeededAt ?? step.failedAt,
-        attempts: step.attemptCount,
-      })
+    if (
+      !existing ||
+      step.attemptCount > existing.attemptCount ||
+      (step.attemptCount === existing.attemptCount &&
+        step.updatedAt >= existing.updatedAt)
+    ) {
+      stepMap.set(step.stepName, step)
     }
   }
 
-  const steps = [...stepMap.entries()].map(([name, s]) => ({
-    name,
-    status: s.status,
-    duration:
-      s.startedAt && s.completedAt
-        ? s.completedAt.getTime() - s.startedAt.getTime()
+  const steps = [...stepMap.values()].map((step) => {
+    const startedAt = step.runningAt ?? step.createdAt
+    const completedAt = step.succeededAt ?? step.failedAt
+    return {
+      name: step.stepName,
+      status: step.status,
+      duration: completedAt
+        ? completedAt.getTime() - startedAt.getTime()
         : undefined,
-    attempts: s.attempts,
-  }))
+      attempts: step.attemptCount,
+    }
+  })
 
   return {
     id: run.id,

@@ -1,4 +1,4 @@
-import { describe, test, beforeEach } from 'node:test'
+import { describe, test, mock, beforeEach } from 'node:test'
 import assert from 'node:assert'
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { getQueueWorkers } from '../../../src/wirings/queue/queue-runner.js'
@@ -173,6 +173,159 @@ describe('InMemoryWorkflowService', () => {
         /Step not found/
       )
     })
+  })
+
+  describe('run and step ownership', () => {
+    const create = (runId: string) =>
+      service.createRun('orders', {}, true, 'hash', { type: 'rpc' }, { runId })
+
+    test('a colon in either name cannot alias another run or its results', async () => {
+      await create('order')
+      await create('order:123')
+      const a = await service.insertStepState('order', '123:pack', 'pack', {
+        count: 1,
+      })
+      const b = await service.insertStepState('order:123', 'pack', 'pack', {
+        count: 2,
+      })
+      await service.setStepResult(a.stepId, 'first')
+      await service.setStepResult(b.stepId, 'second')
+      assert.strictEqual(
+        (await service.getStepState('order', '123:pack')).stepId,
+        a.stepId
+      )
+      assert.deepStrictEqual(
+        await service.getNodeResults('order', ['123:pack']),
+        { '123:pack': 'first' }
+      )
+      assert.deepStrictEqual(
+        await service.getNodeResults('order:123', ['pack']),
+        { pack: 'second' }
+      )
+      await service.deleteRun('order')
+      assert.strictEqual(
+        (await service.getStepState('order:123', 'pack')).stepId,
+        b.stepId
+      )
+    })
+
+    test('retry replaces only the live attempt of the exact owning run', async () => {
+      await create('order')
+      await create('order:123')
+      const step = await service.insertStepState(
+        'order:123',
+        'ship:now',
+        'ship',
+        { priority: 1 }
+      )
+      await service.setBranchTaken(step.stepId, 'old')
+      await service.setStepError(step.stepId, new Error('retry'))
+      const retry = await service.createRetryAttempt(step.stepId, 'running')
+      assert.strictEqual((await service.getRunHistory('order:123')).length, 2)
+      assert.strictEqual((await service.getRunHistory('order')).length, 0)
+      assert.strictEqual(
+        (await service.getStepState('order:123', 'ship:now')).stepId,
+        retry.stepId
+      )
+      assert.deepStrictEqual(
+        (await service.getCompletedGraphState('order:123')).branchKeys,
+        {}
+      )
+      await assert.rejects(
+        service.createRetryAttempt(step.stepId, 'pending'),
+        /Step not found/
+      )
+      assert.strictEqual(
+        await service.refreshStepLease(step.stepId, 1000),
+        false
+      )
+      await service.setBranchKey('order:123', 'ship:now', 'chosen')
+      await service.setStepResult(retry.stepId, 'done')
+      assert.deepStrictEqual(
+        (await service.getCompletedGraphState('order:123')).branchKeys,
+        { 'ship:now': 'chosen' }
+      )
+    })
+
+    test('branch choices and instances are isolated across overlapping run names', async () => {
+      await create('order')
+      await create('order:123')
+      for (const [run, node] of [
+        ['order', 'left'],
+        ['order:123', 'right'],
+      ]) {
+        const step = await service.insertStepState(run, node, null, {})
+        await service.setBranchKey(run, node, node)
+        await service.setStepResult(step.stepId, node)
+      }
+      assert.deepStrictEqual(
+        (await service.getStepInstances('order')).map((s) => s.stepName),
+        ['left']
+      )
+      assert.deepStrictEqual(await service.getCompletedGraphState('order'), {
+        branchKeys: { left: 'left' },
+        completedNodeIds: ['left'],
+        failedNodeIds: [],
+      })
+      assert.deepStrictEqual(
+        (await service.getCompletedGraphState('order:123')).branchKeys,
+        { right: 'right' }
+      )
+    })
+  })
+
+  test('deleting a sleeping run cancels only its timers and clears the inline mode', async () => {
+    class WaitingService extends InMemoryWorkflowService {
+      readonly wakes: string[] = []
+      async wait(runId: string, stepId: string) {
+        return this.scheduleSleep(runId, stepId, 100)
+      }
+      async inline(runId: string) {
+        return this.isInline(runId)
+      }
+      override async executeWorkflowSleepCompleted(
+        _runId: string,
+        stepId: string
+      ) {
+        this.wakes.push(stepId)
+      }
+    }
+    const waiting = new WaitingService()
+    mock.timers.enable({ apis: ['setTimeout'] })
+    try {
+      for (const runId of ['order', 'another']) {
+        await waiting.createRun(
+          'flow',
+          {},
+          true,
+          'hash',
+          { type: 'rpc' },
+          { runId }
+        )
+        await waiting.wait(runId, runId)
+      }
+      await waiting.deleteRun('order')
+      await waiting.createRun(
+        'flow',
+        {},
+        false,
+        'hash',
+        { type: 'rpc' },
+        { runId: 'order' }
+      )
+      await waiting.wait('order', 'later')
+      mock.timers.tick(100)
+      assert.deepStrictEqual(waiting.wakes, ['another', 'later'])
+      assert.strictEqual(await waiting.inline('order'), false)
+      await waiting.wait('another', 'cancelled')
+      await waiting.close()
+      mock.timers.tick(100)
+      assert.deepStrictEqual(waiting.wakes, ['another', 'later'])
+      assert.strictEqual(await waiting.inline('another'), false)
+    } finally {
+      mock.timers.reset()
+      await waiting.close()
+    }
   })
 
   describe('retry attempts', () => {

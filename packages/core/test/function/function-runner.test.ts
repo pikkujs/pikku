@@ -19,7 +19,11 @@ import {
   MissingScopeError,
   ReadonlySessionError,
 } from '../../src/errors/errors.js'
-import { createInvocationAudit } from '../../src/services/audit-service.js'
+import {
+  createInvocationAudit,
+  type AuditLog,
+} from '../../src/services/audit-service.js'
+import { rpcService } from '../../src/wirings/rpc/rpc-runner.js'
 import { SecretAccessDeniedError } from '../../src/services/secretless.js'
 
 beforeEach(() => {
@@ -1541,6 +1545,55 @@ describe('runPikkuFunc - Integration Tests', () => {
     const byType = Object.fromEntries(events.map((e) => [e.type, e.functionId]))
     assert.equal(byType['parent.event'], 'auditedParentWriter')
     assert.equal(byType['child.event'], 'auditedChildWriter')
+  })
+
+  test('an unaudited handler cannot write to an enabled audit log on a reused wire', async () => {
+    const written: string[] = []
+    const warnings: string[] = []
+    const singletonServices = {
+      ...mockSingletonServices,
+      logger: {
+        ...mockSingletonServices.logger,
+        warn: (message: string) => {
+          warnings.push(message)
+        },
+      },
+      audit: {
+        audit: async (event: { type: string }) => {
+          written.push(event.type)
+        },
+      },
+    }
+    const auditLog = createInvocationAudit(singletonServices.audit, {
+      rpc: rpcService.getContextRPCService(singletonServices, {}),
+      getCredential: () => null,
+      getCredentials: () => ({}),
+      functionId: 'connection',
+      audit: { durability: 'best-effort' },
+    })
+    await auditLog.write({ type: 'opened', source: 'explicit' })
+    addTestFunction('unauditedMessage', {
+      func: async (services: { auditLog: AuditLog }) => {
+        await services.auditLog.write({ type: 'ignored', source: 'explicit' })
+        await services.auditLog.write({
+          type: 'also.ignored',
+          source: 'explicit',
+        })
+      },
+    })
+    await runPikkuFunc('channel', 'message', 'unauditedMessage', {
+      singletonServices,
+      wireServices: { auditLog },
+      data: () => ({}),
+      auth: false,
+      wire: {},
+    })
+    assert.deepEqual(written, [])
+    await auditLog.write({ type: 'finished', source: 'explicit' })
+    await auditLog.close()
+    assert.deepEqual(written, ['opened', 'finished'])
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0]!, /unauditedMessage/)
   })
 
   test('should warn via the singleton logger when audit writes are dropped', async () => {

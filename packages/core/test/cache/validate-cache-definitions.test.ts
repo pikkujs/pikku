@@ -22,6 +22,27 @@ const lookup = new Map([
 ])
 
 describe('validateAndBuildCacheDefinitionsMeta', () => {
+  test('a prefix may have the same name as an Object property', () => {
+    const defs = ['constructor', '__proto__'].map((prefix) => ({
+      prefix,
+      ttl: 60,
+      schema: 'CacheSchema_items',
+      sourceFile: 'app.ts',
+    }))
+    const result = validateAndBuildCacheDefinitionsMeta(defs, lookup)
+    assert.deepEqual(Object.keys(result), ['constructor', '__proto__'])
+    assert.equal(Object.getPrototypeOf(result), Object.prototype)
+    assert.equal(result['__proto__']!.ttl, 60)
+    assert.throws(
+      () =>
+        validateAndBuildCacheDefinitionsMeta(
+          [...defs, { ...defs[0]!, ttl: 100 }],
+          lookup
+        ),
+      /different ttls/
+    )
+  })
+
   test('keys the declarations by prefix', () => {
     const meta = validateAndBuildCacheDefinitionsMeta(
       [

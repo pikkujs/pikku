@@ -1,7 +1,7 @@
 //! Port of Go `internal/schemas/customtypes.go` (utils/custom-types-generator.ts):
 //! the source of the virtual file the schema program is rooted at.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -143,8 +143,13 @@ pub fn generate_custom_types(tm: &TypesMap) -> (String, Vec<String>) {
         }
 
         let type_string = strip_classification_wrappers(&ct.ty);
+        // Each name once: a large type repeats the same few names thousands of times.
+        let mut checked: HashSet<&str> = HashSet::new();
         for m in capitalised_ident().find_iter(&type_string) {
             let type_name = m.as_str();
+            if !checked.insert(type_name) {
+                continue;
+            }
             if type_string.contains(&format!("\"{type_name}\"")) || UTILITY_TYPE_NAMES.contains(&type_name) {
                 continue;
             }
