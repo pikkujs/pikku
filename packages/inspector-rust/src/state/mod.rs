@@ -37,6 +37,10 @@ pub struct State {
     pub singleton_services_factories: PathToNameAndType,
     pub wire_services_factories: PathToNameAndType,
     pub wire_services_meta: Map<Strings>,
+    /// What the addon's own factories name of the parent, without what its
+    /// functions and agents need.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub addon_factory_services: Strings,
     pub addon_required_parent_services: Strings,
     pub addon_created_services: Strings,
     pub addon_services_factory_seen: bool,
