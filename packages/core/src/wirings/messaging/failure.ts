@@ -49,7 +49,7 @@ export class MessageNotSentError extends Error {
     readonly reason: ProviderFailureReason,
     /** For whoever reads the error in code; the delivery keeps only the reason. */
     message = `Message not sent: ${reason}`,
-    options?: ErrorOptions
+    options?: { cause?: unknown }
   ) {
     super(message, options)
     this.name = 'MessageNotSentError'
