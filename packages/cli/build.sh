@@ -355,6 +355,8 @@ import { useSqliteLibrary } from '../src/functions/db/sqlite/sqlite-library.js'
 import { PikkuCLI } from '../.pikku/cli/pikku-cli.gen.js'
 if (process.send && process.argv[2] === '--pikku-check-child') {
   await import('../src/functions/validate/check-child.js')
+} else if (process.send && process.argv[2] === '--pikku-compile-child') {
+  await import('../src/deploy/bundler/compile-child.js')
 } else {
   await useSqliteLibrary()
   const updateCheck = checkForUpdate()
