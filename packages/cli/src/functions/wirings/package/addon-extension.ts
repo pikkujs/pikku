@@ -6,19 +6,21 @@ type ExtensionState = Pick<
   'agents' | 'workflows' | 'harness' | 'studio'
 >
 
+/**
+ * Where an addon has to run. `embedded`: inside an app, sharing its database.
+ * `sealed`: on its own, never inside an app. Undefined leaves it to whoever
+ * installs it.
+ */
+export type AddonExtension = 'embedded' | 'sealed'
+
 const named = (what: string, names: string[]): string[] =>
   names.length > 0 ? [`${what} (${names.sort().join(', ')})`] : []
 
-/**
- * What this addon ships that a connection may not: everything that lives in the
- * app rather than passing a call on to an outside service. Functions, secrets,
- * variables, contracts, triggers and webhook sources are what a connection is
- * made of, and so are the messaging and trigger setups `definePlugin` takes.
- */
-export const extensionParts = (
-  state: ExtensionState,
-  tables: string[]
-): string[] => {
+const harnessesOf = ({ harness }: ExtensionState): string[] =>
+  named('harnesses', Object.keys(harness?.harnessesMeta ?? {}))
+
+/** What this addon ships that needs an app around it: only an app has the database, agents, workflows and screens. */
+const appParts = (state: ExtensionState, tables: string[]): string[] => {
   const { studio, harness } = state
   return [
     ...named('tables', [...tables]),
@@ -33,7 +35,6 @@ export const extensionParts = (
         .filter(([, workflow]) => !workflow.scenario)
         .map(([name]) => name)
     ),
-    ...named('harnesses', Object.keys(harness?.harnessesMeta ?? {})),
     ...(studio?.screens.length ||
     studio?.arrangedScreens?.length ||
     studio?.widgets?.length ||
@@ -43,22 +44,55 @@ export const extensionParts = (
   ]
 }
 
-export const isExtension = (addon: PikkuCLIConfig['addon']): boolean =>
-  typeof addon === 'object' && addon.extension === true
+/**
+ * What this addon ships that a connection may not: everything beyond passing a
+ * call on to an outside service. Functions, secrets, variables, contracts,
+ * triggers and webhook sources are what a connection is made of, and so are the
+ * messaging and trigger setups `definePlugin` takes.
+ */
+export const extensionParts = (
+  state: ExtensionState,
+  tables: string[]
+): string[] => [...appParts(state, tables), ...harnessesOf(state)]
 
-/** Why this addon has to say it is an extension, or undefined when it need not or does. */
-export const undeclaredExtension = (
+export const extensionOf = (
+  addon: PikkuCLIConfig['addon']
+): AddonExtension | undefined => {
+  const extension: unknown =
+    typeof addon === 'object' ? addon.extension : undefined
+  return extension === 'embedded' || extension === 'sealed'
+    ? extension
+    : undefined
+}
+
+/** What is wrong with where this addon says it runs, or undefined when nothing is. */
+export const extensionProblem = (
   addon: PikkuCLIConfig['addon'],
   state: ExtensionState,
   tables: string[]
 ): string | undefined => {
-  if (isExtension(addon)) return undefined
+  const said: unknown = typeof addon === 'object' ? addon.extension : undefined
+  const extension = extensionOf(addon)
+  if (said !== undefined && !extension) {
+    return `addon.extension is ${JSON.stringify(said)}. Use "embedded" when it has to run inside an app and share its database (what true was), "sealed" when it has to run on its own, or leave it out.`
+  }
+  if (extension === 'embedded') return undefined
+  if (extension === 'sealed') {
+    const parts = appParts(state, tables)
+    return parts.length === 0
+      ? undefined
+      : `This addon says it runs sealed, but ships ${parts.join(', ')}, which a sealed addon cannot have yet. Take them out, or set "extension": "embedded".`
+  }
   const parts = extensionParts(state, tables)
   if (parts.length === 0) return undefined
+  const choice =
+    appParts(state, tables).length === 0
+      ? '"extension": "sealed" when it runs on its own, or "embedded" when it runs inside an app'
+      : '"extension": "embedded"'
   return (
-    `This addon ships ${parts.join(', ')}, so it is an extension, not a connection. ` +
+    `This addon ships ${parts.join(', ')}, so it is more than a connection. ` +
     (addon === true
-      ? `Replace "addon": true with "addon": { "extension": true } in pikku.config.json.`
-      : `Set "extension": true in the "addon" block of pikku.config.json.`)
+      ? `Replace "addon": true with a block in pikku.config.json that has ${choice}.`
+      : `Set ${choice}, in the "addon" block of pikku.config.json.`)
   )
 }

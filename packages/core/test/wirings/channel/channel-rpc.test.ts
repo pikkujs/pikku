@@ -336,6 +336,44 @@ describe('ChannelDeploymentService', () => {
     )
   })
 
+  for (const reason of ['timeout', 'closed'] as const) {
+    test(`a blocked send does not delay a ${reason} rejection`, async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] })
+      const write = Promise.withResolvers<void>()
+      const service = new ChannelDeploymentService(() => write.promise, {
+        timeoutMs: 20,
+      })
+      const result = service
+        .invoke('echo', {})
+        .catch((error: ChannelRPCError) => error.reason)
+      assert.equal(service.registry.inFlight, 1)
+      if (reason === 'timeout') t.mock.timers.tick(20)
+      else await service.stop()
+      try {
+        assert.equal(
+          await Promise.race([
+            result,
+            new Promise((resolve) => setImmediate(() => resolve('blocked'))),
+          ]),
+          reason
+        )
+        assert.equal(service.registry.inFlight, 0)
+      } finally {
+        write.resolve()
+        await result
+      }
+    })
+  }
+
+  test('a rejected write preserves the original error and retires the call', async () => {
+    const failure = new Error('write failed')
+    const service = new ChannelDeploymentService(async () => {
+      throw failure
+    })
+    await assert.rejects(service.invoke('echo', {}), (err) => err === failure)
+    assert.equal(service.registry.inFlight, 0)
+  })
+
   test('a call on a stopped service does not reach the wire', async () => {
     const sent: unknown[] = []
     const service = new ChannelDeploymentService((data) => {

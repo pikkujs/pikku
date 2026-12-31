@@ -21,6 +21,39 @@ import {
 } from '../../channel-middleware-runner.js'
 import { childTraceWire, type TraceContext } from '../../trace.js'
 import { pikkuState } from '../../pikku-state.js'
+import type { PikkuHTTP } from '../http/http.types.js'
+import { ForbiddenError } from '../../errors/errors.js'
+
+/** Run HTTP upgrade middleware once, before registering the connection. */
+export const runUpgradeMiddleware = async (
+  services: CoreSingletonServices,
+  http: PikkuHTTP,
+  userSession: PikkuSessionService<any>,
+  bubbleErrors: boolean
+): Promise<boolean> => {
+  const groups = pikkuState(null, 'middleware', 'httpGroup')
+  const middleware = combineMiddleware('channel', 'upgrade', {
+    wireInheritedMiddleware: groups['*']
+      ? [{ type: 'http', route: '*' }]
+      : undefined,
+  })
+  if (!middleware.length) return true
+  const proceed = await runMiddleware(
+    services,
+    {
+      http,
+      ...createMiddlewareSessionWireProps(userSession),
+    } as unknown as PikkuWire,
+    middleware,
+    async () => true
+  )
+  if (proceed === true) return true
+  // Providers such as Cloudflare use an exception to reject the socket.
+  if (bubbleErrors)
+    throw new ForbiddenError('Channel upgrade stopped by middleware')
+  if (http.response && http.response.statusCode < 300) http.response.status(403)
+  return false
+}
 
 /**
  * The connection's wire services were built once at open, with no `audit` on

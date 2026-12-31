@@ -46,12 +46,41 @@ function setup() {
     hub,
     cache,
     attach,
+    advance: (ms: number) => {
+      now += ms
+    },
     sweep: (time: number) => {
       now = time
       return sweeper.sweep()
     },
   }
 }
+
+test('the initial room snapshot excludes expired memberships without waiting for a sweep', async () => {
+  const { hub, cache, attach, advance } = setup()
+  const a = attach('a')
+  await joinRoom(hub, cache, a.owner, input, session, async () => true)
+  advance(100)
+  const b = attach('b')
+  let members: string[] | undefined
+  b.owner.registerOnSend((data) => {
+    const message = JSON.parse(String(data).slice(ROOM_FRAME.length))
+    if (message.type === 'joined') {
+      members = message.members.map(
+        (member: { channelId: string }) => member.channelId
+      )
+    }
+  })
+  await joinRoom(
+    hub,
+    cache,
+    b.owner,
+    input,
+    { userId: 'bob' },
+    async () => true
+  )
+  assert.deepEqual(members, ['b'])
+})
 
 test('the subscription sweeper rechecks grants and expires fixed sessions', async () => {
   const { hub, cache, attach, sweep } = setup()

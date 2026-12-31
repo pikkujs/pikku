@@ -131,11 +131,24 @@ export class LocalEventHub {
 
   /** Visit each subscription with the distributor responsible for revoking it. */
   async forEachSubscription(
-    check: (hub: LocalEventHub, sub: ActiveSubscription) => Promise<void>
+    check: (
+      hub: LocalEventHub,
+      sub: ActiveSubscription,
+      revoke: () => Promise<void>
+    ) => Promise<void>
   ): Promise<void> {
     const pending: Promise<void>[] = []
     for (const hub of this.connections.hubs) {
-      for (const sub of hub.subscriptions()) pending.push(check(hub, sub))
+      for (const [channelId, topics] of hub.stored) {
+        for (const [topic, grant] of topics) {
+          const revoke = async () => {
+            if (hub.stored.get(channelId)?.get(topic) === grant) {
+              await hub.dropSubscription(channelId, topic)
+            }
+          }
+          pending.push(check(hub, { ...grant, channelId, topic }, revoke))
+        }
+      }
     }
     await Promise.all(pending)
   }
@@ -256,7 +269,7 @@ export class LocalEventHub {
       channelTopics = new Map()
       this.stored.set(channelId, channelTopics)
     }
-    channelTopics.set(topic, this.withExpiry(subscription))
+    channelTopics.set(topic, this.withExpiry({ ...subscription }))
     let ids = this.byTopic.get(topic)
     if (!ids) {
       ids = new Set()
@@ -279,7 +292,8 @@ export class LocalEventHub {
     const session = subscription.session as
       { scopesResolvedAt?: number } | undefined
     if (session?.scopesResolvedAt !== undefined) return subscription
-    return { ...subscription, expiresAt: this.now() + max }
+    subscription.expiresAt = this.now() + max
+    return subscription
   }
 
   /** The current time in Unix milliseconds. */
@@ -330,16 +344,24 @@ export class LocalEventHub {
 
   /** Removes one topic from one channel. */
   removeSubscription(channelId: string, topic: string, revoked = false): void {
+    const sub = this.unlinkSubscription(channelId, topic)
+    if (sub && 'lifecycle' in sub) this.notifyRemoval(sub.lifecycle, revoked)
+  }
+
+  private unlinkSubscription(channelId: string, topic: string) {
     const channelTopics = this.stored.get(channelId)
     const subscription = channelTopics?.get(topic)
     if (!channelTopics || !subscription) return
     channelTopics.delete(topic)
     if (channelTopics.size === 0) this.stored.delete(channelId)
     this.dropTopicEntry(topic, channelId)
-    if ('lifecycle' in subscription)
-      void subscription.lifecycle
-        .onRemove(revoked)
-        .catch((error) => this.options.onError?.(error))
+    return subscription
+  }
+
+  private notifyRemoval(lifecycle: SubscriptionLifecycle, revoked: boolean) {
+    void lifecycle
+      .onRemove(revoked)
+      .catch((error) => this.options.onError?.(error))
   }
 
   /** Save the inputs needed to reauthorize one socket. Sessions stay on the server. */
@@ -405,30 +427,46 @@ export class LocalEventHub {
   ): Promise<void> {
     const ids = this.byTopic.get(message.topic)
     if (!ids) return
+    const expired: Promise<void>[] = []
+    const removed: SubscriptionLifecycle[] = []
     const groups = new Map<EventHubDeliveryBackend, PikkuChannelHandler[]>()
     for (const channelId of ids) {
       if (channelId === except) continue
       const attached = this.connections.channels.get(channelId)
       if (!attached) continue
       const sub = this.stored.get(channelId)?.get(message.topic)
-      if (sub && 'lifecycle' in sub && sub.lifecycle.owner !== attached.handler)
+      if (
+        !sub ||
+        ('lifecycle' in sub && sub.lifecycle.owner !== attached.handler)
+      )
         continue
+      if (sub.expiresAt !== undefined && this.now() >= sub.expiresAt) {
+        if ('lifecycle' in sub) {
+          this.unlinkSubscription(channelId, message.topic)
+          removed.push(sub.lifecycle)
+        } else {
+          expired.push(this.dropSubscription(channelId, message.topic))
+        }
+        continue
+      }
       const group = groups.get(attached.backend)
       if (group) group.push(attached.handler)
       else groups.set(attached.backend, [attached.handler])
     }
-    await Promise.all(
-      [...groups].map(async ([backend, handlers]) => {
-        try {
-          for (const failed of await backend.deliver(message, handlers)) {
-            const current = this.channelHandler(failed)
-            if (current && handlers.includes(current)) this.detach(failed)
-          }
-        } catch (error) {
-          this.options.onError?.(error)
+    // A room publishes a membership change from onRemove. Unlink every
+    // expired grant before any of those notifications can re-enter delivery.
+    for (const lifecycle of removed) this.notifyRemoval(lifecycle, true)
+    const deliveries = [...groups].map(async ([backend, handlers]) => {
+      try {
+        for (const failed of await backend.deliver(message, handlers)) {
+          const current = this.channelHandler(failed)
+          if (current && handlers.includes(current)) this.detach(failed)
         }
-      })
-    )
+      } catch (error) {
+        this.options.onError?.(error)
+      }
+    })
+    await Promise.all([...expired, ...deliveries])
   }
 
   private dropTopicEntry(topic: string, channelId: string): void {

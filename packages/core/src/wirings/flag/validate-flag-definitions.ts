@@ -7,19 +7,14 @@ import type {
 
 const SEPARATOR = ':'
 
-/**
- * Names that already exist on every object literal. Declaring one makes the
- * meta lookup below find `Object.prototype`'s member, treat the flag as
- * already declared, and drop it — a flag that validated but never reached the
- * snapshot, which is the one failure a typed flag key exists to prevent.
- */
-const INHERITED_NAMES = new Set(['__proto__', 'constructor', 'prototype'])
+// Keep the reserved keys out of generated object literals.
+const RESERVED_NAMES = new Set(['__proto__', 'constructor', 'prototype'])
 
 const assertFlagName = (name: string): void => {
   if (name.length === 0) {
     throw new Error('A feature flag is declared with an empty name.')
   }
-  if (INHERITED_NAMES.has(name)) {
+  if (RESERVED_NAMES.has(name)) {
     throw new Error(
       `Feature flag '${name}' is named after a property every object already ` +
         `carries, so it cannot be told apart from one. Pick another name.`
@@ -75,7 +70,7 @@ export function validateAndBuildFeatureFlagDefinitionsMeta(
   for (const def of definitions) {
     assertFlagName(def.name)
 
-    if (def.anyOf && def.anyOf.length === 0) {
+    if (def.anyOf?.length === 0) {
       throw new Error(
         `Feature flag '${def.name}' declares 'anyOf: []'. ` +
           `An empty list satisfies nobody, which is never what is meant: ` +
@@ -83,7 +78,7 @@ export function validateAndBuildFeatureFlagDefinitionsMeta(
       )
     }
 
-    const existing = meta[def.name]
+    const existing = Object.hasOwn(meta, def.name) ? meta[def.name] : undefined
     if (existing) {
       const sameScopes =
         JSON.stringify([...(existing.anyOf ?? [])].sort()) ===

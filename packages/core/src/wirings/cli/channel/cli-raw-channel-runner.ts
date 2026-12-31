@@ -1,3 +1,4 @@
+import { shouldShowCLIHelp } from '../help.js'
 import { pikkuState } from '../../../pikku-state.js'
 import { isProduction } from '../../../env.js'
 import type { CLIMeta } from '../cli.types.js'
@@ -70,20 +71,17 @@ export async function handleRawCLI({
     return { error: `Program "${programName}" not found`, exitCode: 1 }
   }
 
-  if (
-    args.length === 0 ||
-    args.includes('--help') ||
-    args.includes('-h') ||
-    args[0] === 'help'
-  ) {
-    const helpArgs = args.filter(
-      (a) => a !== 'help' && a !== '--help' && a !== '-h'
+  const argv = args[0] === 'help' ? ['--help', ...args.slice(1)] : args
+  const parsed = parseCLIArguments(argv, programName, allCLIMeta)
+
+  if (shouldShowCLIHelp(argv, parsed.commandPath)) {
+    const helpText = generateCommandHelp(
+      programName,
+      allCLIMeta,
+      parsed.commandPath
     )
-    const helpText = generateCommandHelp(programName, allCLIMeta, helpArgs)
     return { help: helpText, exitCode: 0 }
   }
-
-  const parsed = parseCLIArguments(args, programName, allCLIMeta)
 
   if (parsed.errors.length > 0 || parsed.commandPath.length === 0) {
     const helpText = generateCommandHelp(

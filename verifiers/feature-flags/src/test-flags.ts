@@ -60,19 +60,22 @@ void pikkuFunc<void, string>({
   func: async () => 'x',
 })
 
-void ('sandboxes' satisfies FeatureFlagName)
-void ('nightlyReindex' satisfies FeatureFlagName)
-
 // ============================================================================
 // Codegen
 // ============================================================================
 
 assert.deepEqual(
   declaredFeatureFlags.map((flag) => flag.name).sort(),
-  ['nightlyReindex', 'sandboxes'],
+  ['nightlyReindex', 'sandboxes', 'toString'] satisfies FeatureFlagName[],
   'every declared flag must survive codegen'
 )
 
+assert.equal(Object.hasOwn(featureFlagsMeta, 'toString'), true)
+assert.equal(
+  resolveFlag('toString', undefined, { userId: 'reader' }, {}).available,
+  true,
+  'a missing row uses the standard fallback'
+)
 assert.equal(
   featureFlagsMeta['sandboxes']!.description,
   'The sandbox workspace',
@@ -122,10 +125,13 @@ await featureFlags.syncFlags(declaredFeatureFlags)
 // A newly declared flag registers off — a dark launch, not a deploy that ships
 // the feature to everyone the moment the declaration lands.
 assert.deepEqual(
-  (await featureFlags.listFlags()).map((row) => [row.name, row.enabled]).sort(),
+  (await featureFlags.listFlags())
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((row) => [row.name, row.enabled]),
   [
     ['nightlyReindex', false],
     ['sandboxes', false],
+    ['toString', false],
   ],
   'syncFlags must register a new flag off'
 )
@@ -252,7 +258,7 @@ assert.deepEqual(
 // from `capable` would be reading the roadmap.
 assert.deepEqual(
   resolveFlagsForClient(declaredFeatureFlags, reader, snapshot),
-  { sandboxes: true, nightlyReindex: true },
+  { sandboxes: true, nightlyReindex: true, toString: false },
   'one call resolves the whole declared set for a caller'
 )
 assert.deepEqual(
@@ -261,7 +267,7 @@ assert.deepEqual(
     { userId: 'u2', scopes: [] },
     snapshot
   ),
-  { sandboxes: false, nightlyReindex: true },
+  { sandboxes: false, nightlyReindex: true, toString: false },
   'an uncapable caller gets false, not an absent key'
 )
 

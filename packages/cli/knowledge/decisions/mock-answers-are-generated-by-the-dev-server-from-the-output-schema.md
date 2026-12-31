@@ -43,7 +43,7 @@ same way scenario instrumentation is, and `answerMock` answers 404 when `NODE_EN
 
 - **The app knows nothing about mocks; the frame decides.** The host page (Studio canvas) names each iframe, for
   example `view-7`. In a Vite dev build (`import.meta.env.DEV`) the generated `PikkuFetch` adds `window.name` to
-  every call as `x-pikku-frame` when it is non-empty. The dev server keeps `{ scenarios, delays? }` per frame in
+  every call as `x-pikku-frame` when it is non-empty. The dev server keeps `{ scenarios, delays?, samples? }` per frame in
   memory (`mock-frames.ts`, expiry one hour after last use, `PIKKU_MOCK_FRAME_TTL_MS` for tests, at most 500 frames),
   set by `PUT /mock/frames/<frame>` (whole replace, 204), read by `GET`, removed by `DELETE`.
 - **Intercepting before auth: a group middleware.** `registerMockEndpoint` appends one `*` HTTP group middleware

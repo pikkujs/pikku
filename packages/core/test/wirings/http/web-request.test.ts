@@ -4,6 +4,7 @@ import {
   toWebRequest,
   applyWebResponse,
 } from '../../../src/wirings/http/web-request.js'
+import { PikkuFetchHTTPRequest } from '../../../src/wirings/http/pikku-fetch-http-request.js'
 import type {
   PikkuHTTPRequest,
   PikkuHTTPResponse,
@@ -99,6 +100,27 @@ describe('toWebRequest', () => {
 
     assert.equal(url.searchParams.get('search'), 'hello')
     assert.equal(url.searchParams.get('page'), '2')
+  })
+
+  test('keeps a query name with a dot, and every value of a repeated one', async () => {
+    const dotted = toWebRequest(
+      new PikkuFetchHTTPRequest(
+        new Request('http://localhost/auth?openid.mode=id&openid.ns.x=1&q=a')
+      )
+    )
+    assert.equal(
+      new URL(dotted.url).search,
+      '?openid.mode=id&openid.ns.x=1&q=a'
+    )
+
+    // Express hands a repeated name over as a list.
+    const repeated = toWebRequest(
+      createMockRequest({ query: { resource: ['a', 'b,c'] } as any })
+    )
+    assert.deepEqual(new URL(repeated.url).searchParams.getAll('resource'), [
+      'a',
+      'b,c',
+    ])
   })
 
   test('copies all headers', async () => {

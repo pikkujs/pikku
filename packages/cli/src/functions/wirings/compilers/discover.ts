@@ -33,6 +33,11 @@ export async function discover(
         !['beforeInspection', 'afterInspection'].includes(compiler.phase) ||
         typeof compiler.func !== 'function' ||
         typeof compiler.title !== 'string' ||
+        (compiler.reads !== undefined &&
+          !(
+            Array.isArray(compiler.reads) &&
+            compiler.reads.every((file: unknown) => typeof file === 'string')
+          )) ||
         !compiler.title.trim()
       ) {
         throw new Error(

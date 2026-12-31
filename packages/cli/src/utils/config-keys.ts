@@ -75,6 +75,7 @@ const SHAPE: Shape = obj({
   packageMappings: 'any',
   addon: obj({
     extension: 'any',
+    sealed: obj({ addresses: 'any', keyHeader: 'any' }),
     categories: 'any',
     icon: 'any',
     displayName: 'any',

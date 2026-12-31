@@ -8,7 +8,7 @@ tags: cli
 # CLI stdout is reserved for machine-readable output
 
 `defaultJSONRenderer` in `packages/core/src/wirings/cli/cli-runner.ts` (and its
-twin in `channel/cli-channel-runner.ts`) calls `JSON.stringify` without an
+client equivalent in `channel/client-renderer.ts`) calls `JSON.stringify` without an
 indent argument. That is not laziness: one result per line is NDJSON, which stays
 parseable when a command streams multiple results through the CLI channel.
 Pretty-printing spreads one record over many lines and breaks every line-oriented
@@ -32,3 +32,7 @@ output. Anything else is logged as an object so its stack survives.
 **What this rules out:** adding an indent argument to `defaultJSONRenderer`,
 routing warnings or progress messages to stdout, and dropping the
 `commandRenderer !== undefined` condition so `--json` applies uniformly.
+
+The parsed and raw channel clients share `ClientCLIRenderServices`. It exposes the local console logger. The CLI generator rejects any renderer dependency other than `logger`. Session and server services stay on the host.
+
+Both channel clients finish accepted writes in frame order before a successful run settles, even if the socket closes during a write. A parsed client rejects a failed renderer. A raw client reports the error and keeps the server's exit code. The parsed protocol reserves `command` for routing. Programs that use that argument as data can send raw argv. See the [channel lifecycle tests](../../../test/wirings/cli/channel/cli-channel-lifecycle.test.ts).

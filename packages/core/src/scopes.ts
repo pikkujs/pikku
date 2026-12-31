@@ -117,6 +117,23 @@ export const intersectScopes = (
   return [...result]
 }
 
+// Only the scoped session view carries the request's role. Keep it out
+// of cookies, stored sessions, and other requests by the same user.
+// knowledge: decisions/security/an-addon-header-can-only-narrow-the-session.md
+const scopeCaps = new WeakMap<CoreUserSession, readonly string[]>()
+
+/** Retain the role separately so a later refresh can pick up new grants within it. */
+export const withScopeCap = (
+  session: CoreUserSession,
+  role: readonly string[]
+): CoreUserSession => {
+  const prior = scopeCaps.get(session)
+  const cap = prior ? intersectScopes(prior, role) : [...role]
+  const view = { ...session, scopes: intersectScopes(session.scopes, cap) }
+  scopeCaps.set(view, cap)
+  return view
+}
+
 /**
  * The session with its scopes re-read from the {@link ScopeService}, for a
  * function that requires a live scope. Only a resolved snapshot (one stamped
@@ -135,9 +152,13 @@ export const withLiveScopes = async (
   ) {
     return session
   }
-  return {
+  const grants = await scopeService.resolveScopes(session.userId)
+  const cap = scopeCaps.get(session)
+  const refreshed = {
     ...session,
-    scopes: await scopeService.resolveScopes(session.userId),
+    scopes: cap ? intersectScopes(grants, cap) : grants,
     scopesResolvedAt: Date.now(),
   }
+  if (cap) scopeCaps.set(refreshed, cap)
+  return refreshed
 }

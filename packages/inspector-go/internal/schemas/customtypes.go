@@ -164,7 +164,13 @@ func GenerateCustomTypes(tm *typesmap.TypesMap) (string, []string) {
 		}
 
 		typeString := stripClassificationWrappers(ct.Type)
+		// Each name once: a large type repeats the same few names thousands of times.
+		checked := map[string]bool{}
 		for _, typeName := range capitalisedIdent.FindAllString(typeString, -1) {
+			if checked[typeName] {
+				continue
+			}
+			checked[typeName] = true
 			if strings.Contains(typeString, `"`+typeName+`"`) || utilityTypeNames[typeName] {
 				continue
 			}

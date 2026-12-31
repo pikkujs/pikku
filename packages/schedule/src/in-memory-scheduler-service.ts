@@ -1,3 +1,4 @@
+import { deserialize, serialize } from 'node:v8'
 import { CronJob } from 'cron'
 import type { CoreUserSession } from '@pikku/core/types'
 import type {
@@ -16,11 +17,26 @@ import { traceWire } from '@pikku/core/trace'
 interface DelayedTask {
   taskId: string
   rpcName: string
-  data?: any
-  session?: CoreUserSession
+  payload: Uint8Array
   scheduledFor: Date
   timer: ReturnType<typeof setTimeout>
 }
+
+type ScheduledInvocation = Pick<ScheduledTaskInfo, 'data' | 'session'>
+
+const encodeInvocation = (input: ScheduledInvocation): Uint8Array => {
+  try {
+    return serialize(input)
+  } catch {
+    throw new DOMException(
+      'The scheduled RPC input and session must be serializable',
+      'DataCloneError'
+    )
+  }
+}
+
+const decodeInvocation = (bytes: Uint8Array): ScheduledInvocation =>
+  deserialize(bytes)
 
 const RUN_HISTORY_LIMIT = 50
 
@@ -41,7 +57,8 @@ export class InMemorySchedulerService extends SchedulerService {
   async init(): Promise<void> {}
 
   /**
-   * Schedule a one-off delayed RPC call via setTimeout
+   * Schedule a one-off delayed RPC. The input and session must support
+   * Node's serialization API. A byte view is copied when the call is scheduled.
    */
   async scheduleRPC(
     delay: number | string,
@@ -52,45 +69,25 @@ export class InMemorySchedulerService extends SchedulerService {
   ): Promise<string> {
     const delayMs =
       typeof delay === 'string' ? parseDurationString(delay) : delay
+    const payload = encodeInvocation({ data, session })
     const taskId = `inmem-${++this.idCounter}-${Date.now()}`
     const scheduledFor = new Date(Date.now() + delayMs)
 
     const run = async () => {
       this.delayedTasks.delete(taskId)
       try {
-        // An RPC, not a cron task. `runScheduledTask` looks the name up in the
-        // scheduler's task registry, which only ever holds wired cron tasks —
-        // so every internally-scheduled RPC died here as
-        // ScheduledTaskNotFoundError. The one that matters most is
-        // `pikkuWorkflowSleeper`: it is registered by the workflow service as a
-        // function, and it is what wakes a run from `workflow.sleep`. With the
-        // wake-up lost to a swallowed log line, an async workflow run stopped
-        // at its first sleep and stayed `running` forever.
-        //
-        // `data` has to be forwarded for the same reason. The sleeper is called
-        // with `{ runId, stepId }` and cannot identify the sleeping step
-        // without it — it was captured in `delayedTasks` but never passed on.
-        // This matches what the BullMQ and pg-boss schedulers already do:
-        // enqueue `{ rpcName, data, session }` and invoke the RPC with it.
-        const services = getSingletonServices()
-        const wire = traceWire(traceparent)
+        const snapshot = decodeInvocation(payload)
+        const wire = { ...traceWire(traceparent), session: snapshot.session }
         const rpc = rpcService.getContextRPCService(
-          services as any,
+          getSingletonServices(),
           wire,
           false
-        ) as {
-          rpcWithWire: (
-            name: string,
-            data: unknown,
-            callWire: typeof wire
-          ) => Promise<unknown>
-        }
-        // The function runs on this hop's span. `invoke` would add a call span
-        // under it, and nothing runs on the hop, so the function's parent would
-        // be a span nobody saw instead of the one that scheduled it.
-        await rpc.rpcWithWire(rpcName, data, wire)
+        )
+        await rpc.rpcWithWire(rpcName, snapshot.data, wire)
       } catch (err: unknown) {
-        getLogger().error(`Failed to execute delayed RPC '${rpcName}': ${err}`)
+        getLogger().error(
+          `Failed to execute delayed RPC '${rpcName}': ${String(err)}`
+        )
       }
     }
     // `run` catches and logs every error itself, so nothing can reject
@@ -101,8 +98,7 @@ export class InMemorySchedulerService extends SchedulerService {
     this.delayedTasks.set(taskId, {
       taskId,
       rpcName,
-      data,
-      session,
+      payload,
       scheduledFor,
       timer,
     })
@@ -123,12 +119,15 @@ export class InMemorySchedulerService extends SchedulerService {
   async getTask(taskId: string): Promise<ScheduledTaskInfo | null> {
     const task = this.delayedTasks.get(taskId)
     if (!task) return null
+    const { rpcName, scheduledFor, payload } = task
+    // Node can decode a Buffer as a view into the serialized bytes.
+    const { data, session } = decodeInvocation(Uint8Array.from(payload))
     return {
-      taskId: task.taskId,
-      rpcName: task.rpcName,
-      scheduledFor: task.scheduledFor,
-      data: task.data,
-      session: task.session,
+      taskId,
+      rpcName,
+      scheduledFor: new Date(scheduledFor),
+      data,
+      session,
       status: 'scheduled',
     }
   }
@@ -137,7 +136,7 @@ export class InMemorySchedulerService extends SchedulerService {
     return Array.from(this.delayedTasks.values()).map((t) => ({
       taskId: t.taskId,
       rpcName: t.rpcName,
-      scheduledFor: t.scheduledFor,
+      scheduledFor: new Date(t.scheduledFor),
     }))
   }
 
@@ -206,7 +205,7 @@ export class InMemorySchedulerService extends SchedulerService {
             err instanceof Error ? err.message : String(err)
           )
           if (!skipped) {
-            getLogger().error(`Scheduled task '${name}' failed: ${err}`)
+            getLogger().error(`Scheduled task '${name}' failed: ${String(err)}`)
           }
         }
       },

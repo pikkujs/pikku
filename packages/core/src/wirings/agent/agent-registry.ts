@@ -92,7 +92,8 @@ export async function approveAgent(
   const hasApproved = approvedIds.size > 0
   await agentRunState.updateRun(runId, {
     status: hasApproved ? 'running' : 'suspended',
-    pendingApprovals: remaining.length > 0 ? remaining : undefined,
+    // An update skips undefined fields, so an answered list is cleared with [].
+    pendingApprovals: remaining,
   })
 
   return {

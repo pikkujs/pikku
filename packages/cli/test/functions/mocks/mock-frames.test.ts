@@ -18,6 +18,11 @@ describe('parseSituation', () => {
     )
     assert.deepStrictEqual(parseSituation({}), { situation: { scenarios: {} } })
   })
+  test('keeps whether real answers may be used', () => {
+    assert.deepStrictEqual(parseSituation({ samples: false }), {
+      situation: { scenarios: {}, samples: false },
+    })
+  })
   test('refuses what is not a situation', () => {
     for (const bad of [
       null,
@@ -27,6 +32,7 @@ describe('parseSituation', () => {
       { delays: { a: -1 } },
       { delays: { a: 60001 } },
       { delays: { a: 1.5 } },
+      { samples: 'no' },
       { other: 1 },
     ])
       assert.ok('error' in parseSituation(bad), JSON.stringify(bad))

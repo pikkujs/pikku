@@ -209,6 +209,79 @@ describe('CLI Runner', () => {
       assert.deepStrictEqual(executionOrder, ['middleware', 'function'])
     })
 
+    test('a group without a function still wraps its child with middleware', async () => {
+      const calls: string[] = []
+      const layer =
+        (name: string): CorePikkuMiddleware =>
+        async (_services, _wire, next) => {
+          calls.push(name)
+          await next()
+          calls.push(`/${name}`)
+        }
+      pikkuState(null, 'cli', 'meta', {
+        programs: {
+          app: {
+            program: 'app',
+            options: {},
+            commands: {
+              view: {
+                pikkuFuncId: '',
+                positionals: [],
+                options: {},
+                subcommands: {
+                  show: { pikkuFuncId: 'show', positionals: [], options: {} },
+                },
+              },
+            },
+          },
+        },
+        renderers: {},
+      })
+      pikkuState(null, 'function', 'meta', {
+        show: {
+          pikkuFuncId: 'show',
+          inputSchemaName: null,
+          outputSchemaName: null,
+          sessionless: true,
+        },
+      })
+      wireCLI({
+        program: 'app',
+        middleware: [layer('program')],
+        commands: {
+          view: {
+            middleware: [layer('group')],
+            subcommands: {
+              show: {
+                auth: false,
+                middleware: [layer('leaf')],
+                func: {
+                  func: async () => {
+                    calls.push('show')
+                  },
+                },
+              },
+            },
+          },
+        },
+      } as any)
+      await runCLICommand({
+        program: 'app',
+        commandPath: ['view', 'show'],
+        data: {},
+        singletonServices,
+      })
+      assert.deepStrictEqual(calls, [
+        'program',
+        'group',
+        'leaf',
+        'show',
+        '/leaf',
+        '/group',
+        '/program',
+      ])
+    })
+
     test.skip('should provide CLI context to middleware', async () => {
       let cliContext: any = null
 
@@ -990,7 +1063,7 @@ describe('CLI Runner', () => {
                     pikkuFuncId: 'pkgEcho',
                     packageName,
                     positionals: [],
-                    options: {},
+                    options: { tags: { description: 'Tags' } },
                   },
                 },
               },
@@ -1074,6 +1147,19 @@ describe('CLI Runner', () => {
       ) as any
       assert.strictEqual(registered.func, original.func)
       assert.deepStrictEqual(registered.permissions, { admin: [] })
+    })
+
+    test('the package schema accumulates repeated array options before invocation', async () => {
+      setup({ auth: false })
+      await executeCLI({
+        programName: 'app',
+        args: ['pkg', 'echo', '--tags', 'a', '--tags', 'b,c'],
+        createSingletonServices: async () => singletonServices,
+      })
+      assert.deepStrictEqual(
+        out.at(-1),
+        JSON.stringify({ tags: ['a', 'b', 'c'], ran: 'package' })
+      )
     })
 
     test('input is shaped by the schema of the command package', async () => {

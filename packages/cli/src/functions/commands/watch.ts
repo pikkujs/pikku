@@ -2,6 +2,7 @@ import { generateRouteTrees, routeWatchPaths } from '../../utils/route-tree.js'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { compilerReads } from '../wirings/compilers/reads.js'
 import chokidar from 'chokidar'
 import { pikkuDevReloader } from '@pikku/core/dev'
 import { typecheckProjects } from '../../utils/tsc-check.js'
@@ -60,6 +61,11 @@ export const watch = pikkuSessionlessFunc<{ hmr?: boolean }, void>({
       debounceMs: 1000,
       security,
       routePaths: () => routeWatchPaths(dirs.typecheckDirs),
+      codegenFiles: async () => {
+        const files = await compilerReads(config)
+        watcher.add(files)
+        return files
+      },
       codegen: () =>
         collectCodegenPass(async (diagnosticsFile) => {
           const start = Date.now()
