@@ -552,6 +552,7 @@
     "PikkuCredentialWireService",
     "PikkuSessionService",
     "QueueWebhookService",
+    "RATE_LIMIT_REFUSAL_DAYS",
     "REMOTE_JOBS_SECRET_HEADER",
     "REMOTE_JOBS_SECRET_VARIABLE",
     "REMOTE_QUEUE_JOB_PATH",

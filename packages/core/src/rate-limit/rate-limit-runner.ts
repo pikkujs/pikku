@@ -99,10 +99,11 @@ export const enforceRateLimit = async (
     )
   }
 
-  const key = `rl:${check.wire}:${check.scope.slice(0, MAX_SCOPE_LENGTH)}:${callerOf(check, config)}`
+  const scope = `${check.wire}:${check.scope.slice(0, MAX_SCOPE_LENGTH)}`
+  const key = `rl:${scope}:${callerOf(check, config)}`
   let result
   try {
-    result = await service.hit(key, config.limit, config.windowMs)
+    result = await service.hit(key, config.limit, config.windowMs, scope)
   } catch (e) {
     check.singletonServices.logger.error(
       `Rate limit store failed: ${e instanceof Error ? e.message : String(e)}`

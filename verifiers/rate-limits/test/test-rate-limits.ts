@@ -142,7 +142,7 @@ const redisBackend = (url: string): Backend => {
     create: open,
     reopen: open,
     cleanup: async () => {
-      const keys = await redis.keys(`${keyPrefix}:*`)
+      const keys = await redis.keys(`{${keyPrefix}:rate-limit}:*`)
       if (keys.length > 0) await redis.del(...keys)
       await redis.quit()
     },
