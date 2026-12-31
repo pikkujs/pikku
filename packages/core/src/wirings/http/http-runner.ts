@@ -16,7 +16,6 @@ import type {
   CoreUserSession,
   PikkuRawWire,
   PikkuWire,
-  PikkuWiringTypes,
 } from '../../types/core.types.js'
 import type {
   CorePikkuMiddleware,
@@ -174,19 +173,15 @@ export const wireHTTP = <
     ?.set(httpWiring.route, httpWiring as CoreHTTPFunctionWiring<any, any, any>)
 }
 
-const getMatchingRoute = (requestType: string, requestPath: string) => {
-  const matchedPath = httpRouter.match(
-    requestType.toLowerCase() as HTTPMethod,
-    requestPath
-  )
+const getMatchingRoute = (requestType: HTTPMethod, requestPath: string) => {
+  const method = requestType.toLowerCase() as HTTPMethod
+  const matchedPath = httpRouter.match(method, requestPath)
 
   if (matchedPath) {
     const route = pikkuState(null, 'http', 'routes')
-      .get(requestType.toLowerCase() as HTTPMethod)!
+      .get(method)!
       .get(matchedPath.route)!
-    const meta = pikkuState(null, 'http', 'meta')[
-      requestType.toLowerCase() as PikkuWiringTypes
-    ][route.route]
+    const meta = pikkuState(null, 'http', 'meta')[method][route.route]
 
     return {
       matchedPath,
@@ -335,10 +330,13 @@ const executeRoute = async (
       channelId,
       openingData: await data(),
       send: (data: any) => {
-        response.arrayBuffer(isSerializable(data) ? JSON.stringify(data) : data)
+        if (isSerializable(data)) response.arrayBuffer(JSON.stringify(data))
+        else if (typeof data === 'string') response.arrayBuffer(data)
+        else response.arrayBuffer(new TextDecoder().decode(data))
       },
+      // An event stream carries text only.
       sendBinary: (data) => {
-        response.arrayBuffer(data)
+        response.arrayBuffer(new TextDecoder().decode(data))
       },
       close: () => {
         channel!.state = 'closed'
@@ -653,8 +651,8 @@ export const fetchData = async <In, Out>(
   const apiType = http!.request!.method()
   const apiRoute = http!.request!.path()
 
-  const matchedRoute = getMatchingRoute(apiType, apiRoute)
   try {
+    const matchedRoute = getMatchingRoute(apiType, apiRoute)
     if (!matchedRoute) {
       if (apiType.toLowerCase() === 'options') {
         const httpGroups = pikkuState(null, 'middleware', 'httpGroup')

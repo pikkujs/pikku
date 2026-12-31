@@ -82,7 +82,15 @@ function fixture() {
   const warm = async (n = 24) => {
     for (let i = 1; i <= n; i++) await tick(i)
   }
-  return { manager, tick, warm, store }
+  return {
+    manager,
+    tick,
+    warm,
+    store,
+    setClock: (time: number) => {
+      clock = time
+    },
+  }
 }
 
 test('one proven window per tick builds a weekly reference and freezes it across sustained degradation', async () => {
@@ -228,4 +236,29 @@ test('preview has the same pre-breach median and does not change the live snapsh
   assert.equal(row.state.latency.baselineMs, 500)
   assert.deepEqual(await read(key), row)
   assert.equal((await manager().inbox()).length, 1)
+})
+
+test('covered recovery must match the recorded duration of each success', async () => {
+  const { manager, tick, warm, setClock } = fixture()
+  await warm()
+  for (let i = 25; i <= 27; i++) await tick(i, 1000)
+  const monitor = manager()
+  assert.equal((await monitor.inbox()).length, 1)
+  const end = 28 * width
+  setClock(end)
+  const facts = Array.from({ length: 100 }, (_, i) => ({
+    eventId: String(end + i),
+    operationId: String(end + i),
+    at: end - 2000 + i,
+    outcome: 'success' as const,
+    durationMs: 1250,
+  }))
+  await monitor.reportBatch(facts)
+  await tick(28, 100)
+  assert.equal((await monitor.incidents.list()).items[0].recovery, 'unknown')
+  assert.equal((await monitor.inbox()).length, 1)
+  await tick(28, 1250)
+  assert.equal((await monitor.inbox()).length, 1)
+  await tick(29, 100)
+  assert.equal((await monitor.incidents.list()).items[0].recovery, 'verified')
 })

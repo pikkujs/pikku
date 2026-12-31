@@ -69,7 +69,7 @@ export const mintCookie = (
   if (already) return already
 
   const response = wire.http?.response
-  if (!response) return undefined
+  if (!response || response.headersSent) return undefined
   if (!permitted(options.requires, options.consent)) return undefined
 
   const value = mint()

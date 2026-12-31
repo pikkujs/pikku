@@ -45,6 +45,13 @@ describe('@pikku/schema-cfworker', () => {
     )
   })
 
+  test('a schema that was never compiled is refused with an error', () => {
+    assert.throws(
+      () => new CFWorkerSchemaService(mockLogger).validateSchema('Gone', {}),
+      { name: 'Error', message: 'Missing validator for Gone' }
+    )
+  })
+
   test('a refusal names each value that was refused', () => {
     const service = new CFWorkerSchemaService(mockLogger)
     service.compileSchema('Fields', {

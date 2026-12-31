@@ -2,7 +2,12 @@ import { beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
-import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { rpcService } from '../../../src/wirings/rpc/rpc-runner.js'
+import {
+  getSingletonServices,
+  pikkuState,
+  resetPikkuState,
+} from '../../../src/pikku-state.js'
 import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
@@ -27,6 +32,35 @@ describe('starting a workflow under a caller-chosen run id', () => {
     registerFlow()
     service = new InMemoryWorkflowService()
   })
+
+  for (const operation of ['delete', 'close']) {
+    test(`${operation} releases the RPC of a caller-chosen id`, async () => {
+      const rpc = rpcService.getContextRPCService(getSingletonServices(), {})
+      const { runId } = await service.startWorkflow(
+        'flow',
+        {},
+        { type: 'test' },
+        rpc,
+        { runId: 'order:1', inline: true }
+      )
+      if (operation === 'delete') await service.deleteRun(runId)
+      else await service.close()
+      // A new run with this id has no in-memory caller. It must take the
+      // queue path, which correctly fails on this queue-free host.
+      await service.createRun(
+        'flow',
+        {},
+        false,
+        'hash',
+        { type: 'test' },
+        { runId }
+      )
+      await assert.rejects(
+        service.resumeWorkflow(runId),
+        /QueueService not configured/
+      )
+    })
+  }
 
   test('the run is created under that id', async () => {
     const { runId } = await service.startWorkflow(

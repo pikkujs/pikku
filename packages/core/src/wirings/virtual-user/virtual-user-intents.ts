@@ -72,9 +72,11 @@ export class IntentStack {
     if (!this.active) {
       const started = this.startOrResume()
       if (!started) return null
+      const move = started.status === 'suspended' ? 'resume' : 'start'
+      started.status = 'open'
       started.steps.push(step)
       this.active = started
-      return { intent: started, move: 'start' }
+      return { intent: started, move }
     }
 
     const move = this.rng.weighted(this.profile.moves) ?? 'continue'
@@ -93,7 +95,9 @@ export class IntentStack {
     this.active = null
 
     const next =
-      move === 'resume' ? this.resumeSuspended() : this.startOrResume(current)
+      move === 'resume'
+        ? this.resumeSuspended(current)
+        : this.startOrResume(current)
     if (!next) {
       // Nowhere to go: keep working on what we had rather than ending a run
       // early. An abandoned intent stays abandoned — that decision stands.

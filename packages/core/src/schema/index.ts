@@ -23,7 +23,21 @@ export const addSchema = (
   value: any,
   packageName: string | null = null
 ) => {
-  const schema = value?.default ?? value
+  // Generated imports can be a module namespace or a default-only wrapper.
+  // A JSON Schema object can carry its own default alongside other keywords.
+  const wrapped =
+    value != null &&
+    typeof value === 'object' &&
+    Object.hasOwn(value, 'default') &&
+    (value[Symbol.toStringTag] === 'Module' ||
+      Object.keys(value).every(
+        // A bundler's namespace also exports each top-level key of the JSON.
+        (key) =>
+          key === 'default' ||
+          key === '__esModule' ||
+          value.default?.[key] === value[key]
+      ))
+  const schema = wrapped ? (value.default ?? value) : value
   invalidateInputPlan(schema)
   pikkuState(packageName, 'misc', 'schemas').set(name, schema)
 }
@@ -58,24 +72,44 @@ export const compileAllSchemas = (
   if (!schemaService) {
     throw new Error('SchemaService needs to be defined to load schemas')
   }
+  const pending: Promise<void>[] = []
+  let failed = false
+  const report = (key: string, error: unknown) => {
+    failed = true
+    const message = error instanceof Error ? error.message : String(error)
+    logger.error(`Failed to compile schema '${key}': ${message}`)
+  }
   for (const [pkgName, packageState] of getAllPackageStates()) {
     const resolvedPkgName = pkgName === '__main__' ? null : pkgName
     for (const [name, schema] of packageState.misc.schemas) {
-      // compileSchema may be async; this function is synchronous (public
-      // signature), so a rejection is logged instead of left unhandled.
-      Promise.resolve(
-        schemaService.compileSchema(schemaKey(name, resolvedPkgName), schema)
-      ).catch((e) =>
-        logger.error(`Failed to compile schema '${name}': ${e?.message ?? e}`)
-      )
+      const key = schemaKey(name, resolvedPkgName)
+      try {
+        const compilation = schemaService.compileSchema(key, schema)
+        if (compilation)
+          pending.push(
+            Promise.resolve(compilation).catch((error) => report(key, error))
+          )
+      } catch (error) {
+        report(key, error)
+      }
     }
   }
-  validateAllSchemasLoaded(logger, schemaService)
+  // Existing runtimes call this synchronously. Keep synchronous reports
+  // immediate, and defer the availability check for async validators.
+  const finish = () => validateAllSchemasLoaded(logger, schemaService, failed)
+  if (pending.length === 0) finish()
+  else
+    Promise.all(pending)
+      .then(finish)
+      .catch((error) =>
+        logger.error(`Schema availability check failed: ${String(error)}`)
+      )
 }
 
 const validateAllSchemasLoaded = (
   logger: Logger,
-  schemaService: SchemaService
+  schemaService: SchemaService,
+  failed: boolean
 ) => {
   const routesMeta = pikkuState(null, 'http', 'meta')
   const validators = schemaService.getSchemaNames()
@@ -100,7 +134,7 @@ const validateAllSchemasLoaded = (
     )
     logger.error('\tHave you run the schema generation?')
     logger.error('\tnpx @pikku/cli schemas')
-  } else {
+  } else if (!failed) {
     logger.info('All schemas loaded')
   }
 }

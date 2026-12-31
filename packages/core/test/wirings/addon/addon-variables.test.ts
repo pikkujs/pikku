@@ -33,12 +33,13 @@ const createVariables = (): VariablesService => {
 }
 
 const variablesHandedToAddon = async (
-  namespace: string
+  namespace: string,
+  variables: VariablesService = createVariables()
 ): Promise<VariablesService> => {
   const services = (await getOrCreatePackageSingletonServices(
     ADDON_PACKAGE,
-    { config: {}, variables: createVariables() } as CoreSingletonServices,
-    pikkuState(null, 'addons', 'packages').get(namespace) as never
+    { config: {}, variables } as CoreSingletonServices,
+    addonInstanceForNamespace(namespace, ADDON_PACKAGE)
   )) as any
   return services.variablesSeenByAddon
 }
@@ -53,6 +54,80 @@ describe('addon variables are scoped to what the addon declared', () => {
       })) as never,
     })
     pikkuState(ADDON_PACKAGE, 'package', 'declaredVariables', ['ADDON_URL'])
+  })
+
+  test('each instance lists its own logical variables, including override-only names', async () => {
+    const host = createVariables()
+    await host.set('NORTH_URL', 'north')
+    await host.set('SOUTH_URL', 'south')
+    for (const name of ['north', 'south']) {
+      const key = name.toUpperCase() + '_URL'
+      wireAddon({
+        name,
+        package: ADDON_PACKAGE,
+        variableOverrides: { ADDON_URL: key, DISPLAY_URL: key },
+      })
+      const variables = await variablesHandedToAddon(name, host)
+      const expected = { ADDON_URL: name, DISPLAY_URL: name }
+      assert.equal(await variables.get('ADDON_URL'), name)
+      assert.deepEqual(
+        await variables.getVariables(['ADDON_URL', 'DISPLAY_URL']),
+        expected
+      )
+      assert.deepEqual(await variables.getAll(), expected)
+      await assert.rejects(async () => variables.get(key), /Access denied/)
+    }
+    assert.equal(await host.get('ADDON_URL'), 'https://addon')
+  })
+
+  test('a missing override target cannot fall back to a host value with the logical name', async () => {
+    wireAddon({
+      name: 'example',
+      package: ADDON_PACKAGE,
+      variableOverrides: { ADDON_URL: 'MISSING' },
+    })
+    const variables = await variablesHandedToAddon('example')
+    assert.equal(await variables.has('ADDON_URL'), false)
+    assert.equal(await variables.get('ADDON_URL'), undefined)
+    assert.deepEqual(await variables.getAll(), {})
+  })
+
+  test('remaps the original asynchronous snapshot once and preserves explicit undefined entries', async () => {
+    const snapshot = Object.freeze({
+      FIRST: 'a',
+      SECOND: 'b',
+      EMPTY: undefined,
+      UNRELATED: 'keep',
+    })
+    const host = { ...createVariables(), getAll: async () => snapshot }
+    wireAddon({
+      name: 'example',
+      package: ADDON_PACKAGE,
+      variableOverrides: { FIRST: 'SECOND', SECOND: 'FIRST', THIRD: 'EMPTY' },
+    })
+    const variables = await variablesHandedToAddon('example', host)
+    assert.deepEqual(await variables.getAll(), {
+      FIRST: 'b',
+      SECOND: 'a',
+      THIRD: undefined,
+    })
+    assert.equal(snapshot.FIRST, 'a')
+  })
+
+  test('unscoped synchronous listings keep other host names and use aliases for the overridden names', async () => {
+    wireAddon({
+      name: 'example',
+      package: ADDON_PACKAGE,
+      globalVariables: 'manage host settings',
+      variableOverrides: { ADDON_URL: 'REGIONAL_URL' },
+    })
+    const host = createVariables()
+    await host.set('REGIONAL_URL', 'regional')
+    const variables = await variablesHandedToAddon('example', host)
+    assert.deepEqual(variables.getAll(), {
+      ...(await host.getAll()),
+      ADDON_URL: 'regional',
+    })
   })
 
   test('a declared variable is readable and nothing else is', async () => {

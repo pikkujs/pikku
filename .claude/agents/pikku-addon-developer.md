@@ -58,7 +58,8 @@ my-addon/
 ├── src/
 │   ├── index.ts               # Re-exports all functions
 │   ├── services.ts            # pikkuAddonServices() factory
-│   ├── {name}-api.service.ts  # API service class
+│   ├── services/
+│   │   └── {name}-api.service.ts # API service class
 │   ├── {name}.types.ts        # Zod schemas
 │   ├── {name}.secret.ts       # Secret schema (if --secret/--oauth)
 │   ├── {name}.variable.ts     # Variable definition (if --variable)

@@ -174,6 +174,27 @@ describe('reconstructStateAt — retries', () => {
   ]
   const tl = buildRunTimeline(history)
 
+  test('a previous failure at the retry timestamp cannot close the retry', () => {
+    const events = buildRunTimeline([
+      failed('send', 0),
+      ok('send', 2, { attempt: 2, result: 'delivered' }),
+    ])
+    const failure = events.find((event) => event.type === 'failed')!
+    assert.equal(events[failure.seq - 1]!.type, 'pending')
+    for (const point of [failure.seq, T(2)]) {
+      const retried = reconstructStateAt(events, point)
+      assert.equal(retried.seq, failure.seq)
+      assert.deepEqual(retried.at, T(2))
+      assert.equal(retried.phase, 'running')
+      assert.equal(retried.steps[0]!.attemptCount, 2)
+      assert.equal(retried.steps[0]!.status, 'pending')
+      assert.equal(retried.steps[0]!.error, undefined)
+    }
+    assert.deepEqual(reconstructFinalState(events).results, {
+      send: 'delivered',
+    })
+  })
+
   test('between attempts the step is failed', () => {
     const s = reconstructStateAt(tl, T(2))
     assert.equal(s.steps[0]!.status, 'failed')

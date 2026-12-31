@@ -721,9 +721,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
       // (without `audit: true` it only warns, as it does from the factory).
       if (
         resolvedSingletonServices.audit &&
-        (resolvedAuditConfig
-          ? services.auditLog?.config !== resolvedAuditConfig
-          : !services.auditLog)
+        (!services.auditLog || services.auditLog.config !== resolvedAuditConfig)
       ) {
         invocationAuditLog = createInvocationAudit(
           resolvedSingletonServices.audit,

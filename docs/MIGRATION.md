@@ -308,16 +308,23 @@ A column or a table that left `db/tables.ts` used to be refused. It is now writt
 
 To keep a column's rows through a rename, declare the column under the new name with `renamedFrom: 'old_name'`; `generate` writes `RENAME COLUMN` and needs no approval. Delete `renamedFrom` once the migration is applied. A table rename is not supported: it is a drop and a create. Changing an existing column's type or making it `NOT NULL` is still refused.
 
-### An addon that is more than a connection says so (`PKU923`)
+### An addon says where it has to run (`PKU923`)
 
-An addon is now a connection unless its `pikku.config.json` says otherwise. A connection passes calls to an outside service. An addon that ships tables, agents, workflows, harnesses or Studio screens is an extension, and `pikku all` fails with `PKU923`, naming what it found, until its config says so:
+`addon.extension` in an addon's `pikku.config.json` is now one of two words, or left out:
+
+- `"embedded"`: it has to run inside an app, and shares that app's database.
+- `"sealed"`: it has to run on its own, never inside an app. An app that wires it fails its build.
+- Left out: whoever installs it decides. This is right for an addon that only passes calls to an outside service.
+
+An addon that ships tables, agents, workflows, harnesses or Studio screens has to say, and `pikku all` fails with `PKU923`, naming what it found, until it does:
 
 ```json
-{ "addon": { "extension": true } }
+{ "addon": { "extension": "embedded" } }
 ```
 
-- **What to do:** in each addon package that fails, add `"extension": true` to the `addon` block, or replace `"addon": true` with the block above. Functions, secrets, variables, contracts, triggers and webhooks need nothing.
-- **Order:** upgrade `@pikku/cli` first. An older CLI refuses the key as unknown.
+- **What to do:** replace `"extension": true` with `"extension": "embedded"`. In an addon that fails without having had it, add it to the `addon` block, or replace `"addon": true` with the block above.
+- **Order:** upgrade `@pikku/cli` first. An older CLI does not know the words.
+- **Runs sealed or not:** `pikku all` finds out by itself, and publishes the answer with its reasons in `pikku-addon-sealed.gen.json`. Add `"sealed"` to `files` in `package.json` so that hosts can run it that way.
 - **Apps** that only wire addons change nothing.
 
 ### An addon declares its tables in `db/tables.ts`; the SQL per dialect is gone

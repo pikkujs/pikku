@@ -26,3 +26,8 @@ tags: core, attention, addon
 **Rejected.** A persisted workflow per check (run history nobody reads, unbounded growth). A scheduled task per widget, registered by core at runtime. Cron expressions in `every`: a duration is what the author means, and seconds are refused because a cron cannot express them. Reading `widget` by running the module: `pikku all` reads it from source, so it can name the widget and the plugin before anything runs. Storing nothing and recomputing at read time: that is the cost the func exists to avoid.
 
 **Gotcha.** `widget` and `every` are read statically and must be string literals. The CLI reads `*.attention.ts` files itself instead of the inspector, so a declaration outside such a file is refused.
+
+The timeout belongs to the check. Once it settles, cancel the timer before
+writing the result. A slow store must not abort a successful check. The
+project and widget still count as in flight until that write settles, so a
+second tick cannot repeat the check while the first result is being saved.

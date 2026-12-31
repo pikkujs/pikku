@@ -74,7 +74,7 @@ export type AttentionFuncMeta = Record<
  * How a stored run ended.
  * - `attention`: the func returned a score.
  * - `quiet`: the func returned nothing, so the widget is fine.
- * - `failed`: the check still failed after its retries; the host shows "couldn't check".
+ * - `failed`: the check threw or timed out. The next due tick retries it.
  */
 export type AttentionStatus = 'attention' | 'quiet' | 'failed'
 

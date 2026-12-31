@@ -1,3 +1,4 @@
+import { shouldShowCLIHelp } from './help.js'
 import { NotFoundError } from '../../errors/errors.js'
 import { addFunction, runPikkuFunc } from '../../function/function-runner.js'
 import { pikkuState } from '../../pikku-state.js'
@@ -144,21 +145,6 @@ function registerCLICommands(
     }
     const funcName = currentMeta?.pikkuFuncId
 
-    // A command group has no function of its own.
-    if (!funcName) {
-      if (typeof command === 'object' && command.subcommands) {
-        const commandOptions = command.options || {}
-        const mergedOptions = { ...inheritedOptions, ...commandOptions }
-        registerCLICommands(
-          command.subcommands,
-          fullPath,
-          mergedOptions,
-          program
-        )
-      }
-      continue
-    }
-
     const commandOptions =
       typeof command === 'object' ? command.options || {} : {}
     const mergedOptions = { ...inheritedOptions, ...commandOptions }
@@ -180,6 +166,18 @@ function registerCLICommands(
         }
         programs[program].commandMiddleware![commandId] = command.middleware
       }
+    }
+
+    if (!funcName) {
+      if (typeof command === 'object' && command.subcommands) {
+        registerCLICommands(
+          command.subcommands,
+          fullPath,
+          mergedOptions,
+          program
+        )
+      }
+      continue
     }
 
     // Merge the command-level auth/permissions into the registered config so
@@ -248,7 +246,7 @@ function pluckCLIData(
       ).get(schemaName)
     : null
 
-  if (schema && schema.properties) {
+  if (schema?.properties) {
     const result: Record<string, any> = {}
     for (const key of Object.keys(schema.properties)) {
       if (key in mergedData) {
@@ -324,10 +322,7 @@ export async function runCLICommand({
   }
 
   for (let i = 1; i < commandPath.length; i++) {
-    if (
-      !currentCommand.subcommands ||
-      !currentCommand.subcommands[commandPath[i]]
-    ) {
+    if (!currentCommand.subcommands?.[commandPath[i]]) {
       throw new NotFoundError(`Command not found: ${commandPath.join(' ')}`)
     }
     currentCommand = currentCommand.subcommands[commandPath[i]]
@@ -527,10 +522,7 @@ export async function executeCLI({
     const parsed = parseCLIArguments(args, programName, allCLIMeta)
 
     // Parsed first so that `<command> --help` resolves to that command's help.
-    const shouldShowHelp =
-      args.includes('--help') ||
-      args.includes('-h') ||
-      (args.length === 0 && parsed.commandPath.length === 0)
+    const shouldShowHelp = shouldShowCLIHelp(args, parsed.commandPath)
 
     if (shouldShowHelp) {
       const helpText = generateCommandHelp(

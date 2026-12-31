@@ -84,7 +84,8 @@ Keep a copy in `specs/` as the record of what the addon was generated from.
 pikku addons add <path-url-or-catalogue-name> --auth none --name <name>
 ```
 
-(`pikku new addon <name> --openapi <spec>` is the same generator.) One command. Inside an app it writes `packages/addon-<name>` as
+(`pikku new addon <name> --openapi <spec>` is the same generator.) A `GET` becomes
+a `readonly` function and every other method a write, also a search sent as a `POST`. One command. Inside an app it writes `packages/addon-<name>` as
 `@pikku/addon-<name>`, then installs it into the app:
 
 - the dependency in the root and the functions `package.json`
@@ -118,7 +119,7 @@ error names. Which mode fits, and the auth-config format, are in the
 ```
 packages/addon-<name>/
 ├── <name>.svg                    # placeholder icon; replace with the real one
-├── src/<name>-api.service.ts     # one fetch wrapper, reads <NAME>_BASE_URL
+├── src/services/<name>-api.service.ts #  one fetch wrapper, reads <NAME>_BASE_URL
 ├── src/<name>.variable.ts        # <NAME>_BASE_URL: z.string().url(), the first server as default
 ├── src/functions/<op>.function.ts
 ├── src/functions/<op>.schemas.ts # the op's zod schemas — never import #pikku here
@@ -166,7 +167,7 @@ building on the addon:
 - **Call the reads you can.** The `GET`s the credential can reach, following ids
   from lists into retrieves. Writes only if the user opts in.
 - **Fix the addon, not the app**: the schema in the op's `<op>.schemas.ts`, or the
-  request shape in `src/<name>-api.service.ts`. Then rebuild it.
+  request shape in `src/services/<name>-api.service.ts`. Then rebuild it.
 - **List each mismatch in `packages/addon-<name>/SPEC-ISSUES.md`**: a title and a
   short description. No credentials or customer data.
 

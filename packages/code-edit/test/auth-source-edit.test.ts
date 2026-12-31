@@ -359,6 +359,26 @@ describe('readAuthOptions and setAuthOptions', () => {
     }
   })
 
+  test('reads whole numbers multiplied as their value, and replaces them', () => {
+    const source = (window: string) =>
+      `export const a = pikkuBetterAuth(async () => betterAuth({ rateLimit: { window: ${window} }, plugins: [] }))`
+    const read = (window: string): any =>
+      (readAuthOptions(source(window), {}, ['rateLimit.window']) as any).values[
+        'rateLimit.window'
+      ]
+    assert.equal(read('60 * 60').value, 3600)
+    assert.equal(read('86_400').value, 86400)
+    assert.equal(read('24*60 * 60').value, 86400)
+    for (const code of ['60 * MINUTE', '60 + 60', '60 ** 2', '-1 * 60'])
+      assert.equal(read(code).source, code)
+    const set: any = setAuthOptions(
+      source('60 * 60'),
+      {},
+      { 'rateLimit.window': 60 }
+    )
+    assert.match(set.source, /window: 60 \}/)
+  })
+
   test('refuses to overwrite or remove code, and to write inside a non-object', () => {
     const over: any = setAuthOptions(
       probe,

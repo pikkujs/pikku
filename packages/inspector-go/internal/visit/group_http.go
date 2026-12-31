@@ -239,6 +239,8 @@ func (s *Context) registerHTTPRouteMeta(route *exportedRoute, sourceFile string,
 	meta := &HTTPRouteMeta{
 		PikkuFuncId: funcName, PackageName: route.Func.PackageName, Route: fullRoute,
 		SourceFile: sourceFile, Method: method, Auth: auth, GroupBasePath: group.basePath,
+		// The app mounts the route, so its addHTTPMiddleware patterns apply.
+		Middleware: s.routeGroupRefs(fullRoute),
 	}
 	if len(params) > 0 {
 		meta.Params = params

@@ -86,7 +86,16 @@ const aliasVariablesService = (
   variables: VariablesService,
   overrides: Record<string, string>
 ): VariablesService => {
-  const map = (name: string) => overrides[name] ?? name
+  const aliases = new Map(Object.entries(overrides))
+  const map = (name: string) => aliases.get(name) ?? name
+  const remapAll = (raw: Record<string, string | undefined>) => {
+    const values = new Map(Object.entries(raw))
+    for (const [logical, target] of aliases) {
+      if (Object.hasOwn(raw, target)) values.set(logical, raw[target])
+      else values.delete(logical)
+    }
+    return Object.fromEntries(values)
+  }
   return {
     get: <T = string>(name: string) => variables.get<T>(map(name)),
     getVariables: (names) => {
@@ -103,7 +112,12 @@ const aliasVariablesService = (
         ? (result.then(remap) as never)
         : (remap(result as Record<string, unknown>) as never)
     },
-    getAll: () => variables.getAll(),
+    getAll: () => {
+      const result = variables.getAll()
+      return result instanceof Promise
+        ? result.then(remapAll)
+        : remapAll(result)
+    },
     set: (name: string, value: unknown) => variables.set(map(name), value),
     has: (name: string) => variables.has(map(name)),
     delete: (name: string) => variables.delete(map(name)),

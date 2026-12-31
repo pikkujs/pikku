@@ -265,6 +265,12 @@ const spawnOnce = async (options: SpawnDevServerOptions) => {
       barrier.markExited(code)
       resolve()
     })
+    // A server that cannot start emits this and no `exit`.
+    child.once('error', (error) => {
+      onOutput(`[server] failed to start: ${error.message}\n`)
+      barrier.markExited(null)
+      resolve()
+    })
   })
 
   const kill = (signal: NodeJS.Signals) => {

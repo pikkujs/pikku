@@ -696,6 +696,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     // package.json version. `pikku versions check` gates a contract change.
     if (plan.addon) {
       await workflow.do('Addon SDK', 'pikkuAddonSdk', null)
+      await workflow.do('Sealed connector', 'pikkuSealedConnector', null)
     }
 
     if (plan.backendSdk) {

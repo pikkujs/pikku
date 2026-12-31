@@ -5,6 +5,10 @@ import { spawnSync } from 'node:child_process'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { parseOpenAPISpec } from '@pikku/openapi-parser'
 import { findInstallRoot } from './update.js'
+import {
+  isSealedPackage,
+  sealedRefusal,
+} from '../wirings/package/embedded-sealed-addons.js'
 import { owningPackageDir, wireAddonFile } from './install-addon.js'
 import { newAddon, parseHeaderOptions } from './new-addon.js'
 import {
@@ -426,6 +430,11 @@ export const pikkuAddonsAdd = pikkuSessionlessFunc<
       }
       wiredPackages.push(packageName)
       const installed = installedPackageDir(packageDir, packageName)
+      if (installed && isSealedPackage(installed)) {
+        removeAdded()
+        logger.error(sealedRefusal(packageName))
+        process.exit(1)
+      }
       const uses: Record<string, string> = {}
       for (const needed of installed ? addonNeeds(installed) : []) {
         if (!input.dependencies && !wiredName(needed)) {

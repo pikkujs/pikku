@@ -47,6 +47,8 @@ export interface CompileInput {
    * `__dirname` mean the same in a chunk as in the entry.
    */
   splitting: boolean
+  /** Which builds of a package to take first, by its `exports` conditions. */
+  conditions?: string[]
 }
 
 export interface CompileResult {
@@ -74,6 +76,8 @@ export interface BundleUnitsOptions {
 }
 
 export interface Bundler {
+  /** One entry into one file. */
+  compile(input: CompileInput): Promise<CompileResult>
   bundleUnits(
     projectDir: string,
     manifest: DeploymentManifest,

@@ -8,6 +8,7 @@ import {
 /**
  * Keeps entries in this process only: they are lost on restart and not shared
  * between instances. Evicts the least recently used entry past `maxEntries`.
+ * The capacity is a non-negative safe integer. Zero retains no entries.
  *
  * Entries are stored as JSON text, so a caller mutating a returned value cannot
  * change the cache, and a `Date` comes back a string as it does on every other
@@ -21,6 +22,11 @@ export class InMemoryCacheService implements CacheService {
 
   constructor(options: { maxEntries?: number; now?: () => number } = {}) {
     this.maxEntries = options.maxEntries ?? 10_000
+    if (!Number.isSafeInteger(this.maxEntries) || this.maxEntries < 0) {
+      throw new RangeError(
+        'Cache maxEntries must be a non-negative safe integer'
+      )
+    }
     this.now = options.now ?? Date.now
   }
 

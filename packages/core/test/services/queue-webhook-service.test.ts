@@ -359,6 +359,51 @@ describe('pikkuWebhookWorkerFunc', () => {
     assert.equal(recorded[0].result.statusCode, 500)
   })
 
+  for (const failure of ['throw', 'reject'] as const) {
+    test(`keeps the HTTP outcome when a history write fails via ${failure}`, async (t) => {
+      t.after(restoreFetch)
+      const unavailable = new Error('history unavailable')
+      class UnavailableHistory extends QueueWebhookService {
+        override recordAttempt(): Promise<void> {
+          if (failure === 'throw') throw unavailable
+          return Promise.reject(unavailable)
+        }
+      }
+      const errors: unknown[][] = []
+      const logger = {
+        ...noopLogger,
+        setLevel() {},
+        error(...args: unknown[]) {
+          errors.push(args)
+        },
+      }
+      const services = {
+        logger,
+        webhookService: new UnavailableHistory(new InMemoryQueueService()),
+      }
+      const job = {
+        url: 'https://example.com/hook',
+        body: '{}',
+        headers: {},
+        deliveryId: 'tracked',
+      }
+      let status = 204
+      const requests = stubFetch(() => ({ status }))
+      await pikkuWebhookWorkerFunc(services, job)
+      status = 503
+      await assert.rejects(
+        pikkuWebhookWorkerFunc(services, job),
+        /failed with status 503/
+      )
+      assert.equal(requests.length, 2)
+      assert.equal(errors.length, 2)
+      for (const [message, cause] of errors) {
+        assert.match(String(message), /tracked/)
+        assert.equal(cause, unavailable)
+      }
+    })
+  }
+
   test('skips the store when no deliveryId is present', async (t) => {
     t.after(restoreFetch)
     stubFetch(() => ({ status: 200 }))

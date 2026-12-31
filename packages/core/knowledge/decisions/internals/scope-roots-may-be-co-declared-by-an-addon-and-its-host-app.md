@@ -28,3 +28,8 @@ the co-declaration case.
 already unique per declaration, and turning a repeated root into a validation
 error. The uniqueness guarantee lives here, and both codegen and scope sync
 depend on it.
+
+A root's `live` flag determines whether to refresh the caller's grants
+when checking a scope. Omitting it is equivalent to `false`. If either
+declaration says `true` and the other does not, validation fails with both
+source locations. Import order must never choose the refresh policy.

@@ -1,3 +1,5 @@
+import { deepStrictEqual } from 'node:assert'
+import { InMemoryAgentRunStateService } from '@pikku/core/services'
 import { streamAgent, runAgent } from '@pikku/core/agent'
 import type { AgentStreamEvent, AgentStreamChannel } from '@pikku/core/agent'
 import type {
@@ -15,7 +17,8 @@ import type {
   AgentThread,
   AgentMessage,
 } from '@pikku/core/agent'
-import type { AgentRunScore } from '@pikku/core/agent-scorer'
+import assert from 'node:assert/strict'
+import { gradeRun, type AgentRunScore } from '@pikku/core/agent-scorer'
 import {
   assertMiddlewareAndPermissions,
   type ExpectedEvent,
@@ -144,8 +147,8 @@ export async function testAgentStreamWiring(
   const services = {
     ...singletonServices,
     agentRunner: new MockAgentRunner(),
-    agentRunState: new MockAgentRunState(),
-    agentStorage: new MockAgentStorage(),
+    agentRunState: new InMemoryAgentRunStateService(),
+    agentStorage: undefined,
   }
 
   const events: AgentStreamEvent[] = []
@@ -184,6 +187,12 @@ export async function testAgentStreamWiring(
         channel,
         {}
       )
+      const [run] = await services.agentRunState.getRunsByThread('test-thread')
+      deepStrictEqual(run?.usage, {
+        inputTokens: 10,
+        outputTokens: 5,
+        model: 'test',
+      })
     },
     services.logger
   )
@@ -208,7 +217,7 @@ export async function testAgentRunWiring(
   return await assertMiddlewareAndPermissions(
     expected,
     async () => {
-      await runAgent(
+      const answer = await runAgent(
         'testAgent',
         {
           message: 'hello',
@@ -216,6 +225,25 @@ export async function testAgentRunWiring(
           resourceId: 'test-resource',
         },
         {}
+      )
+      const grade = (output: string) =>
+        gradeRun(
+          {
+            scorerName: 'confidence',
+            runId: answer.runId,
+            agentName: 'testAgent',
+            input: 'hello',
+            output,
+            toolCalls: [],
+            usage: answer.usage,
+          },
+          {},
+          { persist: false }
+        )
+      assert.equal((await grade('0.75')).score, 0.75)
+      await assert.rejects(
+        grade(answer.text),
+        /confidence.*score.*between 0 and 1/
       )
     },
     services.logger

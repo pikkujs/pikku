@@ -47,12 +47,33 @@ package that declared them, and the extra segment is what stops a linked addon's
 Generated files go to `./.pikku`; the `addon` block (or `"addon": true`) is what
 appends the `addon` segment. An addon declares no `backends`.
 
-**An addon is a connection unless it says `"extension": true`.** A connection
-passes calls to an outside service: functions, secrets, variables, contracts,
-triggers and webhooks. An addon that ships tables, agents, workflows, harnesses
-or Studio screens is an extension, and fails codegen with PKU923 until its
-`addon` block says so. Set it too on an addon whose functions do their work
-inside the app and call no outside service, which the build cannot tell.
+**`"extension"` says where the addon has to run.** `"embedded"`: inside an app,
+sharing its database. `"sealed"`: on its own, never inside an app. Left out,
+whoever installs it decides, which suits a connection: functions, secrets,
+variables, contracts, triggers and webhooks that pass calls to an outside
+service. An addon that ships tables, agents, workflows, harnesses or Studio
+screens fails codegen with PKU923 until it says. Say `"embedded"` too when its
+functions only make sense inside the app, which the build cannot tell.
+
+**Hosts can run an addon sealed, without trusting it.** For every addon that is
+not embedded, `pikku all` writes `sealed/program.js`, all of its code in one
+file, and `sealed/manifest.json`, what it does and which servers it needs. A
+host runs it without a network and without the key. Add `"sealed"` to `files` in
+package.json. If it cannot run sealed, `pikku-addon-sealed.gen.json` says why,
+and the build goes on, unless it said `"sealed"`.
+
+- Its servers come from variables whose default is an address and from a
+  secret's `allowedHosts`. Name others with
+  `"sealed": { "addresses": ["https://api.example.com"] }`.
+- The key goes in `authorization`, or in the header `keyHeader` names. A key in
+  an address or a body does not work, and neither does OAuth or a second key.
+- Of the app's services it gets only `content`, for files its host keeps. A
+  library with parts made for one kind of computer does not work.
+- Webhooks are left out. Mark a function that only reads `readonly: true`, or
+  whoever installs it sees it as one that changes things. A connector generated
+  from an OpenAPI spec has that on every `GET`.
+- An addon that says `"sealed"` opens only .json files and `./sealed/` in the
+  `exports` of package.json, so that no app can import its code.
 
 ## package.json (key fields)
 

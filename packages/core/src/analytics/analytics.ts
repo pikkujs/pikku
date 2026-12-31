@@ -21,6 +21,7 @@ export const flattenAnalyticsEvent = (
 
 class InvocationAnalyticsLog implements AnalyticsLog {
   private readonly buffer: AnalyticsRecord[] = []
+  private closed = false
 
   constructor(
     private readonly service: AnalyticsService,
@@ -33,6 +34,7 @@ class InvocationAnalyticsLog implements AnalyticsLog {
     event: AnalyticsEventBase,
     client?: AnalyticsClientContext
   ): Promise<void> {
+    if (this.closed) return
     this.buffer.push(this.resolveEvent(event, client))
   }
 
@@ -49,6 +51,7 @@ class InvocationAnalyticsLog implements AnalyticsLog {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     await this.flush()
   }
 

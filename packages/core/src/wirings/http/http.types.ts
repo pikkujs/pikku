@@ -298,6 +298,8 @@ export interface PikkuHTTPRequest<In = unknown> {
 /** The response interface every runtime adapter implements. Methods return `this` so calls can be chained; the optional members exist only on adapters that support streaming. */
 export interface PikkuHTTPResponse<Out = unknown> {
   readonly statusCode: number
+  /** True once response headers can no longer be sent to this client. */
+  readonly headersSent?: boolean
   status(code: number): this
   cookie(name: string, value: string | null, options: SerializeOptions): this
   header(name: string, value: string | string[]): this

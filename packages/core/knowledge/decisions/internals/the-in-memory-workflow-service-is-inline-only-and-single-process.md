@@ -39,3 +39,5 @@ and, when no queue service is registered, `resumeWorkflow` calls
 `orchestrateWorkflow` with it directly. With a queue service registered, the
 base behaviour is unchanged. The remembered RPCs are never released, the same
 unbounded-memory price as the rest of this service's state.
+
+Run ids and step names can both contain colons. Each run owns a map of current steps by name. A retry resolves the previous step id through its stored run and name and verifies the attempt is still current. Graph reads and branch choices follow the same ownership rule. Deleting a run or closing the service clears its inline registration, retained RPC and pending sleep timers. Reusing an id starts with a fresh owner.

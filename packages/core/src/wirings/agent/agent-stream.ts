@@ -81,8 +81,11 @@ import {
   type AgentInterruptResult,
 } from './agent-interrupt.js'
 
+type DoneEvent = Extract<AgentStreamEvent, { type: 'done' }>
+
 type PersistingChannel = AgentStreamChannel & {
   fullText: string
+  flushOutput: (output: AgentStreamChannel) => Promise<DoneEvent | undefined>
   flush: (opts?: { interrupted?: boolean }) => Promise<void>
   totalUsage: { inputTokens: number; outputTokens: number; model?: string }
   /** Every tool the run called, kept for the whole run rather than per step. */
@@ -159,6 +162,7 @@ function createPersistingChannel(
     })
   }
 
+  let deferDone: ((event: DoneEvent) => void) | undefined
   const runToolCallIndex = new Map<string, number>()
 
   const channel: PersistingChannel = {
@@ -177,13 +181,33 @@ function createPersistingChannel(
       return runToolCalls
     },
     flush: flushStep,
+    // knowledge: decisions/internals/the-agent-done-event-goes-through-the-middleware-and-is-awaited.md
+    async flushOutput(output) {
+      let terminal: DoneEvent | undefined
+      deferDone = (event) => {
+        terminal = event
+      }
+      try {
+        await output.send({ type: 'done' })
+        if (storage) flushDetached()
+        return terminal
+      } finally {
+        deferDone = undefined
+      }
+    },
     close: () => parent.close(),
     sendBinary: (data) => parent.sendBinary(data),
     send: async (event: AgentStreamEvent) => {
+      if (event.type === 'done' && deferDone) return deferDone(event)
       // Accumulated whether or not storage is configured: `fullText` is what
       // the client was streamed, and an interrupted run has to be able to
       // report the fragment it got through even with persistence turned off.
       if (event.type === 'text-delta') fullText += event.text
+      if (event.type === 'usage') {
+        totalUsage.inputTokens += event.tokens.input
+        totalUsage.outputTokens += event.tokens.output
+        if (event.model) totalUsage.model = event.model
+      }
       if (event.type === 'tool-call') {
         runToolCallIndex.set(event.toolCallId, runToolCalls.length)
         runToolCalls.push({
@@ -231,11 +255,6 @@ function createPersistingChannel(
             stepGenerativeUI = event.spec
             break
           case 'usage':
-            totalUsage.inputTokens += event.tokens.input
-            totalUsage.outputTokens += event.tokens.output
-            if (event.model) totalUsage.model = event.model
-            flushDetached()
-            break
           case 'done':
             flushDetached()
             break
@@ -285,7 +304,8 @@ const warnUnstreamedOutputHooks = (
   )
 }
 
-async function postStreamCleanup(
+async function finishStream(
+  output: AgentStreamChannel,
   persistingChannel: PersistingChannel,
   agentRunState: AgentRunStateService,
   runId: string,
@@ -296,7 +316,8 @@ async function postStreamCleanup(
     input: string
     traceparent?: string
   }
-): Promise<void> {
+): Promise<DoneEvent | undefined> {
+  const terminal = await persistingChannel.flushOutput(output)
   await finalizeAgentRun(agentRunState, {
     traceparent: run.traceparent,
     runId,
@@ -315,6 +336,18 @@ async function postStreamCleanup(
     ],
     usage: persistingChannel.totalUsage,
   })
+  return terminal
+}
+
+async function closeCompletedStream(
+  channel: AgentStreamChannel,
+  terminal: DoneEvent | undefined
+) {
+  try {
+    if (terminal) await channel.send(terminal)
+  } finally {
+    await channel.close()
+  }
 }
 
 /**
@@ -906,10 +939,6 @@ async function streamAgentInSpan(
   runnerParams.abortSignal = interruptHandle.signal
   runnerParams.tools = trackToolExecution(runnerParams.tools, interruptHandle)
 
-  if (storage) {
-    await storage.saveMessages(threadId, [persistedUserMessage])
-  }
-
   warnUnstreamedOutputHooks(
     agentName,
     agentMiddlewares,
@@ -1003,7 +1032,12 @@ async function streamAgentInSpan(
       }
     : credentialFilteredChannel
 
+  let terminal: DoneEvent | undefined
   try {
+    if (storage) {
+      await storage.saveMessages(threadId, [persistedUserMessage])
+    }
+
     const loopResult = await runStreamStepLoop({
       params,
       agent,
@@ -1040,18 +1074,19 @@ async function streamAgentInSpan(
       return persistingChannel.fullText
     }
 
-    await postStreamCleanup(persistingChannel, agentRunState, runId, {
-      traceparent: outgoingTraceparent({ trace: params.trace }),
-      agentName,
-      threadId,
-      resourceId: input.resourceId,
-      input: lastUserMessageText(runnerParams.messages),
-    })
-
-    // knowledge: decisions/internals/the-agent-done-event-goes-through-the-middleware-and-is-awaited.md
-    await outputChannel.send({ type: 'done' })
-    await channel.close()
-    return persistingChannel.fullText
+    terminal = await finishStream(
+      outputChannel,
+      persistingChannel,
+      agentRunState,
+      runId,
+      {
+        traceparent: outgoingTraceparent({ trace: params.trace }),
+        agentName,
+        threadId,
+        resourceId: input.resourceId,
+        input: lastUserMessageText(runnerParams.messages),
+      }
+    )
   } catch (err) {
     // An interrupt is not a failure: the truncated text is real output the user
     // already heard part of, so it is persisted and marked rather than dropped.
@@ -1105,6 +1140,8 @@ async function streamAgentInSpan(
   } finally {
     interruptHandle.release()
   }
+  await closeCompletedStream(channel, terminal)
+  return persistingChannel.fullText
 }
 
 /**
@@ -1665,6 +1702,7 @@ async function continueAfterToolResult(
   runnerParams.abortSignal = interruptHandle.signal
   runnerParams.tools = trackToolExecution(runnerParams.tools, interruptHandle)
 
+  let terminal: DoneEvent | undefined
   try {
     const loopResult = await runStreamStepLoop({
       params,
@@ -1702,15 +1740,17 @@ async function continueAfterToolResult(
       return
     }
 
-    await postStreamCleanup(persistingChannel, agentRunState, run.runId, {
-      traceparent: outgoingTraceparent({ trace: params.trace }),
-      ...run,
-      input: lastUserMessageText(runnerParams.messages),
-    })
-
-    // knowledge: decisions/internals/the-agent-done-event-goes-through-the-middleware-and-is-awaited.md
-    await wrappedChannel.send({ type: 'done' })
-    await channel.close()
+    terminal = await finishStream(
+      wrappedChannel,
+      persistingChannel,
+      agentRunState,
+      run.runId,
+      {
+        traceparent: outgoingTraceparent({ trace: params.trace }),
+        ...run,
+        input: lastUserMessageText(runnerParams.messages),
+      }
+    )
   } catch (err) {
     // Same reasoning as the first turn: an interrupt is not a failure, and the
     // part of the reply the user already heard is real output.
@@ -1757,7 +1797,9 @@ async function continueAfterToolResult(
     })
     await channel.send({ type: 'done' })
     await channel.close()
+    return
   } finally {
     interruptHandle.release()
   }
+  await closeCompletedStream(channel, terminal)
 }

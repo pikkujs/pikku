@@ -14,11 +14,7 @@ import {
   wrapChannelWithMiddleware,
 } from '../../../channel-middleware-runner.js'
 import { PikkuLocalChannelHandler } from './local-channel-handler.js'
-import type {
-  PikkuRawWire,
-  PikkuWire,
-  WireServices,
-} from '../../../types/core.types.js'
+import type { PikkuRawWire, WireServices } from '../../../types/core.types.js'
 import { isProduction } from '../../../env.js'
 import { getErrorResponse } from '../../../errors/error-handler.js'
 import { handleHTTPError } from '../../../handle-error.js'
@@ -26,50 +22,21 @@ import {
   PikkuSessionService,
   createMiddlewareSessionWireProps,
 } from '../../../services/user-session-service.js'
-import { combineMiddleware, runMiddleware } from '../../../middleware-runner.js'
 import type {
-  PikkuHTTP,
   PikkuHTTPRequest,
   PikkuHTTPResponse,
 } from '../../http/http.types.js'
-import { runChannelLifecycleWithMiddleware } from '../channel-common.js'
+import {
+  runChannelLifecycleWithMiddleware,
+  runUpgradeMiddleware,
+} from '../channel-common.js'
 import {
   getSingletonServices,
   getCreateWireServices,
-  pikkuState,
 } from '../../../pikku-state.js'
 import { roomHandler } from './room-handler.js'
 import { ROOM_FRAME } from './room-subscriptions.js'
 import { childTraceWire, createTrace, tracedLogger } from '../../../trace.js'
-
-const runUpgradeMiddleware = async (
-  singletonServices: ReturnType<typeof getSingletonServices>,
-  request: PikkuHTTPRequest,
-  response: PikkuHTTPResponse | undefined,
-  userSession: PikkuSessionService<any>
-) => {
-  const http = createHTTPWire(request, response)
-  const httpGroups = pikkuState(null, 'middleware', 'httpGroup')
-  const wireInheritedMiddleware = httpGroups['*']
-    ? [{ type: 'http' as const, route: '*' }]
-    : undefined
-  const middleware = combineMiddleware('channel', 'upgrade', {
-    wireInheritedMiddleware,
-  })
-
-  if (middleware.length > 0) {
-    await runMiddleware(
-      singletonServices,
-      {
-        http,
-        ...createMiddlewareSessionWireProps(userSession),
-      } as unknown as PikkuWire,
-      middleware
-    )
-  }
-
-  return http
-}
 
 /**
  * Opens a channel connection in-process and returns the handler the runtime drives the socket through.
@@ -108,16 +75,17 @@ export const runLocalChannel = async ({
   const { sessionStore } = singletonServices
   const userSession = new PikkuSessionService(sessionStore)
 
-  let http: PikkuHTTP | undefined
+  const http = createHTTPWire(request, response)
   let openingData, channelConfig, meta
   try {
-    if (request) {
-      http = await runUpgradeMiddleware(
+    if (request && http) {
+      const proceed = await runUpgradeMiddleware(
         singletonServices,
-        request,
-        response,
-        userSession
+        http,
+        userSession,
+        bubbleErrors
       )
+      if (!proceed) return
       route = request.path()
     }
 
@@ -247,38 +215,40 @@ export const runLocalChannel = async ({
       channelHandler.registerOnOpen(connect)
 
       channelHandler.registerOnClose(async () => {
-        if (
-          (!resumable || resumable.finalOwner) &&
-          channelConfig.onDisconnect &&
-          meta.disconnect
-        ) {
-          try {
-            await runChannelLifecycleWithMiddleware({
-              channelConfig,
-              meta: meta.disconnect,
-              lifecycleConfig: channelConfig.onDisconnect,
-              lifecycleType: 'disconnect',
-              services,
-              channel,
-              channelMiddlewareMeta: meta.channelMiddleware,
-              userSession,
-              wireServices,
-              trace: channelHandler?.trace,
-            })
-          } catch (e: any) {
-            logger.error(`Error handling onDisconnect: ${e}`)
-            const errorResponse = getErrorResponse(e)
-            await channel.send({
-              error:
-                errorResponse?.message ??
-                (isProduction() ? 'Internal server error' : e.message),
-              errorId: traceId,
-              ...(!isProduction() && { errorName: e.constructor?.name }),
-            })
+        try {
+          if (
+            (!resumable || resumable.finalOwner) &&
+            channelConfig.onDisconnect &&
+            meta.disconnect
+          ) {
+            try {
+              await runChannelLifecycleWithMiddleware({
+                channelConfig,
+                meta: meta.disconnect,
+                lifecycleConfig: channelConfig.onDisconnect,
+                lifecycleType: 'disconnect',
+                services,
+                channel,
+                channelMiddlewareMeta: meta.channelMiddleware,
+                userSession,
+                wireServices,
+                trace: channelHandler?.trace,
+              })
+            } catch (e: any) {
+              logger.error(`Error handling onDisconnect: ${e}`)
+              const errorResponse = getErrorResponse(e)
+              await channel.send({
+                error:
+                  errorResponse?.message ??
+                  (isProduction() ? 'Internal server error' : e.message),
+                errorId: traceId,
+                ...(!isProduction() && { errorName: e.constructor?.name }),
+              })
+            }
           }
+        } finally {
+          await closeServices()
         }
-
-        await closeServices()
       })
 
       const handlers = processMessageHandlers(
@@ -313,18 +283,21 @@ export const runLocalChannel = async ({
         } catch (e: any) {
           logger.error(e)
           const errorResponse = getErrorResponse(e)
-          await channel.send({
-            error:
-              errorResponse?.message ??
-              (isProduction() ? 'Internal server error' : e.message),
-            errorId: traceId,
-            ...(!isProduction() && { errorName: e.constructor?.name }),
-          })
-          setTimeout(() => {
-            Promise.resolve(channel.close()).catch((closeError) =>
-              logger.error(closeError)
-            )
-          }, 200)
+          try {
+            await channel.send({
+              error:
+                errorResponse?.message ??
+                (isProduction() ? 'Internal server error' : e.message),
+              errorId: traceId,
+              ...(!isProduction() && { errorName: e.constructor?.name }),
+            })
+          } finally {
+            setTimeout(() => {
+              Promise.resolve(channel.close()).catch((closeError) =>
+                logger.error(closeError)
+              )
+            }, 200)
+          }
         }
       })
       if (onBinaryMessage) {

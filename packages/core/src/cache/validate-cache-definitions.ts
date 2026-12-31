@@ -1,3 +1,4 @@
+import { sameSchemaReference } from '../schema/same-schema-reference.js'
 import type { CacheDefinitions, CacheDefinitionsMeta } from './cache.types.js'
 import type { SchemaRefLike } from '../types/core.types.js'
 
@@ -12,29 +13,24 @@ export function validateAndBuildCacheDefinitionsMeta(
   definitions: CacheDefinitions,
   schemaLookup: Map<string, SchemaRefLike>
 ): CacheDefinitionsMeta {
-  const meta: CacheDefinitionsMeta = {}
+  const meta = new Map<string, CacheDefinitionsMeta[string]>()
 
   for (const def of definitions) {
-    const existing = meta[def.prefix]
+    const existing = meta.get(def.prefix)
     if (!existing) {
-      meta[def.prefix] = {
+      meta.set(def.prefix, {
         prefix: def.prefix,
         ttl: def.ttl,
         schema: def.schema,
         description: def.description,
         sourceFile: def.sourceFile,
-      }
+      })
       continue
     }
 
-    const defSchemaRef = schemaLookup.get(def.schema)
-    const existingSchemaRef = schemaLookup.get(existing.schema)
-    const sameSchema =
-      defSchemaRef && existingSchemaRef
-        ? defSchemaRef.variableName === existingSchemaRef.variableName &&
-          defSchemaRef.sourceFile === existingSchemaRef.sourceFile
-        : def.schema === existing.schema
-    if (!sameSchema) {
+    if (!sameSchemaReference(existing.schema, def.schema, schemaLookup)) {
+      const defSchemaRef = schemaLookup.get(def.schema)
+      const existingSchemaRef = schemaLookup.get(existing.schema)
       throw new Error(
         `Cache '${def.prefix}' is defined with different schemas.\n` +
           `  First definition: ${existing.sourceFile} (schema: ${existingSchemaRef?.variableName ?? existing.schema})\n` +
@@ -52,5 +48,5 @@ export function validateAndBuildCacheDefinitionsMeta(
     }
   }
 
-  return meta
+  return Object.fromEntries(meta)
 }

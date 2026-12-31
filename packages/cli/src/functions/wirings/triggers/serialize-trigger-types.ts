@@ -17,7 +17,7 @@ import {
   CorePikkuTriggerFunctionConfig,${addon ? '' : `\n  CoreTrigger,`}
 } from '@pikku/core/trigger'
 import type { CoreNodeConfig } from '@pikku/core/node'
-${singletonServicesTypeImport}
+${addon ? '' : `import type { CoreSingletonServices } from '@pikku/core/types'\n`}${singletonServicesTypeImport}
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 
 ${singletonServicesTypeName !== 'SingletonServices' ? `type SingletonServices = ${singletonServicesTypeName}` : ''}
@@ -80,17 +80,19 @@ ${
   addon
     ? ''
     : `/**
- * A trigger source with the subscription function, using project-specific services.
+ * A trigger source with the subscription function.
  *
  * @template TInput - Input type passed to the trigger function
  * @template TOutput - Output type produced when trigger fires
+ * @template Services - What the function runs with: this project's services, or the addon's own for a trigger an addon ships
  */
 type TriggerSource<
   TInput = unknown,
-  TOutput = unknown
+  TOutput = unknown,
+  Services extends CoreSingletonServices = SingletonServices
 > = {
   name: string
-  func: PikkuTriggerFunctionConfig<TInput, TOutput, StandardSchemaV1 | undefined, StandardSchemaV1 | undefined>
+  func: CorePikkuTriggerFunctionConfig<TInput, TOutput, Services, StandardSchemaV1 | undefined, StandardSchemaV1 | undefined>
 } & (unknown extends TInput ? { input?: TInput } : { input: TInput })
 `
 }
@@ -232,8 +234,12 @@ export const wireTrigger = (
  *
  * @example snippet: wireTriggerSource
  */
-export const wireTriggerSource = <TInput = unknown, TOutput = unknown>(
-  source: TriggerSource<TInput, TOutput>
+export const wireTriggerSource = <
+  TInput = unknown,
+  TOutput = unknown,
+  Services extends CoreSingletonServices = SingletonServices
+>(
+  source: TriggerSource<TInput, TOutput, Services>
 ) => {
   wireTriggerSourceCore(source as any)
 }

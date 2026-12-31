@@ -44,7 +44,10 @@ The operators come from the column's type: `equals`, `not`, `in`, `notIn`,
 `between` on numbers and times; `contains` on text, email and url;
 `startsWith` on text. `not` and `notIn` keep a row with no value, and `isEmpty`
 is a missing value, and an empty text too. An addon's handlers keep the
-operators they were written for.
+operators they were written for. At each leaf, `collectionBasicFilterTree`
+checks both the operators declared on the column and the six supported by
+addon handlers (`equals`, `in`, `gt`, `gte`, `lt` and `lte`). A nested group
+cannot pass a full-list operator such as `between` to a basic handler.
 
 A filter is one tree over one table's columns:
 

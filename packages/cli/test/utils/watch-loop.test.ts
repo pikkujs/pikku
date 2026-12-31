@@ -58,6 +58,25 @@ const loopWith = (
   return { loop, calls, file }
 }
 
+test('a file a compiler reads runs codegen, wherever it is', async () => {
+  let reads = ['/p/app.lock.json']
+  const { loop, calls, file } = loopWith({
+    codegenFiles: async () => reads,
+    changesSince: () => [],
+  })
+  await loop.start({ codegen: false })
+  assert.deepEqual(readWatchStatus(file)?.codegenFiles, reads)
+  calls.length = 0
+  loop.onChange('/p/other.lock.json')
+  await waitFor(() => readWatchStatus(file)?.state === 'ok')
+  assert.equal(calls.includes('codegen'), false)
+  reads = ['/p/other.lock.json']
+  loop.onChange('/p/app.lock.json')
+  await waitFor(() => calls.includes('codegen'))
+  await waitFor(() => readWatchStatus(file)?.state === 'ok')
+  assert.deepEqual(readWatchStatus(file)?.codegenFiles, reads)
+})
+
 describe('the watch loop', () => {
   test('a file written behind a run, with no event, gets a run of its own', async () => {
     let writes = 1

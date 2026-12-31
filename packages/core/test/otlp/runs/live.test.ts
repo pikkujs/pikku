@@ -1,7 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  OTLP_RUNS_SCOPE,
   OTLP_RUNS_TOPIC,
   createOtlpLive,
   type OtlpLiveClock,
@@ -140,18 +139,54 @@ describe('createOtlpLive lifecycle', () => {
     assert.equal((last as { phase?: string }).phase, 'update')
   })
 
-  test('flushing the feed publishes what is queued', async () => {
+  test('flushing the feed publishes what is queued', () => {
     const { live, published } = setup()
     finish(live, 'a')
     assert.equal(published().length, 0)
-    await live.flush()
+    live.flush()
     assert.ok(published().length > 0)
   })
 
-  test('closing the feed drains pending frames and refuses new ones', async () => {
+  test('the publisher cannot enqueue more frames during the final drain', () => {
+    const closed: boolean[] = []
+    const live = createOtlpLive({
+      serviceName: 'test',
+      clock: manualClock(),
+      publish: () => {
+        closed.push(live.closed)
+        finish(live, 'from-publish')
+      },
+    })
+    finish(live, 'before-close')
+    live.close()
+    assert.ok(closed.length > 0)
+    assert.ok(closed.every(Boolean))
+    assert.equal(live.stats().queued, 0)
+    const published = closed.length
+    live.close()
+    assert.equal(closed.length, published)
+    assert.deepEqual(
+      live.snapshot().recent.map((r) => r.rootSpanId),
+      ['before-close']
+    )
+  })
+
+  test('a zero-capacity queue drops every frame', () => {
+    const { live, published } = setup({ maxQueue: 0 })
+    finish(live, 'a')
+    live.close()
+    assert.deepEqual(live.stats(), {
+      queued: 0,
+      dropped: 2,
+      publishFailures: 0,
+    })
+    assert.deepEqual(published(), [])
+  })
+
+  test('closing the feed drains pending frames and refuses new ones', () => {
     const { live, published } = setup()
     finish(live, 'a')
-    await live.close()
+    live.close()
     assert.ok(published().length > 0)
     live.onEnd(syn({ id: 'b', trace: 'b', startMs: T0, endMs: T0 + 1 }))
     assert.equal(live.stats().queued, 0)
@@ -160,7 +195,11 @@ describe('createOtlpLive lifecycle', () => {
 
 describe('failure reporting', () => {
   const logged: string[] = []
-  const logger = { warn: (m: unknown) => void logged.push(String(m)) }
+  const logger = {
+    warn(message: unknown, ..._details: unknown[]) {
+      if (typeof message === 'string') logged.push(message)
+    },
+  }
 
   test('a publish failure is logged once, then at most once a minute with its count', () => {
     logged.length = 0

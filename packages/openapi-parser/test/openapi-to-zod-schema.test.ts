@@ -62,7 +62,7 @@ describe('enum handling', () => {
       enum: [{ a: 1 }, [1, 2]],
     }
     const code = schemaToZod(schema, ctx())
-    assert.equal(code, 'z.unknown()')
+    assert.equal(code, 'z.json()')
   })
 
   test('handles enum with single value as z.literal', () => {
@@ -307,21 +307,21 @@ describe('default value handling', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Skip refinements on z.any(), z.unknown(), z.union(), z.lazy()
+// Skip refinements on z.json(), z.json(), z.union(), z.lazy()
 // ---------------------------------------------------------------------------
 describe('refinement skipping', () => {
-  test('does not apply .min()/.max() to z.any() (no type, no properties)', () => {
+  test('does not apply .min()/.max() to z.json() (no type, no properties)', () => {
     // A schema with no type and no properties but with minimum → z.number()
-    // But a truly empty schema → z.unknown()
+    // But a truly empty schema → z.json()
     const schema: OpenAPISchema = {
       minLength: 5,
       maxLength: 100,
     }
     const code = schemaToZod(schema, ctx())
-    // No type, no properties, no min/max numbers → z.unknown()
+    // No type, no properties, no min/max numbers → z.json()
     assert.ok(
       !code.includes('.min('),
-      `should not have .min() on z.unknown(), got: ${code}`
+      `should not have .min() on z.json(), got: ${code}`
     )
   })
 
@@ -383,10 +383,10 @@ describe('type inference from constraints', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Depth limit — deeply nested schemas → z.any()
+// Depth limit — deeply nested schemas → z.json()
 // ---------------------------------------------------------------------------
 describe('depth limit', () => {
-  test('returns z.any() for schemas nested deeper than 10 levels', () => {
+  test('returns z.json() for schemas nested deeper than 10 levels', () => {
     // Build a deeply nested object schema (12 levels)
     let inner: OpenAPISchema = { type: 'string' }
     for (let i = 0; i < 12; i++) {
@@ -396,19 +396,19 @@ describe('depth limit', () => {
       }
     }
     const code = schemaToZod(inner, ctx())
-    // The innermost levels should collapse to z.any()
+    // The innermost levels should collapse to z.json()
     assert.ok(
-      code.includes('z.any()'),
-      `expected z.any() in deeply nested, got: ${code}`
+      code.includes('z.json()'),
+      `expected z.json() in deeply nested, got: ${code}`
     )
   })
 })
 
 // ---------------------------------------------------------------------------
-// Cycle detection in allOf/object recursion → z.any()
+// Cycle detection in allOf/object recursion → z.json()
 // ---------------------------------------------------------------------------
 describe('cycle detection', () => {
-  test('returns z.any() for cyclically self-referencing schema', () => {
+  test('returns z.json() for cyclically self-referencing schema', () => {
     const schema: any = {
       type: 'object',
       properties: {},
@@ -416,10 +416,10 @@ describe('cycle detection', () => {
     // Create a cycle: schema.properties.self = schema
     schema.properties.self = schema
     const code = schemaToZod(schema, ctx())
-    // Should not stack overflow, and inner self should be z.any()
+    // Should not stack overflow, and inner self should be z.json()
     assert.ok(
-      code.includes('z.any()'),
-      `expected z.any() for cycle, got: ${code}`
+      code.includes('z.json()'),
+      `expected z.json() for cycle, got: ${code}`
     )
   })
 
@@ -439,8 +439,8 @@ describe('cycle detection', () => {
     const code = schemaToZod(schemaB, ctx())
     assert.ok(typeof code === 'string')
     assert.ok(
-      code.includes('z.any()'),
-      `expected z.any() breaking cycle, got: ${code}`
+      code.includes('z.json()'),
+      `expected z.json() breaking cycle, got: ${code}`
     )
   })
 })
@@ -504,12 +504,12 @@ describe('$ref handling', () => {
     assert.ok(c.usedRefs.has('Pet'))
   })
 
-  test('falls back to z.unknown() for unresolvable $ref', () => {
+  test('falls back to z.json() for unresolvable $ref', () => {
     const schema: OpenAPISchema = {
       $ref: '#/components/schemas/Unknown',
     }
     const code = schemaToZod(schema, ctx())
-    assert.equal(code, 'z.unknown()')
+    assert.equal(code, 'z.json()')
   })
 
   test('detects resolved $ref by object identity', () => {
@@ -559,12 +559,12 @@ describe('array and record', () => {
     assert.equal(code, 'z.array(z.string())')
   })
 
-  test('array without items → z.array(z.unknown())', () => {
+  test('array without items → z.array(z.json())', () => {
     const schema: OpenAPISchema = {
       type: 'array',
     }
     const code = schemaToZod(schema, ctx())
-    assert.equal(code, 'z.array(z.unknown())')
+    assert.equal(code, 'z.array(z.json())')
   })
 
   test('object with no properties but additionalProperties → z.record()', () => {
@@ -660,5 +660,111 @@ describe('string refinements', () => {
     const code = schemaToZod(schema, ctx())
     assert.ok(code.includes('.regex('))
     assert.ok(code.includes('^[a-z]+$'))
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Shapes that used to come out as any or unknown
+// ---------------------------------------------------------------------------
+describe('no shape is given up on', () => {
+  const zod = (schema: OpenAPISchema) => schemaToZod(schema, ctx())
+
+  test('null and type lists', () => {
+    assert.equal(zod({ type: 'null' }), 'z.null()')
+    assert.equal(zod({ type: ['string', 'null'] }), 'z.string().nullable()')
+    assert.equal(
+      zod({ type: ['string', 'integer'] }),
+      'z.union([z.string(), z.number().int()])'
+    )
+    assert.equal(
+      zod({ anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] }),
+      'z.string().uuid().nullable()'
+    )
+  })
+
+  test('an object that allows no keys', () => {
+    assert.equal(
+      zod({ type: 'object', additionalProperties: false }),
+      'z.object({})'
+    )
+  })
+
+  test('const', () => {
+    assert.equal(zod({ const: 'page' }), 'z.literal("page")')
+  })
+
+  test('null inside a list or a union', () => {
+    assert.equal(
+      zod({ type: 'array', items: { type: 'string', nullable: true } }),
+      'z.array(z.string().nullable())'
+    )
+    assert.equal(
+      zod({ oneOf: [{ type: 'string', nullable: true }, { type: 'boolean' }] }),
+      'z.union([z.string().nullable(), z.boolean()])'
+    )
+  })
+
+  test('alternatives listed under items', () => {
+    assert.equal(
+      zod({ items: [{ type: 'string' }, { type: 'null' }] }),
+      'z.string().nullable()'
+    )
+    assert.equal(
+      zod({ type: 'array', items: [{ type: 'string' }, { type: 'number' }] }),
+      'z.array(z.union([z.string(), z.number()]))'
+    )
+  })
+
+  test('allOf around one schema, a description, or another allOf', () => {
+    assert.equal(
+      zod({ allOf: [{ type: 'string' }, { description: 'x' }] }),
+      'z.string()'
+    )
+    const code = zod({
+      allOf: [
+        { allOf: [{ properties: { a: { type: 'string' } } }] },
+        { required: ['a'] },
+      ],
+      properties: { b: { type: 'number' } },
+    })
+    assert.match(code, /a: z\.string\(\),/)
+    assert.match(code, /b: z\.number\(\)\.optional\(\),/)
+  })
+
+  test('allOf with a choice keeps both parts of every alternative', () => {
+    const code = zod({
+      allOf: [
+        { type: 'object', properties: { id: { type: 'string' } } },
+        {
+          oneOf: [
+            { type: 'object', properties: { a: { type: 'string' } } },
+            { type: 'object', properties: { b: { type: 'string' } } },
+          ],
+        },
+      ],
+    })
+    assert.equal(code.match(/id: /g)?.length, 2)
+    assert.match(code, /^z\.union\(/)
+  })
+
+  test('properties beside an anyOf that only names required ones', () => {
+    const code = zod({
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      anyOf: [{ required: ['a'] }, {}],
+    })
+    assert.match(
+      code,
+      /^z\.object\(\{\s+a: z\.string\(\)\.optional\(\),\s+\}\)$/
+    )
+  })
+
+  test('a cycle through a schema that allows null still ends', () => {
+    const node: OpenAPISchema = { type: ['object', 'null'], properties: {} }
+    node.properties!.child = node
+    node.properties!.name = { type: 'string' }
+    const code = zod(node)
+    assert.equal(code.match(/name: /g)?.length, 1)
+    assert.match(code, /child: z\.json\(\)/)
   })
 })

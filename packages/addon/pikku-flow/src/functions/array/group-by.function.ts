@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
+import { toText } from '../../text.js'
 
 export const GroupByInput = z.object({
   items: z
@@ -35,18 +36,17 @@ export const groupBy = pikkuSessionlessFunc({
   input: GroupByInput,
   output: GroupByOutput,
   func: async (_services, data) => {
-    const groups: Record<string, Record<string, unknown>[]> = {}
+    const groups = new Map<string, Record<string, unknown>[]>()
 
     for (const item of data.items) {
       const value = getNestedValue(item, data.field)
-      const key = String(value ?? 'undefined')
+      const key = toText(value ?? 'undefined')
 
-      if (!groups[key]) {
-        groups[key] = []
-      }
-      groups[key].push(item)
+      const group = groups.get(key)
+      if (group) group.push(item)
+      else groups.set(key, [item])
     }
 
-    return { groups }
+    return { groups: Object.fromEntries(groups) }
   },
 })
