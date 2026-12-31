@@ -344,6 +344,7 @@
   ],
   "./check": ["pikkuCheck"],
   "./messaging": [
+    "MessageNotSentError",
     "MessageRouter",
     "createEmailProvider",
     "createMessaging",
@@ -459,7 +460,12 @@
     "signJws"
   ],
   "./keys/file": ["FileCustody", "FileKeyStore"],
-  "./sealed": ["SealedInputError", "sealConnector", "serveSealed"],
+  "./sealed": [
+    "SEALED_CONTENT_ORIGIN",
+    "SealedInputError",
+    "sealConnector",
+    "serveSealed"
+  ],
   "./secret": [
     "SECRET_GENERATE_MIN_SIZE",
     "defineSecret",
@@ -646,6 +652,7 @@
     "LocalContent",
     "PUBLIC_URL_SEGMENT",
     "UploadTooLargeError",
+    "asContentRequestResponder",
     "asSignedContentVerifier",
     "parseContentSizeLimit",
     "parseContentUrlPath",
@@ -655,7 +662,8 @@
     "streamUploadToFile"
   ],
   "./services/local-content-request-handler": [
-    "createLocalContentRequestHandler"
+    "createLocalContentRequestHandler",
+    "publicContentType"
   ],
   "./services/temporary-file-service": [
     "TemporaryFileInstance",

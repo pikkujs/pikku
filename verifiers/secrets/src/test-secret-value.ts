@@ -52,11 +52,9 @@ const sinkAssertions = async (
   })
   await email.send({
     to: 'ada@example.com',
-    template: {
-      name: 'welcome',
-      // @ts-expect-error nor template data
-      data: { token: secret },
-    },
+    subject: 'hello',
+    // @ts-expect-error nor the HTML body
+    html: secret,
   })
 
   // Queue payloads and outgoing webhooks

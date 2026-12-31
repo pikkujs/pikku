@@ -17,6 +17,7 @@ const startAgentTarget = async () => {
   let agentRuns = 0
   let logins = 0
   let authRequired = false
+  let runError: unknown
   let approvalsSeen: unknown[] = []
   let firstAgentRequestAuthed: boolean | null = null
   const server: Server = createServer((req, res) => {
@@ -63,8 +64,9 @@ const startAgentTarget = async () => {
       if (req.url === '/api/rpc/agent/todoBot/stream') {
         agentRuns++
         const runId = `run-${agentRuns}`
-        const events: unknown[] =
-          agentRuns === 1
+        const events: unknown[] = runError
+          ? [{ type: 'RUN_ERROR', message: runError }]
+          : agentRuns === 1
             ? [
                 { type: 'RUN_STARTED', runId },
                 { type: 'TEXT_MESSAGE_CONTENT', delta: 'Let me ' },
@@ -103,7 +105,8 @@ const startAgentTarget = async () => {
     approvalsSeen: () => approvalsSeen,
     /** Whether the very first agent call carried a session, not merely that one was minted. */
     firstAgentRequestAuthed: () => firstAgentRequestAuthed,
-    reset: (opts?: { authRequired?: boolean }) => {
+    reset: (opts?: { authRequired?: boolean; runError?: unknown }) => {
+      runError = opts?.runError
       agentRuns = 0
       logins = 0
       approvalsSeen = []
@@ -163,6 +166,35 @@ describe('HttpVirtualUser.converse', async () => {
   after(() => {
     target.server.close()
     resetPikkuState()
+  })
+
+  test('names what an agent run failed with when that is an object', async () => {
+    wireRunner()
+    target.reset({ runError: { code: 'overloaded' } })
+    const virtualUsers = createHttpVirtualUsers({
+      apiUrl: target.apiUrl,
+      signIn: statementSignIn({ apiUrl: target.apiUrl, mint: () => 'stmt' }),
+      model: 'test/test-model',
+      virtualUsers: {
+        pm: {
+          id: 'pm',
+          name: 'Priya',
+          email: 'pm@virtualuser.invalid',
+          personality: 'concise',
+          roles: [],
+          goals: [],
+          tags: [],
+          runnable: true,
+        },
+      },
+    })
+    await assert.rejects(
+      virtualUsers.pm!.converse({
+        agent: 'todoBot',
+        task: 'add a todo',
+      }),
+      /agent run failed: \{"code":"overloaded"\}/
+    )
   })
 
   test('converses over HTTP, approves in-virtual-user, returns a verdict', async () => {

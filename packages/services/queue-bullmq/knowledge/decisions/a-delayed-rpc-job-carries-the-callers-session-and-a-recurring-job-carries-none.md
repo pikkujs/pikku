@@ -24,8 +24,9 @@ function destructures only `{ rpcName, data }` and calls `rpc.invoke(rpcName, da
 `runScheduledTask({ name: rpcName })` (line 166). The job data written for each task is `{ rpcName: name }`
 (line 179), so there is no session to carry.
 
-The same question for the in-memory scheduler is open in
-[does-a-delayed-rpc-run-as-the-session-it-was-scheduled-with](../../../../core/knowledge/questions/does-a-delayed-rpc-run-as-the-session-it-was-scheduled-with.md).
+The [core contract](../../../../core/knowledge/decisions/internals/a-delayed-rpc-runs-under-the-session-it-was-scheduled-with.md)
+requires the consumer to pass the captured session to the RPC runner. The
+in-memory scheduler tests this separately from job storage.
 
 **What this rules out:** reading `getTask().session` as evidence that the delayed run executes as that user,
 and putting anything secret in a session passed to `scheduleRPC`, since it is stored in the job data.

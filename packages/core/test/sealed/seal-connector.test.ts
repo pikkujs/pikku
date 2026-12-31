@@ -2,7 +2,17 @@ import assert from 'node:assert/strict'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { afterEach, describe, test } from 'node:test'
 import { z } from 'zod'
-import { sealConnector, type SealedConnector } from '../../src/sealed/index.js'
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../src/errors/index.js'
+import {
+  SEALED_CONTENT_ORIGIN,
+  sealConnector,
+  type SealedConnector,
+} from '../../src/sealed/index.js'
 
 const real = globalThis.fetch
 afterEach(() => {
@@ -68,6 +78,60 @@ describe('sealConnector', () => {
     assert.equal(second.wants[0].url, 'https://a.example/z')
     assert.deepEqual(await answer([{ id: second.wants[0].id, status: 404 }]), {
       done: ['made', 204, 404],
+    })
+  })
+
+  test('its files are requests only its host can answer', async () => {
+    const { call, answer } = host({
+      actions: {
+        save: {
+          func: async ({ content }) => {
+            await content.writeFile({
+              bucket: 'qr',
+              key: 'a.txt',
+              stream: new Blob(['hello']).stream(),
+            })
+            const back = await content.readFileAsBuffer({
+              bucket: 'qr',
+              key: 'a.txt',
+            })
+            return back.toString()
+          },
+        },
+      },
+    })
+    const { wants } = await call('save')
+    const url = new URL(wants[0].url)
+    assert.equal(url.origin, SEALED_CONTENT_ORIGIN)
+    assert.deepEqual([wants[0].method, url.pathname], ['POST', '/writeFile'])
+    assert.deepEqual(JSON.parse(url.searchParams.get('args')!), {
+      bucket: 'qr',
+      key: 'a.txt',
+    })
+    assert.equal(Buffer.from(wants[0].body, 'base64').toString(), 'hello')
+    const read = await answer([
+      { id: wants[0].id, status: 200, body: text('true') },
+    ])
+    assert.equal(read.wants[0].method, 'GET')
+    assert.deepEqual(
+      await answer([
+        { id: read.wants[0].id, status: 200, body: text('hello') },
+      ]),
+      { done: 'hello' }
+    )
+  })
+
+  test('a refused file fails the call', async () => {
+    const { call, answer } = host({
+      actions: {
+        drop: {
+          func: ({ content }) => content.deleteFile({ bucket: '', key: 'a' }),
+        },
+      },
+    })
+    const { wants } = await call('drop')
+    assert.deepEqual(await answer([{ id: wants[0].id, status: 403 }]), {
+      failed: 'other',
     })
   })
 
@@ -158,5 +222,27 @@ describe('sealConnector', () => {
     assert.deepEqual(await call('get', { n: 'x' }), { failed: 'input' })
     assert.deepEqual(await call('toString'), { failed: 'input' })
     assert.deepEqual(await call('get', { n: -1 }), { failed: 'other' })
+  })
+
+  test('an addon that says no is not one that broke', async () => {
+    class Gone extends NotFoundError {}
+    const refuse = (error: Error) => ({
+      func: async () => {
+        throw error
+      },
+    })
+    const { call } = host({
+      actions: {
+        bad: refuse(new BadRequestError('its own words')),
+        gone: refuse(new Gone('its own words')),
+        clash: refuse(new ConflictError('its own words')),
+        forbidden: refuse(new ForbiddenError('its own words')),
+        broken: refuse(new TypeError('its own words')),
+      },
+    })
+    for (const action of ['bad', 'gone', 'clash'])
+      assert.deepEqual(await call(action), { failed: 'input' }, action)
+    for (const action of ['forbidden', 'broken'])
+      assert.deepEqual(await call(action), { failed: 'other' }, action)
   })
 })

@@ -97,6 +97,15 @@ describe('PikkuNodeHTTPServer static mounts', { concurrency: false }, () => {
     assert.match(await response.text(), /<title>console<\/title>/)
   })
 
+  test('refuses a path with a broken escape', async () => {
+    for (const path of ['/console/%', '/users/%']) {
+      const response = await fetch(`${origin}${path}`, {
+        headers: { connection: 'close' },
+      })
+      assert.equal(response.status, 400)
+    }
+  })
+
   test('does not intercept paths outside the prefix', async () => {
     const response = await fetch(`${origin}/consolerelated`, {
       headers: { connection: 'close' },

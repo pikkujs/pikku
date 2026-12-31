@@ -39,6 +39,15 @@ describe('running a script', () => {
     return dir
   }
 
+  test('a letter split between two reads of the output stays whole', async () => {
+    const dir = frontend('node split.cjs')
+    writeFileSync(
+      join(dir, 'split.cjs'),
+      `process.stdout.write(Buffer.from([0xc3])); setTimeout(() => { process.stdout.write(Buffer.from([0xa9])); process.exitCode = 1 }, 100)`
+    )
+    assert.match((await runScript(dir, 'build'))!, /é/)
+  })
+
   test('a timeout stops what the script started, so it does not hold the run', async () => {
     const dir = frontend('sleep 30 & sleep 30')
     const started = Date.now()

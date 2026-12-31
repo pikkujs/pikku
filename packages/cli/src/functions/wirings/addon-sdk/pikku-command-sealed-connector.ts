@@ -1,107 +1,183 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join } from 'node:path'
 import { ErrorCode } from '@pikku/inspector'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
 import {
+  importableFrom,
   planSealedConnector,
   SEALED_DIR,
   SEALED_MANIFEST,
   SEALED_PROGRAM,
+  SEALED_RESULT,
+  type SealedPlan,
+  type SealedResult,
   serializeSealedEntry,
+  serversNamedIn,
+  silentSources,
 } from '../../../utils/sealed-connector.js'
+import { nativePackagesIn } from '../../../deploy/bundler/native-addon.js'
+import { extensionOf } from '../package/addon-extension.js'
+
+const sourceOf = (folder: string): string =>
+  existsSync(folder)
+    ? readdirSync(folder, { recursive: true, encoding: 'utf8' })
+        .filter((file) => /(?<!\.gen|\.d|\.test)\.ts$/.test(file))
+        .map((file) => readFileSync(join(folder, file), 'utf8'))
+        .join('\n')
+    : ''
 
 /**
- * Writes `sealed/` beside package.json for a connector whose config says
- * `addon.sealed`: all of its code in one file, and what it does. Bundled from
- * source, so it needs nothing the package's own build makes later.
+ * Writes `sealed/` beside package.json for every addon that can run sealed:
+ * all of its code in one file, and what it does. Bundled from source, so it
+ * needs nothing the package's own build makes later. Whether it can, and why
+ * not, is published too, so nobody has to claim it.
  *
  * knowledge: a-sealed-connector-is-built-from-source-by-pikku-all
  */
 export const pikkuSealedConnector = pikkuSessionlessFunc<void, boolean>({
   func: async ({ logger, config, getInspectorState, bundler }) => {
-    const addon = typeof config.addon === 'object' ? config.addon : undefined
-    const outDir = join(config.rootDir, SEALED_DIR)
-    if (!addon?.sealed) return false
-
-    const fail = (problem: string) =>
-      logger.critical(ErrorCode.INVALID_VALUE, `Cannot seal: ${problem}`)
-
-    const state = await getInspectorState()
-    const planned = planSealedConnector(
-      state,
-      addon.sealed === true ? {} : addon.sealed,
-      addon.extension === true
-    )
-    if ('problems' in planned) {
-      planned.problems.forEach(fail)
+    const { addon, rootDir, addonMetaJsonFile } = config
+    const extension = extensionOf(addon)
+    if (!addon || !addonMetaJsonFile) return false
+    const outDir = join(rootDir, SEALED_DIR)
+    // Only what was generated: a folder of the maker's own stays.
+    if (existsSync(join(outDir, SEALED_PROGRAM))) {
+      rmSync(outDir, { recursive: true })
+    }
+    const resultFile = join(dirname(addonMetaJsonFile), SEALED_RESULT)
+    if (extension === 'embedded') {
+      rmSync(resultFile, { force: true })
       return false
     }
 
+    const state = await getInspectorState()
+    const leavesOut = silentSources(state)
+    const finish = (result: SealedResult) => {
+      mkdirSync(dirname(resultFile), { recursive: true })
+      writeFileSync(resultFile, JSON.stringify(result, null, 2) + '\n')
+      return result.runsSealed
+    }
+    const refuse = (why: string[]) => {
+      for (const reason of why) {
+        if (extension === 'sealed') {
+          logger.critical(ErrorCode.INVALID_VALUE, `Cannot seal: ${reason}`)
+        } else {
+          logger.debug(`• Cannot run sealed: ${reason}`)
+        }
+      }
+      return finish({ runsSealed: false, why, leavesOut })
+    }
+
+    const options = (typeof addon === 'object' && addon.sealed) || {}
+    const planned = planSealedConnector(
+      state,
+      options,
+      serversNamedIn(sourceOf(join(rootDir, 'src')))
+    )
+    const why = 'problems' in planned ? [...planned.problems] : []
     const pkg = JSON.parse(
-      await readFile(join(config.rootDir, 'package.json'), 'utf-8')
-    ) as { files?: string[] }
+      await readFile(join(rootDir, 'package.json'), 'utf-8')
+    ) as { files?: string[]; main?: string; exports?: unknown }
     const isPublished =
       !pkg.files ||
       pkg.files.some((f) => f.replace(/^\.\/|\/.*$/g, '') === SEALED_DIR)
     if (!isPublished) {
-      fail(
-        `add "${SEALED_DIR}" to "files" in package.json, or it is not published.`
+      why.push(
+        `Add "${SEALED_DIR}" to "files" in package.json, or it is not published.`
       )
-      return false
     }
+    if (extension === 'sealed') {
+      const open =
+        pkg.exports === undefined
+          ? [pkg.main ?? 'everything']
+          : importableFrom(pkg.exports)
+      if (open.length > 0) {
+        why.push(
+          `An app could still import it: "exports" in package.json opens ${open.join(', ')}. Leave only .json files and ./${SEALED_DIR}/ in it.`
+        )
+      }
+    }
+    if (why.length > 0 || !('plan' in planned)) return refuse(why)
 
-    const { singletonServicesFactory, wireServicesFactory } =
-      state.filesAndMethods
-    const entryPath = join(dirname(config.outDir), SEALED_DIR, 'entry.gen.ts')
-    const factory = (found?: { file: string; variable: string }) =>
-      found && { path: found.file, variable: found.variable }
-    mkdirSync(dirname(entryPath), { recursive: true })
-    writeFileSync(
-      entryPath,
-      serializeSealedEntry(
-        planned.plan,
-        {
-          singleton: factory(singletonServicesFactory),
-          wire: factory(wireServicesFactory),
-        },
-        (file) =>
-          getFileImportRelativePath(entryPath, file, config.packageMappings)
-      )
-    )
-
-    if (existsSync(outDir)) rmSync(outDir, { recursive: true })
-    mkdirSync(outDir)
-    const bundlePath = join(outDir, SEALED_PROGRAM)
-    await bundler.compile({
-      unitName: SEALED_DIR,
-      entryPath,
-      bundlePath,
-      projectDir: config.rootDir,
-      platform: 'node',
-      format: 'esm',
-      externals: [],
-      sourcemap: false,
-      emitMetafile: false,
-      deadPatterns: [],
-      mangleIdentifiers: true,
-      splitting: false,
+    const { plan } = planned
+    const problem = await bundle(plan).catch((error: unknown) => {
+      logger.debug(`• Sealing failed: ${error}`)
+      return 'Its code does not fit in one file, for example because a library needs files of its own.'
     })
-    writeFileSync(
-      join(outDir, SEALED_MANIFEST),
-      JSON.stringify(planned.plan.manifest, null, 2) + '\n'
-    )
+    if (problem) return refuse([problem])
     logger.debug(
-      `• Sealed ${planned.plan.manifest.actions.length} actions into ${relative(config.rootDir, bundlePath)}`
+      `• Sealed ${plan.manifest.actions.length} actions into ${SEALED_DIR}/${SEALED_PROGRAM}`
     )
-    return true
+    return finish({ runsSealed: true, leavesOut })
+
+    async function bundle(plan: SealedPlan): Promise<string | undefined> {
+      const { singletonServicesFactory, wireServicesFactory } =
+        state.filesAndMethods
+      const entryPath = join(dirname(config.outDir), SEALED_DIR, 'entry.gen.ts')
+      const factory = (found?: { file: string; variable: string }) =>
+        found && { path: found.file, variable: found.variable }
+      mkdirSync(dirname(entryPath), { recursive: true })
+      writeFileSync(
+        entryPath,
+        serializeSealedEntry(
+          plan,
+          {
+            singleton: factory(singletonServicesFactory),
+            wire: factory(wireServicesFactory),
+          },
+          (file) =>
+            getFileImportRelativePath(entryPath, file, config.packageMappings)
+        )
+      )
+      const bundlePath = join(outDir, SEALED_PROGRAM)
+      mkdirSync(outDir, { recursive: true })
+      const { metafileJson } = await bundler
+        .compile({
+          unitName: SEALED_DIR,
+          entryPath,
+          bundlePath,
+          projectDir: rootDir,
+          platform: 'node',
+          format: 'esm',
+          externals: [],
+          sourcemap: false,
+          emitMetafile: true,
+          deadPatterns: [],
+          mangleIdentifiers: true,
+          splitting: false,
+          // Its only way out is `fetch`, so a library has to bring the build that uses it.
+          conditions: ['worker'],
+        })
+        .catch((error: unknown) => {
+          rmSync(outDir, { recursive: true })
+          throw error
+        })
+      const native = await nativePackagesIn(rootDir, metafileJson)
+      if (native.length > 0) {
+        rmSync(outDir, { recursive: true })
+        return `It needs ${native.join(', ')}, which has parts made for one kind of computer.`
+      }
+      writeFileSync(
+        join(outDir, SEALED_MANIFEST),
+        JSON.stringify(plan.manifest, null, 2) + '\n'
+      )
+      return undefined
+    }
   },
   middleware: [
     logCommandInfoAndTime({
-      commandStart: 'Sealing connector',
-      commandEnd: 'Sealed connector',
+      commandStart: 'Sealing addon',
+      commandEnd: 'Sealed addon',
     }),
   ],
 })

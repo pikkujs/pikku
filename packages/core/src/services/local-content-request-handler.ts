@@ -64,9 +64,32 @@ const PUBLIC_IMAGE_TYPES: Record<string, string> = {
   '.gif': 'image/gif',
   '.avif': 'image/avif',
 }
-const publicContentType = (path: string): string =>
+/**
+ * The type a public file is served as: a picture's own, and for everything else
+ * one a browser only downloads, so an uploaded page never runs on the app's origin.
+ */
+export const publicContentType = (path: string): string =>
   PUBLIC_IMAGE_TYPES[path.slice(path.lastIndexOf('.')).toLowerCase()] ??
   'application/octet-stream'
+
+/**
+ * The bytes a `Range` header asks for, both ends included. `null` when the
+ * whole file is the answer: no header, one that is not understood, or several
+ * ranges at once. `'none'` when it starts after the end of the file.
+ */
+const requestedRange = (
+  header: string | null,
+  size: number
+): { start: number; end: number } | 'none' | null => {
+  const match = header?.match(/^bytes=(\d*)-(\d*)$/)
+  if (!match || (!match[1] && !match[2])) return null
+  const [, from, to] = match
+  // `bytes=-500` is the last 500 bytes.
+  const start = from ? Number(from) : Math.max(0, size - Number(to))
+  const end = from && to ? Math.min(Number(to), size - 1) : size - 1
+  if (from && to && Number(to) < start) return null
+  return start >= size ? 'none' : { start, end }
+}
 
 const contentKey = (pathname: string, prefix: string) =>
   pathname.slice(prefix.length).replace(/^\/+/, '')
@@ -80,7 +103,7 @@ const text = (status: number, body: string) =>
 /**
  * Creates the request handler that serves {@link LocalContent}: signed `PUT`
  * uploads under `uploadUrlPrefix`, and `GET`/`HEAD` reads under
- * `assetUrlPrefix`.
+ * `assetUrlPrefix`, whole or the part a `Range` header asks for.
  *
  * Uploads always require a valid signature; reads require one unless the file
  * is public. Paths that escape the content root are refused with 400, and
@@ -173,7 +196,8 @@ export const createLocalContentRequestHandler = ({
         return new Response(null, { status: 404 })
       }
 
-      const headers = {
+      const headers: Record<string, string> = {
+        'accept-ranges': 'bytes',
         'content-length': String(file.size),
         'content-type':
           target.visibility === 'public'
@@ -184,11 +208,26 @@ export const createLocalContentRequestHandler = ({
       if (request.method === 'HEAD') {
         return new Response(null, { status: 200, headers })
       }
+      // A player asks for a part of a film to jump to it.
+      const range = requestedRange(request.headers.get('range'), file.size)
+      if (range === 'none') {
+        return new Response(null, {
+          status: 416,
+          headers: { 'content-range': `bytes */${file.size}` },
+        })
+      }
+      if (range) {
+        headers['content-length'] = String(range.end - range.start + 1)
+        headers['content-range'] =
+          `bytes ${range.start}-${range.end}/${file.size}`
+      }
       // Streamed rather than buffered: assets are user uploads, and their size
       // is bounded by `sizeLimit` at write time, not by anything here.
       return new Response(
-        Readable.toWeb(createReadStream(targetPath)) as ReadableStream,
-        { status: 200, headers }
+        Readable.toWeb(
+          createReadStream(targetPath, range ?? {})
+        ) as ReadableStream,
+        { status: range ? 206 : 200, headers }
       )
     } catch {
       return new Response(null, { status: 404 })

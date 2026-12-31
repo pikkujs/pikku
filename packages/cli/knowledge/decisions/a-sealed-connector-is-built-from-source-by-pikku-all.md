@@ -1,7 +1,7 @@
 ---
 type: decision
 title: A sealed connector is built from source by pikku all
-description: With addon.sealed, pikku all also writes sealed/ beside package.json, one file with all of a connector's code and a manifest of what it does and which servers it needs
+description: pikku all writes sealed/ beside package.json for every addon that is not embedded, one file with all its code and a manifest of what it does and which servers it needs, or says why it cannot
 tags: [cli, addon, sealed, config]
 ---
 
@@ -12,8 +12,9 @@ can still run it sealed: without a network, and without the key. That takes one
 file with everything in it, and a description someone can agree to first.
 
 ```decision
-chosen: '"addon": { "sealed": true } makes pikku all write sealed/program.js and
-  sealed/manifest.json, which the package publishes beside its normal build.'
+chosen: 'For every addon that is not embedded, pikku all writes sealed/program.js
+  and sealed/manifest.json, which the package publishes beside its normal build.
+  When it cannot, it publishes why in pikku-addon-sealed.gen.json.'
 rules-out:
   - Bundling at the registry, which must never run or build what it stores
   - Asking every maker to list servers the connector already declares
@@ -27,8 +28,17 @@ because: The maker's own machine is the only place their code may be built, and
 - Servers come from variables whose default is an address, from a secret's
   `allowedHosts`, and from `sealed.addresses`. A default nobody can own, such as
   `https://jira.example.com`, becomes a setting for whoever installs it.
-- Connections only. Webhook sources, their functions and their secrets are left
-  out, because nothing comes in to a sealed connector.
+- Webhook sources, their functions and their secrets are left out, because
+  nothing comes in to a sealed addon. `leavesOut` names them.
+- What it uses of an app comes from the inspector. `content` works through
+  requests to `https://content.invalid`, which only its host can answer; any
+  other service, such as `kysely`, stands in the way.
+- Servers its code names without declaring them are shown to its maker, and never
+  allowed by themselves.
+- It is bundled with the `worker` condition, because a library such as Stripe's
+  then uses `fetch`, the only way out there is.
+- Of an error only its kind gets out, never its words: the addon refused the
+  input (400, 404, 409 or 422 in an app), or it broke.
 - One key at most, in one header. OAuth is refused for now.
 - An action is a read only when its function says `readonly`.
 - It is bundled from source, not from `dist`, because the package's own build

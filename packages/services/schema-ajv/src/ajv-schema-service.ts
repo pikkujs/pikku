@@ -111,7 +111,7 @@ export class AjvSchemaService implements SchemaService {
   public validateSchema(schemaName: string, json: any) {
     const validator = this.validators.get(schemaName)
     if (validator == null) {
-      throw `Missing validator for ${schemaName}`
+      throw new Error(`Missing validator for ${schemaName}`)
     }
     const result = validator(json)
     if (!result) {

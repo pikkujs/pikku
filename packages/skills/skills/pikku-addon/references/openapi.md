@@ -84,7 +84,8 @@ Keep a copy in `specs/` as the record of what the addon was generated from.
 pikku addons add <path-url-or-catalogue-name> --auth none --name <name>
 ```
 
-(`pikku new addon <name> --openapi <spec>` is the same generator.) One command. Inside an app it writes `packages/addon-<name>` as
+(`pikku new addon <name> --openapi <spec>` is the same generator.) A `GET` becomes
+a `readonly` function and every other method a write, also a search sent as a `POST`. One command. Inside an app it writes `packages/addon-<name>` as
 `@pikku/addon-<name>`, then installs it into the app:
 
 - the dependency in the root and the functions `package.json`

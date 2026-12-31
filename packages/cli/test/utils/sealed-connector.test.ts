@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
+  importableFrom,
   planSealedConnector,
   serializeSealedEntry,
+  serversNamedIn,
+  silentSources,
 } from '../../src/utils/sealed-connector.js'
 
 type State = Parameters<typeof planSealedConnector>[0]
@@ -14,10 +17,12 @@ const connector = (changes: {
   credentials?: object[]
   variables?: object[]
   webhooks?: object
+  needs?: string[]
 }): State => {
   const meta = changes.meta ?? { list: { functionType: 'user' } }
   return {
     schemas: changes.schemas ?? {},
+    addonRequiredParentServices: changes.needs ?? [],
     functions: {
       meta,
       files: new Map(
@@ -30,17 +35,20 @@ const connector = (changes: {
     secrets: { definitions: changes.secrets ?? [] },
     credentials: { definitions: changes.credentials ?? [] },
     variables: { definitions: changes.variables ?? [] },
-    triggers: { webhookSourceMeta: changes.webhooks ?? {} },
+    triggers: {
+      webhookSourceMeta: changes.webhooks ?? {},
+      sourceMeta: {},
+    },
   } as unknown as State
 }
 const api = { addresses: ['https://api.example.com'] }
 const planned = (state: State, options: object = api) => {
-  const result = planSealedConnector(state, options, false)
+  const result = planSealedConnector(state, options)
   assert.ok('plan' in result, JSON.stringify(result))
   return result.plan
 }
-const problems = (state: State, options: object = api, isExtension = false) => {
-  const result = planSealedConnector(state, options, isExtension)
+const problems = (state: State, options: object = api, named?: string[]) => {
+  const result = planSealedConnector(state, options, named)
   assert.ok('problems' in result)
   return result.problems.join('\n')
 }
@@ -74,6 +82,7 @@ describe('planSealedConnector', () => {
       addresses: ['https://api.example.com'],
       settings: [],
       takesKey: false,
+      services: [],
       actions: [
         { name: 'add', effect: 'write', description: 'newer' },
         { name: 'list', effect: 'read', description: 'List' },
@@ -190,8 +199,12 @@ describe('planSealedConnector', () => {
   })
 
   test('says everything that stands in the way', () => {
-    assert.match(problems(connector({}), {}), /which servers/)
-    assert.match(problems(connector({}), api, true), /extension/)
+    const keyed = connector({ secrets: [{ name: 'k', secretId: 'K' }] })
+    assert.match(problems(keyed, {}), /which servers/)
+    assert.match(
+      problems(connector({}), {}, ['https://api.acme.dev']),
+      /names https:\/\/api\.acme\.dev/
+    )
     assert.match(problems(connector({ meta: {} })), /no functions/)
     for (const address of ['https://a.example/v1', 'http://a.example', '*'])
       assert.match(
@@ -221,6 +234,21 @@ describe('planSealedConnector', () => {
     )
   })
 
+  test('needs only what a sealed addon is given', () => {
+    const { manifest } = planned(
+      connector({ needs: ['variables', 'content', 'credentialService'] })
+    )
+    assert.deepEqual(manifest.services, ['content'])
+    assert.match(
+      problems(connector({ needs: ['secrets', 'kysely', 'aiEmbedding'] })),
+      /uses aiEmbedding, kysely of the app/
+    )
+  })
+
+  test('one that needs no key and names no server reaches nothing', () => {
+    assert.deepEqual(planned(connector({}), {}).manifest.addresses, [])
+  })
+
   test('the entry imports each function and factory from its source', () => {
     const plan = planned(connector({}))
     const entry = serializeSealedEntry(
@@ -239,4 +267,34 @@ describe('planSealedConnector', () => {
     assert.match(entry, /context: new AsyncLocalStorage\(\)/)
     assert.doesNotMatch(entry, /createWireServices/)
   })
+})
+
+test('finds the servers code names, but not what it says about them', () => {
+  assert.deepEqual(
+    serversNamedIn(`
+      // 'https://comment.acme.dev'
+      /** "https://doc.acme.dev" */
+      defineSecret({ docsUrl: 'https://docs.acme.dev/keys', description: "https://about.acme.dev" })
+      const base = free ? 'https://free.acme.dev/v2/' : \`https://api.acme.dev/\${version}\`
+      const own = 'https://jira.example.com'
+    `),
+    ['https://api.acme.dev', 'https://free.acme.dev']
+  )
+})
+
+test('says whose events stay silent', () => {
+  const state = connector({ webhooks: { stripe: { receive: 'receive' } } })
+  assert.deepEqual(silentSources(state), ['stripe'])
+})
+
+test('knows what of a package an app could import', () => {
+  assert.deepEqual(
+    importableFrom({
+      './package.json': './package.json',
+      './sealed/*': './sealed/*',
+      '.': { types: './dist/index.d.ts', import: './dist/index.js' },
+    }),
+    ['./dist/index.d.ts', './dist/index.js']
+  )
+  assert.deepEqual(importableFrom({ './meta': './dist/meta.json' }), [])
 })

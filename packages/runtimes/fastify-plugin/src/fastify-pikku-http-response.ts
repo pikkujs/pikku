@@ -58,8 +58,9 @@ export class FastifyPikkuHTTPResponse implements PikkuHTTPResponse {
   public arrayBuffer(data: any): this {
     if (this.#streaming) {
       this.#flushHeadersOnce()
+      const text = typeof data === 'string' ? data : JSON.stringify(data)
       this.reply.raw.write(
-        `data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`
+        `data: ${text.replace(/\r\n|[\r\n]/g, '\ndata: ')}\n\n`
       )
       return this
     }

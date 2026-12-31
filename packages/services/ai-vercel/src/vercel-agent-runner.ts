@@ -521,7 +521,7 @@ export class VercelAgentRunner implements AgentRunnerService {
           case 'reasoning-delta':
             await channel.send({
               type: 'reasoning-delta',
-              text: (part as any).delta ?? '',
+              text: part.text,
             })
             break
           case 'tool-call':
@@ -595,6 +595,8 @@ export class VercelAgentRunner implements AgentRunnerService {
                   ? part.error.message
                   : String(part.error),
             })
+            break
+          default:
             break
         }
       }

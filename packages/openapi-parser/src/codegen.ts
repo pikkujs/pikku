@@ -414,6 +414,9 @@ export function generateAddonFromOpenAPI(
     const funcCtx = createContext(schemaRefs, schemaIdentityMap, {
       camelCase: flags.camelCase,
     })
+    // A copy: a schema only this function uses is only known here.
+    funcCtx.expandedLines = new Map(ctx.expandedLines)
+    funcCtx.openSchemas = new Set(ctx.openSchemas)
     const inlineSchemas = singleSchemasPerOp.get(i) ?? new Set<string>()
     const { functionFile, schemasFile } = generateFunctionFile(
       named,
@@ -523,7 +526,7 @@ function collectSchemaRefs(
     if (node.properties) {
       for (const prop of Object.values(node.properties)) walk(prop, false)
     }
-    if (node.items) walk(node.items, false)
+    for (const item of [node.items ?? []].flat()) walk(item, false)
     if (Array.isArray(node.allOf)) for (const s of node.allOf) walk(s, false)
     if (Array.isArray(node.oneOf)) for (const s of node.oneOf) walk(s, false)
     if (Array.isArray(node.anyOf)) for (const s of node.anyOf) walk(s, false)
@@ -601,6 +604,42 @@ function topoSortSchemas(
 const inLineComment = (value: unknown): string =>
   String(value).replace(/\s+/g, ' ').trim()
 
+/** Lines a schema may have, with the shared ones it uses written out. */
+const LINE_LIMIT = 1000
+
+/** From this size on, a shared schema has an id. */
+const ID_LINES = 60
+
+const expandedLines = (code: string, ctx: ZodCodegenContext): number => {
+  let lines = code.split('\n').length
+  for (const [name] of code.matchAll(/\b[\w$]+\b/g)) {
+    lines += ctx.expandedLines.get(name) ?? 0
+  }
+  return lines
+}
+
+/**
+ * TypeScript cannot write out the type of a very large exported schema
+ * (TS7056). Such a schema keeps its shape, which Pikku reads when it runs, and
+ * only its TypeScript type is left open.
+ */
+const exportSchema = (
+  name: string,
+  code: string,
+  ctx: ZodCodegenContext
+): string[] => {
+  const lines = expandedLines(code, ctx)
+  if (lines <= LINE_LIMIT) {
+    ctx.expandedLines.set(name, lines)
+    return [`export const ${name} = ${code}`]
+  }
+  ctx.openSchemas.add(name)
+  return [
+    `const _${name} = ${code}`,
+    `export const ${name}: z.ZodType<any> = _${name}`,
+  ]
+}
+
 function generateTypesFile(
   spec: ParsedSpec,
   ctx: ZodCodegenContext,
@@ -648,6 +687,7 @@ function generateTypesFile(
       lines.push(
         `export const ${varName}: z.ZodType<any> = z.lazy(() => _${varName})`
       )
+      ctx.openSchemas.add(varName)
       lines.push(`export type ${typeName} = z.infer<typeof ${varName}>`)
       lines.push('')
     }
@@ -671,7 +711,13 @@ function generateTypesFile(
       // emit the real implementation with an underscore prefix.
       lines.push(`const _${varName} = ${zodCode}`)
     } else {
-      lines.push(`export const ${varName} = ${zodCode}`)
+      // With an id, JSON Schema holds the shape once and refers to it. Without
+      // one it is copied wherever it is used, and nested shapes multiply.
+      const id =
+        expandedLines(zodCode, ctx) >= ID_LINES
+          ? `.meta({ id: '${varName.replace(/Schema$/, '')}' })`
+          : ''
+      lines.push(...exportSchema(varName, `${zodCode}${id}`, ctx))
       lines.push(`export type ${typeName} = z.infer<typeof ${varName}>`)
     }
     lines.push('')
@@ -715,16 +761,6 @@ function generateFunctionFile(
     ? 'z.unknown()'
     : buildOutputSchema(parsed.responseSchema, ctx)
 
-  // Bug 2: If generated Zod code is too large (> 500 lines), TypeScript
-  // can't infer the type (TS7056). Replace with z.any() to stay compilable.
-  const LINE_LIMIT = 500
-  if (inputCode && inputCode.split('\n').length > LINE_LIMIT) {
-    inputCode = 'z.any()'
-  }
-  if (outputCode && outputCode.split('\n').length > LINE_LIMIT) {
-    outputCode = 'z.any()'
-  }
-
   // Tag description as file header
   if (parsed.tags.length > 0) {
     const tag = parsed.tags[0]
@@ -763,33 +799,8 @@ function generateFunctionFile(
 
   const schemaLines: string[] = ["import { z } from 'zod'"]
 
-  // Import referenced component schemas from the types file.
-  // Only import schemas that are in the shared set (not inlined ones).
-  // In addition to the refs tracked through usedRefs, scan the generated Zod
-  // code for schema variable names that may have been missed (e.g. when
-  // a $ref survived resolution in a nested path not covered by usedRefs).
-  if (Object.keys(spec.componentSchemas).length > 0) {
-    const allGeneratedCode = [inputCode, outputCode].filter(Boolean).join('\n')
-    for (const [refName, varName] of ctx.schemaRefs) {
-      if (!ctx.usedRefs.has(refName) && allGeneratedCode.includes(varName)) {
-        ctx.usedRefs.add(refName)
-      }
-    }
-
-    const schemaImports = [
-      ...new Set(
-        [...ctx.usedRefs]
-          .filter((refName) => sharedSchemas.has(refName)) // only import shared schemas
-          .map((refName) => ctx.schemaRefs.get(refName))
-          .filter(Boolean)
-      ),
-    ].sort()
-    if (schemaImports.length > 0) {
-      schemaLines.push(
-        `import { ${schemaImports.join(', ')} } from '../${name}.types.js'`
-      )
-    }
-  }
+  const importsAt = schemaLines.length
+  let inlineCode = ''
 
   schemaLines.push('')
 
@@ -808,6 +819,8 @@ function generateFunctionFile(
       const inlineCtx = createContext(ctx.schemaRefs, schemaIdentityMap, {
         camelCase: flags.camelCase,
       })
+      inlineCtx.expandedLines = ctx.expandedLines
+      inlineCtx.openSchemas = ctx.openSchemas
 
       const { sorted, cyclicEdges } = topoSortSchemas(
         inlineComponentSchemas,
@@ -823,10 +836,12 @@ function generateFunctionFile(
       const generatedCode = new Map<string, string>()
       for (const sName of inlineSorted) {
         const schema = spec.componentSchemas[sName]
+        if (cyclicEdges.has(sName)) ctx.openSchemas.add(schemaVarName(sName))
         inlineCtx.schemaIdentityMap.delete(schema)
         const zodCode = schemaToZod(schema, inlineCtx)
         inlineCtx.schemaIdentityMap.set(schema, sName)
         generatedCode.set(sName, zodCode)
+        inlineCode += `${zodCode}\n`
       }
 
       // Build a map of variable names to schema names for inline schemas
@@ -888,6 +903,7 @@ function generateFunctionFile(
         if (forwardRefs.has(sName)) {
           schemaLines.push(`const _${varN} = ${zodCode}`)
         } else {
+          ctx.expandedLines.set(varN, expandedLines(zodCode, ctx))
           schemaLines.push(`const ${varN} = ${zodCode}`)
         }
         schemaLines.push('')
@@ -895,15 +911,47 @@ function generateFunctionFile(
     }
   }
 
+  // Import referenced component schemas from the types file.
+  // Only import schemas that are in the shared set (not inlined ones).
+  // In addition to the refs tracked through usedRefs, scan the generated Zod
+  // code for schema variable names that may have been missed (e.g. when
+  // a $ref survived resolution in a nested path not covered by usedRefs).
+  if (Object.keys(spec.componentSchemas).length > 0) {
+    const allGeneratedCode = [inputCode, outputCode, inlineCode]
+      .filter(Boolean)
+      .join('\n')
+    for (const [refName, varName] of ctx.schemaRefs) {
+      if (!ctx.usedRefs.has(refName) && allGeneratedCode.includes(varName)) {
+        ctx.usedRefs.add(refName)
+      }
+    }
+
+    const schemaImports = [
+      ...new Set(
+        [...ctx.usedRefs]
+          .filter((refName) => sharedSchemas.has(refName)) // only import shared schemas
+          .map((refName) => ctx.schemaRefs.get(refName))
+          .filter(Boolean)
+      ),
+    ].sort()
+    if (schemaImports.length > 0) {
+      schemaLines.splice(
+        importsAt,
+        0,
+        `import { ${schemaImports.join(', ')} } from '../${name}.types.js'`
+      )
+    }
+  }
+
   // Build Input schema (exported for pikku schema discovery)
   if (hasInput && inputCode) {
-    schemaLines.push(`export const ${inputName} = ${inputCode}`)
+    schemaLines.push(...exportSchema(inputName, inputCode, ctx))
     schemaLines.push('')
   }
 
   // Build Output schema (exported for pikku schema discovery)
   if (outputCode) {
-    schemaLines.push(`export const ${outputName} = ${outputCode}`)
+    schemaLines.push(...exportSchema(outputName, outputCode, ctx))
     schemaLines.push('')
   }
 
@@ -923,6 +971,12 @@ function generateFunctionFile(
 
   if (flags.mcp) {
     funcConfig.push('  mcp: true,')
+  }
+
+  // Without it a read-only session, an agent and an approval rule all take the
+  // operation for one that changes something.
+  if (READ_METHODS.has(method)) {
+    funcConfig.push('  readonly: true,')
   }
 
   // Eligible for a host's `wireAddon({ expose })` list, which decides what is
@@ -981,6 +1035,9 @@ function generateFunctionFile(
     schemasFile: schemaExports.length > 0 ? schemaLines.join('\n') : undefined,
   }
 }
+
+/** The methods that only read (RFC 9110, safe methods). Every other one counts as a write. */
+const READ_METHODS = new Set(['GET', 'HEAD'])
 
 /**
  * The input key for a request body that is not an object (an array, say).
