@@ -24,6 +24,17 @@ export interface FunctionConfigChanges {
   readonly?: boolean | null
   approvalRequired?: boolean | null
   permissions?: Record<string, SymbolRef | SymbolRef[]> | null
+  /** The function's own limit on external calls; `false` exempts it, `null` returns it to the global limit. */
+  rateLimit?: RateLimitChange | false | null
+}
+
+/** A function's `rateLimit`, as `@pikku/core` declares it. */
+export interface RateLimitChange {
+  limit: number
+  windowMs: number
+  ipHeader?: string
+  trustedProxies?: number
+  onStoreError?: 'refuse' | 'allow'
 }
 
 export type CodeEditOperation =
