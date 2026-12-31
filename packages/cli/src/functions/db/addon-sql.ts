@@ -18,7 +18,7 @@ const indexKeys = new RegExp(
   'is'
 )
 const expressionKey = new RegExp(
-  `^(?:${identifier}\\s*,\\s*)*(?:${identifier}\\s*)?\\(`,
+  `^(?:${identifier}(?:\\s+(?:COLLATE\\s+${identifier}|\\w+))*\\s*,\\s*)*(?:${identifier}\\s*)?\\(`,
   'i'
 )
 

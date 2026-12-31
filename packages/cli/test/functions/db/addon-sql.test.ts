@@ -41,7 +41,9 @@ test('only accepts specific gaps in defineTables after opt-in', async () => {
   CREATE MATERIALIZED VIEW m AS SELECT * FROM v;
   CREATE INDEX a ON public.notes USING GIN (body);
   CREATE UNIQUE INDEX b ON notes (owner, lower(title));
-  CREATE INDEX c ON notes ((count + 1)); -- trailing comment`
+  CREATE INDEX c ON notes ((count + 1)); -- trailing comment
+  CREATE INDEX d ON notes (owner, created_at DESC NULLS LAST, lower(title));
+  CREATE INDEX e ON notes (owner COLLATE "C", lower(title));`
   )
   await checkAddonSql(root, enabled)
 })
