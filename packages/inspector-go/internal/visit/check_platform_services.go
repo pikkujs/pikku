@@ -21,8 +21,11 @@ import (
 // schema package installed) a schema service, filled in by the generated
 // pikkuServices wrapper when the host passed none, and config is the factory's
 // own first parameter. jwt has no default: its signing keys are the app's.
+// messagingHost serves the app's own messages to whoever the app lets manage
+// them, so no host has one to pass.
 var appBuiltCoreServices = map[string]bool{
-	"jwt": true,
+	"jwt":           true,
+	"messagingHost": true,
 }
 
 type appServicesFactory struct {
@@ -299,8 +302,27 @@ func (p *provenance) classify(e *ast.Node) origin {
 		return p.decorator(e)
 	case ast.IsAwaitExpression(e):
 		return p.classify(e.Expression())
+	case ast.IsObjectLiteralExpression(e):
+		return p.extension(e)
 	}
 	return built
+}
+
+// extension: an object literal that spreads the host's own service for a key
+// (`{ ...existingServices.messaging, send }`) adds to that service.
+func (p *provenance) extension(e *ast.Node) origin {
+	var keys []string
+	for _, prop := range e.Properties() {
+		if ast.IsSpreadAssignment(prop) {
+			if r := p.classify(prop.Expression()); r.ok && !r.root {
+				keys = append(keys, r.keys...)
+			}
+		}
+	}
+	if len(keys) == 0 {
+		return built
+	}
+	return origin{ok: true, keys: keys, wraps: [][]string{keys}}
 }
 
 // decorator: a call or `new` that takes the host's own service for a key
