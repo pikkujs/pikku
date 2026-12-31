@@ -164,6 +164,10 @@ Inspect `.pikku/primitive/pikku-primitives-meta.gen.json` in the consumer after 
 
 For a fixed set of systems, import `defineWorld` from `@pikku/core/primitive` and declare `export const incidents = defineWorld({ systems: [monitor, investigate] })`. Export each member earlier in the same file using `defineSystem` or an addon primitive. The inspector records membership in `worlds.incidents.systems`. Hosts still decide when and whether to run each function or workflow.
 
+## SQL assets
+
+Use `defineTables` in `db/tables.ts` for tables, constraints and column indexes, including partial indexes. The CLI skips numbered migrations with the `pikku db generate` header under `db/postgres/` and `db/sqlite/`. It rejects handwritten addon SQL files by default. For extensions, views, expression indexes and non-B-tree indexes, set `"allowSql": true` inside the `addon` object. Each statement must qualify. Exclude test fixtures from source discovery and the published package. The opt-in permits shipping an asset and does not execute it or change how the host migrates.
+
 ## Composing systems across addons
 
 Export a named group with `defineWorldSystems({ score, report })` from `@pikku/core/primitive`. A group can contain named systems, other groups and nested literal maps. Expose a group's module directly through a public package subpath pointing at the compiled module under `dist`. Give it exactly one subpath, not a wildcard: the inspector identifies the group and its components by that path. Export the systems in the group too. Use direct named imports for systems and components. Declare one application root.

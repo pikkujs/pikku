@@ -565,6 +565,8 @@ export type PikkuCLIInput = {
           /** The one header its key goes in. Default `authorization`. */
           keyHeader?: string
         }
+        /** Permit reviewed SQL for extensions, views, expression indexes and non-B-tree indexes. Default false. Tables and column indexes belong in db/tables.ts. */
+        allowSql?: boolean
         categories?: string[]
         icon?: string
         displayName?: string
