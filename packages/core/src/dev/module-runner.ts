@@ -98,6 +98,25 @@ const loaderFor = (path: string): 'tsx' | 'ts' | 'jsx' | 'js' => {
   return 'js'
 }
 
+/** The file an import in `importerDir` names, asking the host first: only it knows the project's aliases. */
+export const resolveImport = (
+  specifier: string,
+  importerDir: string
+): string | undefined => {
+  const bun = (globalThis as { Bun?: BunResolver }).Bun
+  try {
+    const found = bun
+      ? bun.resolveSync(specifier, importerDir)
+      : createRequire(pathToFileURL(join(importerDir, 'importer.ts'))).resolve(
+          specifier
+        )
+    if (found) return found
+  } catch {
+    // A `./sibling.js` that only exists as `./sibling.ts` is found below.
+  }
+  return findTypeScriptSource(specifier, importerDir)
+}
+
 /** One reload's view of the TypeScript modules it had to evaluate itself.
  *  Scoped to the reload rather than kept: a helper edited alongside the
  *  function that imports it has to be read from disk again, or the reload

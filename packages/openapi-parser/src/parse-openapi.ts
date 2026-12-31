@@ -203,8 +203,11 @@ function resolveRefs(node: any, root: any, visited?: Set<any>): any {
   if (typeof node.$ref === 'string') {
     const resolved = resolveRefPath(node.$ref, root)
     if (resolved && typeof resolved === 'object') {
-      // Merge any sibling properties (like description overrides)
       const { $ref, ...siblings } = node
+      // The schema itself, not a copy: the generator finds a shared schema by
+      // identity, and writes a copy out again in every place that uses it.
+      if (Object.keys(siblings).length === 0) return resolved
+      // Merge any sibling properties (like description overrides)
       const result = { ...resolved, ...siblings }
       // Don't recurse into the merged result — it shares structure with
       // the original resolved object and may be circular

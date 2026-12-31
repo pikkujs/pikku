@@ -34,6 +34,14 @@ describe('gitIn', () => {
     assert.doesNotMatch((failure as Error).message, /EPIPE/)
   })
 
+  test('a letter split between two reads of the output stays whole', async () => {
+    const script = `process.stdout.write(Buffer.from([0xc3])); setTimeout(() => process.stdout.write(Buffer.from([0xa9])), 100)`
+    assert.equal(
+      await gitIn(await repo(), process.execPath)(['-e', script]),
+      'é'
+    )
+  })
+
   test('git that succeeds without reading its input is not an error either', async () => {
     const git = gitIn(await repo())
     // rev-parse echoes an option it does not know and exits 0 without touching stdin.

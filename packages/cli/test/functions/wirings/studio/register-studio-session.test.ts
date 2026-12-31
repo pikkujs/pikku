@@ -124,14 +124,15 @@ describe('studio session with wired addons', () => {
     assert.deepEqual(await scopes(), ['admin', 'pikku:otlp:runs'])
 
     resetPikkuState()
-    declareScopes(
-      null,
-      ['messaging:read'],
-      ['messaging:send'],
-      ['messaging:configure'],
-      ['messaging:retry'],
-      ['messaging:reconcile']
-    )
+    const meta = pikkuState(null, 'function', 'meta')
+    for (const [name, scope] of [
+      ['listMessageDeliveries', 'messaging:read'],
+      ['sendMessage', 'messaging:send'],
+      ['configureMessaging', 'messaging:configure'],
+      ['retryMessageDelivery', 'messaging:retry'],
+      ['reconcileMessageDelivery', 'messaging:reconcile'],
+    ] as const)
+      meta[name] = { scopes: [scope] } as never
     assert.deepEqual(await scopes(), [
       'admin',
       'pikku:otlp:runs',
@@ -139,5 +140,13 @@ describe('studio session with wired addons', () => {
       'messaging:configure',
       'messaging:retry',
     ])
+  })
+
+  test('takes no messaging scope from a function the scaffold did not generate, nor from an addon', async () => {
+    wireAddon({ name: 'chat', package: '@acme/addon-chat' })
+    declareScopes('@acme/addon-chat', ['messaging:send'], ['chat:read'])
+    declareScopes(null, ['messaging:read'], ['messaging:configure'])
+
+    assert.deepEqual(await scopes(), ['admin', 'pikku:otlp:runs', 'chat'])
   })
 })

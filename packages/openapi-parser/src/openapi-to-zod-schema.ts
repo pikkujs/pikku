@@ -5,11 +5,14 @@
  */
 
 export interface OpenAPISchema {
-  type?: string
+  /** A list is OpenAPI 3.1's way to write alternatives, usually with `null`. */
+  type?: string | string[]
   format?: string
   description?: string
   enum?: unknown[]
-  items?: OpenAPISchema
+  const?: unknown
+  /** A list is one schema per position, or alternatives in Slack's spec. */
+  items?: OpenAPISchema | OpenAPISchema[]
   properties?: Record<string, OpenAPISchema>
   required?: string[]
   nullable?: boolean
@@ -53,6 +56,10 @@ export interface ZodCodegenContext {
   depth: number
   /** When true, convert snake_case property keys to camelCase in z.object() */
   camelCase?: boolean
+  /** Lines of each schema written so far, with what it refers to written out */
+  expandedLines: Map<string, number>
+  /** Schemas whose TypeScript type is open, so `.merge()` does not take them */
+  openSchemas: Set<string>
 }
 
 export function createContext(
@@ -68,6 +75,8 @@ export function createContext(
     schemaIdentityMap: schemaIdentityMap ?? new Map(),
     depth: 0,
     camelCase: opts?.camelCase,
+    expandedLines: new Map(),
+    openSchemas: new Set(),
   }
 }
 
@@ -80,14 +89,78 @@ export function snakeToCamel(s: string): string {
  * Convert a single OpenAPI schema to a Zod expression string.
  * Does NOT include .optional() — that's handled at the property level based on `required`.
  */
+/** The shape is not known, or not declared: any JSON value. */
+const ANY_JSON = 'z.json()'
+
+/** Whether a schema says what a value is, rather than only describing or limiting it. */
+const hasShape = (schema: OpenAPISchema): boolean =>
+  schema.type !== undefined ||
+  schema.properties !== undefined ||
+  schema.additionalProperties !== undefined ||
+  schema.items !== undefined ||
+  schema.enum !== undefined ||
+  schema.const !== undefined ||
+  schema.$ref !== undefined ||
+  !!schema.allOf?.length ||
+  !!schema.oneOf?.some(hasShape) ||
+  !!schema.anyOf?.some(hasShape)
+
+/**
+ * Rewrites the ways a spec can say "one of these" or "or null" into the two the
+ * rest of this file reads: `anyOf` and `nullable`. A schema that needs no
+ * rewriting is returned itself, because references are found by identity.
+ */
+const normalized = new WeakMap<OpenAPISchema, OpenAPISchema>()
+
+function normalize(schema: OpenAPISchema): OpenAPISchema {
+  // The same schema has to give the same object, or cycles would not be seen.
+  const known = normalized.get(schema)
+  if (known) return known
+  const result = rewrite(schema)
+  normalized.set(schema, result)
+  return result
+}
+
+function rewrite(schema: OpenAPISchema): OpenAPISchema {
+  if (Array.isArray(schema.type)) {
+    const { type, ...rest } = schema
+    const types = type.filter((t) => t !== 'null')
+    const nullable = schema.nullable || types.length < type.length
+    if (types.length === 0) return { ...rest, type: 'null' }
+    if (types.length === 1) return { ...rest, type: types[0], nullable }
+    const { description, default: fallback, ...shape } = rest
+    return {
+      description,
+      default: fallback,
+      nullable,
+      anyOf: types.map((t) => ({ ...shape, nullable: false, type: t })),
+    }
+  }
+  // Slack lists the alternatives of a value that is no array under `items`.
+  if (Array.isArray(schema.items) && schema.type !== 'array') {
+    const { items, ...rest } = schema
+    return rewrite({ ...rest, anyOf: items })
+  }
+  for (const key of ['oneOf', 'anyOf'] as const) {
+    const members = schema[key]
+    if (!members?.some((member) => member?.type === 'null')) continue
+    const rest = members.filter((member) => member?.type !== 'null')
+    if (rest.length === 0) return { ...schema, [key]: undefined, type: 'null' }
+    return { ...schema, [key]: rest, nullable: true }
+  }
+  return schema
+}
+
 export function schemaToZod(
   schema: OpenAPISchema,
   ctx: ZodCodegenContext,
   opts: { optional?: boolean } = {}
 ): string {
+  const declared = schema
+  schema = normalize(schema)
   // Bug 5: Depth limit to prevent TS2589 "excessively deep" type errors
   if (ctx.depth > 10) {
-    let code = 'z.any()'
+    let code = ANY_JSON
     if (schema.nullable) code += '.nullable()'
     if (opts.optional) code += '.optional()'
     if (schema.description) {
@@ -96,7 +169,7 @@ export function schemaToZod(
     }
     return code
   }
-  let code = schemaToZodBase(schema, ctx)
+  let code = schemaToZodBase(declared, ctx)
 
   // Refinements
   code = applyRefinements(code, schema)
@@ -199,9 +272,9 @@ function schemaToZodBase(
   ctx: ZodCodegenContext
 ): string {
   // Cycle detection: if we've already started processing this exact schema
-  // object, return z.any() to break infinite recursion
+  // object, return any JSON to break infinite recursion
   if (ctx.seen.has(schema)) {
-    return 'z.any()'
+    return ANY_JSON
   }
   ctx.seen.add(schema)
 
@@ -224,8 +297,8 @@ function schemaToZodBaseInner(
       ctx.usedRefs.add(refName)
       return zodName
     }
-    // Unknown ref — fallback to z.unknown()
-    return 'z.unknown()'
+    // Unknown ref
+    return ANY_JSON
   }
 
   // Handle resolved $ref by object identity: if this schema object IS a
@@ -241,17 +314,22 @@ function schemaToZodBaseInner(
     }
   }
 
+  schema = normalize(schema)
+
   // Handle allOf — merge into single object
   if (schema.allOf && schema.allOf.length > 0) {
-    return handleAllOf(schema.allOf, ctx)
+    return handleAllOf([...schema.allOf, ownShape(schema)], ctx)
   }
 
   // Handle oneOf/anyOf — union
   if (schema.oneOf && schema.oneOf.length > 0) {
-    return handleUnion(schema.oneOf, ctx)
+    return handleUnion(schema, schema.oneOf, ctx)
   }
   if (schema.anyOf && schema.anyOf.length > 0) {
-    return handleUnion(schema.anyOf, ctx)
+    return handleUnion(schema, schema.anyOf, ctx)
+  }
+  if (schema.const !== undefined) {
+    return handleEnum([schema.const])
   }
 
   // Handle enum
@@ -269,6 +347,8 @@ function schemaToZodBaseInner(
       return 'z.number()'
     case 'boolean':
       return 'z.boolean()'
+    case 'null':
+      return 'z.null()'
     case 'array':
       return handleArray(schema, ctx)
     case 'object':
@@ -287,7 +367,7 @@ function schemaToZodBaseInner(
       ) {
         return 'z.number()'
       }
-      return 'z.unknown()'
+      return ANY_JSON
   }
 }
 
@@ -317,7 +397,7 @@ function handleEnum(values: unknown[]): string {
       typeof v === 'number' ||
       typeof v === 'boolean'
   )
-  if (primitives.length === 0) return 'z.unknown()'
+  if (primitives.length === 0) return ANY_JSON
   if (primitives.length === 1) {
     return `z.literal(${JSON.stringify(primitives[0])})`
   }
@@ -331,12 +411,23 @@ function handleEnum(values: unknown[]): string {
   return `z.union([${literals}])`
 }
 
+/** A schema inside a list or a union, where only `null` is added to its base. */
+function nestedZod(schema: OpenAPISchema, ctx: ZodCodegenContext): string {
+  const code = schemaToZodBase(schema, ctx)
+  return normalize(schema).nullable && code !== 'z.null()'
+    ? `${code}.nullable()`
+    : code
+}
+
 function handleArray(schema: OpenAPISchema, ctx: ZodCodegenContext): string {
   const innerCtx = { ...ctx, depth: ctx.depth + 1 }
-  const itemsZod = schema.items
-    ? schemaToZodBase(schema.items, innerCtx)
-    : 'z.unknown()'
-  return `z.array(${itemsZod})`
+  const { items } = schema
+  if (!items) return `z.array(${ANY_JSON})`
+  return `z.array(${
+    Array.isArray(items)
+      ? handleUnion({}, items, innerCtx)
+      : nestedZod(items, innerCtx)
+  })`
 }
 
 function indent(ctx: ZodCodegenContext): string {
@@ -350,10 +441,12 @@ function handleObject(schema: OpenAPISchema, ctx: ZodCodegenContext): string {
       const valueSchema =
         typeof schema.additionalProperties === 'object'
           ? schemaToZod(schema.additionalProperties, ctx)
-          : 'z.unknown()'
+          : ANY_JSON
       return `z.record(z.string(), ${valueSchema})`
     }
-    return 'z.record(z.string(), z.unknown())'
+    // No keys, and no others allowed.
+    if (schema.additionalProperties === false) return 'z.object({})'
+    return `z.record(z.string(), ${ANY_JSON})`
   }
 
   const inner: ZodCodegenContext = {
@@ -376,86 +469,153 @@ function handleObject(schema: OpenAPISchema, ctx: ZodCodegenContext): string {
   return `z.object({\n${entries.join('\n')}\n${closePad}})`
 }
 
+/** The part of a schema that stands beside its `allOf`, `oneOf` or `anyOf`. */
+function ownShape(schema: OpenAPISchema): OpenAPISchema {
+  const { properties, required, additionalProperties } = schema
+  return {
+    ...(properties ? { type: 'object', properties } : {}),
+    ...(required ? { required } : {}),
+    ...(properties && additionalProperties ? { additionalProperties } : {}),
+  }
+}
+
+const isObject = (schema: OpenAPISchema): boolean =>
+  !schema.oneOf?.length &&
+  !schema.anyOf?.length &&
+  (schema.type === 'object' || !!schema.properties)
+
+/** More combinations than this are not worth the type they make. */
+const MAX_COMBINATIONS = 25
+
 function handleAllOf(schemas: OpenAPISchema[], ctx: ZodCodegenContext): string {
-  // Helper to check if a sub-schema is a reference (by $ref or identity map)
-  function getRefName(sub: OpenAPISchema): string | undefined {
-    if (sub.$ref) {
-      return sub.$ref.split('/').pop()!
-    }
-    if (ctx.schemaIdentityMap.size > 0) {
-      const identityName = ctx.schemaIdentityMap.get(sub as object)
-      if (identityName && ctx.schemaRefs.has(identityName)) {
-        return identityName
-      }
-    }
-    return undefined
+  const getRefName = (sub: OpenAPISchema): string | undefined => {
+    const name =
+      sub.$ref?.split('/').pop() ?? ctx.schemaIdentityMap.get(sub as object)
+    return name && ctx.schemaRefs.has(name) ? name : undefined
   }
 
-  // Collect all properties from all schemas
-  const mergedProps: Record<string, OpenAPISchema> = {}
-  const mergedRequired: string[] = []
-
-  for (const sub of schemas) {
-    const refName = getRefName(sub)
-    if (refName) {
-      const zodName = ctx.schemaRefs.get(refName)
-      if (zodName) {
-        ctx.usedRefs.add(refName)
-      }
-    }
-    if (sub.properties) {
-      Object.assign(mergedProps, sub.properties)
-    }
-    if (sub.required) {
-      mergedRequired.push(...sub.required)
+  const parts: { schema: OpenAPISchema; ref?: string }[] = []
+  const visited = new Set<OpenAPISchema>()
+  const flatten = (declared: OpenAPISchema) => {
+    if (visited.has(declared)) return
+    visited.add(declared)
+    const schema = normalize(declared)
+    if (schema.allOf?.length) {
+      schema.allOf.forEach(flatten)
+      flatten(ownShape(schema))
+    } else if (hasShape(schema) || schema.required) {
+      parts.push({ schema, ref: getRefName(declared) })
     }
   }
+  schemas.forEach(flatten)
 
-  // If we have only refs, use .merge()
-  const refSchemas = schemas.filter((s) => getRefName(s) !== undefined)
-  const objSchemas = schemas.filter(
-    (s) => getRefName(s) === undefined && (s.properties || s.type === 'object')
+  const shapes = parts.filter(({ schema }) => hasShape(schema))
+  if (shapes.length === 0) return ANY_JSON
+
+  const { ref } = shapes[0]
+  if (parts.length === 1) {
+    if (!ref) return nestedZod(shapes[0].schema, ctx)
+    ctx.usedRefs.add(ref)
+    return ctx.schemaRefs.get(ref)!
+  }
+
+  // A choice between shapes is a choice between the combinations with each.
+  const choice = shapes.find(
+    ({ schema }) => schema.oneOf?.length || schema.anyOf?.length
   )
-
-  if (refSchemas.length > 0 && objSchemas.length === 0) {
-    const parts = refSchemas.map((s) => {
-      const refName = getRefName(s)!
-      ctx.usedRefs.add(refName)
-      return ctx.schemaRefs.get(refName) || 'z.object({})'
-    })
-    if (parts.length === 1) return parts[0]
-    return parts.reduce((acc, part) => `${acc}.merge(${part})`)
-  }
-
-  // Otherwise, merge into a single object
-  if (Object.keys(mergedProps).length > 0) {
-    return handleObject(
-      {
-        type: 'object',
-        properties: mergedProps,
-        required: [...new Set(mergedRequired)],
-      },
-      ctx
+  if (choice) {
+    const others = parts.filter((part) => part !== choice)
+    const alternatives = [
+      ...(choice.schema.oneOf ?? []),
+      ...(choice.schema.anyOf ?? []),
+    ].filter(hasShape)
+    const rest = [...others.map((o) => o.schema), ownShape(choice.schema)]
+    if (alternatives.length === 0) return handleAllOf(rest, ctx)
+    const width = shapes.reduce(
+      (n, { schema }) =>
+        n * Math.max(1, (schema.oneOf ?? schema.anyOf ?? []).length),
+      1
+    )
+    if (width > MAX_COMBINATIONS) return ANY_JSON
+    return union(
+      alternatives.map((member) => handleAllOf([...rest, member], ctx))
     )
   }
 
-  // Fallback
-  return 'z.unknown()'
+  const mergeable = parts.every(
+    ({ ref, schema }) =>
+      ref &&
+      !ctx.openSchemas.has(ctx.schemaRefs.get(ref)!) &&
+      (schema.$ref || isObject(schema))
+  )
+  if (mergeable) {
+    return parts
+      .map((part) => {
+        ctx.usedRefs.add(part.ref!)
+        return ctx.schemaRefs.get(part.ref!)!
+      })
+      .reduce((merged, name) => `${merged}.merge(${name})`)
+  }
+
+  const objects = shapes.filter(({ schema }) => isObject(schema))
+  if (objects.length === 0) {
+    // Several descriptions of one plain value: the narrowest says the most.
+    const narrowest =
+      shapes.find(({ schema }) => schema.enum || schema.const !== undefined) ??
+      shapes[0]
+    return nestedZod(narrowest.schema, ctx)
+  }
+
+  const properties: Record<string, OpenAPISchema> = {}
+  for (const { schema } of objects) {
+    for (const [key, property] of Object.entries(schema.properties ?? {})) {
+      // One that only adds a description does not undo the shape before it.
+      if (key in properties && !hasShape(property)) continue
+      properties[key] = property
+    }
+  }
+  return handleObject(
+    {
+      type: 'object',
+      properties,
+      required: [
+        ...new Set(parts.flatMap(({ schema }) => schema.required ?? [])),
+      ],
+    },
+    ctx
+  )
 }
 
-function handleUnion(schemas: OpenAPISchema[], ctx: ZodCodegenContext): string {
-  const members = schemas.map((s) => schemaToZodBase(s, ctx))
-  if (members.length === 1) return members[0]
-  return `z.union([${members.join(', ')}])`
+function union(members: string[]): string {
+  const unique = [...new Set(members)]
+  // Any JSON value already covers the others.
+  if (unique.includes(ANY_JSON)) return ANY_JSON
+  return unique.length === 1 ? unique[0] : `z.union([${unique.join(', ')}])`
+}
+
+function handleUnion(
+  schema: OpenAPISchema,
+  members: OpenAPISchema[],
+  ctx: ZodCodegenContext
+): string {
+  const own = ownShape(schema)
+  const shaped = members.filter(hasShape)
+  if (hasShape(own)) {
+    // Members without a shape only say which of the properties are required.
+    return shaped.length === 0
+      ? handleObject(own, ctx)
+      : handleAllOf([own, { anyOf: shaped }], ctx)
+  }
+  if (shaped.length < members.length || shaped.length === 0) return ANY_JSON
+  return union(shaped.map((member) => nestedZod(member, ctx)))
 }
 
 function applyRefinements(code: string, schema: OpenAPISchema): string {
   // Don't apply refinements to types that don't support .min()/.max()/.regex() etc.
-  // This includes z.any(), z.unknown(), z.union(...), z.literal(...), z.enum(...),
+  // This includes z.json(), z.union(...), z.literal(...), z.enum(...),
   // z.lazy(...), z.record(...), and schema references (variable names without z. prefix).
   if (
-    code === 'z.any()' ||
-    code === 'z.unknown()' ||
+    code === ANY_JSON ||
     code.startsWith('z.union(') ||
     code.startsWith('z.literal(') ||
     code.startsWith('z.enum(') ||
@@ -561,6 +721,27 @@ const RESERVED_TYPE_NAMES = new Set([
   'type',
   'import',
   'export',
+  'package',
+  'private',
+  'protected',
+  'public',
+  'static',
+  'let',
+  'yield',
+  'await',
+  'implements',
+  'default',
+  'delete',
+  'new',
+  'return',
+  'const',
+  'var',
+  'this',
+  'super',
+  'extends',
+  'in',
+  'instanceof',
+  'typeof',
 ])
 
 export function sanitizeTypeName(name: string): string {

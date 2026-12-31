@@ -23,9 +23,12 @@ const root = process.cwd()
 
 const run = (bin, args) =>
   new Promise((resolve) => {
-    spawn(bin, args, { cwd: root, stdio: 'inherit' }).on('exit', (code) =>
-      resolve(code ?? 1)
-    )
+    spawn(bin, args, { cwd: root, stdio: 'inherit' })
+      .on('error', (error) => {
+        console.error(error.message)
+        resolve(1)
+      })
+      .on('exit', (code) => resolve(code ?? 1))
   })
 
 if (command === 'compile') {
@@ -50,7 +53,7 @@ if (existsSync(join(root, 'messages'))) {
     timer = setTimeout(() => {
       compileMessages(root).catch((error) => console.error(error))
     }, 100)
-  })
+  }).on('error', (error) => console.error(error))
 }
 
 const children = [
@@ -68,4 +71,11 @@ const stop = () => children.forEach((child) => child.kill())
 process.on('SIGINT', stop)
 process.on('SIGTERM', stop)
 process.on('exit', stop)
-children.forEach((child) => child.on('exit', (code) => process.exit(code ?? 0)))
+children.forEach((child) =>
+  child
+    .on('error', (error) => {
+      console.error(error.message)
+      process.exit(1)
+    })
+    .on('exit', (code) => process.exit(code ?? 0))
+)

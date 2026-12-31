@@ -134,7 +134,7 @@ export const runCodegenChild = (
     // Passed through as ever, and kept: most failures reach only stderr, and
     // `pikku check` has to say what went wrong.
     let stderrTail = ''
-    child.stderr!.on('data', (chunk: Buffer) => {
+    child.stderr!.setEncoding('utf8').on('data', (chunk: string) => {
       if (options.inheritStdout) process.stderr.write(chunk)
       stderrTail = (stderrTail + chunk).slice(-MAX_FAILURE_OUTPUT)
     })

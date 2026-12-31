@@ -246,7 +246,9 @@ const runIn = (
     const out: Buffer[] = []
     let stderr = ''
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk))
-    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk))
+    child.stderr
+      .setEncoding('utf8')
+      .on('data', (chunk: string) => (stderr += chunk))
     child.once('error', (error) =>
       done({ code: null, stdout: Buffer.concat(out), stderr: error.message })
     )

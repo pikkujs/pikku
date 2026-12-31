@@ -11,7 +11,8 @@ export const STUDIO_SESSION = {
 
 /**
  * The root of every scope the functions of a wired addon require, so the Studio
- * session can use the addons the project wires. Never the wildcard.
+ * session can use the addons the project wires. Never the wildcard, nor
+ * `messaging`: its whole root would also let Studio send (`messagingScopes`).
  */
 const wiredAddonScopeRoots = () => {
   const roots = new Set<string>()
@@ -21,7 +22,7 @@ const wiredAddonScopeRoots = () => {
     for (const { scopes } of Object.values(meta)) {
       for (const scope of scopes ?? []) {
         const root = scope.split(':')[0]
-        if (root && root !== '*') roots.add(root)
+        if (root && root !== '*' && root !== 'messaging') roots.add(root)
       }
     }
   }
@@ -40,20 +41,21 @@ const collectionScopeRoots = () =>
     : []
 
 /** What Studio's messaging screen does: not sending a message, nor settling an unsure one. */
-const MESSAGING_SCOPES = [
-  'messaging:read',
-  'messaging:configure',
-  'messaging:retry',
-]
+const MESSAGING_SCOPES = {
+  listMessageDeliveries: 'messaging:read',
+  configureMessaging: 'messaging:configure',
+  retryMessageDelivery: 'messaging:retry',
+}
 
-/** Those of `MESSAGING_SCOPES` the project's own functions require. */
+/**
+ * Those of `MESSAGING_SCOPES` whose function, by the name the messaging scaffold
+ * gives it, the project has. Any other function requiring such a scope grants nothing.
+ */
 const messagingScopes = () => {
-  const required = new Set(
-    Object.values(pikkuState(null, 'function', 'meta')).flatMap(
-      ({ scopes }) => scopes ?? []
-    )
-  )
-  return MESSAGING_SCOPES.filter((scope) => required.has(scope))
+  const meta = pikkuState(null, 'function', 'meta')
+  return Object.entries(MESSAGING_SCOPES)
+    .filter(([name, scope]) => meta[name]?.scopes?.includes(scope))
+    .map(([, scope]) => scope)
 }
 
 const matches = (presented: string, token: string) => {

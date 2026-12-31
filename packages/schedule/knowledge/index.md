@@ -1,13 +1,13 @@
 ---
 type: overview
 title: Knowledge
-description: Questions raised by the schedule package's in-memory scheduler
+description: How the schedule package runs delayed and recurring work
 ---
 
 # Knowledge
 
-Questions about how the schedule package runs delayed work, where the code does not say what is intended.
+The in-memory scheduler runs one-off RPCs and recurring cron jobs.
 
 <!-- pikku:knowledge-index -->
-- [questions](questions/index.md) — something asked and not yet answered
+- [decisions](decisions/index.md) — How the in-memory scheduler runs delayed work
 <!-- /pikku:knowledge-index -->

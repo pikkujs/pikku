@@ -152,6 +152,15 @@ async function digest(value: unknown) {
     b.toString(16).padStart(2, '0')
   ).join('')
 }
+/**
+ * What a delivery remembers of a route it came through. The first leaves out the
+ * destinations, so changing who else gets the message does not block this one. The
+ * second is all that versions up to 0.12.180 write and compare, for a worker still on one.
+ */
+const routeDigests = ({ destinations, ...rule }: MessageRoute) => [
+  digest(rule),
+  digest({ ...rule, destinations }),
+]
 function match(rule: MessageRoute, message: string, data: unknown) {
   const condition = rule.when
   return (
@@ -409,7 +418,9 @@ export class MessageRouter {
         routes: destination
           ? []
           : await Promise.all(
-              routes.filter((r) => r.destinations.includes(id)).map(digest)
+              routes
+                .filter((r) => r.destinations.includes(id))
+                .flatMap(routeDigests)
             ),
         content,
         status: 'pending',
@@ -618,7 +629,7 @@ export class MessageRouter {
               r.message === message &&
               r.destinations.includes(target.destination)
           )
-          .map(digest)
+          .flatMap(routeDigests)
       )
       if (!hashes.some((h) => target.routes.includes(h)))
         return finish('blocked', { reason: 'route-removed' })

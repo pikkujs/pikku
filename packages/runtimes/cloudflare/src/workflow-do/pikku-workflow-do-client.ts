@@ -29,11 +29,10 @@ interface DoStub {
   cancel(reason?: string): Promise<void>
 }
 
-const notSupported = (method: string): never => {
-  throw new Error(
+const notSupported = (method: string): Error =>
+  new Error(
     `PikkuWorkflowDoClient.${method}: not supported in DO client mode — call directly on the workflow DO instance`
   )
-}
 
 /**
  * `WorkflowService` implementation that proxies to a per-run
@@ -120,7 +119,7 @@ export class PikkuWorkflowDoClient implements WorkflowService {
       await this.getStub(id).cancel(error?.message)
       return
     }
-    notSupported('updateRunStatus')
+    throw notSupported('updateRunStatus')
   }
 
   async resumeWorkflow(runId: string): Promise<void> {
@@ -163,7 +162,7 @@ export class PikkuWorkflowDoClient implements WorkflowService {
     _rpcService: any,
     _options?: { pollIntervalMs?: number; wire?: WorkflowRunWire }
   ): Promise<unknown> {
-    return notSupported('runToCompletion')
+    throw notSupported('runToCompletion')
   }
 
   runWorkflowJob(_runId: string, _rpcService: any): Promise<void> {

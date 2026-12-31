@@ -1,5 +1,6 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { resetPikkuState } from '../../src/pikku-state.js'
 import { deliveryFailure } from '../../src/wirings/messaging/failure.js'
@@ -77,6 +78,7 @@ const setup = async (idempotent: boolean, answers: (Error | undefined)[]) => {
   return {
     router,
     deliveryId,
+    row: rows.get('shop' + deliveryId)!,
     forbid: () => (allowed = false),
     permit: () => (allowed = true),
     async dispatch(without = false) {
@@ -285,4 +287,53 @@ test('a refused connection is not proof, and a send nobody finished is unsure to
   neverAnswers = false
   const { status, reason } = await hangs.target()
   assert.deepEqual([status, reason], ['ambiguous', 'interrupted'])
+})
+
+test('who else gets a message can change while it waits, but not this route itself', async () => {
+  const b = { ...configuration.destinations[0]!, id: 'b', target: 'b' }
+  const [route] = configuration.routes
+  const [own] = route!.destinations
+  const cases: [string, MessagingConfiguration['routes'], string][] = [
+    ['another added', [{ ...route!, destinations: [own!, 'b'] }], 'delivered'],
+    ['itself removed', [{ ...route!, destinations: ['b'] }], 'blocked'],
+    [
+      'a condition added',
+      [{ ...route!, when: { field: 'text', equals: 'x' } }],
+      'blocked',
+    ],
+    ['another route instead', [{ ...route!, id: 'other' }], 'blocked'],
+  ]
+  for (const [name, routes, status] of cases) {
+    const waiting = await setup(false, [])
+    const providers = new Map([
+      ['mail', { destination: (value: unknown) => value }],
+    ])
+    await waiting.router.configure(
+      { definitions: new Map([['notice', notice]]), providers } as never,
+      'admin',
+      {
+        ...configuration,
+        destinations: [...configuration.destinations, b],
+        routes,
+      },
+      1
+    )
+    await waiting.dispatch()
+    assert.equal((await waiting.target()).status, status, name)
+    resetPikkuState()
+  }
+})
+
+test('a message is sent by a worker of the version before, and the other way round', async () => {
+  // The digest of the whole route is all the version before stores and compares.
+  const whole = createHash('sha256')
+    .update('{"destinations":["ops"],"id":"all","message":"notice"}')
+    .digest('hex')
+  const waiting = await setup(false, [])
+  const stored = JSON.parse(waiting.row.value)
+  assert.ok(stored.targets[0].routes.includes(whole))
+  stored.targets[0].routes = [whole]
+  waiting.row.value = JSON.stringify(stored)
+  await waiting.dispatch()
+  assert.equal((await waiting.target()).status, 'delivered')
 })

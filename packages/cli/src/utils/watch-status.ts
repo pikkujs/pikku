@@ -30,6 +30,8 @@ export type WatchStatus = {
   typecheckDirs: string[]
   /** Frontend route directories and trees; older status files have none. */
   routePaths?: string[]
+  /** Files the project's compilers read besides source files. */
+  codegenFiles?: string[]
   /** It reruns on SIGUSR2, which would end a watcher that doesn't handle it. */
   wakes?: boolean
   /** Whether codegen runs the data-classification lint; a result without it cannot answer `check --security`. */
@@ -116,7 +118,7 @@ const isSkippedBelow = (
 
 export type WatchedDirs = Pick<
   WatchStatus,
-  'codegenDirs' | 'typecheckDirs' | 'routePaths'
+  'codegenDirs' | 'typecheckDirs' | 'routePaths' | 'codegenFiles'
 >
 
 /** `tsr.config.json` names the routes directory and tree, so editing it moves them. */
@@ -133,6 +135,7 @@ export const classifyChange = (
   path: string,
   dirs: WatchedDirs
 ): 'codegen' | 'messages' | 'routes' | 'typecheck' | null => {
+  if (dirs.codegenFiles?.includes(path)) return 'codegen'
   if (isSkippedBelow(path, dirs)) return null
   if (dirs.routePaths?.some((root) => insideRoot(path, root) !== null)) {
     return 'routes'
@@ -146,7 +149,7 @@ export const classifyChange = (
 }
 
 export const isIgnoredByWatcher = (path: string, dirs: WatchedDirs): boolean =>
-  isSkippedBelow(path, dirs)
+  !dirs.codegenFiles?.includes(path) && isSkippedBelow(path, dirs)
 
 export type FileChange = { path: string; mtimeMs: number }
 
@@ -194,6 +197,7 @@ export const findChangesSince = (
     ...dirs.codegenDirs,
     ...dirs.typecheckDirs,
     ...(dirs.routePaths ?? []),
+    ...(dirs.codegenFiles ?? []),
   ])
   for (const root of roots) {
     // A route path is a directory or the tree file, and may lie outside every root.

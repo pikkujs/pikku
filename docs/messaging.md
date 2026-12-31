@@ -205,7 +205,7 @@ const messagingHost = createMessagingHost({
 })
 ```
 
-Under `pikku dev`, Studio calls these functions as the principal `studio`, with the scopes to read, configure and retry. `resolve` must return a router for that session and `authorize` must accept that principal, or Studio's messaging screen is refused.
+Under `pikku dev`, Studio calls these functions as the principal `studio`, with the scopes to read, configure and retry. `resolve` must return a router for that session and `authorize` must accept that principal, or Studio's messaging screen is refused. Accept it only in development, and only for `read`, `configure` and `retry`: it never sends or reconciles. Studio gets those scopes only when the app has the functions this scaffold generates, recognized by name. It can then call any function that requires one of them. Another function that requires a `messaging` scope, yours or an addon's, does not give Studio that scope.
 
 The resolver must check current membership and return one router for the authenticated session or undefined. The worker enumerates trusted partitions independently of requests. The scheduler calls `flush()` once per minute. For urgent delivery also invoke it from a worker on enqueue. Keep the scheduler for recovery. Each pass attempts up to 100 recipients per partition, rotating through due deliveries and processing up to eight jobs concurrently.
 
