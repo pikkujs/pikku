@@ -284,6 +284,15 @@ export const ADMIN_SCOPE_TREE = {
           },
         },
       },
+      rateLimits: {
+        description: 'Rate limits',
+        scopes: {
+          read: {
+            description:
+              'See how many calls each route or tool refused, and when',
+          },
+        },
+      },
       timeSeries: {
         description: 'Recorded readings over time',
         scopes: {
