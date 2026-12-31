@@ -22,7 +22,11 @@ export class InMemoryRateLimitService implements RateLimitService {
   /** Hour to scope to how many hits it refused. */
   private refused = new Map<number, Map<string, number>>()
 
-  constructor(private now: () => number = Date.now) {}
+  readonly refusalsSince: number
+
+  constructor(private now: () => number = Date.now) {
+    this.refusalsSince = now()
+  }
 
   async hit(
     key: string,
