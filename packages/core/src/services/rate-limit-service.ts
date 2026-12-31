@@ -35,6 +35,11 @@ export interface RateLimitService {
    * {@link RATE_LIMIT_REFUSAL_DAYS} days. A store without it keeps none.
    */
   refusals?(q: { since: number }): Promise<RateLimitRefusals[]>
+  /**
+   * When the totals begin, in epoch milliseconds, for a store that loses them
+   * with its process. Before it, no refusals means nothing was kept.
+   */
+  readonly refusalsSince?: number
 }
 
 export type RateLimitRefusals = {
