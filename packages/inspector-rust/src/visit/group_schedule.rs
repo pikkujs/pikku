@@ -58,6 +58,14 @@ impl Context<'_> {
         }
         o.set_str("name", &name);
         o.set("schedule", prop_value(&schedule));
+        if let Some(binding) = super::util_shared::literal_named_property(obj, "serviceAccount") {
+            let value = tsutil::unwrap_as(binding.initializer().unwrap());
+            if !ast::is_string_literal(value) || value.text().is_empty() {
+                self.log.critical(codes::INVALID_VALUE, format!("Scheduled task '{name}' requires a literal service account name."));
+                return;
+            }
+            o.set_str("serviceAccount", value.text());
+        }
         o.set_common(&cm);
         o.set("middleware", middleware_value(&middleware));
         self.state.scheduled_tasks.meta.set(name.clone(), o.raw());

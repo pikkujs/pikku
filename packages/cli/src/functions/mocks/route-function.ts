@@ -1,6 +1,6 @@
 import { httpRouter } from '@pikku/core/http'
 import { pikkuState } from '@pikku/core/state'
-import { exposedAddonFunction } from './addon-functions.js'
+import { exposedAddonFunction, type RemoteContract } from './addon-functions.js'
 
 const own = <T>(record: Record<string, T> | undefined, key: string) =>
   record && Object.hasOwn(record, key) ? record[key] : undefined
@@ -20,7 +20,8 @@ const own = <T>(record: Record<string, T> | undefined, key: string) =>
 export const rpcNameOfRoute = (
   method: string,
   path: string,
-  header: (name: string) => string | null | undefined
+  header: (name: string) => string | null | undefined,
+  remoteContract?: RemoteContract
 ): string | undefined => {
   if (header('upgrade') || /text\/event-stream/i.test(header('accept') ?? ''))
     return undefined
@@ -50,7 +51,7 @@ export const rpcNameOfRoute = (
   }
   // A project route that references an addon function (`ref('studio:account')`)
   // carries the namespaced id and no `packageName`; that id is the rpc name.
-  if (exposedAddonFunction(funcId)) return funcId
+  if (exposedAddonFunction(funcId, remoteContract)) return funcId
   const rpcs = pikkuState(null, 'rpc', 'meta') as Record<string, string>
   if (own(rpcs, funcId) === funcId) return funcId
   return Object.keys(rpcs).find((name) => own(rpcs, name) === funcId)

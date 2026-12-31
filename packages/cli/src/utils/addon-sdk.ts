@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import { computeContractHash, TypesMap } from '@pikku/inspector'
 import { parseVersionedId } from '@pikku/core/utils'
+import { ADDON_SDK_TARBALL_SUFFIX } from './watch-status.js'
 
 /**
  * An addon SDK is the types-only contract a `wireRemoteAddon` consumer builds
@@ -318,7 +319,7 @@ export const aggregateContractHash = (
 
 /** `@scope/name` at `1.2.3` → `scope-name-1.2.3.sdk.tgz`, after `npm pack`'s naming. */
 export const sdkTarballName = (name: string, version: string) =>
-  `${name.replace(/^@/, '').replace(/\//g, '-')}-${version}.sdk.tgz`
+  `${name.replace(/^@/, '').replace(/\//g, '-')}-${version}${ADDON_SDK_TARBALL_SUFFIX}`
 
 export interface PackageInfo {
   name: string

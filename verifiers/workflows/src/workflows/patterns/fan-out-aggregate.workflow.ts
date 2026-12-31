@@ -3,7 +3,7 @@
  * Demonstrates fan-out, collect, and aggregate patterns
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Fan-out and aggregate workflow

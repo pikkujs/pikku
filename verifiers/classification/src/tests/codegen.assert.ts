@@ -389,7 +389,11 @@ describe('DB codegen — classification brands', () => {
     )
 
     const zod = await readFile(join(dir, '.pikku', 'db', 'zod.gen.ts'), 'utf-8')
-    assert.match(zod, /createdAt: z\.date\(\)/, 'date kind wins; no z.email()')
+    assert.match(
+      zod,
+      /createdAt: z\.coerce\.date\(\)/,
+      'date kind wins; no z.email()'
+    )
     assert.doesNotMatch(
       zod,
       /z\.email\(\)/,

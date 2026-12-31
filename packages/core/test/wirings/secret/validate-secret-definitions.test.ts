@@ -229,6 +229,29 @@ describe('validateAndBuildSecretDefinitionsMeta', () => {
     assert.strictEqual(result['sampleApi']!.optional, true)
     assert.strictEqual(result['stripe']!.optional, undefined)
   })
+  test('carries hostProvided into the meta so a console does not ask for it', () => {
+    const result = validateAndBuildSecretDefinitionsMeta(
+      [
+        {
+          name: 'proxy',
+          displayName: 'Proxy',
+          secretId: 'PROXY',
+          hostProvided: true,
+          sourceFile: 'a.ts',
+        },
+        {
+          name: 'stripe',
+          displayName: 'Stripe',
+          secretId: 'STRIPE_KEY',
+          sourceFile: 'a.ts',
+        },
+      ] as any,
+      new Map()
+    )
+    assert.strictEqual(result['proxy']!.hostProvided, true)
+    assert.strictEqual(result['stripe']!.hostProvided, undefined)
+  })
+
   test('carries generate into the meta so the deployment can create the value', () => {
     const result = validateAndBuildSecretDefinitionsMeta(
       [

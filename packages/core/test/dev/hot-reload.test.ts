@@ -92,7 +92,10 @@ const writeFunctionModule = async (
 
 describe('pikkuDevReloader', { concurrency: false }, () => {
   let tmpDir: string
-  let reloader: { close: () => void } | undefined
+  let reloader:
+    | { close: () => void }
+    | Awaited<ReturnType<typeof pikkuDevReloader>>
+    | undefined
   let mockLogger: ReturnType<typeof createMockLogger>
 
   beforeEach(async () => {
@@ -117,6 +120,68 @@ describe('pikkuDevReloader', { concurrency: false }, () => {
     reloader?.close()
     reloader = undefined
     await rm(tmpDir, { recursive: true, force: true })
+  })
+
+  // Needs no file watcher: what codegen lists and the process lacks is imported
+  // on request, which is the point when a watcher missed the file (DEV-246).
+  test('importMissing registers a function codegen lists and the process never loaded', async () => {
+    reloader = await pikkuDevReloader({
+      srcDirectories: [tmpDir],
+      logger: mockLogger,
+    })
+    await mkdir(join(tmpDir, 'functions'), { recursive: true })
+    await writeFunctionModule(
+      join(tmpDir, 'functions'),
+      'probeAdded.ts',
+      '{ added: true }'
+    )
+    const functions = pikkuState(null, 'function', 'functions')
+    assert.equal(functions.has('probeAdded'), false)
+
+    const imported = await reloader.importMissing([
+      [
+        'probeAdded',
+        {
+          path: join(tmpDir, 'functions', 'probeAdded.ts'),
+          exportedName: 'probeAdded',
+        },
+      ],
+    ])
+
+    assert.deepEqual(imported, ['probeAdded'])
+    assert.deepEqual(
+      await functions.get('probeAdded')!.func({} as any, {}, {} as any),
+      { added: true }
+    )
+  })
+
+  test('importMissing leaves registered functions and files outside the sources alone', async () => {
+    addFunction('kept', { func: async () => 'old' })
+    await writeFunctionModule(tmpDir, 'kept.ts', "'new'")
+    const outside = await mkdtemp(join(tmpdir(), 'pikku-hot-reload-outside-'))
+    await writeFunctionModule(outside, 'elsewhere.ts', "'outside'")
+    try {
+      reloader = await pikkuDevReloader({
+        srcDirectories: [tmpDir],
+        logger: mockLogger,
+      })
+      const imported = await reloader.importMissing([
+        ['kept', { path: join(tmpDir, 'kept.ts'), exportedName: 'kept' }],
+        [
+          'elsewhere',
+          { path: join(outside, 'elsewhere.ts'), exportedName: 'elsewhere' },
+        ],
+      ])
+      const functions = pikkuState(null, 'function', 'functions')
+      assert.deepEqual(imported, [])
+      assert.equal(
+        await functions.get('kept')!.func({} as any, {}, {} as any),
+        'old'
+      )
+      assert.equal(functions.has('elsewhere'), false)
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
   })
 
   test('should hot-reload a function and pick up new return value', async (t) => {
@@ -154,6 +219,34 @@ describe('pikkuDevReloader', { concurrency: false }, () => {
           l.message.includes('Hot-reloaded') && l.message.includes('myFunc')
       )
     assert.ok(reloadLog, 'Should log hot-reload message')
+  })
+
+  test('a function runs again when a file it imports changes, generated or not', async (t) => {
+    if (!(await ensureRecursiveWatchAvailable(t, tmpDir))) return
+
+    const write = (name: string, source: string) =>
+      writeFile(join(tmpDir, name), source)
+    await write('text.gen.ts', `export const text = 'one'`)
+    await write('helper.ts', `export const mark = '!'`)
+    await write(
+      'greet.function.ts',
+      `import { text } from './text.gen.js'\nimport { mark } from './helper.js'\nconst pikkuFunc = (config) => config\nexport const greet = pikkuFunc({ func: async () => text + mark })`
+    )
+    reloader = await pikkuDevReloader({
+      srcDirectories: [tmpDir],
+      logger: mockLogger,
+    })
+    const said = () =>
+      pikkuState(null, 'function', 'functions')
+        .get('greet')
+        ?.func({} as any, {}, {} as any)
+
+    await write('text.gen.ts', `export const text = 'two'`)
+    await wait(300)
+    assert.equal(await said(), 'two!')
+    await write('helper.ts', `export const mark = '?'`)
+    await wait(300)
+    assert.equal(await said(), 'two?')
   })
 
   test('a leftover compiled .js never shadows the edited source', async (t) => {

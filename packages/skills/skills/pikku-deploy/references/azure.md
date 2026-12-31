@@ -1,7 +1,7 @@
 # Azure Functions
 
 ```bash
-yarn add @pikku/azure-functions @azure/functions
+bun add @pikku/azure-functions @azure/functions
 ```
 
 `createAzureHandler(factories, handlerTypes)` is the entry point, returning
@@ -18,38 +18,6 @@ implemented` — do not plan a deployment around it.
 Two naming traps: the logger is `AzInvocationLogger`, not
 `PikkuAzFunctionsLogger`; and `PikkuAZTimerRequest(context, data)` accepts the
 context argument and ignores it.
-
-## Registering handlers
-
-```typescript
-import { app } from '@azure/functions'
-import { createAzureHandler } from '@pikku/azure-functions'
-import { createConfig, createSingletonServices } from './services.js'
-import './.pikku/pikku-bootstrap.gen.js'
-
-const handlers = createAzureHandler({ createConfig, createSingletonServices }, [
-  'fetch',
-  'queue',
-  'scheduled',
-])
-
-app.http('api', {
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  route: '{*path}',
-  handler: handlers.http as any,
-})
-
-app.storageQueue('queue', {
-  queueName: 'my-queue',
-  connection: 'AzureWebJobsStorage',
-  handler: handlers.queue as any,
-})
-
-app.timer('scheduler', {
-  schedule: '0 */5 * * * *',
-  handler: handlers.timer as any,
-})
-```
 
 Note the key names: `handlerTypes` uses **`scheduled`**, but the handler it
 returns is **`timer`**.

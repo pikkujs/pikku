@@ -20,7 +20,7 @@ const QUIET: UpdateStatus[] = ['current', 'linked']
 const isRemoteAddon = (entry: UpdateEntry) => entry.field === 'wireRemoteAddon'
 
 /**
- * `pikku update` never writes source, so a versioned wireRemoteAddon that is
+ * A versioned wireRemoteAddon is not a codemod's to move, so one that is
  * behind gets the exact edit to make instead.
  */
 const remoteAddonEdit = (entry: UpdateEntry): string | null => {
@@ -117,6 +117,17 @@ export const renderUpdate = (
         )
       )
     }
+  }
+
+  if (result.codemods.length > 0) {
+    console.log()
+    console.log(
+      `${applied ? 'Rewritten' : 'Source to rewrite'} (${result.codemods.length} file${result.codemods.length !== 1 ? 's' : ''})`
+    )
+    for (const { file, codemods } of result.codemods) {
+      console.log(`  ${file} ${dim(codemods.join(', '))}`)
+    }
+    if (!applied) console.log(dim('   run `pikku update --update` to rewrite'))
   }
 
   console.log('─'.repeat(40))

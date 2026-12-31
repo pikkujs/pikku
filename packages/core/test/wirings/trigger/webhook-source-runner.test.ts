@@ -1,6 +1,7 @@
 import { beforeEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
+import { createTrace } from '../../../src/trace.js'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import {
   type CoreTriggerWebhookSource,
@@ -169,6 +170,23 @@ describe('receiveWebhookSourceRequest', () => {
       source: 'shop',
       event: { name: '', data: { amount: 5 } },
     })
+  })
+
+  test('the receiver has its own span under the HTTP request', async () => {
+    const trace = createTrace()
+    const wire = { ...httpWire({}), trace }
+    setWebhookSourceMeta({ name: 'shop', receive: 'shop:receive' })
+    let called = false
+    registerFunction('shop:receive', (_services, _request, child) => {
+      called = true
+      assert.equal(child.trace.traceId, trace.traceId)
+      assert.equal(child.trace.parentSpanId, trace.spanId)
+      assert.notEqual(child.trace.spanId, trace.spanId)
+      assert.equal(child.http, wire.http)
+    })
+    await receiveWebhookSourceRequest('shop', wire)
+    assert.ok(called)
+    assert.equal(wire.trace, trace)
   })
 
   test('answers a handshake without queueing', async () => {

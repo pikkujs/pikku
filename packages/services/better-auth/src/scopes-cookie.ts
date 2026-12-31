@@ -162,18 +162,14 @@ export const scopesCookieCache = ({
       if (value.length > MAX_COOKIE_VALUE_LENGTH) {
         return
       }
-      response.cookie(
-        SCOPES_COOKIE,
-        value,
-        {
-          httpOnly: true,
-          path: '/',
-          maxAge: ttlSeconds,
-          ...(crossSite
-            ? { sameSite: 'none', secure: true, partitioned: true }
-            : { sameSite: 'lax', secure: !insecureAllowed }),
-        }
-      )
+      response.cookie(SCOPES_COOKIE, value, {
+        httpOnly: true,
+        path: '/',
+        maxAge: ttlSeconds,
+        ...(crossSite
+          ? { sameSite: 'none', secure: true, partitioned: true }
+          : { sameSite: 'lax', secure: !insecureAllowed }),
+      })
     },
   }
 }

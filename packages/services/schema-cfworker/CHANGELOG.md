@@ -1,3 +1,72 @@
+## 0.12.12
+
+### Patch Changes
+
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- Updated dependencies [7e59d26]
+- Updated dependencies [f94d02a]
+- Updated dependencies [1ecc75b]
+- Updated dependencies [382dc58]
+- Updated dependencies [7762181]
+- Updated dependencies [3d3decf]
+- Updated dependencies [38efe5f]
+- Updated dependencies [43af444]
+- Updated dependencies [7762181]
+- Updated dependencies [7d89452]
+- Updated dependencies [1106fa4]
+- Updated dependencies [81b4e3a]
+- Updated dependencies [b7795e4]
+- Updated dependencies [bc2d77d]
+- Updated dependencies [38efe5f]
+- Updated dependencies [db3652b]
+- Updated dependencies [fe5ce90]
+- Updated dependencies [1ec5dbd]
+- Updated dependencies [1106fa4]
+- Updated dependencies [a001d76]
+- Updated dependencies [b144576]
+  - @pikku/core@0.12.176
+
+## 0.12.11
+
+### Patch Changes
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- Updated dependencies [757c808]
+- Updated dependencies [eeb87ec]
+- Updated dependencies [c4b5307]
+- Updated dependencies [d758611]
+- Updated dependencies [13806d4]
+- Updated dependencies [92388cb]
+- Updated dependencies [c338992]
+- Updated dependencies [f3e1500]
+- Updated dependencies [05597fd]
+- Updated dependencies [cb15d73]
+  - @pikku/core@0.12.171
+
+## 0.12.10
+
+### Patch Changes
+
+- 59a6219: Collections: a refused write says which value, a delete says what still uses the record, and images can be public. The schema services (ajv and cfworker) report every problem, not the first, and an `UnprocessableContentError` now carries `payload.fields` with each value's path, the rule it broke and the limit it crossed. Core's `FieldRule` holds only the schema rules and `invalid`; the rules only collections break, and the shape of their `ConflictError` payload, are `CollectionFieldRule`, `CollectionFieldProblem`, `CollectionConflictPayload` and `CollectionLinkCount` in `@pikku/core/collections`. Generated collection writes answer the same way for a link to a record that is gone (`linkGone`), an image that is missing, the wrong type, too big or broken, a patch that changes nothing, and a unique value that is taken (a `ConflictError` naming the field). A required text column refuses the empty and the blank, also when it sets its own `minLength`. The schema services keep a failure no named rule covers (`maxItems`, `not`) as `invalid`, and cfworker reads a limit behind a `$ref`. A delete of a record other tables point at answers `ConflictError` with `payload.linked` (collection, label, field, count; the first two are null where the caller may not read that collection); `describeCollections` adds `linkedFrom` and a `functions.links` read that counts them (only collections the caller may read, so a zero count does not promise the delete). A record that points at itself does not block its own delete. A collection with `publicRead: true` gives its image fields public links that do not expire (an image field may say `public` itself, and it must be true or false; images already stored stay private when a collection switches to public); lists carry `previewUrls`; a replaced or deleted image file is not deleted by the write: its key is recorded in the audit log as `collections.image.released` (when the app has one) for a later sweep to re-check and remove, because checking that no row names a key and deleting it cannot be one step, and a write that attaches the key in between would lose its file (the sweep itself is not built yet); and `pikku dev` and `pikku serve` raise the upload size limit to the largest image `maxBytes`. A relation, money or image field with no label of its own drops the ending that says how it is stored (`pageId` is Page, `amountMinor` is Amount, `imageUrl` is Image), so an existing app's generated labels change when it regenerates.
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- Updated dependencies [b6537c1]
+- Updated dependencies [1f7bcb9]
+- Updated dependencies [aaa22ea]
+- Updated dependencies [59a6219]
+- Updated dependencies [e212b3e]
+- Updated dependencies [5eb6060]
+- Updated dependencies [4443455]
+- Updated dependencies [659bddc]
+- Updated dependencies [5612afc]
+- Updated dependencies [d290fa8]
+- Updated dependencies [5e8129e]
+- Updated dependencies [a1667b5]
+- Updated dependencies [82b3c3e]
+- Updated dependencies [31f0f30]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+
 ## 0.12.9
 
 ### Patch Changes

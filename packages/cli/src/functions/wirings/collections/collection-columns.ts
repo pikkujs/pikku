@@ -3,11 +3,15 @@
  * and the zod each input accepts.
  */
 import { ZOD_FORMATS, type ZodFormat } from '../../db/zod-codegen.js'
-import type { CollectionImageType } from '@pikku/core/collections'
+import {
+  collectionFilterOperators,
+  type CollectionImageType,
+  type CollectionInputKind,
+  type CollectionValueKind,
+} from '@pikku/core/collections'
 import type { CollectionColumn } from './collection-model.types.js'
 
-/** The shape a value has in a request or a response, whatever the engine stores. */
-export type CollectionValueKind = 'string' | 'number' | 'boolean' | 'datetime'
+export type { CollectionValueKind }
 
 export const valueKind = (column: CollectionColumn): CollectionValueKind => {
   if (column.family === 'boolean' || column.kind === 'bool') return 'boolean'
@@ -28,6 +32,15 @@ export const outputSchema = (column: CollectionColumn): string => {
         : 'z.string()'
   return column.nullable ? `${base}.nullable()` : base
 }
+
+/**
+ * What a row carries in a column. A time is a `Date`: it travels as text, and
+ * the generated client turns it back into one before the app sees it.
+ */
+export const rowValueSchema = (column: CollectionColumn): string =>
+  valueKind(column) === 'datetime'
+    ? `z.date()${column.nullable ? '.nullable()' : ''}`
+    : outputSchema(column)
 
 // Postgres answers a value that does not fit the column's type with a server
 // error, so each one is refused here, as any other bad input.
@@ -56,7 +69,7 @@ export const operandSchema = (column: CollectionColumn): string => {
   if (column.family === 'integer') return INTEGER
   if (column.family === 'bigint') return BIGINT
   if (kind === 'number') return 'z.number()'
-  return `z.string().max(1000)${NO_NUL}`
+  return `z.string().max(200)${NO_NUL}`
 }
 
 const RANGES: Partial<Record<CollectionColumn['family'], [number, number]>> = {
@@ -76,6 +89,17 @@ const numberSchema = (column: CollectionColumn): string => {
   ].join('')
 }
 
+// A pattern or a format says itself what the text is; a minimum of 0 allows the empty.
+const isRequiredText = (column: CollectionColumn, format: string | undefined) =>
+  (column.minLength ?? 1) >= 1 &&
+  column.pattern === undefined &&
+  !format &&
+  !column.nullable &&
+  !column.hasDefault
+
+// One pattern, as a schema keeps one: no NUL character, and not only spaces.
+const NOT_BLANK = '.regex(/^(?=[^\\x00]*$)[\\s\\S]*\\S[\\s\\S]*$/)'
+
 const stringSchema = (column: CollectionColumn): string => {
   const format = column.format as ZodFormat | undefined
   return [
@@ -84,11 +108,15 @@ const stringSchema = (column: CollectionColumn): string => {
       : 'z.string()',
     format === 'url' ? WEB_URL : '',
     column.minLength !== undefined ? `.min(${column.minLength})` : '',
+    // A required text is something: neither empty nor only spaces.
+    isRequiredText(column, format) && column.minLength === undefined
+      ? '.min(1)'
+      : '',
     column.maxLength !== undefined ? `.max(${column.maxLength})` : '',
     column.pattern !== undefined
       ? `.regex(new RegExp(${JSON.stringify(column.pattern)}))`
       : '',
-    NO_NUL,
+    isRequiredText(column, format) ? NOT_BLANK : NO_NUL,
   ].join('')
 }
 
@@ -104,15 +132,17 @@ export const valueSchema = (column: CollectionColumn): string => {
   return stringSchema(column)
 }
 
-/** The filter operators that mean something for a column. */
-export const filterOperators = (column: CollectionColumn): string[] => {
-  const kind = valueKind(column)
-  if (kind === 'boolean') return ['equals']
-  const ordered =
-    !column.enum &&
-    (kind === 'number' || kind === 'datetime' || column.format === 'isoDate')
-  return ['equals', 'in', ...(ordered ? ['gt', 'gte', 'lt', 'lte'] : [])]
-}
+/** The filter operators that mean something for a column, which core decides. */
+export const filterOperators = (
+  column: CollectionColumn,
+  input: CollectionInputKind = 'text',
+  basic = false
+): string[] =>
+  collectionFilterOperators(
+    { ...column, valueKind: valueKind(column) },
+    input,
+    basic
+  )
 
 const IMAGE_EXTENSIONS: Record<CollectionImageType, string> = {
   'image/png': 'png',

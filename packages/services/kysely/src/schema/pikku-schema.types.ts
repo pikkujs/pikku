@@ -1,20 +1,5 @@
-import {
-  sql,
-  type ColumnDefinitionBuilder,
-  type CompiledQuery,
-  type CreateTableBuilder,
-  type Kysely,
-  type RawBuilder,
-} from 'kysely'
-import type {
-  ColumnAnnotation,
-  OnDelete,
-  TablesDeclaration,
-} from '@pikku/core/db'
-
-type DataTypeExpression = Parameters<
-  CreateTableBuilder<any, any>['addColumn']
->[1]
+import { sql, type CompiledQuery, type Kysely, type RawBuilder } from 'kysely'
+import type { ColumnAnnotation, TablesDeclaration } from '@pikku/core/db'
 
 /**
  * One DDL statement, bound to a database.
@@ -49,12 +34,6 @@ export type SchemaStatementFactory = (
  */
 export interface SchemaContext {
   /**
-   * Whether the connection is MySQL, which is the one engine the declarations
-   * cannot spell the same way: it refuses a `TEXT` column in a key or with a
-   * literal default, and quotes with backticks.
-   */
-  mysql: boolean
-  /**
    * A table as the surrounding DDL addresses it: `"app"."credentials"` on a
    * schema-bound connection, `"credentials"` otherwise.
    *
@@ -63,103 +42,6 @@ export interface SchemaContext {
    * physical names throughout and this is no exception.
    */
   table: (name: string) => RawBuilder<unknown>
-  /**
-   * The type of a text column that is part of a key — primary, foreign, unique
-   * or indexed. `text` everywhere but MySQL, where a key needs a bounded type.
-   */
-  key: DataTypeExpression
-  /**
-   * The type of free text of any length. `text` everywhere but MySQL, where
-   * `TEXT` stops at 64KB and these columns hold serialized state and payloads.
-   */
-  text: DataTypeExpression
-  /**
-   * A literal default for a text column. MySQL refuses one on `TEXT`, so it
-   * takes the parenthesised expression form (8.0.13+); everywhere else the
-   * literal itself.
-   */
-  defaultText: (value: string) => string | RawBuilder<unknown>
-  /**
-   * An inline `references ... on delete <onDelete>` on a column. `onDelete`
-   * defaults to `restrict`.
-   *
-   * A no-op on MySQL, which parses an inline `REFERENCES` and discards it — the
-   * constraint never exists. There the same relationship is declared once, at
-   * table level, through `foreignKeys`.
-   */
-  references: (
-    column: ColumnDefinitionBuilder,
-    target: string,
-    onDelete?: OnDelete
-  ) => ColumnDefinitionBuilder
-  /**
-   * The table-level foreign keys MySQL needs in place of inline `references`,
-   * keyed by local column to its `table.column` target and `onDelete` (default
-   * `restrict`). Identity everywhere else, where
-   * `references` has already done the work.
-   */
-  foreignKeys: (
-    table: string,
-    keys: Record<string, ForeignKeyTarget>
-  ) => <T extends CreateTableBuilder<any, any>>(builder: T) => T
-}
-
-/** A foreign key target: `table.column`, with `onDelete` when it is not `restrict`. */
-export interface ForeignKeyTarget {
-  target: string
-  onDelete?: OnDelete
-}
-
-const ON_DELETE_SQL = {
-  cascade: 'cascade',
-  setNull: 'set null',
-  restrict: 'restrict',
-  noAction: 'no action',
-} as const satisfies Record<OnDelete, string>
-
-/** `onDelete` as the schema builder spells it. */
-const onDeleteAction = (onDelete: OnDelete = 'restrict') =>
-  ON_DELETE_SQL[onDelete]
-
-function buildContext(
-  schema: string | undefined,
-  mysql: boolean
-): SchemaContext {
-  const quote = mysql ? '`' : '"'
-  const name = (table: string) =>
-    schema
-      ? `${quote}${schema}${quote}.${quote}${table}${quote}`
-      : `${quote}${table}${quote}`
-  return {
-    mysql,
-    table: (table) => sql.raw(name(table)),
-    key: mysql ? sql.raw('varchar(255)') : 'text',
-    text: mysql ? sql.raw('longtext') : 'text',
-    defaultText: (value) => (mysql ? sql`(${sql.lit(value)})` : value),
-    references: (column, target, onDelete) =>
-      mysql
-        ? column
-        : column.references(target).onDelete(onDeleteAction(onDelete)),
-    foreignKeys: (table, keys) => (builder) =>
-      mysql
-        ? (Object.entries(keys).reduce(
-            (acc, [column, { target, onDelete }]) => {
-              const [targetTable, targetColumn] = target.split('.') as [
-                string,
-                string,
-              ]
-              return acc.addForeignKeyConstraint(
-                `${table}_${column}_fk`,
-                [column],
-                targetTable,
-                [targetColumn],
-                (fk) => fk.onDelete(onDeleteAction(onDelete))
-              )
-            },
-            builder as CreateTableBuilder<any, any>
-          ) as typeof builder)
-        : builder,
-  }
 }
 
 /**
@@ -168,10 +50,9 @@ function buildContext(
  * Identifiers are quoted rather than interpolated bare so a schema named after
  * a reserved word still compiles.
  */
-export const schemaContext = (
-  schema: string | undefined,
-  options: { mysql?: boolean } = {}
-): SchemaContext => buildContext(schema, options.mysql ?? false)
+export const schemaContext = (schema: string | undefined): SchemaContext => ({
+  table: (table) => sql.raw(schema ? `"${schema}"."${table}"` : `"${table}"`),
+})
 
 /**
  * The physical types of the columns named in `requires`, keyed `table.column`.

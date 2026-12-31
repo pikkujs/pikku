@@ -3,7 +3,7 @@
  * Demonstrates retry patterns with exponential backoff
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Retry with exponential backoff workflow

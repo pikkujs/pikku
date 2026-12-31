@@ -2,6 +2,24 @@ import type { PikkuHTTPRequest } from './http.types.js'
 import type { PikkuHTTPResponse } from './http.types.js'
 import { PikkuFetchHTTPResponse } from './pikku-fetch-http-response.js'
 
+/** A parsed query nests `a.b=1` and may hold a repeated name as a list; this writes both back as they came. */
+const appendQuery = (
+  params: URLSearchParams,
+  key: string,
+  value: unknown
+): void => {
+  if (value === undefined || value === null) return
+  if (Array.isArray(value)) {
+    for (const item of value) appendQuery(params, key, item)
+  } else if (typeof value === 'object') {
+    for (const [name, item] of Object.entries(value)) {
+      appendQuery(params, `${key}.${name}`, item)
+    }
+  } else {
+    params.append(key, String(value))
+  }
+}
+
 /**
  * Converts a {@link PikkuHTTPRequest} into a web `Request`, for handing it to a library that speaks the fetch API.
  *
@@ -18,11 +36,8 @@ export function toWebRequest(req: PikkuHTTPRequest, baseUrl?: string): Request {
     req.header('x-forwarded-host') ?? req.header('host') ?? 'localhost'
   const url = new URL(req.path(), baseUrl ?? `${proto}://${host}`)
 
-  const query = req.query()
-  for (const [key, value] of Object.entries(query)) {
-    if (value != null) {
-      url.searchParams.set(key, String(value))
-    }
+  for (const [key, value] of Object.entries(req.query())) {
+    appendQuery(url.searchParams, key, value)
   }
 
   const headers = new Headers(req.headers())
@@ -146,7 +161,7 @@ export async function applyWebResponse(
   res: PikkuHTTPResponse,
   webResponse: Response
 ): Promise<void> {
-  res.status(webResponse.status)
+  if (res.statusCode !== webResponse.status) res.status(webResponse.status)
 
   const setCookieValues = collectSetCookieHeaders(webResponse)
 

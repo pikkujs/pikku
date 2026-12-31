@@ -143,6 +143,8 @@ export class CollectionTestApp {
       // Far from UTC, so a time read or written in the server's zone shows.
       TZ: 'Pacific/Auckland',
       PIKKU_STUDIO_TOKEN: this.studioToken,
+      // The app keeps content, so it has to be given its signing secret.
+      PIKKU_CONTENT_SIGNING_KEY: 'collection-app-test-content-signing-key',
     }
   }
 
@@ -322,7 +324,16 @@ export class CollectionTestApp {
     this.url = `http://127.0.0.1:${port}`
     await this.serve(
       'node',
-      [cli, 'dev', '--no-watch', '--no-frontends', '--port', String(port)],
+      [
+        cli,
+        'dev',
+        '--no-watch',
+        '--no-frontends',
+        '--port',
+        String(port),
+        '--platform-services',
+        './src/platform.ts',
+      ],
       this.env
     )
   }
@@ -361,13 +372,24 @@ export class CollectionTestApp {
    * Build the standalone deploy bundle. `plan` stays on this machine: it builds
    * and compares with an empty deployment, and applies nothing.
    */
-  async bundle() {
+  async bundle({ splitting = false } = {}) {
+    const configPath = join(this.dir, 'pikku.config.json')
+    const config = JSON.parse(await readFile(configPath, 'utf-8'))
+    config.deploy = { ...config.deploy, splitting }
+    await writeFile(configPath, JSON.stringify(config, null, 2), 'utf-8')
     // The driver a standalone build opens SQLite with.
     await symlink(
       join(packageRoot, '../services/kysely-bun-sqlite'),
       join(this.dir, 'node_modules/@pikku/kysely-bun-sqlite')
     )
-    await this.pikkuOk('deploy', 'plan', '--provider', 'standalone')
+    await this.pikkuOk(
+      'deploy',
+      'plan',
+      '--provider',
+      'standalone',
+      '--platform-services',
+      './src/platform.ts'
+    )
     return join(this.dir, '.deploy/standalone/collection-test-app/bundle.js')
   }
 

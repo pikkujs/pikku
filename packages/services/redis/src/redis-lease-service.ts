@@ -43,6 +43,16 @@ if current[1] ~= ARGV[1] or current[2] ~= ARGV[2] then return 0 end
 return redis.call('DEL', KEYS[1])
 `
 
+/**
+ * Releasing deletes the hash but not the token counter, which must outlive it
+ * so a key taken again gets a higher token. Once a key will not be taken again,
+ * the counter goes too, unless someone holds the key since.
+ */
+const FORGET = `
+if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+return redis.call('DEL', KEYS[2])
+`
+
 const GET = `${NOW_MS}
 local current = redis.call('HMGET', KEYS[1], 'holder', 'token')
 if not current[1] then return false end
@@ -131,6 +141,16 @@ export class RedisLeaseService implements LeaseService {
       lease.holder,
       String(lease.token)
     )
+  }
+
+  async forget(lease: Lease): Promise<void> {
+    await this.forgetReleased([lease.key])
+  }
+
+  async forgetReleased(keys: string[]): Promise<void> {
+    for (const key of keys) {
+      await this.redis.eval(FORGET, 2, this.leaseKey(key), this.tokenKey(key))
+    }
   }
 
   async get(key: string): Promise<Lease | null> {

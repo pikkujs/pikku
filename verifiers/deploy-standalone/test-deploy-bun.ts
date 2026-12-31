@@ -3,13 +3,13 @@
  *
  * Runs `pikku deploy plan --provider standalone`, asserts the
  * generated entry targets PikkuBunServer (not the node http server), then
- * compiles the bundle into a self-contained executable with
- * `bun build --compile` and hits its endpoints.
+ * applies the plan with the standalone adapter and hits the executable’s endpoints.
  *
  * The compile + runtime checks are skipped (not failed) when `bun` is not on
  * PATH, so the entry-generation assertions still run on a bun-less host.
  */
 
+import { randomBytes } from 'node:crypto'
 import { execFileSync, spawn } from 'child_process'
 import { execCli } from '../exec-cli.js'
 import {
@@ -18,7 +18,6 @@ import {
   existsSync,
   readdirSync,
   mkdirSync,
-  symlinkSync,
   statSync,
   rmSync,
 } from 'fs'
@@ -128,9 +127,41 @@ if (patchedAppConfig === originalAppConfig)
 const restoreAppConfig = () => writeFileSync(APP_CONFIG_FILE, originalAppConfig)
 process.on('exit', restoreAppConfig)
 writeFileSync(APP_CONFIG_FILE, patchedAppConfig)
+pinnedConfig.content = { buckets: ['documents'] }
+// The frontend already owns /assets.
+pinnedConfig.backends.app.content = {
+  buckets: ['documents'],
+  assetUrlPrefix: '/documents',
+}
 pinnedConfig.backends.app.deploy = {
   ...pinnedConfig.backends.app.deploy,
   grouping: { strategy: 'function' },
+}
+// A server-rendered frontend, laid out as TanStack Start builds one.
+const SSR_FIXTURE_DIR = join(FUNCTIONS_DIR, '.ssr-fixture')
+const restoreSsrFixture = () =>
+  rmSync(SSR_FIXTURE_DIR, { recursive: true, force: true })
+process.on('exit', restoreSsrFixture)
+mkdirSync(join(SSR_FIXTURE_DIR, 'dist', 'client', 'assets'), {
+  recursive: true,
+})
+mkdirSync(join(SSR_FIXTURE_DIR, 'dist', 'server'), { recursive: true })
+writeFileSync(
+  join(SSR_FIXTURE_DIR, 'dist', 'client', 'assets', 'app.js'),
+  'console.log("hydrate")'
+)
+writeFileSync(
+  join(SSR_FIXTURE_DIR, 'dist', 'server', 'server.js'),
+  `export default {
+  fetch: (request) =>
+    new Response('<h1>rendered ' + new URL(request.url).pathname + '</h1>', {
+      headers: { 'content-type': 'text/html' },
+    }),
+}
+`
+)
+pinnedConfig.frontends = {
+  web: { cwd: '.ssr-fixture', kind: 'ssr', serve: true },
 }
 writeFileSync(CONFIG_FILE, JSON.stringify(pinnedConfig, null, 2))
 
@@ -204,6 +235,14 @@ await check("entry: imports '@pikku/bun-server'", () => {
   if (!e.includes("from '@pikku/bun-server'"))
     throw new Error('Missing @pikku/bun-server import')
 })
+await check('entry: local content resolves its signing key at startup', () => {
+  const entry = readText(join(DEPLOY_DIR, unitName, 'entry.ts'))
+  if (
+    !entry.includes('PIKKU_CONTENT_SIGNING_KEY') ||
+    !entry.includes('localContent: __pikkuLocalContent')
+  )
+    throw new Error('Missing local content signing in the generated server')
+})
 await check('entry: no node ws wiring (native bun websockets)', () => {
   const e = readText(join(DEPLOY_DIR, unitName, 'entry.ts'))
   if (e.includes("from 'ws'") || e.includes('WebSocketServer'))
@@ -225,7 +264,7 @@ const port = await getFreePort()
 // Probe over loopback; binding stays 0.0.0.0 (HOST below) but fetching
 // 0.0.0.0 as a client target is unreliable on macOS/Windows.
 const clientHost = '127.0.0.1'
-const binaryPath = join(DEPLOY_DIR, unitName, 'server')
+const binaryPath = join(DEPLOY_DIR, unitName + '-dist', unitName)
 
 let serverProc: ReturnType<typeof spawn> | null = null
 
@@ -234,6 +273,16 @@ const readHookLog = (): string[] =>
   existsSync(HOOK_LOG)
     ? readFileSync(HOOK_LOG, 'utf-8').trim().split('\n').filter(Boolean)
     : []
+
+async function stopBinary() {
+  const proc = serverProc
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return
+  const closed = new Promise<void>((resolve) =>
+    proc.once('close', () => resolve())
+  )
+  proc.kill('SIGKILL')
+  await closed
+}
 
 async function startBinary(): Promise<void> {
   rmSync(HOOK_LOG, { force: true })
@@ -346,24 +395,37 @@ async function runToExit(
 if (!BUN_AVAILABLE) {
   console.log('bun not found on PATH — skipping compile + runtime checks.\n')
 } else {
-  await check('compile: bun build --compile produces an executable', () => {
-    execFileSync(
-      'bun',
-      [
-        'build',
-        '--compile',
-        `--outfile=${binaryPath}`,
-        join(DEPLOY_DIR, unitName, 'bundle.js'),
-      ],
-      { stdio: 'pipe' }
-    )
-    if (!existsSync(binaryPath)) throw new Error('No binary emitted')
-    const s = statSync(binaryPath)
-    if (s.size < 1024 * 1024)
-      throw new Error(`Binary too small: ${(s.size / 1024).toFixed(0)}KB`)
-  })
+  await check(
+    'compile: applying the standalone plan produces an executable',
+    () => {
+      execCli(
+        `node ${PIKKU_BIN} deploy apply --provider standalone --from-plan`,
+        {
+          cwd: FUNCTIONS_DIR,
+          timeout: 300_000,
+        }
+      )
+      if (!existsSync(binaryPath)) throw new Error('No binary emitted')
+      const s = statSync(binaryPath)
+      if (s.size < 1024 * 1024)
+        throw new Error(`Binary too small: ${(s.size / 1024).toFixed(0)}KB`)
+    }
+  )
 
   if (existsSync(binaryPath)) {
+    process.env.PIKKU_DATA_DIR = join(DEPLOY_DIR, 'data')
+    process.env.PIKKU_CONTENT_SIGNING_KEY =
+      randomBytes(32).toString('base64url')
+    await check('runtime: missing content key stops startup', async () => {
+      const result = await runToExit({ PIKKU_CONTENT_SIGNING_KEY: '' })
+      if (
+        result.code !== 1 ||
+        !result.output.includes('PIKKU_CONTENT_SIGNING_KEY')
+      )
+        throw new Error(
+          'A standalone content server must require its signing key'
+        )
+    })
     try {
       await startBinary()
 
@@ -374,6 +436,23 @@ if (!BUN_AVAILABLE) {
         if (!body.todos)
           throw new Error(`Missing todos: ${JSON.stringify(body)}`)
       })
+
+      await check(
+        'runtime: validation keeps the public error name',
+        async () => {
+          const res = await fetch(`http://${clientHost}:${port}/todos`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          })
+          const body = (await res.json()) as { name?: string }
+          if (res.status !== 422 || body.name !== 'UnprocessableContentError') {
+            throw new Error(
+              `Unexpected error ${res.status}: ${JSON.stringify(body)}`
+            )
+          }
+        }
+      )
 
       await check('runtime: POST /rpc/greet returns greeting', async () => {
         const res = await fetch(`http://${clientHost}:${port}/rpc/greet`, {
@@ -393,6 +472,27 @@ if (!BUN_AVAILABLE) {
         ) {
           throw new Error(`Unexpected response: ${JSON.stringify(body)}`)
         }
+      })
+
+      await check('runtime: an unclaimed path is server-rendered', async () => {
+        const res = await fetch(`http://${clientHost}:${port}/dashboard`)
+        const body = await res.text()
+        if (body !== '<h1>rendered /dashboard</h1>')
+          throw new Error(`Unexpected response ${res.status}: ${body}`)
+      })
+
+      await check('runtime: an embedded client asset is served', async () => {
+        const res = await fetch(`http://${clientHost}:${port}/assets/app.js`)
+        const body = await res.text()
+        if (body !== 'console.log("hydrate")')
+          throw new Error(`Unexpected response ${res.status}: ${body}`)
+      })
+
+      await check('runtime: /api/todos reaches the backend', async () => {
+        const res = await fetch(`http://${clientHost}:${port}/api/todos`)
+        const body = (await res.json()) as Record<string, unknown>
+        if (!body.todos)
+          throw new Error(`Missing todos: ${JSON.stringify(body)}`)
       })
 
       // Cross-transport broadcast: an HTTP request publishes to a topic, and a
@@ -546,7 +646,10 @@ if (!BUN_AVAILABLE) {
         "runtime: without HOST the binary binds the app's configured hostname only",
         async () => {
           const ownPort = await getFreePort()
-          const env = { ...process.env, PORT: String(ownPort) }
+          const env: NodeJS.ProcessEnv = {
+            ...process.env,
+            PORT: String(ownPort),
+          }
           delete env.HOST
           const proc = spawn(binaryPath, [], {
             env,
@@ -751,19 +854,14 @@ if (!BUN_AVAILABLE) {
         })
       }
     } catch (e) {
-      if (!results.some((r) => r.name.startsWith('runtime:'))) {
-        failures++
-        results.push({
-          name: 'runtime: binary start',
-          passed: false,
-          error: (e as Error).message,
-        })
-      }
+      failures++
+      results.push({
+        name: 'runtime: binary start',
+        passed: false,
+        error: (e as Error).message,
+      })
     } finally {
-      if (serverProc && serverProc.exitCode === null) {
-        serverProc.kill('SIGKILL')
-        await new Promise((resolve) => serverProc!.on('close', resolve))
-      }
+      await stopBinary()
     }
   }
 }

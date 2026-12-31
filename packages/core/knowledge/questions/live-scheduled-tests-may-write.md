@@ -9,6 +9,7 @@ tags: workflow, services
 
 A scheduled test runs in a live app as a test account that has the same access as
 a real role, so it can change real data. Options proposed, none chosen:
+
 - read-only by default, with writes allowed only by an explicit approval recorded
   on each schedule;
 - writes allowed on schedules the admin marks as writing, with a warning shown

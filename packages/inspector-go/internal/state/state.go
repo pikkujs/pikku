@@ -33,8 +33,10 @@ type State struct {
 	AddonRequiredParentServicesByNamespace map[string][]string     `json:"-"`
 	AddonCreatedServices                   Strings                 `json:"addonCreatedServices"`
 	AddonServicesFactorySeen               bool                    `json:"addonServicesFactorySeen"`
+	AtomicFunctions                        []Raw                   `json:"atomicFunctions,omitempty"`
 	Analytics                              []*AnalyticsDeclaration `json:"analytics,omitempty"`
 	OutgoingWebhooks                       []*OutgoingWebhook      `json:"outgoingWebhooks,omitempty"`
+	NamedServices                          []NamedService          `json:"namedServices,omitempty"`
 	AddonServerlessIncompatible            Map[Strings]            `json:"addonServerlessIncompatible"`
 	ConfigFactories                        PathToNameAndType       `json:"configFactories"`
 	ServerLifecycleFactories               PathToNameAndType       `json:"serverLifecycleFactories"`
@@ -46,7 +48,7 @@ type State struct {
 	Functions             Functions                      `json:"functions"`
 	HTTP                  HTTP                           `json:"http"`
 	Channels              FilesFirst                     `json:"channels"`
-	Gateways              MetaFiles                      `json:"gateways"`
+	Messaging             MetaFiles                      `json:"messaging"`
 	Triggers              Triggers                       `json:"triggers"`
 	ScheduledTasks        MetaFiles                      `json:"scheduledTasks"`
 	QueueWorkers          QueueWorkers                   `json:"queueWorkers"`
@@ -63,7 +65,9 @@ type State struct {
 	SurfaceUsage          Record[*Record[*SurfaceUsage]] `json:"surfaceUsage"`
 	Credentials           Definitions                    `json:"credentials"`
 	KeyPairs              Definitions                    `json:"keyPairs"`
+	Caches                Definitions                    `json:"caches"`
 	Scopes                Scopes                         `json:"scopes"`
+	ServiceAccounts       []Raw                          `json:"serviceAccounts,omitempty"`
 	SystemRoles           Definitions                    `json:"systemRoles"`
 	FeatureFlags          Definitions                    `json:"featureFlags"`
 	VirtualUsers          Definitions                    `json:"virtualUsers"`
@@ -151,7 +155,29 @@ type Triggers struct {
 	Meta              Record[Raw]  `json:"meta"`
 	SourceMeta        Record[Raw]  `json:"sourceMeta"`
 	WebhookSourceMeta *Record[Raw] `json:"webhookSourceMeta,omitempty"`
-	Files             Set          `json:"files"`
+	// ListenerSources is the name of every wireTriggerSource, including the
+	// ones SourceMeta leaves out because their func is not a named function.
+	ListenerSources *Set `json:"listenerSources,omitempty"`
+	// DisabledTriggers is the name of every wireTrigger declared with
+	// `disabled`, which Meta leaves out.
+	DisabledTriggers *Set `json:"disabledTriggers,omitempty"`
+	Files            Set  `json:"files"`
+}
+
+// AddListenerSource records a wireTriggerSource's name.
+func (t *Triggers) AddListenerSource(name string) {
+	if t.ListenerSources == nil {
+		t.ListenerSources = NewSet()
+	}
+	t.ListenerSources.Add(name)
+}
+
+// AddDisabledTrigger records the name of a wireTrigger declared with `disabled`.
+func (t *Triggers) AddDisabledTrigger(name string) {
+	if t.DisabledTriggers == nil {
+		t.DisabledTriggers = NewSet()
+	}
+	t.DisabledTriggers.Add(name)
 }
 
 type QueueWorkers struct {
@@ -192,10 +218,17 @@ type MCPEndpoints struct {
 
 // Agents follows the serializer's literal, which writes agentsMeta, files,
 // invokedAgentsByFile in that order.
+type ModelDefinition struct {
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	Capabilities []string `json:"capabilities,omitempty"`
+}
+
 type Agents struct {
-	AgentsMeta          Record[*AgentMeta] `json:"agentsMeta"`
-	Files               Map[FileExport]    `json:"files"`
-	InvokedAgentsByFile Map[*Set]          `json:"invokedAgentsByFile"`
+	Models              *Record[ModelDefinition] `json:"models,omitempty"`
+	AgentsMeta          Record[*AgentMeta]       `json:"agentsMeta"`
+	Files               Map[FileExport]          `json:"files"`
+	InvokedAgentsByFile Map[*Set]                `json:"invokedAgentsByFile"`
 }
 
 type Scorers struct {
@@ -211,18 +244,47 @@ type Harness struct {
 	GateAgentsMeta Record[*HarnessGateAgentMeta] `json:"gateAgentsMeta"`
 }
 
+type HarnessAssets struct {
+	Accepts  *[]string `json:"accepts,omitempty"`
+	Produces *[]string `json:"produces,omitempty"`
+}
+
 type HarnessMeta struct {
+	Assets       *HarnessAssets     `json:"assets,omitempty"`
 	Name         string             `json:"name"`
 	Description  string             `json:"description"`
 	Harness      bool               `json:"harness"`
 	Agent        HarnessAgentMeta   `json:"agent"`
 	Gates        []HarnessGateEntry `json:"gates"`
+	Writes       *[]string          `json:"writes,omitempty"`
 	SourceFile   string             `json:"sourceFile"`
 	ExportedName string             `json:"exportedName,omitempty"`
 }
 
 type HarnessAgentMeta struct {
-	Model string `json:"model"`
+	Model      string                     `json:"model"`
+	Prompt     string                     `json:"prompt,omitempty"`
+	Skills     *[]string                  `json:"skills,omitempty"`
+	Tools      string                     `json:"tools,omitempty"`
+	Extensions *[]string                  `json:"extensions,omitempty"`
+	MCP        map[string]*HarnessMCPMeta `json:"mcp,omitempty"`
+	Env        map[string]string          `json:"env,omitempty"`
+	Talk       *HarnessTalkMeta           `json:"talk,omitempty"`
+}
+
+// HarnessMCPMeta is one MCP server of a harness's agent: a command or a URL.
+type HarnessMCPMeta struct {
+	Command     string            `json:"command,omitempty"`
+	Args        *[]string         `json:"args,omitempty"`
+	Env         map[string]string `json:"env,omitempty"`
+	URL         string            `json:"url,omitempty"`
+	Description string            `json:"description,omitempty"`
+}
+
+// HarnessTalkMeta is what differs when a person talks to a harness's agent.
+type HarnessTalkMeta struct {
+	Prompt string `json:"prompt,omitempty"`
+	Tools  string `json:"tools,omitempty"`
 }
 
 // HarnessGateEntry is one entry of a harness's gate list; FailOn is set only
@@ -319,6 +381,14 @@ type GlobalPermissionRegistration struct {
 	// TargetsPackage marks a call registered for a named package, so which
 	// functions it reaches is not known here.
 	TargetsPackage bool `json:"targetsPackage,omitempty"`
+}
+
+type NamedService struct {
+	Service  string `json:"service"`
+	Name     string `json:"name"`
+	File     string `json:"file,omitempty"`
+	Variable string `json:"variable,omitempty"`
+	FuncID   string `json:"funcId,omitempty"`
 }
 
 type ServiceAggregation struct {

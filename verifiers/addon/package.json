@@ -18,12 +18,12 @@
     "@pikku/test": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "zod": "^4"
   },
   "scripts": {
     "tsc": "tsc --noEmit",
-    "test": "pikku && tsc --noEmit && npx tsx src/contracts.assert.ts",
+    "test": "pikku && tsc --noEmit && npx tsx src/contracts.assert.ts && npx tsx src/mounted-middleware.assert.ts",
     "ncu": "npx npm-check-updates",
     "ncu:pikku": "npx npm-check-updates -f '/@pikku/.*/'"
   }

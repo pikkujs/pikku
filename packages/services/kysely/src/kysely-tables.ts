@@ -15,6 +15,9 @@ export interface ChannelsTable {
   pikkuUserId: string | null
   /** JSON-serialized per-socket channel state, keyed by channelId. */
   state: string | null
+  resumeKeyHash: string | null
+  resumeUntil: number | null
+  subscriptions: string | null
   lastWire: Generated<Date>
 }
 
@@ -93,6 +96,15 @@ export interface WorkflowVersionsTable {
   source: string
   status: Generated<WorkflowVersionStatus>
   createdAt: Generated<Date>
+}
+
+export interface WorkflowStorageTable {
+  workflow: string
+  /** UTC `YYYY-MM-DD`, or `0000-00-00` for the baseline a recount writes. */
+  day: string
+  bytes: Generated<number>
+  runs: Generated<number>
+  bytesWritten: Generated<number>
 }
 
 export interface AgentThreadsTable {
@@ -292,6 +304,25 @@ export interface PikkuTriggerSourceTable {
   updatedAt: Generated<Date>
 }
 
+/** What the trigger runner last recorded for one listener source. */
+export interface PikkuListenerStatusTable {
+  name: string
+  state: string
+  startedAt: Date | null
+  lastFiredAt: Date | null
+  errorAt: Date | null
+  errorMessage: string | null
+}
+
+/** What the messaging runner last recorded for one messaging registration. */
+export interface PikkuMessagingStatusTable {
+  name: string
+  verifiedAt: Date | null
+  lastMessageAt: Date | null
+  rejectedAt: Date | null
+  rejectedReason: string | null
+}
+
 /** A named lease, current or last. */
 export interface PikkuLeaseTable {
   key: string
@@ -307,6 +338,83 @@ export interface PikkuRateLimitTable {
   count: number
   /** Epoch milliseconds on the clock windows are judged by; see `appNowMs`. */
   resetAt: number
+}
+
+/** A project that asked for a widget's attention, and its latest check. */
+export interface PikkuAttentionTable {
+  widget: string
+  projectKey: string
+  status: string | null
+  /** JSON text. */
+  score: string | null
+  error: string | null
+  /** Epoch milliseconds on this process's clock. */
+  updatedAt: number | null
+}
+
+/** One directed edge. Endpoint IDs are JSON-encoded strings. */
+export interface PikkuGraphEdgesTable {
+  graph: string
+  scope: string
+  relation: string
+  fromType: string
+  toType: string
+  sourceId: string
+  targetId: string
+}
+
+/** One change to a temporal edge. Rows are only ever inserted. */
+export interface PikkuGraphHistoryTable {
+  graph: string
+  scope: string
+  relation: string
+  fromType: string
+  toType: string
+  /** Endpoint IDs are JSON-encoded strings. */
+  sourceId: string
+  targetId: string
+  /** Counts the changes to one edge. */
+  revision: number
+  /** Epoch milliseconds from which the change is in effect. */
+  validAt: number
+  /** Epoch milliseconds it was recorded, rising with `revision`. */
+  recordedAt: number
+  /** 1 when connected, 0 when not. */
+  connected: number
+  /** 1 when `validAt` had already come by the clock at the write, else 0. */
+  due: number
+}
+
+/** One reading. Exactly one of the value columns is set. */
+export interface PikkuTimeSeriesTable {
+  name: string
+  scope: string
+  series: string
+  at: number
+  id: string
+  numberValue: number | null
+  textValue: string | null
+}
+
+/** One cached JSON value and when it expires. */
+export interface PikkuCacheTable {
+  key: string
+  /** JSON text. */
+  value: string
+  /** Epoch milliseconds on this process's clock. */
+  expiresAt: number
+}
+
+/** One revision of a Loro document. `payload` and `metadata` start with a colon. */
+export interface PikkuLoroUpdatesTable {
+  collection: string
+  documentId: string
+  version: number
+  author: string
+  payload: string
+  metadata: string | null
+  snapshotKey: string | null
+  createdAt: Generated<Date>
 }
 
 /** One key version in the ledger `KyselyKeyStore` keeps. Timestamps are ISO 8601 text. */
@@ -490,7 +598,7 @@ export interface PikkuAnalyticsEventsTable {
  */
 export interface VirtualUserRunStepTable {
   runId: string
-  /** The engine's step number. `stepIndex` because `index` is reserved in mysql. */
+  /** The engine's step number. `stepIndex` because `index` is reserved in SQL. */
   stepIndex: number
   intentId: string | null
   /** JSON: the action the engine scheduled, or the `invalid` shape. */
@@ -526,7 +634,44 @@ export interface VirtualUserScheduleTable {
   lastRunAt: Date | string | null
 }
 
+export interface PikkuMessagingTable {
+  partitionKey: string
+  recordId: string
+  revision: number
+  value: string
+  createdAt: number
+  dueAt: number | null
+}
+
+export interface PikkuIncidentGroupTable {
+  groupId: string
+  revision: number
+}
+
+export interface PikkuIncidentEntryTable {
+  groupId: string
+  kind: string
+  position: number
+  value: string
+}
+
+export interface AIGatewayModelAssignmentsTable {
+  namespace: string
+  alias: string
+  target: string
+  revision: number
+  updatedBy: string | null
+}
+
+export interface AIGatewayUsageTable {
+  id: string
+  payload: string
+  receivedAt: Generated<Date>
+}
+
 export interface KyselyPikkuDB {
+  aiGatewayModelAssignments: AIGatewayModelAssignmentsTable
+  aiGatewayUsage: AIGatewayUsageTable
   pikkuScopes: PikkuScopesTable
   pikkuRoles: PikkuRolesTable
   pikkuRoleScopes: PikkuRoleScopesTable
@@ -535,8 +680,19 @@ export interface KyselyPikkuDB {
   pikkuFeatureFlags: PikkuFeatureFlagsTable
   pikkuFeatureFlagOverrides: PikkuFeatureFlagOverridesTable
   pikkuTriggerSource: PikkuTriggerSourceTable
+  pikkuListenerStatus: PikkuListenerStatusTable
+  pikkuMessagingStatus: PikkuMessagingStatusTable
   pikkuLease: PikkuLeaseTable
   pikkuRateLimit: PikkuRateLimitTable
+  pikkuGraphEdges: PikkuGraphEdgesTable
+  pikkuGraphHistory: PikkuGraphHistoryTable
+  pikkuTimeSeries: PikkuTimeSeriesTable
+  pikkuCache: PikkuCacheTable
+  pikkuLoroUpdates: PikkuLoroUpdatesTable
+  pikkuMessaging: PikkuMessagingTable
+  pikkuIncidentGroup: PikkuIncidentGroupTable
+  pikkuIncidentEntry: PikkuIncidentEntryTable
+  pikkuAttention: PikkuAttentionTable
   pikkuKey: PikkuKeyTable
   channels: ChannelsTable
   channelSubscriptions: ChannelSubscriptionsTable
@@ -544,6 +700,7 @@ export interface KyselyPikkuDB {
   workflowStep: WorkflowStepTable
   workflowStepHistory: WorkflowStepHistoryTable
   workflowVersions: WorkflowVersionsTable
+  workflowStorage: WorkflowStorageTable
   agentThreads: AgentThreadsTable
   agentMessage: AgentMessageTable
   agentToolCall: AgentToolCallTable

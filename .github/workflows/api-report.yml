@@ -4,8 +4,8 @@ name: API report
 # is generated, not committed: it is built from the base and from the PR's merge
 # result, both in this run, so there is no baseline in git to go stale.
 #
-# Runs for drafts too (unlike CI): it is one core build, and the diff is the
-# thing a draft's reader wants first.
+# Runs for drafts too, like CI: the diff is the thing a draft's reader wants
+# first.
 #
 # Two jobs, split on trust. `report` runs the PR's code (a build and the
 # generator) with a read-only token and no secrets. `comment` holds the only
@@ -40,10 +40,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 26
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: package.json
       - name: Check out the base tree
         run: |
           git rev-parse --verify --quiet 'HEAD^2' >/dev/null || {

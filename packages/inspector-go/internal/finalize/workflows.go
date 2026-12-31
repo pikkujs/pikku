@@ -28,7 +28,7 @@ func graphNodes(g graphMeta) []state.Raw {
 func validateWorkflowGraphAddons(log *diag.Logger, st *state.State) {
 	wired := false
 	st.RPC.WireAddonDeclarations.Each(func(_ string, r state.Raw) {
-		if d := decode[addonDecl](r); d.Package != nil && *d.Package == "@pikku/addon-graph" {
+		if d := decode[addonDecl](r); d.Package != nil && *d.Package == "@pikku/addon-flow" {
 			wired = true
 		}
 	})
@@ -38,28 +38,55 @@ func validateWorkflowGraphAddons(log *diag.Logger, st *state.State) {
 	st.Workflows.GraphMeta.Each(func(name string, r state.Raw) {
 		for _, n := range graphNodes(decode[graphMeta](r)) {
 			rpcName, ok := nodeRPCName(n)
-			if !ok || !strings.HasPrefix(rpcName, "graph:") {
+			if !ok || !strings.HasPrefix(rpcName, "flow:") {
 				continue
 			}
 			if st.Functions.Meta.At(rpcName) != nil {
 				continue
 			}
 			log.Critical(diag.WorkflowGraphAddonNotWired,
-				"Workflow graph '"+name+"' references '"+rpcName+"' but @pikku/addon-graph is not wired. "+
-					"Enable \"scaffold\": { \"graph\": true } in pikku.config.json (and install @pikku/addon-graph), "+
-					"or wire it manually with wireAddon({ name: 'graph', package: '@pikku/addon-graph' }).")
+				"Workflow graph '"+name+"' references '"+rpcName+"' but @pikku/addon-flow is not wired. "+
+					"Enable \"scaffold\": { \"flow\": true } in pikku.config.json (and install @pikku/addon-flow), "+
+					"or wire it manually with wireAddon({ name: 'flow', package: '@pikku/addon-flow' }).")
 		}
 	})
 }
 
-var durableFlows = map[string]bool{"sleep": true, "suspend": true, "approval": true, "parallel": true, "fanout": true}
+// validateDslNodeIds refuses a DSL workflow whose graph would hold two steps
+// under one node id; the later node replaces the earlier and its links are lost.
+// Scenarios are held to it as well.
+func validateDslNodeIds(log *diag.Logger, st *state.State) {
+	st.Workflows.Meta.Each(func(name string, r state.Raw) {
+		v, err := ParseRaw(r)
+		if err != nil {
+			return
+		}
+		meta := AsObject(v)
+		if meta == nil {
+			return
+		}
+		scenario := Truthy(meta.Get("scenario"))
+		// Only a scenario has a run extension whose wire methods a graph may call.
+		if !scenario && !callsOnlyHarness(meta) && containsWireCall(stepsOf(meta.Get("steps"))) {
+			log.Critical(diag.InvalidDslWorkflow, "Workflow '"+name+"' does not conform to DSL workflow rules:\n- a workflow cannot call wire methods; only a scenario can")
+		}
+		for _, id := range DuplicateNodeIDs(meta) {
+			// A scenario runs from its graph like a DSL workflow, so a second step under one id loses its links too.
+			if scenario {
+				log.Critical(diag.ScenarioNotExtractable, "Scenario '"+name+"' could not be compiled to a graph, so it cannot run:\n- graph node id '"+id+"' is produced by more than one step; every step needs its own id")
+				continue
+			}
+			log.Critical(diag.InvalidDslWorkflow, "Workflow '"+name+"' does not conform to DSL workflow rules:\n- graph node id '"+id+"' is produced by more than one step; every step needs its own id")
+		}
+	})
+}
+
+var durableFlows = map[string]bool{"sleep": true, "suspend": true, "approval": true, "parallel": true, "fanout": true, "waitFor": true, "wireCall": true}
 
 func validateSingleStepWorkflows(log *diag.Logger, st *state.State) {
 	st.Workflows.GraphMeta.Each(func(name string, r state.Raw) {
 		g := decode[graphMeta](r)
-		// A complex workflow's inline steps are not in its graph (a harness run records every gate
-		// and agent turn as one), so its nodes say nothing about what it buys.
-		if g.Source == "scenario" || g.Source == "complex" {
+		if g.Source == "scenario" {
 			return
 		}
 		file := ""
@@ -137,4 +164,33 @@ func validateSchemaWiringSeparation(log *diag.Logger, st *state.State) {
 				"These must be in separate files because the CLI imports schema files at runtime, which triggers wiring side-effects that crash without server context. "+
 				"Move the route/wiring definitions to a dedicated wiring file.")
 	}
+}
+
+// callsOnlyHarness: the workflow is a harness workflow, whose one wire call is
+// `runHarness`. Only the harness API compiles to a wire call besides a scenario.
+func callsOnlyHarness(meta *Object) bool {
+	methods, _ := meta.Get("wireMethods").([]any)
+	return len(methods) == 1 && methods[0] == "runHarness"
+}
+
+// containsWireCall: a step, at any depth, carries a wireCall.
+func containsWireCall(steps []*Object) bool {
+	for _, s := range steps {
+		if Truthy(s.Get("wireCall")) {
+			return true
+		}
+		for _, key := range []string{"branches", "cases"} {
+			for _, b := range stepsOf(s.Get(key)) {
+				if containsWireCall(stepsOf(b.Get("steps"))) {
+					return true
+				}
+			}
+		}
+		for _, key := range []string{"elseSteps", "defaultSteps", "trySteps", "catchSteps", "body", "children"} {
+			if containsWireCall(stepsOf(s.Get(key))) {
+				return true
+			}
+		}
+	}
+	return false
 }

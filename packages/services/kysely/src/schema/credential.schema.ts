@@ -73,8 +73,8 @@ export const credentialSchema: PikkuSchema = {
   },
   extraStatements: [
     rawStatement(
-      ({ table, mysql }) =>
-        sql`CREATE UNIQUE INDEX credentials_name_user_id_unique ON ${table('credentials')} (name, ${mysql ? sql`(COALESCE(user_id, ''))` : sql`COALESCE(user_id, '')`})`
+      ({ table }) =>
+        sql`CREATE UNIQUE INDEX credentials_name_user_id_unique ON ${table('credentials')} (name, COALESCE(user_id, ''))`
     ),
   ],
 }

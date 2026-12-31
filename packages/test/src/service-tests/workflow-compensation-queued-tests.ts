@@ -12,6 +12,8 @@ import { QueuedWorkflowHarness } from './queued-workflow-harness.js'
 export interface QueuedCompensationOptions {
   /** False for a runtime where one run owns its storage and cannot start a child run. */
   childWorkflows?: boolean
+  /** False for a runtime whose steps carry no lease, so a live worker cannot be told from a dead one. */
+  stepLeases?: boolean
 }
 
 export const defineWorkflowCompensationQueuedTests = (

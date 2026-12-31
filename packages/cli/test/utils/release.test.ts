@@ -4,6 +4,7 @@ import {
   bumpVersion,
   latestChangelogSection,
   parseCommits,
+  releaseNotes,
   prependChangelog,
   renderChangelogSection,
   serializeSnapshot,
@@ -26,7 +27,7 @@ const noChanges: SurfaceChanges = {
   generatedAt: '',
   baseline: 'pikku.surface.json',
   verdict: 'patch',
-  summary: { breaking: 0, added: 0, removed: 0, modified: 0 },
+  summary: { breaking: 0, added: 0, removed: 0, modified: 0, deprecated: 0 },
   changes: [],
 }
 
@@ -72,6 +73,38 @@ describe('parseCommits', () => {
       },
     })
     assert.deepEqual(commits[1]!.trailers, {})
+  })
+})
+
+describe('releaseNotes', () => {
+  const kinds = (...records: string[]) =>
+    releaseNotes(
+      parseCommits(records.map((r) => `aaa\x1f${r}\x1d`).join('\n'))
+    ).map((n) => [n.kind, n.text])
+
+  test('a breaking footer is changed, and keeps the release note beside it', () => {
+    assert.deepEqual(
+      kinds(
+        'feat: x\x1f\x1fBREAKING CHANGE: gone\nRelease-Note: In plain words\n',
+        'fix: y\x1fBREAKING-CHANGE: gone\n\x1fBREAKING-CHANGE: gone\n',
+        'perf: faster search\x1f\x1f'
+      ),
+      [
+        ['changed', 'In plain words'],
+        ['changed', 'Y'],
+        ['changed', 'Faster search'],
+      ]
+    )
+  })
+
+  test('an unknown type is internal, and an empty note falls back to the subject', () => {
+    assert.deepEqual(
+      kinds(
+        'constructor: take config\x1f\x1f',
+        'feat: x\x1fRelease-Note:\n\x1f'
+      ),
+      [['new', 'X']]
+    )
   })
 })
 
@@ -175,6 +208,67 @@ describe('changelog', () => {
         '- `queue` `cloud-audit` — queue wiring added',
         '',
       ].join('\n')
+    )
+  })
+
+  test('leads with the commits people notice, in plain words', () => {
+    const section = renderChangelogSection({
+      version: '2.1.0',
+      date: '2026-09-28',
+      changes: { ...changes, changes: [changes.changes[2]!] },
+      commits: [
+        commit('feat(shop): pickup times when ordering'),
+        commit('fix: totals on refunds', {
+          'release-note': ['Refunds show the right total'],
+        }),
+        commit('feat!: emails lead with the pickup time'),
+        commit('chore: tidy logging'),
+      ],
+    })
+    assert.equal(
+      section,
+      [
+        '## 2.1.0 (2026-09-28)',
+        '',
+        '### New',
+        '',
+        '- Pickup times when ordering',
+        '',
+        '### Fixed',
+        '',
+        '- Refunds show the right total',
+        '',
+        '### Changed',
+        '',
+        '- Emails lead with the pickup time',
+        '- `email` `welcome` — email wiring changed',
+        '',
+      ].join('\n')
+    )
+  })
+
+  test('lists deprecated versions under their own heading', () => {
+    const section = renderChangelogSection({
+      version: '2.1.0',
+      date: '2026-09-28',
+      changes: {
+        ...changes,
+        changes: [
+          {
+            kind: 'function',
+            id: 'getUser@v1',
+            status: 'deprecated',
+            breaking: false,
+            platform: false,
+            reasons: ['still works, replaced by getUser@v2'],
+          },
+        ],
+      },
+      commits: [],
+    })
+    assert.equal(
+      section,
+      '## 2.1.0 (2026-09-28)\n\n### Deprecated\n\n- `function` `getUser@v1` — still works, replaced by getUser@v2\n'
     )
   })
 

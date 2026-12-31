@@ -7,7 +7,7 @@ tags: cli, config, packages, workspace, addons, discovery
 
 # A package is found by its role marker in the workspace, not by a key in the root config
 
-The root `pikku.config.json` holds every setting (`db`, `scaffold`, `scenarios`, `environments`, `backends`, `frontends`, `clientFiles`, `packageMappings`, `deploy`, `release`, `emailTemplatesDir`, and the rest). `db/`, `emails/` and `surface.pikku.json` stay in the root.
+The root `pikku.config.json` holds every setting (`db`, `scaffold`, `scenarios`, `environments`, `backends`, `frontends`, `clientFiles`, `packageMappings`, `deploy`, `release`, and the rest). `db/` and `surface.pikku.json` stay in the root.
 
 A code package's own `pikku.config.json` carries a role and nothing else:
 

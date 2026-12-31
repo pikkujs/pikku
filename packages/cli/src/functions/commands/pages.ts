@@ -48,10 +48,7 @@ import {
 } from './pages-serve.js'
 import { frontendEnv, readEnvFile } from './dev-env.js'
 import { resolveVirtualUsers } from '../../utils/resolve-virtual-users.js'
-import {
-  resolveStatementMint,
-  runtimeDirOf,
-} from '../../utils/virtual-user-signer.js'
+import { resolveStatementMint } from '../../utils/virtual-user-signer.js'
 
 type PlaywrightDriver = typeof PlaywrightModule
 import type { SingletonServices } from '../../../types/application-types.js'
@@ -123,7 +120,7 @@ const openSession = async (
     appUrl: baseUrl,
     mint: await resolveStatementMint(variables, {
       apiUrl: env.apiUrl,
-      runtimeDir: runtimeDirOf(config),
+      runtimeDir: config.runtimeDir,
       what: 'page screenshots',
     }),
     virtualUsers: resolveVirtualUsers(
@@ -283,6 +280,7 @@ export const renderPagesScreenshot = (
  */
 export const isolatedCompare = async (
   cwd: string,
+  // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   env: NodeJS.ProcessEnv = process.env
 ): Promise<boolean> =>
   env.PIKKU_CHANGES_PARALLEL === '1' && (await inLinkedWorktree(cwd))
@@ -301,6 +299,7 @@ export const ownBackend = (
     rootDir: string
     backends?: Record<string, unknown>
   },
+  // eslint-disable-next-line node/no-process-env -- injectable default parameter; callers and tests pass their own
   bin: string | undefined = process.env.PIKKU_CLI_BIN || process.argv[1]
 ): OwnBackend | null => {
   const names = Object.keys(config.backends ?? {})
@@ -605,6 +604,7 @@ export const pagesCompare = pikkuSessionlessFunc({
           apiUrl: apiPort ? `http://localhost:${apiPort}` : undefined,
           envFor: (f) =>
             frontendEnv(
+              // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
               process.env,
               readEnvFile(join(config.rootDir, '.env')),
               f.cwd

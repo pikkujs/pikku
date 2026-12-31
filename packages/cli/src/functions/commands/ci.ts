@@ -13,14 +13,15 @@ import type { WorkflowService } from '@pikku/core/workflow'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { CiInput, CiRunInput, CiStepInput, type CiRun } from '../ci/schemas.js'
 import { PikkuCiFailedError } from '../ci/errors.js'
+import { resolveProviderModules } from './provider-modules-option.js'
 import { assertCloudflareDeployReady } from '../ci/deploy-guard.js'
 import {
   ciEnv,
   ciPlatformServices,
+  ciProviderModules,
   ciStageCommand,
   planResultFile,
 } from '../ci/stages.js'
-import { worktreeOwnsConfiguredDatabase } from '../ci/ownership.js'
 import {
   assertWorktreeReady,
   createWorktree,
@@ -109,7 +110,7 @@ const copyOutputs = (run: CiRun, rootDir: string, passed: boolean) => {
   }
 }
 
-const DB_DIRS = ['sqlite', 'postgres', 'mysql']
+const DB_DIRS = ['sqlite', 'postgres']
 
 export const pikkuCi = pikkuSessionlessFunc({
   description: 'Run the whole path from a commit to a deployable build.',
@@ -126,6 +127,14 @@ export const pikkuCi = pikkuSessionlessFunc({
         '--platformServices needs -p <provider>: without it pikku ci plans no build to put the modules in.'
       )
     }
+
+    if (data.providerModules?.length && !data.provider) {
+      throw new PikkuCiFailedError(
+        '--providerModules needs -p <provider>: without it pikku ci plans no build to load a provider for.'
+      )
+    }
+
+    resolveProviderModules(data.providerModules, rootDir)
 
     const scripts = readJson(join(rootDir, 'package.json'))?.scripts
     if (!data.skipTests && !scripts?.test) {
@@ -184,30 +193,24 @@ export const pikkuCi = pikkuSessionlessFunc({
         run = {
           dir,
           inWorktree: !!worktree,
-          // The caller's say-so, or a database that goes with the worktree.
-          allowDestructive:
-            !!data.allowDestructive ||
-            (!!worktree &&
-              (await worktreeOwnsConfiguredDatabase(
-                config,
-                logger,
-                dir,
-                moved(outDir)
-              ))),
+          allowDestructive: !!data.allowDestructive,
           provider: data.provider,
           deploy: !!data.deploy,
           runTests: !data.skipTests,
           hasDb: DB_DIRS.some((engine) =>
             existsSync(join(rootDir, 'db', engine))
           ),
-          hasEmails:
-            !!config.emailTemplatesDir && existsSync(config.emailTemplatesDir),
           auditBaseline,
           migrationsApplied: !!data.migrationsApplied,
           secretsSet: !!data.secretsSet,
           skipDeployChecks: !!data.skipDeployChecks,
           platformServices: ciPlatformServices(
             data.platformServices,
+            rootDir,
+            moved
+          ),
+          providerModules: ciProviderModules(
+            data.providerModules,
             rootDir,
             moved
           ),

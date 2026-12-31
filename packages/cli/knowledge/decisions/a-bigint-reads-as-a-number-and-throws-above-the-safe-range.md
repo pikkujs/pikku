@@ -19,9 +19,7 @@ naming the column when a value is outside `Number.MIN_SAFE_INTEGER` to
 
 An undeclared 64-bit integer or decimal is not guessed to be a number. On
 Postgres the driver hands int8 and numeric back as strings, so the generated type
-is `string`. SQLite stores both as plain numbers and MySQL returns a `BIGINT` as a
-number, so there an undeclared `bigint` reads as `number` and a decimal reads as
-`string` on MySQL and `number` on SQLite. bytea and blob read as `Uint8Array`.
+is `string`. SQLite stores both as plain numbers, so there both read as `number`. bytea and blob read as `Uint8Array`.
 
 `declareOnly` makes `type` optional, because the migration already says what the
 column is. A declared `type`, `tsType` or `kind` that the real column cannot hold

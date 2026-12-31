@@ -336,8 +336,87 @@ export type StudioArrangedScreen<
 }
 
 /**
+ * What a step of a messaging registration's setup tells the person doing it. `text` is a
+ * message key in the package's catalog; `values` fills its `{placeholders}`
+ * (a provider's own UI names, such as the label of a field in its console, go
+ * here, never into the catalog).
+ */
+type StudioMessagingStepBase<Key extends string = string> = {
+  /** A message key in the package's catalog: what the step tells the person. */
+  text: Key
+  /** Fills the text's `{placeholders}` with names that are not the package's to translate. */
+  values?: Readonly<Record<string, string>>
+}
+
+/**
+ * One step of connecting a chat-app messaging, in the order a person does them.
+ * `keys` asks for the secret the adapter reads, by the name of the secret.
+ * `address` shows the URL the provider is to post to. `check` waits for the
+ * proof that it works: the provider's verification handshake (`'verified'`)
+ * or the first message it sends (`'message'`). `link` shows a QR code, for a
+ * messaging that is a `listener` and has no address.
+ */
+export type StudioMessagingStep<
+  Key extends string = string,
+  SecretName extends string = string,
+> =
+  | (StudioMessagingStepBase<Key> & {
+      kind: 'keys'
+      /** The name of the secret the adapter reads, which the person fills in. */
+      secret: SecretName
+    })
+  | (StudioMessagingStepBase<Key> & { kind: 'address' })
+  | (StudioMessagingStepBase<Key> & {
+      kind: 'check'
+      /** `'verified'` waits for the provider's handshake, `'message'` for its first message. */
+      expect: 'verified' | 'message'
+    })
+  | (StudioMessagingStepBase<Key> & { kind: 'link' })
+  | (StudioMessagingStepBase<Key> & { kind: 'manual' })
+
+/**
+ * One step of connecting a webhook trigger source: the messaging steps but
+ * `link`, since a webhook has an address and no QR code. A `keys` step names
+ * the credential the source reads its signing secret from, or a secret the
+ * package declares with `defineSecret` (a provider API key).
+ */
+export type StudioTriggerSourceStep<
+  Key extends string = string,
+  CredentialName extends string = string,
+> = Exclude<StudioMessagingStep<Key, CredentialName>, { kind: 'link' }>
+
+/**
+ * How Studio walks a person through connecting one chat-app messaging: the
+ * steps, in order. Its key in `messaging` is the `platform` of the `wireMessaging`
+ * it sets up.
+ */
+export type StudioMessaging<
+  Key extends string = string,
+  SecretName extends string = string,
+> = {
+  /** A message key in the package's catalog. */
+  title: Key
+  setup: readonly StudioMessagingStep<Key, SecretName>[]
+}
+
+/**
+ * How Studio walks a person through connecting one webhook trigger source: the
+ * steps, in order. Its key in `triggerSources` is the `name` of the
+ * `wireTriggerWebhookSource` it sets up.
+ */
+export type StudioTriggerSource<
+  Key extends string = string,
+  CredentialName extends string = string,
+> = {
+  /** A message key in the package's catalog. */
+  title: Key
+  setup: readonly StudioTriggerSourceStep<Key, CredentialName>[]
+}
+
+/**
  * The manifest passed to `definePlugin`: the addon's title, a message key, its
- * screens, and optionally the widgets, things and arranged screens it ships.
+ * screens, and optionally the widgets, things, arranged screens, messaging
+ * setups and webhook trigger source setups it ships.
  */
 export type StudioManifest = {
   title: string
@@ -345,6 +424,8 @@ export type StudioManifest = {
   widgets?: Record<string, StudioWidget>
   things?: Record<string, StudioThing>
   arrangedScreens?: Record<string, StudioArrangedScreen>
+  messaging?: Record<string, StudioMessaging>
+  triggerSources?: Record<string, StudioTriggerSource>
 }
 
 /** The functions a typed `definePlugin` checks `source` and `from` against: `#pikku/screens` passes the addon's own. */
@@ -442,7 +523,11 @@ type CheckedArrangedScreens<
  * slot's `widget` must be one of the addon's own `widgets` or a core widget in
  * `WidgetRegistry`; `related` and `shows` name the addon's own thing kinds;
  * `source` names one of `Fns`, and `from` a key of that function's output, or
- * a project RPC (`StudioRpcRef`), whose output is not checked;
+ * a project RPC (`StudioRpcRef`), whose output is not checked; a messaging registration's
+ * `title` and every step's `text` are `Key`s, and a `keys` step's `secret` is a
+ * `SecretName`; a trigger source's `title` and steps are `Key`s, keyed
+ * by a wired `WebhookSourceName`, and its `keys` step names a
+ * `CredentialName`;
  * the `copy` of a slot or a thing words every `variant` its data can name; and
  * the message keys of widgets, things and arranged screens are `Key`s. With
  * the defaults, `source`, `from`, variants and keys are any string.
@@ -450,6 +535,9 @@ type CheckedArrangedScreens<
 export type DefinePlugin<
   Fns extends StudioFunctionMap = StudioFunctionMap,
   Key extends string = string,
+  SecretName extends string = string,
+  WebhookSourceName extends string = string,
+  CredentialName extends string = string,
 > = <
   const W extends CheckedWidgets<W, Key> = {},
   const T extends CheckedThings<Fns, W, T, Key> = {},
@@ -460,6 +548,10 @@ export type DefinePlugin<
   widgets?: W
   things?: T
   arrangedScreens?: A
+  messaging?: Record<string, StudioMessaging<Key, SecretName>>
+  triggerSources?: {
+    [Name in WebhookSourceName]?: StudioTriggerSource<Key, CredentialName>
+  }
 }) => StudioManifest
 
 /**
@@ -471,6 +563,8 @@ export type DefinePlugin<
  * Import it from `#pikku/screens` to have `source`, `from`, the variants a
  * `copy` words and the message keys checked against the addon's own functions
  * and catalog.
+ *
+ * @example snippet: addonStudioScreens
  */
 export const definePlugin: DefinePlugin = (manifest) =>
   manifest as StudioManifest

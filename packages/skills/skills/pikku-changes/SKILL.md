@@ -96,6 +96,25 @@ The command checks the plan and, if it refuses, names every problem: fix those a
 There is no field for questions: where you are unsure, write "Decision: ..." in the body. When it
 prints that filing is complete, stop: do not `claim`, `plan`, build or mark anything `done`.
 
+## Building a whole app through the queue
+
+`pikku knowledge gaps` lists the notes no change builds yet (`uncovered`, `changed` and `partial`). File each
+as one or more changes, and end every body with the gap's `Knowledge:` line. A `removed` or `deleted` gap is a
+disagreement about something already built: settle it as `pikku-knowledge` says before filing anything. The `pikku-build` skill's app workflow says what a change
+is and in which order changesets go. Show the plan once for approval, then
+`pikku changes next --exec <harness> --loop` hands each changeset to a fresh agent, merges it and moves on.
+
+What the queue adds to building a changeset with `pikku-build`:
+
+- Say in the `done --note` which screens you looked at and what that made you change.
+- An approved plan counts as asking for the wires it names, even where `capabilities.<type>` is still `false`.
+- Every scenario the plan names is written, and `pikku knowledge plan progress` is clean before the last
+  change is `done`. What it calls MISSING is built, or deferred with a reason. What it calls a PROBLEM
+  exists but does not do what was planned: fix the app, never defer it and never edit the plan to match.
+
+Before shipping an app built this way, `pikku knowledge validate` passes, `pikku knowledge gaps` lists
+nothing, and every plan under `knowledge/plans/` passes `plan progress`.
+
 ## The loop
 
 **Never poll.** No `sleep` loops, no repeated `list`, no re-running `show` to see if
@@ -238,6 +257,27 @@ pikku changes shot --change-id 3 --label "Bigger" --kind option --image a.png
 ```
 
 `--kind evidence` is a picture that proves something, shown inline.
+
+## Project questions
+
+A question the capture cannot answer and only the site owner can (payment provider,
+who reads sensitive answers, whether to build a member area) is a project question,
+not an `ask` on one item. File it once; never write it as "Open question: ..." in a body.
+
+```bash
+pikku changes question list                      # check first: do not file it twice
+pikku changes question add --text "Which payment provider takes cards?" \
+  --recommended "Stripe" --option Stripe --option Mollie --waits-on 3
+```
+
+- **Always give `--recommended`**: the answer you would build on. A change is held back
+  only while a question it waits on is open _and_ has no recommended answer, so with one
+  you carry on. In a plan, list question ids in a change's `waitsOn`.
+- When you build on a recommended answer, cite the id in the note:
+  `pikku changes done 3 --note "built on question payment-provider (recommended: Stripe)"`.
+- `show` lists the questions a change waits on, with the answer or `open`.
+- Only a person answers, in Studio. `pikku changes question answer` refuses; never
+  answer for them or put a guess in as the answer.
 
 ## Replying without asking
 

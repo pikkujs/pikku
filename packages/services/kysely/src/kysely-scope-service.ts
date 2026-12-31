@@ -9,8 +9,18 @@ import {
 import type { Kysely } from 'kysely'
 import type { KyselyPikkuDB } from './kysely-tables.js'
 import { requirePikkuSchema } from './schema/index.js'
-import { INSERTED, insertOrIgnore, isMysql, upsert } from './kysely-upsert.js'
+import { INSERTED, insertOrIgnore, upsert } from './kysely-upsert.js'
 import { scopeSchema } from './schema/scope.schema.js'
+
+/**
+ * A grant as the tables hold it. `invoices:*` confers what `invoices` does, and
+ * only `invoices` is a declared row the foreign key can point at.
+ */
+const storedScope = (scope: string): string => scope.replace(/(?::\*)+$/, '')
+
+const storedScopes = (scopes: readonly string[]): string[] => [
+  ...new Set(scopes.map(storedScope)),
+]
 
 /**
  * Resolves and administers user scopes against four self-created tables.
@@ -48,7 +58,6 @@ export class KyselyScopeService implements ScopeService {
     await this.db.transaction().execute(async (trx) => {
       if (scopes.length > 0) {
         await upsert(
-          trx,
           trx.insertInto('pikkuScopes').values(
             scopes.map((scope) => ({
               name: scope.id,
@@ -122,7 +131,6 @@ export class KyselyScopeService implements ScopeService {
     await this.db.transaction().execute(async (trx) => {
       for (const role of roles) {
         await upsert(
-          trx,
           trx.insertInto('pikkuRoles').values({
             name: role.name,
             description: role.description ?? null,
@@ -140,7 +148,12 @@ export class KyselyScopeService implements ScopeService {
         if (role.scopes.length > 0) {
           await trx
             .insertInto('pikkuRoleScopes')
-            .values(role.scopes.map((scope) => ({ role: role.name, scope })))
+            .values(
+              storedScopes(role.scopes).map((scope) => ({
+                role: role.name,
+                scope,
+              }))
+            )
             .execute()
         }
       }
@@ -182,7 +195,12 @@ export class KyselyScopeService implements ScopeService {
       if (role.scopes.length > 0) {
         await trx
           .insertInto('pikkuRoleScopes')
-          .values(role.scopes.map((scope) => ({ role: role.name, scope })))
+          .values(
+            storedScopes(role.scopes).map((scope) => ({
+              role: role.name,
+              scope,
+            }))
+          )
           .execute()
       }
     })
@@ -205,7 +223,7 @@ export class KyselyScopeService implements ScopeService {
       if (scopes.length > 0) {
         await trx
           .insertInto('pikkuRoleScopes')
-          .values(scopes.map((scope) => ({ role: name, scope })))
+          .values(storedScopes(scopes).map((scope) => ({ role: name, scope })))
           .execute()
       }
     })
@@ -263,7 +281,6 @@ export class KyselyScopeService implements ScopeService {
     grantedBy?: string
   ): Promise<void> {
     await insertOrIgnore(
-      this.db,
       this.db
         .insertInto('pikkuUserRole')
         .values({ userId, role, grantedBy: grantedBy ?? null }),
@@ -331,10 +348,11 @@ export class KyselyScopeService implements ScopeService {
     grantedBy?: string
   ): Promise<void> {
     await insertOrIgnore(
-      this.db,
-      this.db
-        .insertInto('pikkuUserScope')
-        .values({ userId, scope, grantedBy: grantedBy ?? null }),
+      this.db.insertInto('pikkuUserScope').values({
+        userId,
+        scope: storedScope(scope),
+        grantedBy: grantedBy ?? null,
+      }),
       ['userId', 'scope']
     ).execute()
   }
@@ -343,7 +361,7 @@ export class KyselyScopeService implements ScopeService {
     await this.db
       .deleteFrom('pikkuUserScope')
       .where('userId', '=', userId)
-      .where('scope', '=', scope)
+      .where('scope', '=', storedScope(scope))
       .execute()
   }
 
@@ -392,32 +410,13 @@ export class KyselyScopeService implements ScopeService {
     }
 
     const names = stale.map((s) => s.scope)
-    // MySQL has no `returning`: read what the delete's predicate matches inside
-    // the same transaction, then delete it.
-    return this.db.transaction().execute(async (trx) => {
-      const matching = () =>
-        trx
-          .selectFrom('pikkuScopes')
-          .select('name')
-          .where('name', 'in', names)
-          .where('declared', '=', false)
-      if (isMysql(trx)) {
-        const rows = await matching().forUpdate().execute()
-        await trx
-          .deleteFrom('pikkuScopes')
-          .where('name', 'in', names)
-          .where('declared', '=', false)
-          .execute()
-        return rows.map((r) => r.name)
-      }
-      const deleted = await trx
-        .deleteFrom('pikkuScopes')
-        .where('name', 'in', names)
-        .where('declared', '=', false)
-        .returning('name')
-        .execute()
-      return deleted.map((r) => r.name)
-    })
+    const deleted = await this.db
+      .deleteFrom('pikkuScopes')
+      .where('name', 'in', names)
+      .where('declared', '=', false)
+      .returning('name')
+      .execute()
+    return deleted.map((r) => r.name)
   }
 
   /**
@@ -459,32 +458,13 @@ export class KyselyScopeService implements ScopeService {
     }
 
     const names = stale.map((s) => s.role)
-    return this.db.transaction().execute(async (trx) => {
-      if (isMysql(trx)) {
-        const rows = await trx
-          .selectFrom('pikkuRoles')
-          .select('name')
-          .where('name', 'in', names)
-          .where('system', '=', true)
-          .where('declared', '=', false)
-          .forUpdate()
-          .execute()
-        await trx
-          .deleteFrom('pikkuRoles')
-          .where('name', 'in', names)
-          .where('system', '=', true)
-          .where('declared', '=', false)
-          .execute()
-        return rows.map((r) => r.name)
-      }
-      const deleted = await trx
-        .deleteFrom('pikkuRoles')
-        .where('name', 'in', names)
-        .where('system', '=', true)
-        .where('declared', '=', false)
-        .returning('name')
-        .execute()
-      return deleted.map((r) => r.name)
-    })
+    const deleted = await this.db
+      .deleteFrom('pikkuRoles')
+      .where('name', 'in', names)
+      .where('system', '=', true)
+      .where('declared', '=', false)
+      .returning('name')
+      .execute()
+    return deleted.map((r) => r.name)
   }
 }

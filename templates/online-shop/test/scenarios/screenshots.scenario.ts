@@ -190,7 +190,7 @@ export const capturesEveryPageScenario = pikkuScenario<
   description:
     'Screenshots the app as a signed-in user, at desktop and phone widths',
   tags: ['scenario', 'screenshots'],
-  func: async ({ logger }, _data, { scenario, virtualUsers }) => {
+  func: async (_services, _data, { scenario, virtualUsers }) => {
     if (!virtualUsers?.visitor) {
       throw new Error(
         'needs the `visitor` virtual user — run via `pikku scenario run <environment>`'
@@ -223,12 +223,6 @@ export const capturesEveryPageScenario = pikkuScenario<
       ]
       if (problems.length > 0) {
         clean = false
-        logger.warn({
-          event: 'page_issues',
-          path: capture.path,
-          width: capture.width,
-          problems,
-        })
       }
     }
 

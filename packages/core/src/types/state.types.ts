@@ -1,4 +1,9 @@
-import type { EventHubDistributor } from '../wirings/channel/event-hub/event-hub-distributor.js'
+import type { NamedServiceBinders } from '../wirings/addon/addon-named-services.js'
+import type { StandardSchemaV1 } from '@standard-schema/spec'
+import type {
+  EventHubDistributor,
+  LocalEventHub,
+} from '../wirings/channel/event-hub/event-hub-distributor.js'
 import type {
   CoreTriggerWebhookSource,
   WebhookSourcesMeta,
@@ -30,7 +35,9 @@ import type {
   MCPToolMeta,
   CoreMCPPrompt,
   MCPPromptMeta,
+  MCPWireNames,
 } from '../wirings/mcp/mcp.types.js'
+import type { ModelDefinition } from '../wirings/agent/agent-model-config.js'
 import type {
   CoreAgent,
   AgentsMeta,
@@ -44,10 +51,11 @@ import type {
   AttentionFuncMeta,
   PikkuAttentionFunc,
 } from '../wirings/attention-func/attention-func.types.js'
+import type { OutboundAdapter } from '../wirings/messaging/registry.js'
 import type {
-  CoreGateway,
-  GatewaysMeta,
-} from '../wirings/gateway/gateway.types.js'
+  RegisteredMessagingWiring,
+  MessagingMeta,
+} from '../wirings/messaging/messaging.types.js'
 import type {
   CoreQueueWorker,
   QueueWorkersMeta,
@@ -118,6 +126,8 @@ export interface PikkuPackageState {
         secretOverrides?: Record<string, string>
         /** Per-instance name-aliases: logical name the addon reads -> actual project variable name */
         variableOverrides?: Record<string, string>
+        variableGrants?: string[]
+        globalVariables?: string
         /** Per-instance name-aliases: logical name the addon reads -> actual project credential name */
         credentialOverrides?: CredentialOverrides
         /** Secrets the host lends this instance, named as the addon reads them */
@@ -181,6 +191,7 @@ export interface PikkuPackageState {
   workflows: {
     registrations: Map<string, CoreWorkflow>
     meta: WorkflowsRuntimeMeta
+    approvalSchemas: Map<string, StandardSchemaV1>
   }
   trigger: {
     functions: Map<string, CorePikkuTriggerFunctionConfig<any, any>>
@@ -197,6 +208,8 @@ export interface PikkuPackageState {
     toolsMeta: MCPToolMeta
     prompts: Map<string, CoreMCPPrompt>
     promptsMeta: MCPPromptMeta
+    /** Absent when the generated metadata predates codegen recording it. */
+    wireNames: MCPWireNames | undefined
   }
   attention: {
     funcs: Map<string, PikkuAttentionFunc>
@@ -209,15 +222,17 @@ export interface PikkuPackageState {
     scorersMeta: ScorerMeta
     /** Alias -> `provider/model`, from the `models` table in pikku.config.json. */
     modelAliases: Record<string, string>
+    modelDefinitions?: Record<string, ModelDefinition>
     /**
      * Set by `@pikku/core/agent` on import. Absent in a deployment unit that
      * holds no agent, which is what keeps the agent runtime out of its bundle.
      */
     rpcFactory?: AgentRPCFactory
   }
-  gateway: {
-    gateways: Map<string, CoreGateway>
-    meta: GatewaysMeta
+  messaging: {
+    wirings: Map<string, RegisteredMessagingWiring>
+    providers: Map<string, OutboundAdapter>
+    meta: MessagingMeta
   }
   cli: {
     meta: CLIMeta
@@ -270,13 +285,20 @@ export interface PikkuPackageState {
       { name: string; displayName: string; type: string; oauth2?: boolean }
     > | null
     requiredParentServices: string[] | null
+    /** Adds the named services an addon declares to the services its functions
+     *  get, over the providers the app supplies. Emitted by the CLI. */
+    bindNamedServices: NamedServiceBinders | null
     /** The secret keys this package is allowed to read, emitted by the CLI from
      *  what the package declares and is seen to read. `null` when the package
      *  was never analysed, which scopes it to nothing. */
     declaredSecrets: string[] | null
-    /** The event hub distributor, held by the runtime and never handed to a
-     *  function: they get `services.eventHub`, publish only. Set by the host
-     *  through `@pikku/core/internal/event-hub`. */
-    eventHubDistributor: EventHubDistributor | null
+    /** The variables this package may read, emitted by the CLI from what it
+     *  declares. `null` when never analysed, which scopes it to nothing. */
+    declaredVariables: string[] | null
+    /** The runtime exposes only the application publisher to functions. */
+    eventHubs: {
+      subscriptions: EventHubDistributor
+      rooms: LocalEventHub
+    } | null
   }
 }

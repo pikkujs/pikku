@@ -6,16 +6,20 @@ export const WEBHOOK_SOURCE_SCHEMAS = `/**
  * Do not edit manually - regenerate with 'npx pikku'
  */
 import { z } from 'zod'
+import type { JSONValue } from '@pikku/core/utils'
+
+// JSONValue allows undefined, which the JSON type of zod does not.
+const Json = z.json() as z.ZodType<JSONValue>
 
 /** Whatever the provider sent, as parsed; \`receive\` reads the raw bytes instead. */
-export const WebhookSourceBody = z.record(z.string(), z.unknown())
+export const WebhookSourceBody = z.record(z.string(), Json)
 
 export const WebhookSourceJob = z.object({
   source: z.string(),
   event: z.object({
     name: z.string(),
     id: z.string().optional(),
-    data: z.unknown(),
+    data: Json,
   }),
   receiptId: z.string().optional(),
 })

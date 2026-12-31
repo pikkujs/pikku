@@ -1,8 +1,8 @@
 //~ name: workflow
 //~ title: Durable multi-step workflow (pikkuWorkflowFunc DSL + parallel fan-out + cron start)
-//~ when: The app needs a background multi-step process — daily digest, onboarding sequence, status rollup. This IS the canonical shape. The DSL supports if/else, for..of, and Promise.all(array.map()) — fan out per item with workflow.do named steps (parallel + durable). NEVER pikkuWorkflowComplexFunc / pikkuWorkflowGraph (approval-gated escape hatches). PKU641 = a const/let DECLARED inside a block (hoist the declaration to the top of the body and assign in the block), or a construct the graph cannot show: forEach, reduce, a bare map, a ternary (use if/else), a Promise.all(map) that is not a flat list of workflow.do steps.
+//~ when: The app needs a background multi-step process — daily digest, onboarding sequence, status rollup. This IS the canonical shape. The DSL supports if/else, for..of, and Promise.all(array.map()) — fan out per item with workflow.do named steps (parallel + durable). NEVER pikkuFlow (an approval-gated escape hatch). PKU641 = a const/let DECLARED inside a block (hoist the declaration to the top of the body and assign in the block), or a construct the graph cannot show: forEach, reduce, a bare map, a ternary (use if/else), a Promise.all(map) that is not a flat list of workflow.do steps.
 //~ entity: digest
-//~ Four files, and the SPLIT is the teaching. A wire* sharing a file with the workflow
+//~ One file each, and the SPLIT is the teaching. A wire* sharing a file with the workflow
 //~ func makes pikku SKIP the task at runtime ("Skipping scheduled task — metadata not
 //~ found") and the cron silently never fires; a *.workflow.ts holding several
 //~ pikkuSessionlessFunc exports bloats codegen until it times out ("codegen exited
@@ -53,12 +53,12 @@ export const sendDigestEmail = pikkuSessionlessFunc({
   description: 'Send the digest email to one recipient.',
   input: SendDigestEmailInput,
   output: SendDigestEmailOutput,
-  func: async ({ emailService }, input) => {
-    //~ 'dailyDigest' must exist as emails/templates/daily-digest.html + locale keys
-    //~ (see {name: transactional-email} and the pikku-emails skill).
-    await emailService.send({
+  func: async ({ messaging }, input) => {
+    //~ Anything that returns `{ subject, html, text }` replaces the two lines (see {name: transactional-email}).
+    await messaging.email.send({
       to: input.email,
-      template: { name: 'dailyDigest', data: { firstName: input.name ?? 'there' } },
+      subject: 'Your daily digest',
+      text: `Hello ${input.name ?? 'there'},\n\nHere is what happened today.`,
     })
     return { ok: true }
   },

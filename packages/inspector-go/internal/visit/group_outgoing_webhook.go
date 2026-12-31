@@ -12,19 +12,6 @@ func init() {
 	Register(Visitor{Name: "addOutgoingWebhook", Phase: PhaseSetup, Order: OrderAddOutgoingWebhook, Visit: (*Context).addOutgoingWebhook})
 }
 
-// webhookString is add-outgoing-webhook.ts stringProperty: the first
-// property named key decides, and only a plain string literal reads.
-func webhookString(obj *ast.Node, key string) (string, bool) {
-	p := literalNamedProperty(obj, key)
-	if p == nil {
-		return "", false
-	}
-	if v := p.Initializer(); ast.IsStringLiteral(v) || ast.IsNoSubstitutionTemplateLiteral(v) {
-		return v.Text(), true
-	}
-	return "", false
-}
-
 func (s *Context) addOutgoingWebhook(node *ast.Node) {
 	call, name := s.definerDeclaration(node, "defineOutgoingWebhook")
 	if call == nil {
@@ -37,8 +24,8 @@ func (s *Context) addOutgoingWebhook(node *ast.Node) {
 		return
 	}
 	arg := args[0]
-	event, _ := webhookString(arg, "event")
-	title, _ := webhookString(arg, "title")
+	event, _ := literalStringProperty(arg, "event")
+	title, _ := literalStringProperty(arg, "title")
 	if event == "" || title == "" {
 		s.Log.Error("defineOutgoingWebhook '" + name.Text() + "' in " + file +
 			" needs 'event' and 'title' as string literals, so they can be listed without running the app.")
@@ -52,7 +39,7 @@ func (s *Context) addOutgoingWebhook(node *ast.Node) {
 	}
 
 	entry := &state.OutgoingWebhook{File: file, Variable: variable, Event: event, Title: title}
-	if d, ok := webhookString(arg, "description"); ok {
+	if d, ok := literalStringProperty(arg, "description"); ok {
 		entry.Description = &d
 	}
 	if p := literalNamedProperty(arg, "payload"); p != nil {

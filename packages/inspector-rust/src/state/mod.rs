@@ -41,9 +41,13 @@ pub struct State {
     pub addon_created_services: Strings,
     pub addon_services_factory_seen: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub atomic_functions: Vec<Raw>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub analytics: Vec<AnalyticsDeclaration>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub outgoing_webhooks: Vec<OutgoingWebhook>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub named_services: Vec<NamedService>,
     pub addon_serverless_incompatible: Map<Strings>,
     pub config_factories: PathToNameAndType,
     pub server_lifecycle_factories: PathToNameAndType,
@@ -55,7 +59,7 @@ pub struct State {
     pub functions: Functions,
     pub http: Http,
     pub channels: FilesFirst,
-    pub gateways: MetaFiles,
+    pub messaging: MetaFiles,
     pub triggers: Triggers,
     pub scheduled_tasks: MetaFiles,
     pub queue_workers: QueueWorkers,
@@ -76,7 +80,10 @@ pub struct State {
     pub credentials: Definitions,
     #[serde(rename = "keyPairs")]
     pub key_pairs: Definitions,
+    pub caches: Definitions,
     pub scopes: Scopes,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub service_accounts: Vec<Raw>,
     pub system_roles: Definitions,
     pub feature_flags: Definitions,
     pub virtual_users: Definitions,
@@ -191,7 +198,25 @@ pub struct Triggers {
     pub source_meta: Record<Raw>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webhook_source_meta: Option<Record<Raw>>,
+    /// The name of every wireTriggerSource, including the ones `source_meta`
+    /// leaves out because their func is not a named function.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub listener_sources: Option<Set>,
+    /// The name of every wireTrigger declared with `disabled`, which `meta`
+    /// leaves out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disabled_triggers: Option<Set>,
     pub files: Set,
+}
+
+impl Triggers {
+    pub fn add_listener_source(&mut self, name: impl Into<String>) {
+        self.listener_sources.get_or_insert_with(Set::new).add(name);
+    }
+
+    pub fn add_disabled_trigger(&mut self, name: impl Into<String>) {
+        self.disabled_triggers.get_or_insert_with(Set::new).add(name);
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -239,11 +264,21 @@ pub struct McpEndpoints {
     pub surfaces: Option<Record<String>>,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ModelDefinition {
+    pub name: String,
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
+}
+
 /// Follows the serializer's literal, which writes agentsMeta, files,
 /// invokedAgentsByFile in that order.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Agents {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub models: Option<Record<ModelDefinition>>,
     pub agents_meta: Record<AgentMeta>,
     pub files: Map<FileExport>,
     pub invoked_agents_by_file: Map<Set>,
@@ -368,6 +403,19 @@ pub struct GlobalPermissionRegistration {
     /// not known here.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub targets_package: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NamedService {
+    pub service: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub file: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub variable: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub func_id: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

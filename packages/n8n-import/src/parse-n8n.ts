@@ -118,7 +118,7 @@ function classifyByType(type: string): NodeRole {
 }
 
 /**
- * An n8n HTTP Request node with no authentication maps to @pikku/addon-graph's
+ * An n8n HTTP Request node with no authentication maps to @pikku/addon-flow's
  * native `httpRequest`. An authenticated one must route through a credentialed
  * addon instead of a raw call, so it stays an integration stub (addon-map's job).
  */
@@ -164,11 +164,11 @@ function rpcNameFor(role: NodeRole, node: N8nNode): string {
     case 'vectorStore':
       return vectorRpcName(node.name)
     case 'set':
-      return 'graph:editFields'
+      return 'flow:editFields'
     case 'http':
-      return 'graph:httpRequest'
+      return 'flow:httpRequest'
     case 'branch':
-      return 'graph:branch'
+      return 'flow:branch'
     case 'native':
       return nativeSpecFor(typeShort(node.type), node.parameters ?? {})!.rpc
     default:
@@ -296,7 +296,7 @@ export function parseN8n(
       }
     }
 
-    // An HTTP Request node maps to @pikku/addon-graph's native httpRequest. A
+    // An HTTP Request node maps to @pikku/addon-flow's native httpRequest. A
     // no-auth one is a plain call; an authenticated one with a static auth
     // recipe (bearer/basic/api-key) carries an `httpAuth` descriptor the runtime
     // resolves from a secret. OAuth2 / custom / unknown auth has no static
@@ -318,7 +318,7 @@ export function parseN8n(
     }
 
     // An IF / Filter / Switch whose conditions we can normalize maps to
-    // @pikku/addon-graph's native `branch`; ones we can't (e.g. Switch
+    // @pikku/addon-flow's native `branch`; ones we can't (e.g. Switch
     // expression-mode) stay a `control` stub.
     if (
       role === 'control' &&
@@ -330,8 +330,8 @@ export function parseN8n(
       role = 'branch'
     }
 
-    // A node whose type maps 1:1 onto an @pikku/addon-graph function (e.g.
-    // Stop And Error → graph:stopAndError) becomes a native addon call. An
+    // A node whose type maps 1:1 onto an @pikku/addon-flow function (e.g.
+    // Stop And Error → flow:stopAndError) becomes a native addon call. An
     // openAi text/chat node is excluded here: it is an agent (promoted below),
     // not a native `openai:chatComplete` addon call.
     if (
@@ -346,7 +346,7 @@ export function parseN8n(
     // classifier can't lower declaratively (arithmetic, method chains,
     // `new Date()`, `$env`, …) is emitted as a generated function returning its
     // computed field object — the same path a Code node takes — rather than a
-    // `graph:editFields` call that would drop the field.
+    // `flow:editFields` call that would drop the field.
     let computedSet: string | undefined
     if (role === 'set') {
       computedSet =
@@ -364,7 +364,7 @@ export function parseN8n(
         ? nativeSpecFor(typeShort(node.type), node.parameters ?? {})?.rpc
         : undefined
     // Set / Edit Fields, no-auth HTTP, branch, and other native addon nodes all
-    // share a @pikku/addon-graph RPC — a shared addon function, never deduped.
+    // share a @pikku/addon-flow RPC — a shared addon function, never deduped.
     const rpcName =
       role === 'set' ||
       role === 'http' ||
@@ -463,7 +463,7 @@ export function parseN8n(
 
   // A vector-store node in `insert` mode is an offline ingestion pipeline:
   // load → split → embed → upsert. Model it as an explicit two-node graph — a
-  // synthesized `graph:splitText` fed by the store's main predecessor, whose
+  // synthesized `flow:splitText` fed by the store's main predecessor, whose
   // `chunks` flow into the fat `<ns>:ingest` (embeds each chunk via the
   // aiEmbedding service + upserts in one call). Split strategy/chunk sizes come
   // from the n8n `ai_textSplitter` sub-node; the loader/splitter/embedding
@@ -521,7 +521,7 @@ export function parseN8n(
       parameters: splitParams,
       disabled: false,
       role: 'splitText',
-      rpcName: 'graph:splitText',
+      rpcName: 'flow:splitText',
     }
     nodes.push(splitNode)
 

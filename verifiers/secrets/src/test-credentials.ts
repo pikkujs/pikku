@@ -4,7 +4,7 @@
  */
 
 import { LocalCredentialService } from '@pikku/core/services'
-import { TypedCredentialService } from '../.pikku/credentials/pikku-credentials.gen.js'
+import { TypedCredentialService } from '#pikku/credentials/pikku-credentials.gen.js'
 
 async function testTypedCredentialService() {
   console.log('Testing TypedCredentialService type inference...\n')

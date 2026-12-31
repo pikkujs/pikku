@@ -2,6 +2,7 @@ import { resolve, dirname } from 'node:path'
 import { existsSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
+import { bunCompileArgs } from '@pikku/deploy-standalone'
 import { pikkuSessionlessFunc } from '#pikku/function'
 
 function targetSuffix(target: string): string {
@@ -38,11 +39,12 @@ export const binary = pikkuSessionlessFunc<{ compileTarget?: string }, void>({
       const outputPath = target
         ? `${outputBase}-${targetSuffix(target)}`
         : outputBase
-      const args = ['build', '--compile', `--outfile=${outputPath}`, entrypoint]
-      if (target) args.splice(2, 0, `--target=${target}`)
-
       logger.info(`Compiling${target ? ` for ${target}` : ''}...`)
-      execFileSync('bun', args, { stdio: 'inherit' })
+      execFileSync(
+        'bun',
+        [...bunCompileArgs(target), `--outfile=${outputPath}`, entrypoint],
+        { stdio: 'inherit' }
+      )
       logger.info(`Output: ${outputPath}`)
     }
   },

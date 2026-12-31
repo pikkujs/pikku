@@ -1,3 +1,405 @@
+## 0.12.180
+
+### Patch Changes
+
+- 6f6d2ca: An administrator can see which relationships an app stores. `admin:graphListRelations` and `admin:graphEdges` are new, read-only and gated by the new `admin:graph:read` scope. For a graph that keeps history they read the links in effect at a moment, each with the time it took effect. Wiring the admin addon still creates no graph tables in an app that uses no graph.
+
+  A `GraphService` and its `temporal` store may now offer `catalog`, which lists the relations and edges they hold. The memory and Kysely providers do. `catalog` can no longer be the name of a graph declared for generated functions.
+
+- c081896: An administrator can see which time series an app holds. `admin:timeSeriesListScopes`, `admin:timeSeriesOverview` and `admin:timeSeriesReadings` are new, read-only and gated by the new `admin:timeSeries:read` scope. An app that records nothing gets no table for it.
+
+  A `TimeSeriesService` may now offer `catalog`, which lists the names, scopes and series that hold readings. The memory and Kysely providers do. `catalog` can no longer be the name of a definition.
+
+- 8a9c4df: `defineSystem` accepts an optional `title` and `description`, written for people. They are kept in the primitive metadata and on each system of the app's world, so tools can show what a system does without reading its code. `definePrimitive` can take them from its own fields with `map`. An older Pikku cannot read the metadata of an addon whose systems have them.
+
+## 0.12.179
+
+### Patch Changes
+
+- d32fbd6: Judge a `ref('ns:fn')` wiring by the addon function's own input schema. It fell back to the generated JSON Schema, which turned top-level `date-time` strings into `Date`s and then refused them.
+- e4a577e: The frames a CLI channel sends type their data as `JSONValue`, so `pikku all --failOnError` no longer reports the generated `cliRaw` and `cliRequireSession` (PKU466).
+- 3ba23a8: A temporal graph can take a node out of its history: `graph.<name>.anonymise(scope, node)` replaces its ID with a random one and keeps every record, and `graph.<name>.erase(scope, node)` deletes every record to or from it. A custom `TemporalGraphStore` must now implement `anonymise` and `erase`.
+
+## 0.12.178
+
+### Patch Changes
+
+- bc6e2df: Compose addon systems with defineWorldSystems and validate their dependencies at wireWorld. validateWorld checks activation changes against the same graph.
+
+## 0.12.177
+
+### Patch Changes
+
+- ce1fd36: Add `pikkuCheck`, for what has to make sense about a whole project. Export one from a `*.check.ts` file, in an app or in an add-on, and `pikku validate` runs it with its own checks. A check is given the generated meta, loaded once and frozen, with `meta.usersOf(id)` to find what uses a function. `projectMeta` and `runCheck` from `@pikku/cli/check` test one. See `docs/checks.md`.
+
+  `pikku validate` now runs as a workflow with one step per check, and `--codegen` runs `pikku all` before it decides which checks apply. Seven of its own checks are written with `pikkuCheck`: collection grants, mocks, placeholder brand, app styling, translations, block packages and add-on packages. For those, `validate.rules` now applies, translation findings have absolute paths, and they are reported after the other checks. Block packages are checked in every project that lists `blocks`, not only at the root. The summary counts checks and folders instead of naming each kind.
+
+- 9f8db8c: Declare a fixed group of systems with `defineWorld`. The inspector records direct systems and ordered world membership alongside addon primitives. Declaring a world never starts work.
+- 5441207: Allow stage monitors to set the same `failureLookbackMs` on `readIncidentFailures` and `IncidentManager` to cover late telemetry between scans. The default remains one minute.
+- 97ca624: Declare typed addon primitives with `definePrimitive` from `@pikku/core/primitive`. The shared inspector reads static system bindings from installed addon metadata. `pikku all` records domain declarations and their mapped systems without starting agents or workflows.
+- 4c6dc68: `pikku all` now reports an import or type that does not resolve (PKU465) instead of generating `any`, and reports an input or output written as `any` or `unknown` (PKU466).
+- ef874cc: Export a named `pikkuCompiler` from `*.compiler.ts` to generate project source before inspection or consume the inspected metadata afterwards. The new `@pikku/core/compiler` entry also exports `defineCollections` and `pikkuCheck`. Existing collections keep their generated paths and existing scaffold settings continue to apply.
+- 27b14b2: Add `defineTimeSeries` and the injected `timeSeries` service: scoped readings of numbers and text with retry ids, range and aggregate queries, in-memory and Kysely (SQLite, PostgreSQL) providers, and support inside addons. `ColumnType` gains `double`.
+
+  Named graphs now work inside addons too, and a `double` collection column reads as a number.
+
+- f299afb: A streaming agent that resumes after an approval names itself to the model proxy, as every other run does.
+- 36550ed: A function can return a `JSONValue`: the secret guard no longer walks plain JSON, which never finished type-checking.
+
+## 0.12.176
+
+### Patch Changes
+
+- 7e59d26: The app's own global middleware gets the app's services when it wraps an addon's function, instead of the addon's scoped ones. Middleware that reads the app's variables or secrets no longer fails with `Access denied` on every addon call, and a session middleware registered with `addGlobalMiddleware` now authenticates there. The addon's function and its own middleware stay scoped.
+- f94d02a: Pass the authenticated login ID to SessionStore.get when revalidating a resumable channel. Stores with one session per user may ignore the optional argument.
+- 1ecc75b: Enable native heartbeat on local WebSockets by default. Set heartbeat to false to opt out. Set resume to true for authenticated logins with a stable sessionId and sessionStore. Apply the migration for the existing channels table before upgrading SQL channel stores. The SDK reconnects after transport loss, retains channel state and restores subscriptions that pass authorization again.
+- 382dc58: Rename declarative workflows to `pikkuFlow` and expose node state and branching on `wire.flow`. Change `scaffold.graph` to `scaffold.flow`, then run `pikku update --update` and `pikku all`. The built-in functions now use `@pikku/addon-flow` and the `flow:` namespace. Drain runs that still reference `graph:*` before switching.
+- 7762181: AI gateway storage runs on a Valkey cluster. It accepts several node URLs, keeps one gateway's keys in one slot, installs its functions on every primary and reinstalls them on a server that lost them. Commands to Valkey time out after five seconds.
+
+  A stopping server finishes its open requests before it stops the services they use. `PikkuBunServer` accepts `shutdownGracePeriodMs` (default 8s) and closes what is still open after it, WebSockets and event streams included. `PikkuNodeHTTPServer` now also closes WebSockets, and its default is 8s instead of 10s. Services used to stop first, so give the process longer than the grace period before it is killed.
+
+  `authBearer` answers 503 instead of 401 when `verify` throws `ServiceUnavailableError`.
+
+- 3d3decf: Hosts can supply an `AIGatewayService` for persistent model assignments. `KyselyAIGatewayService` seeds missing aliases, keeps operator edits across restarts and rejects stale revisions. `pikku db generate` includes the assignment and usage tables independently when an app reaches `aiGatewayService` or `aiGatewayUsageService`.
+- 38efe5f: Allow supervisors to assign a fresh HTTP outcome producer per boot. Recorded HTTP roots carry a completion sequence so incident recovery checks can detect dropped exports.
+
+  Allow a Kysely incident store to share its caller’s transaction so a deployment binding and the incident commit together.
+
+- 43af444: Add authenticated room membership to local WebSocket channels. Return the configured cache in singleton services. Declare rooms with `defineRoom`, opt in with `wireChannel({ rooms })`, and join from the generated WebSocket client. Membership follows the channel heartbeat and rechecks access on reconnect. Run `pikku all` after upgrading.
+
+  Rooms have their own local EventHub. Keep all members on the same server for a complete initial roster.
+
+- 7762181: Pass a `multipart/form-data` request body to the function as raw bytes instead of refusing it with a 422.
+- 7d89452: Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached through `@pikku/addon-mysql`, like any other outside database; Pikku's own tables and the `pikku db` commands need Postgres or SQLite. `@pikku/kysely-mysql` is now an empty package. Removed: `@pikku/migrator-sql/mysql`, `mysqlUrl`, `db/mysql`, `db.engine: 'mysql'`, the `mysql` key in per-engine SQL and the MySQL exports of `@pikku/kysely`. A `DATABASE_URL` with a scheme Pikku does not know is now an error instead of being opened as a SQLite file. See "MySQL is an addon, not a database Pikku runs on" in docs/MIGRATION.md.
+- 1106fa4: Expose exported graphs and messaging providers as typed named services. Generate provider imports per deployment and report dynamic registry access with PKU958. Use `dynamicServices: ['messaging']` or `dynamicServices: ['graph']` on functions that intentionally select providers at runtime.
+
+  Remove `MessagingRegistry.add`. Register providers through exported `wireMessaging` declarations. Tests can supply providers for one test with `setTestMessagingProviders(t, providers)` from `@pikku/test`.
+
+- 81b4e3a: Node.js 26 is now the minimum. Node 24 and older are no longer supported. Projects and addons that `pikku` creates depend on `@types/node` 26.
+- b7795e4: Replace the event hub relay registry and per-topic maps with one optional host `clusterRelay` shared by rooms and application subscriptions. Return a `PgClusterRelay`, `RedisClusterRelay` or `NatsClusterRelay` from the singleton factory to forward live updates across nodes. Remove old relay registrations. Addons retain the application publisher and cannot receive the host relay through service injection.
+- bc2d77d: Generate the existing OTLP span and event attribute allowlists from pinned OpenTelemetry, GenAI and Pikku definitions. Exported keys and storage types stay unchanged.
+
+  HTTP function spans now report standard uppercase methods such as `GET` and `POST`, with `_OTHER` for unknown methods. Update case-sensitive telemetry filters. Route definitions and request methods keep their existing values.
+
+- 38efe5f: Use the OpenTelemetry SDK for runtime traces, metrics and logs. Configure processors and readers at startup through @pikku/otel. Replace the OTLP sink registry with an injected live run feed and support Cloudflare Worker trace delivery over diagnostics channels.
+- db3652b: Share a typed, coalesced cursor for each connected room member.
+- fe5ce90: Add schema-validated, keyed locations to channel rooms.
+- 1ec5dbd: Coordinate room members with renewable, observable locks backed by LeaseService.
+- 1106fa4: Declare typed relationships with `defineGraph` from `@pikku/core/graph`. Bind the injected `graph` service to an authorized scope to connect nodes, remove edges and traverse either direction. Local projects requesting the service use process-local memory unless the host supplies a provider.
+- a001d76: A workflow run with an owner no longer demands a `sessionStore` when its work needs no session. A DSL or graph workflow declared `auth: false` now runs without a store, and so do sessionless steps and graph nodes inside it. Before, any run with an owner and no store failed, so workflows started by a signed-in user never ran on deploys without a core `sessionStore` (#2841). A step that needs a session still fails closed with `MissingSessionError` and reloads its owner's session on every execution. A workflow that needs a session is still refused before it runs. The decision doc now says a run loads its owner's session every time it executes work that needs one.
+
+  A step of a run that has an owner no longer inherits the session of whoever started the run. With no queue (an inline run), the step's wire carried the starter's session, so a step that needs a session could run with no store, and after a store change it ran with a stale session. The step wire now always sets `session` for an owned run, to `undefined` when there is none, so the function runner loads the owner's current session or refuses. Its `getSession` now returns the session the step runs with, and `setSession`, `setInitialSession`, `clearSession` and `hasSessionChanged` are absent: a step cannot change the starter's session. A remote step (one run through `deploymentService`) of an owned run is now sent the owner's session, where a human-owned run sent none before.
+
+  A step that runs an agent is now called as the run's owner: the agent gets the owner's session and credentials, on inline and queued runs alike. Before, an agent that needs a session worked only in an inline run, where it used the starter's. An `auth: false` agent whose owner has no stored session now runs as an anonymous caller, where an inline run used the starter's user id for its threads.
+
+- b144576: Declare a graph `temporal: true` to keep the history of its edges: write with `{ at }`, and read what was in effect at a moment, as known at a moment, with `at(validAt, { knownAt })`. Providers add it as `GraphService.temporal`; `InMemoryGraphService` and `KyselyGraphService` do. Run `pikku db generate` and `pikku db migrate` to install `pikku_graph_history`. History is stored apart from plain edges and is never erased. Graph walks on SQLite databases without `ANALYZE` no longer read every edge at each step.
+
+## 0.12.175
+
+### Patch Changes
+
+- ee04401: Declare short, typed storage operations with `pikkuAtomicFunc`. Run `pikku all` to compile their checks and writes to Lua. A host can install the generated functions with `createValkeyAtomicStore` and inject `atomicStore` for one server-side call per operation.
+- 252e9ba: Declare agent model aliases with `defineModel` and run `pikku all` for autocomplete and capability checks. A host can supply `agentModelResolver` to select the binding on each run and resume. Packages without declarations keep their current model configuration.
+- a3be7cb: Expose shared AI gateway storage contracts, a Redis cache adapter with a required per-gateway prefix and a Kysely usage writer that accepts deliveries directly. Compile bounded counter and lease reads, nullable field updates and multi-field audit entries in Pikku atomic functions.
+- 8b8ddcc: Document host dispatch, scheduler, shutdown, model discovery and token comparison with examples. Expose the related option, context and agent map types through the generated imports.
+- 2674be2: Fix a workflow run that could stay `running` forever when a worker finished a queued step before the step was marked `scheduled`. Marking a step `scheduled` now only moves it from `pending`, so it no longer overwrites a step that is already running or finished.
+
+## 0.12.174
+
+### Patch Changes
+
+- c4b11aa: `pikku addons remove <name>` takes an add-on out of an app. It removes the dependency with the project's own package manager, deletes the file that wires it, and runs `pikku all`. A package the app wires a second time stays installed. It never drops tables or deletes saved keys, and says so. It refuses an add-on that is not wired, one that another wired add-on uses, one whose package other files import, and a wiring file that holds other code, without changing anything; if the package manager fails, the add-on stays wired. On Windows, `pikku addons add` and `pikku addons remove` now run the package manager's `.cmd` shim through the shell.
+
+  Secrets and variables can now say `hostProvided: true`, which reaches `pikku-secrets-meta.gen.json` and `pikku-variables-meta.gen.json` so a console can stop asking for what a managed host supplies. The generated auth declarations mark the OAuth-proxy secret, its three settings, and the provider secrets an app does not configure itself.
+
+- 64f13c1: The CLI runs on Bun 1.5 or later only. Started on Node it re-runs itself on Bun, and says how to install Bun when there is none. `tsx`, `@jridgewell/trace-mapping`, `@pikku/node-http-server` and the optional `@pikku/ws` and `ws` peers are gone from its dependencies. A project that ran the CLI on Node without setting `deploy.bundler` is now bundled with Bun; set it to `"esbuild"` to keep esbuild. The Pikku libraries still run on Node.
+
+  `pikku dev --coverage` now always uses istanbul. A one-line guard such as `if (!item) throw …` is reported as missed until the `throw` runs, so coverage can go down.
+
+- 7bbedc4: Mark parentless HTTP server spans as trace roots so telemetry consumers can identify successful and failed requests. Preserve the parent of trusted inbound traces.
+- 2bc6cac: Order issue and incident pages by latest activity and ID. Pass the opaque next cursor back to the same scoped list to resume from its original boundary.
+- 27c278a: Return a conflict for stale or competing incident commands and a bad request for invalid pagination or ignore deadlines. Callers can handle these errors without parsing message text.
+- 7726ed9: Recheck the responder's current access and group identity before each direct issue or incident write, including retries after a concurrent update.
+- 3441484: Allow incident readers to detect recently completed HTTP failures from longer requests. Telemetry stores can apply the new completion interval before limiting root spans. The shared store tests check the interval boundaries.
+- 36eb173: Add opt-in incident MCP tools backed by scoped, expiring human confirmations. Public incident RPC now requires `scaffold.incidents.expose`. Direct mutations also require `pikku:incidents:direct`.
+- aac5ad9: Allow verified HTTP telemetry to build a per-group seven-day p95 baseline for sustained latency rules. Retain the reference during degradation and support isolated previews.
+- a80e79d: Evaluate rate, p95 and sustained incident rules from verified HTTP telemetry. Evaluate equal-time outcomes in a batch together and keep subsequent faults from hiding a proven breach.
+- 47a04c6: Recheck the current triage decision before dispatching automatic investigations. A human can still request a review after a rolling threshold expires.
+- 0ab2c07: Store scoped incident history, grouped observations and delivery leases together. Retry each configured destination independently with a stable delivery ID.
+- 5d05e5a: Report individual typed domain findings with durable receipts. Reconcile them against inventory snapshots while preserving tenant boundaries, positive observations and recovery requirements.
+- 344e6ad: Add typed issue definitions, partitioned snapshot reconciliation and persistent deadlines with idempotent receipt handling.
+- 903fdad: Bind incident requests to authorized managers and authenticated identities. Resume pending deliveries and overdue expectations through the generated scheduler.
+- 344f435: Expose the status of a returned web Response to HTTP middleware as it unwinds so that telemetry records failures before the HTTP runner writes the response body.
+- a451499: Expose literal incident policies keyed by defining export in the function metadata of both inspectors.
+- 26d3590: Keep an investigation superseded after issue or incident closure. Match workflow subscriptions to the reported issue type, including fault and latency events within the same group.
+- 85ac3ee: Version incident lifecycle events and persist opaque group and causation references, aggregate identity, episode and policy revision with each transition.
+- bccfb86: Preserve the HTTP outcome producer and sequence in OTLP exports. Keep recovery unknown when the most recent full window has no eligible requests.
+- 3cb5bb9: Keep event IDs bound to their terminal operations across redelivery. Reject contradictory outcome batches and invalid durations, and accept terminal reports carrying extra application input.
+- e279a57: Recheck the incident and severity before dispatching on-call pages. Skip obsolete alerts and acknowledgements across restarts and reviewed retries while preserving case creation for lifecycle sinks.
+- 231b4fa: Add provider-neutral issue and incident contracts, reusable function policies and deterministic triage for failure counts, rates and latency.
+- 8651ed6: Recheck current access and tenant identity before returning a list or individual issue or incident from the host.
+- d20f288: Audit incident provider references and retries, require reconciliation of ambiguous non-idempotent writes and reject stale recovery evidence.
+- 96bd3ca: Verify recovery from scoped, sequenced HTTP outcomes for an independently enrolled set of producers. Keep incidents open when coverage cannot be established.
+- 065b3e2: Allow incident sinks to return a confirmed provider rejection. Respect cooldowns on safe retries and retain the review requirement for uncertain sends.
+- 25b3d31: Enable scoped incident functions, system roles, a recovery schedule and a response workflow with scaffold.incidents. Opt into the read-only MCP tools with the mcp option.
+- 9628e5c: A finding that happens after a healthy snapshot is taken, but is reported after that snapshot closes the incident, now opens an issue. It was dropped as superseded.
+- 420d61b: Require the full run of healthy stock checks for every linked issue before verifying incident recovery, including after an operator resolves an issue.
+- 39db7ce: Read scoped HTTP failure evidence from TelemetryStore root spans for deterministic incident detection. Report capped reads and keep recovery disabled for partial coverage.
+- f6a3586: Support validated, time-scoped incident threshold revisions with a version on each revised match. Replays use the threshold in effect at the latest eligible observation.
+- 8a9046a: Deliver scoped incident workflow assignments independently of provider jobs. Regenerate the incident scaffold, configure a workflow grant on the host and use handoff to start one workflow run per assignment. Internal response jobs can now run from the scheduler without a signed-in user.
+- ad6757c: Validate recovery defaults and reject invalid policy fields or rates that round to zero. A malformed recovery condition from an older snapshot leaves the incident open for human review.
+- 3ab0235: Require the approved workflow name and graph hash in incident trigger grants. Pending assignments and start retries check that version. Concurrent starts in the in-memory workflow service can no longer overwrite the same run.
+- 9628e5c: The generated messaging functions answer 400, 403, 404, 409 or 413 for a bad request, a missing grant, an unknown delivery, a conflict or an oversized message. They used to answer 500.
+- 14d0ce9: Move the email singleton to messaging.email. Update service declarations, auth callbacks and allowShadowedServices to use messaging. Add typed message definitions and provider-specific renderers.
+- ae38dfc: Allow authorized reviewers to record verified outcomes for ambiguous message deliveries without retrying the send.
+- a8c4427: Configure scoped message routes at runtime, persist per-recipient delivery and retry state, and enqueue declared messages from incident sinks.
+- 90469f4: Generate scoped messaging operations and a scheduled delivery worker. Offer read-only delivery and catalog tools through opt-in MCP.
+- 53e5999: Adapt typed text connectors to routed messaging with scoped credential resolution and provider-specific content.
+- 21909d7: Runtime facts for a Triggers and Chat screen, all additive. `pikku all` now writes `trigger/pikku-trigger-declarations-meta-verbose.gen.json` (`{ disabledTriggers, listenerSources }`, names only; a verbose file that `pikku dist` ships like the others) because the runtime meta leaves out a `disabled` trigger and a `wireTriggerSource` whose function is not a named one; `LocalMetaService.getTriggerDeclarationsMeta()` reads it, and the inspector state now keeps both lists through `serializeInspectorState`. With a `triggerSourceStore`, the trigger runner records each listener's `state`, `startedAt`, `lastFiredAt` and last error, and the messaging runner each registration's `verifiedAt`, `lastMessageAt` and last refusal, through four new optional `TriggerSourceStore` methods (`recordListenerStatus`, `listListenerStatuses`, `recordMessagingStatus`, `listMessagingStatuses`); `lastFiredAt` and `lastMessageAt` are written at most once per 30 seconds, and an app with no store, or a store without the methods, records nothing. `KyselyTriggerSourceStore` keeps them in two new tables (`pikku_listener_status`, `pikku_messaging_status`, schema `runtime-status`: run `pikku db generate`), and keeps working without them until migrated. The admin addon gains `admin:triggerListenerStatus` and `admin:triggerDeclarations` (`admin:triggers:read`) and `admin:messagingStatus` under the new `admin:messaging:read` scope. `admin:triggerSourceList` is unchanged. The messaging runner records a refusal thrown from `verifyWebhook` (a forged Slack POST) as `rejected`, counts a request the adapter let through as verification evidence, debounces refusals, never records a bare GET probe, keeps one write out per source, retries a failed or unanswered one, and gives `flush()` a 2 second deadline; the newest start owns a listener's `state`, so an old process stopping during a rolling restart leaves the new one `running`; the Kysely store only moves its timestamps forward and retries the status-table check instead of switching status off for good. `ADMIN_SCOPE_TREE` in `@pikku/better-auth` now matches `@pikku/addon-admin`'s tree (adds `admin:messaging:read`, `virtualUsers.run` and `virtualUsers.schedule`).
+- c8ecdff: A workflow orchestrator job whose pass settled the run as failed is now discarded instead of rethrown, so queue backends no longer redeliver it. The redelivery only saw a settled run and did nothing, while the failure stays on the run and in the log. A run that is still unsettled, or unwinding, keeps its retry. A skipped job for a settled run that did not complete or get cancelled now logs a warning.
+
+  `@pikku/cloudflare` (the native `queue()` handler) and `@pikku/azure-functions` now acknowledge a discarded job instead of failing the batch or the invocation, so the rest of a Cloudflare batch still runs. The "workflows that need a session require a sessionStore" error and its decision doc name the real stores (`@pikku/kysely`, `@pikku/redis`, `@pikku/mongodb`; `InMemorySessionStore` from `@pikku/core/services` for local use) instead of `@pikku/better-auth`.
+
+- 77ba76c: `pikku doc` lists the methods of a service again, such as `getUploadURL` on `ContentService`, and `do` on `TypedWorkflow`. The Rust inspector had been leaving both out.
+
+  The core services, table declarations, agent input and key pairs now say what each key is for, and `defineTables`, `defineServiceAccount`, `getAttention` and `refreshAttention` come with an example.
+
+- 9cdef78: An HTTP error mapped to a 5xx status is now logged with `logger.error`. The client only gets the generic message and an error id, so the cause of a `ServiceUnavailableError` or `BadGatewayError` was recorded nowhere. This includes the 503 a disabled feature answers, so error-rate alerts may see more lines. The error id of an unmapped error moves from `logger.warn` to `logger.error`, beside its message.
+- f4dcde6: Register outbound providers and conversations with `wireMessaging` from `#pikku/messaging` or `@pikku/core/messaging`. Use `wire.messaging.reply` or return a message to reply in the originating Slack thread. Run `pikku update --update` to migrate legacy imports and recognized handler references, then run `pikku all`. The listener service is now `LocalMessagingService` from `@pikku/core/services/local-messaging`. Studio setup uses `definePlugin({ messaging })` and the admin status query uses `admin:messagingStatus` with `admin:messaging:read`. Review the runtime status table rename in the migration guide before applying schema changes.
+
+  Messaging adapters can specialize the shared input and reply contracts. Use `InboundMessage` and `OutboundMessage` for portable handlers, or the provider’s types for metadata and rich content. `wireMessaging` checks the handler against its adapter.
+
+- 1787069: Workflow summary for consoles: `WorkflowRunService.getWorkflowSummary({ since })` returns per-workflow run counts by status since a date, runs running now, the latest start, the top failed steps, slow running runs and approximate storage, all from indexed queries and write-time counters. `clearRuns` deletes a workflow's finished runs older than a date, `recountStorage` backfills the storage counters, and `listRunPage` pages through every run of a workflow by keyset (sorted by start, last update, status or duration). The admin addon exposes them as `getWorkflowSummary`, `clearWorkflowRuns`, `recountWorkflowStorage` and the list function `listWorkflowRuns`. Kysely stores keep the counters, and the listing's extra indexes on `workflow_runs`, in a new optional `workflow-storage` schema; run `pikku db generate` and `pikku db migrate` to create it.
+
+  The admin functions take dates as ISO 8601: a bare date (`2026-03-01`, UTC midnight) or a timestamp with `Z` or an offset. A timestamp without a zone is refused, since JavaScript would read it in the server's zone. A run filter gives each field once; an empty status list selects no runs.
+
+  Upgrading a Redis store: the summary, the run listing and `clearRuns` read indexes that only runs written after the upgrade are in. Run `recountStorage()` (or the admin `recountWorkflowStorage`) once, while workflow writes are quiet, to index the runs written before it. `clearRuns` leaves a `cancelled` run alone for `CANCELLED_CLEANUP_GRACE_MS` (5 minutes) after its last update, since compensation may not have started yet.
+
+  A `listRunPage` cursor whose sort values are not ones the store hands out (a start time that is not a time, say) is refused with `BadRequestError` instead of returning an empty page. On MongoDB, writing a step for a run that no longer exists, or that a cleanup has claimed, throws `WorkflowRunNotFoundError` and leaves no step behind.
+
+  On MongoDB, a deletion that was interrupted leaves its run claimed and hidden, with some of its steps already gone. The next `clearRuns` for that workflow finishes it once the claim's lease has lapsed, whatever that call's own cutoff, statuses or `keepFailed`, and counts it among the runs it deleted.
+
+## 0.12.173
+
+### Patch Changes
+
+- c24062c: Allow schedules to run under a declared service account. Enable service accounts on the Better Auth machine user plugin, migrate the stage, sync its system roles and provision the reviewed accounts before enabling a bound schedule. Regenerate with a matching CLI and inspector. Existing unbound schedules keep their caller semantics.
+
+## 0.12.172
+
+### Patch Changes
+
+- e675f77: `pikku validate`'s core-import check now hints a leaf that exports the names it reports: `#pikku/agent` re-exports `runAgent` and `resolveModelAlias`, `#pikku/mcp` re-exports `getMCPToolsMeta`, `runMCPTool` and `MCPError`, `#pikku/scenarios` re-exports `runConversation`, `TargetAgentDriver` and `VirtualUserLLM`, and `#pikku/utils` re-exports `getSchema`. The check also reads `lint.coreImport` from the root `pikku.config.json` when it runs in a main package, whose own config may only hold `"main": true`.
+
+## 0.12.171
+
+### Patch Changes
+
+- 757c808: Trace injected cache reads, writes and deletes across providers. Record typed cache hits after schema validation and keep cache keys and values private.
+- eeb87ec: Declare read-only computed columns in app tables on SQLite, PostgreSQL and MySQL. PostgreSQL and MySQL also support column and table check predicates with generated migrations.
+
+  For complex formulas, declare `computed: true` and create the generated column in an app migration. SQL collection apps must install `@pikku/kysely` and run `pikku all` after upgrading. The collection SQL helpers moved from `@pikku/core/collections/sql` to `@pikku/kysely/collections`.
+
+- c4b5307: `ContentService.listFileInfoByPrefix(bucket, prefix, visibility?)` lists files with their size in bytes, when they last changed (ISO 8601) and a content type (the extension's, where the store does not report one). `listFilesByPrefix` is unchanged. Implemented in local, scoped, S3 and B2 content. The admin addon's `contentListFolder` files gain `size`, `lastModified` and `contentType`, its folders gain `size` and `lastModified`, and `contentListBuckets` buckets gain `totalSize` and `lastModified`.
+- d758611: A harness workflow can run as a step of another workflow, and `pikkuWorkflowFunc({ queue: { batchSize } })` sets the worker config of that workflow's orchestrator queue
+- 13806d4: A step left `running` by a process that died is run again as a counted attempt (or failed once its retries are spent) instead of staying `running` for ever, and an inline step now holds a lease while it works so a live one is told apart from a dead one
+- 92388cb: Tests for a parent workflow that runs several child workflows in parallel, inline and on a durable queue.
+- c338992: Preserve session state and start trigger subscriptions in local development. Give gateway handlers and webhook receivers separate spans, report waiting workflows without false errors, and use registered scorer keys for sampled agent evaluations. Report workflow names, run IDs and step IDs from the start of each step span. Record trigger subscription names and the virtual user session flag in telemetry. Apply outbound channel middleware to local WebSocket replies returned by handlers as well as messages sent explicitly. Restore the input and output contracts for remote channel capabilities in the Go and Rust inspectors.
+
+  Trace remote addon calls and reverse channel operations as client spans, retaining the registered addon namespace across protocols. Include remote functions in generated addon metadata and export the attention read and refresh helpers from the generated attention module.
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- 05597fd: `registerQueueWorkers` keeps the error of a queue that failed to register on that queue's result (`registrationError`), and `failedQueueRegistrations` lists them. `natsLifecycle.registerQueues` returns the result.
+- cb15d73: Standalone servers using the built-in content store now require a dedicated `PIKKU_CONTENT_SIGNING_KEY` at startup. Generate 32 random bytes once per deployment, encode them as base64 and supply the value through platform secrets or the runtime environment. Upgrade core, CLI and the adapter together and rebuild the artifact. Request fresh upload and private download links after upgrading. Public reads and host-provided content services keep their existing behavior.
+
+  `pikku dev`, `pikku serve` and `pikku db seed` no longer make up a signing key. A project that uses built-in content must supply `PIKKU_CONTENT_SIGNING_KEY` as a secret, or the command stops.
+
+  Breaking: `LocalContent` now signs and verifies its own URLs. Its third constructor argument is a signing key instead of a `JWTService`. Servers take `localContent` instead of `contentSigningJWT`, `createLocalContentRequestHandler` takes `getVerifier` instead of `getJWT`, and `verifySignedContentRequest` is replaced by `LocalContent.verifySignedURL`. Previously issued links stop verifying.
+
+## 0.12.170
+
+### Patch Changes
+
+- f4ad4a5: An addon's `variableGrants` and `globalVariables` now hold when its instance is resolved by namespace (an RPC or an HTTP route of the addon). They were dropped there, so every such call that read a granted variable failed with "Access denied to variable".
+- ecbbc3e: Admin addon: the People screens' backend. `listUsers` now says what kind of account each user is (person, bot or guest), when they last signed in and their two-step state, and takes `filter` and `includeCounts`. New: `getUser`, `revokeUserSession`, `unlockUserTwoFactor`, `resetUserTwoFactor`, `createUserApiKey`, `revokeUserApiKey`, `createMachineUser`, `setMachineUserOwner`, `getSignInSetup` and `setSignInPolicy`, with new `admin:users:twoFactor`, `admin:users:keys`, `admin:users:machine`, `admin:signin:*`, `admin:orgs:*` and `admin:apps:*` scopes.
+
+  `@pikku/better-auth` gains the `pikkuMachineUser()` and `pikkuTwoFactorPolicy()` plugins, the `PIKKU_SIGN_IN_POLICY` helpers (`parseSignInPolicy`, `validateSignInPolicy`, `mustUseTwoFactor`) and the helpers behind the new functions.
+
+  The org, team and OAuth app functions: `listOrganizations`, `getOrganization`, `createOrganization`, `deleteOrganization`, `addOrganizationMember`, `setOrganizationMemberRole`, `removeOrganizationMember`, `inviteToOrganization`, `cancelInvitation`, `resendInvitation`, `setOrganizationMemberLimit`, `createTeam`, `getTeam`, `deleteTeam`, `addTeamMember`, `removeTeamMember`, `listOAuthClients`, `rotateOAuthClientSecret`, `revokeOAuthClientTokens`, `setOAuthClientDisabled` and `setOAuthClientOwner`.
+
+  `@pikku/code-edit` gains the dependency-free `@pikku/code-edit/auth-source-edit` entry: `AUTH_PLUGIN_RECIPES`, `AUTH_PLUGIN_OPTIONS`, `CORE_AUTH_SECTIONS` and a token-scanning editor for the `pikkuBetterAuth(...)` file (`setAuthPlugin`, `authPluginsIn`, `setAuthPluginOption`, `readAuthOptions`, `setAuthOptions`) that turns a plugin or a setting on and off as a text edit.
+
+  `@pikku/core`: an addon's `variableGrants` and `globalVariables` now also hold on the RPC call path (`rpc.invoke` and the exposed RPC routes), where they were dropped.
+
+- efd1e60: DSL workflows: a const scalar literal types as string, number or boolean, a virtualUser on a plain step is PKU641, and a step result assigned to a name with a default stays a workflow variable
+- 5c88547: A `pikkuWorkflowFunc` or `pikkuScenario` body can destructure its input (`const { orderId, customer: { id } } = data`, or the same pattern in the input parameter) and an awaited step result (`const { total } = await workflow.do(...)`). A destructured name compiles as the path it names (`data.orderId`, the step result's `total`), and a null or undefined object throws the `TypeError` at the statement, as the body does. Defaults, rest elements, array patterns, `let`/`var`, computed keys, binding `workflow`/`scenario`, destructuring any other value and destructuring inside a parallel body are refused with PKU641.
+
+  `workflow.runId` and `workflow.name` (`scenario.runId`/`scenario.name` in a scenario) can be read in a DSL body; they compile to `["wire","runId"]` and `["wire","name"]`, which every run's wire now exposes without a wire extension, and graph-to-dsl prints them back.
+
+- 3129e14: DSL workflows: a step result bound to a `let` is written to workflow state by an explicit `outputState` on the node, declarations are keyed per scope, and the graph-to-DSL generator prints both
+- d654312: More DSL workflow shapes that compiled to a graph that ran differently from the body are now refused with PKU641, or compile exactly.
+
+  - A step result assigned into a property (`data.x = await workflow.do(...)`, `cur.x = await ...`) is refused: bind it to a name, then assign the name.
+  - A default on the input parameter is refused.
+  - A computed key in step or approval options is refused with PKU641 instead of crashing the Rust inspector or the Go approval reader.
+  - A `const` element key (`data.s[k]`) is checked like the name it holds. Off a value typed `any`, only `Object.prototype` members are refused; any other inherited read fails the run.
+  - `{ 'retries': 2 }`, `{ retries }` with a const, `compensate: (false)`, a `satisfies` const as the function name and a parenthesised top-level `(data = await ...)` compile; a negative `retries` or `retryDelay` is refused.
+  - At run time a string read by a key that is not a canonical index (`'abc'['01']`) is undefined, as in JavaScript.
+
+- 1870ef4: Four DSL workflow shapes compiled to a graph that ran differently from the body; each is now exact or refused with PKU641.
+
+  - Reassigning the input parameter (`data = await workflow.do(...)`) is allowed only as a statement of its own at the top of the body. Inside an `if`, a loop, a `try` or a callback it is refused: copy the input into a `let` and reassign that.
+  - A sleep duration that is not a literal (a template, a `let`, a concatenation) compiles to an expression the run evaluates, instead of holding its source text. The function a step calls must be a string literal or a `const` of one.
+  - Step options must be inline `key: literal` values (`retries`, `retryDelay`, `description`, `compensate`); a non-literal value, an unknown key, a spread or an options variable is refused instead of dropped. An approval's shorthand option (`{ schema, approvers }`) is read, and the interpreter now passes `compensate: false` to the step.
+  - Reading a member a value inherits without calling it (`r.toUpperCase`, `data.toString`, `items.map`), or destructuring one, is refused; the graph reads only own fields. At run time, a read the compiler could not see that reaches an inherited member fails instead of returning `undefined`.
+
+- d53e6cd: DSL workflows: every variable declaration has its own identifier key, a catch binds an Error so String(e) matches the body, and graph-to-DSL prints scoped variables and unset lets
+- 853926a: `definePlugin` takes `gateways`, keyed by a `wireGateway`'s `platform`, so a package declares how Studio sets up a chat-app gateway (`keys`, `address`, `check` and `link` steps, whose `title` and `text` are message keys) without any runtime code. A main app now gets the typed `definePlugin` at `#pikku/screens`, as an addon gets `#pikku/addon/screens`. New checks: a `wireGateway` whose platform has no `gateways` entry is a warning, and a failure under `--strict-meta` (PKU372); a second `definePlugin` in one package, which used to replace the first, is a build error naming both files (PKU371). A `keys` step's `secret` in the app's own `definePlugin` must be a declared secret (PKU373, typed in `#pikku/screens`), and `setup: []` is refused (PKU345).
+- 88937cb: Translated meta. The text in code stays the base language; `i18n/<locale>.json` (kind → id → property, `{name}` placeholders) overrides it per key. `pikku all` checks each catalog against the generated meta (PKU379 override of nothing, PKU380 placeholder mismatch, PKU382 invalid catalog, PKU381 stale translation, PKU383 add-on not publishing `i18n/`) and writes it to `.pikku/i18n/<locale>.json`. The meta service's text getters take an optional `{ locale }` and overlay it, falling back `de-AT` → `de` → code; with no locale they return exactly what they did before. An app overrides an add-on's text under `addon.<namespace>`. The helpers live under the unpinned `@pikku/core/internal/i18n`; the public change is the optional `{ locale }` on the meta service getters.
+- a317cc1: `MissingServiceError` now answers 501 (not implemented) instead of 500: the app is not set up for what was asked, which is not a server fault.
+- 33728e3: `pikkuWorkflowComplexFunc` is removed. A workflow is a `pikkuWorkflowFunc` (compiled to a graph), a `pikkuWorkflowGraph` or a `pikkuScenario`, and the runtime runs only the compiled graph: a workflow whose meta has no graph fails when it starts, naming the workflow, instead of running its TypeScript body. A call to `pikkuWorkflowComplexFunc` fails `pikku all` with `PKU643`, which used to say complex workflows were not allowed, and `allow.complexWorkflows` is refused in `pikku.config.json`. Also removed: the inline form `workflow.do(name, async () => …)` (move the closure into a pikku function and call it by name), `InlineStepMeta`, the `'inline'` graph flow, the `'complex'` workflow source and the `dsl` field of workflow meta. A harness run is now a compiled workflow: declare it with `pikkuHarnessWorkflowFunc({ harness })`, which compiles to a graph of one `wireCall` to `runHarness`, and host it with `harnessRunExtension(setup)` from `@pikku/harness/engine`, which gives a harness workflow's wire `runHarness` and records each closure as an inline step. See `docs/MIGRATION.md`.
+
+  A workflow's function can no longer be called by name (`rpc.invoke`, RPC, HTTP, a queue): it is started, and a call as a function fails with a `BadRequestError`. A run whose workflow no longer exists is marked `failed` (`WORKFLOW_NOT_FOUND`) instead of staying `running`. `PikkuWorkflowService.addRunExtension` adds a run extension, and a service now holds several (scenarios and harness runs together); `setRunExtension` is deprecated and adds rather than replaces.
+
+- 417266e: feat: word a trigger on its wireTrigger and declare webhook source setup in definePlugin
+
+  `wireTrigger` takes an optional `title` next to its `description`, both plain English and recorded in the trigger meta. `definePlugin` takes `triggerSources` (keyed by a webhook source's name: the gateway setup steps without `link`, plus a new `manual` step for what only a person can do at the provider's console; a `keys` step names the source's credential). It is typed at `#pikku/screens`, read statically by both inspectors and carried into the screens meta and the host's `installedAddons`. A webhook source's `events` now record each event's schema (`eventSchemas`) in the generated meta.
+
+  New checks: a `wireTrigger` no source fires (PKU374), a source with no trigger (PKU375, a warning only), a wired trigger with no `description` (PKU376), a webhook source with no `triggerSources` entry (PKU377) and a `keys` step naming a secret that is neither a `defineSecret` nor the source's credential (PKU378); all but PKU375 fail under `--strict-meta`.
+
+- cac979e: Reject untranslated workflow syntax during compilation. Preserve pinned workflow step versions across deployments and allow suspended runs to resume after restoring a missing function. Explain when a scenario step is passed to `scenario.do`.
+- fddca48: Keep queued workflows resumable through dispatch failures, preserve successful results when a wake fails, and wait for outstanding retries. Cancelled runs skip queued forward work. Compiled workflows honor `compensate: false`, distinguish literal and generated step names, and reject approvals received at or after their deadline. Step errors retain their name, message, code and status on replay.
+- 79a22df: Resume the step whose pinned RPC was missing without replaying exhausted siblings or forwarding a refused version to another deployment. Restore Cloudflare workflow resumption, preserve cancellation run IDs and wrapped wire reads, and identify addon scenario steps passed to `scenario.do`.
+
+## 0.12.169
+
+### Patch Changes
+
+- 7dcc517: `pikkuWorkflowGraph` workflows now run on the same step engine as DSL workflows (the graph walker), and the old graph runner is gone. Behaviour that changes for a graph run:
+
+  - A node that declares no `retries` gets the engine default of 5 retries inline, as it already did queued; before, an inline node ran once.
+  - A join that waits on a branch that was not taken, and a fanned-out node with a recovered item and a `next`, now fail the run with `GRAPH_NODE_BLOCKED` naming the node. Before, the first left the run `running` forever and the second silently skipped its `next`.
+  - A queued run started at a `startNode` stays scoped to that entry node; before, the scope was dropped after the first pass and the other entry nodes fired too.
+  - A run whose workflow changed since it started resumes by the stored version's source: a graph version on the graph walker, a DSL version on the DSL interpreter. A DSL version used to resume through the graph runner, which skipped every flow node.
+  - `recover` now fires for every failing instance, including inside a loop and for each failed item of a fanned-out node, instead of completing the run early.
+  - A step whose RPC is not deployed is marked failed and the run suspended with `RPC_NOT_FOUND`, inline and queued, the same on the walker as it was on the runner.
+  - A graph node's `getState()` no longer returns the engine's internal bookkeeping keys.
+
+- 63a6031: A `pikkuScenario` body now compiles to a graph under the workflow DSL rules, and the runtime runs only that graph. The graph holds each scenario call as one generic `wireCall` node (a wire method name and expression arguments) that core calls without knowing what it does; `@pikku/test` provides the methods, resolves the virtual user a call names, and fails a step whose virtual user the run was not given. Only the scenario API compiles to a `wireCall`, and the scenario's meta lists them as `wireMethods`. `virtualUsers.x` in a guard reads the run's wire. What the compiler cannot convert fails the build with `PKU679`, worded for a scenario author:
+
+  - a scenario takes no services: `{ logger }`, `{ config }` and `logger.*` are refused (`PKU673` now lists every destructured service). Log from a `pikkuScenarioStep`, or assert on a step's result.
+  - an inline `scenario.do(name, async () => …)` closure, and a bare `virtualUsers.x.invoke(…)` or `.converse(…)`, are refused. Move the call into a `pikkuScenarioStep`.
+  - a virtual user that is computed (`virtualUsers.a ?? virtualUsers.b`, `Object.values(virtualUsers)[0]`), `Date.now()`, `JSON.parse`, a module const that is not a literal and a computed object key are refused. A regular expression in `expectError`'s `matches` is refused too: write the text the message must contain. A `virtualUser` must be `virtualUsers.x` of the scenario's own third parameter, or a `const` name taken from it (a lookalike, a value from `data` or a step result, a destructuring default or a shadowed name is refused), and an `expectEventually` or `waitFor` predicate takes one parameter.
+
+  For every DSL workflow, a `catch (e)` binding now carries `e.status` beside `name`, `message` and `code`, and `Boolean(x)` and `JSON.stringify(x)` (one argument) are allowed in a body. The seven scenario examples the CLI scaffolds from no longer log. See the 0.13 migration guide.
+
+  The compilers also stop reading a literal `0`, `false`, `''` or `null` as absent: an `inputExpr` of `0`/`false`/`null`, and the `times`, `atLeast`, `atMost`, `calledWith`, `within`, `interval`, `matches` and `reference` options of a scenario call, now reach the graph (`times: 0` used to read as "called at least once"), and a `description` on a `workflow.do` call reaches its node. The runtime throws, as the body did, for a node that names a virtual user the run was not given and for a `scenario.context` write through a missing value, and a scenario run whose definition changed fails with `VERSION_CONFLICT` instead of resuming without its scenario wire.
+
+  Core calls a scenario's wire methods only when the graph lists them in its `wireMethods`, the run extension declared them (`decorateWorkflowWire` now returns `{ methods, readable }`) and the wire holds them as its own functions; the `["wire", …]` expression root reads only declared properties and never a function; and each call of a lambda argument gets its own evaluation budget. `runScheduledTask` is a recorded step, a `return await scenario.do(...)` returns the call's result, and `@pikku/knowledge`'s hollow-scenario check, `@pikku/test`'s scenario coverage and `pikku graph` read the scenario's `wireCall` nodes.
+
+- 8a61b14: fix(workflow): a sub-workflow runs under an id derived from its step, so a start cut off before its link was recorded is found again instead of started a second time
+
+## 0.12.168
+
+### Patch Changes
+
+- 5e7a281: An addon now reads only the variables it declares. Before, `variables.get` and `getAll` returned any environment variable, including the ones holding the app's secrets, and `set` and `delete` were open. Lend more with `variableGrants` on `wireAddon`, or hand over everything with `globalVariables: '<reason>'`.
+- ea76001: Audited functions now get their wire services:
+
+  - On a channel, an audited route or lifecycle function builds its own wire services for the call, instead of reusing the ones built once for the connection, so its database writes are recorded. Other routes keep the connection's.
+  - A service the factory was handed, such as a singleton, is no longer closed after the call.
+  - `audit` set through a spread is now detected.
+
+  Run `pikku all` again to update the generated metadata.
+
+- 225d384: Audit records are no longer silently dropped. `KyselyAuditService` used the query id (`q-1`, `q-2`…) as the row id, which repeats on every call, so later rows were ignored as duplicates. Every event written through an audit log now gets its own `eventId`, unless the caller supplies one. Large batches are now inserted in chunks instead of failing whole. Records already dropped cannot be recovered.
+- 866800f: Fold the sub-workflow guard in `rpcStep` into the step-lease check, bringing `pikku-workflow-service.ts` back under the 2000-line module cap. No behaviour change.
+- 0b7fd41: Every runtime now hands an app's `pikkuServices` factory a `logger`, `variables`, `secrets` and, when the project has `@pikku/schema-cfworker` or `@pikku/schema-ajv`, a `schema`. The generated wrapper builds any the host did not pass (a console logger, the variables of `process.env`, secrets read from those variables, the schema package's service), so `pikku dev`, `pikku serve`, the Cloudflare, Lambda and Azure entries, Next, the CLI runner and hand-written `start.ts` files all supply them. `existingServices.logger`, `.variables` and `.secrets` are typed non-optional in the factory.
+
+  - `pikku dev` and `pikku serve` pass the variables they built the config from.
+  - The shadowing warning no longer fires for a service that wraps the host's own (`new TypedVariablesService(existingServices.variables)`).
+
+- 984aa01: `pikku dev` no longer answers "Function not found" for a new function after it regenerated `.pikku`. The hot reloader's file watcher can miss a change (recursive `fs.watch` on macOS, or a busy machine), so the function was listed but never imported until a restart. After each codegen pass the dev server now imports every function codegen registers that the process has not loaded (`importMissing` on the reloader handle).
+- e1951a8: A DSL workflow ending in `return await workflow.do(...)` returns that step's result again. Since workflows run from their compiled graph, the returned step compiled to a plain step and the workflow's output was `undefined`.
+- c341865: `@pikku/core/safe-fetch` exports `setDefaultHostResolver`, so a host can install its own DNS resolver for `safeFetch` without a patch to the package's `dist`.
+- 5ae7449: An inline workflow run on `InMemoryWorkflowService` with no queue service now continues after a `workflow.sleep` (or an answered approval) instead of staying `running` forever.
+- 8100875: A function's `input` schema now runs, and it is the only thing that judges the input. Before, only the generated JSON Schema was checked, so refinements, coercions and nested defaults were skipped.
+
+  For a function with a Zod `input`, Pikku no longer fills defaults, coerces text or checks the JSON Schema itself. The schema does all of it, the same way for every function call (HTTP, CLI, queues, RPC). A channel's opening data is not a function input and keeps its JSON Schema check. Functions typed with plain TypeScript keep the old path.
+
+  This can change behaviour:
+
+  - Input the schema refuses is rejected with a 422, naming the rule (`required`, `type`, `minimum`, `minLength`, `format`, `enum`, ...).
+  - `.default(() => ...)` runs on every call, at any depth, instead of once at build time.
+  - The function and its permissions receive the parsed value, and refinements see the defaulted data. Async refinements run before permissions are checked.
+  - Text from a query string or argv is no longer turned into numbers, dates or arrays for you. Use `z.coerce.number()` and `z.coerce.date()`. A comma-separated list is no longer split for you, and `z.preprocess` is not available (it is a transform, PKU491). Take a string and split it in the function. `z.coerce.boolean()` reads `"false"` as `true`.
+  - An object schema decides what happens to keys it does not declare. `z.object` drops them, where the JSON Schema check used to refuse them with a 422. Use `z.strictObject` to refuse them, or set `"strictObjects": true` in `pikku.config.json`: the build then fails (PKU494) for any function input that holds an object that is not `z.strictObject`, and `pikku update --update` rewrites `z.object` in those input schemas for you.
+  - An async refinement now runs before permissions, so a refinement that looks something up answers a caller who has a session but no permission.
+  - `z.date()` anywhere in a function's `input` is a build error (PKU493): JSON carries no `Date`, so it can only refuse the text it is sent. Use `z.coerce.date()`. A `z.date()` in an output is unchanged. Generated database schemas now use `z.coerce.date()`.
+
+  The generated JSON Schema (OpenAPI, clients) no longer requires a nested field that has a default, as it already did not for a top-level one.
+
+- ce936a4: The serverless channel runner no longer sends an unregistered error's message and name to the client in production. It now follows the local runner and the HTTP handler: a registered error's message is sent, and any other error is reported as `Internal server error` with its trace id, with the real message and name shown only outside production. Before, a plain `Error` thrown in a function behind a WebSocket on Lambda or Cloudflare reached the client in production.
+- dbfc0f8: An approval gate's schema in a `pikkuWorkflowFunc` must now be an exported module-level const (`export const Decision = z.object({...})`); anything else fails the build with PKU641. Generated code imports it and registers it with the new `addWorkflowApprovalSchema` (`@pikku/core/workflow`), so workflows with an approval gate also run from their compiled graph and still validate the decision with the real schema.
+- 5614852: fix(workflow): a pass the run lease turns away no longer resets the step numbering of the pass that holds it
+- 968ded4: fix(workflow): `pikku.config.json` refuses the `workflows` block nothing read, and `workflow.sleep` takes a duration string only (the skill no longer says milliseconds)
+- 3ec904b: DSL workflows may declare variables inside blocks (`const r = await workflow.do(...)` inside an `if`, a loop or a `try`), and a parallel loop body may choose its one step per item with `if` or `switch`.
+- 59ccda3: A `pikkuWorkflowFunc` workflow now runs from its compiled graph instead of its TypeScript body, through the same workflow wire, so steps, retries, queued steps, child workflows and suspension behave as before.
+- 394ef48: A DSL workflow's compiled graph now carries every value its body computes, as expression trees: conditions, assignments (`=`, `+=`, `++`, `.push`, `obj.a = ...`), step inputs and names, loop sources and return values. Loop bodies keep their assignments and branches, a local variable is no longer read as an input field of the same name, and `throw new Error(...)` compiles to a fail step. `@pikku/core` gains the evaluator for those trees.
+- 5988f1a: fix(workflow): replay settles a step whose sub-workflow already finished, rather than treating it as a lost worker and starting another sub-workflow
+- 40dff36: fix(workflow): replay of a queued run waits for a step's running sub-workflow instead of dispatching the step again
+- cc87e19: fix(workflow): `rpc.startWorkflow` with `options.wire` keeps the calling step's run as `parentRunId`
+- 4359160: feat(workflow): a run can be started under a caller-chosen id, and starting the same id again returns that run instead of creating a second one
+- dfe6dc6: fix(workflow): a run replayed after a pass died between a step's error and its retry write takes the step back as a new attempt, rather than failing the run
+- 7e232c1: `try { ... } catch (e) { ... }` is now allowed in `pikkuWorkflowFunc` workflows: a step that fails after its retries (or a `throw`) runs the catch with `e` as `{ name, message, code }`. A workflow pausing, suspending or being cancelled is never caught. `finally` is not supported.
+- 0c92dea: New `workflow.waitFor(name, { check, input, until, every, timeout })`: calls the `check` RPC every `every` until `until(result)` holds or `timeout` passes, as durable steps and sleeps (no worker is held). It resolves to `{ timedOut, result, attempts }` and does not throw on timeout. Usable in `pikkuWorkflowFunc` workflows.
+
+## 0.12.167
+
+### Patch Changes
+
+- b6537c1: Attention works across instances and per-unit deploys. The generated timer and `refreshAttention` run each attention func with `rpc.invoke`, so an attention func is an unexposed RPC again, with a `{ projectKey }` input and score output the inspector declares. An app's own attention func is `remote`, so a split deploy with `scaffold.meshRpc` can route to it. A `timeout` must be a number literal. `@pikku/kysely` gains `KyselyAttentionResultStore` on a new `pikku_attention` table, provided by `pikku dev` and `pikku serve` when there is a database. With a `leaseService`, timer checks on different instances do not overlap for the same project and widget unless a check outlives its lease. A manual refresh takes no lease.
+- 1f7bcb9: Attention funcs run as plain function calls instead of persisted workflow runs, so a `1m` schedule no longer creates thousands of workflow runs an hour. A check is stored as its result, or `failed` when it throws or, on the timer, overruns, and no run history is kept.
+
+  **Action needed:** set `scaffold.attention: true` in the app's `pikku.config.json`, or attention funcs never run. It generates one timer (`pikkuAttentionRefresh`, every minute) that checks what is older than each func's `every`, `getAttention` and `refreshAttention` with `widget` typed to the declared ids, and the `ATTENTION_CHECK_TIMEOUT_MS` and `ATTENTION_REFRESH_CONCURRENCY` variables. Registering a func no longer schedules anything.
+
+  `getAttention` and `refreshAttention` are no longer functions of the admin addon: call them without the `admin:` prefix. `refreshAttention` no longer needs the `workflowService` and runs with the app's services. A func can set its own `timeout`.
+
+- aaa22ea: Adds a typed cache. `defineCache({ prefix, schema, ttl })` from `@pikku/core/cache` is a declaration the inspector checks at build time; `pikku` generates a `TypedCacheService` from every declaration, so `cache.get('prefix', key)`, `cache.set('prefix', key, value)` and `cache.del('prefix', key)` are typed and use the declared ttl. There is no in-process fallback: `createSingletonServices` constructs the typed service over a backend. A `CacheService` ttl is whole seconds with a 60 second minimum on every backend; a shorter one is refused, never rounded up. `InMemoryCacheService` and `KyselyCacheService` (each taking a `maxEntries` option, which `pikku dev` fills from `config.cache.maxEntries`), `RedisCacheService` and `CloudflareKVCacheService` back it; the Kysely one sweeps expired rows every minute. `pikku dev` uses the Kysely cache when the project has a database and an in-memory one otherwise, and a Cloudflare unit that destructures `cache` gets a KV-backed one.
+- 59a6219: Collections: a refused write says which value, a delete says what still uses the record, and images can be public. The schema services (ajv and cfworker) report every problem, not the first, and an `UnprocessableContentError` now carries `payload.fields` with each value's path, the rule it broke and the limit it crossed. Core's `FieldRule` holds only the schema rules and `invalid`; the rules only collections break, and the shape of their `ConflictError` payload, are `CollectionFieldRule`, `CollectionFieldProblem`, `CollectionConflictPayload` and `CollectionLinkCount` in `@pikku/core/collections`. Generated collection writes answer the same way for a link to a record that is gone (`linkGone`), an image that is missing, the wrong type, too big or broken, a patch that changes nothing, and a unique value that is taken (a `ConflictError` naming the field). A required text column refuses the empty and the blank, also when it sets its own `minLength`. The schema services keep a failure no named rule covers (`maxItems`, `not`) as `invalid`, and cfworker reads a limit behind a `$ref`. A delete of a record other tables point at answers `ConflictError` with `payload.linked` (collection, label, field, count; the first two are null where the caller may not read that collection); `describeCollections` adds `linkedFrom` and a `functions.links` read that counts them (only collections the caller may read, so a zero count does not promise the delete). A record that points at itself does not block its own delete. A collection with `publicRead: true` gives its image fields public links that do not expire (an image field may say `public` itself, and it must be true or false; images already stored stay private when a collection switches to public); lists carry `previewUrls`; a replaced or deleted image file is not deleted by the write: its key is recorded in the audit log as `collections.image.released` (when the app has one) for a later sweep to re-check and remove, because checking that no row names a key and deleting it cannot be one step, and a write that attaches the key in between would lose its file (the sweep itself is not built yet); and `pikku dev` and `pikku serve` raise the upload size limit to the largest image `maxBytes`. A relation, money or image field with no label of its own drops the ending that says how it is stored (`pageId` is Page, `amountMinor` is Amount, `imageUrl` is Image), so an existing app's generated labels change when it regenerates.
+- e212b3e: Collections: a list filters and sorts by the type of each column. New filter operators `contains` (text, email, url; at most 200 characters, with `%`, `_` and the escape character taken as plain text), `startsWith` (text), `isEmpty` (a missing value, and an empty text), `between` (inclusive, either order), `not` and `notIn` (both keep a row with no value); `in` and `notIn` take up to 100 values and a sort up to 2 columns. `list.filter` and `list.sort` are `true` (or left out) for every readable column that has behaviour (never a `pii`, secret, hashed, sealed or json column, which also fail the build when named; a long text, rich text and a picture only filter by `isEmpty`, rich text and a picture do not sort), or a list of columns, which is then all that may be filtered or sorted. `false` is refused with a message pointing to `true` or a list (a build that said `false` now fails; say `true` or name the columns). A relation column sorts by the title of the record it links, so it is left out of the default sort when that title is `pii` or secret, and naming it in `list.sort` or `list.initialSort` fails the build. `list.search` refuses a `pii` column. New `list.initialSort`: the order a list opens in when a request gives no sort, up to 2 entries, each a column or `{ column, direction: 'asc' | 'desc' }` and each allowed by `list.sort` (a request that sends `sort: []` gets primary-key order). An addon's own collection is not defaulted: it must name its columns (`true` fails the build there) and refuses `list.initialSort`; an addon's handlers keep the operators they know. `list.filter` and `list.sort` may name any column a row holds, not only those in `list.columns`.
+
+  Migration: a collection that said `filter: false` or `sort: false` now fails the build; say `filter: []` / `sort: []` to allow none, or leave it out for every column.
+
+  The `filter` of a list request is one object over the collection's own columns, and `and`, `or` and `not` nest it: `{ or: [{ and: [{ price: { gt: 50 } }, { bounceRate: { gt: 40 } }] }, { and: [{ price: { lt: 50 } }, { bounceRate: { gt: 20 } }] }] }`. An object of columns holds every condition in it; a group is never mixed with a column key and never empty; a bare array is not a filter. A filter nests groups up to 3 deep and holds 20 conditions, 100 values and text of 200 characters. A column named `and`, `or` or `not` fails the build when it is filterable. `not` is the complement: a row with no value is one it brings back. An addon's handler gets the tree as `query.filter` (the former `query.conditions` list is gone). The generated client type of a filter is a named recursive alias (`CollectionItemFilter`), and the request's JSON schema refers to it with `$ref`; `zodToTypeText` in `@pikku/inspector-go` prints a zod schema that refers to itself and has an `id` (`.meta({ id })`) as a type of that name rather than `any`, and prints a strict object without the `[key: string]: never` that forbade its keys.
+
+  A list row carries every readable, non-secret, non-`pii` column, so an existing app's list responses and generated list schemas gain fields; `list.columns` stays the set shown by default. `describeCollections` is additive: `list.available`, `list.initialSort`, per field `filterable` (operator names) and `sortable`, and `system` (the primary key as 'Reference number' and `createdAt` / `updatedAt` columns of a timestamp type).
+
+  Text sorts without regard to case, with numbers inside it by value ("Lesson 2" before "Lesson 10"), a number or time by value, a missing value last in both directions, a relation by the title of the record it links, and the primary key last. SQLite builds the key with a recursive query, Postgres with a regular expression (no ICU collation needed), other engines by length then text.
+
+  The generated list functions also answer `totalCount` (the rows matching the filter and search, whatever the page), so their output is the shape of `ListOutput` that the generated infinite-query hook detects. `nextCursor` stays an offset into the same query. An addon's list may leave `totalCount` out.
+
+  The filter, sort and page logic is no longer written into each project's `collection-runtime.gen.ts`: `@pikku/core/collections` now exports `collectionFilterTree`, `collectionFilterOperators`, `collectionListDefaults`, `collectionPage` and the other helpers, and the new `@pikku/core/collections/sql` entry exports the Kysely SQL for a filter and a sort (`collectionWhere`, `collectionSort`). `kysely` is an optional peer dependency of `@pikku/core`, needed only for that entry. The generated runtime re-exports them, so generated functions are unchanged.
+
+  On MySQL, the text sort and the `contains`, `startsWith` and `isEmpty` filters cast to `CHAR`, the one string type MySQL accepts; Postgres and SQLite keep `TEXT`. A column named in a collection's `pii` that `list.columns` does not show is no longer added to the rows a list reads, and a reference to a column that is not another collection's primary key is a plain value, so a personal title behind it does not refuse its sort.
+
+  `AjvSchemaService` compiles a schema that declares JSON Schema 2020-12, which is every schema made from zod, with Ajv's 2020-12 validator, and the draft-07 schemas made from TypeScript types with the draft-07 one as before. A zod input schema used to fail to compile under it (the 2020-12 `$schema` and `prefixItems` were refused).
+
+- 5eb6060: Collections: every collection always has a created date and an updated date. Breaking: a column an app-owned collection table already has as `createdAt` or `updatedAt` (under any casing) must now be a timestamp, or text of at least 24 characters, and `pikku db generate` and the collections build refuse it otherwise; a `declareOnly` table whose column cannot hold a date simply has no system date. `pikku db generate` adds `createdAt` and `updatedAt` columns (timestamp, not null, database default now) to each table that backs a collection, reusing a column the table already declares under any casing instead of adding a duplicate. An existing table gets an additive migration, and its rows are backfilled with the time the migration was generated. The generated create sets both, the generated update sets the updated date, and neither is in a collection's inputs. `describeCollections` offers them as read-only system fields (`system`, labelled "Created date" and "Updated date", plus a `timestamps` map on the collection), and every row carries them, so a list always filters and sorts by them: with `list.sort` or `list.filter` left out or `true` like any readable column, and with an explicit list they are added to it (`list.initialSort` may name them too). Only `[]` means none, dates included. An addon's collections are unchanged. A `declareOnly` table and an addon's collections are not changed. On SQLite a new collection table's dates default to ISO 8601 text, with the same expression in the update trigger, so every stored value sorts as text; and since it refuses a non-constant default on `ADD COLUMN`, `generate` now writes the migration time as a literal default for a column with a `now` default added to a table that exists (an insert that omits the column keeps that literal), where it used to write SQL that failed to apply. A column a SQLite table already declares with `default: { now: true }` or `onUpdate: { now: true }` also takes the ISO expression, so rows it fills from now on are ISO text; rows already stored keep their old `YYYY-MM-DD HH:MM:SS` format, which every reader accepts. `pikku db generate` stops with a clear error when `db/collections.ts` does not load. Adding the columns, recognising a date column and stamping it are all build work in the CLI: the generated writes set the dates inline as ISO 8601 UTC text and call nothing in `@pikku/core` for them. On MySQL the generated writes stamp the dates with the database clock (`utc_timestamp(3)`), not ISO text ending in `Z`, which MySQL does not document; that choice lives in `utils/db/mysql/collection-stamp.ts`, not in the generator.
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- 659bddc: `pikku doc content` prints the worked upload again: the topic had been hidden by the door of the same name. `definePlugin` carries an example.
+- 5612afc: `@pikku/core/services` has `TemplateEmailService`, the typed email service every project that sends templated emails used to copy: it renders a template reference with the built emails module it is given (core reads no file and knows no renderer) and sends through the transport; `TypedEmailService<Ref>` types a project's `emailService`. `LocalEmailService` can carry a `renderTemplate`, which `pikku dev` sets from `@pikku/react-email/dev` so an edited email shows on the next send without a restart. `@pikku/react-email` is build-only and ships the rest of what projects copied: `emailsViteConfig({ theme })` from `/vite`, and `pikku-react-email build | compile | watch`.
+- d290fa8: Breaking: the HTML email templates are gone. Emails are React components in a `packages/emails` package built with `@pikku/react-email`, and the project's email service renders them when it sends.
+
+  Removed: `pikku emails generate`, `init`, `catalog` and `add`, `pikku meta emails`, the `layout-emails-in-package` finding, `renderEmail` and its types, `MetaService.getEmailMeta` and `getEmailTemplateAssets`, `emailsMeta` and the email count in `WiringService.readAllMeta`, `@pikku/code-edit/emails`, `CodeEditService.updateEmailTemplate` and the re-branding of `emails/theme.json` when a theme is applied. A `pikku.config.json` that sets `emailTemplatesDir` is refused with what to do instead. The `placeholder-brand-email` check now reads `packages/emails/src/brand.ts`.
+
+- 5e8129e: `mcpWireName` and `mcpResolveWireName` read the wire names that codegen records in the MCP metadata instead of sorting and sanitising every registered name on each call. `tools/list` and `prompts/list` used to repeat that work once per entry. Metadata generated by an older CLI has no recorded names, and the names are still derived for it as before. `assignMcpWireNames` is exported for the CLI, and the `wireNames` state slot holds the recorded wire name → registered name index.
+- a1667b5: A call between units of a Cloudflare, Lambda or Azure deploy is now signed. The generated entry builds its deployment service before the app has built `jwt` and `secrets`, so the call went out with no token and the receiving unit refused it with a 401. The deployment service now takes whichever it was not given from the app's singleton services. The app still provides `jwt` and `PIKKU_MESH_SECRET`.
+- 82b3c3e: `@pikku/core/mesh` has a new `MeshDeploymentService` base class, which signs a call and reads the reply so a deployment service only implements `send`. All the built-in services use it, so they now fail the same way: the error carries the status and body of a refused call, and a reply that is not JSON throws (Lambda used to return it as a string). `buildMeshHeaders` signs only with the `jwt` and `secrets` it is passed.
+- 31f0f30: A remote `rpc.invoke` of a function that returns nothing now resolves to `undefined`. The response has no body, which the deployment services rejected as a failed call (or, on Lambda, returned as an empty string).
+- 258146e: `TelemetryStore` can list individual calls. `rootSpans(scope, { since, until?, limit?, functionId?, wireType?, status?, minDurationMs?, tenant? })` returns the root spans of a window, newest first, where the existing reads only return totals per function. The in-memory store and the conformance suite in `@pikku/test/telemetry-store` implement and check it, so a backend that implements `TelemetryStore` needs the method before it passes.
+- fd86157: A workflow wake-up that loses the run lease no longer requeues itself once per duplicate. Duplicates arriving before the one pending retry is due fold into it (`LeaseRetryCoalescer`, which also prunes entries whose retry never came back), so a run's retry loop stays at one job. A run that reaches a final status, by a leased pass or by cancel or recovery, has its released lease row deleted (new optional `LeaseService.forget`, `forgetReleased` and `listReleased`, implemented for in-memory and Kysely; Redis also deletes the token counter), and the workflow recovery pass sweeps released `workflow-run:` rows of finished or missing runs a batch at a time. `holdLease` takes an options object with an `afterRelease` hook (a number is still the ttl), and its closing renewal is retried when it throws, so a transient store error no longer reads as a lost lease.
+
 ## 0.12.166
 
 ### Patch Changes

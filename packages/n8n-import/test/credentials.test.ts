@@ -77,7 +77,7 @@ test('mapped service suppresses per-credential wireAddon blocks in favour of the
   const parsed = parseN8n(loadFixture('two-slack-creds.json'))
   const { files } = generateWorkflowFromN8n(parsed)
 
-  const graph = files['dualSlackNotify/dualSlackNotify.graph.ts']
+  const graph = files['dualSlackNotify/dualSlackNotify.flow.ts']
   assert.match(graph, /notifyMarketing: "slack:chatPostMessage"/)
 
   const addons = files['dualSlackNotify/dualSlackNotify.addons.gen.ts']

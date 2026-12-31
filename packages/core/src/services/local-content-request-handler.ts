@@ -1,14 +1,15 @@
 import { createReadStream } from 'fs'
 import { stat } from 'fs/promises'
 import { Readable } from 'stream'
-import type { JWTService, Logger } from '@pikku/core/services'
+import type { Logger } from '@pikku/core/services'
 import {
   UploadTooLargeError,
   parseContentSizeLimit,
   resolveContentRequestTarget,
-  signedContentPath,
   streamUploadToFile,
   type LocalContentConfig,
+  type SignedContentVerification,
+  type SignedContentVerifier,
 } from './local-content.js'
 
 /**
@@ -32,22 +33,63 @@ export type LocalContentRequestHandler = (
 
 /**
  * Options for {@link createLocalContentRequestHandler}. `content` must match
- * the config the {@link LocalContent} service was built with, and `getJWT` must
- * return the same `JWTService` it signs with.
+ * the config the {@link LocalContent} service was built with, and `getVerifier`
+ * must return that service.
  */
 export type LocalContentRequestHandlerOptions = {
   content: LocalContentConfig
   logger: Logger
   /**
    * Resolved per request rather than passed by value: a runtime may only be
-   * able to reach the signing service through `singletonServices`, which is not
+   * able to reach the content service through `singletonServices`, which is not
    * populated until after the server is constructed.
    */
-  getJWT: () => JWTService | undefined
+  getVerifier: () => SignedContentVerifier | undefined
 }
 
 const matchesPrefix = (pathname: string, prefix: string) =>
   pathname === prefix || pathname.startsWith(`${prefix}/`)
+
+/**
+ * What a public file is served as: a picture of a kind a browser shows safely
+ * is served as that kind, from its extension (the key the app's image field
+ * built, whose bytes were checked at upload). Anything else stays a download,
+ * so a public bucket can never serve a page or a script.
+ */
+const PUBLIC_IMAGE_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif',
+}
+/**
+ * The type a public file is served as: a picture's own, and for everything else
+ * one a browser only downloads, so an uploaded page never runs on the app's origin.
+ */
+export const publicContentType = (path: string): string =>
+  PUBLIC_IMAGE_TYPES[path.slice(path.lastIndexOf('.')).toLowerCase()] ??
+  'application/octet-stream'
+
+/**
+ * The bytes a `Range` header asks for, both ends included. `null` when the
+ * whole file is the answer: no header, one that is not understood, or several
+ * ranges at once. `'none'` when it starts after the end of the file.
+ */
+const requestedRange = (
+  header: string | null,
+  size: number
+): { start: number; end: number } | 'none' | null => {
+  const match = header?.match(/^bytes=(\d*)-(\d*)$/)
+  if (!match || (!match[1] && !match[2])) return null
+  const [, from, to] = match
+  // `bytes=-500` is the last 500 bytes.
+  const start = from ? Number(from) : Math.max(0, size - Number(to))
+  const end = from && to ? Math.min(Number(to), size - 1) : size - 1
+  if (from && to && Number(to) < start) return null
+  return start >= size ? 'none' : { start, end }
+}
 
 const contentKey = (pathname: string, prefix: string) =>
   pathname.slice(prefix.length).replace(/^\/+/, '')
@@ -59,120 +101,38 @@ const text = (status: number, body: string) =>
   })
 
 /**
- * The verdict of {@link verifySignedContentRequest}: either valid, or the
- * status and body to refuse the request with.
- */
-export type SignedContentVerification =
-  { ok: true } | { ok: false; status: number; body: string }
-
-/**
- * Verifies a signed content URL — the one function that decides whether a
- * signed read or a signed upload is genuine.
- *
- * Exported and shared so the runtimes that serve content (the core handler here,
- * the node server, the express adapter) verify identically. They used to each
- * carry their own copy, which is how the express upload path ended up with no
- * check at all: one copy can rot or be forgotten in isolation.
- *
- * `onMissingJWT` is called at most where the caller wants to log the
- * misconfiguration once; a signed request with no verifier is treated as
- * invalid, never as trusted.
- */
-export const verifySignedContentRequest = async (
-  requestUrl: URL,
-  jwt: JWTService | undefined,
-  onMissingJWT?: () => void
-): Promise<SignedContentVerification> => {
-  const signedAtValue = requestUrl.searchParams.get('signedAt')
-  const expiresAtValue = requestUrl.searchParams.get('expiresAt')
-  const notBeforeValue = requestUrl.searchParams.get('notBefore')
-  const signature = requestUrl.searchParams.get('signature')
-
-  if (!signedAtValue || !expiresAtValue) {
-    return { ok: false, status: 403, body: 'Signed URL required' }
-  }
-
-  const signedAt = Number(signedAtValue)
-  const expiresAt = Number(expiresAtValue)
-  const notBefore = notBeforeValue == null ? undefined : Number(notBeforeValue)
-
-  if (
-    !Number.isFinite(signedAt) ||
-    !Number.isFinite(expiresAt) ||
-    (notBefore != null && !Number.isFinite(notBefore))
-  ) {
-    return { ok: false, status: 403, body: 'Invalid signed URL' }
-  }
-
-  const now = Date.now()
-  if (now > expiresAt || (notBefore != null && now < notBefore)) {
-    return { ok: false, status: 403, body: 'Signed URL expired' }
-  }
-
-  if (!jwt) {
-    onMissingJWT?.()
-    return { ok: false, status: 403, body: 'Invalid signed URL' }
-  }
-
-  if (!signature) {
-    return { ok: false, status: 403, body: 'Signed URL signature required' }
-  }
-
-  try {
-    const payload = await jwt.decode<{
-      signedAt?: number
-      expiresAt?: number
-      notBefore?: number
-      path?: string
-    }>(signature)
-
-    // Every claim is compared, the path included: without it a signature
-    // minted for one asset would read any other.
-    if (
-      payload.signedAt !== signedAt ||
-      payload.expiresAt !== expiresAt ||
-      payload.notBefore !== notBefore ||
-      payload.path !== signedContentPath(requestUrl.pathname)
-    ) {
-      return { ok: false, status: 403, body: 'Invalid signed URL' }
-    }
-  } catch {
-    return { ok: false, status: 403, body: 'Invalid signed URL' }
-  }
-
-  return { ok: true }
-}
-
-/**
  * Creates the request handler that serves {@link LocalContent}: signed `PUT`
  * uploads under `uploadUrlPrefix`, and `GET`/`HEAD` reads under
- * `assetUrlPrefix`.
+ * `assetUrlPrefix`, whole or the part a `Range` header asks for.
  *
  * Uploads always require a valid signature; reads require one unless the file
  * is public. Paths that escape the content root are refused with 400, and
- * uploads over `sizeLimit` (default `1mb`) with 413. When no `JWTService` is
+ * uploads over `sizeLimit` (default `1mb`) with 413. When no verifier is
  * available, every signed request is refused and the misconfiguration is logged
  * once.
  */
 export const createLocalContentRequestHandler = ({
   content,
   logger,
-  getJWT,
+  getVerifier,
 }: LocalContentRequestHandlerOptions): LocalContentRequestHandler => {
   // Logged at most once. An unverifiable request is attacker-triggerable, so
   // this reports a startup misconfiguration rather than per-request news.
-  let loggedMissingJWT = false
+  let loggedMissingVerifier = false
 
   const validateSignedAssetRequest = (
     requestUrl: URL
-  ): Promise<SignedContentVerification> =>
-    verifySignedContentRequest(requestUrl, getJWT(), () => {
-      if (loggedMissingJWT) return
-      loggedMissingJWT = true
+  ): SignedContentVerification => {
+    const verifier = getVerifier()
+    if (verifier) return verifier.verifySignedURL(requestUrl)
+    if (!loggedMissingVerifier) {
+      loggedMissingVerifier = true
       logger.error(
-        'pikku: refusing signed asset reads — no JWTService is available to verify them. Pass `contentSigningJWT` (the same service LocalContent signs with) or expose it as `singletonServices.jwt`.'
+        'pikku: refusing signed asset requests — no LocalContent is available to verify them. Pass `localContent` or expose it as `singletonServices.content`.'
       )
-    })
+    }
+    return { ok: false, status: 403, body: 'Invalid signed URL' }
+  }
 
   const handleUpload = async (
     request: Request,
@@ -183,7 +143,7 @@ export const createLocalContentRequestHandler = ({
     // and this verifies it before writing. Without this an unauthenticated PUT
     // could write arbitrary bytes to any key under the content root — the write
     // side had none of the signature checking the read side has always had.
-    const signed = await validateSignedAssetRequest(requestUrl)
+    const signed = validateSignedAssetRequest(requestUrl)
     if (!signed.ok) {
       return text(signed.status, signed.body)
     }
@@ -223,7 +183,7 @@ export const createLocalContentRequestHandler = ({
     }
 
     if (target.visibility === 'private') {
-      const signed = await validateSignedAssetRequest(requestUrl)
+      const signed = validateSignedAssetRequest(requestUrl)
       if (!signed.ok) {
         return text(signed.status, signed.body)
       }
@@ -236,18 +196,38 @@ export const createLocalContentRequestHandler = ({
         return new Response(null, { status: 404 })
       }
 
-      const headers = {
+      const headers: Record<string, string> = {
+        'accept-ranges': 'bytes',
         'content-length': String(file.size),
-        'content-type': 'application/octet-stream',
+        'content-type':
+          target.visibility === 'public'
+            ? publicContentType(targetPath)
+            : 'application/octet-stream',
+        'x-content-type-options': 'nosniff',
       }
       if (request.method === 'HEAD') {
         return new Response(null, { status: 200, headers })
       }
+      // A player asks for a part of a film to jump to it.
+      const range = requestedRange(request.headers.get('range'), file.size)
+      if (range === 'none') {
+        return new Response(null, {
+          status: 416,
+          headers: { 'content-range': `bytes */${file.size}` },
+        })
+      }
+      if (range) {
+        headers['content-length'] = String(range.end - range.start + 1)
+        headers['content-range'] =
+          `bytes ${range.start}-${range.end}/${file.size}`
+      }
       // Streamed rather than buffered: assets are user uploads, and their size
       // is bounded by `sizeLimit` at write time, not by anything here.
       return new Response(
-        Readable.toWeb(createReadStream(targetPath)) as ReadableStream,
-        { status: 200, headers }
+        Readable.toWeb(
+          createReadStream(targetPath, range ?? {})
+        ) as ReadableStream,
+        { status: range ? 206 : 200, headers }
       )
     } catch {
       return new Response(null, { status: 404 })

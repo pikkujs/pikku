@@ -3,9 +3,9 @@
  * Demonstrates parallel notifications across channels
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const multiChannelNotifyWorkflow = pikkuWorkflowComplexFunc<
+export const multiChannelNotifyWorkflow = pikkuWorkflowFunc<
   {
     userId: string
     title: string
@@ -31,14 +31,12 @@ export const multiChannelNotifyWorkflow = pikkuWorkflowComplexFunc<
               subject: data.title,
               body: data.message,
             })
-            sentChannels.push('email')
             break
           case 'sms':
             await workflow.do('Send SMS', 'notifySMS', {
               userId: data.userId,
               message: `${data.title}: ${data.message}`,
             })
-            sentChannels.push('sms')
             break
           case 'push':
             await workflow.do('Send push', 'notifyPush', {
@@ -46,18 +44,15 @@ export const multiChannelNotifyWorkflow = pikkuWorkflowComplexFunc<
               title: data.title,
               body: data.message,
             })
-            sentChannels.push('push')
             break
           case 'slack':
             await workflow.do('Send Slack', 'notifySlack', {
               channel: '#notifications',
               message: `${data.title}: ${data.message}`,
             })
-            sentChannels.push('slack')
             break
-          default:
-            failedChannels.push(channel)
         }
+        sentChannels.push(channel)
       })
     )
 

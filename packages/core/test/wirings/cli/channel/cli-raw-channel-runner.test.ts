@@ -126,6 +126,21 @@ describe('handleRawCLI', () => {
     }
   })
 
+  test('a default command runs with empty argv and accepts help as a literal after --', async () => {
+    wireTestCLI(async (_services, data) => data)
+    const deploy = pikkuState(null, 'cli', 'meta').programs.cloud!.commands
+      .deploy!
+    deploy.isDefault = true
+    deploy.positionals = [{ name: 'name', required: false }]
+    const invoke = (args: string[]) =>
+      handleRawCLI({ programName: 'cloud', args, singletonServices })
+    assert.equal((await invoke([])).commandId, 'deploy')
+    assert.deepEqual((await invoke(['--', '--help'])).result, {
+      name: '--help',
+    })
+    assert.ok((await invoke(['--help'])).help)
+  })
+
   test('exits 0 on help and 1 on an unknown command', async () => {
     wireTestCLI(() => ({}))
 

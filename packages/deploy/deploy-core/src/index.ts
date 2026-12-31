@@ -1,7 +1,7 @@
 export type {
   AgentDefinition,
   ChannelDefinition,
-  GatewayDefinition,
+  MessagingDefinition,
   DeploymentHandler,
   DeploymentManifest,
   DeploymentUnit,

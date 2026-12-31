@@ -39,11 +39,13 @@ export const findSourceFiles = async (
           .map((file) => path.posix.dirname(file.split(path.sep).join('/')))
           .filter((nestedDir) => nestedDir !== '.')
           .map((nestedDir) => `${escapePath(nestedDir)}/**`)
-        return glob(pattern, {
+        const files = await glob(pattern, {
           cwd,
           ignore: [...ignoreFiles, ...skipped, ...nested],
           absolute: true,
         })
+        // In the order of the disk under bun, and generated code follows it.
+        return files.sort()
       })
     )
   ).flat()

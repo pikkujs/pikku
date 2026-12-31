@@ -1,8 +1,8 @@
 import type { WorkflowRunMirror } from '@pikku/core/workflow'
 import type { CLILogger } from './cli-logger.service.js'
 
-// `pikku all --json` is read by tooling, and its steps are not news to anyone.
-const SILENT_WORKFLOWS = new Set(['allWorkflow'])
+// Tooling reads what `pikku all --json` and `pikku validate --json` print, and their steps are not news to anyone.
+const SILENT_WORKFLOWS = new Set(['allWorkflow', 'validateWorkflow'])
 
 /**
  * Puts workflow steps on the NDJSON stream, so whatever drives a CLI workflow

@@ -79,6 +79,76 @@ describe('holdLease when refreshing throws', () => {
   })
 })
 
+/** A store whose refresh throws on its next `failures` calls, then recovers. */
+class FlakyLeaseService extends InMemoryLeaseService {
+  failures = 0
+
+  async refresh(lease: Lease, ttlMs: number) {
+    if (this.failures > 0) {
+      this.failures--
+      throw new Error('database is locked')
+    }
+    return super.refresh(lease, ttlMs)
+  }
+}
+
+describe('holdLease closing check', () => {
+  test('a closing renewal that throws once is retried, not counted lost', async () => {
+    const leases = new FlakyLeaseService()
+    const result = await holdLease(leases, 'stage', async () => {
+      leases.failures = 2
+      return 'done'
+    })
+    assert.equal(result, 'done')
+  })
+
+  test('a lease another holder took is still lost', async () => {
+    const leases = new FlakyLeaseService()
+    await assert.rejects(
+      holdLease(leases, 'stage', async (lease) => {
+        await leases.release(lease)
+        await leases.acquire('stage', 'someone-else', 60_000)
+      }),
+      (err: Error) => err.name === 'LeaseLostError'
+    )
+  })
+
+  test('afterRelease runs once the lease is released, even when the body throws', async () => {
+    const leases = new InMemoryLeaseService()
+    let heldAtRelease: boolean | undefined
+    await assert.rejects(
+      holdLease(
+        leases,
+        'stage',
+        async () => {
+          throw new Error('boom')
+        },
+        {
+          afterRelease: async (lease) => {
+            heldAtRelease = (await leases.get(lease.key)) !== null
+          },
+        }
+      ),
+      /boom/
+    )
+    assert.equal(heldAtRelease, false)
+  })
+
+  test('a failing afterRelease does not fail the body', async () => {
+    const result = await holdLease(
+      new InMemoryLeaseService(),
+      'stage',
+      async () => 'done',
+      {
+        afterRelease: async () => {
+          throw new Error('housekeeping failed')
+        },
+      }
+    )
+    assert.equal(result, 'done')
+  })
+})
+
 /** A store whose refresh takes `delayMs` to answer. */
 class SlowLeaseService extends InMemoryLeaseService {
   constructor(private readonly delayMs: number) {

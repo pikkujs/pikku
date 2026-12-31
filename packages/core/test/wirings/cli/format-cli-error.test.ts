@@ -47,14 +47,14 @@ describe('formatCLIError', () => {
       status: 502,
       statusText: 'Bad Gateway',
       response: {
-        url: 'https://api.pikkustudio.app/rpc/getDeploymentStatus',
+        url: 'https://api.appi.studio/rpc/getDeploymentStatus',
         headers: { forbidden: 'do not print me' },
         body: 'a stream',
       },
     })
     assert.strictEqual(
       formatCLIError(error),
-      '502 Bad Gateway from https://api.pikkustudio.app/rpc/getDeploymentStatus'
+      '502 Bad Gateway from https://api.appi.studio/rpc/getDeploymentStatus'
     )
   })
 
@@ -62,12 +62,12 @@ describe('formatCLIError', () => {
     const error = Object.assign(new Error('Deployment not found'), {
       status: 404,
       statusText: 'Not Found',
-      response: { url: 'https://api.pikkustudio.app/rpc/getDeploymentStatus' },
+      response: { url: 'https://api.appi.studio/rpc/getDeploymentStatus' },
     })
     assert.strictEqual(
       formatCLIError(error),
       'Deployment not found\n' +
-        '  404 Not Found from https://api.pikkustudio.app/rpc/getDeploymentStatus'
+        '  404 Not Found from https://api.appi.studio/rpc/getDeploymentStatus'
     )
   })
 

@@ -53,6 +53,8 @@ const lenientBase64ToBytes = (value: string): Uint8Array => {
  * Constant-time string comparison (pure JS; for opaque tokens, not HMACs, which
  * `verifyHmacSignature` checks with Web Crypto). Returns false on a length mismatch
  * (the lengths of the two values are not secret).
+ *
+ * @example snippet: timingSafeStringEqual
  */
 export function timingSafeStringEqual(a: string, b: string): boolean {
   const left = encoder.encode(a)

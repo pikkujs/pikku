@@ -99,7 +99,7 @@ fn addon_bans_match_the_golden() {
 
 /// Copies the fixture to a temp dir, renaming `modules` to `node_modules` and
 /// `dot-pikku` to `.pikku` (both are ignored or hidden in a checkout).
-fn materialise_addon_fixture() -> PathBuf {
+fn materialise_fixture(name: &str) -> PathBuf {
     fn copy(from: &Path, to: &Path) {
         std::fs::create_dir_all(to).unwrap();
         for e in std::fs::read_dir(from).unwrap().flatten() {
@@ -117,15 +117,15 @@ fn materialise_addon_fixture() -> PathBuf {
             }
         }
     }
-    let dst = std::env::temp_dir().join(format!("pikku-rs-addon-load-{}", std::process::id()));
+    let dst = std::env::temp_dir().join(format!("pikku-rs-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dst);
-    copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../inspector-parity/fixtures/addon-load"), &dst);
+    copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../inspector-parity/fixtures").join(name), &dst);
     dst.canonicalize().unwrap()
 }
 
 #[test]
 fn addon_loader_matches_go_on_the_fixture() {
-    let root = materialise_addon_fixture();
+    let root = materialise_fixture("addon-load");
     let res = run(&root, |_| {});
     let root_s = root.to_string_lossy().into_owned();
     let text = pikku_inspect::jsjson::to_string(res.state.as_ref().unwrap().as_ref()).unwrap();
@@ -162,6 +162,37 @@ fn addon_loader_matches_go_on_the_fixture() {
         .map(|d| (d["code"].as_str().map(String::from), d["message"].as_str().unwrap().to_string()))
         .collect();
     assert_eq!(diags, want);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A webhook source's events register their schemas like a function's input
+/// schema does, and an inline one is left out with a warning; the state and the
+/// warning are what Go gives for `inspector-parity/fixtures/webhook_events`.
+#[test]
+fn webhook_source_events_register_their_schemas_like_go() {
+    let root = materialise_fixture("webhook_events");
+    let res = run(&root, |_| {});
+    let root_s = root.to_string_lossy().into_owned();
+    let text = pikku_inspect::jsjson::to_string(res.state.as_ref().unwrap().as_ref()).unwrap();
+    let state: Value = serde_json::from_str(&text.replace(&root_s, "<fixture>")).unwrap();
+    let golden: Value = serde_json::from_slice(
+        &std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../inspector-parity/fixtures/webhook_events/expected.go.json")).unwrap(),
+    )
+    .unwrap();
+    for (key, want) in golden["state"].as_object().unwrap() {
+        let got = match key.split_once('.') {
+            Some((a, b)) => &state[a][b],
+            None => &state[key.as_str()],
+        };
+        assert_eq!(got.to_string(), want.to_string(), "state.{key} differs from Go");
+    }
+    let diags: Vec<Value> = res
+        .diagnostics
+        .iter()
+        .filter(|d| d.message.starts_with("Webhook source"))
+        .map(|d| serde_json::to_value(d).unwrap())
+        .collect();
+    assert_eq!(Value::Array(diags).to_string(), golden["diagnostics"].to_string(), "diagnostics differ from Go");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -236,6 +267,41 @@ fn wire_addon_declarations_match_the_wirings_addons_golden() {
     let state: Value = serde_json::from_str(&text.replace(&root_s, "<fixture>")).unwrap();
     let golden = wirings_addons_golden();
     assert_eq!(state["rpc"]["wireAddonDeclarations"].to_string(), golden["state"]["rpc"]["wireAddonDeclarations"].to_string());
+}
+
+/// A mounted addon route whose function is a `pikkuSubscribeFunc`: kept as a
+/// stream, refused without `sse: true`, as Go's golden has it.
+#[test]
+fn a_mounted_subscribe_route_must_stream() {
+    let res = run(&go_testdata("wirings-addons"), |_| {});
+    let text = pikku_inspect::jsjson::to_string(res.state.as_ref().unwrap().as_ref()).unwrap();
+    let state: Value = serde_json::from_str(&text).unwrap();
+    let routes = &state["http"]["meta"]["get"];
+    assert_eq!(routes["/api/shop/stock"]["sse"], true);
+    assert!(routes["/api/shop/stock-now"].is_null());
+    assert!(res
+        .diagnostics
+        .iter()
+        .any(|d| d.code.as_deref() == Some("PKU956") && d.message.contains("Route 'GET /api/shop/stock-now'")));
+}
+
+/// The app's addHTTPMiddleware patterns apply to a route it
+/// mounts from an addon, against Go's golden of `testdata/wirings-addons`.
+#[test]
+fn a_mounted_route_carries_the_apps_middleware() {
+    let res = run(&go_testdata("wirings-addons"), |_| {});
+    let text = pikku_inspect::jsjson::to_string(res.state.as_ref().unwrap().as_ref()).unwrap();
+    let state: Value = serde_json::from_str(&text).unwrap();
+    let golden = wirings_addons_golden();
+    let want = golden["state"]["http"]["meta"].as_object().unwrap();
+    let mut mounted = 0;
+    for (method, routes) in want {
+        for (route, meta) in routes.as_object().unwrap() {
+            assert_eq!(state["http"]["meta"][method][route]["middleware"], meta["middleware"], "{method} {route}");
+            mounted += usize::from(meta["middleware"].is_array());
+        }
+    }
+    assert!(mounted > 0);
 }
 
 /// Same sources as Go's `TestProjectServicesRead`: what the project's

@@ -76,8 +76,6 @@ const handle = async (req: IncomingMessage, res: ServerResponse) => {
         },
         rss: memory.rss,
         heapUsed: memory.heapUsed,
-        exporter: telemetry.exporter?.stats,
-        tracer: telemetry.tracer?.stats,
         discarded: telemetry.discarded,
       }
       handler = createHistogram()
@@ -90,7 +88,6 @@ const handle = async (req: IncomingMessage, res: ServerResponse) => {
       closed = true
       return json(res, {
         closeMs: performance.now() - t0,
-        exporter: telemetry.exporter?.stats,
       })
     }
     res.statusCode = 404

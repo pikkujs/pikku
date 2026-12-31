@@ -34,13 +34,12 @@ export const raiseJob = pikkuFunc({
     // The customer id is caller-supplied, so it is re-read under the caller's
     // own tenant before it is written into a row. Trusting it would let anyone
     // file a job against another company's site.
-    const customer = await kysely
+    await kysely
       .selectFrom('customer')
       .select('customerId')
       .where('customerId', '=', customerId)
       .where('companyId', '=', companyId)
-      .executeTakeFirst()
-    if (!customer) throw new WrongCompanyError()
+      .executeTakeFirstOrThrow(() => new WrongCompanyError())
 
     const jobId = randomUUID()
     const now = new Date().toISOString()

@@ -7,14 +7,26 @@ import {
   writeFileSync,
   readFileSync,
   readdirSync,
+  realpathSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { resolve, isAbsolute, relative, dirname, join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import {
+  resolve,
+  isAbsolute,
+  relative,
+  dirname,
+  join,
+  extname,
+  sep,
+} from 'node:path'
+import type { ContentService } from '@pikku/core/services'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { CamelCasePlugin, Kysely, PostgresDialect, sql } from 'kysely'
 import type { PGlite } from '@electric-sql/pglite'
-import { hasDeclaredSql, runDeclaredSql } from './declaration-probe.js'
+import { refuseUnsupportedDatabase } from './unsupported-database.js'
+import { runDeclaredSql } from './declaration-probe.js'
 import { traceDialect, type TraceDriverOptions } from '@pikku/kysely'
 import {
   migrate,
@@ -22,13 +34,13 @@ import {
   checkProbeHook,
   checkProbeLine,
   DESTRUCTIVE_MIGRATION_MARKER,
-  mysqlProbeExecutor,
   postgresProbeExecutor,
   type MigrateResult,
 } from '@pikku/migrator-sql'
 import type { ColumnInfo, DbIntrospector } from './db-introspector.js'
 import {
   applyPikkuSchemas,
+  postgresVirtualColumnProblem,
   compilePikkuSchemas,
   pikkuSchemas,
   requiredPikkuSchemas,
@@ -64,6 +76,7 @@ import {
   declaresOnUpdate,
   declareOnlyOnUpdateProblems,
   recordedDeclaredTables,
+  rowCheckMarker,
   refuseTableChanges,
   type DestructiveChange,
   TABLES_FILE,
@@ -84,40 +97,45 @@ import {
 } from './sqlite/sqlite-extensions.js'
 import { wipeSqlite } from './sqlite/sqlite-wipe.js'
 import { devSeed as runDevSeed, type DevSeedResult } from './sqlite/dev-seed.js'
+import {
+  insideFolder,
+  isSeedFile,
+  isSeedRef,
+  planSeed,
+  readSeedFolder,
+} from './seed-records.js'
 import { PostgresMigrationExecutor } from '@pikku/migrator-sql/postgres'
 import { createPGliteKysely } from './postgres/pglite-kysely.js'
 import {
+  createScratchPool,
   scratchServerUrl,
   withScratchServerDatabase,
 } from './postgres/scratch-server.js'
 import { openPristineDatabase } from './postgres/pristine-snapshot.js'
-import { MysqlMigrationExecutor } from '@pikku/migrator-sql/mysql'
 import {
   checkChangeStatements,
   checkProbeSql,
   inlineCheckExpression,
-  mysqlCheckRefusal,
-  mysqlCheckSupport,
   planConstraints,
+  isRowCheck,
 } from './check-migration.js'
-import {
-  sqliteConstraintNotice,
-  declaredConstraints,
-} from './sqlite-constraint-notice.js'
-import { MysqlIntrospector } from './mysql/mysql-introspector.js'
-import {
-  createMysqlKysely,
-  withMysqlClient,
-  withScratchMysqlDatabase,
-} from './mysql/mysql-client.js'
+import { sqliteConstraintNotice } from './sqlite-constraint-notice.js'
 import { PostgresIntrospector } from './postgres/postgres-introspector.js'
 import type { UserConfigShape } from '../commands/db-shared.js'
+import { renameExpressionColumns } from './check-enums.js'
 import { snakeCase } from './snake-case.js'
+import {
+  collectionTimestampKind,
+  findCollectionTimestamps,
+  sqliteBackfillDefault,
+} from './collection-timestamps.js'
 
 // ─── Resolved DB descriptors ─────────────────────────────────────────────────
 
 interface ResolvedDbBase {
   rootDir: string
+  /** The generated tree: where the `#pikku/db` forwarder `db/tables.ts` imports is written. */
+  outDir: string
   migrationsDir: string
   schemaFile: string
   coercionFile: string
@@ -173,37 +191,9 @@ export interface ResolvedPostgresDb extends ResolvedDbBase {
   schema?: string
 }
 
-/**
- * A MySQL server, always by URL: there is no embedded MySQL to fall back to the
- * way sqlite has a file and postgres has PGlite, so a project on MySQL needs a
- * server running to migrate, generate or reset.
- */
-export interface ResolvedMysqlDb extends ResolvedDbBase {
-  dialect: 'mysql'
-  connectionString: string
-  runtimeDir: string
-  devSeedFile: string
-}
-
-export type ResolvedDb = ResolvedSqliteDb | ResolvedPostgresDb | ResolvedMysqlDb
+export type ResolvedDb = ResolvedSqliteDb | ResolvedPostgresDb
 
 // ─── Resolution ───────────────────────────────────────────────────────────────
-
-/**
- * Parse a DATABASE_URL string into the subset of UserConfigShape that resolveDb understands.
- * - postgres(ql):// → { postgresUrl }
- * - mysql:// → { mysqlUrl }
- * - libsql:// or http(s):// → {} (remote, not handled by the CLI layer)
- * - anything else → { sqliteDb } (local file path)
- */
-export function parseDatabaseUrl(
-  url: string
-): Pick<UserConfigShape, 'sqliteDb' | 'postgresUrl' | 'mysqlUrl'> {
-  if (/^postgres(ql)?:\/\//.test(url)) return { postgresUrl: url }
-  if (/^mysql:\/\//.test(url)) return { mysqlUrl: url }
-  if (/^(libsql|https?):\/\//.test(url)) return {}
-  return { sqliteDb: url }
-}
 
 const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i
 
@@ -213,7 +203,10 @@ const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i
  * URL's host in libpq, and a comma list is several hosts. The message names the
  * host alone, because the URL carries the password.
  */
-export function assertLocalDatabase(resolved: ResolvedDb): void {
+export function assertLocalDatabase(
+  resolved: ResolvedDb,
+  action = 'migrate'
+): void {
   const connectionString =
     'connectionString' in resolved ? resolved.connectionString : undefined
   if (!connectionString) return
@@ -230,14 +223,14 @@ export function assertLocalDatabase(resolved: ResolvedDb): void {
     !url.searchParams.has('hostaddr')
   if (!local) {
     throw new Error(
-      `Refusing to migrate a database that is not local (host: ${url?.hostname || 'unreadable'}).`
+      `Refusing to ${action} a database that is not local (host: ${url?.hostname || 'unreadable'}).`
     )
   }
 }
 
 /**
  * Resolve a UserConfigShape into an absolute-path descriptor.
- * Returns null when none of sqliteDb, postgresUrl or mysqlUrl is configured.
+ * Returns null when neither sqliteDb nor postgresUrl is configured.
  */
 export function resolveDb(
   userConfig: UserConfigShape,
@@ -263,6 +256,7 @@ export function resolveDb(
     : join(rootDir, '.pikku-runtime')
   const base = (sub: string): ResolvedDbBase => ({
     rootDir,
+    outDir,
     migrationsDir: resolveAgainst(rootDir, sub),
     schemaFile: join(outDir, 'db', 'schema.gen.ts'),
     coercionFile: join(outDir, 'db', 'coercion.gen.ts'),
@@ -278,39 +272,11 @@ export function resolveDb(
     defaultSchema,
   })
 
-  const configured = (
-    [
-      ['postgresUrl', userConfig.postgresUrl],
-      ['sqliteDb', userConfig.sqliteDb],
-      ['mysqlUrl', userConfig.mysqlUrl],
-    ] as const
-  ).filter(([, value]) => value)
-  if (configured.length > 1) {
+  refuseUnsupportedDatabase(userConfig)
+  if (userConfig.postgresUrl && userConfig.sqliteDb) {
     throw new Error(
-      `${configured.length === 2 ? 'Both' : 'All of'} ${configured
-        .slice(0, -1)
-        .map(([key]) => key)
-        .join(
-          ', '
-        )} and ${configured.at(-1)![0]} are set. Configure exactly one database dialect.`
+      'Both postgresUrl and sqliteDb are set. Configure exactly one database dialect.'
     )
-  }
-
-  if (userConfig.mysqlUrl) {
-    if (schema) {
-      throw new Error(
-        `db.schema is set to '${schema}', but the resolved database is mysql. ` +
-          'mysql calls a schema a database and the connection URL already names it, ' +
-          'so there is no second level to qualify into. Remove db.schema, or configure postgres.'
-      )
-    }
-    return {
-      dialect: 'mysql',
-      connectionString: userConfig.mysqlUrl,
-      runtimeDir: resolvedRuntimeDir,
-      devSeedFile: resolveAgainst(rootDir, 'db/mysql-dev-seed.sql'),
-      ...base('db/mysql'),
-    }
   }
 
   const pgliteExtensions =
@@ -333,7 +299,7 @@ export function resolveDb(
   const sqliteDb =
     userConfig.sqliteDb ??
     (existsSync(join(rootDir, 'db/sqlite'))
-      ? '.pikku-runtime/dev.db'
+      ? join(resolvedRuntimeDir, 'dev.db')
       : undefined)
 
   if (sqliteDb) {
@@ -353,13 +319,6 @@ export function resolveDb(
       ...sqliteExtensionContext(rootDir, dbConfig),
       ...base('db/sqlite'),
     }
-  }
-
-  if (existsSync(join(rootDir, 'db/mysql'))) {
-    throw new Error(
-      'db/mysql exists but no mysqlUrl is configured. MySQL has no embedded ' +
-        'database to run against, so set mysqlUrl in createConfig to a server you can reach.'
-    )
   }
 
   if (existsSync(join(rootDir, 'db/postgres'))) {
@@ -732,8 +691,7 @@ export interface MigrateAndCodegenOptions {
    * before deploy-time migrations, on a machine with no database at all.
    *
    * SQLite uses `:memory:`; Postgres uses an embedded PGlite (real Postgres,
-   * and it needs no `CREATEDB` privilege anywhere). MySQL has nothing embedded,
-   * so it creates and drops a database on the configured server.
+   * and it needs no `CREATEDB` privilege anywhere).
    */
   scratch?: boolean
 }
@@ -751,7 +709,9 @@ export async function migrateAndCodegen(
 
   const declaration = await loadMergedDeclaration(
     resolved.rootDir,
-    options.addons
+    resolved.outDir,
+    options.addons,
+    { dialect: resolved.dialect }
   )
 
   // Codegen reads the sidecar, so it is written first.
@@ -795,36 +755,6 @@ export async function migrateAndCodegen(
     } finally {
       db.close()
     }
-  } else if (resolved.dialect === 'mysql') {
-    const withClient = options.scratch
-      ? withScratchMysqlDatabase
-      : withMysqlClient
-    await withClient(resolved, async (client) => {
-      const introspector = new MysqlIntrospector(client)
-      migrateResult = await migrate(
-        new MysqlMigrationExecutor(client),
-        resolved.migrationsDir,
-        {
-          ...applying,
-          // The configured database has rows a new check has to hold for.
-          beforeMigration: options.scratch
-            ? undefined
-            : checkProbeHook('mysql', mysqlProbeExecutor(client)),
-        }
-      )
-      codegenResult = await generateSchemaTypes(introspector, {
-        outFile: resolved.schemaFile,
-        coercionFile: resolved.coercionFile,
-        manifestFile: resolved.manifestFile,
-        schemaJsonFile: resolved.schemaJsonFile,
-        enumsFile: resolved.enumsFile,
-        camelCase: resolved.camelCase,
-        defaultSchema: resolved.defaultSchema,
-        rootDir: resolved.rootDir,
-        dialect: 'mysql',
-        migrationsDir: resolved.migrationsDir,
-      })
-    })
   } else {
     const withClient = options.scratch
       ? <T>(
@@ -888,6 +818,7 @@ export async function migrateAndCodegen(
  * through the CLI. It stays because the export is reachable without it.
  */
 export async function devSeed(resolved: ResolvedDb): Promise<DevSeedResult> {
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
       `pikku dev seed refused: NODE_ENV=production. Seed data is test data — it only runs in dev.`
@@ -924,19 +855,262 @@ export async function devSeed(resolved: ResolvedDb): Promise<DevSeedResult> {
       await client.query(sql)
     }
   }
-  if (resolved.dialect === 'mysql') {
-    await withMysqlClient(resolved, run)
-  } else {
-    await withPostgresClient(resolved, run)
-  }
+  await withPostgresClient(resolved, run)
 
   return { applied: true, bytes: Buffer.byteLength(sql) }
+}
+
+/**
+ * The first table that holds a row, or undefined when the database is empty.
+ * The migration tracking table does not count: it has rows from the first
+ * migration on.
+ */
+export async function firstTableWithRows(
+  resolved: ResolvedDb
+): Promise<string | undefined> {
+  const tables = [...(await introspectSchema(resolved)).keys()].filter(
+    (t) => t.split('.').pop() !== 'sql_migrations'
+  )
+  const quote = (t: string) =>
+    t
+      .split('.')
+      .map((part) => `"${part}"`)
+      .join('.')
+  if (resolved.dialect === 'sqlite') {
+    const db = await openSqlite(resolved, resolved.dbFile)
+    try {
+      return tables.find(
+        (t) => db.prepare(`SELECT 1 FROM ${quote(t)} LIMIT 1`).get() != null
+      )
+    } finally {
+      db.close()
+    }
+  }
+  const find = async (client: {
+    query: (sql: string) => Promise<{ rows: unknown[] }>
+  }) => {
+    for (const t of tables) {
+      const { rows } = await client.query(`SELECT 1 FROM ${quote(t)} LIMIT 1`)
+      if (rows.length) return t
+    }
+    return undefined
+  }
+  return withPostgresClient(resolved, find)
+}
+
+export interface SeedFromResult {
+  created: Record<string, number>
+  skipped: Record<string, number>
+}
+
+/**
+ * Checks `dir` (one `<table>.json` of records per table) against the database's
+ * schema and, when it holds, writes the records in dependency order, in one
+ * transaction. A record whose `slug` already exists is skipped, never updated.
+ * A field set to `{ ref, slug }` takes the id of that record in the table it
+ * names.
+ */
+export async function seedFromFolder(
+  resolved: ResolvedDb,
+  dir: string,
+  options: {
+    /** The tables a seed may write: a file for any other table is refused. */
+    tables: string[]
+    content?: Pick<ContentService, 'copyFile'> &
+      Partial<Pick<ContentService, 'deleteFile'>>
+  }
+): Promise<SeedFromResult> {
+  const { content } = options
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      `pikku db seed refused: NODE_ENV=production. Seed data only runs in dev.`
+    )
+  }
+  const schema = await introspectSchema(resolved)
+  const files = readSeedFolder(dir)
+  const plan = planSeed(schema, files, dir, options.tables)
+  if (
+    !content &&
+    [...files.values()].some((records) =>
+      records.some((r) => Object.values(r).some(isSeedFile))
+    )
+  )
+    plan.errors.push(
+      'a record names a picture file, but there is no content service to store it in'
+    )
+  if (plan.errors.length) {
+    throw new Error(
+      `pikku db seed --from ${dir} found ${plan.errors.length} problem${plan.errors.length > 1 ? 's' : ''}, nothing written:\n- ${plan.errors.join('\n- ')}`
+    )
+  }
+  const quote = (name: string) =>
+    name
+      .split('.')
+      .map((part) => `"${part}"`)
+      .join('.')
+  const marker = (n: number) =>
+    resolved.dialect === 'postgres' ? `$${n}` : '?'
+  const toDriver = (value: unknown) =>
+    typeof value === 'boolean' && resolved.dialect !== 'postgres'
+      ? value
+        ? 1
+        : 0
+      : value !== null && typeof value === 'object'
+        ? JSON.stringify(value)
+        : value
+  type Sql = {
+    all: (sql: string, params: unknown[]) => Promise<Record<string, unknown>[]>
+    run: (sql: string, params: unknown[]) => Promise<void>
+    exec: (sql: string) => Promise<void>
+  }
+  const apply = async (sql: Sql) => {
+    const result: SeedFromResult = { created: {}, skipped: {} }
+    const ids = new Map<string, unknown>()
+    const copied: {
+      bucket: string
+      key: string
+      visibility: 'public' | 'private'
+    }[] = []
+    const tableOfFile = new Map(plan.order.map((e) => [e.file, e.table]))
+    const pkOf = (table: string) =>
+      [...schema.get(table)!.values()].find((c) => c.pk)?.name
+    const idOf = async (file: string, slug: string) => {
+      const key = `${file}/${slug}`
+      if (ids.has(key)) return ids.get(key)
+      const table = tableOfFile.get(file)!
+      const pk = pkOf(table)
+      if (!pk)
+        throw new Error(
+          `${table} has no primary key, so ${key} cannot be referred to`
+        )
+      const rows = await sql.all(
+        `SELECT ${quote(pk)} AS id FROM ${quote(table)} WHERE ${quote('slug')} = ${marker(1)}`,
+        [slug]
+      )
+      if (!rows.length) throw new Error(`${key} does not exist`)
+      ids.set(key, rows[0].id)
+      return rows[0].id
+    }
+    await sql.exec('BEGIN')
+    try {
+      for (const { file, table, records } of plan.order) {
+        result.created[file] = 0
+        result.skipped[file] = 0
+        for (const record of records) {
+          const slug = record.slug as string
+          const exists = await sql.all(
+            `SELECT 1 AS one FROM ${quote(table)} WHERE ${quote('slug')} = ${marker(1)}`,
+            [slug]
+          )
+          if (exists.length) {
+            result.skipped[file]++
+            continue
+          }
+          const names = Object.keys(record)
+          const values: unknown[] = []
+          // A text key has no default in the database: the app's own code gives
+          // it one, so the seed does too. A numeric key counts up by itself.
+          const key = [...schema.get(table)!.values()].find((c) => c.pk)
+          if (
+            key &&
+            !(key.name in record) &&
+            key.defaultValue == null &&
+            /char|text|uuid/i.test(key.type)
+          ) {
+            names.unshift(key.name)
+            values.push(randomUUID())
+          }
+          for (const name of Object.keys(record)) {
+            const value = record[name]
+            if (isSeedFile(value)) {
+              const key = `seed/${table}/${slug}/${name}${extname(value.file)}`
+              const real = realpathSync(insideFolder(dir, value.file)!)
+              const inside = relative(realpathSync(dir), real)
+              if (
+                inside === '..' ||
+                inside.startsWith(`..${sep}`) ||
+                isAbsolute(inside)
+              )
+                throw new Error(
+                  `${table}/${slug}: ${value.file} leads outside the folder`
+                )
+              const stored = await content!.copyFile({
+                bucket: value.bucket,
+                key,
+                visibility: value.visibility,
+                fromAbsolutePath: real,
+              })
+              if (!stored)
+                throw new Error(
+                  `${table}/${slug}: could not store ${value.file}`
+                )
+              copied.push({
+                bucket: value.bucket,
+                key,
+                visibility: value.visibility,
+              })
+              values.push(key)
+              continue
+            }
+            values.push(
+              isSeedRef(value)
+                ? await idOf(value.ref, value.slug)
+                : toDriver(value)
+            )
+          }
+          await sql.run(
+            `INSERT INTO ${quote(table)} (${names.map(quote).join(', ')}) VALUES (${names.map((_, i) => marker(i + 1)).join(', ')})`,
+            values
+          )
+          result.created[file]++
+        }
+      }
+      await sql.exec('COMMIT')
+    } catch (error) {
+      await sql.exec('ROLLBACK').catch(() => {})
+      // Pictures stored for records that were not written are removed again.
+      for (const file of copied)
+        await content?.deleteFile?.(file).catch(() => false)
+      throw error
+    }
+    return result
+  }
+  if (resolved.dialect === 'sqlite') {
+    const db = await openSqlite(resolved, resolved.dbFile)
+    try {
+      return await apply({
+        all: async (q, p) =>
+          db.prepare(q).all(...p) as Record<string, unknown>[],
+        run: async (q, p) => {
+          db.prepare(q).run(...p)
+        },
+        exec: async (q) => db.exec(q),
+      })
+    } finally {
+      db.close()
+    }
+  }
+  const viaClient = (client: {
+    query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>
+  }): Sql => ({
+    all: async (q, p) =>
+      (await client.query(q, p)).rows as Record<string, unknown>[],
+    run: async (q, p) => {
+      await client.query(q, p)
+    },
+    exec: async (q) => {
+      await client.query(q)
+    },
+  })
+  return withPostgresClient(resolved, (c) => apply(viaClient(c)))
 }
 
 export async function reset(
   resolved: ResolvedDb,
   rootDir: string
 ): Promise<void> {
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
       `pikku db reset refused: NODE_ENV=production. This command only runs in dev.`
@@ -951,20 +1125,6 @@ export async function reset(
       )
     }
     await wipeSqlite(resolved, resolved.dbFile)
-    return
-  }
-
-  if (resolved.dialect === 'mysql') {
-    await withMysqlClient(resolved, async (client) => {
-      const { rows } = await client.query<{ table_name: string }>(
-        `SELECT table_name AS table_name FROM information_schema.tables
-         WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`
-      )
-      if (rows.length === 0) return
-      await client.exec(
-        `SET FOREIGN_KEY_CHECKS = 0; DROP TABLE ${rows.map((r) => quoteMysqlIdentifier(r.table_name)).join(', ')}; SET FOREIGN_KEY_CHECKS = 1`
-      )
-    })
     return
   }
 
@@ -1033,7 +1193,7 @@ function writeAnnotationsSidecar(
 
 /**
  * `tracing` records db spans for the SQLite and Postgres-by-URL paths a served
- * project uses; MySQL and the embedded PGlite are not wrapped.
+ * project uses; the embedded PGlite is not wrapped.
  */
 export async function createKysely<DB>(
   resolved: ResolvedDb,
@@ -1051,14 +1211,6 @@ export async function createKysely<DB>(
       camelCase: resolved.camelCase,
       plugins,
       tracing,
-    })
-  }
-
-  if (resolved.dialect === 'mysql') {
-    return createMysqlKysely<DB>({
-      url: resolved.connectionString,
-      camelCase: resolved.camelCase,
-      plugins,
     })
   }
 
@@ -1184,11 +1336,6 @@ function qualifiedTableKey(schema: string, table: string): string {
   return schema === 'public' ? table : `${schema}.${table}`
 }
 
-/** A MySQL identifier, backtick-quoted. */
-function quoteMysqlIdentifier(name: string): string {
-  return `\`${name.replace(/`/g, '``')}\``
-}
-
 /** A PostgreSQL identifier, quoted so its casing survives the parser. */
 function quoteIdentifier(name: string): string {
   return `"${name.replace(/"/g, '""')}"`
@@ -1236,12 +1383,6 @@ function isPostgresAuthDatabase(options: {
   return options.database?.type === 'postgres'
 }
 
-function isMysqlAuthDatabase(options: {
-  database?: { type?: string }
-}): boolean {
-  return options.database?.type === 'mysql'
-}
-
 // The scratch database is a throwaway used only to compute the desired Better
 // Auth schema and the migration-covered schema for drift detection. By default it
 // is an in-memory PGlite instance — PGlite is real Postgres, so the
@@ -1283,10 +1424,9 @@ async function createScratchKysely(
   if (scratchDb.__pglite) {
     return createPGliteKysely<any>({ db: scratchDb.__pglite, camelCase: true })
   }
-  const { Pool } = await import('pg')
   return new Kysely<any>({
     dialect: new PostgresDialect({
-      pool: new Pool({ connectionString: scratchDb.__connectionString }),
+      pool: await createScratchPool(scratchDb.__connectionString!),
     }),
     plugins: [new CamelCasePlugin()],
   })
@@ -1338,37 +1478,6 @@ async function desiredPostgresAuthSchema(
   })
 }
 
-async function desiredMysqlAuthSchema(
-  resolved: ResolvedMysqlDb,
-  rootDir: string,
-  sourceDirs: string[],
-  logger: { error: (msg: string) => void }
-): Promise<DesiredAuthSchema | null> {
-  return withScratchMysqlDatabase(resolved, async (scratchDb) => {
-    const kysely = await createMysqlKysely<any>({ url: scratchDb.url })
-    try {
-      const options = await loadAuthOptions({
-        rootDir,
-        sourceDirs,
-        kysely,
-        logger,
-      })
-      if (!options) return null
-
-      const { runMigrations, compileMigrations } = await getAuthMigrations(
-        options,
-        'mysql'
-      )
-      await runMigrations()
-      const tables = await introspectorToMap(new MysqlIntrospector(scratchDb))
-      const sql = await compileMigrations()
-      return { tables, sql }
-    } finally {
-      await kysely.destroy()
-    }
-  })
-}
-
 export async function desiredAuthSchema(
   resolved: ResolvedDb,
   rootDir: string,
@@ -1387,17 +1496,9 @@ export async function desiredAuthSchema(
     })
     if (!options) return null
     // The resolved database decides, not what the auth factory declared: a
-    // starter's `type: 'sqlite'` must not send a MySQL project down the SQLite
-    // path (see getAuthMigrations). A factory that declares a server dialect the
-    // project is not on is still an error.
-    if (resolved.dialect === 'mysql') {
-      return desiredMysqlAuthSchema(resolved, rootDir, sourceDirs, logger)
-    }
-    if (isMysqlAuthDatabase(options)) {
-      throw new Error(
-        'Better Auth database.type is mysql, but the resolved app database is not mysql.'
-      )
-    }
+    // starter's `type: 'sqlite'` must not send a Postgres project down the SQLite
+    // path (see getAuthMigrations). A factory that declares postgres in a
+    // project that is not on it is still an error.
     if (resolved.dialect === 'postgres') {
       return desiredPostgresAuthSchema(resolved, rootDir, sourceDirs, logger)
     }
@@ -1432,7 +1533,7 @@ async function applyAuthSchema(
   rootDir: string,
   sourceDirs: string[],
   logger: { error: (msg: string) => void },
-  dialect: 'sqlite' | 'postgres' | 'mysql'
+  dialect: 'sqlite' | 'postgres'
 ): Promise<{ userTable: string } | null> {
   const options = await loadAuthOptions({
     rootDir,
@@ -1519,19 +1620,6 @@ export async function desiredRuntimeSchema(
 
     const mapped = withUserTable(declared, userTable)
     const { types, unmet } = await resolveRequirements(db, mapped)
-    if (resolved.dialect === 'mysql' && types[`${userTable}.id`]) {
-      // The scratch database holds Better Auth's own `id` (text); the project's
-      // real users table (a Rails `bigint`, say) comes from its migrations. A
-      // foreign key has to match the table it points at, so the migrations win.
-      try {
-        const real = (await coveredSchema(resolved))
-          .get(userTable)
-          ?.get('id')?.type
-        if (real) types[`${userTable}.id`] = real
-      } catch {
-        // No migrations to read yet: the scratch type is the best answer.
-      }
-    }
     for (const { schema, requirement } of unmet) {
       skipped.push({
         schema: schema.name,
@@ -1569,8 +1657,7 @@ export async function desiredRuntimeSchema(
  *
  * What lets one declaration answer for every engine: the sources that declare
  * rather than ship SQL apply themselves here and read back what they created.
- * SQLite and Postgres are embedded, so nothing is touched; MySQL has nothing
- * embedded and creates a scratch database on the configured server.
+ * Both engines are embedded, so nothing is touched.
  */
 async function withThrowawayKysely<T>(
   resolved: ResolvedDb,
@@ -1586,19 +1673,6 @@ async function withThrowawayKysely<T>(
     } finally {
       db.close()
     }
-  }
-
-  if (resolved.dialect === 'mysql') {
-    return withScratchMysqlDatabase(resolved, async (db) => {
-      const kysely = await createMysqlKysely<any>({ url: db.url })
-      try {
-        return await work(kysely, () =>
-          introspectorToMap(new MysqlIntrospector(db))
-        )
-      } finally {
-        await kysely.destroy()
-      }
-    })
   }
 
   return withScratchPostgresDatabase(resolved, async (db) => {
@@ -1621,11 +1695,6 @@ export async function introspectSchema(
     } finally {
       db.close()
     }
-  }
-  if (resolved.dialect === 'mysql') {
-    return withMysqlClient(resolved, (client) =>
-      introspectorToMap(new MysqlIntrospector(client))
-    )
   }
   return withPostgresClient(resolved, async (client) => {
     const intro = new PostgresIntrospector(client)
@@ -1687,40 +1756,10 @@ function collectSqliteColumnIndexes(
   }
 }
 
-async function coveredMysqlSchema(
-  migrationsDir: string,
-  resolved: Pick<ResolvedMysqlDb, 'connectionString'>,
-  refuseDanglingKeys = false
-): Promise<SchemaMap> {
-  return withScratchMysqlDatabase(resolved, async (client) => {
-    await migrate(new MysqlMigrationExecutor(client), migrationsDir, REPLAY)
-    if (refuseDanglingKeys) {
-      // The migrator turns FOREIGN_KEY_CHECKS off, which lets a table that other
-      // tables point at be dropped and leaves their keys pointing at nothing.
-      const { rows } = await client.query(
-        `SELECT table_name AS child, referenced_table_name AS parent
-         FROM information_schema.key_column_usage
-         WHERE table_schema = DATABASE() AND referenced_table_name IS NOT NULL
-           AND referenced_table_name NOT IN (
-             SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE())`
-      )
-      const [first] = rows as { child: string; parent: string }[]
-      if (first) {
-        throw new Error(
-          `${first.child} still has a foreign key to ${first.parent}, which this drops. ` +
-            `Drop or change the table that points at it first, in the same declaration or by hand`
-        )
-      }
-    }
-    return introspectorToMap(new MysqlIntrospector(client))
-  })
-}
-
 /** The schema the migrations alone define, on whichever dialect `resolved` is. */
 async function coveredSchema(
   resolved: ResolvedDb,
-  columnIndexes?: Map<string, string[]>,
-  refuseDanglingKeys = false
+  columnIndexes?: Map<string, string[]>
 ): Promise<SchemaMap> {
   switch (resolved.dialect) {
     case 'sqlite':
@@ -1728,12 +1767,6 @@ async function coveredSchema(
         resolved.migrationsDir,
         resolved,
         columnIndexes
-      )
-    case 'mysql':
-      return coveredMysqlSchema(
-        resolved.migrationsDir,
-        resolved,
-        refuseDanglingKeys
       )
     case 'postgres':
       return coveredPostgresSchema(resolved.migrationsDir, resolved)
@@ -1915,16 +1948,6 @@ export async function baseline(
     }
   }
 
-  if (resolved.dialect === 'mysql') {
-    return withMysqlClient(resolved, async (client) => {
-      const recorded = await baselineMigrations(
-        new MysqlMigrationExecutor(client),
-        resolved.migrationsDir
-      )
-      return { status: 'recorded', recorded }
-    })
-  }
-
   return withPostgresClient(resolved, async (client) => {
     const recorded = await baselineMigrations(
       new PostgresMigrationExecutor(client),
@@ -2039,19 +2062,6 @@ async function coveredIndexes(resolved: ResolvedDb): Promise<Set<string>> {
         db.close()
       }
     }
-    case 'mysql':
-      return withScratchMysqlDatabase(resolved, async (client) => {
-        await migrate(
-          new MysqlMigrationExecutor(client),
-          resolved.migrationsDir,
-          REPLAY
-        )
-        const { rows } = await client.query(
-          `select distinct index_name as name from information_schema.statistics
-           where table_schema = database()`
-        )
-        return names(rows, 'name')
-      })
     case 'postgres':
       return withScratchPostgresDatabase(resolved, async (client) => {
         await migrate(
@@ -2090,32 +2100,11 @@ async function coveredUpdateRules(resolved: ResolvedDb): Promise<UpdateRules> {
             table: lower(row.tbl),
             definition: row.sql,
           })),
-          attributes: new Set(),
         }
       } finally {
         db.close()
       }
     }
-    case 'mysql':
-      return withScratchMysqlDatabase(resolved, async (client) => {
-        await migrate(
-          new MysqlMigrationExecutor(client),
-          resolved.migrationsDir,
-          REPLAY
-        )
-        const { rows } = await client.query(
-          `select table_name as t, column_name as c from information_schema.columns
-           where table_schema = database() and lower(extra) like '%on update%'`
-        )
-        return {
-          triggers: [],
-          attributes: new Set(
-            (rows as { t: string; c: string }[]).map(
-              (row) => `${lower(row.t)}.${lower(row.c)}`
-            )
-          ),
-        }
-      })
     case 'postgres':
       return withScratchPostgresDatabase(resolved, async (client) => {
         await migrate(
@@ -2136,7 +2125,6 @@ async function coveredUpdateRules(resolved: ResolvedDb): Promise<UpdateRules> {
               definition: row.def,
             })
           ),
-          attributes: new Set(),
         }
       })
   }
@@ -2251,6 +2239,14 @@ function applyRenames(
     } else if (old) {
       actual.delete(from)
       actual.set(to, { ...old, name: to })
+      const names = new Map([[from, to]])
+      for (const info of actual.values()) {
+        if (info.generationExpression)
+          info.generationExpression = renameExpressionColumns(
+            info.generationExpression,
+            names
+          )
+      }
       const indexes = columnIndexes.get(`${table}.${from}`)
       if (indexes) {
         columnIndexes.delete(`${table}.${from}`)
@@ -2284,13 +2280,37 @@ function applyRenames(
  */
 async function materializeDeclaration(
   resolved: ResolvedDb,
-  { schema, owners }: LoadedDeclaration,
+  { schema: source, owners }: LoadedDeclaration,
   covered: SchemaMap,
   schemaName: string | undefined
 ): Promise<{ desired?: DesiredSchema; refusals: string[]; notes: string[] }> {
   const refusals: string[] = []
   const notes: string[] = []
   const standIns = new Map<string, ColumnInfo[]>()
+
+  // The scratch schema needs a typed placeholder for a migration-owned formula.
+  // Never emit that placeholder into a migration.
+  const schema = { ...source, tables: { ...source.tables } }
+  const manual: { table: string; column: string; existing: ColumnInfo }[] = []
+  for (const [logical, declaration] of Object.entries(source.tables)) {
+    if (declaration.declareOnly) continue
+    const table = snakeCase(logical)
+    const columns = { ...declaration.columns }
+    for (const [name, field] of Object.entries(declaration.columns)) {
+      if (field.computed !== true) continue
+      const column = snakeCase(name)
+      const existing = coveredTable(covered, table, schemaName)?.get(column)
+      if (!existing?.generated) {
+        refusals.push(
+          `${table}.${column} declares computed: true but ${existing ? 'the column is writable' : 'no migration creates it'}. Create a generated column in a migration or provide a computed expression.`
+        )
+        continue
+      }
+      manual.push({ table, column, existing })
+      columns[name] = { ...field, computed: undefined, stored: undefined }
+      schema.tables[logical] = { ...declaration, columns }
+    }
+  }
 
   for (const { table, column } of tableRequirements(schema.tables)) {
     const info = coveredTable(covered, table, schemaName)?.get(column)
@@ -2334,21 +2354,19 @@ async function materializeDeclaration(
 
     const tables = await introspect()
     for (const table of before.keys()) tables.delete(table)
+    for (const { table, column, existing } of manual) {
+      const field = tables.get(table)!.get(column)!
+      field.generated = true
+      field.generationExpression = existing.generationExpression
+      field.generationStored = existing.generationStored
+    }
     const desiredSql = compilePikkuSchemas(db, [schema], types, schemaName)
     // Last, because the probes add tables to the throwaway database.
-    if (resolved.dialect === 'mysql') {
-      if (hasDeclaredSql(schema.tables)) {
-        notes.push(
-          'The declared default and onUpdate SQL was not executed: MySQL has no embedded engine to run it on. Only the engine keys and the generated statements were checked.'
-        )
-      }
-    } else {
-      refusals.push(
-        ...(await runDeclaredSql(db, schema.tables)).map(
-          (problem) => `${TABLES_FILE}: ${problem}`
-        )
+    refusals.push(
+      ...(await runDeclaredSql(db, schema.tables)).map(
+        (problem) => `${TABLES_FILE}: ${problem}`
       )
-    }
+    )
     return {
       desired: { tables, sql: desiredSql },
       refusals,
@@ -2357,41 +2375,61 @@ async function materializeDeclaration(
   })
 }
 
-/** The names of every foreign key constraint the migrations create, on the engines that name them. */
+/** The names of every foreign key constraint the migrations create. SQLite does not name them. */
 async function coveredForeignKeyNames(
   resolved: ResolvedDb
 ): Promise<Set<string>> {
-  const lower = (rows: { name: string }[]) =>
-    new Set(rows.map((row) => row.name.toLowerCase()))
-  switch (resolved.dialect) {
-    case 'sqlite':
-      return new Set()
-    case 'postgres':
-      return withScratchPostgresDatabase(resolved, async (client) => {
-        await migrate(
-          new PostgresMigrationExecutor(client),
-          resolved.migrationsDir,
-          REPLAY
-        )
-        const { rows } = await client.query(
-          `select conname as name from pg_constraint where contype = 'f'`
-        )
-        return lower(rows as { name: string }[])
-      })
-    case 'mysql':
-      return withScratchMysqlDatabase(resolved, async (client) => {
-        await migrate(
-          new MysqlMigrationExecutor(client),
-          resolved.migrationsDir,
-          REPLAY
-        )
-        const { rows } = await client.query(
-          `select constraint_name as name from information_schema.table_constraints
-           where table_schema = database() and constraint_type = 'FOREIGN KEY'`
-        )
-        return lower(rows as { name: string }[])
-      })
-  }
+  if (resolved.dialect === 'sqlite') return new Set()
+  return withScratchPostgresDatabase(resolved, async (client) => {
+    await migrate(
+      new PostgresMigrationExecutor(client),
+      resolved.migrationsDir,
+      REPLAY
+    )
+    const { rows } = await client.query(
+      `select conname as name from pg_constraint where contype = 'f'`
+    )
+    return new Set(
+      (rows as { name: string }[]).map((row) => row.name.toLowerCase())
+    )
+  })
+}
+
+/**
+ * The named NOT NULL constraints each table holds after the migrations, by table
+ * and column. Postgres 18 stores them as named constraints; older servers have
+ * none, so this is empty. Read per table, because the same name can belong to
+ * different tables (`a_b(c)` and `a(b_c)` both hold `a_b_c_not_null`).
+ */
+async function coveredNotNulls(
+  resolved: ResolvedDb
+): Promise<Map<string, Map<string, string>>> {
+  const out = new Map<string, Map<string, string>>()
+  if (resolved.dialect !== 'postgres') return out
+  return withScratchPostgresDatabase(resolved, async (client) => {
+    await migrate(
+      new PostgresMigrationExecutor(client),
+      resolved.migrationsDir,
+      REPLAY
+    )
+    const { rows } = await client.query(
+      `select c.relname as "table", a.attname as "column", k.conname as name
+       from pg_constraint k
+       join pg_class c on c.oid = k.conrelid
+       join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
+       where k.contype = 'n'`
+    )
+    for (const row of rows as {
+      table: string
+      column: string
+      name: string
+    }[]) {
+      const columns = out.get(row.table) ?? new Map<string, string>()
+      columns.set(row.column, row.name)
+      out.set(row.table, columns)
+    }
+    return out
+  })
 }
 
 /** The statements for every table rename still to be written, with what they keep. */
@@ -2412,6 +2450,7 @@ async function tableRenameStatementsFor(
       (await coveredUpdateRules(resolved)).triggers.map((t) => t.name)
     ),
     foreignKeys: await coveredForeignKeyNames(resolved),
+    notNulls: await coveredNotNulls(resolved),
   }
   const declared = Object.fromEntries(
     Object.entries(declaration.schema.tables).map(([name, table]) => [
@@ -2456,6 +2495,29 @@ export interface DeclaredTablesPlan {
 }
 
 /**
+ * The definition of a collection date column added to a table that exists.
+ * SQLite refuses a non-constant default there (`CURRENT_TIMESTAMP`, or the ISO
+ * expression a collection date has in a new table), so the rows the table has
+ * take the time of this migration as a literal, which is also how the column is
+ * backfilled. Only the created and updated dates of a collection table get this;
+ * any other column keeps its definition (and sqlite's refusal, if it has one).
+ * The column keeps that default for an insert that leaves it out; the collections
+ * functions always stamp it, and a table created from scratch has the real one.
+ */
+const addedColumn = (
+  dialect: string,
+  definition: string,
+  stamped: boolean,
+  backfill: string
+): string =>
+  dialect === 'sqlite' && stamped
+    ? definition.replace(
+        /\bdefault\s+(?:CURRENT_TIMESTAMP\b|\(strftime\([^)]*\)\))/i,
+        `default ${backfill}`
+      )
+    : definition
+
+/**
  * Bring the declaration and the migrations into line.
  *
  * The same delta `generateMigrations` writes for every other source, with one
@@ -2480,7 +2542,8 @@ export async function planDeclaredTables(
     allowDestructive?: boolean
   } = {}
 ): Promise<DeclaredTablesPlan | null> {
-  const recorded = recordedDeclaredTables(resolved.migrationsDir)
+  const owned = new Set<string>()
+  const recorded = recordedDeclaredTables(resolved.migrationsDir, owned)
   // No `db/tables.ts` and no wired addon owning tables is an empty declaration:
   // whatever the migrations recorded is dropped by an approved change, as when
   // a table leaves a declaration that exists. Only nothing recorded means
@@ -2490,23 +2553,25 @@ export async function planDeclaredTables(
     declaration = emptyDeclaration()
   }
 
-  // Before the declaration is materialized: a server that cannot take a CHECK
-  // (MariaDB) would only answer it with a raw syntax error.
-  if (resolved.dialect === 'mysql') {
-    const mysql = resolved
-    const refusal = mysqlCheckRefusal(
-      mysqlCheckSupport(
-        await (options.serverVersion ?? (() => mysqlServerVersion(mysql)))()
-      ),
-      declaredConstraints(declaration.schema.tables).map(
-        (c) => `${c.where}: ${c.constraint}`
-      ),
-      TABLES_FILE
+  // The target may be older than the scratch server used for rehearsal.
+  if (
+    resolved.dialect === 'postgres' &&
+    resolved.mode === 'url' &&
+    Object.values(declaration.schema.tables).some((table) =>
+      Object.values(table.columns).some((c) => c.computed && c.stored === false)
     )
-    if (refusal)
-      return { tables: [], bodies: [], refusals: [refusal], destructive: [] }
+  ) {
+    const version = await (options.serverVersion?.() ??
+      withPostgresClient(resolved, async (client) => {
+        const { rows } = await client.query<{ v: string }>(
+          "select current_setting('server_version_num') as v"
+        )
+        return rows[0]?.v ?? ''
+      }))
+    const problem = postgresVirtualColumnProblem(version)
+    if (problem)
+      return { tables: [], bodies: [], refusals: [problem], destructive: [] }
   }
-
   const schemaName =
     resolved.dialect === 'postgres' ? resolved.schema : undefined
   const columnIndexes = new Map<string, string[]>()
@@ -2559,13 +2624,26 @@ export async function planDeclaredTables(
     refusals.push(
       ...declareOnlyOnUpdateProblems(
         declaration.declareOnly,
-        await coveredUpdateRules(resolved),
-        resolved.dialect
+        await coveredUpdateRules(resolved)
       )
     )
   }
 
   const ownerOf = (table: string) => declaration.owners?.[table] ?? TABLES_FILE
+  // The created and updated dates of the tables that back a collection: the
+  // column a table has as its system date, not another spelling beside it.
+  const collectionTables = new Set(declaration.collectionTables ?? [])
+  const isSystemDate = (table: string, column: string): boolean => {
+    const kind = collectionTimestampKind(column)
+    const columns = desired.tables.get(table)
+    return (
+      kind !== undefined &&
+      columns !== undefined &&
+      findCollectionTimestamps(columns.keys())[kind] === column
+    )
+  }
+  const isStamped = (table: string, column: string): boolean =>
+    collectionTables.has(table) && isSystemDate(table, column)
   for (const source of otherSources) {
     for (const table of tables.filter((t) => source.desired.tables.has(t))) {
       refusals.push(
@@ -2585,7 +2663,9 @@ export async function planDeclaredTables(
               actual,
               resolved.migrationsDir,
               resolved.rootDir,
-              ownerOf(table)
+              ownerOf(table),
+              resolved.dialect,
+              (column) => isStamped(table, column)
             ),
           ]
         : []
@@ -2628,21 +2708,23 @@ export async function planDeclaredTables(
     (table) => tableCreationSql(desired.sql, table).join('\n\n')
   )
 
-  const quote =
-    resolved.dialect === 'mysql' ? quoteMysqlIdentifier : quoteIdentifier
   const qualify = (table: string) =>
-    schemaName ? `${quote(schemaName)}.${quote(table)}` : quote(table)
+    schemaName
+      ? `${quoteIdentifier(schemaName)}.${quoteIdentifier(table)}`
+      : quoteIdentifier(table)
 
   const tableRenameSql = await tableRenameStatementsFor(
     resolved,
     tablesRenamed.pending,
     declaration,
     desired.sql,
-    quote,
+    quoteIdentifier,
     qualify,
     schemaName
   )
 
+  // One instant for the whole run, so created and updated dates backfill alike.
+  const backfill = sqliteBackfillDefault()
   for (const { table, columns } of missingColumns) {
     const { columns: definitions, constraints } = tableDefinitions(
       desired.sql,
@@ -2650,10 +2732,12 @@ export async function planDeclaredTables(
     )
     for (const column of columns) {
       statements.push(
-        `ALTER TABLE ${qualify(table)} ADD COLUMN ${definitions.get(column)};`
+        `ALTER TABLE ${qualify(table)} ADD COLUMN ${addedColumn(resolved.dialect, definitions.get(column)!, isStamped(table, column), backfill)};`
       )
-      for (const constraint of constraints.filter((c) =>
-        c.includes(quote(column))
+      for (const constraint of constraints.filter(
+        (c) =>
+          !isRowCheck(/^constraint\s+["`]([^"`]+)["`]/i.exec(c)?.[1] ?? '') &&
+          c.includes(quoteIdentifier(column))
       )) {
         if (resolved.dialect === 'sqlite') {
           refusals.push(
@@ -2684,24 +2768,95 @@ export async function planDeclaredTables(
             change.column!,
             change.what,
             columnIndexes,
-            quote,
+            quoteIdentifier,
             droppedIndexes
           ).join('\n'),
         ]
   })
 
-  // What has to leave a renamed column before it moves: MySQL refuses to rename
-  // a column a CHECK still names. The new checks go in the file after the rename.
+  // Probes run before any SQL in their file. A rule referencing a new
+  // column needs that column to exist before its probe can run.
+  const afterAdditions: string[] = []
+  const validations: string[] = []
+  const nextOwned = new Set<string>()
+  // The new checks of a renamed column go in the file after the rename.
   const beforeRename = new Map<string, string[]>()
   // SQLite gets no generated CHECKs, so there is nothing to compare there.
   for (const table of resolved.dialect === 'sqlite' ? [] : tables) {
     const actual = coveredTable(covered, table, schemaName)
-    if (!actual) continue
-    const { columns: definitions } = tableDefinitions(desired.sql, table)
+    const { columns: definitions, constraints } = tableDefinitions(
+      desired.sql,
+      table
+    )
+    // Row predicates can refer to several columns, including newly added ones.
+    // Compare them once, after all ADD COLUMN statements.
+    const rowChecks = (columns: Map<string, ColumnInfo>) => ({
+      checks: [...columns.values()]
+        .flatMap((c) => c.checks ?? [])
+        .filter((c) => isRowCheck(c.name)),
+    })
+    const wanted = rowChecks(desired.tables.get(table)!)
+    if (!actual) {
+      for (const check of wanted.checks) nextOwned.add(`${table}.${check.name}`)
+      continue
+    }
+    const previous =
+      tablesRenamed.pending.find((r) => r.to === table)?.from ?? table
+    const held = rowChecks(actual)
+    const managed = (name: string) => owned.has(`${previous}.${name}`)
+    const rows = planConstraints(table, table, wanted, held)
+    for (const check of wanted.checks) {
+      if (managed(check.name) || rows.add.some((a) => a.name === check.name))
+        nextOwned.add(`${table}.${check.name}`)
+    }
+    rows.drop = rows.drop.filter((name) => {
+      if (managed(name)) return true
+      if (rows.add.some((a) => a.name === name))
+        refusals.push(
+          `${table}.${name} is a handwritten check. Change it in a migration before declaring a different predicate.`
+        )
+      return false
+    })
+    if (rows.add.length || rows.drop.length) {
+      notes.push(...rows.reasons.map((reason) => `${table}: ${reason}`))
+      const add = rows.add.map(({ name }) => {
+        const expression = inlineCheckExpression(constraints.join(', '), name)
+        if (!expression)
+          throw new Error(`Missing CHECK expression for ${table}.${name}`)
+        return { name, expression }
+      })
+      const target = missingColumns.some((missing) => missing.table === table)
+        ? afterAdditions
+        : statements
+      const where = { schema: schemaName, table, qualified: qualify(table) }
+      const changes = checkChangeStatements(
+        where,
+        { drop: rows.drop, add },
+        quoteIdentifier
+      )
+      for (const change of changes) {
+        // Release PostgreSQL's exclusive ADD lock before scanning existing rows.
+        if (
+          change.startsWith(
+            `ALTER TABLE ${where.qualified} VALIDATE CONSTRAINT `
+          )
+        )
+          validations.push(change)
+        else target.push(change)
+      }
+    }
+    const bounds = (c: ColumnInfo) => ({
+      checks: c.checks?.filter((check) => !isRowCheck(check.name)),
+    })
     for (const [column, info] of desired.tables.get(table)!) {
       const existing = actual.get(column)
       if (!existing) continue
-      const plan = planConstraints(table, column, info, existing)
+      const plan = planConstraints(
+        table,
+        column,
+        bounds(info),
+        bounds(existing)
+      )
       if (plan.drop.length + plan.add.length === 0) continue
       notes.push(...plan.reasons.map((r) => `${table}.${column}: ${r}`))
 
@@ -2721,7 +2876,6 @@ export async function planDeclaredTables(
         continue
       }
 
-      const dialect = resolved.dialect === 'mysql' ? 'mysql' : 'postgres'
       const where = { schema: schemaName, table, qualified: qualify(table) }
       const add = added.map((a) => ({ ...a, expression: a.expression! }))
       const rename = renamed.pending.find(
@@ -2738,29 +2892,29 @@ export async function planDeclaredTables(
             table,
             sql: checkProbeSql(
               where.qualified,
-              a.expression.split(quote(column)).join(quote(rename.from))
+              a.expression
+                .split(quoteIdentifier(column))
+                .join(quoteIdentifier(rename.from))
             ),
           })
         )
         beforeRename.set(`${table}.${column}`, [
           ...probes,
           ...checkChangeStatements(
-            dialect,
             where,
             { drop: plan.drop, add: [] },
-            quote
+            quoteIdentifier
           ),
         ])
         statements.push(
-          ...checkChangeStatements(dialect, where, { drop: [], add }, quote)
+          ...checkChangeStatements(where, { drop: [], add }, quoteIdentifier)
         )
       } else {
         statements.push(
           ...checkChangeStatements(
-            dialect,
             where,
             { drop: plan.drop, add },
-            quote
+            quoteIdentifier
           )
         )
       }
@@ -2817,35 +2971,32 @@ export async function planDeclaredTables(
     ...tableRenameSql.statements,
     ...renamed.pending.flatMap(({ table, from, to }) => [
       ...(beforeRename.get(`${table}.${to}`) ?? []),
-      `ALTER TABLE ${qualify(table)} RENAME COLUMN ${quote(from)} TO ${quote(to)};`,
+      `ALTER TABLE ${qualify(table)} RENAME COLUMN ${quoteIdentifier(from)} TO ${quoteIdentifier(to)};`,
     ]),
   ]
-  const bodies = [renames, statements, drops]
+  const bodies = [renames, statements, afterAdditions, validations, drops]
     .filter((group) => group.length > 0)
     .map((group) => group.join('\n\n'))
+  if (bodies.length && (owned.size || nextOwned.size)) {
+    const last = bodies.length - 1
+    bodies[last] = `${rowCheckMarker(nextOwned)}\n${bodies[last]}`
+  }
   if (bodies.length === 0) {
     return { tables, bodies, refusals, destructive, notes }
   }
 
   const dropped = destructive.filter((d) => d.kind === 'dropTable')
-  const rehearsal = await rehearseMigration(
-    resolved,
-    bodies,
-    (after) => {
-      const left = diffSchemas(desired.tables, after, schemaName)
-      return [
-        ...comparable(after),
-        ...dropped
-          .filter((d) => coveredTable(after, d.table, schemaName))
-          .map((d) => `${d.table} is still there`),
-        ...left.missingTables.map((t) => `${t} is still missing`),
-        ...left.missingColumns.map(
-          (c) => `${c.table} still lacks ${c.columns}`
-        ),
-      ]
-    },
-    dropped.length > 0
-  )
+  const rehearsal = await rehearseMigration(resolved, bodies, (after) => {
+    const left = diffSchemas(desired.tables, after, schemaName)
+    return [
+      ...comparable(after),
+      ...dropped
+        .filter((d) => coveredTable(after, d.table, schemaName))
+        .map((d) => `${d.table} is still there`),
+      ...left.missingTables.map((t) => `${t} is still missing`),
+      ...left.missingColumns.map((c) => `${c.table} still lacks ${c.columns}`),
+    ]
+  })
   if (rehearsal.length > 0) {
     return { tables, bodies: [], refusals: rehearsal, destructive, notes }
   }
@@ -2854,14 +3005,6 @@ export async function planDeclaredTables(
     return { tables, bodies: [], refusals, destructive, notes }
   }
   return { tables, bodies, refusals, destructive, notes }
-}
-
-/** The `version()` the configured MySQL-protocol server reports. */
-async function mysqlServerVersion(resolved: ResolvedMysqlDb): Promise<string> {
-  return withMysqlClient(resolved, async (client) => {
-    const { rows } = await client.query('select version() as v')
-    return String((rows[0] as { v?: unknown } | undefined)?.v ?? '')
-  })
 }
 
 /**
@@ -2873,8 +3016,7 @@ async function mysqlServerVersion(resolved: ResolvedMysqlDb): Promise<string> {
 async function rehearseMigration(
   resolved: ResolvedDb,
   bodies: string[],
-  check: (after: SchemaMap) => string[],
-  refuseDanglingKeys = false
+  check: (after: SchemaMap) => string[]
 ): Promise<string[]> {
   const dir = mkdtempSync(join(tmpdir(), 'pikku-rehearsal-'))
   try {
@@ -2890,11 +3032,10 @@ async function rehearseMigration(
     }
     let after: SchemaMap
     try {
-      after = await coveredSchema(
-        { ...resolved, migrationsDir: dir } as ResolvedDb,
-        undefined,
-        refuseDanglingKeys
-      )
+      after = await coveredSchema({
+        ...resolved,
+        migrationsDir: dir,
+      } as ResolvedDb)
     } catch (error: any) {
       return [
         `The migration for ${TABLES_FILE} does not apply on top of the existing ones: ${error.message}. ` +
@@ -2926,7 +3067,12 @@ export async function declaredSqliteConstraintNotice(
   addons: AddonDeclaration[] = []
 ): Promise<string | undefined> {
   if (resolved.dialect !== 'sqlite') return undefined
-  const declaration = await loadMergedDeclaration(resolved.rootDir, addons)
+  const declaration = await loadMergedDeclaration(
+    resolved.rootDir,
+    resolved.outDir,
+    addons,
+    { dialect: resolved.dialect }
+  )
   if (!declaration) return undefined
   // What the migrations already enforce comes from replaying them, as the
   // declaration is compared with elsewhere.
@@ -2943,7 +3089,9 @@ export async function computeDeclaredTablesDrift(
 ): Promise<DeclaredTablesDrift> {
   const plan = await planDeclaredTables(
     resolved,
-    await loadMergedDeclaration(resolved.rootDir, addons)
+    await loadMergedDeclaration(resolved.rootDir, resolved.outDir, addons, {
+      dialect: resolved.dialect,
+    })
   )
   return {
     pending: Boolean(plan?.bodies.length || plan?.destructive.length),
@@ -3069,7 +3217,7 @@ function dropColumnStatements(
 /**
  * The statements that stop an orphaned required column failing every insert.
  *
- * PostgreSQL and MySQL relax it — the column and what it holds stay, only the
+ * PostgreSQL relaxes it — the column and what it holds stay, only the
  * constraint goes. SQLite cannot change a column's constraints, so it is
  * dropped, indexes first (SQLite refuses to drop a column an index still names),
  * and the statement is marked destructive: what the column held is lost.
@@ -3091,12 +3239,6 @@ function orphanedColumnStatements(
     if (dialect === 'postgres') {
       statements.push(
         `${note}ALTER TABLE ${qualified} ALTER COLUMN ${quote(column.name)} DROP NOT NULL;`
-      )
-      continue
-    }
-    if (dialect === 'mysql') {
-      statements.push(
-        `${note}ALTER TABLE ${qualified} MODIFY COLUMN ${quote(column.name)} ${column.type} NULL;`
       )
       continue
     }
@@ -3318,7 +3460,12 @@ export async function generateMigrations(
 ): Promise<GenerateResult> {
   // Read and checked first: a retired or unreadable declaration refuses the
   // whole command, so no source's migration may be written before it does.
-  const declaration = await loadMergedDeclaration(resolved.rootDir, addons)
+  const declaration = await loadMergedDeclaration(
+    resolved.rootDir,
+    resolved.outDir,
+    addons,
+    { dialect: resolved.dialect }
+  )
   const sources = await schemaSources(
     resolved,
     rootDir,

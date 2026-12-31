@@ -1,3 +1,5 @@
+import type { HarnessAssets } from './assets.js'
+
 /** How serious a finding is. A gate fails on findings at or above its `failOn`. */
 export type HarnessSeverity = 'low' | 'medium' | 'high'
 
@@ -78,6 +80,11 @@ export type PikkuHarnessGate<Services = any> = HarnessGateReference & {
   writes: string[]
   /** Rules of this gate's findings a person may waive; the builder never can. */
   waivable?: string[]
+  /**
+   * Runs only once every other gate passed, one at a time in the order listed, and stops at the
+   * first failure: for a gate that is costly, such as one a model decides.
+   */
+  afterGates?: boolean
   workflowRetries?: number
   workflowTimeout?: string
   func: (
@@ -95,6 +102,49 @@ export type PikkuHarnessGateAgent = HarnessGateReference & {
   failOn: HarnessSeverity
 }
 
+/** An MCP server a harness's agent connects to: a command it starts, or a URL. */
+export type HarnessMcpServer = { description?: string } & (
+  | {
+      command: string
+      args?: string[]
+      env?: Record<string, string>
+      url?: never
+    }
+  | { url: string; command?: never }
+)
+
+/**
+ * Who a harness's agent is. Paths are relative to the root of the package that
+ * declares the harness. Every value is a literal, so whoever runs the harness
+ * can read it from the meta; secrets never belong here.
+ */
+export type HarnessAgentProfile = {
+  /** A model alias, resolved by whoever runs the harness. */
+  model: string
+  /** A markdown file added to the agent's system prompt. */
+  prompt?: string
+  /** Skill folders. When given, the agent loads only these. */
+  skills?: string[]
+  /** The agent's tool list, as Pi's `--tools` reads it. */
+  tools?: string
+  /** Pi extensions. */
+  extensions?: string[]
+  /** MCP servers, by name. */
+  mcp?: Record<string, HarnessMcpServer>
+  /** Variables set for the agent. */
+  env?: Record<string, string>
+}
+
+/** A harness's agent, and what differs when a person talks to it instead of it building. */
+export type HarnessAgentDeclaration = HarnessAgentProfile & {
+  talk?: {
+    /** Used in place of `prompt`. */
+    prompt?: string
+    /** Used in place of `tools`. Without it a talking agent can only read. */
+    tools?: string
+  }
+}
+
 /**
  * A harness: the agent that builds and the gates its work must pass.
  * `GateName` is the generated union of the project's gate names.
@@ -102,9 +152,19 @@ export type PikkuHarnessGateAgent = HarnessGateReference & {
 export type PikkuHarness<GateName extends string = string> = {
   name: string
   description: string
-  /** The builder. `model` is a model alias, resolved by whoever runs the harness. */
-  agent: { model: string }
+  agent: HarnessAgentDeclaration
+  assets?: HarnessAssets
   gates: ReadonlyArray<GateName | HarnessGateReference | HarnessGateOverride>
+  /**
+   * The paths the agent's commits may change, besides what the harness's gates
+   * write. A change anywhere else fails the attempt. Without it nothing is refused.
+   */
+  writes?: string[]
+  /** What the harness declares about its own run; whoever runs it may override it. */
+  policy?: {
+    /** Agent turns before the run gives up. */
+    tries?: number
+  }
 }
 
 /** Inspector-generated metadata for every harness, keyed by name. */
@@ -114,9 +174,11 @@ export type HarnessesMeta = Record<
     name: string
     description: string
     harness: true
-    agent: { model: string }
+    agent: HarnessAgentDeclaration
+    assets?: HarnessAssets
     /** `failOn` is present only where the harness overrides the gate's own. */
     gates: { name: string; failOn?: HarnessSeverity }[]
+    writes?: string[]
     sourceFile: string
     exportedName?: string
   }

@@ -44,6 +44,7 @@ jobs:
     timeout-minutes: 100
     permissions:
       actions: read
+      contents: read
     outputs:
       ok: ${{ steps.gate.outputs.ok }}
     steps:
@@ -87,9 +88,8 @@ jobs:
             echo "Full Suite on \`${sha:0:9}\`: **$conclusion**. **Not publishing.**" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # pikku-inspect-rs for every platform it ships on, built natively on a runner
-  # of each: @pikku/inspector-go publishes it beside pikku-inspect under
-  # prebuilt/. The Publish job below needs all three.
+  # pikku-inspect-rs for every target; Publish needs all three. darwin-arm64 is
+  # cross-compiled on Linux, so a release never waits for a Mac.
   inspector-rs:
     name: Rust build (pikku-inspect-rs, ${{ matrix.target }})
     needs: gate
@@ -98,7 +98,10 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    # Generous: this build restores no cache, so it compiles the tsrs crates
+    # from scratch on every runner, and fail-fast means one timeout stops the
+    # release.
+    timeout-minutes: 60
     strategy:
       fail-fast: true
       matrix:
@@ -108,27 +111,17 @@ jobs:
           - target: linux-arm64
             os: ubuntu-24.04-arm
           - target: darwin-arm64
-            os: macos-latest
+            os: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-      - uses: ./.github/actions/setup-rust
+          persist-credentials: false
+      # Release builds must never link objects from a shared Cargo cache.
+      - uses: ./.github/actions/inspector-rs-build
         with:
-          cache-key: ${{ matrix.target }}
-      - name: Build pikku-inspect-rs
-        run: cargo build --release --locked --manifest-path packages/inspector-rust/Cargo.toml
-      - name: Place the binary under its prebuilt/ target
-        run: |
-          mkdir -p packages/inspector-go/prebuilt/${{ matrix.target }}
-          cp packages/inspector-rust/target/release/pikku-inspect-rs packages/inspector-go/prebuilt/${{ matrix.target }}/
-      - name: Pack
-        run: tar cf pikku-inspect-rs-${{ matrix.target }}.tar packages/inspector-go/prebuilt/${{ matrix.target }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pikku-inspect-rs-${{ matrix.target }}
-          path: pikku-inspect-rs-${{ matrix.target }}.tar
-          retention-days: 1
+          target: ${{ matrix.target }}
+          cache: 'false'
 
   # pikku-inspect (Go) for every target, one runner each. They are static
   # cross-compiles (CGO_ENABLED=0), so every one builds on ubuntu; a matrix
@@ -151,25 +144,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          # Build-only: nothing here pushes, so the token stays out of .git/config.
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
-      # The module cache is keyed on go.sum, the build cache is not: a key that
-      # never changes is never saved again, so the build cache is keyed on the
-      # run and restored from the newest run before it (restore-keys), which
-      # refreshes it every time.
+          node-version: 26
+      # No caches in a release build: any job on main can write one, and what
+      # it restores would be compiled into the binary that ships.
       - uses: actions/setup-go@v7
         with:
           go-version-file: packages/inspector-go/go.mod
-          cache-dependency-path: packages/inspector-go/**/go.sum
-      - name: Restore the Go build cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/go-build
-          key: go-build-${{ matrix.target }}-${{ hashFiles('packages/inspector-go/go.mod', 'packages/inspector-go/**/go.sum') }}-${{ github.run_id }}
-          restore-keys: |
-            go-build-${{ matrix.target }}-${{ hashFiles('packages/inspector-go/go.mod', 'packages/inspector-go/**/go.sum') }}-
-            go-build-${{ matrix.target }}-
+          cache: false
       - name: Build pikku-inspect
         run: node packages/inspector-go/scripts/build-go.mjs --target ${{ matrix.target }}
       - name: Pack
@@ -194,6 +179,7 @@ jobs:
     # out: `contents` pushes the git tags and creates the GitHub releases the
     # binary upload then attaches to, and `pull-requests` opens Version Packages.
     permissions:
+      actions: read
       contents: write
       pull-requests: write
       id-token: write
@@ -208,6 +194,12 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
+          # Keeps the token out of .git/config, where dependency install
+          # scripts, the unpack step and the binary checks could read it.
+          # changesets/action still hands GITHUB_TOKEN to the release script's
+          # environment, and adds its own auth to each git push it makes
+          # (per-command GIT_CONFIG_* env); the Homebrew step brings its own.
+          persist-credentials: false
       # Before anything in the checked-out tree runs, the commit has to be on main.
       - name: Require the tested commit to be on main
         shell: bash
@@ -229,12 +221,15 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           download-build: 'false'
+          cache: 'false'
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: package.json
+          no-cache: true
       # @pikku/inspector-go ships a pikku-inspect binary for every target under
-      # prebuilt/, which is gitignored: the `inspector-go` jobs build them and
-      # they are unpacked here before `bun run release` publishes it. They are
+      # its prebuilt/, and @pikku/inspector-rs a pikku-inspect-rs under its own;
+      # both are gitignored: the `inspector-go` and `inspector-rs` jobs build
+      # them and they are unpacked here before `bun run release` publishes them. They are
       # checked up front too: its prepublishOnly checks them, but only as npm
       # reaches it, by which time packages before it in the run are already on
       # npm.
@@ -242,11 +237,46 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           pattern: pikku-inspect-*
+          digest-mismatch: error
           merge-multiple: true
+      # Each archive may hold only regular files and directories under
+      # packages/<engine>/prebuilt/<target>/, the target taken from its file
+      # name; anything else fails the step before a byte is written. Checking
+      # one archive at a time is not enough with a filter alone: a symlink one
+      # archive plants in prebuilt/ would let the next write through it.
       - name: Unpack pikku-inspect and pikku-inspect-rs
-        run: for t in pikku-inspect-*.tar; do tar xf "$t" && rm "$t"; done
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A missing archive is caught by the binary check below, not by a glob
+          # left unexpanded here.
+          shopt -s nullglob
+          unpack() {
+            python3 - "$1" "$2" "$3" <<'PY'
+          import sys, tarfile, posixpath
+          archive, engine, prefix = sys.argv[1:]
+          target = archive.removeprefix(prefix).removesuffix('.tar')
+          if not target or '/' in target or target.startswith('.'):
+              sys.exit(f'{archive}: no target in the file name')
+          root = f'packages/{engine}/prebuilt/{target}'
+          with tarfile.open(archive) as tar:
+              members = tar.getmembers()
+              for m in members:
+                  name = posixpath.normpath(m.name)
+                  if not (m.isfile() or m.isdir()):
+                      sys.exit(f'{archive}: {m.name} is not a regular file or directory')
+                  if name != root and not name.startswith(root + '/'):
+                      sys.exit(f'{archive}: {m.name} is outside {root}/')
+              tar.extractall(members=members, filter='data')
+          PY
+            rm "$1"
+          }
+          for t in pikku-inspect-rs-*.tar; do unpack "$t" inspector-rust pikku-inspect-rs-; done
+          for t in pikku-inspect-*.tar; do unpack "$t" inspector-go pikku-inspect-; done
       - name: Check every target has its binary
-        run: node packages/inspector-go/scripts/check-platform-binary.mjs
+        run: |
+          node packages/inspector-go/scripts/check-platform-binary.mjs
+          node packages/inspector-rust/scripts/check-platform-binary.mjs
       - name: Create Release Pull Request or Publish
         id: changesets
         # v2 because @changesets/cli 3 stopped printing the `New tag:` lines v1
@@ -311,27 +341,35 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           published='${{ steps.changesets.outputs.published-packages }}'
-          version=$(echo "$published" | node -e "
-            const pkgs = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
-            const go = pkgs.find(p => p.name === '@pikku/inspector-go');
-            if (go) process.stdout.write(go.version);
-          ")
-          if [ -z "$version" ]; then
-            echo "@pikku/inspector-go was not published this run — skipping binary upload"
-            exit 0
-          fi
-          tag="@pikku/inspector-go@${version}"
-          assets=$(mktemp -d)
-          for dir in packages/inspector-go/prebuilt/*/; do
-            target=$(basename "$dir")
-            ext=""
-            [[ "$target" == win32-* ]] && ext=".exe"
-            cp "${dir}pikku-inspect${ext}" "$assets/pikku-inspect-${target}${ext}"
-            [ -f "${dir}pikku-inspect-rs" ] && cp "${dir}pikku-inspect-rs" "$assets/pikku-inspect-rs-${target}"
-          done
-          (cd "$assets" && sha256sum pikku-inspect-* > SHA256SUMS)
-          echo "Uploading pikku-inspect binaries for $tag"
-          gh release upload "$tag" "$assets"/* --clobber
+          version_of() {
+            echo "$published" | node -e "
+              const pkgs = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
+              const p = pkgs.find(p => p.name === process.argv[1]);
+              if (p) process.stdout.write(p.version);
+            " "$1"
+          }
+          # One package per engine, each with its own binaries and release tag.
+          upload() {
+            name="$1"; dir="$2"; exe="$3"
+            version=$(version_of "$name")
+            if [ -z "$version" ]; then
+              echo "$name was not published this run — skipping binary upload"
+              return 0
+            fi
+            tag="${name}@${version}"
+            assets=$(mktemp -d)
+            for d in "packages/${dir}/prebuilt"/*/; do
+              target=$(basename "$d")
+              ext=""
+              [[ "$target" == win32-* ]] && ext=".exe"
+              cp "${d}${exe}${ext}" "$assets/${exe}-${target}${ext}"
+            done
+            (cd "$assets" && sha256sum ${exe}-* > SHA256SUMS)
+            echo "Uploading ${exe} binaries for $tag"
+            gh release upload "$tag" "$assets"/* --clobber
+          }
+          upload @pikku/inspector-go inspector-go pikku-inspect
+          upload @pikku/inspector-rs inspector-rust pikku-inspect-rs
       - name: Update Homebrew tap
         if: steps.upload-binaries.outputs.cli_version != ''
         shell: bash
@@ -356,7 +394,12 @@ jobs:
           gh release upload "@pikku/cli@${CLI_VERSION}" "$archives"/*.tar.gz --clobber
           ARM_SHA=$(sha256sum "$archives/pikku-darwin-arm64.tar.gz" | cut -d' ' -f1)
 
-          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/pikkujs/homebrew-pikku.git" tap
+          # The tap token goes through gh's credential helper, read from the
+          # environment per command: never into a clone URL (which git writes to
+          # tap/.git/config and can echo in errors) and never onto disk. Only
+          # these two commands see it; `gh release upload` above keeps
+          # GITHUB_TOKEN.
+          GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh repo clone pikkujs/homebrew-pikku tap
           cd tap
 
           mkdir -p Casks
@@ -382,4 +425,4 @@ jobs:
           git config user.name "Pikku CI"
           git add Casks/pikku.rb
           git commit -m "pikku ${CLI_VERSION}"
-          git push
+          GH_TOKEN="$HOMEBREW_TAP_TOKEN" git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push

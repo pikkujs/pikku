@@ -1,3 +1,4 @@
+import { isRowCheck } from '../check-migration.js'
 import { Pool } from 'pg'
 import type {
   DbIntrospector,
@@ -19,6 +20,8 @@ interface PgColumnRow {
   is_nullable: string
   column_default: string | null
   is_generated: string
+  generation_expression: string | null
+  generation_stored: boolean
   is_pk: boolean
 }
 
@@ -137,7 +140,12 @@ export class PostgresIntrospector implements DbIntrospector {
          c.udt_name,
          c.is_nullable,
          c.column_default,
-         c.is_generated,
+         c.is_generated, c.generation_expression,
+         CASE WHEN c.is_generated = 'ALWAYS' THEN (
+           SELECT attgenerated = 's' FROM pg_attribute
+           WHERE attrelid = to_regclass(format('%I.%I', c.table_schema, c.table_name))
+             AND attname = c.column_name
+         ) END AS generation_stored,
          EXISTS(
            SELECT 1
            FROM information_schema.table_constraints tc
@@ -169,6 +177,10 @@ export class PostgresIntrospector implements DbIntrospector {
       pk: Boolean(r.is_pk),
       defaultValue: r.column_default,
       generated: r.is_generated === 'ALWAYS',
+      ...(r.generation_expression && {
+        generationExpression: r.generation_expression,
+        generationStored: r.generation_stored,
+      }),
       enumValues: columnChecks.get(r.column_name)?.enumValues,
       ...(columnChecks.has(r.column_name) && {
         checks: columnChecks.get(r.column_name)!.checks,
@@ -184,7 +196,7 @@ export class PostgresIntrospector implements DbIntrospector {
    * one an app written against SQLite as well ends up using, since SQLite has
    * no enums at all. Left as plain `string`, every caller narrows it by hand.
    *
-   * Only single-column constraints are read: `conkey` naming two columns means
+   * Only single-column constraints yield enum values: `conkey` naming two columns means
    * neither is restricted to the list on its own.
    *
    * `table` limits the sweep to one table; omitted, it covers the schema. Both
@@ -205,7 +217,7 @@ export class PostgresIntrospector implements DbIntrospector {
        JOIN pg_namespace n  ON n.oid = cl.relnamespace
        JOIN pg_attribute a  ON a.attrelid = co.conrelid AND a.attnum = co.conkey[1]
        WHERE co.contype = 'c'
-         AND array_length(co.conkey, 1) = 1
+         AND (array_length(co.conkey, 1) = 1 OR co.conname ~ '_[0-9a-f]{8}_(custom|rule)_check$')
          AND n.nspname NOT IN ('information_schema', 'pg_catalog', 'pg_toast')
          AND n.nspname NOT LIKE 'pg_temp_%'
          AND ($1::text IS NULL OR (n.nspname = $1 AND cl.relname = $2))
@@ -222,7 +234,8 @@ export class PostgresIntrospector implements DbIntrospector {
         byTable.set(key, cols)
       }
       const column = cols.get(r.column_name) ?? { checks: [] }
-      column.enumValues ??= parseCheckEnumValues(r.def)
+      if (!isRowCheck(r.constraint_name))
+        column.enumValues ??= parseCheckEnumValues(r.def)
       column.checks.push({
         name: r.constraint_name,
         expression: postgresCheckExpression(r.def),
@@ -294,7 +307,12 @@ export class PostgresIntrospector implements DbIntrospector {
          c.udt_name,
          c.is_nullable,
          c.column_default,
-         c.is_generated,
+         c.is_generated, c.generation_expression,
+         CASE WHEN c.is_generated = 'ALWAYS' THEN (
+           SELECT attgenerated = 's' FROM pg_attribute
+           WHERE attrelid = to_regclass(format('%I.%I', c.table_schema, c.table_name))
+             AND attname = c.column_name
+         ) END AS generation_stored,
          (pk.column_name IS NOT NULL) AS is_pk
        FROM information_schema.columns c
        JOIN information_schema.tables t
@@ -329,6 +347,10 @@ export class PostgresIntrospector implements DbIntrospector {
         pk: Boolean(r.is_pk),
         defaultValue: r.column_default,
         generated: r.is_generated === 'ALWAYS',
+        ...(r.generation_expression && {
+          generationExpression: r.generation_expression,
+          generationStored: r.generation_stored,
+        }),
         enumValues: columnChecks.get(key)?.get(r.column_name)?.enumValues,
         ...(columnChecks.get(key)?.has(r.column_name) && {
           checks: columnChecks.get(key)!.get(r.column_name)!.checks,

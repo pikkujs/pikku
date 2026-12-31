@@ -7,8 +7,8 @@ import { addFunction, runPikkuFunc } from '@pikku/core/function'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
 import { createTrace, childTraceWire } from '@pikku/core/trace'
 import type { Span, TraceContext, Tracer } from '@pikku/core/trace'
-import { RecordingTracer, decodeTraces } from '@pikku/test'
-import { asContextStorage, createRuntimeTelemetry } from '@pikku/core/otlp'
+import { RecordingTracer } from '@pikku/test'
+import { asContextStorage, createRuntimeTelemetry } from '@pikku/otel'
 
 import { traceDialect, SQL_TEXT_LIMIT } from '../src/trace-driver.js'
 import { collectTableNames, hasInlineSql } from '../src/table-names.js'
@@ -742,25 +742,34 @@ describe('end to end through the function runner (verifier style)', () => {
   })
 })
 
-describe('through the real OtlpTracer (contextStorage + runInSpan + currentTrace)', () => {
+describe('through the real PikkuTracer (contextStorage + runInSpan + currentTrace)', () => {
   test('the db span is a child of the function span in the exported OTLP spans', async () => {
-    const exported: Uint8Array[] = []
-    const fakeFetch = (async (
-      url: string | URL | Request,
-      init?: RequestInit
-    ) => {
-      if (String(url).endsWith('/v1/traces')) {
-        exported.push(new Uint8Array(init!.body as ArrayBuffer))
-      }
-      return new Response(null, { status: 200 })
-    }) as typeof fetch
+    const spans: {
+      name: string
+      spanId: string
+      traceId: string
+      parentSpanId?: string
+    }[] = []
     const telemetry = createRuntimeTelemetry(
-      { PIKKU_OTLP_ENDPOINT: 'http://127.0.0.1:4318/v1/otlp' },
+      {},
       {
         logger: { info() {}, warn() {}, error() {}, debug() {} } as any,
         serviceName: 'kysely-otlp-test',
         contextStorage: asContextStorage(new AsyncLocalStorage()),
-        fetch: fakeFetch,
+        spanProcessors: [
+          {
+            onStart() {},
+            async shutdown() {},
+            async forceFlush() {},
+            onEnd(span) {
+              spans.push({
+                name: span.name,
+                ...span.spanContext(),
+                parentSpanId: span.parentSpanContext?.spanId,
+              })
+            },
+          },
+        ],
       }
     )
     assert.equal(telemetry.enabled, true)
@@ -798,7 +807,6 @@ describe('through the real OtlpTracer (contextStorage + runInSpan + currentTrace
     await sql`select 1`.execute(db)
     await telemetry.close()
 
-    const spans = exported.flatMap((body) => decodeTraces(body).items)
     const fn = spans.find((s) => s.name === funcName)
     const dbSpans = spans.filter((s) => s.name.startsWith('db.'))
     assert.ok(fn, 'function span exported')

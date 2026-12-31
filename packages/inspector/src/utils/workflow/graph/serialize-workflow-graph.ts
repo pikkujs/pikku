@@ -61,7 +61,7 @@ function serializeForEach(
 
 /**
  * Convert next config from runtime format to serialized format
- * Runtime uses Record<string, string | string[]> for branching with graph.branch()
+ * Runtime uses Record<string, string | string[]> for branching with flow.branch()
  * Serialized uses { conditions: [...], default: ... } for UI-friendly branching
  */
 function serializeNext(
@@ -73,7 +73,7 @@ function serializeNext(
   if (Array.isArray(next)) return next
 
   // Record format - convert to conditions format
-  // For now, treat keys as branch identifiers (from graph.branch())
+  // For now, treat keys as branch identifiers (from flow.branch())
   // UI can display these as condition labels
   const conditions = Object.entries(next).map(([key, target]) => ({
     expression: key, // The branch key becomes the expression

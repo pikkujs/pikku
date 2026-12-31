@@ -101,6 +101,8 @@ type WatchLoopOptions = {
   debounceMs: number
   /** Where the routes and trees are now, asked again before each routes stage. */
   routePaths?: () => string[]
+  /** The files the compilers read now, asked again after each codegen. */
+  codegenFiles?: () => Promise<string[]>
   /** Whether codegen runs the security lint, recorded so `pikku check --security` can tell. */
   security?: boolean
   codegen: () => Promise<CodegenPass>
@@ -126,6 +128,7 @@ export const createWatchLoop = ({
   statusFile,
   dirs: initial,
   routePaths,
+  codegenFiles,
   debounceMs,
   security,
   codegen,
@@ -242,6 +245,14 @@ export const createWatchLoop = ({
     return true
   }
 
+  /** A compiler that cannot be loaded fails codegen, which says so. What was watched stays watched. */
+  const findCodegenFiles = async () => {
+    if (!codegenFiles) return
+    watched.codegenFiles = await codegenFiles().catch(
+      () => watched.codegenFiles
+    )
+  }
+
   const runOnce = async () => {
     pending = false
     startedAt = now()
@@ -259,6 +270,7 @@ export const createWatchLoop = ({
           { severity: 'critical', code: 'CODEGEN', message: describe(error) },
         ],
       }))
+      await findCodegenFiles()
       if (pending) return
     }
     if (messagesNeeded || messageProblems.length > 0) {
@@ -329,7 +341,7 @@ export const createWatchLoop = ({
 
   return {
     /** Runs the first pass. `codegen: false` when the caller has just done one. */
-    start: ({
+    start: async ({
       codegen: withCodegen,
       startup,
     }: {
@@ -337,6 +349,7 @@ export const createWatchLoop = ({
       /** What the caller's own codegen reported, kept when `codegen` is false. */
       startup?: CodegenPass
     }): Promise<void> => {
+      if (!withCodegen) await findCodegenFiles()
       codegenNeeded = withCodegen
       if (startup) codegenPass = startup
       messagesNeeded = true

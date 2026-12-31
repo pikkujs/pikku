@@ -17,6 +17,8 @@ export type CoreVariable<T = unknown> = {
   optional?: boolean
   /** Where to go to work out what to set this to. */
   docsUrl?: string
+  /** The host (a managed platform) supplies this value; whoever deploys the app is never asked for it. */
+  hostProvided?: boolean
 }
 
 /** A variable declaration as recorded in generated meta, with the schema replaced by its name. */
@@ -28,6 +30,7 @@ export type VariableDefinitionMeta = {
   schema?: Record<string, unknown> | string
   optional?: boolean
   docsUrl?: string
+  hostProvided?: boolean
   sourceFile?: string
 }
 

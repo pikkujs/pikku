@@ -24,7 +24,16 @@ export const ciWorkflow = pikkuWorkflowFunc<CiRun, void>({
       },
       { retries: 0 }
     )
-    // db migrate regenerates the database types itself.
+    await workflow.do(
+      'All',
+      'pikkuCiStep',
+      { stages: ['all'], run: data },
+      { retries: 0 }
+    )
+    // After `all`: migrate inspects the project, so it needs what `all` writes on a
+    // clean checkout (workspace addons' db meta, the table zod a schema is built
+    // from). `all` makes its own DB types from the migration files; migrate then
+    // regenerates them from the migrated database for the stages below.
     if (data.hasDb) {
       await workflow.do(
         'DB migrate',
@@ -36,23 +45,6 @@ export const ciWorkflow = pikkuWorkflowFunc<CiRun, void>({
         { retries: 0 }
       )
     }
-    if (data.hasEmails) {
-      await workflow.do(
-        'Emails generate',
-        'pikkuCiStep',
-        {
-          stages: ['emails'],
-          run: data,
-        },
-        { retries: 0 }
-      )
-    }
-    await workflow.do(
-      'All',
-      'pikkuCiStep',
-      { stages: ['all'], run: data },
-      { retries: 0 }
-    )
     // validate type-checks the project, and the frontends' own generated files
     // (a router tree, compiled messages) only exist once they have built. A
     // clean checkout has none, so the first app build comes before it. With a
@@ -64,9 +56,9 @@ export const ciWorkflow = pikkuWorkflowFunc<CiRun, void>({
       { retries: 0 }
     )
     await workflow.do(
-      'Validate and audit',
+      'Lint, validate and audit',
       'pikkuCiStep',
-      { stages: ['validate', 'audit'], run: data },
+      { stages: ['lint', 'validate', 'audit'], run: data },
       { retries: 0 }
     )
     if (data.runTests) {

@@ -13,6 +13,19 @@ describe('AttributeTypes', () => {
     })
   })
 
+  test('keeps only the two outcome sequence fields', () => {
+    const types = new AttributeTypes()
+    const pair = {
+      'pikku.outcome.producer': 'boot',
+      'pikku.outcome.sequence': 7,
+    }
+    assert.deepEqual(
+      types.coerce({ ...pair, 'pikku.outcome.payload': 'x' }),
+      pair
+    )
+    assert.equal(types.dropped, 1)
+  })
+
   test('a key that is not allow-listed is dropped and counted', () => {
     const types = new AttributeTypes()
     assert.deepEqual(
@@ -24,6 +37,21 @@ describe('AttributeTypes', () => {
       { 'pikku.function.id': 'f' }
     )
     assert.equal(types.dropped, 2)
+  })
+
+  test('registry membership alone never authorizes span or event data', () => {
+    const types = new AttributeTypes()
+    const attributes = {
+      'url.full': 'https://example.org/private',
+      'http.route': '/orders/:id',
+      'exception.type': 'TypeError',
+      'exception.stacktrace': 'sensitive',
+    }
+    assert.deepEqual(types.coerce(attributes), { 'http.route': '/orders/:id' })
+    assert.deepEqual(types.events([{ name: 'exception', attributes }]), [
+      { name: 'exception', attributes: { 'exception.type': 'TypeError' } },
+    ])
+    assert.equal(types.dropped, 6)
   })
 
   test('the new boundary keys are allow-listed', () => {
@@ -112,11 +140,11 @@ describe('AttributeTypes', () => {
     assert.equal(types.dropped, 2)
   })
 
-  test('a whole number into a double column stays a double', () => {
+  test('a double column also accepts whole numbers', () => {
     const types = new AttributeTypes()
     types.coerce({ 'db.ratio': 0.5 })
     assert.deepEqual(types.coerce({ 'db.ratio': 2 }), {
-      'db.ratio': { double: 2 },
+      'db.ratio': 2,
     })
   })
 

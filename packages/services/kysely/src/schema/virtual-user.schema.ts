@@ -74,7 +74,7 @@ export const virtualUserSchema: PikkuSchema = {
         runId: { type: 'string(36)', required: true },
         // The engine's own step number, which is what the intent records point
         // at — not a surrogate key, so a transcript reads the same after paging.
-        // Spelled `stepIndex` because `index` is a reserved word in mysql.
+        // Spelled `stepIndex` because `index` is a reserved word in SQL.
         stepIndex: { type: 'integer', required: true },
         intentId: { type: 'string(255)' },
         // The action as the engine scheduled it, including the `invalid` shape

@@ -5,8 +5,8 @@ export const notifyShopper = pikkuSessionlessFunc<
   { messageId: string | null }
 >({
   expose: true,
-  func: async ({ emailService }, { orderId, recipient }) => {
-    const result = await emailService?.send({
+  func: async ({ messaging }, { orderId, recipient }) => {
+    const result = await messaging?.email?.send({
       to: recipient ?? 'shopper@virtualuser.local',
       subject: `Order ${orderId} update`,
       text: 'Your order has shipped.',

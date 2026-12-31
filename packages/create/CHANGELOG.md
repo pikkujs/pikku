@@ -1,3 +1,47 @@
+## 0.12.25
+
+### Patch Changes
+
+- 7aa3d48: Lint is `bun lint`, configured in the `[lint]` section of `bunfig.toml`; oxlint and its Node fallback are gone. Run `pikku enable lint` and delete `.oxlintrc.json`, ESLint configs and the `oxlint` dependencies, which would otherwise override `bunfig.toml`. Renamed with no alias: `enable oxlint` → `enable lint`, `@pikku/cli/oxlint` → `@pikku/cli/lint`, `oxlint-*` finding ids → `lint-*`.
+- 7e77179: Enable two Bun lint rules for exported const arrows and blank lines between adjacent functions and callback steps. Run `pikku enable lint` on existing projects and `bun lint --fix` to insert missing blank lines.
+
+## 0.12.24
+
+### Patch Changes
+
+- 3e1435b: Leave `*.flow.ts` wirings out of templates without workflows, so the scaffold type-checks.
+- 38b78d3: Lint rules that keep screens made of the component library. `lint.enforceBlocks` rejects a hand-made `<button>`, `<input>`, `<select>` and other controls, and `lint.enforceBlockLook` warns about elements and library components given a look of their own. An `own-part: <reason>` comment allows one, `pikku validate --explain` lists every reason by file, and the `ownParts()` plugin from `@pikku/cli/vite` keeps that list up to date while developing.
+
+## 0.12.23
+
+### Patch Changes
+
+- 677e88e: `pikku validate` requires three more rules from the `@pikku/cli/oxlint` plugin: no bare `Error` thrown from a function (`lint.enforceTypedErrors`), no `ForbiddenError` in a function body instead of `permissions` (`lint.enforcePermissionGate`), and no `if (!session) throw` in a `pikkuFunc`, which always has a session (`lint.enforceNoSessionGuard`). Run `pikku enable oxlint` to add them to an existing app, or set a key to `"off"`.
+- d7c7784: `pikku validate` requires a new oxlint rule, `pikku/prefer-execute-take-first-or-throw`, from the `@pikku/cli/oxlint` JS plugin: `executeTakeFirst()` followed by `if (!row) throw ...` becomes `executeTakeFirstOrThrow(() => ...)`. Run `pikku enable oxlint` to add it to an existing app, or set `lint.enforceThrowingQueries` to `"off"`.
+- f4dcde6: Register outbound providers and conversations with `wireMessaging` from `#pikku/messaging` or `@pikku/core/messaging`. Use `wire.messaging.reply` or return a message to reply in the originating Slack thread. Run `pikku update --update` to migrate legacy imports and recognized handler references, then run `pikku all`. The listener service is now `LocalMessagingService` from `@pikku/core/services/local-messaging`. Studio setup uses `definePlugin({ messaging })` and the admin status query uses `admin:messagingStatus` with `admin:messaging:read`. Review the runtime status table rename in the migration guide before applying schema changes.
+
+  Messaging adapters can specialize the shared input and reply contracts. Use `InboundMessage` and `OutboundMessage` for portable handlers, or the provider’s types for metadata and rich content. `wireMessaging` checks the handler against its adapter.
+
+## 0.12.22
+
+### Patch Changes
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+
+## 0.12.21
+
+### Patch Changes
+
+- 4189182: `create-pikku` offers templates (full apps: `starter`, `online-shop`, `nextjs-full`) and recipes (the parts needed to run Pikku in one place) as separate choices, with a new `--recipe` flag; `--template` still accepts a recipe name, and `starter-template` and `cloud` still mean the starter. `--template online-shop` downloads `pikkujs/template-online-shop` and removes what exists only for the website — `@snippet` marker lines, `*.example.*` files, `client-examples.ts`, `pikku.example.config.json` and website-only `package.json` scripts — refusing to create the project if kept code imports a removed file. A template can declare these rules in a `template.json`.
+- 8e13d2f: `pikku enable oxlint` and `create-pikku` now exempt `**/artifacts/**` from the code-policy rules, like `**/scripts/**`. The reference importers a website clone keeps under `artifacts/references/<site>/import.ts` are standalone programs that read the app's address from the environment and their content from disk, so they need `process.env` and file access. Projects already created add the entry to the exemption in their `.oxlintrc.json`.
+
+## 0.12.20
+
+### Patch Changes
+
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- a1d8689: `pikku validate` now requires three more oxlint rules at `error` in every project, not only with `lint.strict`: `typescript/ban-ts-comment` (no `@ts-ignore` / `@ts-nocheck`, and `@ts-expect-error` only with a reason), `typescript/no-explicit-any`, and `unicorn/no-abusive-eslint-disable` (no `eslint-disable` / `oxlint-disable` comment that names no rule). A config without them reports `oxlint-rule-missing`, as does one that keeps a rule on with an option that lets the case through (`ts-ignore`/`ts-nocheck` other than `true`, `ts-expect-error: false`, `ignoreRestArgs: true`), an `overrides` entry that lowers one for any files (tests included), or a `plugins` list without `unicorn` (setting `plugins` replaces oxlint's defaults, and the rule silently drops out). Each use in the source is reported as `oxlint-typescript-ban-ts-comment`, `oxlint-typescript-no-explicit-any` or `oxlint-unicorn-no-abusive-eslint-disable`; generated output stays excluded. `pikku enable oxlint` and `create-pikku` write the rules and the plugin and remove the defeating options. The strict preset's `typescript/no-explicit-any` moves from `warn` to `error`. Existing apps: run `pikku enable oxlint`, then fix what `pikku validate` lists.
+
 ## 0.12.19
 
 ### Patch Changes

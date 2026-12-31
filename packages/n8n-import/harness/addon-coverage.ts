@@ -132,17 +132,17 @@ function builtAddons(): Set<string> {
 function isMapped(typeShort: string): boolean {
   const spec = nativeSpecFor(typeShort, {})
   if (!spec) return false
-  return spec.rpc.includes(':') && !spec.rpc.startsWith('graph:')
+  return spec.rpc.includes(':') && !spec.rpc.startsWith('flow:')
 }
 
-/** True if the node is a graph-native (`graph:*`) — a builtin, not a service. */
+/** True if the node is a graph-native (`flow:*`) — a builtin, not a service. */
 function isGraphNative(typeShort: string): boolean {
   const spec = nativeSpecFor(typeShort, {})
-  return !!spec && spec.rpc.startsWith('graph:')
+  return !!spec && spec.rpc.startsWith('flow:')
 }
 
 // n8n builtins the importer emits directly (control flow / io / triggers / data
-// transforms handled by @pikku/addon-graph) — these need no per-service addon,
+// transforms handled by @pikku/addon-flow) — these need no per-service addon,
 // but some parse as role `integration`, so exclude them from the build worklist.
 const NATIVE_BUILTINS = new Set(
   [
@@ -261,8 +261,8 @@ for (const dir of corpusDirs) {
       const base = nd.typeShort.replace(/Tool$/, '')
       // A "service" node is one that becomes an external addon call or a stub:
       // unmapped services parse as `integration`/`agentTool`; once mapped they
-      // ride the `native` addon-rpc path. Graph-builtin natives (mapping to
-      // `graph:*`) are not services, so exclude native nodes that aren't mapped
+      // ride the `native` addon-rpc path. Flow-builtin natives (mapping to
+      // `flow:*`) are not services, so exclude native nodes that aren't mapped
       // to an addon.
       if (
         NATIVE_BUILTINS.has(norm(base)) ||

@@ -48,7 +48,9 @@ import type { TypedScenario, TypedVirtualUsers } from '../scenarios/pikku-scenar
 
 import type { PickRequired } from '@pikku/core/utils'
 import type { ListInput, ListOutput } from '@pikku/core/function'
-export type { ListInput, ListOutput, Filter } from '@pikku/core/function'
+export type { ListInput, ListOutput, Filter, FunctionTelemetry } from '@pikku/core/function'
+export type { RateLimitConfig } from '@pikku/core/middleware'
+export type { IncidentPolicy } from '@pikku/core/incidents'
 import type { CorePermissionGroup } from '@pikku/core/function'
 import type { PikkuWire, SecretlessServices } from '@pikku/core/types'
 import type {
@@ -414,6 +416,9 @@ export function pikkuSubscribeFunc(config: any) {
  * string and \`null\` on the last page. The generics are the filterable fields,
  * the row and the sortable columns. \`usePikkuInfiniteQuery\` reads it a page at a
  * time (\`pikku doc hooks\`).
+ *
+ * It needs a session, like any \`pikkuFunc\`. Set \`auth: false\` on it to make
+ * the list public.
  *
  * @example snippet: listFunction
  */

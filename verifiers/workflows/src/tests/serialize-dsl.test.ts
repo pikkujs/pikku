@@ -53,7 +53,7 @@ async function main() {
     const content = await readFile(metaPath, 'utf-8')
     const originalMeta: SerializedWorkflowGraph = JSON.parse(content)
 
-    // Only serialize DSL workflows (not complex or graph workflows)
+    // Only serialize DSL workflows (not graph workflows)
     if (originalMeta.source !== 'dsl') {
       console.log(
         `  Skipping ${originalMeta.name} (source: ${originalMeta.source})`

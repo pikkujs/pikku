@@ -179,6 +179,9 @@ impl Session<'_> {
     }
 
     fn is_project_owned(&self, decl: P<Node>) -> bool {
+        if self.own_members {
+            return false;
+        }
         let Some(sf) = get_source_file_of_node(decl) else { return false };
         let file = sf.file_name();
         file.starts_with(&self.root) && !file.contains("node_modules")
@@ -190,13 +193,15 @@ impl Session<'_> {
             return None;
         }
         let decl = property.value_declaration().or_else(|| first_decl(Some(property)));
+        let doc_raw = documentation_comment(Some(property), Some(&mut self.c), &mut Default::default());
+        let doc = js_trim(&collapse_whitespace(&doc_raw)).to_string();
         if let Some(decl) = decl {
             if let Some(sf) = get_source_file_of_node(decl) {
                 if self.prog.is_source_file_default_library(sf.path()) {
                     return None;
                 }
             }
-            if self.is_project_owned(decl) {
+            if self.is_project_owned(decl) && !is_documented_codegen(decl, &doc) {
                 return None;
             }
         }
@@ -206,8 +211,6 @@ impl Session<'_> {
         };
         let optional = property.flags().intersects(SymbolFlags::Optional);
         let mark = if optional { "?" } else { "" };
-        let doc_raw = documentation_comment(Some(property), Some(&mut self.c), &mut Default::default());
-        let doc = js_trim(&collapse_whitespace(&doc_raw)).to_string();
         let resolved = self.print_resolved(t, decl, optional);
         Some(Member { line: collapse_runs(&format!("{name}{mark}: {resolved}")), doc })
     }
@@ -247,6 +250,15 @@ impl Session<'_> {
         members.sort_by(|a, b| locale_compare(&a.line, &b.line));
         members
     }
+}
+
+/// A generated file sits under the project and most of its keys are the
+/// project's own, but keys codegen writes for every project, such as
+/// `TypedWorkflow.do`, are the documented ones.
+fn is_documented_codegen(decl: P<Node>, doc: &str) -> bool {
+    let Some(sf) = get_source_file_of_node(decl) else { return false };
+    let file = sf.file_name();
+    !doc.is_empty() && (file.ends_with(".gen.ts") || file.ends_with(".gen.d.ts"))
 }
 
 fn literal_run() -> &'static Regex {

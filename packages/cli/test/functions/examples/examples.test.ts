@@ -426,3 +426,26 @@ describe('pikku examples', () => {
     )
   })
 })
+
+describe('examples that send email', () => {
+  for (const [name, entity, subject] of [
+    ['transactional-email', 'order-confirmation', 'A message for you'],
+    ['workflow', 'invoice', 'Your daily invoice'],
+  ] as const) {
+    test(`${name} sends an email that needs no emails package`, () => {
+      const target = project({})
+      const result = runExamplesAdd(target, name, entity)
+      assert.equal(result.ok, true, result.refusal)
+      assert.deepEqual(
+        result.written.filter((path) => /emails\/|\.html$|\.tsx$/.test(path)),
+        []
+      )
+      const sends = result.written
+        .map((path) => readFileSync(join(target.rootDir, path), 'utf8'))
+        .join('\n')
+      assert.match(sends, new RegExp(`subject: '${subject}'`))
+      assert.match(sends, /text: `Hello/)
+      assert.doesNotMatch(sends, /template:|packages\/emails|react-email/)
+    })
+  }
+})

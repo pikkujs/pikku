@@ -18,7 +18,7 @@ The obvious implementation — catch the refusal in `tools/call` and set the sta
 afterwards — cannot work, and not for a reason a test makes obvious. The MCP HTTP
 response **streams**: the entry returns a `Response` whose body the transport is
 still writing when the JSON-RPC handler runs. Instrumenting both ends shows the
-entry observing its own flag as unset *before* the tool ever refuses. Status and
+entry observing its own flag as unset _before_ the tool ever refuses. Status and
 headers are chosen at the top of the response; by the time anything knows a
 session was missing, they are already on the wire.
 
@@ -37,7 +37,7 @@ which the MCP spec allows and pikku's per-function `auth` flag already describes
 `tools/list` stays ungated, so a client can see the menu before it has a token.
 
 **What this rules out:** verifying tokens in the transport. Only a request with
-*no* credentials is challenged; a present-but-expired token is dispatched and its
+_no_ credentials is challenged; a present-but-expired token is dispatched and its
 refusal reaches the client as a tool error. Doing better means resolving the
 session before dispatch, which runs the app's middleware twice per call and puts
 the transport in the business of second-guessing the middleware that owns session

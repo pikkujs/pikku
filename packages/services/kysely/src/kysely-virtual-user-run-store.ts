@@ -99,7 +99,7 @@ export class KyselyVirtualUserRunStore implements VirtualUserRunStore {
         memory: JSON.stringify(outcome.memory),
         intents: JSON.stringify(outcome.intents),
         stoppedBy: outcome.stoppedBy,
-        finishedAt: timestampParam(this.db) as unknown as string,
+        finishedAt: timestampParam() as unknown as string,
       })
       .where('runId', '=', runId)
       .executeTakeFirst()
@@ -116,7 +116,7 @@ export class KyselyVirtualUserRunStore implements VirtualUserRunStore {
       .set({
         status: 'failed',
         error,
-        finishedAt: timestampParam(this.db) as unknown as string,
+        finishedAt: timestampParam() as unknown as string,
       })
       .where('runId', '=', runId)
       .execute()

@@ -1,6 +1,6 @@
-import { pikkuWorkflowGraph } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuFlow } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const graphLinearWorkflow = pikkuWorkflowGraph({
+export const graphLinearWorkflow = pikkuFlow({
   auth: false,
   expose: true,
   description: 'Linear graph: double then format then notify',

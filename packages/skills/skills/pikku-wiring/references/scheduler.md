@@ -16,7 +16,8 @@ import { wireScheduler } from '#pikku/scheduler'
 wireScheduler({
   name: string,            // Unique scheduler name
   schedule: string,        // Cron expression
-  func: PikkuVoidFunc,     // Must be pikkuVoidFunc (no input/output)
+  func: report,            // No input or output
+  serviceAccount?: string, // Declared service account name
   tags?: string[],         // Targets tag middleware — see pikku-middleware
   middleware?: PikkuMiddleware[],
 })
@@ -24,10 +25,29 @@ wireScheduler({
 
 ### Giving a cron an identity
 
-A cron has no caller, so it runs with **no session at all**: it cannot invoke a
-permission- or scope-gated RPC, and nothing it writes can be attributed. A
-scheduled task is a machine principal — give it a session in the task's own
-`middleware`, exactly as a bearer-authenticated caller gets one:
+Use a service account to give a scheduled task an identity independent of the person
+who configured it. Keep the scope on the protected function. Declare the account
+with literal system role names, then bind it only to the scheduled entry point.
+Read the caller from `wire.session` as usual. On resume, Pikku resolves the
+stored user ID again and checks the original schedule binding and live roles.
+
+The Shop template assigns the accountant role to one stage-local account.
+
+```ts snippet:financeServiceAccount
+
+```
+
+Only the sales report uses that account. The cleanup schedule keeps its existing behavior.
+
+```ts snippet:wireScheduler
+
+```
+
+[Provision the account](../../pikku-auth/references/machine-auth.md#scheduled-service-accounts)
+in each stage. A bound schedule refuses an explicit session, an unresolved account
+or stale wiring metadata. A direct RPC to the same function uses the caller's grants.
+
+An unbound task can establish its own session in middleware.
 
 ```typescript
 wireScheduler({
@@ -39,10 +59,9 @@ wireScheduler({
 ```
 
 `runScheduledTask` builds its wire with a `sessionService`, so a `setInitialSession`
-here is the session the function is frozen with. See the machine-auth section of
-`pikku-middleware` for the factory and for why a cron is not a user row.
+here is the session the function is frozen with.
 
-A scheduler service running a task on someone's behalf can pass a session
+A scheduler service running an unbound task on someone's behalf can pass a session
 directly instead: `runScheduledTask({ name, session })`.
 
 ### Wire Object (`wire.scheduledTask`)
@@ -99,10 +118,10 @@ Common patterns:
 ```typescript
 const dailySummary = pikkuVoidFunc({
   title: 'Daily Summary',
-  func: async ({ db, emailService, logger }) => {
+  func: async ({ db, messaging, logger }) => {
     logger.info('Generating daily summary')
     const stats = await db.getDailyStats()
-    await emailService.sendSummary(stats)
+    await messaging.email.sendSummary(stats)
   },
 })
 
@@ -177,9 +196,9 @@ wireScheduler({
 // functions/scheduled.functions.ts
 export const dailySummary = pikkuVoidFunc({
   title: 'Daily Summary',
-  func: async ({ db, emailService, logger }) => {
+  func: async ({ db, messaging, logger }) => {
     const stats = await db.getDailyStats()
-    await emailService.sendSummary(stats)
+    await messaging.email.sendSummary(stats)
     logger.info('Daily summary sent', { stats })
   },
 })

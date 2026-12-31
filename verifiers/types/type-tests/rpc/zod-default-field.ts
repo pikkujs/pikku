@@ -11,13 +11,13 @@ import type { RPCInvoke } from '#pikku/rpc/pikku-rpc-wirings-map.gen.js'
 declare const invoke: RPCInvoke
 
 // Valid: the defaulted field omitted
-invoke('listPageRPC', { query: 'shoes' })
+void invoke('listPageRPC', { query: 'shoes' })
 
 // Valid: the defaulted field passed
-invoke('listPageRPC', { query: 'shoes', limit: 5 })
+void invoke('listPageRPC', { query: 'shoes', limit: 5 })
 
 // @ts-expect-error — the field without a default is still required
-invoke('listPageRPC', { limit: 5 })
+void invoke('listPageRPC', { limit: 5 })
 
 // @ts-expect-error — the defaulted field keeps its type
-invoke('listPageRPC', { query: 'shoes', limit: 'five' })
+void invoke('listPageRPC', { query: 'shoes', limit: 'five' })

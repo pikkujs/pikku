@@ -3,7 +3,7 @@
  * Demonstrates adding and removing tags in parallel
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Parallel tag operations workflow

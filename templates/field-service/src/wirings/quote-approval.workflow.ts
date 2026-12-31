@@ -10,7 +10,7 @@ import { wireHTTP } from '#pikku/http'
  * caller the workflow has never met, and a generic is erased at compile time —
  * it would validate nothing at all.
  */
-const QuoteDecision = z.object({
+export const QuoteDecision = z.object({
   approve: z.boolean(),
   note: z.string().max(500).optional(),
 })

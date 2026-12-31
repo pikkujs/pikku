@@ -1,0 +1,7 @@
+{
+  "chat__title": "Chat apps",
+  "slack_messaging__title": "Slack",
+  "slack_keys": "Paste the Slack credentials",
+  "slack_address": "Paste this address into {field}",
+  "slack_check": "Waiting for Slack to verify the address"
+}

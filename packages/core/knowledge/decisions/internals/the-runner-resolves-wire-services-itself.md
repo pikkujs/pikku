@@ -14,7 +14,7 @@ transport passed explicitly, else the app's registered one
 function its wire services.
 
 Before this, only the transports passed a factory. `rpc.invoke`, `rpc.exposed`,
-gateway handlers and webhook sources passed none, so an app function reached
+messaging handlers and webhook sources passed none, so an app function reached
 through them ran on whatever services its caller had already merged. That held
 until `singletonServicesOnly` let a caller skip building wire services: the
 generated `rpcCaller` behind `/rpc/:rpcName` reads no service, was marked, and

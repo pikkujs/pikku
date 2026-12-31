@@ -444,6 +444,20 @@ describe('aggregateRequiredServices — incomingWebhookService an addon forwards
       state.serviceAggregation.requiredServices.has('incomingWebhookService')
     )
   })
+
+  test('is required when a webhook source accepts several methods', () => {
+    const state = makeState({
+      ...adminAddon(),
+      functionsMeta: { 'http:post:/webhooks/meta': {} },
+      webhookSourceMeta: {
+        meta: { method: ['get', 'post'], route: '/webhooks/meta' },
+      },
+    })
+    aggregateRequiredServices(state)
+    assert.ok(
+      state.serviceAggregation.requiredServices.has('incomingWebhookService')
+    )
+  })
 })
 
 describe('aggregateRequiredServices — the auth factory’s own services', () => {
@@ -1306,6 +1320,19 @@ const makeModelState = (models: Record<string, string>): InspectorState =>
   }) as unknown as InspectorState
 
 describe('validateAgentModels (aliases resolve against pikku.config.json)', () => {
+  test('declared models require explicit capabilities even with a config alias', () => {
+    const { logger, criticals } = makeCriticalLogger()
+    const state = makeModelState({ triage: 'fast' })
+    state.agents.models = { fast: { name: 'Fast', description: 'Chat' } }
+    const agent = state.agents.agentsMeta.triage!
+    agent.outputSchema = 'Answer'
+    agent.workflows = ['checkout']
+    validateAgentModels(logger, state, { fast: 'test/other' })
+    assert.equal(criticals.length, 2)
+    assert.match(criticals[0]!.message, /declare 'tools'/)
+    assert.match(criticals[1]!.message, /declare 'json_schema'/)
+  })
+
   test('a provider-qualified model needs no alias', () => {
     const { logger, criticals } = makeCriticalLogger()
     validateAgentModels(logger, makeModelState({ triage: 'openai/gpt-5-mini' }))
@@ -1406,7 +1433,7 @@ describe('validateSchemaReferences', () => {
     )
     assert.equal(diagnostics.length, 1)
     assert.equal(diagnostics[0]!.code, ErrorCode.SCHEMA_REFERENCE_UNRESOLVED)
-    assert.equal(diagnostics[0]!.severity, 'error')
+    assert.equal(diagnostics[0]!.severity, 'critical')
     assert.match(
       diagnostics[0]!.message,
       /getStructure\.output → 'StructureSummary'/
@@ -1615,5 +1642,25 @@ describe('aggregateRequiredServices — webhook sources', () => {
     assert.ok(
       !state.serviceAggregation.requiredServices.has('incomingWebhookService')
     )
+  })
+})
+
+describe('aggregateRequiredServices — audited functions', () => {
+  test('an audited function is not marked singletonServicesOnly', () => {
+    const services = { optimized: true, services: ['kysely'] }
+    const meta: Record<string, any> = {
+      audited: { services, audit: { durability: 'best-effort' } },
+      plain: { services },
+    }
+    const state = makeState({ functionsMeta: meta })
+    state.serviceTypes = {
+      singletonServices: ['kysely'],
+      services: ['kysely'],
+    }
+
+    aggregateRequiredServices(state)
+
+    assert.equal(meta.audited.singletonServicesOnly, undefined)
+    assert.equal(meta.plain.singletonServicesOnly, true)
   })
 })

@@ -13,14 +13,17 @@ import type { CoreConfig } from '@pikku/core/types'
 import { onShutdownSignals, stopSingletonServices } from '@pikku/core/lifecycle'
 import { installNodeHostResolver } from '@pikku/core/node-host-resolver'
 import { pikkuState } from '@pikku/core/state'
-import type { JWTService, Logger } from '@pikku/core/services'
+import type { Logger } from '@pikku/core/services'
 import type { RunHTTPWiringOptions } from '@pikku/core/http'
 import { pikkuExpressMiddleware } from '@pikku/express-middleware'
 import {
   resolveContentRequestTarget,
   type LocalContentConfig,
 } from '@pikku/core/services/local-content'
-import { verifySignedContentRequest } from '@pikku/core/services/local-content-request-handler'
+import {
+  asSignedContentVerifier,
+  type SignedContentVerification,
+} from '@pikku/core/services/local-content'
 
 /**
  * Interface for server-specific configuration settings that extend `CoreConfig`.
@@ -59,13 +62,21 @@ export class PikkuExpressServer {
   }
 
   /**
-   * The content JWT LocalContent signs URLs with. Read from singleton services
-   * at request time — the express adapter is constructed with only config and a
-   * logger, so it has no other handle on it. A missing service means signed
-   * requests cannot be verified and are refused, never trusted.
+   * Read from singleton services at request time — the express adapter is
+   * constructed with only config and a logger, so it has no other handle on it.
+   * Without one, signed requests are refused, never trusted.
    */
-  private getContentSigningJWT(): JWTService | undefined {
-    return pikkuState(null, 'package', 'singletonServices')?.jwt
+  private verifySignedURL(url: URL): SignedContentVerification {
+    const verifier = asSignedContentVerifier(
+      pikkuState(null, 'package', 'singletonServices')?.content
+    )
+    return (
+      verifier?.verifySignedURL(url) ?? {
+        ok: false,
+        status: 403,
+        body: 'Invalid signed URL',
+      }
+    )
   }
 
   public enableStaticAssets() {
@@ -89,10 +100,7 @@ export class PikkuExpressServer {
         return
       }
       if (target.visibility === 'private') {
-        const signed = await verifySignedContentRequest(
-          requestUrl,
-          this.getContentSigningJWT()
-        )
+        const signed = this.verifySignedURL(requestUrl)
         if (!signed.ok) {
           res.status(signed.status).end(signed.body)
           return
@@ -119,10 +127,7 @@ export class PikkuExpressServer {
       // Presigned like a read: an unsigned PUT could write arbitrary bytes
       // anywhere under the content root. Verify before touching disk.
       const requestUrl = new URL(req.originalUrl, 'http://localhost')
-      const signed = await verifySignedContentRequest(
-        requestUrl,
-        this.getContentSigningJWT()
-      )
+      const signed = this.verifySignedURL(requestUrl)
       if (!signed.ok) {
         res.status(signed.status).end(signed.body)
         return

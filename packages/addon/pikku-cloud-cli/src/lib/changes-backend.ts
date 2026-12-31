@@ -75,7 +75,7 @@ async function fileChange(
   } catch (error) {
     if (httpStatus(error) !== 403) throw error
     const { title, body, route } = data
-    return cloud.invoke('machine:createSandboxChange', {
+    return cloud.invoke('machine:createWorkspaceChange', {
       title,
       body,
       route,

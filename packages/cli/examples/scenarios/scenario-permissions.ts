@@ -11,10 +11,11 @@ import { pikkuScenario } from '#pikku/scenarios'
 export const memberCannotDeleteScenario = pikkuScenario<void, { denied: boolean }>({
   title: 'Member cannot delete (scenario)',
   tags: ['scenario'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
-    const member = virtualUsers?.member ?? virtualUsers?.visitor
-    if (!member) throw new Error('needs run virtual users (member) — run via `pikku scenario run <env>`')
-    logger.debug('permission-denied starting')
+  func: async (_services, _input, { scenario, virtualUsers }) => {
+    if (!virtualUsers?.member || !virtualUsers?.visitor) {
+      throw new Error('needs run virtual users (visitor + member) — run via `pikku scenario run <env>`')
+    }
+    const member = virtualUsers.member
     //~ The admin creates something (virtualUsers.visitor is the dev admin), then the
     //~ member is DENIED deleting it. expectError returns the thrown message.
     const created = await scenario.do(
@@ -23,13 +24,12 @@ export const memberCannotDeleteScenario = pikkuScenario<void, { denied: boolean 
       { title: 'Protected', stage: 'lead' },
       { virtualUser: virtualUsers.visitor },
     )
-    const message = await scenario.expectError(
+    await scenario.expectError(
       'a member cannot delete it',
       'deleteDeal',
       { id: created.deal.id },
       { virtualUser: member },
     )
-    logger.debug(`member correctly denied: ${message}`)
     return { denied: true }
   },
 })

@@ -11,13 +11,16 @@ import {
 const silent = { error: () => {}, warn: () => {} }
 
 /** The tables `db/tables.ts` names, or why it could not be read. */
-async function declaredTables(rootDir: string): Promise<{
+async function declaredTables(
+  rootDir: string,
+  outDir: string
+): Promise<{
   declared: string[]
   declareOnly: string[]
   error?: string
 }> {
   try {
-    const declaration = await loadTableDeclaration(rootDir)
+    const declaration = await loadTableDeclaration(rootDir, outDir)
     if (!declaration) return { declared: [], declareOnly: [] }
     const { managed, declareOnly } = declaredTableNames(declaration)
     return { declared: managed, declareOnly }
@@ -60,14 +63,14 @@ export async function databaseContext(config: {
       file: TABLES_FILE,
       export: 'tables',
       exists: existsSync(join(config.rootDir, TABLES_FILE)),
-      ...(await declaredTables(config.rootDir)),
+      ...(await declaredTables(config.rootDir, config.outDir)),
     },
     types: {
       schema: generated('schema.gen.ts'),
       zod: generated('zod.gen.ts'),
     },
     workflow: [
-      `Declare or change tables, and their annotations, in ${TABLES_FILE} with defineTables from @pikku/core/db.`,
+      `Declare or change tables, and their annotations, in ${TABLES_FILE} with defineTables from #pikku/db.`,
       'A table marked `declareOnly: true` is one something else creates: it is typed and annotated from the declaration, and generate writes no SQL for it.',
       '`pikku db generate` writes the SQL. It adds tables, columns and indexes. Dropping a column or a table is written only with `--allowDestructive`, and each such statement is marked so `db migrate` asks again. Changing the type or constraints of a column that exists is refused with the reason.',
       '`pikku db migrate` applies it and regenerates the types.',

@@ -1,6 +1,7 @@
 import { pikkuFunc } from '#pikku/addon/function'
 import {
   CONTENT_SIDES,
+  latestOf,
   readProjectContentConfig,
 } from '../lib/content-store.js'
 import type { ContentSide } from '../lib/content-store.js'
@@ -15,6 +16,10 @@ export type ContentBucketSummary = {
   files: number
   /** Files on the public side, which anyone holding the link can open. */
   publicFiles: number
+  /** Bytes held by every file in it, both sides. */
+  totalSize: number
+  /** When the most recently changed file changed, ISO 8601; null when empty. */
+  lastModified: string | null
 }
 
 export type ContentListBucketsOutput = {
@@ -27,15 +32,10 @@ export type ContentListBucketsOutput = {
   buckets: ContentBucketSummary[]
 }
 
-const countSide = async (
-  list: (visibility: ContentSide) => Promise<string[]>,
-  visibility: ContentSide
-): Promise<number> => (await list(visibility)).length
-
 export const contentListBuckets = pikkuFunc<null, ContentListBucketsOutput>({
   title: 'List Content Buckets',
   description:
-    "Lists the buckets the project's content configuration declares, with which backends use each, how many files each holds on its private and public side, and whether the store could be reached.",
+    "Lists the buckets the project's content configuration declares, with which backends use each, how many files and bytes each holds on its private and public side, when it last changed, and whether the store could be reached.",
   tags: ['admin:content'],
   expose: true,
   scopes: ['admin:content:read'],
@@ -56,6 +56,8 @@ export const contentListBuckets = pikkuFunc<null, ContentListBucketsOutput>({
           problem: 'No content service is wired.',
           files: 0,
           publicFiles: 0,
+          totalSize: 0,
+          lastModified: null,
         })),
       }
     }
@@ -63,18 +65,24 @@ export const contentListBuckets = pikkuFunc<null, ContentListBucketsOutput>({
       config.buckets.map(async (name): Promise<ContentBucketSummary> => {
         const backends = config.backendsByBucket[name] ?? []
         const list = (visibility: ContentSide) =>
-          content.listFilesByPrefix(name, '', visibility)
+          content.listFileInfoByPrefix(name, '', visibility)
         try {
           const [privateFiles, publicFiles] = await Promise.all(
-            CONTENT_SIDES.map((side) => countSide(list, side))
+            CONTENT_SIDES.map((side) => list(side))
           )
+          const all = [...privateFiles!, ...publicFiles!]
           return {
             name,
             backends,
             reachable: true,
             problem: null,
-            files: privateFiles! + publicFiles!,
-            publicFiles: publicFiles!,
+            files: all.length,
+            publicFiles: publicFiles!.length,
+            totalSize: all.reduce((sum, file) => sum + file.size, 0),
+            lastModified: all.reduce<string | null>(
+              (latest, file) => latestOf(latest, file.lastModified),
+              null
+            ),
           }
         } catch (error) {
           return {
@@ -84,6 +92,8 @@ export const contentListBuckets = pikkuFunc<null, ContentListBucketsOutput>({
             problem: error instanceof Error ? error.message : String(error),
             files: 0,
             publicFiles: 0,
+            totalSize: 0,
+            lastModified: null,
           }
         }
       })

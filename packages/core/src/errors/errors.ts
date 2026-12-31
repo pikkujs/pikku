@@ -24,12 +24,12 @@ addError(PikkuMissingMetaError, {
 
 /**
  * A function needed a service that was not created in your singleton or wire
- * services factory. Answers 500.
+ * services factory: the app is not set up for what was asked. Answers 501.
  * @group Error
  */
 export class MissingServiceError extends PikkuError {}
 addError(MissingServiceError, {
-  status: 500,
+  status: 501,
   message: 'A required service is not configured',
 })
 
@@ -312,12 +312,49 @@ addError(RequestTimeoutError, {
   message: 'The request timeout has expired.',
 })
 
+/** Why one value broke its schema. `path` names the value, from the top of the request. */
+export type FieldRule =
+  | 'required'
+  | 'type'
+  | 'minLength'
+  | 'maxLength'
+  | 'format'
+  | 'pattern'
+  | 'enum'
+  | 'minimum'
+  | 'maximum'
+  | 'invalid'
+
+/**
+ * One refused value. `limit` is the bound that was crossed, where there is one.
+ * A module with rules of its own widens `Rule`, as collections do.
+ */
+export interface FieldProblem<Rule extends string = FieldRule> {
+  /** Where the value sits in the input, outermost key first. */
+  path: string[]
+  /** The rule the value broke. */
+  rule: Rule
+  /** The bound that was crossed, where the rule has one. */
+  limit?: number
+}
+
 /**
  * The request conflicts with the current state of the resource, such as a
  * duplicate or a stale write. Answers 409.
  * @group Error
  */
-export class ConflictError extends PikkuError {}
+export class ConflictError extends PikkuError {
+  /** Which values clash, and anything else the thrower knows, such as what still refers to a record. */
+  public payload?: { fields?: FieldProblem<string>[]; [key: string]: unknown }
+
+  constructor(
+    message?: string,
+    payload?: { fields?: FieldProblem<string>[]; [key: string]: unknown }
+  ) {
+    super(message)
+    if (payload) this.payload = payload
+  }
+}
 addError(ConflictError, {
   status: 409,
   message:
@@ -417,7 +454,15 @@ addError(ExpectationFailedError, {
  * The request is well-formed but semantically invalid. Answers 422.
  * @group Error
  */
-export class UnprocessableContentError extends PikkuError {}
+export class UnprocessableContentError extends PikkuError {
+  /** The values that were refused, one entry for each problem, when that is known. */
+  public payload?: { fields: FieldProblem<string>[] }
+
+  constructor(message?: string, fields?: FieldProblem<string>[]) {
+    super(message)
+    if (fields && fields.length > 0) this.payload = { fields }
+  }
+}
 addError(UnprocessableContentError, {
   status: 422,
   message:
@@ -579,7 +624,9 @@ addError(AIProviderNotConfiguredError, {
  */
 export class AgentOutputValidationError extends PikkuError {
   constructor(
+    /** The agent that answered, when it has a name. */
     public readonly agentName: string | undefined,
+    /** What did not match, one line each. */
     public readonly issues: readonly string[]
   ) {
     super(
@@ -679,9 +726,13 @@ export type NetworkRefusalReason =
 
 /** Who was refused and why, as carried by {@link NetworkHostNotAllowedError}. */
 export interface NetworkHostRefusal {
+  /** The host that was refused. */
   host: string
+  /** Which rule refused it. */
   reason: NetworkRefusalReason
+  /** The addon that made the request, when one did. */
   addon?: string
+  /** The package that made the request, when it is known. */
   package?: string
 }
 
@@ -693,9 +744,13 @@ export interface NetworkHostRefusal {
  * @group Error
  */
 export class NetworkHostNotAllowedError extends PikkuError {
+  /** The host that was refused. */
   public readonly host: string
+  /** Which rule refused it. */
   public readonly reason: NetworkRefusalReason
+  /** The addon that made the request, when one did. */
   public readonly addon?: string
+  /** The package that made the request, when it is known. */
   public readonly package?: string
 
   constructor(refusal: NetworkHostRefusal, explanation: string) {

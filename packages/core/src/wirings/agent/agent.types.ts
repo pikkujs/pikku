@@ -144,11 +144,17 @@ export interface AgentInputAttachment {
  * before use, so it cannot address another user's threads.
  */
 export interface AgentInput {
+  /** What the person says to the agent. */
   message: string
+  /** The conversation this message belongs to. Reuse it to continue one. */
   threadId: string
+  /** Whose memory to use, within the caller's own. */
   resourceId: string
+  /** Images and files sent with the message. */
   attachments?: AgentInputAttachment[]
+  /** Overrides the model for this run in packages without defineModel declarations. */
   model?: string
+  /** Overrides the agent's temperature for this run. */
   temperature?: number
   /** Structured context injected into the system instructions for this request.
    *  Use to provide upfront state (e.g. current org/project/branch/deployment)
@@ -423,7 +429,7 @@ export type CoreAgent<
   personality?: string
   /** What it is for — the only one of the three that is required. */
   goal: string
-  /** Which model to run on: `provider/model`, or an alias from the `models` table in pikku.config.json. */
+  /** Use a defineModel export name. Packages without declarations accept a config alias or `provider/model`. */
   model: string
   /** How much the model is allowed to vary its answer. Lower is more repeatable, which is what a tool-driving agent usually wants. */
   temperature?: number

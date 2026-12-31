@@ -2,7 +2,7 @@
  * Declarative mapping of n8n integration nodes onto per-service Pikku addon
  * functions (the ones generated into `addons/packages/<category>/<service>`).
  *
- * Where `native-map` targets the always-present `@pikku/addon-graph` builtins,
+ * Where `native-map` targets the always-present `@pikku/addon-flow` builtins,
  * this table targets an external addon rpc (`google-drive:filesGet`) selected by
  * the node's n8n `resource` + `operation`. Both share the `NativeNodeSpec` shape
  * and the `role='native'` emission path, so a matched integration node emits a
@@ -62,19 +62,19 @@ const EXTRACT_BINARY_SOURCE: NativeFieldSpec = {
 }
 
 // n8n Merge combine-family modes join the input branches' objects into one —
-// exactly graph:merge (shallow-merge, later overrides), fed by ALL predecessors.
+// exactly flow:merge (shallow-merge, later overrides), fed by ALL predecessors.
 // chooseBranch / combineBySql / removeKeyMatches are a different shape → stub.
 const MERGE_COMBINE: NativeNodeSpec = {
-  rpc: 'graph:merge',
+  rpc: 'flow:merge',
   fields: { items: { fromAllPredecessors: true } },
 }
 
 // n8n Merge `append` concatenates the input branches' item streams into one →
-// graph:concat over all predecessors. append is also the node's zero-config
+// flow:concat over all predecessors. append is also the node's zero-config
 // default (combine modes require field/position config), so a mode-less Merge
 // resolves here too via `defaultOperation`.
 const MERGE_APPEND: NativeNodeSpec = {
-  rpc: 'graph:concat',
+  rpc: 'flow:concat',
   fields: { inputs: { fromAllPredecessors: true } },
 }
 
@@ -1048,7 +1048,7 @@ const INTEGRATION_NODES: Record<string, IntegrationNodeMap> = {
       },
     },
   },
-  // n8n filesystem nodes → the graph:readFile / graph:writeFile builtins, which
+  // n8n filesystem nodes → the flow:readFile / flow:writeFile builtins, which
   // bridge to the core content service. n8n treats these as raw binary, so the
   // content is carried base64. The file path maps to the asset `key`; bucket is
   // left to the content service's default. (glob reads — readBinaryFiles — have
@@ -1060,14 +1060,14 @@ const INTEGRATION_NODES: Record<string, IntegrationNodeMap> = {
         defaultOperation: 'read',
         operations: {
           read: {
-            rpc: 'graph:readFile',
+            rpc: 'flow:readFile',
             fields: {
               key: { from: 'fileSelector' },
               encoding: { default: 'base64', asConst: true },
             },
           },
           write: {
-            rpc: 'graph:writeFile',
+            rpc: 'flow:writeFile',
             fields: {
               key: { from: 'fileName' },
               data: {
@@ -1090,7 +1090,7 @@ const INTEGRATION_NODES: Record<string, IntegrationNodeMap> = {
         defaultOperation: 'read',
         operations: {
           read: {
-            rpc: 'graph:readFile',
+            rpc: 'flow:readFile',
             fields: {
               key: { from: 'filePath' },
               encoding: { default: 'base64', asConst: true },
@@ -1107,7 +1107,7 @@ const INTEGRATION_NODES: Record<string, IntegrationNodeMap> = {
         defaultOperation: 'write',
         operations: {
           write: {
-            rpc: 'graph:writeFile',
+            rpc: 'flow:writeFile',
             fields: {
               key: { from: 'fileName' },
               data: {

@@ -99,7 +99,11 @@ The record form maps script → voice, because a multilingual model usually need
 the matching voice too: asked for Chinese in a default American-English voice,
 Kokoro spells the characters out in 9.9s where `zf_xiaobei` says it in 3.5.
 
-Known scripts: `latin`, `devanagari`, `han`, `kana`, `arabic`, `cyrillic`,
+Pikku checks the Unicode script of each letter. Digits, punctuation and symbols
+leave the voice alone. For example, brackets around `[أهلا]` leave Arabic as
+the only script, and `𠮷` counts as Han.
+
+Known scripts include `latin`, `devanagari`, `han`, `kana`, `arabic`, `cyrillic`,
 `hangul`, `hebrew`, `greek`, `thai`. A sentence in several is settled by
 precedence, not config order — `kana` first (it appears only in Japanese, so it
 decides; `han` alone cannot), `latin` last (it turns up inside sentences in every

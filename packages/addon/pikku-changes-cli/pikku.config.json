@@ -10,6 +10,7 @@
   },
   "lint": {
     "enforceContentService": "off",
-    "enforceVariablesService": "off"
+    "enforceVariablesService": "off",
+    "timers": "off"
   }
 }

@@ -43,6 +43,20 @@ describe('virtual users on a schedule', () => {
       )
     })
 
+    test('a zero interval from the store still claims a later deadline', async () => {
+      await app.virtualUserScheduleStore.set({
+        ...dueNow(),
+        minIntervalMs: 0,
+        maxIntervalMs: 0,
+      })
+      await runScheduledTask({ name: 'virtualUsers' })
+      const schedule = await app.virtualUserScheduleStore.get('guest')
+      assert.ok(schedule?.lastRunAt)
+      assert.ok(schedule.nextRunAt > schedule.lastRunAt)
+      assert.equal(app.queued.length, 1)
+      assert.equal(schedule.lastRunId, app.queued[0]!.job.runId)
+    })
+
     test('a second tick straight after does not run the virtual user again', async () => {
       await app.virtualUserScheduleStore.set(dueNow())
 

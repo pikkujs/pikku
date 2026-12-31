@@ -68,8 +68,8 @@ func (s *Context) mcpEndpointFunc(obj *ast.Node, kind, label, key string) (funcI
 
 // mcpFunctionSchemas reads the endpoint's input/output schema from its
 // function metadata, defaulting the function's output to the MCP response
-// type; nil fnMeta after logging when there is none.
-func (s *Context) mcpFunctionSchemas(pikkuFuncId, responseType string) (fnMeta *FunctionMeta, input, output *string) {
+// type, resolved from the wiring's declaration so it gets a schema; nil fnMeta after logging when there is none.
+func (s *Context) mcpFunctionSchemas(wiring *ast.Node, pikkuFuncId, responseType string) (fnMeta *FunctionMeta, input, output *string) {
 	fnMeta = s.State.Functions.Meta.At(pikkuFuncId)
 	if fnMeta == nil {
 		s.Log.Critical(diag.FunctionMetadataNotFound, fmt.Sprintf("No function metadata found for '%s'.", pikkuFuncId))
@@ -77,6 +77,7 @@ func (s *Context) mcpFunctionSchemas(pikkuFuncId, responseType string) (fnMeta *
 	}
 	input, output = firstOrNil(fnMeta.Inputs), firstOrNil(fnMeta.Outputs)
 	if fnMeta.OutputSchemaName == nil || *fnMeta.OutputSchemaName == "" {
+		s.registerMCPOutputType(wiring.Expression(), responseType)
 		t := responseType
 		fnMeta.OutputSchemaName = &t
 		fnMeta.Outputs = []string{responseType}
@@ -124,7 +125,7 @@ func (s *Context) addMCPResource(node *ast.Node) {
 		s.Log.Critical(diag.MissingDescription, fmt.Sprintf("MCP resource '%s' is missing a description.", uri))
 		return
 	}
-	fnMeta, input, output := s.mcpFunctionSchemas(pikkuFuncId, "MCPResourceResponse")
+	fnMeta, input, output := s.mcpFunctionSchemas(node, pikkuFuncId, "MCPResourceResponse")
 	if fnMeta == nil {
 		return
 	}
@@ -174,7 +175,7 @@ func (s *Context) addMCPPrompt(node *ast.Node) {
 		s.Log.Critical(diag.MissingDescription, fmt.Sprintf("MCP prompt '%s' is missing a description.", name))
 		return
 	}
-	fnMeta, input, output := s.mcpFunctionSchemas(pikkuFuncId, "MCPPromptResponse")
+	fnMeta, input, output := s.mcpFunctionSchemas(node, pikkuFuncId, "MCPPromptResponse")
 	if fnMeta == nil {
 		return
 	}

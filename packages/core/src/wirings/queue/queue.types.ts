@@ -65,6 +65,8 @@ export interface ConfigValidationResult {
   ignored: Partial<PikkuWorkerConfig>
   warnings: string[]
   fallbacks: { [key: string]: any }
+  /** Set by {@link registerQueueWorkers} on the worker whose registration threw. */
+  registrationError?: unknown
 }
 
 /** The lifecycle state of a queue job. */

@@ -1,4 +1,4 @@
-import { defineCollections } from '@pikku/core/collections'
+import { defineCollections } from '@pikku/core/compiler'
 import type { tables } from './tables.js'
 
 export const collections = defineCollections<typeof tables>()({

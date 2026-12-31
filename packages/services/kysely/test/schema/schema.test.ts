@@ -9,9 +9,6 @@ import {
   SqliteIntrospector,
   SqliteQueryCompiler,
   SqliteDialect,
-  MysqlAdapter,
-  MysqlIntrospector,
-  MysqlQueryCompiler,
   DummyDriver,
 } from 'kysely'
 import Database from 'better-sqlite3'
@@ -400,7 +397,7 @@ describe('requirePikkuSchema — a connection bound to a schema', () => {
   })
 
   test('matches on the bare name when the engine reports no schemas', async () => {
-    // sqlite and mysql leave `TableMetadata.schema` unset. Holding out for the
+    // sqlite leaves `TableMetadata.schema` unset. Holding out for the
     // qualified pair there would read every existing table as missing — the
     // same false negative this suite exists for, arrived at from the other side.
     const db = introspecting(
@@ -553,6 +550,20 @@ describe('compiling into a schema', () => {
 })
 
 describe('requiredPikkuSchemas', () => {
+  test('each project selects incident and messaging storage through its own host', () => {
+    const runtime = (...services: string[]) =>
+      requiredPikkuSchemas(new Set(services))
+        .map((schema) => schema.name)
+        .filter((name) => name === 'messaging' || name === 'incidents')
+    assert.deepEqual(runtime(), [])
+    assert.deepEqual(runtime('incidentHost'), ['incidents'])
+    assert.deepEqual(runtime('messagingHost'), ['messaging'])
+    assert.deepEqual(runtime('incidentHost', 'messagingHost').sort(), [
+      'incidents',
+      'messaging',
+    ])
+  })
+
   test('a project that reaches no service still gets the ungated schemas', () => {
     const names = requiredPikkuSchemas(new Set()).map((s) => s.name)
     assert.deepEqual(names, ['session', 'secret', 'deployment'])
@@ -568,6 +579,7 @@ describe('requiredPikkuSchemas', () => {
       'secret',
       'deployment',
       'workflow',
+      'workflow-storage',
       'lease',
     ])
   })
@@ -614,48 +626,8 @@ describe('requiredPikkuSchemas', () => {
   })
 })
 
-describe('compiling for MySQL', () => {
-  const compileMysql = () =>
-    compilePikkuSchemas(
-      new Kysely<any>({
-        dialect: {
-          createAdapter: () => new MysqlAdapter(),
-          createDriver: () => new DummyDriver(),
-          createIntrospector: (db: Kysely<any>) => new MysqlIntrospector(db),
-          createQueryCompiler: () => new MysqlQueryCompiler(),
-        },
-      })
-    )
-
-  test('declares foreign keys at table level, because MySQL discards inline references', () => {
-    const sql = compileMysql()
-
-    assert.doesNotMatch(
-      sql,
-      /`\w+` (?:varchar\(\d+\)|longtext)[^,]*\sreferences\s/
-    )
-    assert.match(
-      sql,
-      /constraint `workflow_step_workflow_run_id_fk` foreign key \(`workflow_run_id`\) references `workflow_runs` \(`workflow_run_id`\) on delete cascade/
-    )
-  })
-
-  test('never puts text in a key or gives it a literal default', () => {
-    const sql = compileMysql()
-
-    assert.doesNotMatch(sql, /`\w+` text primary key/)
-    assert.doesNotMatch(sql, /text[^,]*default '/i)
-    assert.match(sql, /`state` longtext default \('\{\}'\)/)
-  })
-
-  test('writes the expression index as a functional key part', () => {
-    assert.match(
-      compileMysql(),
-      /create unique index credentials_name_user_id_unique on `credentials` \(name, \(COALESCE\(user_id, ''\)\)\)/i
-    )
-  })
-
-  test('leaves the sqlite and postgres output on inline references', () => {
+describe('foreign keys', () => {
+  test('are written as inline references', () => {
     const pg = compilePikkuSchemas(
       new Kysely<any>({ dialect: dialect('postgres') })
     )

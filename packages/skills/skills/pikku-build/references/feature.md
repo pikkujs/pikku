@@ -10,9 +10,7 @@
 - Stage 5 — Verify
 - Stage 6 — Commit
 - Stage 7 — Hand off
-- Report what fought you
 - Hard constraints
-- Output discipline
 
 The stages, in order:
 
@@ -24,9 +22,7 @@ The stages, in order:
 - [Stage 5 — Verify](#stage-5--verify)
 - [Stage 6 — Commit](#stage-6--commit)
 - [Stage 7 — Hand off](#stage-7--hand-off)
-- [Report what fought you](#report-what-fought-you)
 - [Hard constraints](#hard-constraints)
-- [Output discipline](#output-discipline)
 
 ## Agent Operating Procedure
 
@@ -35,9 +31,8 @@ Use this skill as an execution checklist, not reference material.
 1. Discover before editing. Run the relevant `pikku meta ... --json` command and inspect only the focused output you need.
 2. Identify the source files that own the behavior. Do not start by reading generated output, `.pikku`, `node_modules`, vendored packages, or broad build artifacts.
 3. Make the smallest source change that satisfies the task. Keep generated files generated, and avoid hand-editing SDKs, schema output, or typegen.
-4. Validate with the narrowest relevant command first, then run `pikku all` when functions, wirings, schemas, or generated clients may have changed.
+4. Validate with `pikku check`.
 5. If validation fails, fix the source cause and rerun validation. Do not paper over generated errors by editing generated files.
-6. Report anything about pikku itself that cost you time, the moment it happens — see **Report what fought you**.
 
 End-to-end flow: **discover → state intent → branch → implement → verify → commit → hand to reviewer**.
 
@@ -49,7 +44,7 @@ sees real, compiled, working code. Apply = merge. Reject = `git branch -D`.
 Run **once** at the start of every feature request:
 
 ```bash
-yarn pikku meta context
+pikku meta context
 ```
 
 This single call prints the project's map: tables, workflows, permissions,
@@ -58,8 +53,8 @@ full document, including `capabilities` (which wire types are in use) and
 `layout` (where new files should land); filter it with `jq`.
 
 Only fall back to targeted commands when you need full input/output JSON
-schemas (`yarn pikku meta functions get <id>`) or workflow steps
-(`yarn pikku meta workflows get <id>`).
+schemas (`pikku meta functions get <id>`) or workflow steps
+(`pikku meta workflows get <id>`).
 
 **Capability rule:** do not introduce new wires of a type whose
 `capabilities.<type>` is `false` unless the user explicitly asked for it.
@@ -122,7 +117,7 @@ Default flow for a feature:
 
 1. Write the function file with `expose: true` (and `readonly: true` for
    reads).
-2. Run `pikku all` — RPC map, fetch client, and React Query hooks are
+2. Run `pikku check`: the RPC map, fetch client and React Query hooks are
    regenerated. Frontends call `useListTodos()` / `mutation.mutate(...)`
    without you wiring anything.
 
@@ -145,9 +140,9 @@ in-app features don't.
   hard error (PKU573).
 - **HTTP method by intent (when you wire HTTP).** Reads → `GET`. Writes →
   `POST`/`PUT`/`PATCH`/`DELETE` per REST conventions.
-- **Workflows.** Prefer `pikkuWorkflowGraph` (DSL) over
-  `pikkuWorkflowComplexFunc`. `mode: 'inline'` is sync; `'distributed'` is
-  queue-dispatched.
+- **Workflows.** Write `pikkuWorkflowFunc` (the step DSL); work it cannot
+  express goes into a pikku function called as a step. `mode: 'inline'` is
+  sync; `'distributed'` is queue-dispatched.
 - **Auth checks belong on the function or wiring**, not in function bodies.
   Use the `permissions` field with a `pikkuPermission` factory.
 - **Throw typed errors** from `#pikku/error` — `NotFoundError`,
@@ -195,55 +190,16 @@ add missing imports if it does.
 
 ## Stage 5 — Verify
 
-Both must complete cleanly **for your changes** before committing:
+Run `pikku check` and fix every failure your change caused. The exit code is
+the source of truth, not warnings in the log. An error in code your change does
+not reach was there before: say so, and leave it.
 
-```bash
-yarn pikku all
-# Type-check the workspaces you touched:
-cd packages/functions && npx tsc --noEmit
-```
+It type-checks the functions and every frontend. If you changed another
+workspace whose own build does not run `tsc`, such as an emails package, run
+`bunx tsc --noEmit` there too.
 
-Notes on running `tsc`:
-
-- A root-level `yarn tsc` may be a no-op in monorepos that don't define a
-  `tsc` script in each workspace. Don't trust an exit-zero from the root if
-  no actual checking happened — verify by running `npx tsc --noEmit` in the
-  package(s) you touched.
-
-### What "fails" means
-
-**Trust the exit code, not the stderr noise.** `yarn pikku all` may print
-warnings, `[PKUxxx]` messages, even `level: critical` log lines, while
-still exiting `0` — those are pre-existing project state, not your
-problem. Same for `meta context`: it streams logs to stderr that
-look scary on a clean baseline. The exit code is the source of truth.
-
-If a command exits non-zero, that's a real failure — fix or stop.
-
-### Baseline noise — only your errors matter
-
-Many real-world projects ship with pre-existing warnings or errors
-(legacy types, version drift, gen-layer messages). Those are not your
-problem; do not "fix" them.
-
-To distinguish your errors from baseline:
-
-1. **Before implementing** (Stage 4), capture the baseline:
-   ```bash
-   yarn pikku all 2>&1 | tee /tmp/pikku-before.log
-   ```
-2. **After implementing**, compare:
-   ```bash
-   yarn pikku all 2>&1 | tee /tmp/pikku-after.log
-   diff /tmp/pikku-before.log /tmp/pikku-after.log
-   ```
-
-A clean diff means your changes introduced no new issues — even if the
-underlying logs both show pre-existing warnings.
-
-If something genuinely failed because of YOUR change, fix the actual issue.
 **Do not** mask errors with `as any`, `@ts-ignore`, or `--no-verify`. If
-you're stuck, surface the failure to the user — don't hand them a broken
+you're stuck, surface the failure to the user; don't hand them a broken
 branch.
 
 ## Stage 6 — Commit
@@ -268,39 +224,15 @@ feature/<slug>` and surface the PR-create URL.
 
 Do not push without explicit confirmation. Do not merge.
 
-## Report what fought you
-
-When pikku itself is what cost you time — a wrong generated type, a check that
-passed when it should not, a skill that misled you — file it as the
-`pikku-report` skill describes. That skill owns the ladder, the two kinds, the JSON-on-
-stdin form and asking the user at hand-over; read it before filing.
-
-Filing is permitted here (see **Hard constraints**), and sending what was filed
-is the one network call a build may make, once the user agrees. Nothing is
-written to the repo. Never patch pikku
-itself — not `node_modules`, not a linked checkout — work around it in the app,
-report it, and let the fix happen once.
-
 ## Hard constraints
 
-The skill's `allowed-tools` does **not** permit:
+Not part of a feature:
 
-- `yarn add` / `npm install` / dependency changes (ask the user first)
-- `yarn dbmigrate` (never run migrations against the real DB during planning)
+- dependency changes (ask the user first)
+- migrations against anything but the local development database
 - `pikku deploy apply` (never deploy)
 - secret writes
-- network calls beyond what the implementation requires, except
-  filing a finding as `pikku-report` describes, which is explicitly permitted
+- network calls beyond what the implementation requires
 
 If the feature genuinely needs any of these, **stop and ask** with a clear
 explanation of why and what would change.
-
-## Output discipline
-
-- Stage 2 (intent statement) is plain English, one paragraph.
-- Between stages, give one-line updates: "Discovered 30 functions, http+queue
-  in use. Drafting intent..." → "Branch `feature/todos` created, implementing..."
-  → "`pikku all` clean, `tsc` clean, committed. Review with
-  `git diff main`."
-- Don't narrate file-by-file. Only surface what's interesting (new patterns,
-  judgment calls, things you suppressed).

@@ -17,8 +17,8 @@
     "@pikku/cli": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
-    "@types/react": "^19",
-    "tsx": "^4.23.15"
+    "@types/react": "^19.3.4",
+    "tsx": "^4.23.16"
   },
   "scripts": {
     "tsc": "tsc --noEmit",

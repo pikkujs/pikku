@@ -2,7 +2,7 @@ import type { SerializedError } from '../../errors/serialized-error.js'
 import {
   isCompensationStepName,
   isMilestoneStepName,
-  STEP_IN_FLIGHT_STATES,
+  hasStepRetry,
 } from './workflow-constants.js'
 import type { StepStatus } from './workflow.types.js'
 
@@ -19,6 +19,7 @@ export interface UnwindRecord {
   childRunId?: string
   data?: unknown
   retries?: number
+  attemptCount?: number
 }
 
 export type UnwindStepState =
@@ -68,7 +69,7 @@ export function planUnwind(input: PlanUnwindInput): UnwindPlan {
   const lastMilestone = milestones[0]
 
   const forwardInFlight = forward.some(
-    (r) => STEP_IN_FLIGHT_STATES.has(r.status) && input.hasCompensation(r)
+    (r) => r.status === 'running' && input.hasCompensation(r)
   )
 
   let candidates = forward.filter((r) => {
@@ -118,7 +119,11 @@ export function planUnwind(input: PlanUnwindInput): UnwindPlan {
         ?.restedAt
       state = restedAt ? 'rested' : 'done'
     } else if (comp?.status === 'failed') {
-      state = 'stuck'
+      state =
+        comp.attemptCount !== undefined &&
+        hasStepRetry(comp.attemptCount, comp.retries)
+          ? 'running'
+          : 'stuck'
     } else if (comp?.status === 'scheduled') {
       state = 'running'
     } else {

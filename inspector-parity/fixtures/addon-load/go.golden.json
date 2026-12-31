@@ -250,12 +250,14 @@
    "events": [
     "a"
    ],
-   "route": "/webhooks/ext-s1"
+   "route": "/webhooks/ext-s1",
+   "packageName": "@acme/addon"
   },
   "ext-s2": {
    "name": "ext-s2",
    "setup": "ext:su",
-   "route": "/webhooks/ext-s2"
+   "route": "/webhooks/ext-s2",
+   "packageName": "@acme/addon"
   }
  },
  "rpc.wireAddonDeclarations": [

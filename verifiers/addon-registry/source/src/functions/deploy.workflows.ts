@@ -3,8 +3,8 @@
  * under this package, not the app's, and the parent's step still has to start
  * it as a child run, with its own `workflow` wire.
  */
-import { pikkuSessionlessFunc } from '../../.pikku/addon/function/index.js'
-import { pikkuWorkflowFunc } from '../../.pikku/addon/workflow/pikku-workflow-types.gen.js'
+import { pikkuSessionlessFunc } from '#pikku/addon/function/index.js'
+import { pikkuWorkflowFunc } from '#pikku/addon/workflow/pikku-workflow-types.gen.js'
 
 export const probeBuildHost = pikkuSessionlessFunc<
   { host: string },

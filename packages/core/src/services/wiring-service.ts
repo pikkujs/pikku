@@ -25,9 +25,8 @@ import type {
   MiddlewareInstanceMeta,
   GroupMeta,
   PermissionDefinitionMeta,
-  EmailsMeta,
 } from './index.js'
-import type { GatewaysMeta } from '../wirings/gateway/index.js'
+import type { MessagingMeta } from '../wirings/messaging/index.js'
 
 const belongsToAddon = (
   name: string | undefined,
@@ -73,7 +72,6 @@ export type {
   MiddlewareInstanceMeta,
   GroupMeta,
   PermissionDefinitionMeta,
-  EmailsMeta,
 }
 
 export interface WiringRef {
@@ -220,10 +218,10 @@ export interface McpItemMeta {
   outputSchemaName?: string
 }
 
-export interface GatewayItemMeta {
-  pikkuFuncId: string
+export interface MessagingItemMeta {
+  pikkuFuncId?: string
   name: string
-  type: 'webhook' | 'websocket' | 'listener'
+  type: 'webhook' | 'websocket' | 'listener' | 'outbound'
   route?: string
   platform?: string
   packageName?: string
@@ -232,7 +230,7 @@ export interface GatewayItemMeta {
   tags?: string[]
   errors?: string[]
   auth?: boolean
-  gateway: true
+  messaging: true
   middleware?: MiddlewareMeta[]
   permissions?: PermissionMeta[]
 }
@@ -272,7 +270,7 @@ export interface MetaCounts {
   httpRoutes: number
   channels: number
   mcpTools: number
-  gateways: number
+  messaging: number
   schedulers: number
   queues: number
   cliCommands: number
@@ -280,7 +278,6 @@ export interface MetaCounts {
   triggers: number
   triggerSources: number
   agents: number
-  emails: number
   secrets: number
   variables: number
   outgoingWebhooks: number
@@ -298,7 +295,7 @@ export interface PikkuMetaState {
   schedulerMeta: Record<string, SchedulerTaskMeta>
   rpcMeta: Record<string, RpcMeta>
   mcpMeta: McpItemMeta[]
-  gatewayMeta: GatewayItemMeta[]
+  messagingMeta: MessagingItemMeta[]
   workflows: WorkflowsMeta
   virtualUsers: Record<string, ResolvedVirtualUser>
   /**
@@ -332,7 +329,6 @@ export interface PikkuMetaState {
   middlewareGroupsMeta: MiddlewareGroupsMeta
   permissionsGroupsMeta: PermissionsGroupsMeta
   agentsMeta: AgentsMeta
-  emailsMeta: EmailsMeta
   secretsMeta: Record<string, unknown>
   credentialsMeta: Record<string, unknown>
   variablesMeta: Record<string, unknown>
@@ -365,13 +361,13 @@ export const filterAllMetaByAddon = (
   const outgoingWebhooksMeta = byKey(meta.outgoingWebhooksMeta)
   const functions = byFuncId(meta.functions)
   const httpMeta = byFuncId(meta.httpMeta)
-  const gatewayMeta = byFuncId(meta.gatewayMeta)
+  const messagingMeta = byFuncId(meta.messagingMeta)
   return {
     ...meta,
     functions,
     httpMeta,
     mcpMeta,
-    gatewayMeta,
+    messagingMeta,
     channelsMeta,
     queueMeta,
     schedulerMeta,
@@ -390,7 +386,7 @@ export const filterAllMetaByAddon = (
       httpRoutes: httpMeta.length,
       channels: Object.keys(channelsMeta).length,
       mcpTools: mcpMeta.filter((i) => i.method === 'tool').length,
-      gateways: gatewayMeta.length,
+      messaging: messagingMeta.length,
       schedulers: Object.keys(schedulerMeta).length,
       queues: Object.keys(queueMeta).length,
       rpcMethods: Object.keys(rpcMeta).length,
@@ -418,7 +414,7 @@ export class WiringService {
       schedulerMeta,
       rpcMetaRaw,
       mcpMetaRaw,
-      gatewayMetaRaw,
+      messagingMetaRaw,
       workflows,
       virtualUsers,
       systemRoles,
@@ -432,7 +428,6 @@ export class WiringService {
       middlewareGroupsMeta,
       permissionsGroupsMeta,
       agentsMeta,
-      emailsMeta,
       secretsMeta,
       credentialsMeta,
       variablesMeta,
@@ -446,7 +441,7 @@ export class WiringService {
       this.metaService.getSchedulerMeta(),
       this.metaService.getRpcMeta(),
       this.metaService.getMcpMeta(),
-      this.metaService.getGatewayMeta(),
+      this.metaService.getMessagingMeta(),
       this.metaService.getWorkflowMeta(),
       this.metaService.getVirtualUsersMeta(),
       this.metaService.getSystemRolesMeta(),
@@ -460,7 +455,6 @@ export class WiringService {
       this.metaService.getMiddlewareGroupsMeta(),
       this.metaService.getPermissionsGroupsMeta(),
       this.metaService.getAgentsMeta(),
-      this.metaService.getEmailMeta(),
       this.metaService.getSecretsMeta(),
       this.metaService.getCredentialsMeta(),
       this.metaService.getVariablesMeta(),
@@ -509,10 +503,10 @@ export class WiringService {
       }
     }
 
-    const gatewayMeta = Object.values(
-      (gatewayMetaRaw || {}) as GatewaysMeta
-    ) as GatewayItemMeta[]
-    gatewayMeta.sort((a, b) => a.name.localeCompare(b.name))
+    const messagingMeta = Object.values(
+      (messagingMetaRaw || {}) as MessagingMeta
+    ) as MessagingItemMeta[]
+    messagingMeta.sort((a, b) => a.name.localeCompare(b.name))
 
     const rpcMeta: Record<string, RpcMeta> = {}
     for (const [name, value] of Object.entries(rpcMetaRaw)) {
@@ -578,10 +572,10 @@ export class WiringService {
       }
     }
 
-    for (const item of gatewayMeta) {
+    for (const item of messagingMeta) {
       if (item.pikkuFuncId) {
         getOrCreate(item.pikkuFuncId).transports.push({
-          type: 'gateway',
+          type: 'messaging',
           id: item.name,
           name: `${item.type}: ${item.name}`,
         })
@@ -695,7 +689,7 @@ export class WiringService {
       httpRoutes: httpMeta.length,
       channels: Object.keys(channelsMeta).length,
       mcpTools: mcpMeta.filter((i) => i.method === 'tool').length,
-      gateways: gatewayMeta.length,
+      messaging: messagingMeta.length,
       schedulers: Object.keys(schedulerMeta).length,
       queues: Object.keys(queueMeta).length,
       cliCommands: cliCommandCount,
@@ -703,7 +697,6 @@ export class WiringService {
       triggers: Object.keys(triggerMeta).length,
       triggerSources: Object.keys(triggerSourceMeta).length,
       agents: Object.keys(agentsMeta).length,
-      emails: Object.keys(emailsMeta.templates ?? {}).length,
       secrets: Object.keys(secretsMeta).length,
       variables: Object.keys(variablesMeta).length,
       outgoingWebhooks: Object.keys(outgoingWebhooksMeta).length,
@@ -721,7 +714,7 @@ export class WiringService {
       schedulerMeta: schedulerMeta as unknown as AllMeta['schedulerMeta'],
       rpcMeta,
       mcpMeta,
-      gatewayMeta,
+      messagingMeta,
       workflows,
       virtualUsers,
       systemRoles,
@@ -736,7 +729,6 @@ export class WiringService {
       middlewareGroupsMeta,
       permissionsGroupsMeta,
       agentsMeta,
-      emailsMeta,
       secretsMeta,
       credentialsMeta,
       variablesMeta,

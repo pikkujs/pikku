@@ -10,10 +10,11 @@ export const serializeWorkflowTypes = (
   scopesImportPath: string
 ) => {
   return `import { WorkflowCancelledException } from '@pikku/core/workflow'
-import { pikkuWorkflowGraph as corePikkuWorkflowGraph } from '@pikku/core/workflow'
+import { pikkuFlow as corePikkuFlow } from '@pikku/core/workflow'
 import type {
-  PikkuWorkflowGraphConfig,
-  PikkuWorkflowGraphResult,
+  PikkuFlowConfig,
+  PikkuFlowResult,
+  WorkflowQueueConfig,
 } from '@pikku/core/workflow'
 import type {
   PikkuWorkflowWire,
@@ -39,17 +40,16 @@ import type { AgentMap as FlattenedAgentMap } from '${agentMapImportPath}'
 export interface TypedWorkflow extends PikkuWorkflowWire {
   /**
    * Runs one durable step: \`workflow.do('Step name', 'rpcName', input, { retries, retryDelay })\`.
-   * The second argument may name a workflow instead, which starts a child run,
-   * or be an inline closure: \`workflow.do('Step name', async () => value)\`.
+   * The second argument may name a workflow instead, which starts a child run.
+   * A step always names a function: an inline closure is not a step, so move
+   * its body into a pikku function.
    *
    * \`rpcName\` is a key of \`FlattenedRPCMap\`, generated from every exported
    * function in the project (\`expose\` is not needed), with addon functions as
    * \`namespace:name\`. \`data\` is that function's input, and \`null\` for one that
    * takes none: the argument is still required. The map lives in \`.pikku\`, so a
    * new function needs \`pikku all\` first. An unknown name or the wrong \`data\`
-   * matches no typed overload and lands on the closure one, which reports
-   * "Argument of type 'string' is not assignable to parameter of type
-   * '() => unknown'": read that as "check the name and input".
+   * matches no overload: read that as "check the name and input".
    */
   do<K extends keyof FlattenedRPCMap>(
     stepName: string,
@@ -64,12 +64,6 @@ export interface TypedWorkflow extends PikkuWorkflowWire {
     data: FlattenedWorkflowMap[K]['input'],
     options?: WorkflowStepOptions
   ): Promise<FlattenedWorkflowMap[K]['output']>
-
-  do<T>(
-    stepName: string,
-    fn: () => T | Promise<T>,
-    options?: WorkflowStepOptions
-  ): Promise<T>
 }
 
 import type { StandardSchemaV1 } from '@standard-schema/spec'
@@ -100,6 +94,12 @@ ${sharedWorkflowConfigFields}
   >
   auth?: boolean
   /**
+   * Worker config for this workflow's orchestrator queue (\`wf-orchestrator-<workflow>\`).
+   * \`{ batchSize: 2 }\` runs at most two of its runs at a time on a queue backend.
+   * Write the numbers as literals: the inspector reads them from the source.
+   */
+  queue?: WorkflowQueueConfig
+  /**
    * Scopes the session must hold to run this workflow. All of them are required
    * (AND), and they are checked before \`permissions\`.
    */
@@ -128,32 +128,12 @@ export function pikkuWorkflowFunc<In, Out = unknown>(
   /** The function body: \`async (services, data, wire) => output\`. */
   func:
     | PikkuFunctionWorkflow<In, Out>
-    | PikkuFunctionConfig<In, Out, 'workflow', PikkuFunctionWorkflow<In, Out>>
+    | (PikkuFunctionConfig<In, Out, 'workflow', PikkuFunctionWorkflow<In, Out>> & {
+        /** Worker config for this workflow's orchestrator queue. */
+        queue?: WorkflowQueueConfig
+      })
 ): PikkuFunctionConfig<In, Out, 'workflow'>
 export function pikkuWorkflowFunc(func: any) {
-  return typeof func === 'function' ? { func } : func
-}
-
-/**
- * Declares a workflow whose control flow the DSL cannot express - a loop whose
- * bound is only known at runtime, or branching that rejoins. An escape hatch:
- * reach for \`pikkuWorkflowFunc\` unless the shape genuinely needs this.
- *
- * @example snippet: workflowComplexFunc
- */
-export function pikkuWorkflowComplexFunc<
-  InputSchema extends StandardSchemaV1 | undefined = undefined,
-  OutputSchema extends StandardSchemaV1 | undefined = undefined
->(
-  config: PikkuWorkflowConfigWithSchema<InputSchema, OutputSchema>
-): PikkuFunctionConfig<InputSchema extends StandardSchemaV1 ? InferSchemaOutput<InputSchema> : unknown, OutputSchema extends StandardSchemaV1 ? InferSchemaOutput<OutputSchema> : unknown, 'workflow', PikkuFunctionWorkflow<InputSchema extends StandardSchemaV1 ? InferSchemaOutput<InputSchema> : unknown, OutputSchema extends StandardSchemaV1 ? InferSchemaOutput<OutputSchema> : unknown>, InputSchema, OutputSchema>
-export function pikkuWorkflowComplexFunc<In, Out = unknown>(
-  /** The function body: \`async (services, data, wire) => output\`. */
-  func:
-    | PikkuFunctionWorkflow<In, Out>
-    | PikkuFunctionConfig<In, Out, 'workflow', PikkuFunctionWorkflow<In, Out>>
-): PikkuFunctionConfig<In, Out, 'workflow'>
-export function pikkuWorkflowComplexFunc(func: any) {
   return typeof func === 'function' ? { func } : func
 }
 
@@ -205,7 +185,7 @@ type ForEachConfig<FuncMap extends Record<string, string>> =
   | Extract<keyof FuncMap, string>
   | ((ref: RefFunction<FuncMap>) => TypedRef<unknown>)
 
-type GraphNodeConfigMap<FuncMap extends Record<string, string>> = {
+type FlowNodeConfigMap<FuncMap extends Record<string, string>> = {
   [K in Extract<keyof FuncMap, string>]?: {
     next?: NextConfig<Extract<keyof FuncMap, string>>
     /** Run this node once per element of an upstream array. Its result becomes the ordered array of per-item results. */
@@ -234,7 +214,7 @@ type NextConfig<NodeIds extends string> =
  *
  * @example snippet: workflowGraph
  */
-export function pikkuWorkflowGraph<
+export function pikkuFlow<
   const FuncMap extends Record<
     string,
     | (keyof FlattenedRPCMap & string)
@@ -242,9 +222,9 @@ export function pikkuWorkflowGraph<
     | (keyof FlattenedAgentMap & string)
   >
 >(
-  config: PikkuWorkflowGraphConfig<FuncMap, GraphNodeConfigMap<FuncMap>>
-): PikkuWorkflowGraphResult {
-  return corePikkuWorkflowGraph(config as any)
+  config: PikkuFlowConfig<FuncMap, FlowNodeConfigMap<FuncMap>>
+): PikkuFlowResult {
+  return corePikkuFlow(config as any)
 }
 
 `

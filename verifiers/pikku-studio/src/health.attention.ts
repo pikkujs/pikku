@@ -1,4 +1,4 @@
-import { pikkuAttentionFunc } from '../.pikku/addon/attention/index.js'
+import { pikkuAttentionFunc } from '#pikku/addon/attention/index.js'
 
 // @snippet start attentionFunc
 export const healthAttention = pikkuAttentionFunc({

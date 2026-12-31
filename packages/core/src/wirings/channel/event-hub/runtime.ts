@@ -11,13 +11,24 @@ import { hasScopes } from '../../../scopes.js'
  * never set one. Held in package state so every copy of core agrees on it.
  */
 export const getEventHubDistributor = (): EventHubDistributor | undefined =>
-  pikkuState(null, 'package', 'eventHubDistributor') ?? undefined
+  pikkuState(null, 'package', 'eventHubs')?.subscriptions
+
+export const getRoomEventHub = () =>
+  pikkuState(null, 'package', 'eventHubs')?.rooms
 
 /** Registers the process's distributor. Called by the host, never by a function. */
 export const setEventHubDistributor = (
   distributor: EventHubDistributor | undefined
 ): void => {
-  pikkuState(null, 'package', 'eventHubDistributor', distributor ?? null)
+  if (distributor === getEventHubDistributor()) return
+  pikkuState(
+    null,
+    'package',
+    'eventHubs',
+    distributor
+      ? { subscriptions: distributor, rooms: distributor.createLocalHub() }
+      : null
+  )
 }
 
 /**
@@ -76,11 +87,6 @@ export const subscribeChannelToTopic = (
 }
 
 /**
- * Every topic pattern a subscribe function of any package declared, read from
- * function meta at each call. This is what the distributor checks a publish
- * and a subscription against when the host gives it no list of its own.
- */
-/**
  * True when a subscription that returned `topic` may keep it: the function
  * still declares a pattern covering it, and the runs topic still has its scope.
  */
@@ -100,6 +106,11 @@ export const subscriptionKeepsTopic = (
   )
 }
 
+/**
+ * Every topic pattern a subscribe function of any package declared, read from
+ * function meta at each call. This is what the distributor checks a publish
+ * and a subscription against when the host gives it no list of its own.
+ */
 export const getDeclaredEventHubTopics = (): string[] => {
   const patterns = new Set<string>()
   for (const state of getAllPackageStates().values()) {

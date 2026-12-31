@@ -4,11 +4,13 @@ use std::collections::BTreeSet;
 
 use sha2::{Digest, Sha256};
 use tsrs_ast::{self as ast, Kind, Node, SymbolFlags};
-use tsrs_checker::Type;
+use tsrs_checker::{Type, TypeFlags};
 use tsrs_core::P;
 
 use super::group_functions_node::NodeConfig;
 use super::group_harness::HARNESS_GATE_WRAPPER;
+use super::group_workflow::HARNESS_WORKFLOW_WRAPPER;
+use super::util_callee::is_sessioned_list;
 use super::util_props::extract_used_wires;
 use super::{Context, Phase, Registry, Visitor, order};
 use crate::diag::{Level, codes};
@@ -56,7 +58,7 @@ pub fn is_function_helper(name: &str) -> bool {
 }
 
 fn is_workflow_wrapper(name: &str) -> bool {
-    name == "pikkuWorkflowFunc" || name == "pikkuWorkflowComplexFunc"
+    name == "pikkuWorkflowFunc" || name == HARNESS_WORKFLOW_WRAPPER
 }
 
 /// Go `channelConnRe`: `(?i)ChannelConnection`.
@@ -95,13 +97,41 @@ fn is_scenario_instrumentation(name: &str) -> bool {
 }
 
 impl Context<'_> {
+    fn incident_policies(&mut self, node: P<Node>) -> Option<std::collections::BTreeMap<String, serde_json::Value>> {
+        let list = self.const_array_literal(node)?;
+        let mut policies = std::collections::BTreeMap::new();
+        for entry in list.elements() {
+            let init = self.const_initializer(*entry)?;
+            let decl = init.parent()?;
+            if !self.is_named_export(decl)
+                || self.resolve_callee_name(init, &|name| name == "defineIncidentPolicy").is_empty()
+                || init.arguments().len() != 1
+            {
+                return None;
+            }
+            let name = decl.name()?.text().to_string();
+            let config = *init.arguments().first()?;
+            let value = super::group_agent::read_json_literal(config)?;
+            if !value.is_object() || policies.get(&name).is_some_and(|prior| prior != &value) {
+                return None;
+            }
+            policies.insert(name, value);
+        }
+        Some(policies)
+    }
+
     pub fn add_functions(&mut self, node: P<Node>) {
         if !ast::is_call_expression(node) {
             return;
         }
         let expression = node.expression().unwrap();
         let wrapper = self.resolve_callee_name(node, &is_function_helper);
-        if wrapper.is_empty() {
+        if wrapper == "pikkuAtomicFunc" {
+            self.visit_atomic(node);
+            return;
+        }
+        // Refused by add_workflow (PKU643); it is not a function to register.
+        if wrapper.is_empty() || wrapper == "pikkuWorkflowComplexFunc" {
             return;
         }
         let scenario_step_kind_v = scenario_step_kind(&wrapper);
@@ -109,6 +139,9 @@ impl Context<'_> {
         let is_scenario = wrapper == "pikkuScenario";
         let is_webhook_receive = wrapper == "pikkuWebhookReceive";
         let is_subscribe = wrapper == "pikkuSubscribeFunc";
+        // Its contract is fixed, and its types live in @pikku/core where no schema
+        // would be generated for them, so it is declared here.
+        let is_attention = wrapper == "pikkuAttentionFunc";
         if !wrapper.starts_with("pikku") {
             return;
         }
@@ -186,7 +219,11 @@ impl Context<'_> {
                 m.errors = cm.errors.clone();
             }
             expose = tsutil::get_property_value(first_arg, "expose").truthy();
-            m.remote = or_nil(tsutil::get_property_value(first_arg, "remote").truthy());
+            // An app's attention func is invoked by name from the timer, which a
+            // split deploy builds as another unit. An addon's is bundled with its caller.
+            m.remote = or_nil(
+                tsutil::get_property_value(first_arg, "remote").truthy() || (is_attention && !self.options.is_addon),
+            );
             mcp = tsutil::get_property_value(first_arg, "mcp").truthy();
             let v = tsutil::get_property_value(first_arg, "auth");
             if v.bool.is_some() {
@@ -202,23 +239,19 @@ impl Context<'_> {
                 );
                 return;
             }
-            if let Some(p) = tsutil::find_property_assignment(first_arg, "audit") {
-                let init = p.initializer().unwrap();
-                if init.kind() == Kind::TrueKeyword {
-                    m.audit = Some(AuditMeta { durability: "best-effort".into() });
-                } else if ast::is_object_literal_expression(init) {
-                    let mut d = tsutil::get_property_value(init, "durability").as_string();
-                    if d.is_empty() {
-                        d = "best-effort".into();
-                    }
-                    m.audit = Some(AuditMeta { durability: d });
-                }
-            }
+            m.audit = self.read_audit(first_arg);
             m.telemetry = read_telemetry(first_arg);
             m.readonly = or_nil(tsutil::get_property_value(first_arg, "readonly").truthy());
             mock = self.read_function_mock(first_arg, &name);
             m.mock = or_nil(mock);
             m.deploy = tsutil::get_property_value(first_arg, "deploy").as_string();
+            if let Some(prop) = tsutil::find_property_assignment(first_arg, "incidentPolicy") {
+                let Some(policies) = self.incident_policies(tsutil::initializer_of(prop)) else {
+                    self.log.critical(codes::INVALID_VALUE, format!("Function '{name}' requires incidentPolicy to be an array of exported defineIncidentPolicy constants with literal rules and unique export names."));
+                    return;
+                };
+                m.incident_policy = (!policies.is_empty()).then_some(policies);
+            }
             m.approval_required = or_nil(tsutil::get_property_value(first_arg, "approvalRequired").truthy());
             let v = tsutil::get_property_value(first_arg, "workflowQueued");
             if v.bool == Some(true) {
@@ -351,8 +384,9 @@ impl Context<'_> {
         m.pikku_func_id = pikku_func_id.clone();
         m.name = name.clone();
 
-        if wrapper == "pikkuRemoteChannelFunc" {
-            // addRemoteChannelFunc is not ported.
+        let remote_channel = wrapper == "pikkuRemoteChannelFunc";
+        if remote_channel && fn_name.exported_name.is_empty() {
+            self.log.error(format!("• Remote channel function '{name}' is not exported, this is not allowed."));
             return;
         }
 
@@ -366,7 +400,7 @@ impl Context<'_> {
                 handler_or_object = r;
             }
         }
-        // A mocked function has no body: its types come from `input`/`output`
+        // A mock or client capability has no body: its types come from `input`/`output`
         // or the generics, and everything read off the handler is left empty.
         if gate.is_some() && (mock || !is_function_like(handler_or_object)) {
             self.log.critical(
@@ -375,8 +409,8 @@ impl Context<'_> {
             );
             return;
         }
-        let handler = if mock { None } else { Some(handler_or_object) };
-        if !mock && !is_function_like(handler_or_object) {
+        let handler = if mock || remote_channel { None } else { Some(handler_or_object) };
+        if handler.is_some() && !is_function_like(handler_or_object) {
             let mut stub = FunctionMeta::default();
             stub.pikku_func_id = pikku_func_id.clone();
             stub.function_type = "user".into();
@@ -384,6 +418,13 @@ impl Context<'_> {
             stub.services = ServicesMeta { optimized: false, services: vec![] };
             stub.inputs = vec![];
             stub.outputs = vec![];
+            // A harness workflow has no body: like any workflow, only an
+            // explicit `auth: false` opens it. So is a list function whose
+            // handler cannot be read.
+            if wrapper == HARNESS_WORKFLOW_WRAPPER || is_list_func {
+                stub.auth = m.auth;
+                stub.sessionless = Some(m.auth == Some(false));
+            }
             self.state.functions.meta.set(pikku_func_id, stub);
             return;
         }
@@ -406,6 +447,7 @@ impl Context<'_> {
         let mut wires = WiresMeta { optimized: true, wires: vec![] };
         if let Some(h) = handler {
             add_services(&mut services, h, false);
+            self.collect_named_services(&pikku_func_id, h, object_node, &mut services);
             wires = extract_used_wires(h, 2);
         }
 
@@ -416,6 +458,7 @@ impl Context<'_> {
         if let Some(ci) = compensate_init {
             if is_function_like(ci) {
                 add_services(&mut services, ci, true);
+                self.collect_named_services(&pikku_func_id, ci, object_node, &mut services);
                 let cw = extract_used_wires(ci, 2);
                 let mut seen = std::collections::HashSet::new();
                 let mut merged = Vec::new();
@@ -460,10 +503,13 @@ impl Context<'_> {
         let capitalized = tsutil::func_id_to_type_name(&name);
 
         let mut input_names: Vec<String> = Vec::new();
-        let mut output_names: Vec<String>;
+        let mut output_names: Vec<String> = Vec::new();
         let mut input_types: Vec<P<Type>> = Vec::new();
         let list_config = if is_list_func { self.resolve_list_config(node) } else { None };
-        if input_schema_ref.is_some() {
+        if is_attention {
+            input_names = vec![format!("{capitalized}Input")];
+            self.types_map().add_custom_type(&input_names[0], "{ projectKey: string }", vec![]);
+        } else if input_schema_ref.is_some() {
             input_names = vec![format!("{capitalized}Input")];
             self.state.schema_lookup.set(input_names[0].clone(), input_schema_ref.clone().unwrap());
             self.types_map().add_custom_type(&input_names[0], "unknown", vec![]);
@@ -489,9 +535,20 @@ impl Context<'_> {
             input_names = vec![];
         }
 
-        if output_schema_ref.is_some() {
+        if is_attention {
             output_names = vec![format!("{capitalized}Output")];
-            self.state.schema_lookup.set(output_names[0].clone(), output_schema_ref.clone().unwrap());
+            self.types_map().add_custom_type(
+                &output_names[0],
+                "{ score: number; verdict?: unknown; reason?: string; impact?: number; since?: string } | null",
+                vec![],
+            );
+            // `verdict` is `unknown` by contract, not a type left unfollowed.
+            self.declared_unknowns.entry(output_names[0].clone()).or_default().insert(".verdict".to_string());
+        } else if output_schema_ref.is_some() {
+            output_names = vec![format!("{capitalized}Output")];
+            let mut output_ref = output_schema_ref.clone().unwrap();
+            output_ref.role = "output".into();
+            self.state.schema_lookup.set(output_names[0].clone(), output_ref);
             self.types_map().add_custom_type(&output_names[0], "unknown", vec![]);
         } else if let (true, Some(Some(out))) = (is_list_func, list_config.as_ref().map(|l| l.output)) {
             output_names = vec![format!("{capitalized}Output")];
@@ -510,12 +567,10 @@ impl Context<'_> {
             let ret = self.checker.get_return_type_of_signature_exported(sig);
             let ret = self.unwrap_promise(ret);
             output_names = self.get_names_and_types("Output", &pikku_func_id, Some(ret)).0;
-        } else {
-            output_names = Vec::new();
         }
-        self.record_declared_unknowns(&input_names, &input_types);
+        self.record_declared_unknowns(&format!("The input of '{pikku_func_id}'"), &input_names, &input_types, input_schema_ref.is_some());
         if let Some(output_type) = self.declared_output_type(is_list_func, list_config.as_ref(), &generics, handler) {
-            self.record_declared_unknowns(&output_names, &[output_type]);
+            self.record_declared_unknowns(&format!("The output of '{pikku_func_id}'"), &output_names, &[output_type], output_schema_ref.is_some());
         }
 
         let mcp_output_type = match wrapper.as_str() {
@@ -595,12 +650,12 @@ impl Context<'_> {
         }
 
         if let (true, Some(h)) = (self.options.classification_check, handler) {
-            self.check_classification(&name, h, wrapper != "pikkuFunc");
+            self.check_classification(&name, h, wrapper != "pikkuFunc" && !is_sessioned_list(&wrapper, m.auth));
         }
 
         // A subscribe function authorises like pikkuFunc: it wants a session until a
         // route wires it auth: false (a public topic).
-        let mut sessionless = wrapper != "pikkuFunc" && !is_subscribe;
+        let mut sessionless = wrapper != "pikkuFunc" && !is_subscribe && !is_sessioned_list(&wrapper, m.auth);
         if is_workflow_wrapper(&wrapper) {
             // A workflow is a function, so unset auth wants a session. Only an
             // explicit `auth: false` opens it.
@@ -615,6 +670,21 @@ impl Context<'_> {
         m.output_schema_name = output_names.first().cloned();
         m.inputs = filter_void(&input_names);
         m.outputs = filter_void(&output_names);
+        if remote_channel {
+            // The peer supplies the implementation. Only channel.remote needs
+            // the internal RPC contract and its validators.
+            m.function_type = "remote".into();
+            m.source_file = source_file.clone();
+            m.exported_name = fn_name.exported_name.clone();
+            m.tags = tags;
+            m.remote = None;
+            let file = FileExport { path: source_file, exported_name: fn_name.exported_name };
+            self.state.functions.meta.set(pikku_func_id.clone(), m);
+            self.state.functions.files.set(pikku_func_id.clone(), file.clone());
+            self.state.rpc.internal_meta.set(name, pikku_func_id.clone());
+            self.state.rpc.internal_files.set(pikku_func_id, file);
+            return;
+        }
         m.expose = or_nil(expose);
         if is_webhook_receive {
             m.auth = Some(false);
@@ -802,7 +872,7 @@ impl Context<'_> {
 
     /// `registerMCPOutputType` records where the wrapper's MCP response type is
     /// declared, resolved from the wrapper's own declaration.
-    fn register_mcp_output_type(&mut self, wrapper_ident: P<Node>, type_name: &str) -> bool {
+    pub(super) fn register_mcp_output_type(&mut self, wrapper_ident: P<Node>, type_name: &str) -> bool {
         let sym = self.symbol_at(wrapper_ident);
         let Some(sym) = self.resolve_alias(sym) else { return false };
         for d in sym.declarations() {
@@ -1058,4 +1128,92 @@ fn read_telemetry(config: P<Node>) -> Option<TelemetryMeta> {
         }
     }
     None
+}
+
+impl Context<'_> {
+    /// A function's `audit` config. A value that cannot be read here (a
+    /// constant, shorthand, a ternary, a spread) counts as audited: the runtime
+    /// resolves the real value, and treating it as off would skip the factory
+    /// that records writes.
+    fn read_audit(&mut self, obj: P<Node>) -> Option<AuditMeta> {
+        let on = || AuditMeta { durability: "best-effort".into() };
+        let mut audit = None;
+        for p in obj.properties().iter().copied() {
+            if ast::is_spread_assignment(p) {
+                audit = self.spread_audit(p.expression().unwrap(), audit);
+                continue;
+            }
+            if !p.name().is_some_and(|n| ast::is_identifier(n) && n.text() == "audit") {
+                continue;
+            }
+            if ast::is_shorthand_property_assignment(p) {
+                audit = Some(on());
+                continue;
+            }
+            if !ast::is_property_assignment(p) {
+                continue;
+            }
+            let init = tsutil::unwrap_as(tsutil::initializer_of(p));
+            if init.kind() == Kind::FalseKeyword || (ast::is_identifier(init) && init.text() == "undefined") {
+                audit = None;
+                continue;
+            }
+            let mut config = on();
+            if ast::is_object_literal_expression(init) {
+                let d = tsutil::get_property_value(init, "durability").as_string();
+                if !d.is_empty() {
+                    config.durability = d;
+                }
+            }
+            audit = Some(config);
+        }
+        audit
+    }
+
+    /// The `audit` config after spreading `expr` over `before`, read from the
+    /// spread value's type: on if any shape of it can switch audit on, off if
+    /// every shape sets it to off, otherwise unchanged.
+    fn spread_audit(&mut self, expr: P<Node>, before: Option<AuditMeta>) -> Option<AuditMeta> {
+        let on = |durability: &str| Some(AuditMeta { durability: durability.into() });
+        let spread = self.checker.get_type_at_location(expr);
+        if spread.flags().intersects(TypeFlags::Any) {
+            return on("best-effort");
+        }
+        let mut always_set = true;
+        let mut durabilities = Vec::new();
+        let shapes = if spread.is_union() { spread.types().to_vec() } else { vec![spread] };
+        for shape in shapes {
+            let Some(prop) = self.checker.get_property_of_type_exported(shape, "audit") else {
+                always_set = false;
+                continue;
+            };
+            if prop.flags().intersects(SymbolFlags::Optional) {
+                always_set = false;
+            }
+            let Some(t) = self.checker.get_type_of_symbol_at_location(prop, Some(expr)) else { continue };
+            let values = if t.is_union() { t.types().to_vec() } else { vec![t] };
+            for value in values {
+                let name = self.type_to_string(value);
+                if name != "false" && name != "undefined" {
+                    durabilities.push(self.audit_durability(value, expr));
+                }
+            }
+        }
+        if durabilities.is_empty() {
+            return if always_set { None } else { before };
+        }
+        let kept_best_effort = !always_set && before.is_some_and(|a| a.durability == "best-effort");
+        if kept_best_effort || durabilities.contains(&"best-effort") { on("best-effort") } else { on("transactional") }
+    }
+
+    fn audit_durability(&mut self, config: P<Type>, expr: P<Node>) -> &'static str {
+        let durability = self
+            .checker
+            .get_property_of_type_exported(config, "durability")
+            .and_then(|prop| self.checker.get_type_of_symbol_at_location(prop, Some(expr)));
+        match durability {
+            Some(t) if self.type_to_string(t) == "\"transactional\"" => "transactional",
+            _ => "best-effort",
+        }
+    }
 }

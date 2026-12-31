@@ -174,3 +174,62 @@ describe('customTypeNames', () => {
     assert.deepEqual(declared, ['Add_subscriber', 'Alpha', 'Zed'])
   })
 })
+
+describe('generateCustomTypes — a type called Name, In, Out or Key in brackets', () => {
+  test('an undeclared placeholder generic is skipped', () => {
+    const tm = makeTypesMap({
+      Indexed: { type: "Foo[Name]['input']", references: [] },
+    })
+    assert.doesNotMatch(generateCustomTypes(tm, new Set()), /Indexed/)
+  })
+
+  test('a declared type of that name is not a placeholder', () => {
+    const tm = new TypesMap()
+    tm.addType('Out', '/src/main.ts')
+    tm.addCustomType('FOutput', 'Out[]', ['Out'])
+    assert.match(
+      generateCustomTypes(tm, new Set()),
+      /export type FOutput = Out\[\]/
+    )
+    assert.deepEqual(customTypeNames(tm), ['FOutput'])
+  })
+})
+
+describe('generateCustomTypes — JSONValue', () => {
+  const coreImport = "import type { JSONValue } from '@pikku/core/utils'"
+
+  test('is imported when a contract names it and the project does not', () => {
+    const tm = makeTypesMap({
+      BankInput: { type: 'Record<string, JSONValue>', references: [] },
+    })
+    assert.ok(generateCustomTypes(tm, new Set()).startsWith(coreImport))
+  })
+
+  test('is left to the project when the project has its own', () => {
+    const tm = new TypesMap()
+    tm.addType('JSONValue', '/src/json.ts')
+    tm.addCustomType('BankInput', 'Record<string, JSONValue>', [])
+    const out = generateCustomTypes(tm, new Set())
+    assert.ok(!out.includes(coreImport))
+    assert.match(out, /import type \{ JSONValue \} from '\/src\/json\.ts'/)
+  })
+})
+
+describe('generateCustomTypes — a large type', () => {
+  test('looks each name up once, however often it is used', () => {
+    const tm = new TypesMap()
+    tm.addType('Card', '/src/card.ts')
+    const getTypeMeta = tm.getTypeMeta.bind(tm)
+    let lookups = 0
+    tm.getTypeMeta = (name) => {
+      if (name === 'Card') lookups++
+      return getTypeMeta(name)
+    }
+    tm.addCustomType('Board', Array(500).fill('Card').join(' | '), [])
+    const required = new Set<string>()
+    generateCustomTypes(tm, required)
+    assert.ok(required.has('Card'))
+    // Once for the type's text, once for the import line.
+    assert.equal(lookups, 2)
+  })
+})

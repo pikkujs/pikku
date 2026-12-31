@@ -23,13 +23,13 @@ pub fn validate_scenario_services(log: &mut Logger, st: &State) {
             continue;
         }
         let Some(func) = st.functions.meta.get(&s(&meta.get("pikkuFuncId"))) else { continue };
-        let disallowed: Vec<&str> = func.services.services.iter().map(String::as_str).filter(|s| *s != "logger" && *s != "config").collect();
-        if !disallowed.is_empty() {
+        let services: Vec<&str> = func.services.services.iter().map(String::as_str).collect();
+        if !services.is_empty() {
             log.critical(
                 codes::SCENARIO_HAS_SERVICES,
                 format!(
-                    "Scenario '{name}' destructures services: {}. Scenarios may only use 'logger'/'config' \u{2014} drive everything else through virtualUser steps (workflow.do(step, rpc, data, {{ virtualUser: virtualUsers.x }})) so the flow runs against the target environment.",
-                    disallowed.join(", ")
+                    "Scenario '{name}' destructures services: {}. A scenario takes no services \u{2014} not even 'logger' or 'config', because its body compiles to a graph. Drive everything through virtualUser steps (scenario.do(step, rpc, data, {{ virtualUser: virtualUsers.x }})) so the flow runs against the target environment, and put logging or anything else in a pikkuScenarioStep.",
+                    services.join(", ")
                 ),
             );
         }
@@ -181,6 +181,10 @@ fn visit_steps(log: &mut Logger, st: &mut State, phases: &mut OrderedSet, workfl
                     visit_steps(log, st, phases, workflow_name, &c.get("steps"));
                 }
                 visit_steps(log, st, phases, workflow_name, &step.get("defaultSteps"));
+            }
+            "try" => {
+                visit_steps(log, st, phases, workflow_name, &step.get("trySteps"));
+                visit_steps(log, st, phases, workflow_name, &step.get("catchSteps"));
             }
             "fanout" => visit_steps(log, st, phases, workflow_name, &step.get("body")),
             "parallel" => visit_steps(log, st, phases, workflow_name, &step.get("children")),

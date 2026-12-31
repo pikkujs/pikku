@@ -1,5 +1,8 @@
 import type { SpanAttributeValue } from '../tracer.js'
-import type { OtlpAttributes } from './otlp-types.js'
+import {
+  ALLOW_LIST_KINDS,
+  EVENT_ATTRIBUTE_KEYS,
+} from './attribute-kinds.generated.js'
 
 /**
  * GreptimeDB turns every span attribute into a typed column and rejects a batch
@@ -9,58 +12,11 @@ import type { OtlpAttributes } from './otlp-types.js'
  */
 export type AttributeKind = 'string' | 'int' | 'double' | 'bool'
 
-const ALLOW_LIST_KINDS: Record<string, AttributeKind> = {
-  'pikku.wire.type': 'string',
-  'pikku.wire.id': 'string',
-  'pikku.function.id': 'string',
-  'pikku.function.version': 'int',
-  'pikku.package': 'string',
-  'pikku.addon.namespace': 'string',
-  'pikku.trace.root': 'bool',
-  'pikku.trace.unrecorded_parent_span_id': 'string',
-  'pikku.function.duration_ms': 'int',
-  'pikku.user.id': 'string',
-  'pikku.org.id': 'string',
-  'pikku.impersonated': 'bool',
-  'pikku.impersonator.id': 'string',
-  'http.request.method': 'string',
-  'http.route': 'string',
-  'http.response.status_code': 'int',
-  'server.address': 'string',
-  'server.port': 'int',
-  'pikku.network.rule': 'string',
-  'pikku.network.blocked': 'bool',
-  'pikku.queue.name': 'string',
-  'pikku.queue.job_id': 'string',
-  'pikku.scheduler.task': 'string',
-  'pikku.workflow.name': 'string',
-  'pikku.workflow.run_id': 'string',
-  'pikku.workflow.step': 'string',
-  'pikku.channel.id': 'string',
-  'pikku.mcp.tool': 'string',
-  'pikku.agent.name': 'string',
-  'pikku.agent.run_id': 'string',
-  'gen_ai.operation.name': 'string',
-  'gen_ai.provider.name': 'string',
-  'gen_ai.request.model': 'string',
-  'gen_ai.response.finish_reasons': 'string',
-  'gen_ai.usage.input_tokens': 'int',
-  'gen_ai.usage.output_tokens': 'int',
-  'pikku.ai.cost_usd': 'double',
-  'messaging.system': 'string',
-  'messaging.destination.name': 'string',
-  'rpc.service': 'string',
-  'db.system': 'string',
-  'db.operation.name': 'string',
-  'db.collection.name': 'string',
-  'db.query.text': 'string',
-}
-
 /**
  * Key prefixes a plugin owns. A key under one is kept even when it is not
  * listed, with the type it was first seen with: the Kysely plugin's `db.*`
  * family is open-ended (`db.namespace`, and whatever a dialect adds). Every other
- * key must be in the list above.
+ * key must be in the generated list.
  */
 const PLUGIN_PREFIXES = ['db.']
 
@@ -71,9 +27,6 @@ const PLUGIN_PREFIXES = ['db.']
 export const isAllowedAttributeKey = (key: string): boolean =>
   Object.hasOwn(ALLOW_LIST_KINDS, key) ||
   PLUGIN_PREFIXES.some((prefix) => key.startsWith(prefix))
-
-/** The only attributes a span event may carry: the redacted class and message of an error. */
-const EVENT_ATTRIBUTE_KEYS = ['exception.type', 'exception.message']
 
 /** An event name is a short dotted identifier; anything else is data. */
 const EVENT_NAME = /^[a-z][a-z0-9_.]{0,63}$/
@@ -107,8 +60,10 @@ export class AttributeTypes {
   /** Values dropped because they could not take their key's type. */
   dropped = 0
 
-  coerce(attributes: Record<string, SpanAttributeValue>): OtlpAttributes {
-    const out: OtlpAttributes = {}
+  coerce(
+    attributes: Record<string, SpanAttributeValue>
+  ): Record<string, SpanAttributeValue> {
+    const out: Record<string, SpanAttributeValue> = {}
     for (const [key, value] of Object.entries(attributes)) {
       const kind = kindOf(value)
       if (!kind) {
@@ -164,11 +119,11 @@ export class AttributeTypes {
     expected: AttributeKind,
     actual: AttributeKind,
     value: SpanAttributeValue
-  ): OtlpAttributes[string] | undefined {
+  ): SpanAttributeValue | undefined {
     if (expected === 'string') return String(value)
     if (expected === 'bool') return actual === 'bool' ? value : undefined
     if (typeof value !== 'number') return undefined
-    if (expected === 'double') return { double: value }
+    if (expected === 'double') return value
     // expected int
     const rounded = Math.round(value)
     return Number.isSafeInteger(rounded) ? rounded : undefined

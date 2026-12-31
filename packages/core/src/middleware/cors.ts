@@ -68,6 +68,7 @@ export const cors = pikkuMiddlewareFactory<{
           allowedOrigin = origin
         }
 
+        if (credentials && allowedOrigin === '*') allowedOrigin = undefined
         if (allowedOrigin) {
           response.header('Access-Control-Allow-Origin', allowedOrigin)
         }

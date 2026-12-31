@@ -10,6 +10,8 @@ import {
 import { pikkuScenarioStep } from '#pikku/scenarios'
 import { createScriptContent, putText } from './script-content.js'
 
+const WRITE_ONLY_KEY_NEVER_SIGNS_A_URL = 'write-only-never-signs-a-url'
+
 /**
  * The generic browser vocabulary. Keep
  * this file generic — per-domain steps belong in their own `*.steps.ts`
@@ -265,7 +267,12 @@ export const capturesPage = pikkuScenarioStep({
     const bytes = await virtualUser.screenshot()
 
     const dir = resolve(outDir)
-    await putText(createScriptContent(dir), 'screenshots', `${name}.png`, bytes)
+    await putText(
+      createScriptContent(dir, WRITE_ONLY_KEY_NEVER_SIGNS_A_URL),
+      'screenshots',
+      `${name}.png`,
+      bytes
+    )
     // The content store keeps files under `<dir>/private/<bucket>/<key>`.
     const file = join(dir, 'private', 'screenshots', `${name}.png`)
 
@@ -495,7 +502,7 @@ export const PostsToOutput = z.object({
 /**
  * POST to a route from inside the signed-in browser.
  *
- * The reason this exists: not every surface is RPC. A gateway receiver, an
+ * The reason this exists: not every surface is RPC. A messaging handler, an
  * analytics beacon and an MCP endpoint are all reachable only over their own
  * HTTP route, so `scenario.do` cannot call them and they went untested — while
  * the alternative, exposing them over the generic RPC endpoint purely so a test

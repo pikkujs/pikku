@@ -1,8 +1,12 @@
+import { heartbeatTiming } from './local/channel-heartbeat.js'
 import { NotFoundError } from '../../errors/errors.js'
 import { addFunction } from '../../function/function-runner.js'
 import type { CorePikkuFunctionConfig } from '../../function/functions.types.js'
 import { pikkuState, getSingletonServices } from '../../pikku-state.js'
-import { coerceTopLevelDataFromSchema, validateSchema } from '../../schema.js'
+import {
+  coerceTopLevelDataFromSchema,
+  validateSchema,
+} from '../../schema/index.js'
 import type { SessionService } from '../../services/user-session-service.js'
 import { httpRouter } from '../http/routers/http-router.js'
 import type {
@@ -33,9 +37,9 @@ const registeredHandler = (handler: unknown): HandlerConfig => {
  * `onConnect` runs once when a client connects, `onDisconnect` once when it
  * leaves, and each message goes to the `onMessageWiring` handler its routing key
  * selects, or to `onMessage` when none matches. A channel requires a session
- * unless it sets `auth: false`. The session is established on connect, by the
- * `middleware` on the channel and the HTTP middleware registered for `'*'`
- * (which runs on the upgrade), and every handler then sees it.
+ * unless it sets `auth: false`. HTTP middleware registered for `'*'` runs on
+ * upgrade and can establish the session before `onConnect`. Channel `middleware`
+ * runs on incoming messages. Use `channelMiddleware` for outgoing sends and replies.
  *
  * Registration needs the metadata `pikku` generates for the channel. When none is
  * found the wiring is skipped with a warning rather than throwing.
@@ -59,6 +63,19 @@ export const wireChannel = <
     ChannelFunctionMessage
   >
 ) => {
+  if (channel.resume && channel.heartbeat === false)
+    throw new Error('Channel resumption requires heartbeat expiry')
+  if (channel.heartbeat) heartbeatTiming(channel.heartbeat)
+  if (channel.rooms) {
+    const ids = new Set<string>()
+    for (const room of channel.rooms) {
+      if (ids.has(room.id))
+        throw new Error(
+          `Duplicate room '${room.id}' on channel '${channel.name}'`
+        )
+      ids.add(room.id)
+    }
+  }
   const channelsMeta = pikkuState(null, 'channel', 'meta')
   const channelMeta = channelsMeta[channel.name]
   if (!channelMeta) {

@@ -55,7 +55,15 @@ const driveEveryWrite = async (ws: any) => {
   await ws.setStepScheduled(step.stepId)
   await ws.setStepResult(step.stepId, 'ok')
   await ws.setStepChildRunId(step.stepId, 'child-1')
-  await ws.setStepError(step.stepId, new Error('boom'))
+  await ws.setStepError(
+    step.stepId,
+    Object.assign(new Error('boom'), {
+      name: 'Conflict',
+      code: 'BUSY',
+      status: 409,
+      extra: 'private',
+    })
+  )
   await ws.createRetryAttempt(step.stepId, 'pending')
   await ws.setBranchTaken(step.stepId, 'left')
   await ws.updateRunState(runId, 'total', 42)
@@ -66,6 +74,28 @@ const driveEveryWrite = async (ws: any) => {
 }
 
 describe('mirroring workflow state', () => {
+  test('a repeated run ID produces one mirror write with the original input', async () => {
+    const { mirror, calls } = recordingMirror()
+    const ws = service(mirror)
+    const create = (input: number) =>
+      ws.createRun(
+        'flow',
+        input,
+        false,
+        'hash',
+        { type: 'test' },
+        { runId: 'once' }
+      )
+    assert.deepEqual(await Promise.all([create(1), create(2)]), [
+      'once',
+      'once',
+    ])
+    const writes = calls.filter((call) => call.method === 'createRun')
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0]!.args[2], (await ws.getRun('once')).input)
+    assert.deepEqual(writes[0]!.args[6], { runId: 'once' })
+  })
+
   test('every mirror method is wired to the write it shadows', async () => {
     const { mirror, calls } = recordingMirror()
     await driveEveryWrite(service(mirror))
@@ -102,6 +132,10 @@ describe('mirroring workflow state', () => {
     const serialised = calls.find((c) => c.method === 'setStepError')!.args[1]
     assert.equal(serialised instanceof Error, false)
     assert.equal(serialised.message, 'boom')
+    assert.equal(serialised.name, 'Conflict')
+    assert.equal(serialised.code, 'BUSY')
+    assert.equal(serialised.status, 409)
+    assert.ok(!('extra' in serialised))
     assert.equal(typeof serialised.stack, 'string')
     assert.equal(typeof serialised.expected, 'boolean')
   })

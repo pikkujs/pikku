@@ -16,14 +16,14 @@ import {
  */
 export const rolesPrune = pikkuSessionlessFunc<{ yes?: boolean }, void>({
   remote: true,
-  func: async ({ logger, config }, { yes }) => {
+  func: async ({ logger, config, variables }, { yes }) => {
     const declared = await loadDeclaredRoles(config.rolesMetaJsonFile, logger)
     if (!declared) {
       throw new Error('role metadata not found')
     }
 
     const opened = await openScopeServiceForRoles(
-      { config, logger },
+      { config, logger, variables },
       declared,
       'pikku roles prune'
     )

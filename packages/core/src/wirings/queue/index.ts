@@ -29,6 +29,12 @@ export { SignedQueueService } from './signed-queue-service.js'
 export { unwrapJobTrace, wrapJobTrace } from './queue-trace.js'
 export type { QueueConfigMapping } from './validate-worker-config.js'
 
-export { registerQueueWorkers } from './register-queue-helper.js'
-export type { QueueRegistrationCallback } from './register-queue-helper.js'
+export {
+  failedQueueRegistrations,
+  registerQueueWorkers,
+} from './register-queue-helper.js'
+export type {
+  QueueRegistrationCallback,
+  QueueRegistrationFailure,
+} from './register-queue-helper.js'
 export { pikkuRemoteQueueJobFunc } from './remote-queue-job.js'

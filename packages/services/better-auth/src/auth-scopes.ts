@@ -94,6 +94,42 @@ export const ADMIN_SCOPE_TREE = {
           remove: { description: 'Delete users and all their data' },
           sessions: { description: "Revoke a user's sessions" },
           password: { description: "Set a user's password" },
+          twoFactor: {
+            description: "Unlock or reset a user's two-step sign-in",
+          },
+          keys: { description: "Create and revoke a user's API keys" },
+          machine: {
+            description: 'Create machine users and set who owns them',
+          },
+        },
+      },
+      orgs: {
+        description: 'Organizations, their members and teams',
+        scopes: {
+          read: {
+            description: 'View organizations, members, teams and invitations',
+          },
+          manage: {
+            description:
+              'Create organizations and teams, change members, invite and set limits',
+          },
+        },
+      },
+      apps: {
+        description: 'OAuth apps that sign in through this application',
+        scopes: {
+          read: { description: 'View OAuth apps, their grants and tokens' },
+          manage: {
+            description:
+              'Rotate secrets, revoke tokens, disable apps and set their owner',
+          },
+        },
+      },
+      signin: {
+        description: 'How people sign in',
+        scopes: {
+          read: { description: 'View the sign-in setup and policy' },
+          manage: { description: 'Change the sign-in policy' },
         },
       },
       secrets: {
@@ -150,11 +186,21 @@ export const ADMIN_SCOPE_TREE = {
         description: 'Trigger sources',
         scopes: {
           read: {
-            description: 'View trigger sources and what they registered',
+            description:
+              'View trigger sources, what they registered, and how their listeners are running',
           },
           manage: {
             description:
               'Set up and remove trigger sources with their providers',
+          },
+        },
+      },
+      messaging: {
+        description: 'Messaging',
+        scopes: {
+          read: {
+            description:
+              'See when each messaging integration last verified, accepted a message, or refused a request',
           },
         },
       },
@@ -212,6 +258,11 @@ export const ADMIN_SCOPE_TREE = {
           read: {
             description: 'See virtual-user runs, their steps and schedules',
           },
+          run: { description: 'Send a virtual user on a run' },
+          schedule: {
+            description:
+              'Decide that a virtual user keeps using the app on its own',
+          },
         },
       },
       content: {
@@ -222,6 +273,24 @@ export const ADMIN_SCOPE_TREE = {
               'See the stored files and their folders, and get a link to open one',
           },
           manage: { description: 'Delete stored files and folders' },
+        },
+      },
+      graph: {
+        description: 'Relationships between things',
+        scopes: {
+          read: {
+            description:
+              'See which relationships are stored, for whom, and what each one links',
+          },
+        },
+      },
+      timeSeries: {
+        description: 'Recorded readings over time',
+        scopes: {
+          read: {
+            description:
+              'See which time series hold readings, for whom, and every reading',
+          },
         },
       },
       audit: {

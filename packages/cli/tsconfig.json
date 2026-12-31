@@ -21,6 +21,9 @@
   "exclude": ["**/*.test.ts", "node_modules"],
   "references": [
     {
+      "path": "../services/otel/tsconfig.json"
+    },
+    {
       "path": "../core/tsconfig.json"
     },
     {
@@ -34,6 +37,9 @@
     },
     {
       "path": "../inspector-go/tsconfig.json"
+    },
+    {
+      "path": "../inspector-rust/tsconfig.json"
     }
   ]
 }

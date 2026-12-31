@@ -1,6 +1,6 @@
-import { pikkuWorkflowGraph } from '#pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuFlow } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const graphBranchingWorkflow = pikkuWorkflowGraph({
+export const graphBranchingWorkflow = pikkuFlow({
   auth: false,
   expose: true,
   description: 'Branching graph: categorize then pass or fail notification',

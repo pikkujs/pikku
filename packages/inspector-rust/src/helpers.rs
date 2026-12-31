@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::sourcescan::jsxprops::{PropValue, StyleEntry};
+use crate::sourcescan::jsxprops::PropValue;
 use crate::sourcescan::{
     jsxprops, jsxtext, messageusage, modspec, pikkucall, remoteaddon, sourcechecks, stubscan, syntax, tsconfig,
 };
@@ -21,6 +21,7 @@ pub const METHODS: &[&str] = &[
     "readJsxLiteralTextBatch",
     "readModuleSpecifiers",
     "readModuleSpecifiersBatch",
+    "readModuleBindingsBatch",
     "readTsconfigOutDir",
     "scanFrontend",
     "scanHooks",
@@ -28,7 +29,6 @@ pub const METHODS: &[&str] = &[
     "scanMessageUsage",
     "readJsxProps",
     "writeJsxProp",
-    "writeJsxStyle",
     "findPikkuCall",
     "readImports",
     "findWireRemoteAddonLiterals",
@@ -90,21 +90,6 @@ struct WriteJsxPropParams {
     pos: JsxPosition,
     name: String,
     value: Value,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct StyleEntryParams {
-    prop: String,
-    value: Option<String>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct WriteJsxStyleParams {
-    #[serde(flatten)]
-    pos: JsxPosition,
-    styles: Vec<StyleEntryParams>,
 }
 
 #[derive(Deserialize, Default)]
@@ -225,6 +210,10 @@ fn run(method: &str, params: &[u8]) -> Result<Box<RawValue>, Error> {
             let p: SourceFileParams = decode(params)?;
             json(modspec::read_module_specifiers(&p.file_name, &p.content))
         }
+        "readModuleBindingsBatch" => {
+            let p: Batch = decode(params)?;
+            json(p.files.iter().map(|f| modspec::read_module_bindings(&f.file_name, &f.content)).collect::<Vec<_>>())
+        }
         "readModuleSpecifiersBatch" => {
             let p: Batch = decode(params)?;
             json(p.files.iter().map(|f| modspec::read_module_specifiers(&f.file_name, &f.content)).collect::<Vec<_>>())
@@ -262,15 +251,6 @@ fn run(method: &str, params: &[u8]) -> Result<Box<RawValue>, Error> {
             let p: WriteJsxPropParams = decode(params)?;
             let v = prop_value(&p.value);
             json(jsxprops::write_jsx_prop(&p.pos.source, p.pos.line, p.pos.col, &p.name, v.as_ref()))
-        }
-        "writeJsxStyle" => {
-            let p: WriteJsxStyleParams = decode(params)?;
-            let styles: Vec<StyleEntry> =
-                p.styles.into_iter().map(|s| StyleEntry { prop: s.prop, value: s.value }).collect();
-            match jsxprops::write_jsx_style(&p.pos.source, p.pos.line, p.pos.col, &styles) {
-                Ok(s) => json(s),
-                Err(e) => Err(Error { name: "JsxStyleError".into(), message: e.message }),
-            }
         }
         "findWireRemoteAddonLiterals" => {
             let p: SourceFileParams = decode(params)?;

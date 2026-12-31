@@ -10,17 +10,18 @@
     "@pikku/core": "workspace:*",
     "@pikku/fetch": "workspace:*",
     "@pikku/schema-cfworker": "workspace:*",
-    "zod": "^4"
+    "zod": "^4",
+    "@pikku/otel": "workspace:*"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "scripts": {
     "tsc": "tsc --noEmit",
     "pikku": "pikku",
-    "test": "pikku && tsc --noEmit && node --import tsx --test src/telemetry-sinks.assert.ts"
+    "test": "pikku && tsc --noEmit && node --import tsx --test src/telemetry-sinks.assert.ts src/incidents.assert.ts"
   }
 }

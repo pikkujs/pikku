@@ -30,7 +30,7 @@ import { stats } from './bench-telemetry-shared.js'
 const here = dirname(fileURLToPath(import.meta.url))
 const appDir = join(here, 'http-app')
 const unitDir = join(appDir, '.deploy', 'standalone', 'benchmarks-http-app')
-const binary = join(unitDir, 'server')
+const binary = join(unitDir + '-dist', 'benchmarks-http-app')
 const pikkuBin = resolve(
   here,
   '..',
@@ -81,7 +81,7 @@ const run = (cmd: string, args: string[], cwd: string) => {
   return result.stdout.trim()
 }
 
-/** `pikku all`, `pikku deploy plan --provider standalone`, then `bun build --compile` of the unit's bundle. */
+/** `pikku all`, `pikku deploy plan --provider standalone`, then apply the plan with the real standalone compiler. */
 const build = () => {
   console.error('building the standalone unit...')
   run('node', [pikkuBin, 'all'], appDir)
@@ -99,9 +99,9 @@ const build = () => {
     appDir
   )
   run(
-    'bun',
-    ['build', '--compile', `--outfile=${binary}`, join(unitDir, 'bundle.js')],
-    unitDir
+    'node',
+    [pikkuBin, 'deploy', 'apply', '--provider', 'standalone', '--from-plan'],
+    appDir
   )
 }
 
@@ -303,7 +303,7 @@ const shuffle = <T>(items: T[]) => {
   return items
 }
 
-const matrix = async () => {
+const matrix = async (compiler: 'aot' | 'jit' | 'prebuilt') => {
   const info = machine()
   console.error(JSON.stringify(info))
   const cells = levels.flatMap((level) =>
@@ -340,7 +340,7 @@ const matrix = async () => {
     JSON.stringify(
       {
         machine: info,
-        settings: { runs, warmupS, durationS, connections, rate },
+        settings: { compiler, runs, warmupS, durationS, connections, rate },
         summary,
         samples,
       },
@@ -462,10 +462,18 @@ const profile = async () => {
 }
 
 const main = async () => {
-  if (!argv.includes('--no-build') || !existsSync(binary)) build()
+  const prebuilt = argv.includes('--no-build') && existsSync(binary)
+  if (!prebuilt) build()
   if (mode === 'trace') await trace()
   else if (mode === 'profile') await profile()
-  else await matrix()
+  else
+    await matrix(
+      prebuilt
+        ? 'prebuilt'
+        : process.env.PIKKU_COMPILE_AOT === '0'
+          ? 'jit'
+          : 'aot'
+    )
 }
 main().then(
   () => process.exit(0),

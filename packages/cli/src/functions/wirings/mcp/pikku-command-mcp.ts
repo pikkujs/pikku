@@ -1,10 +1,37 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
+import { assignMcpWireNames } from '@pikku/core/mcp'
+import type { MCPWireNames } from '@pikku/core/mcp'
 import { serializeFileImports } from '../../../utils/file-imports-serializer.js'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { readFile } from 'fs/promises'
 import { join } from 'path'
 import { writeWiringMeta } from '../../../utils/write-wiring-meta.js'
+
+/**
+ * Records each target's wire name on its meta entry, and returns the renamed
+ * ones as a wire name -> registered name index.
+ *
+ * See `mcp-wire-names-are-assigned-over-the-whole-registry.md`.
+ */
+const withWireNames = <Entry extends object>(
+  meta: Record<string, Entry>
+): {
+  meta: Record<string, Entry & { wireName: string }>
+  renamed: Record<string, string>
+} => {
+  const assigned = assignMcpWireNames(Object.keys(meta))
+  const renamed: Record<string, string> = {}
+  const annotated: Record<string, Entry & { wireName: string }> = {}
+  for (const [name, entry] of Object.entries(meta)) {
+    const wireName = assigned.get(name)!
+    annotated[name] = { ...entry, wireName }
+    if (wireName !== name) {
+      renamed[wireName] = name
+    }
+  }
+  return { meta: annotated, renamed }
+}
 
 // Helper function to generate arguments from schema
 const generateArgumentsFromSchema = async (
@@ -120,10 +147,20 @@ export const pikkuMCP = pikkuSessionlessFunc<void, boolean | undefined>({
       }
     }
 
+    const resources = withWireNames(mcpEndpoints.resourcesMeta)
+    const tools = withWireNames(mcpEndpoints.toolsMeta)
+    const prompts = withWireNames(promptsMetaWithArguments)
+    const wireNames: MCPWireNames = {
+      tool: tools.renamed,
+      resource: resources.renamed,
+      prompt: prompts.renamed,
+    }
+
     const metaData = {
-      resourcesMeta: mcpEndpoints.resourcesMeta,
-      toolsMeta: mcpEndpoints.toolsMeta,
-      promptsMeta: promptsMetaWithArguments,
+      resourcesMeta: resources.meta,
+      toolsMeta: tools.meta,
+      promptsMeta: prompts.meta,
+      wireNames,
     }
 
     await writeWiringMeta({
@@ -139,11 +176,13 @@ import type {
   MCPResourceMeta,
   MCPToolMeta,
   MCPPromptMeta,
+  MCPWireNames,
 } from '@pikku/core/mcp'
 ${importStatement}
 pikkuState(null, 'mcp', 'resourcesMeta', metaData.resourcesMeta as MCPResourceMeta)
 pikkuState(null, 'mcp', 'toolsMeta', metaData.toolsMeta as MCPToolMeta)
-pikkuState(null, 'mcp', 'promptsMeta', metaData.promptsMeta as MCPPromptMeta)`,
+pikkuState(null, 'mcp', 'promptsMeta', metaData.promptsMeta as MCPPromptMeta)
+pikkuState(null, 'mcp', 'wireNames', metaData.wireNames as MCPWireNames)`,
     })
 
     return true

@@ -9,5 +9,6 @@
     "composite": true
   },
   "include": ["src/**/*.ts"],
+  "references": [{ "path": "../core/tsconfig.json" }],
   "exclude": ["**/*.test.ts", "node_modules"]
 }

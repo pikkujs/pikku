@@ -1,4 +1,4 @@
-import { defineCollections } from '@pikku/core/collections'
+import { defineCollections } from '@pikku/core/compiler'
 import type { tables } from './tables.js'
 
 export const collections = defineCollections<typeof tables>()({
@@ -32,6 +32,7 @@ export const collections = defineCollections<typeof tables>()({
       therapistId: 'relation',
       startsAt: true,
       salesUrl: { help: 'Existing checkout link' },
+      urlSlug: true,
     },
     groups: [{ label: 'Price', fields: ['priceMinor', 'currency'] }],
     create: true,
@@ -41,7 +42,11 @@ export const collections = defineCollections<typeof tables>()({
   therapist: {
     label: 'Therapists',
     title: 'name',
-    list: { columns: ['name'], sort: ['name'], search: ['name'] },
+    list: {
+      columns: ['name'],
+      initialSort: [{ column: 'name', direction: 'desc' }],
+      search: ['name'],
+    },
     edit: { name: true },
     create: true,
     delete: true,

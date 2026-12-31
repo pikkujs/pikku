@@ -1,3 +1,4 @@
+import type { JSONValue } from '@pikku/core/utils'
 import { pikkuWebhookReceive } from '#pikku/trigger'
 import { parseJson } from '#pikku/utils'
 
@@ -11,7 +12,7 @@ import { parseJson } from '#pikku/utils'
 export const warehouseWebhookReceive = pikkuWebhookReceive({
   description: 'Read a warehouse webhook into trigger events',
   func: async (_services, { body }) => {
-    const event = parseJson(body)
+    const event = parseJson<{ type: string; id: string; data: JSONValue }>(body)
     return { events: [{ name: event.type, id: event.id, data: event.data }] }
   },
 })

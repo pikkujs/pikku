@@ -14,3 +14,8 @@ The polling loop runs inside a `try` (`:142`). A throw from any poll, including 
 `checkWorkflowRunAccess` is in `packages/core/src/wirings/workflow/workflow-run-access.ts`. It throws when the run is missing or belongs to another workflow (404), when it belongs to another user (403), and when a caller with no session reads a run of a workflow that wants one (401).
 
 **What this rules out:** checking ownership only when the stream opens, and leaving a stream open after its ownership check throws.
+
+Each subscriber compares the update it would receive with the last one
+sent. Detailed subscribers see a new child run ID or a changed error even if
+the step is still running. Neither field appears on the public stream, so
+changes to those fields alone send no public progress update.

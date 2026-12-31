@@ -1,3 +1,4 @@
+import type { JSONValue } from '../utils.js'
 import type { Secret } from './data-classification.js'
 
 declare const secretValueBrand: unique symbol
@@ -79,6 +80,17 @@ type IsAny<T> = 0 extends 1 & T ? true : false
 type Passthrough =
   Function | Date | RegExp | Error | ArrayBuffer | ArrayBufferView
 
+type Same<A, B> =
+  (<U>() => U extends A ? 1 : 2) extends <U>() => U extends B ? 1 : 2
+    ? true
+    : false
+
+/** What `z.json()` infers: `JSONValue` without `undefined`. */
+type ZodJSON =
+  string | number | boolean | null | ZodJSON[] | { [key: string]: ZodJSON }
+
+type IsJsonType<T> = Same<T, JSONValue> extends true ? true : Same<T, ZodJSON>
+
 /**
  * Rejects a `SecretValue` anywhere in `T`, however deeply nested, by collapsing
  * it to `never`.
@@ -99,15 +111,19 @@ export type Safe<T> =
   IsAny<T> extends true
     ? T
     : [Extract<T, SecretValue<any>>] extends [never]
-      ? T extends Promise<infer V>
-        ? Promise<Safe<V>>
-        : T extends Map<infer K, infer V>
-          ? Map<Safe<K>, Safe<V>>
-          : T extends Set<infer V>
-            ? Set<Safe<V>>
-            : T extends Passthrough
-              ? T
-              : T extends object
-                ? { [K in keyof T]: Safe<T[K]> }
-                : T
+      ? // Stop only at a JSON type itself. JSON-compatible objects can still
+        // have secret fields hidden behind a symbol or an index signature.
+        IsJsonType<T> extends true
+        ? T
+        : T extends Promise<infer V>
+          ? Promise<Safe<V>>
+          : T extends Map<infer K, infer V>
+            ? Map<Safe<K>, Safe<V>>
+            : T extends Set<infer V>
+              ? Set<Safe<V>>
+              : T extends Passthrough
+                ? T
+                : T extends object
+                  ? { [K in keyof T]: Safe<T[K]> }
+                  : T
       : never

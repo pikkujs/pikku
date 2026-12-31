@@ -14,3 +14,12 @@ export const generated = defineSecret({
   rotationPeriod: 'never',
   generate: { size: 32 },
 })
+
+export const hostSupplied = defineSecret({
+  name: 'HOST_KEY',
+  displayName: 'Host key',
+  secretId: 'host-key',
+  schema: tokenSchema,
+  optional: true,
+  hostProvided: true,
+})

@@ -127,11 +127,11 @@ const BUILTIN = new Set([
 ])
 const mapped = (t: string) => {
   const s = nativeSpecFor(t, {})
-  return !!s && s.rpc.includes(':') && !s.rpc.startsWith('graph:')
+  return !!s && s.rpc.includes(':') && !s.rpc.startsWith('flow:')
 }
 const graphNative = (t: string) => {
   const s = nativeSpecFor(t, {})
-  return !!s && s.rpc.startsWith('graph:')
+  return !!s && s.rpc.startsWith('flow:')
 }
 
 function walk(d: string): string[] {
@@ -198,9 +198,9 @@ function fullyWireable(p: any): boolean {
 function requiredNamespaces(files: Record<string, string>): Set<string> {
   const out = new Set<string>()
   for (const [rel, c] of Object.entries(files)) {
-    if (!rel.endsWith('.graph.ts')) continue
+    if (!rel.endsWith('.flow.ts')) continue
     for (const m of c.matchAll(/["']([a-z][a-z0-9-]*):[A-Za-z0-9_]+["']/g))
-      if (m[1] !== 'graph') out.add(m[1]!)
+      if (m[1] !== 'flow') out.add(m[1]!)
   }
   return out
 }
@@ -447,7 +447,7 @@ function main() {
 
     if (kind === 'graph') {
       // must have emitted a graph, and be a pure mapped graph (no stubs)
-      if (!Object.keys(gen).some((k) => k.endsWith('.graph.ts'))) continue
+      if (!Object.keys(gen).some((k) => k.endsWith('.flow.ts'))) continue
       if (Object.keys(gen).some((k) => k.includes('/functions/'))) continue
     } else if (!Object.keys(gen).some((k) => k.endsWith('.agent.ts'))) continue
     const pkgs = requiredPackages(gen)

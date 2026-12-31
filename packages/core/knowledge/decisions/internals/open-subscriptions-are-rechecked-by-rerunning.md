@@ -26,3 +26,9 @@ it should compute a topic, not write.
 
 **What this rules out:** trusting the session from connect time for the life of
 the stream, and a revocation that waits for the client to disconnect.
+
+A recheck owns the particular registration it read. If a client renews
+the same topic while that check is awaiting the subscribe function, the old
+result cannot remove the replacement. Delivery and the initial room snapshot
+also check the deadline, so an expired registration grants no access between
+sweeps or when the sweeper is disabled.

@@ -15,8 +15,8 @@ import {
   SystemRoleShadowedError,
 } from '@pikku/core/errors'
 import { InMemoryScopeService } from './scope-service.js'
-import type { ScopeId } from '../.pikku/scopes/pikku-scopes.gen.js'
-import { SCOPES, SCOPES_META } from '../.pikku/scopes/pikku-scopes.gen.js'
+import type { ScopeId } from '#pikku/scopes/pikku-scopes.gen.js'
+import { SCOPES, SCOPES_META } from '#pikku/scopes/pikku-scopes.gen.js'
 import scopeDefinitions from '../.pikku/scopes/pikku-scopes-meta.gen.json' with { type: 'json' }
 
 // ============================================================================

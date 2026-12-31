@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import {
   assertPortFree,
   createReadyBarrier,
+  pickSpawnPort,
   spawnDevServer,
 } from '../../src/server/spawn-dev-server.js'
 import {
@@ -48,6 +49,35 @@ test('an occupied port is rejected by name', async () => {
   try {
     await assert.rejects(
       () => assertPortFree(port),
+      (error: Error) => error.message.includes(`Port ${port} is already in use`)
+    )
+  } finally {
+    await close()
+  }
+})
+
+test('a configured port that is free is the one a spawned server takes', async () => {
+  const { port, close } = await listenOnFreePort()
+  await close()
+  assert.equal(await pickSpawnPort({ port }), port)
+})
+
+test('a configured port that is taken moves the spawned server to a free one', async () => {
+  const { port, close } = await listenOnFreePort()
+  try {
+    const picked = await pickSpawnPort({ port })
+    assert.notEqual(picked, port)
+    await assertPortFree(picked)
+  } finally {
+    await close()
+  }
+})
+
+test('a port asked for explicitly is kept, and a taken one still fails by name', async () => {
+  const { port, close } = await listenOnFreePort()
+  try {
+    await assert.rejects(
+      () => pickSpawnPort({ port, fixed: true }),
       (error: Error) => error.message.includes(`Port ${port} is already in use`)
     )
   } finally {
@@ -108,8 +138,13 @@ test('a server that goes quiet times out rather than hanging', async () => {
 const withSpawnedServer = async (
   run: (
     server: Awaited<ReturnType<typeof spawnDevServer>>,
-    isAlive: () => boolean
-  ) => Promise<void>
+    isAlive: () => boolean,
+    currentAlive: () => boolean
+  ) => Promise<void>,
+  {
+    frontends,
+    platformServices,
+  }: { frontends?: boolean; platformServices?: string[] } = {}
 ) => {
   const dir = mkdtempSync(join(tmpdir(), 'spawn-dev-server-'))
   const pidFile = join(dir, 'pid')
@@ -117,7 +152,7 @@ const withSpawnedServer = async (
   const argsFile = join(dir, 'args')
   writeFileSync(
     pikku,
-    `#!/bin/sh\necho "$@" > "${argsFile}"\necho $$ > "${pidFile}"\nexec sleep 30\n`
+    `#!/bin/sh\necho "$@" > "${argsFile}"\necho $$ > "${pidFile}"\necho "${SERVER_READY_MARKER}"\nexec sleep 30\n`
   )
   chmodSync(pikku, 0o755)
   const { port, close } = await listenOnFreePort()
@@ -128,6 +163,8 @@ const withSpawnedServer = async (
     port,
     cli: { command: pikku, args: ['--self'] },
     onOutput: () => {},
+    ...(frontends === undefined ? {} : { frontends }),
+    ...(platformServices === undefined ? {} : { platformServices }),
   })
   let pid = 0
   try {
@@ -136,15 +173,23 @@ const withSpawnedServer = async (
       return pid > 0
     })
     const args = readFileSync(argsFile, 'utf8').trim()
-    assert.equal(args, `--self dev --port ${port} --test`)
-    await run(server, () => {
+    assert.equal(
+      args,
+      `--self dev --port ${port}${frontends === false ? ' --no-frontends' : ''}${(platformServices ?? []).map((m) => ` --platform-services ${m}`).join('')} --test`
+    )
+    const alive = (id: number) => {
       try {
-        process.kill(pid, 0)
+        process.kill(id, 0)
         return true
       } catch {
         return false
       }
-    })
+    }
+    await run(
+      server,
+      () => alive(pid),
+      () => alive(Number(readFileSync(pidFile, 'utf8')))
+    )
   } finally {
     server.kill('SIGKILL')
     rmSync(dir, { recursive: true, force: true })
@@ -165,6 +210,16 @@ const waitFor = async (condition: () => boolean, timeoutMs = 5_000) => {
 // `process.once('exit', server.stop)` calls it with the exit code. Read as a
 // signal, a clean exit's 0 only asks whether the group is alive, so the server
 // outlived every passing run and held its port against the next.
+test('a server spawned without frontends is told so', async () => {
+  await withSpawnedServer(async () => {}, { frontends: false })
+})
+
+test('platform services modules reach dev as repeated flags, in order', async () => {
+  await withSpawnedServer(async () => {}, {
+    platformServices: ['./src/platform.ts', '@acme/platform-services'],
+  })
+})
+
 test('stop used as an exit listener still stops the server', async () => {
   await withSpawnedServer(async (server, isAlive) => {
     const exitListener: (code: number) => void = server.stop
@@ -180,6 +235,18 @@ test('kill sends the signal it is given', async () => {
     server.kill('SIGKILL')
 
     assert.ok(await waitFor(() => !isAlive()), 'the server survived kill')
+  })
+})
+
+test('restart replaces the owned process and keeps the original stop handle', async () => {
+  await withSpawnedServer(async (server, originalAlive, currentAlive) => {
+    const stop = server.stop
+    await server.restart()
+    assert.equal(originalAlive(), false)
+    await server.waitUntilReady({ timeoutMs: 2000 })
+    assert.equal(currentAlive(), true)
+    stop()
+    assert.ok(await waitFor(() => !currentAlive()))
   })
 })
 
@@ -204,8 +271,10 @@ test('a server whose pid cannot be recorded is not left running', async () => {
     )
     // A server that was ended before it wrote anything is ended too.
     await new Promise((resolve) => setTimeout(resolve, 1000))
-    if (!existsSync(pidFile)) return
-    const pid = Number(readFileSync(pidFile, 'utf8').trim())
+    // Killed between creating the file and writing to it, it leaves an empty one,
+    // and pid 0 would ask after this process's own group.
+    const pid = existsSync(pidFile) && Number(readFileSync(pidFile, 'utf8'))
+    if (!pid) return
     const alive = () => {
       try {
         process.kill(pid, 0)
@@ -218,4 +287,21 @@ test('a server whose pid cannot be recorded is not left running', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('a server that cannot start fails the wait and says why', async () => {
+  const { port, close } = await listenOnFreePort()
+  await close()
+  let output = ''
+  const server = await spawnDevServer({
+    cwd: tmpdir(),
+    port,
+    cli: { command: join(tmpdir(), 'no-such-pikku'), args: [] },
+    onOutput: (text) => (output += text),
+  })
+  await assert.rejects(
+    server.waitUntilReady({ timeoutMs: 5000 }),
+    /before it was ready/
+  )
+  assert.match(output, /failed to start: .*ENOENT/)
 })

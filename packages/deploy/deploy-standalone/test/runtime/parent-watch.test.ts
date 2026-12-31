@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 import {
   PARENT_PID_ENV,
+  shutDownGracefully,
   watchParentProcess,
 } from '../../src/runtime/parent-watch.js'
 
@@ -147,5 +148,62 @@ describe('a sidecar that outlives the shell that spawned it', () => {
     watch.stop()
     watch.stop()
     assert.equal(watch.watching, false)
+  })
+})
+
+describe('an orphaned sidecar shutting itself down', () => {
+  const fakes = () => {
+    let raised = 0
+    const exits: number[] = []
+    const timers: Array<{ run: () => void; ms: number; unrefed: boolean }> = []
+    const handler = shutDownGracefully({
+      raise: () => raised++,
+      exit: (code) => exits.push(code),
+      setTimer: (run, ms) => {
+        const timer = { run, ms, unrefed: false }
+        timers.push(timer)
+        return { unref: () => (timer.unrefed = true) }
+      },
+      forceExitAfterMs: 10_000,
+    })
+    return { raised: () => raised, exits, timers, handler }
+  }
+
+  it('raises SIGTERM on itself so the normal shutdown path runs', () => {
+    const { raised, handler } = fakes()
+    handler()
+    assert.equal(raised(), 1)
+  })
+
+  it('does not exit before the fallback fires', () => {
+    const { exits, timers, handler } = fakes()
+    handler()
+    assert.deepEqual(exits, [], 'shutdown hooks must get their chance')
+    assert.equal(timers.length, 1)
+    assert.equal(timers[0]!.ms, 10_000)
+    assert.equal(
+      timers[0]!.unrefed,
+      true,
+      'the fallback must not hold the process open'
+    )
+  })
+
+  it('forces an exit once the fallback fires, if still alive', () => {
+    const { exits, timers, handler } = fakes()
+    handler()
+    timers[0]!.run()
+    assert.deepEqual(exits, [0])
+  })
+
+  it('exits at once if the signal cannot be sent', () => {
+    const exits: number[] = []
+    shutDownGracefully({
+      raise: () => {
+        throw new Error('ENOSYS')
+      },
+      exit: (code) => exits.push(code),
+      setTimer: () => ({}),
+    })()
+    assert.deepEqual(exits, [0])
   })
 })

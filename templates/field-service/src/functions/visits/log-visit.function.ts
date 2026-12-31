@@ -28,13 +28,12 @@ export const logVisit = pikkuFunc({
   ) => {
     const companyId = await currentCompanyId(kysely, session.userId)
 
-    const job = await kysely
+    await kysely
       .selectFrom('job')
       .select('jobId')
       .where('jobId', '=', jobId)
       .where('companyId', '=', companyId)
-      .executeTakeFirst()
-    if (!job) throw new WrongCompanyError()
+      .executeTakeFirstOrThrow(() => new WrongCompanyError())
 
     const visitId = randomUUID()
     await kysely

@@ -48,6 +48,11 @@ type VendorSchema struct {
 	// DeclaredUnknowns are the paths at which the Zod schema itself says
 	// z.unknown() or z.any().
 	DeclaredUnknowns []string
+	// Dates and OpenObjects are where the schema holds a z.date() and an
+	// object that is not z.strictObject. Findings: whether they are an error
+	// depends on the schema's role and the project's settings.
+	Dates       []string
+	OpenObjects []string
 }
 
 // NodeConverter runs a helper script (scripts/vendor-schemas.mjs speaks the
@@ -131,6 +136,8 @@ func (c NodeConverter) Convert(ctx context.Context, refs []VendorRef) (VendorRes
 			Schema   json.RawMessage `json:"schema"`
 			TypeText string          `json:"typeText"`
 			Declared []string        `json:"declaredUnknowns"`
+			Dates    []string        `json:"dates"`
+			Open     []string        `json:"openObjects"`
 		}
 		if err := json.Unmarshal(pair[0], &name); err != nil {
 			return VendorResult{}, err
@@ -138,7 +145,7 @@ func (c NodeConverter) Convert(ctx context.Context, refs []VendorRef) (VendorRes
 		if err := json.Unmarshal(pair[1], &body); err != nil {
 			return VendorResult{}, err
 		}
-		res.Schemas = append(res.Schemas, VendorSchema{Name: name, Schema: state.Raw(body.Schema), TypeText: body.TypeText, DeclaredUnknowns: body.Declared})
+		res.Schemas = append(res.Schemas, VendorSchema{Name: name, Schema: state.Raw(body.Schema), TypeText: body.TypeText, DeclaredUnknowns: body.Declared, Dates: body.Dates, OpenObjects: body.Open})
 	}
 	return res, nil
 }

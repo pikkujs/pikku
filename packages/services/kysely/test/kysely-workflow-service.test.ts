@@ -200,6 +200,85 @@ describe('KyselyWorkflowService — step transition round-trips', () => {
   }
 })
 
+describe('KyselyWorkflowService — a new attempt is not the old attempt’s child', () => {
+  test('a retry after a failure starts with no child run', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'child-flow', {})
+    await service.setStepChildRunId(step.stepId, 'first-attempt-child')
+    await service.setStepError(step.stepId, new Error('child failed'))
+
+    await service.createRetryAttempt(step.stepId, 'pending')
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      undefined,
+      'the retry would be taken for a step that is already waiting on a child'
+    )
+  })
+
+  test('taking a step back from a lapsed lease starts with no child run', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'rpc.fn', {})
+    await (service as any).claimStepForExecution(runId, 's1', 'rpc.fn', -1_000)
+    await service.setStepChildRunId(step.stepId, 'dead-worker-child')
+
+    await (service as any).claimStepForExecution(runId, 's1', 'rpc.fn', 60_000)
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      undefined
+    )
+  })
+
+  test('a step that is only waiting keeps its child run', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'child-flow', {})
+    await service.setStepChildRunId(step.stepId, 'child-run')
+    await service.setStepResult(step.stepId, 'done')
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      'child-run'
+    )
+  })
+})
+
+describe('KyselyWorkflowService — a step read carries its child run', () => {
+  test('getStepState returns the child run a step was linked to', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'child-flow', {})
+    await service.setStepChildRunId(step.stepId, 'child-run')
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      'child-run'
+    )
+  })
+
+  test('the whole-run read returns it too, so a replay snapshot cannot drift', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'child-flow', {})
+    await service.setStepChildRunId(step.stepId, 'child-run')
+
+    const steps = (await service.listStepStates(runId)) ?? []
+
+    assert.equal(
+      steps.find((candidate) => candidate.stepName === 's1')?.childRunId,
+      'child-run'
+    )
+  })
+
+  test('a step with no child has none', async () => {
+    const runId = await seedRun()
+    await service.insertStepState(runId, 's1', 'rpc.fn', {})
+
+    assert.equal(
+      (await service.getStepState(runId, 's1')).childRunId,
+      undefined
+    )
+  })
+})
+
 describe('KyselyWorkflowService — step transitions stay consistent', () => {
   test('setStepResult writes the step row and its history row together', async () => {
     const runId = await seedRun()
@@ -226,16 +305,27 @@ describe('KyselyWorkflowService — step transitions stay consistent', () => {
     const runId = await seedRun()
     const step = await service.insertStepState(runId, 's1', 'rpc.fn', { x: 1 })
     await service.setStepRunning(step.stepId)
-    await service.setStepError(step.stepId, new Error('boom'))
+    await service.setStepError(
+      step.stepId,
+      Object.assign(new Error('boom'), {
+        name: 'Conflict',
+        code: 'BUSY',
+        status: 409,
+      })
+    )
 
     const state = await service.getStepState(runId, 's1')
     assert.equal(state.status, 'failed')
     assert.equal(state.error?.message, 'boom')
+    assert.equal(state.error?.name, 'Conflict')
+    assert.equal(state.error?.code, 'BUSY')
+    assert.equal(state.error?.status, 409)
 
     const history = await service.getRunHistory(runId)
     const latest = history.at(-1)
     assert.equal(latest?.status, 'failed')
     assert.equal(latest?.error?.message, 'boom')
+    assert.deepEqual(latest?.error, state.error)
     assert.ok(latest?.failedAt, 'failedAt was not stamped on history')
   })
 
@@ -376,6 +466,59 @@ describe('KyselyWorkflowService — crash recovery queries', () => {
       await (service as any).findStalledRunIds(longAgo(), 10),
       []
     )
+  })
+
+  describe('a step waiting on a sub-workflow', () => {
+    const waitingOn = async (
+      settle?: (childRunId: string) => Promise<void>
+    ) => {
+      const parentRunId = await seedRun('parent')
+      const childRunId = await seedRun('child')
+      const { stepId } = await service.insertStepState(
+        parentRunId,
+        'Child',
+        'child',
+        {}
+      )
+      await service.setStepRunning(stepId)
+      await service.setStepChildRunId(stepId, childRunId)
+      await settle?.(childRunId)
+      return parentRunId
+    }
+    const stalled = () => (service as any).findStalledRunIds(longAgo(), 10)
+
+    for (const status of [
+      'completed',
+      'failed',
+      'cancelled',
+      'compensated',
+      'compensation_failed',
+    ] as const) {
+      test(`a ${status} sub-workflow no longer holds its parent out of the sweep`, async () => {
+        const parentRunId = await waitingOn((childRunId) =>
+          service.updateRunStatus(childRunId, status)
+        )
+
+        assert.ok(
+          (await stalled()).includes(parentRunId),
+          'the parent waits forever on a sub-workflow that is over'
+        )
+      })
+    }
+
+    test('a sub-workflow still running does', async () => {
+      const parentRunId = await waitingOn()
+
+      assert.ok(!(await stalled()).includes(parentRunId))
+    })
+
+    test('a sub-workflow being unwound does', async () => {
+      const parentRunId = await waitingOn((childRunId) =>
+        service.updateRunStatus(childRunId, 'compensating')
+      )
+
+      assert.ok(!(await stalled()).includes(parentRunId))
+    })
   })
 
   test('scheduled steps come back from live runs only, oldest first, by the page', async () => {
@@ -701,6 +844,18 @@ describe('KyselyWorkflowService — claiming a step for execution', () => {
     )
   })
 
+  test('a step a worker already took is not put back to scheduled', async () => {
+    const runId = await seedRun()
+    const step = await service.insertStepState(runId, 's1', 'rpc.fn', { x: 1 })
+    await claim(runId, 's1')
+    await service.setStepScheduled(step.stepId)
+    assert.equal((await service.getStepState(runId, 's1')).status, 'running')
+
+    await service.setStepResult(step.stepId, { ok: true })
+    await service.setStepScheduled(step.stepId)
+    assert.equal((await service.getStepState(runId, 's1')).status, 'succeeded')
+  })
+
   test('a scheduled step is claimable, and only once', async () => {
     const runId = await seedRun()
     const step = await service.insertStepState(runId, 's1', 'rpc.fn', { x: 1 })
@@ -708,5 +863,49 @@ describe('KyselyWorkflowService — claiming a step for execution', () => {
 
     const claims = await Promise.all([claim(runId, 's1'), claim(runId, 's1')])
     assert.equal(claims.filter((c) => c !== null).length, 1)
+  })
+})
+
+describe('a run created under a caller-chosen id', () => {
+  test('is stored under that id', async () => {
+    const id = await service.createRun(
+      'wf',
+      {},
+      false,
+      'hash1',
+      { type: 'test' },
+      {
+        runId: 'chosen-id',
+      }
+    )
+    assert.equal(id, 'chosen-id')
+    assert.equal((await service.getRun('chosen-id'))?.workflow, 'wf')
+  })
+
+  test('a second create under the same id is refused, not a second row', async () => {
+    await service.createRun(
+      'wf',
+      {},
+      false,
+      'hash1',
+      { type: 'test' },
+      {
+        runId: 'chosen-id',
+      }
+    )
+    await assert.rejects(
+      service.createRun(
+        'wf',
+        {},
+        false,
+        'hash1',
+        { type: 'test' },
+        {
+          runId: 'chosen-id',
+        }
+      )
+    )
+    const rows = await db.selectFrom('workflowRuns').selectAll().execute()
+    assert.equal(rows.length, 1)
   })
 })

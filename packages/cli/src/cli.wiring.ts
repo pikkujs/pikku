@@ -8,7 +8,6 @@ import { pikkuTanStackStart } from './functions/runtimes/tanstack-start/pikku-co
 import { pikkuQueueService } from './functions/wirings/queue/pikku-command-queue-service.js'
 import { pikkuOpenAPI } from './functions/wirings/http/pikku-command-openapi.js'
 import { pikkuNext } from './functions/runtimes/nextjs/pikku-command-nextjs.js'
-import { pikkuEmails } from './functions/wirings/emails/pikku-command-emails.js'
 import { pikkuCLICommand, wireCLI } from '../.pikku/cli/pikku-cli-types.gen.js'
 import { wireAddon } from '../.pikku/addon/index.js'
 import { refCLI } from '../.pikku/function/index.js'
@@ -32,6 +31,7 @@ import { dbCheck } from './functions/commands/db-check.js'
 import { dbBaseline } from './functions/commands/db-baseline.js'
 import { dbExport } from './functions/commands/db-export.js'
 import { dbReset } from './functions/commands/db-reset.js'
+import { dbSeed } from './functions/commands/db-seed.js'
 import { dbAudit } from './functions/commands/db-audit.js'
 import { scopesAudit } from './functions/commands/scopes-audit.js'
 import { scopesPrune } from './functions/commands/scopes-prune.js'
@@ -142,11 +142,6 @@ import {
   renderPagesList,
   renderPagesScreenshot,
 } from './functions/commands/pages.js'
-import { pikkuEmailsInit } from './functions/commands/emails-init.js'
-import {
-  pikkuEmailsAdd,
-  pikkuEmailsCatalog,
-} from './functions/commands/emails-catalog.js'
 import { pikkuVersionsCheck } from './functions/commands/versions-check.js'
 import { pikkuVersionsUpdate } from './functions/commands/versions-update.js'
 import { pikkuUpdate } from './functions/commands/update.js'
@@ -156,7 +151,12 @@ import { pikkuNewWiring } from './functions/commands/new-wiring.js'
 import { pikkuNewMiddleware } from './functions/commands/new-middleware.js'
 import { pikkuNewPermission } from './functions/commands/new-permission.js'
 import { pikkuNewAddon } from './functions/commands/new-addon.js'
-import { pikkuAddonsAdd } from './functions/commands/addons.js'
+import {
+  pikkuAddonsAdd,
+  pikkuAddonsRemove,
+} from './functions/commands/addons.js'
+import { pikkuBackendNew } from './functions/commands/backend-new.js'
+import { enableAuth } from './functions/commands/enable-auth.js'
 import { pikkuAppNew, renderAppNew } from './functions/commands/app-new.js'
 import {
   appBuild,
@@ -184,6 +184,7 @@ import {
   pikkuInfoPermissions,
 } from './functions/commands/info.js'
 import {
+  enableAnalytics,
   enableRpc,
   enableScenarios,
   enableAgent,
@@ -194,11 +195,12 @@ import {
   enableWebhook,
 } from './functions/commands/enable.js'
 import {
-  enableOxlint,
-  renderEnableOxlint,
-} from './functions/commands/enable-oxlint.js'
+  enableLint,
+  renderEnableLint,
+} from './functions/commands/enable-lint.js'
 import { pikkuRealtime } from './functions/wirings/realtime/pikku-command-realtime.js'
 import { binary } from './functions/commands/binary.js'
+import { lint, renderLint } from './functions/commands/lint.js'
 import { deployPlan } from './functions/commands/deploy-plan.js'
 import { deployApply } from './functions/commands/deploy-apply.js'
 import { deployInfo } from './functions/commands/deploy-info.js'
@@ -227,7 +229,6 @@ import {
   pikkuMetaContext,
   pikkuMetaClients,
   pikkuMetaDb,
-  pikkuMetaEmails,
   pikkuMetaGrep,
   pikkuMetaScreens,
   pikkuMetaServices,
@@ -290,7 +291,7 @@ wireCLI({
     },
     strictMeta: {
       description:
-        "Fail the build when an AI agent's tool has no description, or when a pikkuPermission never uses its data (PKU586, otherwise a warning). Without a description the model is offered the tool under its own name, so these are quality gates rather than correctness ones — hence off by default. A 'title' does not satisfy it.",
+        "Fail the build when an AI agent's tool has no description, when a pikkuPermission never uses its data (PKU586), when a wireMessaging's platform has no `messaging` setup in any definePlugin (PKU372), when a wireTrigger no source fires (PKU374), when a wired trigger has no `description` (PKU376), when a webhook source has no `triggerSources` entry (PKU377), or when a trigger setup's `keys` step names a secret that is neither declared nor the source's credential (PKU378); each of the setup and trigger checks is a warning otherwise. Without a description the model is offered the tool under its own name, so these are quality gates rather than correctness ones — hence off by default. A 'title' does not satisfy it.",
       default: false,
     },
     tsc: {
@@ -458,6 +459,11 @@ wireCLI({
             "Set by a host: a platform services module (package or path) whose createPlatformServices runs over the services the build provides, and whose serverLifecycle runs around the app's. Repeat it to stack modules: they run in the order given. Refused by a provider that names its own modules",
           type: 'string[]',
         },
+        providerModules: {
+          description:
+            'Set by a host: <provider>=<package or path>, a deploy provider laid over deploy.providers for this run, so a provider the project does not install can be used without editing its files. A path is read from the project root. Repeat it for several providers',
+          type: 'string[]',
+        },
       },
     }),
     audit: pikkuCLICommand({
@@ -485,9 +491,14 @@ wireCLI({
       description:
         'Report which @pikku/* dependencies can be updated, and the peers those updates need. Reports only until --update is passed',
       options: {
+        codemods: {
+          description:
+            'Rewrite your source for breaking changes the update brings (an import that moved). --no-codemods skips them; without --update they only report',
+          default: true,
+        },
         update: {
           description:
-            'Write the new ranges into every package.json covered by the run. Without it, update only reports',
+            'Write the new ranges into every package.json covered by the run, and the codemods into your source. Without it, update only reports',
           default: false,
         },
         updatePeers: {
@@ -572,6 +583,15 @@ wireCLI({
               description: 'Release 1.0.0: the app is live and 0.x is over',
               default: false,
             },
+            local: {
+              description:
+                'Release from the current branch, counting from the last release committed on it; no remote is needed',
+              default: false,
+            },
+            since: {
+              description:
+                'With --local: count from this commit instead, for when what was prepared after it never shipped',
+            },
           },
         }),
       },
@@ -616,6 +636,11 @@ wireCLI({
             "Port for the dev server. Defaults to the port in the local environment's apiUrl, else 3000",
           short: 'p',
         },
+        host: {
+          description:
+            'Address to listen on. Defaults to 127.0.0.1; use 0.0.0.0 to be reachable from other machines or containers',
+          type: 'string',
+        },
         watch: {
           description: 'Watch for file changes and regenerate',
           default: true,
@@ -626,7 +651,7 @@ wireCLI({
         },
         coverage: {
           description:
-            'Collect V8 precise coverage in-process; snapshot/reset via the scenario coverage RPCs',
+            'Collect coverage in-process; snapshot/reset via the scenario coverage RPCs',
           default: false,
         },
         test: {
@@ -673,6 +698,11 @@ wireCLI({
           description: 'Port for the server',
           default: '3000',
           short: 'p',
+        },
+        host: {
+          description:
+            'Address to listen on. Defaults to 127.0.0.1; use 0.0.0.0 to be reachable from other machines or containers',
+          type: 'string',
         },
         backend: {
           description:
@@ -739,44 +769,6 @@ wireCLI({
       func: pikkuSchemas,
       description: 'Generate JSON schemas for function input/output types',
     }),
-    emails: {
-      description: 'Email template generation commands',
-      subcommands: {
-        init: pikkuCLICommand({
-          func: pikkuEmailsInit,
-          description:
-            'Scaffold emailTemplatesDir with starter locales, theme, partials, and a hello-world email',
-          options: {
-            force: {
-              description: 'Overwrite an existing email scaffold',
-            },
-          },
-        }),
-        catalog: pikkuCLICommand({
-          func: pikkuEmailsCatalog,
-          description:
-            'List the ready-made emails (invitation, magic link, password reset, receipt, welcome), or show one with its locale block and wiring',
-          parameters: '[name]',
-        }),
-        add: pikkuCLICommand({
-          func: pikkuEmailsAdd,
-          description:
-            'Copy a ready-made email into emailTemplatesDir and merge its copy into locales/en.json',
-          parameters: '<name>',
-          options: {
-            force: {
-              description:
-                'Overwrite template files and locale keys that already exist',
-            },
-          },
-        }),
-        generate: pikkuCLICommand({
-          func: pikkuEmails,
-          description:
-            'Generate typed email renderers and metadata from emailTemplatesDir in pikku.config.json',
-        }),
-      },
-    },
     webhooks: {
       description: 'Register webhook sources with their providers',
       subcommands: {
@@ -856,6 +848,10 @@ wireCLI({
                 'Apply migrations marked `-- pikku:destructive` (a migration that drops or rewrites data). Refused without it',
               default: false,
             },
+            allowDestructiveInside: {
+              description:
+                'As --allowDestructive, but only when the database is a SQLite file or embedded database inside this directory. `pikku ci` passes its worktree',
+            },
           },
         }),
         generate: pikkuCLICommand({
@@ -899,6 +895,23 @@ wireCLI({
               description:
                 'Stop after migrating, leaving the database empty. For working on an empty-state or onboarding flow the test data would hide',
               default: false,
+            },
+          },
+        }),
+        seed: pikkuCLICommand({
+          func: dbSeed,
+          description:
+            'Apply db/<engine>-dev-seed.sql to the current database. Only an empty database is seeded; use pikku db reset to start again. With --from <folder> it writes the records in <table>.json files instead, skipping slugs that already exist. Dev only — it refuses to run in production',
+          options: {
+            from: {
+              description:
+                'A folder of <table>.json files, each an array of records with a unique slug; a field set to { "ref": "<table>", "slug": "<slug>" } takes that record\'s id',
+              type: 'string',
+            },
+            tables: {
+              description:
+                'With --from: the tables the folder may write, comma separated. A file for any other table is refused',
+              type: 'string',
             },
           },
         }),
@@ -1352,19 +1365,30 @@ wireCLI({
         "The project's todo list: read what is open, file what was decided, claim a batch, ask what you need to know, tick items off, and route what runs next. Kept in the checkout",
       subcommands: { ...refCLI('changes:changesCommands') },
     },
+    lint: pikkuCLICommand({
+      func: lint,
+      render: renderLint,
+      description:
+        'Check that bun lint is set up with the rules Pikku requires, then run it. Exits non-zero on any error',
+    }),
     validate: pikkuCLICommand({
       func: validate,
       render: renderValidate,
       description:
         'Run every check that applies to this project — app structure, deploy readiness, type-checks, correctness checks, and the published file set of any addon it contains. Exits non-zero on any error',
       options: {
+        explain: {
+          description:
+            'Run no checks: list what is made by hand instead of with the component library, and the reason given for each',
+          default: false,
+        },
         codegen: {
           description: 'Run codegen first and report what it finds',
           default: false,
         },
         strict: {
           description:
-            'Release mode: asI18nStub calls, English written outside JSX and project-layout findings are errors, not warnings, and with --codegen, codegen runs with --strict-meta',
+            'Release mode: asI18nStub calls, English written outside JSX, project-layout findings and unfetched Git LFS pointers are errors, not warnings, and with --codegen, codegen runs with --strict-meta',
           default: false,
         },
         skipTypecheck: {
@@ -1469,6 +1493,11 @@ wireCLI({
             runId: {
               description:
                 'The id to record this run under in .pikku/scenario-runs, instead of a fresh one — so whoever started the run can follow it. Must not already exist',
+            },
+            platformServices: {
+              description:
+                'With --spawn, run the spawned `pikku dev` with this platform services module (package or path), as `pikku dev --platform-services` does: its createPlatformServices replaces local services before the app builds its own. Repeat it to stack modules, in the order given. A project whose core services live in a pikkuPlatformServices module needs it, or the server falls back to the defaults',
+              type: 'string[]',
             },
           },
         }),
@@ -1588,7 +1617,7 @@ wireCLI({
             apply: pikkuCLICommand({
               func: pikkuThemeApply,
               description:
-                'Write a theme from a preset with any colours, fonts, structure, page and ink over it, make it active, and re-brand emails/theme.json',
+                'Write a theme from a preset with any colours, fonts, structure, page and ink over it, and make it active',
               options: {
                 preset: {
                   description:
@@ -1811,7 +1840,7 @@ wireCLI({
             },
             registry: {
               description:
-                'Registry to search (default: the registry in pikku.config.json, else https://api.pikkustudio.app)',
+                'Registry to search (default: the registry in pikku.config.json, else https://api.appi.studio)',
             },
           },
         }),
@@ -1827,11 +1856,11 @@ wireCLI({
             },
             name: {
               description:
-                'For a spec: the addon name (defaults to the registry name, else the spec title)',
+                'The name to wire it under. A published addon defaults to its package name, and needs one to be wired a second time; a spec defaults to the registry name, else its title',
             },
             registry: {
               description:
-                'Registry to look a catalogue name up in (default: the registry in pikku.config.json, else https://api.pikkustudio.app)',
+                'Registry to look a catalogue name up in (default: the registry in pikku.config.json, else https://api.appi.studio)',
             },
             openapiHeader: {
               description:
@@ -1867,6 +1896,12 @@ wireCLI({
               default: true,
             },
           },
+        }),
+        remove: pikkuCLICommand({
+          func: pikkuAddonsRemove,
+          description:
+            'Remove an addon from this app: deletes the file that wires it, removes the package with the same package manager, and runs pikku all. Your data is kept: no tables are dropped and saved keys are not deleted. Refuses an addon that is not wired, or that another addon uses',
+          parameters: '<name>',
         }),
       },
     },
@@ -2018,6 +2053,22 @@ wireCLI({
     enable: {
       description: 'Enable Pikku features',
       subcommands: {
+        auth: pikkuCLICommand({
+          func: enableAuth,
+          description:
+            'Configure Better Auth on the backend without adding sign-in pages',
+          options: {
+            providers: {
+              type: 'string',
+              description:
+                'Comma-separated sign-in providers (google,email-password). Omit to review an existing setup.',
+            },
+          },
+        }),
+        analytics: pikkuCLICommand({
+          func: enableAnalytics,
+          description: 'Enable analytics ingestion',
+        }),
         rpc: pikkuCLICommand({
           func: enableRpc,
           description: 'Enable public RPC endpoint',
@@ -2032,23 +2083,23 @@ wireCLI({
         }),
         workflow: pikkuCLICommand({
           func: enableWorkflow,
-          description: 'Enable workflow workers',
+          description: 'Generate workflow HTTP routes for exposed workflows',
         }),
         events: pikkuCLICommand({
           func: enableEvents,
           description:
-            'Enable the realtime events channel + SSE stream (scaffolds events.gen.ts)',
+            'Enable events scaffolding. Wire authorized subscriptions and SSE explicitly',
         }),
         'mesh-rpc': pikkuCLICommand({
           func: enableMeshRpc,
           description:
             'Enable the mesh RPC queue worker + HTTP endpoint (scaffolds rpc-mesh.gen.ts)',
         }),
-        oxlint: pikkuCLICommand({
-          func: enableOxlint,
-          render: renderEnableOxlint,
+        lint: pikkuCLICommand({
+          func: enableLint,
+          render: renderEnableLint,
           description:
-            'Set up oxlint for validate: devDependencies, a config with the type-aware promise rules at error, and a lint script. Config and dependencies only, never source.',
+            'Set up linting: a [lint] section in bunfig.toml with the type-aware promise rules at error, and a lint script. Never touches source.',
           options: {
             dryRun: {
               description:
@@ -2071,6 +2122,17 @@ wireCLI({
           func: enableRemoteJobs,
           description:
             'Enable the remote job inbox routes for queue and scheduled work (scaffolds remote-jobs.gen.ts)',
+        }),
+      },
+    },
+    backend: {
+      description: 'Manage the named servers in backends',
+      subcommands: {
+        new: pikkuCLICommand({
+          func: pikkuBackendNew,
+          description:
+            'Add a backend. The first creates a functions package with SQLite.',
+          parameters: '<name>',
         }),
       },
     },
@@ -2298,7 +2360,7 @@ wireCLI({
             },
             registry: {
               description:
-                'Registry to look an --openapi name up in (default: the registry in pikku.config.json, else https://api.pikkustudio.app)',
+                'Registry to look an --openapi name up in (default: the registry in pikku.config.json, else https://api.appi.studio)',
             },
             openapiHeader: {
               description:
@@ -2393,7 +2455,7 @@ wireCLI({
     binary: pikkuCLICommand({
       func: binary,
       description:
-        'Compile a TypeScript entrypoint to a self-contained native binary using bun build --compile',
+        'Compile a TypeScript entrypoint with Bun AOT (Bun 1.5+). Set PIKKU_COMPILE_AOT=0 for JIT.',
       options: {
         compileTarget: {
           description:
@@ -2427,6 +2489,11 @@ wireCLI({
                 "Set by a host: a platform services module (package or path) whose createPlatformServices runs over the services the build provides, and whose serverLifecycle runs around the app's. Repeat it to stack modules: they run in the order given. Refused by a provider that names its own modules",
               type: 'string[]',
             },
+            providerModules: {
+              description:
+                'Set by a host: <provider>=<package or path>, a deploy provider laid over deploy.providers for this run, so a provider the project does not install can be used without editing its files. A path is read from the project root. Repeat it for several providers',
+              type: 'string[]',
+            },
           },
         }),
         apply: pikkuCLICommand({
@@ -2458,6 +2525,11 @@ wireCLI({
             platformServices: {
               description:
                 "Set by a host: a platform services module (package or path) whose createPlatformServices runs over the services the build provides, and whose serverLifecycle runs around the app's. Only a build reads it, so it has no effect with --fromPlan. Repeat it to stack modules: they run in the order given. Refused by a provider that names its own modules",
+              type: 'string[]',
+            },
+            providerModules: {
+              description:
+                'Set by a host: <provider>=<package or path>, a deploy provider laid over deploy.providers for this run, so a provider the project does not install can be used without editing its files. A path is read from the project root. Repeat it for several providers',
               type: 'string[]',
             },
           },
@@ -2533,8 +2605,8 @@ wireCLI({
     graph: pikkuCLICommand({
       func: pikkuGraph,
       description:
-        'Show one function joined to the rest of the meta: what calls it (routes, channels, schedulers, queues, triggers, MCP, CLI, workflow steps, agent tools, other functions), what it calls, and the permissions and middleware that gate it. Add --json for the full record.',
-      parameters: '<functionId>',
+        'Show one function joined to the rest of the meta: what calls it (routes, channels, schedulers, queues, triggers, MCP, CLI, workflow steps, agent tools, other functions), what it calls, and the permissions and middleware that gate it. Use pikku graph asset image/png for harnesses that accept or produce that media type. Add --json for the full record.',
+      parameters: '<functionId> [mediaType]',
     }),
     meta: {
       description: 'Inspect project metadata in machine-readable form',
@@ -2542,7 +2614,7 @@ wireCLI({
         context: pikkuCLICommand({
           func: pikkuMetaContext,
           description:
-            'A short map of the project: tables, workflows, permissions, screens, emails, one line per function. --json or --full gives the whole planner document',
+            'A short map of the project: tables, workflows, permissions, screens, one line per function. --json or --full gives the whole planner document',
           options: {
             full: {
               description: 'Print the full JSON document',
@@ -2554,7 +2626,7 @@ wireCLI({
         grep: pikkuCLICommand({
           func: pikkuMetaGrep,
           description:
-            'Search the whole project: functions, workflows, wires, permissions, middleware, clients, tables and columns, screens, services, emails, translations, models. Terms are word-aware and any can match: `invit` finds `invitation`, `a|b` means either',
+            'Search the whole project: functions, workflows, wires, permissions, middleware, clients, tables and columns, screens, services, translations, models. Terms are word-aware and any can match: `invit` finds `invitation`, `a|b` means either',
           parameters: '<terms...>',
         }),
         db: pikkuCLICommand({
@@ -2572,11 +2644,6 @@ wireCLI({
           func: pikkuMetaServices,
           description:
             "The project's session fields, declared services and auth setup",
-        }),
-        emails: pikkuCLICommand({
-          func: pikkuMetaEmails,
-          description:
-            'Email templates with the data each takes, and their locales',
         }),
         clients: pikkuCLICommand({
           func: pikkuMetaClients,

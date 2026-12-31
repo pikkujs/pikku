@@ -1,6 +1,8 @@
 package visit
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -46,6 +48,9 @@ func (s *Context) addWireTrigger(node, obj *ast.Node) {
 	name := tsutil.GetPropertyValue(obj, "name").AsString()
 	cm := s.wireMetaData(obj, "Trigger", name)
 	if cm.disabled {
+		if name != "" {
+			s.State.Triggers.AddDisabledTrigger(name)
+		}
 		return
 	}
 	funcInit := s.getPropertyAssignmentInitializer(obj, "func", true)
@@ -69,6 +74,7 @@ func (s *Context) addWireTrigger(node, obj *ast.Node) {
 	var o jsObject
 	o.set("pikkuFuncId", pikkuFuncId)
 	o.set("name", name)
+	o.set("title", nilIfNil(cm.title))
 	o.setCommon(cm)
 	o.set("middleware", middlewareValue(middleware))
 	s.State.Triggers.Meta.Set(name, o.raw())
@@ -84,6 +90,7 @@ func (s *Context) addWireTriggerSource(node, obj *ast.Node) {
 		s.Log.Critical(diag.MissingFunc, fmt.Sprintf("No valid 'func' property for trigger source '%s'.", name))
 		return
 	}
+	s.State.Triggers.AddListenerSource(name)
 	if ast.IsIdentifier(funcInit) {
 		var o jsObject
 		o.set("name", name)
@@ -135,11 +142,13 @@ func (s *Context) addWireTriggerWebhookSource(node, obj *ast.Node) {
 		route = propValue(v)
 	}
 	events := []string{}
+	var eventSchemas jsObject
 	if init := s.getPropertyAssignmentInitializer(obj, "events", false); init != nil {
 		for _, p := range s.Checker.GetPropertiesOfType(s.Checker.GetTypeAtLocation(init)) {
 			events = append(events, p.Name)
 		}
 		sort.Strings(events)
+		eventSchemas = s.registerWebhookEventSchemas(name, unwrapAllWrappers(init), events)
 	}
 
 	var o jsObject
@@ -147,6 +156,9 @@ func (s *Context) addWireTriggerWebhookSource(node, obj *ast.Node) {
 	o.set("method", method)
 	o.set("route", route)
 	o.set("events", events)
+	if len(eventSchemas.rec.Keys()) > 0 {
+		o.set("eventSchemas", eventSchemas.raw())
+	}
 	for _, step := range webhookSourceSteps {
 		init := s.getPropertyAssignmentInitializer(obj, step, true)
 		if init == nil {
@@ -200,6 +212,81 @@ func (s *Context) addWireTriggerWebhookSource(node, obj *ast.Node) {
 	c.set("sourceFile", file)
 	s.State.Credentials.Files.Add(file)
 	s.State.Credentials.Definitions = append(s.State.Credentials.Definitions, c.raw())
+}
+
+// registerWebhookEventSchemas registers the schema each event of a webhook
+// source's `events` names, the way a function's `input` schema is registered,
+// so Studio can say what a message carries. It returns event -> schema name,
+// in the order of `events`. An event whose schema is not an identifier (an
+// inline call) is left out with a warning.
+func (s *Context) registerWebhookEventSchemas(source string, events *ast.Node, order []string) jsObject {
+	var out jsObject
+	if !ast.IsObjectLiteralExpression(events) {
+		return out
+	}
+	byEvent := map[string]*ast.Node{}
+	for _, p := range events.Properties() {
+		switch {
+		case ast.IsShorthandPropertyAssignment(p):
+			byEvent[p.Name().Text()] = p.Name()
+		case ast.IsPropertyAssignment(p) && (ast.IsIdentifier(p.Name()) || ast.IsStringLiteral(p.Name())):
+			byEvent[p.Name().Text()] = p.Initializer()
+		}
+	}
+	tm := s.TypesMap()
+	for _, event := range order {
+		init := byEvent[event]
+		switch {
+		case init == nil:
+		case ast.IsIdentifier(init):
+			ref := s.resolveSchemaRefOpt(init, "", true)
+			if ref == nil {
+				// A schema whose vendor cannot be traced (a hand-written
+				// `~standard` object, an unknown library, an `any`) is still a valid
+				// StandardSchemaV1 for the runtime, so it is not a build error.
+				s.Log.Diagnostic(diag.Warn, diag.InlineSchema, fmt.Sprintf(
+					"Webhook source '%s' event '%s' names the schema '%s', whose vendor (zod, valibot, arktype or @effect/schema) cannot be determined, so Studio cannot show what the event carries. The event is still dispatched and validated at runtime.",
+					source, event, init.Text()))
+				continue
+			}
+			schemaName := s.webhookEventSchemaName(source, event)
+			s.State.SchemaLookup.Set(schemaName, *ref)
+			tm.AddCustomType(schemaName, "unknown", nil)
+			out.set(event, schemaName)
+		case ast.IsCallExpression(init):
+			s.Log.Diagnostic(diag.Warn, diag.InlineSchema, fmt.Sprintf(
+				"Webhook source '%s' declares the schema of event '%s' inline, so Studio cannot show what it carries. Extract it to an exported variable and use: '%s': <variable>",
+				source, event, event))
+		}
+	}
+	return out
+}
+
+// webhookEventSchemaName is `<Source><Event>Event`. Different pairs can spell
+// the same name (`bank`+`payment.received`, `bank-payment`+`received`), and a
+// registered schema or a user type of that name must not be overwritten, so a
+// taken name gets a short digest of the source and event.
+func (s *Context) webhookEventSchemaName(source, event string) string {
+	name := tsutil.FuncIdToTypeName(source+" "+event) + "Event"
+	if !s.State.SchemaLookup.Has(name) {
+		if _, taken := s.TypesMap().CustomType(name); !taken {
+			return name
+		}
+	}
+	sum := sha256.Sum256([]byte(source + "\x00" + event))
+	return name + "_" + hex.EncodeToString(sum[:])[:8]
+}
+
+// unwrapAllWrappers strips parentheses, `as`, `satisfies` and `!` in any order,
+// so `({...} as X)` reaches the object literal.
+func unwrapAllWrappers(n *ast.Node) *ast.Node {
+	for {
+		inner := tsutil.UnwrapNonNullParens(tsutil.UnwrapAs(n))
+		if inner == n {
+			return n
+		}
+		n = inner
+	}
 }
 
 var webhookVerifyKinds = []string{"hmac", "token", "publicKey"}
@@ -270,15 +357,19 @@ func (s *Context) ValidateWebhookSourceTriggers() {
 		}
 	})
 	for _, trigger := range s.State.Triggers.Meta.Keys() {
-		colon := strings.Index(trigger, ":")
-		if colon < 0 {
-			continue
+		// A source name may hold a colon (`acme:eu` fires `acme:eu:ping`): the
+		// longest source name that prefixes the trigger is the one it addresses.
+		sourceName := ""
+		for name := range sources {
+			if strings.HasPrefix(trigger, name+":") && len(name) > len(sourceName) {
+				sourceName = name
+			}
 		}
-		source, ok := sources[trigger[:colon]]
+		source, ok := sources[sourceName]
 		if !ok || len(source.Events) == 0 {
 			continue
 		}
-		event := trigger[colon+1:]
+		event := trigger[len(sourceName)+1:]
 		found := false
 		for _, e := range source.Events {
 			found = found || e == event

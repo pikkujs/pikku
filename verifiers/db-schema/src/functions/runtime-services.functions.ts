@@ -13,8 +13,24 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { wireHTTP } from '#pikku/http'
 
 export const runtimeServices = pikkuSessionlessFunc<{}, string[]>({
-  func: async ({ workflowService, agentStorage, scopeService }) =>
-    [workflowService, agentStorage, scopeService]
+  // This inventory checks the whole services, regardless of provider name.
+  dynamicServices: ['graph', 'timeSeries'],
+  func: async ({
+    workflowService,
+    agentStorage,
+    scopeService,
+    aiGatewayService,
+    graph,
+    timeSeries,
+  }) =>
+    [
+      workflowService,
+      agentStorage,
+      scopeService,
+      aiGatewayService,
+      graph,
+      timeSeries,
+    ]
       .filter(Boolean)
       .map(() => 'wired'),
 })

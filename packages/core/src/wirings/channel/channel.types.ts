@@ -29,6 +29,7 @@ import type {
   CorePikkuFunctionSessionless,
   CorePikkuPermission,
 } from '../../function/functions.types.js'
+import type { RoomDefinition, RoomInput } from './define-room.js'
 import type { TraceContext } from '../../trace.js'
 
 /** Options for running a channel connection. They mean the same as the matching {@link RunHTTPWiringOptions}. */
@@ -82,8 +83,8 @@ export interface ChannelMeta {
    * traffic it was never protecting.
    */
   auth?: boolean
-  /** Set when the channel was wired by a gateway rather than declared directly. */
-  gateway?: boolean
+  /** Set when the channel was wired by a messaging rather than declared directly. */
+  messaging?: boolean
   summary?: string
   description?: string
   errors?: string[]
@@ -116,13 +117,19 @@ export type CoreChannel<
     CorePikkuPermission<unknown>,
     CorePikkuMiddleware
   >,
-  PikkuPermission = CorePikkuPermission<ChannelData>,
+  PikkuPermission = CorePikkuPermission<RoomInput>,
   PikkuMiddleware = CorePikkuMiddleware,
 > = {
   /** Unique across the project. It is how the channel is addressed in `pikku meta` and by the generated client. */
   name: string
   /** The path a client opens the socket on. */
   route: Channel
+  /** Ping idle local WebSockets after 10s and close after 30s of silence by default. */
+  heartbeat?: boolean | { interval?: string; timeout?: string }
+  /** Recover an authenticated channel until its heartbeat deadline. Requires a stable sessionId and sessionStore. */
+  resume?: boolean
+  /** Room definitions available on this local channel. Membership always requires a user session. */
+  rooms?: readonly RoomDefinition<PikkuPermission>[]
   /** Runs once when a client connects, before any message. Its return value is sent as the first message. */
   onConnect?:
     | ChannelConnect
@@ -152,9 +159,9 @@ export type CoreChannel<
         }
     >
   >
-  /** Wraps the connection: it runs on connect, where the session is established, not on every message. */
+  /** Runs before each incoming message handler, ahead of any middleware on that handler. */
   middleware?: PikkuMiddleware[]
-  /** Wraps every message, which is where per-message concerns like rate limiting belong. */
+  /** Wraps outgoing `channel.send` calls and handler replies. Binary frames bypass this chain. */
   channelMiddleware?: Array<
     CorePikkuChannelMiddleware | CorePikkuChannelMiddlewareFactory
   >
@@ -181,9 +188,8 @@ export type ChannelRemote = (funcName: string, data?: any) => Promise<any>
 /**
  * The `channel` part of a function's wire when it runs on a channel: the connection's id and opening data, ways to send to and close it, per-connection state, and `remote` to call the peer.
  *
- * In serverless runtimes `setState`/`getState` go through the {@link ChannelStore},
- * so state survives between invocations; elsewhere it lives in memory for the
- * connection's lifetime.
+ * Serverless and resumable local channels use {@link ChannelStore} for state.
+ * Ordinary local channels keep state for the lifetime of the socket.
  */
 export interface PikkuChannel<
   OpeningData,
@@ -191,6 +197,13 @@ export interface PikkuChannel<
   Remote extends (...args: any[]) => any = ChannelRemote,
 > {
   channelId: string
+  /** Room assertions are scoped to this local authenticated connection. */
+  rooms?: {
+    get(
+      roomId: string,
+      instanceId: string
+    ): { locks: { assertOwnership(key: string): Promise<number> } }
+  }
   // Query parameters or url parameters the channel was created with.
   openingData: OpeningData
   // Fails once the stream has been closed.

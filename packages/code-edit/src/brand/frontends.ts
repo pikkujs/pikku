@@ -5,11 +5,25 @@ export type BrandFrontend = { name: string; dir: string; primary: boolean }
 
 export type FrontendConfig = Record<string, { cwd: string; primary?: boolean }>
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.git', '.pikku', '.output', '.tanstack'])
-const VITE_CONFIGS = ['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs']
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  '.git',
+  '.pikku',
+  '.output',
+  '.tanstack',
+])
+const VITE_CONFIGS = [
+  'vite.config.ts',
+  'vite.config.mts',
+  'vite.config.js',
+  'vite.config.mjs',
+]
 
 const isFrontendDir = (dir: string) =>
-  VITE_CONFIGS.some((f) => existsSync(join(dir, f))) || existsSync(join(dir, 'index.html'))
+  VITE_CONFIGS.some((f) => existsSync(join(dir, f))) ||
+  existsSync(join(dir, 'index.html'))
 
 function scan(dir: string, depth: number, out: string[]): void {
   if (depth > 0 && isFrontendDir(dir)) {
@@ -24,13 +38,21 @@ function scan(dir: string, depth: number, out: string[]): void {
     return
   }
   for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue
+    if (
+      !entry.isDirectory() ||
+      entry.name.startsWith('.') ||
+      SKIP_DIRS.has(entry.name)
+    )
+      continue
     scan(join(dir, entry.name), depth + 1, out)
   }
 }
 
 /** The configured frontends, else every directory under the workspace holding a vite config or an index.html. */
-export function findFrontends(workspaceRoot: string, configured?: FrontendConfig): BrandFrontend[] {
+export function findFrontends(
+  workspaceRoot: string,
+  configured?: FrontendConfig
+): BrandFrontend[] {
   if (configured && Object.keys(configured).length) {
     return Object.entries(configured).map(([name, f]) => ({
       name,
@@ -48,11 +70,18 @@ export function findFrontends(workspaceRoot: string, configured?: FrontendConfig
 }
 
 /** The frontend named by path or basename; with no name, the primary or the only one. */
-export function pickFrontend(frontends: BrandFrontend[], name?: string): BrandFrontend {
+export function pickFrontend(
+  frontends: BrandFrontend[],
+  name?: string
+): BrandFrontend {
   if (name) {
-    const hit = frontends.find((f) => f.name === name || basename(f.dir) === name)
+    const hit = frontends.find(
+      (f) => f.name === name || basename(f.dir) === name
+    )
     if (!hit) {
-      throw new Error(`No frontend "${name}". Available: ${frontends.map((f) => f.name).join(', ') || 'none'}`)
+      throw new Error(
+        `No frontend "${name}". Available: ${frontends.map((f) => f.name).join(', ') || 'none'}`
+      )
     }
     return hit
   }

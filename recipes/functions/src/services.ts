@@ -1,12 +1,8 @@
 import {
-  ConsoleLogger,
   InMemorySessionStore,
   LocalCredentialService,
-  LocalSecretService,
-  LocalVariablesService,
   QueueWebhookService,
 } from '@pikku/core/services'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
 import { JoseJWTService } from '@pikku/jose'
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
 import { TodoStore } from './services/store.service.js'
@@ -17,11 +13,7 @@ import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
  */
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const variables = existingServices?.variables || new LocalVariablesService()
-    const logger = new ConsoleLogger()
-
-    const schema = new CFWorkerSchemaService(logger)
-    const secrets = new LocalSecretService(variables)
+    const { variables, logger, schema, secrets } = existingServices
 
     let metaService = existingServices?.metaService
     if (requiredSingletonServices.metaService) {
@@ -60,9 +52,8 @@ export const createSingletonServices = pikkuServices(
       agentRunner: existingServices?.agentRunner,
       agentRunState: existingServices?.agentRunState,
       agentRunService: existingServices?.agentRunService,
-      // The runtime installs the event hub's publisher and registry.
+      // The runtime installs the event hub's publisher.
       eventHub: existingServices?.eventHub,
-      eventHubRegistry: existingServices?.eventHubRegistry,
       workflowService: existingServices?.workflowService,
       workflowRunService: existingServices?.workflowRunService,
       queueService,

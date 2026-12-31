@@ -10,6 +10,7 @@ import { databaseContext } from '../db/db-context.js'
 import { workspaceRoot } from '../../utils/workspace-root.js'
 import {
   agentRows,
+  modelRows,
   agentRunnerFacts,
   agentSummaries,
   layoutFacts,
@@ -23,8 +24,6 @@ import {
   type MetaRow,
   dbColumnRows,
   dbTableRows,
-  emailLocales,
-  emailRows,
   formatCompactContext,
   formatMetaMatches,
   formatMetaRows,
@@ -73,6 +72,7 @@ const frontendDirs = (config: any): string[] => {
   const appsDir = join(config.rootDir, 'apps')
   return existsSync(appsDir)
     ? readdirSync(appsDir)
+        .sort()
         .map((app) => join(appsDir, app))
         .filter((dir) => existsSync(join(dir, 'src')))
     : []
@@ -104,6 +104,7 @@ const readProjectFacts = async (config: any, state: any): Promise<string[]> => {
   return formatProjectFacts({
     agents: agentSummaries(state.agents?.agentsMeta),
     models: config.models ?? {},
+    modelDefinitions: state.agents?.models,
     configFile: config.configFile
       ? relative(rootDir, config.configFile)
       : 'pikku.config.json',
@@ -129,19 +130,18 @@ const readProjectFacts = async (config: any, state: any): Promise<string[]> => {
   })
 }
 
-const emailsDirOf = (config: any): string =>
-  resolve(config.rootDir, config.emailTemplatesDir || 'emails')
-
-/** Translation folders: each frontend's `messages`, plus the emails' locales. */
+/** Translation folders: each frontend's `messages`, plus the emails package's. */
 const messageDirs = (config: any): string[] => {
   const appsDir = join(config.rootDir, 'apps')
   const apps = existsSync(appsDir)
-    ? readdirSync(appsDir).map((app) => join(appsDir, app))
+    ? readdirSync(appsDir)
+        .sort()
+        .map((app) => join(appsDir, app))
     : []
   return [
     ...new Set([
       ...[...frontendDirs(config), ...apps].map((dir) => join(dir, 'messages')),
-      join(emailsDirOf(config), 'locales'),
+      join(config.rootDir, 'packages', 'emails', 'messages'),
     ]),
   ]
 }
@@ -281,7 +281,7 @@ export const pikkuMetaWorkflowsList = pikkuSessionlessFunc<{}, void>({
       name: wf.name ?? id,
       description: wf.description ?? null,
     }))
-    // Graph workflows (pikkuWorkflowGraph, e.g. from `pikku import n8n`) live in
+    // Graph workflows (pikkuFlow, e.g. from `pikku import n8n`) live in
     // graphMeta, not meta; list the ones that are not also a function workflow.
     for (const [id, g] of Object.entries(
       (state.workflows as any)?.graphMeta ?? {}
@@ -678,9 +678,6 @@ export const pikkuMetaContext = pikkuSessionlessFunc<{ full?: boolean }, void>({
           wires: summary.wires,
           tables: tables.map(({ table }) => table),
           screens: readScreens(config),
-          emails: emailRows(emailsDirOf(config), config.rootDir).map(
-            (row) => row.name
-          ),
           // Extras: a project they cannot be read from still gets its map.
           facts: await readProjectFacts(config, state).catch((error) => {
             logger.warn(`Project facts left out: ${error.message}`)
@@ -759,24 +756,6 @@ export const pikkuMetaServices = pikkuSessionlessFunc<{}, void>({
   },
 })
 
-/** Email templates with the data each takes, and the locales they come in. */
-export const pikkuMetaEmails = pikkuSessionlessFunc<{}, void>({
-  func: async ({ config, logger }) => {
-    const emailsDir = emailsDirOf(config)
-    const rows = emailRows(emailsDir, config.rootDir)
-    const locales = emailLocales(emailsDir)
-    printRows(
-      [
-        ...rows,
-        ...(locales.length > 0
-          ? [{ kind: 'locales', name: 'locales', detail: locales.join(', ') }]
-          : []),
-      ],
-      logger
-    )
-  },
-})
-
 /** Everything `pikku meta grep` searches, as the rows every listing shares. */
 const readProjectRows = async (
   getInspectorState: () => Promise<any>,
@@ -810,8 +789,6 @@ const readProjectRows = async (
     join(config.outDir, 'db', 'schema.gen.ts')
   )
   const tables = (await readDbTables(config)) ?? []
-  const emailsDir = emailsDirOf(config)
-
   return [
     ...definitions('function', functions),
     ...addonFunctions,
@@ -839,10 +816,10 @@ const readProjectRows = async (
     ]),
     ...readScreens(config),
     ...readServiceRows(state, config),
-    ...emailRows(emailsDir, config.rootDir),
     ...messageDirs(config).flatMap((dir) =>
       translationRows(dir, config.rootDir)
     ),
+    ...modelRows(state.agents?.models ?? {}),
     ...Object.entries(config.models ?? {}).map(([alias, model]) => ({
       kind: 'model',
       name: alias,

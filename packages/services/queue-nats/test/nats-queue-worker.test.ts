@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mapPikkuWorkerToNats } from '../src/nats-queue-worker.js'
+import { wireQueueWorker, failedQueueRegistrations } from '@pikku/core/queue'
+import { pikkuState, resetPikkuState } from '@pikku/core/state'
+import {
+  mapPikkuWorkerToNats,
+  NatsQueueWorkers,
+} from '../src/nats-queue-worker.js'
 
 test('parallelism maps to max_ack_pending, never to a batch size', () => {
   const config = mapPikkuWorkerToNats({ batchSize: 25 })
@@ -44,4 +49,43 @@ test('ack_wait defaults to pg-boss parity (900s), never the 30s server default',
     5_000 * 1_000_000,
     'an explicit lockDuration still wins'
   )
+})
+
+test('registerQueues reports the queue whose consumer could not be created', async () => {
+  resetPikkuState()
+  pikkuState(null, 'queue', 'meta')['rejected'] = {
+    pikkuFuncId: 'queue_rejected',
+    name: 'rejected',
+  }
+  pikkuState(null, 'function', 'meta')['queue_rejected'] = {
+    pikkuFuncId: 'queue_rejected',
+    inputSchemaName: null,
+    outputSchemaName: null,
+    sessionless: true,
+    middleware: undefined,
+    permissions: undefined,
+  }
+  wireQueueWorker({
+    name: 'rejected',
+    func: { func: async () => {}, auth: false },
+  })
+
+  const jsm = {
+    consumers: {
+      add: async () => {
+        throw new Error('JetStream not enabled for account')
+      },
+    },
+  }
+  const logger = { info() {}, warn() {}, error() {}, debug() {} } as never
+
+  const workers = new NatsQueueWorkers({} as never, jsm as never, 's', 'p')
+  const result = await workers.registerQueues(logger)
+
+  const failures = failedQueueRegistrations(result)
+  assert.deepEqual(
+    failures.map(({ queue }) => queue),
+    ['rejected']
+  )
+  assert.match(String(failures[0]!.error), /JetStream not enabled/)
 })

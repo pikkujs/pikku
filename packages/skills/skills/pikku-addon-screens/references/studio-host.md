@@ -23,7 +23,7 @@ Place it at `packages/addons/<name>/`, package name `@pikkustudio/addon-<name>`,
   and a block `"studio": { "addon": "<name>", "ui": "./src", "messages": "./messages/{locale}.json" }`. `studio.addon` is required, or gen-addons throws.
   `ui` is the folder Tailwind scans; `messages` is how the catalog is merged.
 - `tsconfig.json`: add `"types": ["node"]` and exclude `src/screens/**`, `src/screens.ts` (screens use Studio-only aliases such as `@/i18n/messages`).
-- Also copy from diffui: `LICENSE`, `tsconfig.i18n.json` (+ the `tsc:i18n` script `tsc --noEmit -p tsconfig.i18n.json`), `.oxlintrc.json` (lint was not run).
+- Also copy from diffui: `LICENSE`, `tsconfig.i18n.json` (+ the `tsc:i18n` script `tsc --noEmit -p tsconfig.i18n.json`), `bunfig.toml` (lint was not run).
 - `wire/<name>.addon.ts`: the template's file with its import line replaced by exactly `import { wireAddon } from '@project/functions/.pikku/addon/pikku-addon-types.gen.js'`.
 - `tsconfig.json` and `tsconfig.i18n.json` in diffui match the skeleton's (plus the `types`/exclude edit above); `messages/` ships `en.json` and, in diffui, `de.json` and `ar.json`; `en.json` alone builds (other locales are only warnings).
 - Screens may import blocks from `@pikkustudio/blocks/blocks/*` (`Page`, `PageHead`, `EmptyState`, ...); spindle and inbox do. Prefer them to raw elements: diffui's lint config forbids raw `div`/`p`/`h1` in screens.
@@ -64,17 +64,17 @@ gen-addons prints `Studio app takes spindle, diffui, <name>` on success. Never h
 
 ## gen-addons errors (host side)
 
-| Error | Fix |
-| --- | --- |
-| `... is linked but its package.json has no "studio": { "addon": ... }` | add the `studio` block |
-| `... has not been built: dist/.pikku/... does not exist` | `bun run build` in the addon |
-| `The nav names the icon "x", which lucide-react does not have` | kebab-case lucide icon name |
-| `... clashes with core screen /x: both are at /x` | another path (only first-party addons can set `replaces`) |
-| `... claims the reserved path /x` | reserved first segments: `sign-in connect p addons add-ons` and the core's unscoped ones |
-| `... is scope A, but ... puts /seg in scope B` | screens under one first segment share one `scope` |
-| `... sets needsApp` on a non-project screen | `needsApp` is for `scope: 'project'` |
-| vite: cannot find `@pikkustudio/addon-<name>/screens/X` | `bun install` (workspace symlink) |
-| screen 404s or never shows | viewer lacks the screen's `scopes`, or `studio:account` has not answered |
+| Error                                                                  | Fix                                                                                      |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `... is linked but its package.json has no "studio": { "addon": ... }` | add the `studio` block                                                                   |
+| `... has not been built: dist/.pikku/... does not exist`               | `bun run build` in the addon                                                             |
+| `The nav names the icon "x", which lucide-react does not have`         | kebab-case lucide icon name                                                              |
+| `... clashes with core screen /x: both are at /x`                      | another path (only first-party addons can set `replaces`)                                |
+| `... claims the reserved path /x`                                      | reserved first segments: `sign-in connect p addons add-ons` and the core's unscoped ones |
+| `... is scope A, but ... puts /seg in scope B`                         | screens under one first segment share one `scope`                                        |
+| `... sets needsApp` on a non-project screen                            | `needsApp` is for `scope: 'project'`                                                     |
+| vite: cannot find `@pikkustudio/addon-<name>/screens/X`                | `bun install` (workspace symlink)                                                        |
+| screen 404s or never shows                                             | viewer lacks the screen's `scopes`, or `studio:account` has not answered                 |
 
 URL by scope: `studio` -> `/<path>`, `team` -> `/<team>/<path>`, `project` -> `/<team>/<project>[/<target>]/<path>`.
 

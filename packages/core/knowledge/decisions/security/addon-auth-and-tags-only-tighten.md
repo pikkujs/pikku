@@ -10,7 +10,7 @@ tags: addon, auth, tags, authorization
 `wireAddon({ auth, tags })` was read only by `resolveAddonFunction` in
 `rpc-runner.ts`, which covers the `namespace:function` RPC form alone. Every
 direct wiring — the inspector writes the addon's package name onto http,
-channel, schedule, queue, cli, trigger, gateway and mcp wirings — reached
+channel, schedule, queue, cli, trigger, messaging and mcp wirings — reached
 `runPikkuFunc` with a `packageName` and neither value. That is the same hole
 [addon scopes](./addon-scopes-are-resolved-where-the-function-runs.md) had, and
 it is closed the same way: `runPikkuFunc` resolves both from the addon config.

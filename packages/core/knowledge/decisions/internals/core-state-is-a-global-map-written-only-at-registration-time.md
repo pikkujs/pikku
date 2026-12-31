@@ -9,7 +9,7 @@ tags: core
 
 `packages/core/src/pikku-state.ts` keeps every registry Pikku has —
 functions, HTTP routes, channels, schedulers, queues, workflows, triggers, MCP
-tools, agents, gateways, CLI programs, middleware groups, permissions, schemas
+tools, agents, messaging, CLI programs, middleware groups, permissions, schemas
 and error definitions — in a single `Map<string, PikkuPackageState>` hung off
 `globalThis` under `Symbol('@pikku/core/state')`. `pikkuState(packageName, type,
 content, value?)` is the only accessor; `PikkuPackageState` in

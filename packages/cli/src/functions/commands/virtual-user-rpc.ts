@@ -6,10 +6,7 @@ import {
 import { PikkuError } from '@pikku/core/errors'
 
 import { resolveVirtualUsers } from '../../utils/resolve-virtual-users.js'
-import {
-  resolveStatementMint,
-  runtimeDirOf,
-} from '../../utils/virtual-user-signer.js'
+import { resolveStatementMint } from '../../utils/virtual-user-signer.js'
 import { primaryFrontendName, resolveEnvironment } from './environment.js'
 
 const unreachable = (error: unknown): boolean => {
@@ -87,7 +84,7 @@ export const virtualUserRpc = pikkuSessionlessFunc<
         signInPath: env.signInPath,
         mint: await resolveStatementMint(variables, {
           apiUrl: env.apiUrl,
-          runtimeDir: runtimeDirOf(config),
+          runtimeDir: config.runtimeDir,
           what: 'an RPC call',
         }),
       }),

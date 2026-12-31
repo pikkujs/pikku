@@ -59,18 +59,38 @@ describe('shellLauncher', () => {
     expect(readFileSync(join(logDir, log!), 'utf8')).toBe('7 x\n')
   })
 
+  test('an agent whose log cannot be written still runs to its end', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'pikku-agent-'))
+    dirs.push(cwd)
+    const run = await shellLauncher('sleep 0.2; echo done > done.txt', {
+      logDir: join(cwd, 'logs'),
+    }).start({
+      cwd,
+      env: {},
+      prompt: '',
+      // A folder that does not exist, so opening the log fails.
+      change: { ...change(cwd), id: 'missing/7' },
+      kind: 'build',
+    })
+    const exit = await new Promise<AgentExit>((done) => run.onExit(done))
+    expect(exit.code).toBe(0)
+    expect(existsSync(join(cwd, 'done.txt'))).toBe(true)
+  })
+
   test('a stop takes the processes the agent started with it', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'pikku-agent-'))
     dirs.push(cwd)
     const run = await shellLauncher('sleep 30 & echo $! > child.pid; wait', {
       killGraceMs: 200,
     }).start({ cwd, env: {}, prompt: '', change: null, kind: 'repair' })
-    for (
-      const end = Date.now() + 5000;
-      !existsSync(join(cwd, 'child.pid')) && Date.now() < end;
-    )
+    const pidFile = join(cwd, 'child.pid')
+    // The file exists, empty, before the pid is in it.
+    let child = 0
+    for (const end = Date.now() + 5000; !child && Date.now() < end;) {
       await new Promise((r) => setTimeout(r, 20))
-    const child = Number(readFileSync(join(cwd, 'child.pid'), 'utf8'))
+      if (existsSync(pidFile)) child = Number(readFileSync(pidFile, 'utf8'))
+    }
+    expect(child).toBeGreaterThan(0)
     expect(alive(child)).toBe(true)
     const exited = new Promise<AgentExit>((done) => run.onExit(done))
     run.stop()

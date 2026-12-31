@@ -12,7 +12,7 @@ the trace for a wire that arrives without one. CLI commands and MCP calls rely
 on this, and a wire type added later is traced by default.
 
 A runner still sets the trace itself when it matters earlier or wider than one
-function: a gateway's middleware runs before `runPikkuFunc`, and a trigger shares
+function: a messaging middleware runs before `runPikkuFunc`, and a trigger shares
 one trace between all the targets of an event.
 
 The same place wraps `queueService`, `schedulerService` and `webhookService`, so

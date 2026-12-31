@@ -42,11 +42,8 @@ import {
   scenarioBrowserLifecycle,
 } from './scenario-browser.js'
 import { resolveVirtualUsers } from '../../utils/resolve-virtual-users.js'
-import {
-  resolveStatementMint,
-  runtimeDirOf,
-} from '../../utils/virtual-user-signer.js'
-import { spawnDevServer } from '../../server/spawn-dev-server.js'
+import { resolveStatementMint } from '../../utils/virtual-user-signer.js'
+import { pickSpawnPort, spawnDevServer } from '../../server/spawn-dev-server.js'
 import {
   checkGuideCoverage,
   featureEvidence,
@@ -67,6 +64,10 @@ import {
   isLocalUrl,
 } from './environment.js'
 import { readDevAddress } from './dev-address.js'
+import {
+  scenarioNodesCompiledAsRpc,
+  staleScenarioGraphReason,
+} from './scenario-graph-check.js'
 import type { ScenarioBaseline } from '../db/scenario-baseline.js'
 import { createDevAgentRunner } from './dev-agent-runner.js'
 
@@ -181,6 +182,7 @@ export const scenarioRun = pikkuSessionlessFunc<
     appUrl?: string
     backend?: string
     runId?: string
+    platformServices?: string[]
   },
   void
 >({
@@ -204,6 +206,7 @@ export const scenarioRun = pikkuSessionlessFunc<
       appUrl,
       backend,
       runId,
+      platformServices,
     }
   ) => {
     if (runId !== undefined && !SAFE_RUN_ID.test(runId)) {
@@ -214,6 +217,11 @@ export const scenarioRun = pikkuSessionlessFunc<
     if (!SCENARIO_SURFACES.includes(runSurface)) {
       throw new Error(
         `Unknown --run surface '${runSurface}'. Expected one of: ${SCENARIO_SURFACES.join(', ')}.`
+      )
+    }
+    if (platformServices?.length && !spawn) {
+      throw new Error(
+        '--platform-services applies to the `pikku dev` that --spawn starts. Without --spawn the run uses a server that is already up, so start that one with the module (`pikku dev --platform-services <module>`).'
       )
     }
     const state = await getInspectorState(true, false, false, true)
@@ -240,9 +248,7 @@ export const scenarioRun = pikkuSessionlessFunc<
     // way a run against a configured environment meets a connection refused, and
     // nothing in the failure says so. Said here, once, with the flag that fixes it.
     if (!apiUrl && !spawn) {
-      const running = readDevAddress(
-        config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
-      )
+      const running = readDevAddress(config.runtimeDir)
       if (running && running.apiUrl !== env.apiUrl) {
         logger.warn(
           `A \`pikku dev\` is serving ${running.apiUrl}, but '${environment}' targets ${env.apiUrl}. ` +
@@ -251,21 +257,46 @@ export const scenarioRun = pikkuSessionlessFunc<
       }
     }
 
+    let restartServer: (() => Promise<void>) | undefined
     if (spawn) {
-      const { hostname } = new URL(env.apiUrl)
-      const resolvedPort = apiUrlPort(env.apiUrl)
+      const target = new URL(env.apiUrl)
+      const { hostname } = target
+      const configuredPort = apiUrlPort(env.apiUrl)
+      // knowledge: decisions/scenario-spawn-takes-a-free-port-when-the-configured-one-is-busy.md
+      const resolvedPort = await pickSpawnPort({
+        port: configuredPort,
+        host: hostname,
+        // A port named on the command line is the one asked for: kept, or the
+        // clear error. One from the config is a default.
+        fixed: apiUrl !== undefined || !target.port,
+      })
+      if (resolvedPort !== configuredPort) {
+        target.port = String(resolvedPort)
+        const moved = env.apiUrl.endsWith('/')
+          ? target.toString()
+          : target.toString().replace(/\/$/, '')
+        logger.info(
+          `Port ${configuredPort} of '${environment}' is in use; this run's server takes ${resolvedPort} instead (${moved})`
+        )
+        env.apiUrl = moved
+      }
       logger.info(`Starting a server for '${environment}' on ${env.apiUrl}`)
       const server = await spawnDevServer({
         cwd: config.rootDir,
         port: resolvedPort,
         hostname,
         coverage,
+        platformServices,
         // One declared backend is the whole project; several need the one this
         // run drives, or the spawned dev would start them all.
         backend:
           Object.keys(config.backends ?? {}).length > 1
             ? env.backend
             : undefined,
+        // Only a run with a frontend to drive starts the frontends: an API run
+        // has no use for them, and one whose fixed port is taken (7104) would
+        // stop the whole server before the first scenario.
+        frontends: env.appUrl !== undefined || env.appUrls !== undefined,
         env: { API_URL: env.apiUrl },
         onOutput: (text) => process.stdout.write(text),
       })
@@ -284,6 +315,7 @@ export const scenarioRun = pikkuSessionlessFunc<
         })
       }
       await server.waitUntilReady()
+      restartServer = server.restart
     }
 
     // Features live in runtime state, not inspector meta — their scenario lists
@@ -329,7 +361,7 @@ export const scenarioRun = pikkuSessionlessFunc<
 
     const mint = await resolveStatementMint(variables, {
       apiUrl: env.apiUrl,
-      runtimeDir: runtimeDirOf(config),
+      runtimeDir: config.runtimeDir,
       what: 'scenario virtual users',
     })
     // Every declared virtual user, with its address filled in. Resolved once: the
@@ -361,7 +393,7 @@ export const scenarioRun = pikkuSessionlessFunc<
           ? mint
           : await resolveStatementMint(variables, {
               apiUrl: target.apiUrl,
-              runtimeDir: runtimeDirOf(config),
+              runtimeDir: config.runtimeDir,
               what: 'scenario virtual users',
             })
       Object.assign(
@@ -420,12 +452,23 @@ export const scenarioRun = pikkuSessionlessFunc<
     // green; no binding for the run surface is a misconfigured run and fails.
     const quarantined: Array<{ name: string; reason: string }> = []
     const unrunnable: Array<{ name: string; reason: string }> = []
+    const staleGraphs: Array<{ name: string; reason: string }> = []
     groups = groups
       .map((group) => ({
         ...group,
         entries: group.entries.filter((entry) => {
           if (entry.skip) {
             quarantined.push({ name: entry.scenarioName, reason: entry.skip })
+            return false
+          }
+          const rpcNodes = scenarioNodesCompiledAsRpc(
+            pikkuState(null, 'workflows', 'meta')[entry.scenarioName] as any
+          )
+          if (rpcNodes.length) {
+            staleGraphs.push({
+              name: entry.scenarioName,
+              reason: staleScenarioGraphReason(rpcNodes),
+            })
             return false
           }
           const steps = unrunnableStepsByFlow.get(entry.scenarioName)
@@ -440,15 +483,16 @@ export const scenarioRun = pikkuSessionlessFunc<
         }),
       }))
       .filter((group) => group.entries.length > 0)
-    const skipped = [...quarantined, ...unrunnable]
+    const skipped = [...quarantined, ...unrunnable, ...staleGraphs]
 
     const workflowService = new InMemoryWorkflowService()
-    const scenarioService = workflowService.setRunExtension(
+    const scenarioService = workflowService.addRunExtension(
       (engine) => new PikkuScenarioService(engine)
     )
     scenarioService.setScenarioEnvironment({
       apiUrl: env.apiUrl,
       appUrl: env.appUrl,
+      restartServer,
     })
     scenarioService.setRunSurface(runSurface, strict)
 
@@ -582,11 +626,15 @@ export const scenarioRun = pikkuSessionlessFunc<
       // Imported here rather than at the top because the db stack statically
       // pulls in kysely and better-auth, which a project running scenarios
       // without this feature has no reason to have installed.
-      const { loadUserConfigForDb } = await import('./db-shared.js')
+      const { loadRunningDbConfig } = await import('./db-shared.js')
       const { resolveDb } = await import('../db/local-db.js')
       const { captureScenarioBaseline } =
         await import('../db/scenario-baseline.js')
-      const userConfig = await loadUserConfigForDb({ config, logger })
+      const userConfig = await loadRunningDbConfig({
+        config,
+        logger,
+        variables,
+      })
       const resolved =
         userConfig &&
         resolveDb(
@@ -598,7 +646,7 @@ export const scenarioRun = pikkuSessionlessFunc<
         )
       if (!resolved) {
         throw new Error(
-          `scenarios.reset is on but no database is configured — set sqliteDb, postgresUrl or mysqlUrl in your createConfig.`
+          `scenarios.reset is on but no database is configured — set sqliteDb or postgresUrl in your createConfig.`
         )
       }
       databaseBaseline = await captureScenarioBaseline(
@@ -1056,10 +1104,17 @@ export const scenarioRun = pikkuSessionlessFunc<
         )
       }
 
+      if (staleGraphs.length > 0) {
+        logger.error(
+          `${staleGraphs.length} scenario(s) were not run: their compiled graphs are from an older inspector. Regenerate with \`pikku all\`.`
+        )
+      }
+
       if (
         failed.length > 0 ||
         hookFailures.length > 0 ||
         unrunnable.length > 0 ||
+        staleGraphs.length > 0 ||
         (strict && unwitnessed.size > 0)
       ) {
         process.exitCode = 1

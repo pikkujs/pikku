@@ -3,7 +3,9 @@ import { markWorkflowStep, workflowStepOfTrace } from '../workflow-step-mark.js'
 
 export type FunctionSpans = 'off' | 'on' | 'always' | { sample: number }
 
+/** What a function records about its own calls. */
 export type FunctionTelemetry = {
+  /** Whether a call opens a span: `sample` keeps that share of them. */
   spans?: FunctionSpans
 }
 

@@ -15,6 +15,8 @@ export const PlanChange = z
     body: z.string().trim().min(1),
     specialist: z.enum(SPECIALISTS),
     dependsOn: z.array(z.string().trim().min(1)).default([]),
+    /** Ids of project questions (`pikku changes question add`) this change waits on. */
+    waitsOn: z.array(z.string().trim().min(1)).default([]),
     /** The pages (route paths) a frontend change builds; required in a clone project. */
     pages: z.array(z.string().trim().min(1)).optional(),
     /** New pages with no page on the original to compare with (owner-only screens, pages the original never had). */
@@ -125,9 +127,11 @@ export function planProblems(
       const item = (Array.isArray(raw) ? raw[index] : undefined) ?? {}
       const where = label(item as Partial<PlannedChange>, index)
       if (issue.code === 'unrecognized_keys')
-        return `${where}: remove ${issue.keys.map((k) => `"${k}"`).join(', ')}; a change has only ref, title, body, specialist, dependsOn, pages and newPages. Write open points as "Decision: ..." in the body.`
+        return `${where}: remove ${issue.keys.map((k) => `"${k}"`).join(', ')}; a change has only ref, title, body, specialist, dependsOn, waitsOn, pages and newPages. Write open points as "Decision: ..." in the body.`
       if (field === 'specialist')
         return `${where}: "specialist" must be one of ${SPECIALISTS.join(', ')}.`
+      if (field === 'waitsOn')
+        return `${where}: "waitsOn" must be a list of question ids, e.g. ["payment-provider"].`
       if (field === 'dependsOn')
         return `${where}: "dependsOn" must be a list of refs, e.g. ["data"].`
       if (field === 'pages')
@@ -248,6 +252,9 @@ function lenient(raw: unknown[]): PlannedChange[] {
       specialist: change.specialist as PlannedChange['specialist'],
       dependsOn: Array.isArray(change.dependsOn)
         ? change.dependsOn.map(text).filter(Boolean)
+        : [],
+      waitsOn: Array.isArray(change.waitsOn)
+        ? change.waitsOn.map(text).filter(Boolean)
         : [],
       pages: Array.isArray(change.pages)
         ? change.pages.map(text).filter(Boolean)

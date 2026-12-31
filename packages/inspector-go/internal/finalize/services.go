@@ -83,14 +83,16 @@ func extractAllServices(st *state.State) {
 }
 
 // markSingletonServicesOnly marks the functions that never read a wire
-// service, so the runner can skip createWireServices for them.
+// service, so the runner can skip createWireServices for them. An audited
+// function is never marked: the factory may wrap a singleton, such as kysely,
+// to record its writes.
 func markSingletonServicesOnly(st *state.State, wireServices map[string]bool) {
 	st.Functions.Meta.Each(func(_ string, meta *state.FunctionMeta) {
 		if meta == nil {
 			return
 		}
 		usesWire := slices.ContainsFunc(meta.Services.Services, func(s string) bool { return wireServices[s] })
-		if meta.Services.Optimized && !usesWire {
+		if meta.Services.Optimized && !usesWire && meta.Audit == nil {
 			t := true
 			meta.SingletonServicesOnly = &t
 		} else {
@@ -249,6 +251,7 @@ func aggregateRequiredServices(st *state.State) {
 			Name   string          `json:"name"`
 			Source string          `json:"source"`
 			Nodes  json.RawMessage `json:"nodes"`
+			Queue  json.RawMessage `json:"queue"`
 		}](r)
 		if !truthy(graph.Nodes) || graph.Name == "" {
 			return
@@ -258,7 +261,7 @@ func aggregateRequiredServices(st *state.State) {
 		}
 		orch := "wf-orchestrator-" + toKebab(graph.Name)
 		if !st.QueueWorkers.Meta.Has(orch) {
-			st.QueueWorkers.Meta.Set(orch, &state.QueueWorkerMeta{NameFirst: true, Name: orch, PikkuFuncId: "pikkuWorkflowOrchestrator:" + graph.Name})
+			st.QueueWorkers.Meta.Set(orch, &state.QueueWorkerMeta{NameFirst: true, Name: orch, PikkuFuncId: "pikkuWorkflowOrchestrator:" + graph.Name, Config: queueConfig(graph.Queue)})
 		}
 		decodeObject(state.Raw(graph.Nodes)).Each(func(_ string, n state.Raw) {
 			rpcName, ok := nodeRPCName(n)
@@ -290,6 +293,9 @@ func aggregateRequiredServices(st *state.State) {
 		required.Add("agentRunState")
 		required.Add("agentRunService")
 		required.Add("agentRunner")
+		if st.Agents.Models != nil {
+			required.Add("agentModelResolver")
+		}
 	}
 	// Channels and subscribe functions (an `sse: true` route has no channel)
 	// both need the event hub.
@@ -429,4 +435,13 @@ func toKebab(s string) string {
 	s = kebabLowerUpper.ReplaceAllString(s, "$1-$2")
 	s = kebabUpperWord.ReplaceAllString(s, "$1-$2")
 	return strings.ToLower(s)
+}
+
+// queueConfig is a workflow's declared `queue` option as the worker config of its
+// orchestrator queue, or nil when it declared none.
+func queueConfig(raw json.RawMessage) json.RawMessage {
+	if !truthy(raw) {
+		return nil
+	}
+	return raw
 }

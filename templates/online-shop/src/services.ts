@@ -1,41 +1,19 @@
-import {
-  IncomingWebhookService,
-  JsonConsoleLogger,
-  LocalEmailService,
-  LocalSecretService,
-  LocalVariablesService,
-  NoopAuditService,
-  createInvocationAudit,
-} from '@pikku/core/services'
+import { createInvocationAudit } from '@pikku/core/services'
 import { createAuditedKysely } from '@pikku/kysely'
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
-import { TypedSecretService } from '../.pikku/secrets/pikku-secrets.gen.js'
-import { TypedVariablesService } from '../.pikku/variables/pikku-variables.gen.js'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
-import { shopAnalyticsIdentity } from './analytics/identity.js'
+import { TypedSecretService } from '#pikku/secrets/pikku-secrets.gen.js'
+import { TypedVariablesService } from '#pikku/variables/pikku-variables.gen.js'
+import { TypedCacheService } from '#pikku/caches/pikku-caches.gen.js'
 import type { Kysely } from 'kysely'
-import { GeneratedTemplateEmailService } from './lib/email-service.js'
 import type { DB } from '#pikku/db/schema.gen.js'
 
 // @snippet start shopServices
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const variables =
-      existingServices?.variables ??
-      new TypedVariablesService(new LocalVariablesService())
-    const secrets =
-      existingServices?.secrets ??
-      new TypedSecretService(new LocalSecretService(variables))
-    const logger = existingServices?.logger ?? new JsonConsoleLogger()
-    const schema = existingServices?.schema ?? new CFWorkerSchemaService(logger)
-    const emailService =
-      existingServices?.emailService ??
-      new GeneratedTemplateEmailService({
-        delegate: new LocalEmailService(),
-      })
-    // The durable audit sink. In a deployed stage cloud injects the platform's
-    // audit service; locally it falls back to a no-op so nothing is persisted.
-    const audit = existingServices?.audit ?? new NoopAuditService()
+    const variables = new TypedVariablesService(existingServices.variables)
+    const secrets = new TypedSecretService(existingServices.secrets)
+    const { logger, schema } = existingServices
+    const audit = existingServices?.audit
     // kysely is injected by pikku dev (node:sqlite) or the CF Worker workflow (libsql).
     // The template never constructs its own dialect — dialects are cloud/runtime
     // concerns — so it must always be provided by the runtime.
@@ -65,24 +43,16 @@ export const createSingletonServices = pikkuServices(
       secrets,
       schema,
       logger,
-      emailService,
       audit,
       kysely,
-      analyticsIdentity: shopAnalyticsIdentity,
+      cache: existingServices.cache
+        ? new TypedCacheService(existingServices.cache)
+        : undefined,
       // Constructed once here rather than read per call: the payment provider's
       // credentials belong to service construction, and functions cannot reach
       // `secrets` at all (every function-facing services type is bounded by
       // SecretlessServices).
       ...(credentialService ? { credentialService } : {}),
-      // Webhook sources queue what they receive, so they need the runtime's queue.
-      ...(existingServices?.queueService &&
-      !existingServices.incomingWebhookService
-        ? {
-            incomingWebhookService: new IncomingWebhookService(
-              existingServices.queueService
-            ),
-          }
-        : {}),
     }
   }
 )

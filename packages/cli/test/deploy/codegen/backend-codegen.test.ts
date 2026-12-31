@@ -145,6 +145,30 @@ describe('generateBackendCodegen', () => {
     })
     assert.equal(errors[0]?.backend, 'api')
   })
+
+  test('a child that runs out of time says so, and names the setting', async (t) => {
+    if (pathsAreBroken()) return t.skip('node:path is mocked as win32')
+    const root = await makeRoot()
+    const bin = join(root, 'slow.mjs')
+    await writeFile(bin, 'setTimeout(() => {}, 20_000)\n')
+    const before = process.env.PIKKU_CODEGEN_TIMEOUT_MS
+    process.env.PIKKU_CODEGEN_TIMEOUT_MS = '200'
+    try {
+      const { errors } = await generateBackendCodegen({
+        projectDir: root,
+        backends: ['api'],
+        inspectorState: getInitialInspectorState(root) as never,
+        pikkuBin: bin,
+      })
+      assert.match(
+        errors[0]?.error ?? '',
+        /within 0\.2s\. Set PIKKU_CODEGEN_TIMEOUT_MS/
+      )
+    } finally {
+      if (before === undefined) delete process.env.PIKKU_CODEGEN_TIMEOUT_MS
+      else process.env.PIKKU_CODEGEN_TIMEOUT_MS = before
+    }
+  })
 })
 
 describe('content buckets per backend', () => {

@@ -1,4 +1,4 @@
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/addon/db'
 
 /**
  * The one table this addon ships. A solved challenge is single-use, so its

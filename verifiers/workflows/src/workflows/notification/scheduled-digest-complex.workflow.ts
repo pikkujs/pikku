@@ -2,9 +2,9 @@
  * Scheduled digest for multiple users workflow
  */
 
-import { pikkuWorkflowComplexFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-export const scheduledDigestComplexWorkflow = pikkuWorkflowComplexFunc<
+export const scheduledDigestComplexWorkflow = pikkuWorkflowFunc<
   { userIds: string[]; since: string },
   { sentCount: number; skippedCount: number }
 >({
@@ -28,30 +28,29 @@ export const scheduledDigestComplexWorkflow = pikkuWorkflowComplexFunc<
 
       if (digest.items.length === 0) {
         skippedCount++
-        continue
+      } else {
+        // Format
+        const formatted = await workflow.do(
+          `Format for ${userId}`,
+          'digestFormat',
+          {
+            items: digest.items,
+            format: 'html',
+          }
+        )
+
+        // Send
+        await workflow.do(`Send to ${userId}`, 'emailSend', {
+          to: `user-${userId}@example.com`,
+          subject: 'Your Activity Digest',
+          body: formatted.formatted,
+        })
+
+        sentCount++
+
+        // Rate limit
+        await workflow.sleep(`Rate limit after ${userId}`, '50ms')
       }
-
-      // Format
-      const formatted = await workflow.do(
-        `Format for ${userId}`,
-        'digestFormat',
-        {
-          items: digest.items,
-          format: 'html',
-        }
-      )
-
-      // Send
-      await workflow.do(`Send to ${userId}`, 'emailSend', {
-        to: `user-${userId}@example.com`,
-        subject: 'Your Activity Digest',
-        body: formatted.formatted,
-      })
-
-      sentCount++
-
-      // Rate limit
-      await workflow.sleep(`Rate limit after ${userId}`, '50ms')
     }
 
     // Summary notification

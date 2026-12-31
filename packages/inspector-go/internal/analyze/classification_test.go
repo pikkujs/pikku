@@ -116,10 +116,11 @@ func TestPermissionsInBodyNeedsOptIn(t *testing.T) {
 	}
 }
 
-// wire-rules: a computed rpc name (PKU941), a wire handed to any callee (PKU942)
-// and a template workflow step name (PKU943) are critical; literal and const names, services, data and method
-// calls are not. The Rust inspector asserts the same list in
-// tests/visit_core_fixtures.rs.
+// wire-rules: a computed rpc name (PKU941) and a wire handed to any callee
+// (PKU942) are critical; literal and const names, services, data and method
+// calls are not. A DSL workflow whose step names a computed or template rpc is
+// refused whole (PKU641), so PKU943 does not repeat it. The Rust inspector
+// asserts the same list in tests/visit_core_fixtures.rs.
 func TestWireRules(t *testing.T) {
 	var got []string
 	for _, d := range classificationDiagnostics(t, protocol.Options{}, "../../testdata/wire-rules") {
@@ -161,5 +162,4 @@ var wireRulesWant = []string{
 	"PKU942 • callsUnresolved passes wire.rpc to untyped.run()" + wireLeakTail,
 	"PKU942 • callsUnresolved passes wire.rpc to untyped['run']()" + wireLeakTail,
 	"PKU942 • callsWrapper passes wire.rpc to wrapper()" + wireLeakTail,
-	"PKU943 • Workflow 'templateStep' calls workflow.do(`prefix:${data.name}`) with an rpc name the inspector cannot read. The step would be missing from the workflow graph, so it cannot be replayed, migrated or found by `pikku graph`. Use a string literal or a const of one.",
 }

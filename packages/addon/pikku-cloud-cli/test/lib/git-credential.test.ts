@@ -15,10 +15,7 @@ import {
 
 describe('cloudGitHost', () => {
   test('swaps the api label for git', () => {
-    assert.equal(
-      cloudGitHost('https://api.pikkustudio.app', {}),
-      'git.pikkustudio.app'
-    )
+    assert.equal(cloudGitHost('https://api.appi.studio', {}), 'git.appi.studio')
   })
   test('an api without an api label has no git host', () => {
     assert.equal(cloudGitHost('http://localhost:4002', {}), null)
@@ -45,19 +42,19 @@ describe('answerCredentialRequest', () => {
 
   test('answers get for the cloud git host with the repo path', async () => {
     const request = parseCredentialRequest(
-      'protocol=https\nhost=git.pikkustudio.app\npath=projects/shop.git\n\n'
+      'protocol=https\nhost=git.appi.studio\npath=projects/shop.git\n\n'
     )
     const out = await answerCredentialRequest({
       operation: 'get',
       request,
-      gitHost: 'git.pikkustudio.app',
+      gitHost: 'git.appi.studio',
       invoke,
     })
     assert.equal(out, 'username=oauth2\npassword=tok\n')
     assert.deepEqual(calls, [
       {
         protocol: 'https',
-        host: 'git.pikkustudio.app',
+        host: 'git.appi.studio',
         path: 'projects/shop.git',
       },
     ])
@@ -68,22 +65,22 @@ describe('answerCredentialRequest', () => {
       { operation: 'get', text: 'protocol=https\nhost=github.com\npath=a/b\n' },
       {
         operation: 'get',
-        text: 'protocol=http\nhost=git.pikkustudio.app\npath=a/b\n',
+        text: 'protocol=http\nhost=git.appi.studio\npath=a/b\n',
       },
       {
         operation: 'store',
-        text: 'protocol=https\nhost=git.pikkustudio.app\n',
+        text: 'protocol=https\nhost=git.appi.studio\n',
       },
       {
         operation: 'erase',
-        text: 'protocol=https\nhost=git.pikkustudio.app\n',
+        text: 'protocol=https\nhost=git.appi.studio\n',
       },
     ]
     for (const c of cases) {
       const out = await answerCredentialRequest({
         operation: c.operation,
         request: parseCredentialRequest(c.text),
-        gitHost: 'git.pikkustudio.app',
+        gitHost: 'git.appi.studio',
         invoke,
       })
       assert.equal(out, '')
@@ -113,14 +110,14 @@ describe('registerGitHelper', () => {
     git(['config', '--global', '--get-all', key]).catch(() => '')
 
   test('adds one host-scoped line, once, and leaves other helpers alone', async () => {
-    await registerGitHelper('git.pikkustudio.app')
-    await registerGitHelper('git.pikkustudio.app')
+    await registerGitHelper('git.appi.studio')
+    await registerGitHelper('git.appi.studio')
     assert.equal(
-      await all('credential.https://git.pikkustudio.app.helper'),
+      await all('credential.https://git.appi.studio.helper'),
       GIT_HELPER_COMMAND
     )
     assert.equal(
-      await all('credential.https://git.pikkustudio.app.useHttpPath'),
+      await all('credential.https://git.appi.studio.useHttpPath'),
       'true'
     )
     assert.equal(await all('credential.helper'), 'osxkeychain')
@@ -132,17 +129,17 @@ describe('registerGitHelper', () => {
       'config',
       '--global',
       '--add',
-      'credential.https://git.pikkustudio.app.helper',
+      'credential.https://git.appi.studio.helper',
       'store',
     ])
-    await registerGitHelper('git.pikkustudio.app')
-    await unregisterGitHelper('git.pikkustudio.app')
+    await registerGitHelper('git.appi.studio')
+    await unregisterGitHelper('git.appi.studio')
     assert.equal(
-      await all('credential.https://git.pikkustudio.app.helper'),
+      await all('credential.https://git.appi.studio.helper'),
       'store'
     )
     assert.equal(
-      await all('credential.https://git.pikkustudio.app.useHttpPath'),
+      await all('credential.https://git.appi.studio.useHttpPath'),
       ''
     )
     assert.equal(await all('credential.helper'), 'osxkeychain')

@@ -12,7 +12,7 @@ pub const DYNAMIC_SCENARIO_STEP_TARGET: &str = "<dynamic>";
 
 /// The wire handed to a DSL func is named `workflow` in a workflow and
 /// `scenario` in a scenario.
-fn is_workflow_wire_identifier(expr: P<Node>) -> bool {
+pub(super) fn is_workflow_wire_identifier(expr: P<Node>) -> bool {
     ast::is_identifier(expr) && (expr.text() == "workflow" || expr.text() == "scenario")
 }
 
@@ -47,6 +47,9 @@ pub fn is_scenario_expectation_call(call: P<Node>) -> bool {
 
 pub fn is_workflow_expect_eventually_call(call: P<Node>) -> bool {
     wire_method(call) == "expectEventually"
+}
+pub fn is_workflow_wait_for_call(call: P<Node>) -> bool {
+    wire_method(call) == "waitFor"
 }
 pub fn is_workflow_sleep_call(call: P<Node>) -> bool {
     wire_method(call) == "sleep"
@@ -144,7 +147,7 @@ fn destructured_virtual_user(ident: P<Node>) -> Option<String> {
 
 /// Port of Go `namesVirtualUsers`: the initializer is the scenario's
 /// `virtualUsers`, as a name or a property access ending in it.
-fn names_virtual_users(init: Option<P<Node>>) -> bool {
+pub(super) fn names_virtual_users(init: Option<P<Node>>) -> bool {
     let Some(mut init) = init else { return false };
     while ast::is_non_null_expression(init) || ast::is_parenthesized_expression(init) {
         match init.expression() {
@@ -169,27 +172,6 @@ pub fn is_throw_cancel_exception(stmt: P<Node>) -> bool {
         return expr.expression().unwrap().text() == "WorkflowCancelledException";
     }
     false
-}
-
-pub fn extract_cancel_reason(stmt: P<Node>) -> Js {
-    let Some(expr) = stmt.expression() else { return Js::Undef };
-    let args: &[P<Node>] = if ast::is_new_expression(expr) {
-        match expr.as_new_expression().arguments() {
-            Some(l) => l.nodes(),
-            None => &[],
-        }
-    } else if ast::is_call_expression(expr) {
-        expr.arguments()
-    } else {
-        &[]
-    };
-    if let Some(a) = args.first() {
-        if ast::is_string_literal(*a) {
-            return Js::from(a.text());
-        }
-        return Js::from(node_text(*a));
-    }
-    Js::Undef
 }
 
 pub fn property_call_name(call: P<Node>) -> &'static str {
@@ -275,7 +257,7 @@ pub fn get_source_text(n: P<Node>) -> String {
 
 /// `ts.SyntaxKind[kind]`: the enum's reverse mapping, where a marker alias
 /// declared later (FirstStatement, LastStatement) wins.
-fn syntax_kind_name(k: Kind) -> String {
+pub(super) fn syntax_kind_name(k: Kind) -> String {
     match k {
         Kind::VariableStatement => "FirstStatement".to_string(),
         Kind::DebuggerStatement => "LastStatement".to_string(),
@@ -283,23 +265,24 @@ fn syntax_kind_name(k: Kind) -> String {
     }
 }
 
-fn is_dsl_allowed_statement(n: P<Node>) -> bool {
+pub(super) fn is_dsl_allowed_statement(n: P<Node>) -> bool {
     matches!(
         n.kind(),
         Kind::VariableStatement
             | Kind::ExpressionStatement
             | Kind::IfStatement
             | Kind::SwitchStatement
+            | Kind::TryStatement
             | Kind::ForOfStatement
             | Kind::ReturnStatement
             | Kind::ThrowStatement
     )
 }
 
-fn visit_block(block: P<Node>, allow_inline: bool, errs: &mut Vec<String>) {
+fn visit_block(block: P<Node>, errs: &mut Vec<String>) {
     for stmt in block.statements() {
         if is_dsl_allowed_statement(*stmt) {
-            visit_pattern_node(*stmt, allow_inline, errs);
+            visit_pattern_node(*stmt, errs);
             continue;
         }
         let name = syntax_kind_name(stmt.kind());
@@ -309,10 +292,7 @@ fn visit_block(block: P<Node>, allow_inline: bool, errs: &mut Vec<String>) {
     }
 }
 
-fn visit_pattern_node(n: P<Node>, allow_inline: bool, errs: &mut Vec<String>) {
-    if allow_inline && (ast::is_arrow_function(n) || ast::is_function_expression(n)) {
-        return;
-    }
+fn visit_pattern_node(n: P<Node>, errs: &mut Vec<String>) {
     match n.kind() {
         Kind::WhileStatement | Kind::DoStatement => {
             errs.push("while and do-while loops are not allowed in DSL workflows".to_string());
@@ -324,29 +304,29 @@ fn visit_pattern_node(n: P<Node>, allow_inline: bool, errs: &mut Vec<String>) {
         }
         _ => {}
     }
-    if !allow_inline && ast::is_call_expression(n) && wire_method(n) == "do" {
+    if ast::is_call_expression(n) && wire_method(n) == "do" {
         let args = n.arguments();
         if args.len() > 1 && tsutil::is_function_like(args[1]) {
             errs.push(
-                "Inline workflow.do with function argument is not allowed in DSL workflows. Use pikkuWorkflowComplexFunc instead."
+                "Inline workflow.do with function argument is not allowed in DSL workflows. Move the function into a pikku function and call it by name."
                     .to_string(),
             );
             return;
         }
     }
     if ast::is_block(n) {
-        visit_block(n, allow_inline, errs);
+        visit_block(n, errs);
     } else {
         n.for_each_child(&mut |c| {
-            visit_pattern_node(c, allow_inline, errs);
+            visit_pattern_node(c, errs);
             false
         });
     }
 }
 
-pub fn validate_no_disallowed_patterns(root: P<Node>, allow_inline: bool) -> Vec<String> {
+pub fn validate_no_disallowed_patterns(root: P<Node>) -> Vec<String> {
     let mut errs = Vec::new();
-    visit_pattern_node(root, allow_inline, &mut errs);
+    visit_pattern_node(root, &mut errs);
     errs
 }
 
@@ -369,7 +349,7 @@ fn visit_awaited(n: P<Node>, parent_is_await: bool, inside_promise_all: bool, er
     }
     if ast::is_call_expression(n) {
         let m = wire_method(n);
-        if m == "do" || m == "sleep" {
+        if m == "do" || m == "sleep" || m == "waitFor" {
             if !parent_is_await && !inside_promise_all {
                 errs.push(format!("workflow.{m}() must be awaited"));
             }

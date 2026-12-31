@@ -2,7 +2,7 @@
  * Critical operation with high retry count workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const criticalOperationRetryWorkflow = pikkuWorkflowFunc<
   { operationId: string; maxAttempts: number },

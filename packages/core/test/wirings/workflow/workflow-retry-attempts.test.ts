@@ -52,9 +52,9 @@ describe('`retries: N` is N+1 attempts, inline and queued alike', () => {
         assert.equal(count('do:broken'), attempts)
       })
 
-      test(`${mode} function step, retries: ${retries}`, async () => {
+      test(`${mode} inline function step, retries: ${retries}`, async () => {
         let calls = 0
-        h.defineDsl('flow', async (w) => {
+        h.defineInlineDsl('flow', async (w) => {
           await w.do(
             'Broken',
             async () => {

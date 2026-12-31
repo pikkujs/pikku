@@ -68,12 +68,14 @@ describe('the generated collection functions', () => {
     assert.deepEqual(exportsOf(functions()), [
       'listCollectionOffering',
       'getCollectionOffering',
+      'countCollectionOfferingLinks',
       'createCollectionOffering',
       'updateCollectionOffering',
       'createCollectionOfferingImageKeyUpload',
       'searchCollectionOfferingTherapistIdOptions',
       'listCollectionTherapist',
       'getCollectionTherapist',
+      'countCollectionTherapistLinks',
       'describeCollections',
     ])
   })
@@ -99,10 +101,104 @@ describe('the generated collection functions', () => {
     assert.deepEqual(exportsOf(functions(model(declaration))), [
       'listCollectionOffering',
       'getCollectionOffering',
+      'countCollectionOfferingLinks',
       'listCollectionTherapist',
       'getCollectionTherapist',
+      'countCollectionTherapistLinks',
       'describeCollections',
     ])
+  })
+
+  /** Offerings only read, showing the therapist each one links to. */
+  const readOnlyWithReference = () => {
+    const declaration: any = testDeclaration()
+    for (const key of ['edit', 'create', 'groups', 'thumbnail', 'pii']) {
+      delete declaration.offering[key]
+    }
+    declaration.offering.detail = ['therapistId']
+    return model(declaration)
+  }
+
+  test('a collection that is only read gets an options function for a reference it reads', () => {
+    const source = functions(readOnlyWithReference())
+    assert.deepEqual(exportsOf(source), [
+      'listCollectionOffering',
+      'getCollectionOffering',
+      'countCollectionOfferingLinks',
+      'searchCollectionOfferingTherapistIdOptions',
+      'listCollectionTherapist',
+      'getCollectionTherapist',
+      'countCollectionTherapistLinks',
+      'describeCollections',
+    ])
+    const options = sourceOf(
+      source,
+      'searchCollectionOfferingTherapistIdOptions'
+    )
+    assert.match(
+      options,
+      /scopes: \['collections:offering:read', 'collections:therapist:read'\],\n {2}permissions: \{ collections: \[appCheck0\] \},/
+    )
+    assert.match(
+      options,
+      /\.select\('id'\)\s+\.select\(collectionText\('name'\)\)/
+    )
+  })
+
+  test('a reference a collection only reads is described as a relation it cannot edit', () => {
+    const [offering] = describeCollectionsModel(readOnlyWithReference())
+    const field = offering!.fields.find((f) => f.name === 'therapistId')
+    assert.deepEqual(
+      [field!.input, field!.editable, field!.target, field!.optionsFunction],
+      [
+        'relation',
+        false,
+        'therapist',
+        'searchCollectionOfferingTherapistIdOptions',
+      ]
+    )
+  })
+
+  test('the options of a reference a collection only reads take ids and answer titles', async () => {
+    const {
+      SearchCollectionOfferingTherapistIdOptionsInput: input,
+      SearchCollectionOfferingTherapistIdOptionsOutput: output,
+    } = await schemas(readOnlyWithReference())
+    assert.ok(input.safeParse({ ids: ['t-1'], limit: 100 }).success)
+    assert.ok(!input.safeParse({ ids: [] }).success)
+    assert.ok(!input.safeParse({ limit: 101 }).success)
+    assert.ok(output.safeParse({ rows: [{ id: 't-1', label: 'Ada' }] }).success)
+  })
+
+  test('the options of a read relation say they show titles', () => {
+    const options = sourceOf(
+      functions(readOnlyWithReference()),
+      'searchCollectionOfferingTherapistIdOptions'
+    )
+    assert.match(
+      options,
+      /description: "collection: titles of Therapists shown as Therapist of Offerings",/
+    )
+    assert.match(
+      sourceOf(functions(), 'searchCollectionOfferingTherapistIdOptions'),
+      /description: "collection: Therapists to choose as Therapist of Offerings",/
+    )
+  })
+
+  test('the options of a reference to its own collection ask for its read once', () => {
+    const declaration: any = testDeclaration()
+    declaration.therapist.list.columns = ['name', 'mentorId']
+    const tables: any = testTables()
+    tables.therapist.columns.mentorId = { references: 'therapist.id' }
+    const built = buildCollectionsModel({
+      declaration,
+      tables,
+      buckets: ['site'],
+    })
+    assert.match(
+      sourceOf(functions(built), 'searchCollectionTherapistMentorIdOptions'),
+      /scopes: \['collections:therapist:read'\],\n {2}input:/
+    )
   })
 
   test('an upload asks the stored grants for what it is for', () => {
@@ -254,12 +350,32 @@ describe('the generated collection functions', () => {
 
   test('a collection with nothing to filter, sort or search takes none', async () => {
     const declaration: any = testDeclaration()
-    declaration.therapist.list = { columns: ['name'] }
+    declaration.therapist.list = {
+      columns: ['name'],
+      filter: [],
+      sort: [],
+    }
     const { ListCollectionTherapistInput } = await schemas(model(declaration))
     assert.deepEqual(Object.keys(ListCollectionTherapistInput.shape), [
       'cursor',
       'limit',
     ])
+  })
+
+  test('a list opens in the order list.initialSort names, in either direction', async () => {
+    const declaration: any = testDeclaration()
+    declaration.therapist.list = {
+      columns: ['name'],
+      sort: ['name', 'id'],
+      initialSort: ['name', { column: 'id', direction: 'desc' }],
+    }
+    const built = model(declaration)
+    const source = functions(built)
+    assert.match(
+      source,
+      /THERAPIST_INITIAL_SORT = \[\{"column":"name","direction":"asc"\},\{"column":"id","direction":"desc"\}\] as const/
+    )
+    assert.match(source, /input\.sort \?\? THERAPIST_INITIAL_SORT/)
   })
 
   test('the description is accepted by its own output schema', async () => {
@@ -270,5 +386,90 @@ describe('the generated collection functions', () => {
     assert.deepEqual(DescribeCollectionOutput.parse({ collections }), {
       collections,
     })
+  })
+
+  test('a private image is signed for a few minutes, a public one is not', () => {
+    const privateGet = sourceOf(functions(), 'getCollectionOffering')
+    assert.match(privateGet, /record\.imageKey, 'private'\)/)
+    const declaration: any = testDeclaration()
+    declaration.offering.publicRead = true
+    const publicSource = functions(model(declaration))
+    assert.match(
+      sourceOf(publicSource, 'getCollectionOffering'),
+      /record\.imageKey, 'public'\)/
+    )
+    assert.match(
+      sourceOf(publicSource, 'createCollectionOfferingImageKeyUpload'),
+      /visibility: 'public'/
+    )
+    assert.match(publicSource, /visibility: 'public',/)
+  })
+
+  test('a list that shows an image carries a link for each row', () => {
+    const list = sourceOf(functions(), 'listCollectionOffering')
+    assert.match(list, /func: async \(\{ kysely, content \}, input\)/)
+    assert.match(
+      list,
+      /previewUrls: await collectionRowPreviews\(content, page, 'id'/
+    )
+    const therapist = sourceOf(functions(), 'listCollectionTherapist')
+    assert.doesNotMatch(therapist, /previewUrls/)
+  })
+
+  test('a replaced or deleted image is dropped once the write is done', () => {
+    const update = sourceOf(functions(), 'updateCollectionOffering')
+    assert.ok(
+      update.indexOf('const previous') <
+        update.indexOf('collectionDropFiles') &&
+        update.indexOf('collectionDropFiles') <
+          update.indexOf("collectionAudit(auditLog, 'updated'")
+    )
+  })
+
+  test('a delete of a record others point at checks, and again if the database refuses', () => {
+    const declaration: any = testDeclaration()
+    declaration.therapist.delete = true
+    const remove = sourceOf(
+      functions(model(declaration)),
+      'deleteCollectionTherapist'
+    )
+    assert.match(
+      remove,
+      /collectionRefuseLinked\(await collectionLinks\(kysely, services, session, id, THERAPIST_LINKS\)\)/
+    )
+    assert.match(
+      remove,
+      /error instanceof ConflictError\) collectionRefuseLinked/
+    )
+    assert.match(
+      functions(model(declaration)),
+      /THERAPIST_LINKS: CollectionLinkSource\[\] = \[\n  \{ table: 'offering', column: 'therapistId', collection: 'offering', label: "Offerings", check: appCheck0 \},/
+    )
+  })
+
+  test('a record that points at itself is not counted against its own delete', () => {
+    const declaration: any = testDeclaration()
+    declaration.therapist.delete = true
+    const tables: any = testTables()
+    tables.therapist.columns.mentorId = { references: 'therapist.id' }
+    const source = functions(
+      buildCollectionsModel({ declaration, tables, buckets: ['site'] })
+    )
+    assert.match(
+      source,
+      /\{ table: 'therapist', column: 'mentorId', collection: 'therapist', label: "[^"]+"(, check: \w+)?, primaryKey: 'id' \}/
+    )
+    assert.match(
+      source,
+      /\{ table: 'offering', column: 'therapistId', collection: 'offering', label: "Offerings", check: appCheck0 \},/
+    )
+  })
+
+  test('a required text is neither empty nor only spaces', async () => {
+    const { CreateCollectionOfferingInput: input } = await schemas()
+    const ok = { values: { title: 'Breath' } }
+    assert.equal(input.safeParse(ok).success, true)
+    assert.equal(input.safeParse({ values: { title: '' } }).success, false)
+    assert.equal(input.safeParse({ values: { title: '   ' } }).success, false)
   })
 })

@@ -1,5 +1,5 @@
 /**
- * An agent can mix tool kinds: a first-party RPC function, a `graph:*` builtin,
+ * An agent can mix tool kinds: a first-party RPC function, a `flow:*` builtin,
  * and another agent exposed as a sub-agent tool. Each kind is resolved at
  * prepare time and offered to the model under its sanitised name (`:` becomes
  * `__`), and each carries an input schema.
@@ -10,7 +10,7 @@ export const agentToolKindsAllOfferedScenario = pikkuScenario<
   void,
   { kinds: 3 }
 >({
-  title: 'RPC, graph-builtin and sub-agent tools are all offered',
+  title: 'RPC, flow-builtin and sub-agent tools are all offered',
   description: 'Each kind resolves and reaches the model with a schema',
   tags: ['scenario', 'agent-protocol', 'agent-tool-kinds'],
   func: async (_services, _data, { scenario }) => {
@@ -25,7 +25,7 @@ export const agentToolKindsAllOfferedScenario = pikkuScenario<
     await scenario.then('sees all three kinds', 'expectsOfferedTools', {
       calls: run.ownCalls,
       index: 1,
-      offered: ['todos__listTodos', 'graph__math', 'toolKindsHelperAgent'],
+      offered: ['todos__listTodos', 'flow__math', 'toolKindsHelperAgent'],
       allHaveSchemas: true,
     })
     return { kinds: 3 }
@@ -35,7 +35,7 @@ export const agentToolKindsAllOfferedScenario = pikkuScenario<
 export const agentToolKindsFeature = pikkuFeature({
   name: 'Every kind of tool is resolved and offered to the model',
   description:
-    'RPC functions, graph builtins and sub-agents all reach the model under a sanitised name',
+    'RPC functions, flow builtins and sub-agents all reach the model under a sanitised name',
   tags: ['agent-protocol', 'agent-tool-kinds'],
   scenarios: [agentToolKindsAllOfferedScenario],
 })

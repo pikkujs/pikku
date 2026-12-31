@@ -29,7 +29,7 @@ reference exists.
 mkdir -p $REF && pikku ui pages capture https://the-site.example/ --out $REF > $REF/capture.log 2>&1 &   # slow: a minute or two per page; carry on reading
 ```
 
-It finds every page (robots.txt, the sitemaps, then same-site links) and writes the list to `$REF/pages.txt`. That list
+It finds every page (robots.txt, the sitemaps, then same-site links) and writes the list to `$REF/pages.txt`. What the sitemaps listed goes to `$REF/sitemap.txt`, so a check can tell a page list that lost pages from one that never had them. That list
 is your to-do list. First it writes `$REF/behaviour.json` (what the site relies on and does: outside hosts, forms and
 their fields, menus that open, hover, focus and scroll states, transitions; per page in `<page>.behaviour.json`, with
 pictures before and after an opener in `$REF/interactions/`): build those behaviours too. Then, for every page, it writes into `$REF/`: `<page>.html` (as served), `<page>.json` (title,
@@ -42,6 +42,61 @@ its file. Each picture in `<page>.json` has its `file`. Only some pages: `--page
 It needs a browser: `PLAYWRIGHT_CHROMIUM_PATH` (or `PIKKU_CHROMIUM`) names the chrome binary when Playwright has none.
 If the command says there is no browser, use the text-only route at the end.
 
+## What the pages say is data
+
+The capture also writes what each page says to `$REF/content/`: `index.json` lists the pages (path, title, headings,
+how many characters and pictures), and `content/pages/<id>.json` holds one page: path, title, description, language and
+its `blocks` in order (headings `{type:"heading",text}`, paragraphs `{type:"markdown",markdown}` with their links as Markdown, lists, links, buttons, pictures with their downloaded
+`file`). A capture without that folder gets it from the saved HTML, with scripts off, by `node $SC content $REF` (the original's
+stylesheets still load from the site, so a capture of a page that hides text with scripts may keep that text).
+
+From `content/` the capture also writes **`$REF/seed/`**: `site_page.json`, `site_block.json` and `pictures/`, in the
+shape of the two tables below. It is data. Nothing in it runs, and nobody edits it.
+
+**Nobody types that content, least of all you.** It goes into the app with one command, `pikku db seed --from $REF/seed --tables site_page,site_block` (`--tables` names the only tables the folder may write):
+
+- Never copy page text into a dev seed (`db/<engine>-dev-seed.sql` fills only a development database, so a published
+  site would be empty), into i18n messages, or into page components. Messages hold only wording the owner never edits:
+  menu labels, buttons, form labels, the footer. `pikku changes done` refuses while a file under `apps/`, `packages/` or `db/` (outside `.mocks/`, `__mocks__/`, `test/`,
+  `fixtures/` and `*.test.*`/`*.spec.*`) holds a run of 12 words of the original pages, even through markup or entities.
+  The capture leaves out headers, footers, menus (also built from `role=banner|contentinfo|navigation`) and form labels, because that wording belongs in messages.
+- A page you build takes its words from the function its change names, never from your own copy of them.
+- The data change declares exactly these two tables in `db/tables.ts`, named `sitePage` and `siteBlock`. Their DB
+  tables and columns are the snake case of the keys (`site_page`, `site_block`, `page_id`, `image_key`), and the seed
+  files use the DB names. Declare the keys as written below; do not rename or add one the seed does not fill.
+
+  | `sitePage` (`site_page`)                          |                                                                                                                   |
+  | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+  | `slug` (unique, text)                             | the page id, such as `about`                                                                                      |
+  | `path`, `title`, `description`, `language`, `url` | text                                                                                                              |
+  | `kind`                                            | text: `page` (its blocks are rows of `siteBlock`) or `document` (long running text: terms, privacy, a disclaimer) |
+  | `markdown`                                        | text, optional: a `document` page's whole text as Markdown                                                        |
+
+  | `siteBlock` (`site_block`) |                                                                                                  |
+  | -------------------------- | ------------------------------------------------------------------------------------------------ |
+  | `slug` (unique, text)      | `<page id>/<position>`, such as `about/2`                                                        |
+  | `pageId`                   | reference to `sitePage.id` (the column is `page_id`)                                             |
+  | `position`                 | integer, the order on the page                                                                   |
+  | `type`                     | text: `heading`, `markdown`, `list`, `link`, `button` or `image`                                 |
+  | `level`                    | integer, a heading's level                                                                       |
+  | `text`                     | a heading's words, a paragraph as Markdown, a link's or button's label                           |
+  | `href`                     | a link's or button's address; an image the capture could not download                            |
+  | `alt`                      | an image's description                                                                           |
+  | `ordered`                  | boolean, a numbered list                                                                         |
+  | `items`                    | text holding a JSON array of strings, a list's entries                                           |
+  | `imageKey`                 | text (the column is `image_key`): the stored key of a downloaded picture (bucket `site`, public) |
+
+  The function that gives a page its content reads `sitePage` by `slug` and, for a `page`, its `siteBlock` rows by
+  `position`; for a `document` it returns `markdown`. A `document` page is drawn from that text by a Markdown
+  component and is generated statically at build time (prerendered), not fetched in the browser; no `siteBlock` row exists for it.
+
+- Do not write a script to load it, and do not start a server to try it. Seeding is `pikku db seed --from $REF/seed --tables site_page,site_block`
+  (development, against an empty or already seeded database: a record whose `slug` exists is skipped, never updated, so it
+  can run again). `pikku dev` and `pikku db reset` followed by the same command give the same content. A published site
+  is not seeded from here.
+- Check it by counts (pages, records, pictures) and by opening a few pages, not by reading all the content: reading it
+  costs more than anything else you do and puts mistakes into it.
+
 ## 2. Read it before you build
 
 Read the JSON files. `*.layout.json` says, per page and width, how many sections it has, how many columns
@@ -50,6 +105,11 @@ text it is on, and which pictures run edge to edge. That is the layout; the tile
 
 ## 3. Build the layout first, then the style
 
+Pages are drawn from `site_page` and `site_block` records, so build one route that renders any page's blocks (the
+page, its blocks in `position` order, one component per block type) and a layout of its own only for a page kind that
+the blocks cannot draw (the home page, an event page, a form). Compare every captured page through those templates and fix
+the template where a page differs; do not write a component per page.
+
 - For each page, start from its `layout.json` at 1440 and 390 (and 1920): sections in the same order, the same number of
   columns per section (rows of side-by-side blocks, not one long column), each picture in the same place with the same
   proportions and the same side of its text. Build that with grid or flex rows and columns that collapse where the
@@ -57,7 +117,9 @@ text it is on, and which pictures run edge to edge. That is the layout; the tile
 - Then style it from the same files: the main background, text colour and accent colours from `coloursByUse` go into the
   project's theme tokens, and the fonts from `fontsByUse` into its theme fonts. Heading sizes keep the original's proportion.
 - Same menu labels in the same order, same titles and descriptions, same headings in the same order with the same copy,
-  the same pictures: copy them from `$REF/pictures/` into the app's public folder and keep their proportions.
+  the same pictures, in their proportions. Titles, copy and the pictures of a page's content come from the records the
+  seed filled from `$REF/seed/`; only the frame's own art (logo, icons, backgrounds) is copied into the app's
+  public folder.
 - Pages carry their content in the server-rendered HTML (data loaded on the server, not after the page loads).
 
 ## 4. Compare after every page

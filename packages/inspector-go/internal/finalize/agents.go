@@ -14,11 +14,14 @@ import (
 // Ports of the agent validators in utils/post-process.ts.
 
 type agentMeta struct {
-	Name       json.RawMessage `json:"name"`
-	Model      json.RawMessage `json:"model"`
-	SourceFile json.RawMessage `json:"sourceFile"`
-	Tools      []string        `json:"tools"`
-	Scorers    []string        `json:"scorers"`
+	Agents       []string        `json:"agents"`
+	Workflows    []string        `json:"workflows"`
+	OutputSchema *string         `json:"outputSchema"`
+	Name         json.RawMessage `json:"name"`
+	Model        json.RawMessage `json:"model"`
+	SourceFile   json.RawMessage `json:"sourceFile"`
+	Tools        []string        `json:"tools"`
+	Scorers      []string        `json:"scorers"`
 }
 
 // where is `agent.sourceFile ? ` (${agent.sourceFile})` : ”`.
@@ -39,6 +42,20 @@ func validateAgentModels(log *diag.Logger, st *state.State, modelAliases map[str
 			return
 		}
 		model := templateValue(meta.Model)
+		if models := st.Agents.Models; models != nil {
+			definition, ok := models.Get(model)
+			if !ok {
+				log.Critical(diag.InvalidModel, "AI agent '"+name+"' uses undeclared model '"+model+"'.")
+				return
+			}
+			if len(meta.Tools)+len(meta.Agents)+len(meta.Workflows) > 0 && !slices.Contains(definition.Capabilities, "tools") {
+				log.Critical(diag.InvalidModel, "AI agent '"+name+"' requires model '"+model+"' to declare 'tools'.")
+			}
+			if meta.OutputSchema != nil && !slices.Contains(definition.Capabilities, "json_schema") {
+				log.Critical(diag.InvalidModel, "AI agent '"+name+"' requires model '"+model+"' to declare 'json_schema'.")
+			}
+			return
+		}
 		if _, isAlias := modelAliases[model]; strings.Contains(model, "/") || isAlias {
 			return
 		}

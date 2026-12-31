@@ -1,5 +1,149 @@
 # @pikku/deploy
 
+## 0.12.30
+
+### Patch Changes
+
+- 382dc58: Rename declarative workflows to `pikkuFlow` and expose node state and branching on `wire.flow`. Change `scaffold.graph` to `scaffold.flow`, then run `pikku update --update` and `pikku all`. The built-in functions now use `@pikku/addon-flow` and the `flow:` namespace. Drain runs that still reference `graph:*` before switching.
+- 38efe5f: Use the OpenTelemetry SDK for runtime traces, metrics and logs. Configure processors and readers at startup through @pikku/otel. Replace the OTLP sink registry with an injected live run feed and support Cloudflare Worker trace delivery over diagnostics channels.
+- Updated dependencies [7e59d26]
+- Updated dependencies [f94d02a]
+- Updated dependencies [1ecc75b]
+- Updated dependencies [382dc58]
+- Updated dependencies [7762181]
+- Updated dependencies [3d3decf]
+- Updated dependencies [38efe5f]
+- Updated dependencies [43af444]
+- Updated dependencies [7762181]
+- Updated dependencies [7d89452]
+- Updated dependencies [1106fa4]
+- Updated dependencies [81b4e3a]
+- Updated dependencies [b7795e4]
+- Updated dependencies [bc2d77d]
+- Updated dependencies [38efe5f]
+- Updated dependencies [db3652b]
+- Updated dependencies [fe5ce90]
+- Updated dependencies [1ec5dbd]
+- Updated dependencies [1106fa4]
+- Updated dependencies [a001d76]
+- Updated dependencies [b144576]
+  - @pikku/core@0.12.176
+
+## 0.12.29
+
+### Patch Changes
+
+- 3d9fac3: The Slack messaging adapter now ships in `@pikku/addon-slack`. Import `SlackMessagingAdapter` and its helpers from `@pikku/addon-slack/messaging`. `pikku update --update` moves the dependency and the imports from `@pikku/gateway-slack`, and drops the old dependency when the addon is already declared.
+- Updated dependencies [ee04401]
+- Updated dependencies [252e9ba]
+- Updated dependencies [a3be7cb]
+- Updated dependencies [8b8ddcc]
+- Updated dependencies [2674be2]
+  - @pikku/core@0.12.175
+
+## 0.12.28
+
+### Patch Changes
+
+- 6e06f58: Set `deploy.splitting: true` in `pikku.config.json` to keep each lazily imported module in its own file, so a standalone server only holds in memory the code it has used. It is off by default. When it is on, ship every `bundle.chunk-*.js` beside `bundle.js`; the compiled binary embeds them for you. Providers other than standalone keep building one file.
+- f4dcde6: Register outbound providers and conversations with `wireMessaging` from `#pikku/messaging` or `@pikku/core/messaging`. Use `wire.messaging.reply` or return a message to reply in the originating Slack thread. Run `pikku update --update` to migrate legacy imports and recognized handler references, then run `pikku all`. The listener service is now `LocalMessagingService` from `@pikku/core/services/local-messaging`. Studio setup uses `definePlugin({ messaging })` and the admin status query uses `admin:messagingStatus` with `admin:messaging:read`. Review the runtime status table rename in the migration guide before applying schema changes.
+
+  Messaging adapters can specialize the shared input and reply contracts. Use `InboundMessage` and `OutboundMessage` for portable handlers, or the provider’s types for metadata and rich content. `wireMessaging` checks the handler against its adapter.
+
+- Updated dependencies [c4b11aa]
+- Updated dependencies [64f13c1]
+- Updated dependencies [7bbedc4]
+- Updated dependencies [2bc6cac]
+- Updated dependencies [27c278a]
+- Updated dependencies [7726ed9]
+- Updated dependencies [3441484]
+- Updated dependencies [36eb173]
+- Updated dependencies [aac5ad9]
+- Updated dependencies [a80e79d]
+- Updated dependencies [47a04c6]
+- Updated dependencies [0ab2c07]
+- Updated dependencies [5d05e5a]
+- Updated dependencies [344e6ad]
+- Updated dependencies [903fdad]
+- Updated dependencies [344f435]
+- Updated dependencies [a451499]
+- Updated dependencies [26d3590]
+- Updated dependencies [85ac3ee]
+- Updated dependencies [bccfb86]
+- Updated dependencies [3cb5bb9]
+- Updated dependencies [e279a57]
+- Updated dependencies [231b4fa]
+- Updated dependencies [8651ed6]
+- Updated dependencies [d20f288]
+- Updated dependencies [96bd3ca]
+- Updated dependencies [065b3e2]
+- Updated dependencies [25b3d31]
+- Updated dependencies [9628e5c]
+- Updated dependencies [420d61b]
+- Updated dependencies [39db7ce]
+- Updated dependencies [f6a3586]
+- Updated dependencies [8a9046a]
+- Updated dependencies [ad6757c]
+- Updated dependencies [3ab0235]
+- Updated dependencies [9628e5c]
+- Updated dependencies [14d0ce9]
+- Updated dependencies [ae38dfc]
+- Updated dependencies [a8c4427]
+- Updated dependencies [90469f4]
+- Updated dependencies [53e5999]
+- Updated dependencies [21909d7]
+- Updated dependencies [c8ecdff]
+- Updated dependencies [77ba76c]
+- Updated dependencies [9cdef78]
+- Updated dependencies [f4dcde6]
+- Updated dependencies [1787069]
+  - @pikku/core@0.12.174
+
+## 0.12.27
+
+### Patch Changes
+
+- f3e1500: Refresh third-party dependencies across the workspace. The Vite plugins now accept Vite 8, the browser service accepts Puppeteer Core 26.2.0, and React Email accepts Paraglide 3, Magic String 1 and Oxc Parser 0.163 alongside the existing peer versions.
+- Updated dependencies [757c808]
+- Updated dependencies [eeb87ec]
+- Updated dependencies [c4b5307]
+- Updated dependencies [d758611]
+- Updated dependencies [13806d4]
+- Updated dependencies [92388cb]
+- Updated dependencies [c338992]
+- Updated dependencies [f3e1500]
+- Updated dependencies [05597fd]
+- Updated dependencies [cb15d73]
+  - @pikku/core@0.12.171
+
+## 0.12.26
+
+### Patch Changes
+
+- 4443455: Update dependencies to their latest versions. The packages that use better-auth now require 1.7.29 or newer. `pikku validate` reports an error for a project on an older better-auth. `pikku db` no longer wraps the database it hands the auth factory to silence Better Auth's schema check, which 1.7.29 runs on first use.
+- f84edd6: A `--provider standalone` build now gives the app a `content` service when the project configures `content`: a `LocalContent` with the upload and asset routes and the size limit the build resolved. Before, the compiled app had no `content`, so its `!!content` permissions answered 403. Files are kept in a `content` directory under `PIKKU_DATA_DIR`, which the artifact now requires at boot, naming it when it is missing. URLs are not signed yet in this build: a stand-in only encodes the claims, so the handler's expiry and path checks run but anyone can mint a signature, and the artifact warns at boot (TODO: a declared signing key). A `--platformServices` module's own `content` replaces the local one. A build for a provider that does not build the content service, with no `--platformServices` module, warns when a function requires `content` that nothing may supply it. `pikku dev` and `pikku serve` share one `createLocalContent` and keep their per-process signing key in the CLI.
+- 203e23c: Standalone deploys a server-rendered frontend. A `kind: "ssr"` frontend that sets `serve` is compiled into the binary: `dist/client/` is embedded, and every request no asset or wired route claims goes to the `fetch(request)` of the default export of `dist/server/server.js`, as TanStack Start builds it. `/api/*` stays the backend's, and a path not wired under `/api` is dispatched without the prefix. `PikkuBunServer` takes the handler as `frontendFetch`. Such a frontend can ship in a native app with `bundleServer`. Its `serve.urlPrefix` must be `/`, and `bundleServer` without `serve` is refused. A standalone redeploy no longer builds from the previous run's `-dist` output.
+
+  `frontends.<name>.serve` also takes `true`, the same as `{}`.
+
+- Updated dependencies [b6537c1]
+- Updated dependencies [1f7bcb9]
+- Updated dependencies [aaa22ea]
+- Updated dependencies [59a6219]
+- Updated dependencies [e212b3e]
+- Updated dependencies [5eb6060]
+- Updated dependencies [4443455]
+- Updated dependencies [659bddc]
+- Updated dependencies [5612afc]
+- Updated dependencies [d290fa8]
+- Updated dependencies [5e8129e]
+- Updated dependencies [a1667b5]
+- Updated dependencies [82b3c3e]
+- Updated dependencies [31f0f30]
+- Updated dependencies [258146e]
+- Updated dependencies [fd86157]
+  - @pikku/core@0.12.167
+
 ## 0.12.25
 
 ### Patch Changes

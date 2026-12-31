@@ -20,7 +20,7 @@ For how to call it, run this once: `pikku doc agent pikkuAgent`. That page and t
 
 ## An agent is a function that reaches other functions
 
-Tools, sub-agents and workflows are supplied as `ref('domain:funcName')` handles, not imported values. The inspector resolves each ref against the generated function map, so an agent can call into another package or a `graph:*` builtin without an import cycle, and the tool menu can be filtered per session before the model sees it.
+Tools, sub-agents and workflows are supplied as `ref('domain:funcName')` handles, not imported values. The inspector resolves each ref against the generated function map, so an agent can call into another package or a `flow:*` builtin without an import cycle, and the tool menu can be filtered per session before the model sees it.
 
 Invoke through `wire.rpc.agent` from inside a Pikku function; it carries the session, credentials and RPC depth. From a screen use `usePikkuAgent(name)` from `@pikku/react` (`run`, `stream`, `approve`), with no cast of your own. `pikku doc` does not cover `@pikku/react` and `usePikkuAgent` is exported from it, so import it as the screen below does rather than hunting for proof in `node_modules`. The hook needs the generated agent endpoints: if `scaffold.agent` is off there are none, so run `pikku enable agent` and regenerate first. A screen for signed-in users needs `auth: true` on the agent.
 
@@ -28,7 +28,9 @@ Runs name the agent by its export (`shopAssistant`), not its `name` field (`shop
 
 `pikku dev` supplies `agentStorage` itself. A runtime that does not (Next.js, a deployed app) registers `agentStorage: new KyselyAgentStorageService(kysely)` from `@pikku/kysely` in `createSingletonServices`, or runs save and load no history. The hook's `run` resolves to `{ result, runId, usage }`, and `result` is the agent's text, or its `output` shape when it has one. Server-side, `wire.rpc.agent.run` returns `text` and `object` instead, so read the field that belongs to the caller you are in. `ref()` takes the name from `pikku meta functions`.
 
-`model` is an alias from `models` in pikku.config.json, named for its job (`fast`, `vision`). `pikku doc models` has the shape. If none fits, add one there and stop looking: take them from the project map if you have one, otherwise read `pikku.config.json` once, never services or `.env`. The runner is already wired. Never write a `provider/model` string in an agent, and tell the owner which model you chose.
+Check `pikku meta context` for model aliases. If the package uses `defineModel`, set `model` to an export name and keep provider IDs out of the agent. Declare a missing alias with a literal `name`, `description` and explicit minimum capabilities. Include `tools` for tools, workflows or sub-agents, `stream` for streaming, and `json_schema` for structured output. Run `pikku all` to refresh `ModelAlias`. The host provides `agentModelResolver` and selects the target. Per-run overrides are refused.
+
+In a package without declarations, use a job alias from `models` in pikku.config.json. Add a missing one there. Introducing the first `defineModel` changes the contract for every agent in that package. See `pikku doc models`.
 
 "Remember what we talked about" means the app's helper keeps its conversations: `memory` on the agent and a stable `threadId` and `resourceId`, and a signed-in session: a sessionless `rpc.agent` call gets a fresh owner every time and cannot reopen the thread. No helper yet means build one. Never a table or localStorage of your own.
 

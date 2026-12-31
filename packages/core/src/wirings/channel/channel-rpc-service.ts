@@ -94,7 +94,8 @@ export class ChannelDeploymentService implements DeploymentService {
     }
 
     try {
-      await this.send(request)
+      const sent = this.send(request)
+      if (sent) await Promise.race([sent, promise])
     } catch (e: unknown) {
       // The call is registered before the request goes out, so a failed send
       // would otherwise leave an entry whose timeout rejects into an unhandled

@@ -2,6 +2,7 @@ import type { MatchFunction } from 'path-to-regexp'
 import { match } from 'path-to-regexp'
 import type { MatchResult, Router } from './http-router.js'
 import type { HTTPMethod } from '../http.types.js'
+import { BadRequestError } from '../../../errors/errors.js'
 import { pikkuState } from '../../../pikku-state.js'
 
 interface CompiledRoute {
@@ -11,6 +12,14 @@ interface CompiledRoute {
 
 interface StaticRoute {
   route: string
+}
+
+const decodePathParam = (param: string): string => {
+  try {
+    return decodeURIComponent(param)
+  } catch {
+    throw new BadRequestError('The request path is not validly encoded')
+  }
 }
 
 export class PathToRegexRouter implements Router {
@@ -51,7 +60,7 @@ export class PathToRegexRouter implements Router {
           })
         } else {
           const matcher = match(normalizedRoutePath, {
-            decode: decodeURIComponent,
+            decode: decodePathParam,
           })
 
           methodCompiledRoutes.set(normalizedRoutePath, {
@@ -77,6 +86,7 @@ export class PathToRegexRouter implements Router {
     this.isInitialized = true
   }
 
+  /** @throws {BadRequestError} When a path parameter has a broken escape, such as `/users/%`. */
   match(method: HTTPMethod, path: string): MatchResult {
     if (!this.isInitialized) {
       this.initialize()

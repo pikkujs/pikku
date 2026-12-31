@@ -41,8 +41,8 @@ Pikku is a [bun](https://bun.sh/) workspace monorepo. `AGENTS.md` at the reposit
 
 ### Prerequisites
 
-- Node.js 24 or later (`.node-version` pins 24)
-- bun 1.4 (the root `package.json` pins `packageManager: bun@1.4.0`)
+- Node.js 26 or later (`.node-version` pins 26)
+- bun 1.5 (the root `package.json` pins `packageManager: bun@1.5.0`)
 - Git
 
 ### Getting Started

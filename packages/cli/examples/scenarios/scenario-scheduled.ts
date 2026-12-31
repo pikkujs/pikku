@@ -12,9 +12,8 @@ import { pikkuScenario } from '#pikku/scenarios'
 export const dailyDigestScenario = pikkuScenario<void, { ok: boolean }>({
   title: 'Daily digest runs (scenario)',
   tags: ['scenario'],
-  func: async ({ logger }, _input, { scenario, virtualUsers }) => {
+  func: async (_services, _input, { scenario, virtualUsers }) => {
     if (!virtualUsers?.visitor) throw new Error('needs run virtual users — run via `pikku scenario run <env>`')
-    logger.debug('digest starting')
     await scenario.do(
       'create some activity',
       'createDeal',

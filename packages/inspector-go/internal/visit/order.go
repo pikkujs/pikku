@@ -18,6 +18,7 @@ const (
 	OrderCheckHiddenFactory         = 75
 	OrderAddAnalytics               = 80
 	OrderAddOutgoingWebhook         = 90
+	OrderAddNamedServices           = 95
 	OrderAddRPCInvocations          = 100
 	OrderAddWireAddon               = 110
 	OrderAddPikkuStudio             = 120
@@ -47,13 +48,14 @@ const (
 	OrderAddVirtualUsers      = 70
 	OrderAddVariable          = 80
 	OrderAddKeyPair           = 85
+	OrderAddCache             = 87
 	OrderAddHTTPRoute         = 90
 	OrderAddHTTPRoutes        = 100
 	OrderAddSchedule          = 110
 	OrderAddTrigger           = 120
 	OrderAddQueueWorker       = 130
 	OrderAddChannel           = 140
-	OrderAddGateway           = 150
+	OrderAddMessaging         = 150
 	OrderAddCLI               = 160
 	OrderAddCLIRenderers      = 170
 	OrderAddMCPResource       = 180

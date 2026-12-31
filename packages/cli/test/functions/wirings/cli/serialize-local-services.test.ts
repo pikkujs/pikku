@@ -4,7 +4,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawn } from 'node:child_process'
-import { applyPikkuSchemas, leaseSchema, workflowSchema } from '@pikku/kysely'
+import {
+  applyPikkuSchemas,
+  graphSchema,
+  timeSeriesSchema,
+  leaseSchema,
+  workflowSchema,
+} from '@pikku/kysely'
 import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
 import { createSqliteKysely } from '../../../../src/functions/db/sqlite/sqlite-kysely.js'
 import {
@@ -20,7 +26,6 @@ const noDrivers: LocalServicesDrivers = {
   bunSqlite: false,
   pg: false,
   pgTypes: false,
-  mysql: false,
 }
 
 const withCLI = (
@@ -103,13 +108,6 @@ describe('the workflow services', () => {
       'PgKyselyWorkflowRunService',
       'PgKyselyLeaseService',
     ],
-    [
-      'mysql',
-      '@pikku/kysely-mysql',
-      'MySQLKyselyWorkflowService',
-      'MySQLKyselyWorkflowRunService',
-      'MySQLKyselyLeaseService',
-    ],
   ] as const
 
   for (const [engine, pkg, service, runService, leaseService] of engines) {
@@ -152,6 +150,24 @@ describe('the workflow services', () => {
     assert.match(
       emit({ engine: 'sqlite' }),
       /\?\? new InMemoryWorkflowService\(\)/
+    )
+  })
+
+  test('with a database the cache is the Kysely one, falling back to memory; without one it is in memory', () => {
+    const limit = /\{ maxEntries: config\.cache\?\.maxEntries \}/.source
+    assert.match(
+      emit(),
+      new RegExp(`new KyselyCacheService\\(kysely, ${limit}\\)`)
+    )
+    assert.match(
+      emit(),
+      new RegExp(`\\?\\? new InMemoryCacheService\\(${limit}\\)`)
+    )
+    const memory = emit({ database: false, localCLI: undefined })
+    assert.doesNotMatch(memory, /KyselyCacheService/)
+    assert.match(
+      memory,
+      new RegExp(`cache: new InMemoryCacheService\\(${limit}\\)`)
     )
   })
 
@@ -252,6 +268,18 @@ describe('the answers baked in at codegen', () => {
       /const conventionalSqliteDb: string \| undefined = undefined/
     )
   })
+
+  test('a runtime directory outside the project is written as a valid string literal', () => {
+    assert.ok(
+      emit({
+        localCLI: withCLI({
+          conventionalSqliteDb: "C:\\Users\\o'neil\\rt\\dev.db",
+        }),
+      }).includes(
+        "const conventionalSqliteDb: string | undefined = 'C:\\\\Users\\\\o\\'neil\\\\rt\\\\dev.db'"
+      )
+    )
+  })
 })
 
 /**
@@ -277,28 +305,6 @@ describe('the database openers', () => {
     assert.match(code, /await import\('pg'\)/)
     assert.match(code, /allowExitOnIdle: true/)
     assert.doesNotMatch(code, /@ts-ignore/)
-  })
-
-  test('opens mysql through mysql2 only when it is declared', () => {
-    assert.doesNotMatch(emit(), /import\('mysql2'\)/)
-    assert.doesNotMatch(emit(), /MysqlDialect/)
-    assert.match(
-      emit(),
-      /database is mysql, and opening it needs the mysql2 driver/
-    )
-    const code = emit({
-      localCLI: withCLI({ drivers: { ...noDrivers, mysql: true } }),
-    })
-    assert.match(code, /await import\('mysql2'\)/)
-    assert.match(
-      code,
-      /import \{[^}]*MysqlDialect[^}]*\} from '@pikku\/kysely'/
-    )
-    assert.match(code, /if \(\/\^mysql:/)
-    assert.match(code, /return \{ mysqlUrl: url \}/)
-    assert.match(code, /if \(target\.mysqlUrl\)/)
-    assert.match(code, /new CamelCasePlugin\(\), \.\.\.\[\]/)
-    assert.match(code, /pool\.on\('release'/)
   })
 
   test('waives the missing pg types rather than failing the type check', () => {
@@ -357,11 +363,115 @@ describe('the generated createLocalServices', async () => {
     return import(pathToFileURL(file).href)
   }
 
+  for (const database of [true, false]) {
+    test(`only provisions a requested graph and respects the host (database=${database})`, async () => {
+      assert.doesNotMatch(emit({ database }), /GraphService/)
+      const { createLocalServices } = await load(`graph-${database}`, {
+        database,
+        requiredServices: ['graph'],
+        localCLI: undefined,
+      })
+      const services = await createLocalServices({})
+      assert.equal(services.graph.constructor.name, 'InMemoryGraphService')
+      const host = { graph: services.graph }
+      assert.equal((await createLocalServices({}, host)).graph, host.graph)
+    })
+  }
+
+  for (const database of [true, false]) {
+    test(`only provisions requested time series and respects the host (database=${database})`, async () => {
+      assert.doesNotMatch(emit({ database }), /TimeSeriesService/)
+      const { createLocalServices } = await load(`series-${database}`, {
+        database,
+        requiredServices: ['timeSeries'],
+        localCLI: undefined,
+      })
+      const services = await createLocalServices({})
+      assert.equal(
+        services.timeSeries.constructor.name,
+        'InMemoryTimeSeriesService'
+      )
+      const host = { timeSeries: services.timeSeries }
+      assert.equal(
+        (await createLocalServices({}, host)).timeSeries,
+        host.timeSeries
+      )
+    })
+  }
+
+  test('stores readings in the open database once it is migrated', async (t) => {
+    const { createLocalServices } = await load('series-sqlite', {
+      database: true,
+      engine: 'sqlite',
+      requiredServices: ['timeSeries'],
+      localCLI: undefined,
+    })
+    const runtime = await loadSqliteRuntime()
+    const db = createSqliteKysely({
+      db: runtime.open(join(dir, 'series.db')),
+    })
+    t.after(() => db.destroy())
+    const boot = () =>
+      createLocalServices({}, { kysely: db }, { logger: { warn() {} } })
+    await assert.rejects(boot(), /pikku_time_series.*pikku db migrate/)
+    await applyPikkuSchemas(db, [timeSeriesSchema])
+    const { timeSeries } = await boot()
+    assert.equal(timeSeries.constructor.name, 'KyselyTimeSeriesService')
+  })
+
+  test('uses the migrated graph across local boots and honours an explicit host', async (t) => {
+    const { createLocalServices } = await load('graph-sqlite', {
+      database: true,
+      engine: 'sqlite',
+      requiredServices: ['graph'],
+      localCLI: undefined,
+    })
+    const database = join(dir, 'graph.db')
+    const runtime = await loadSqliteRuntime()
+    const open = () => createSqliteKysely({ db: runtime.open(database) })
+    const db = open()
+    const boot = (
+      kysely: typeof db,
+      graph?: unknown,
+      requiredServices?: Set<string>
+    ) =>
+      createLocalServices(
+        {},
+        { kysely, graph },
+        { logger: { warn() {} }, requiredServices }
+      )
+    const host = (await createLocalServices({})).graph
+    assert.equal((await boot(db, host)).graph, host)
+    assert.equal((await boot(db, undefined, new Set())).graph, undefined)
+    await assert.rejects(boot(db), /pikku_graph_edges.*pikku db migrate/)
+    await applyPikkuSchemas(db, [graphSchema])
+    const key = {
+      graph: 'shop',
+      scope: 'one',
+      relation: 'uses',
+      from: 'service',
+      to: 'service',
+    }
+    const first = await boot(db)
+    await first.graph.connect(key, 'web', 'api')
+    await first.graph.connect(key, 'api', 'db')
+    await db.destroy()
+
+    const reopened = open()
+    t.after(() => reopened.destroy())
+    const second = await boot(reopened)
+    assert.deepEqual(
+      (await second.graph.related(key, 'incoming', 'db', 2)).sort(),
+      ['api', 'web']
+    )
+  })
+
   test('boots the in-memory set serve does when there is no database', async () => {
     const { createLocalServices } = await load('no-db', {})
     const services = await createLocalServices({}, { kysely: null })
+    assert.equal(typeof services.messaging.email.send, 'function')
     for (const name of [
-      'emailService',
+      'messaging',
       'metaService',
       'schedulerService',
       'queueService',
@@ -382,6 +492,7 @@ describe('the generated createLocalServices', async () => {
     assert.strictEqual(services.kysely, undefined)
     assert.strictEqual(services.scopeService, undefined)
     assert.strictEqual(services.featureFlags, undefined)
+    assert.strictEqual(services.cache.constructor.name, 'InMemoryCacheService')
   })
 
   /**
@@ -552,65 +663,18 @@ process.exit(0)
     }
   })
 
-  test('a mysql:// DATABASE_URL is mysql, not a sqlite file path', async () => {
-    const { createLocalServices } = await load('no-mysql-driver', {})
+  test('a DATABASE_URL with another scheme is refused, not opened as a sqlite file', async () => {
+    const { createLocalServices } = await load('unsupported-scheme', {})
     const previous = process.env.DATABASE_URL
     process.env.DATABASE_URL = 'mysql://root:root@127.0.0.1:1/x'
     try {
-      await assert.rejects(createLocalServices({}), /database is mysql/)
+      await assert.rejects(
+        createLocalServices({}),
+        /unsupported scheme 'mysql:\/\/'/
+      )
     } finally {
       if (previous === undefined) delete process.env.DATABASE_URL
       else process.env.DATABASE_URL = previous
     }
   })
-
-  test('refuses mysqlUrl beside another dialect', async () => {
-    const { openLocalDatabase } = await load('mysql-and-sqlite', {})
-    const previous = process.env.DATABASE_URL
-    delete process.env.DATABASE_URL
-    try {
-      await assert.rejects(
-        openLocalDatabase({ sqliteDb: 'a.db', mysqlUrl: 'mysql://x/y' }),
-        /Configure exactly one database dialect/
-      )
-    } finally {
-      if (previous !== undefined) process.env.DATABASE_URL = previous
-    }
-  })
-
-  test(
-    'opens a live mysql database from DATABASE_URL and from config.mysqlUrl',
-    { skip: !process.env.PIKKU_TEST_MYSQL_URL },
-    async () => {
-      const { openLocalDatabase } = await load('mysql-live', {
-        localCLI: withCLI({ drivers: { ...noDrivers, mysql: true } }),
-      })
-      const url = process.env.PIKKU_TEST_MYSQL_URL!
-      const previous = process.env.DATABASE_URL
-      try {
-        for (const viaEnv of [true, false]) {
-          if (viaEnv) process.env.DATABASE_URL = url
-          else delete process.env.DATABASE_URL
-          const db = await openLocalDatabase(viaEnv ? {} : { mysqlUrl: url })
-          assert.ok(db)
-          try {
-            const { sql } = await import('kysely')
-            const { rows } = await sql<{
-              someValue: number
-            }>`select 7 as some_value, cast(1.5 as decimal(4,2)) as d`.execute(
-              db
-            )
-            // CamelCasePlugin maps the result's snake_case keys.
-            assert.equal(rows[0]!.someValue, 7)
-            assert.equal((rows[0] as any).d, 1.5)
-          } finally {
-            await db.destroy()
-          }
-        }
-      } finally {
-        if (previous === undefined) delete process.env.DATABASE_URL
-        else process.env.DATABASE_URL = previous
-      }
-    }
-  )
 })

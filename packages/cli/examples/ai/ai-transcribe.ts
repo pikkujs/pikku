@@ -15,6 +15,7 @@
 // ===== FILE: packages/functions/src/functions/transcribe-audio.function.ts =====
 import { z } from 'zod'
 import { pikkuFunc } from '#pikku/function'
+import { BadGatewayError, ServiceUnavailableError } from '#pikku/error'
 
 //~ Speech-to-text WORKS OUT OF THE BOX on Pikku Studio Cloud (elsewhere configure a provider) — no addon, no API key, no
 //~ services.ts edit. Use this scaffold directly; do not ask the user to choose a
@@ -73,12 +74,12 @@ export const transcribeAudio = pikkuFunc({
   output: TranscribeAudioOutput,
   func: async ({ agentRunner }, input) => {
     if (!agentRunner) {
-      throw new Error('agentRunner not configured — AI is unavailable in this stage')
+      throw new ServiceUnavailableError('agentRunner not configured — AI is unavailable in this stage')
     }
     if (!agentRunner.transcribe) {
       //~ Not reachable on a stock Pikku Studio sandbox — only if this app replaced the AI
       //~ wiring. Fail loud and actionable rather than 500.
-      throw new Error(
+      throw new ServiceUnavailableError(
         'Speech-to-text is not enabled: this app’s AI runner has no transcription model. ' +
           'The runner needs a provider exposing a `transcription` method ' +
           '(a bare chat-model function only satisfies language models).',
@@ -88,7 +89,7 @@ export const transcribeAudio = pikkuFunc({
     //~ the Web streams API are available in the sandbox (bun/node) and a CF Worker.
     const res = await fetch(input.audioUrl)
     if (!res.ok) {
-      throw new Error(`could not fetch audio (${res.status})`)
+      throw new BadGatewayError(`could not fetch audio (${res.status})`)
     }
     const audio = new Uint8Array(await res.arrayBuffer())
 

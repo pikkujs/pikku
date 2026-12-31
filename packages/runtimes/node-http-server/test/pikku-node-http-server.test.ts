@@ -1,3 +1,5 @@
+import { connect, type AddressInfo } from 'node:net'
+import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -17,53 +19,32 @@ const createMockLogger = () => ({
   setLevel: () => {},
 })
 
-const createMockJwt = () => ({
-  encode: async (_expiresIn: any, payload: any) =>
-    Buffer.from(JSON.stringify(payload)).toString('base64url'),
-  decode: async <T>(token: string) =>
-    JSON.parse(Buffer.from(token, 'base64url').toString('utf8')) as T,
-})
+const createSigner = (key = 'test-content-signing-key-0123456789abcdef') =>
+  new LocalContent(
+    {
+      localFileUploadPath: join(tmpdir(), 'pikku-signed-asset-verification'),
+      uploadUrlPrefix: '/reaper',
+      assetUrlPrefix: '/assets',
+      server: 'http://127.0.0.1:3000',
+    },
+    { debug() {}, info() {}, warn() {}, error() {} } as any,
+    key
+  )
 
-const createSignedAssetUrl = async (options?: {
-  origin?: string
+const createSignedAssetUrl = async (options: {
+  origin: string
+  signer: LocalContent
   path?: string
-  signedAt?: number
-  expiresAt?: number
   notBefore?: number
-  jwt?: ReturnType<typeof createMockJwt>
-}) => {
-  const origin = options?.origin ?? 'http://127.0.0.1:3000'
-  const path = options?.path ?? '/assets/uploads/hello.txt'
-  const signedAt = options?.signedAt ?? Date.now()
-  const expiresAt = options?.expiresAt ?? Date.now() + 60_000
-  const notBefore = options?.notBefore
-  const url = new URL(`${origin}${path}`)
-  url.searchParams.set('signedAt', String(signedAt))
-  url.searchParams.set('expiresAt', String(expiresAt))
-  if (notBefore != null) {
-    url.searchParams.set('notBefore', String(notBefore))
-  }
-  if (options?.jwt) {
-    const payload: {
-      signedAt: number
-      expiresAt: number
-      notBefore?: number
-      path: string
-    } = {
-      signedAt,
-      expiresAt,
-      path: decodeURIComponent(url.pathname),
-    }
-    if (notBefore != null) {
-      payload.notBefore = notBefore
-    }
-    url.searchParams.set(
-      'signature',
-      await options.jwt.encode({ value: 60, unit: 'second' }, payload)
-    )
-  }
-  return url
-}
+}) =>
+  new URL(
+    await options.signer.signURL({
+      url: `${options.origin}${options.path ?? '/assets/uploads/hello.txt'}`,
+      dateLessThan: new Date(Date.now() + 60_000),
+      dateGreaterThan:
+        options.notBefore == null ? undefined : new Date(options.notBefore),
+    })
+  )
 
 const createCapturingLogger = () => {
   const warnings: string[] = []
@@ -125,10 +106,10 @@ describe(
     })
 
     test('uploads files through the configured reaper path and serves them back', async () => {
-      const jwt = createMockJwt()
+      const signer = createSigner()
       pikkuState(null, 'package', 'singletonServices', {
         ...pikkuState(null, 'package', 'singletonServices'),
-        jwt,
+        content: signer,
       })
 
       server = new PikkuNodeHTTPServer(
@@ -154,7 +135,7 @@ describe(
       const signedUpload = await createSignedAssetUrl({
         origin,
         path: '/reaper/uploads/hello.txt',
-        jwt,
+        signer,
       })
       const uploadResponse = await fetch(signedUpload, {
         method: 'PUT',
@@ -170,7 +151,7 @@ describe(
         'hello world'
       )
 
-      const signedAssetUrl = await createSignedAssetUrl({ origin, jwt })
+      const signedAssetUrl = await createSignedAssetUrl({ origin, signer })
       const assetResponse = await fetch(signedAssetUrl, {
         headers: {
           connection: 'close',
@@ -181,10 +162,10 @@ describe(
     })
 
     test('rejects upload path traversal outside the configured directory', async () => {
-      const jwt = createMockJwt()
+      const signer = createSigner()
       pikkuState(null, 'package', 'singletonServices', {
         ...pikkuState(null, 'package', 'singletonServices'),
-        jwt,
+        content: signer,
       })
 
       server = new PikkuNodeHTTPServer(
@@ -212,7 +193,7 @@ describe(
       const signedUpload = await createSignedAssetUrl({
         origin,
         path: '/reaper/..%2Fevil.txt',
-        jwt,
+        signer,
       })
       const response = await fetch(signedUpload, {
         method: 'PUT',
@@ -227,10 +208,10 @@ describe(
     })
 
     test('rejects an unsigned upload (no signature on the PUT)', async () => {
-      const jwt = createMockJwt()
+      const signer = createSigner()
       pikkuState(null, 'package', 'singletonServices', {
         ...pikkuState(null, 'package', 'singletonServices'),
-        jwt,
+        content: signer,
       })
 
       server = new PikkuNodeHTTPServer(
@@ -263,10 +244,10 @@ describe(
     })
 
     test('rejects unsigned asset reads', async () => {
-      const jwt = createMockJwt()
+      const signer = createSigner()
       pikkuState(null, 'package', 'singletonServices', {
         ...pikkuState(null, 'package', 'singletonServices'),
-        jwt,
+        content: signer,
       })
 
       server = new PikkuNodeHTTPServer(
@@ -292,7 +273,7 @@ describe(
       const signedUpload = await createSignedAssetUrl({
         origin,
         path: '/reaper/uploads/hello.txt',
-        jwt,
+        signer,
       })
       const uploadResponse = await fetch(signedUpload, {
         method: 'PUT',
@@ -314,11 +295,11 @@ describe(
       assert.equal(await assetResponse.text(), 'Signed URL required')
     })
 
-    test('serves assets for a valid signed URL with a jwt signature', async () => {
-      const jwt = createMockJwt()
+    test('serves assets for a valid signed URL', async () => {
+      const signer = createSigner()
       pikkuState(null, 'package', 'singletonServices', {
         ...pikkuState(null, 'package', 'singletonServices'),
-        jwt,
+        content: signer,
       })
 
       server = new PikkuNodeHTTPServer(
@@ -344,7 +325,7 @@ describe(
       const signedUpload = await createSignedAssetUrl({
         origin,
         path: '/reaper/uploads/hello.txt',
-        jwt,
+        signer,
       })
       const uploadResponse = await fetch(signedUpload, {
         method: 'PUT',
@@ -358,7 +339,7 @@ describe(
 
       const signedAssetUrl = await createSignedAssetUrl({
         origin,
-        jwt,
+        signer,
         notBefore: Date.now() - 1_000,
       })
 
@@ -373,10 +354,10 @@ describe(
     })
 
     test('rejects signed asset reads with a tampered signature window', async () => {
-      const jwt = createMockJwt()
+      const signer = createSigner()
       pikkuState(null, 'package', 'singletonServices', {
         ...pikkuState(null, 'package', 'singletonServices'),
-        jwt,
+        content: signer,
       })
 
       server = new PikkuNodeHTTPServer(
@@ -402,7 +383,7 @@ describe(
       const signedUpload = await createSignedAssetUrl({
         origin,
         path: '/reaper/uploads/hello.txt',
-        jwt,
+        signer,
       })
       const uploadResponse = await fetch(signedUpload, {
         method: 'PUT',
@@ -416,7 +397,7 @@ describe(
 
       const signedAssetUrl = await createSignedAssetUrl({
         origin,
-        jwt,
+        signer,
         notBefore: Date.now() - 1_000,
       })
       signedAssetUrl.searchParams.set('expiresAt', String(Date.now() + 120_000))
@@ -454,16 +435,11 @@ describe(
       } as any)
     })
 
-    const createSigner = (jwt: ReturnType<typeof createMockJwt>) =>
-      new LocalContent(contentConfig, createMockLogger() as any, jwt)
-
-    const createServer = (
-      contentSigningJWT?: ReturnType<typeof createMockJwt>
-    ) =>
+    const createServer = (localContent?: LocalContent) =>
       new PikkuNodeHTTPServer(
         { hostname: '127.0.0.1', port: 0, content: contentConfig } as any,
         createMockLogger() as any,
-        contentSigningJWT ? { contentSigningJWT } : {}
+        localContent ? { localContent } : {}
       )
 
     const validate = (
@@ -473,8 +449,8 @@ describe(
       (server as any).validateSignedAssetRequest(new URL(url))
 
     test('rejects a signed URL whose path was swapped to another key', async () => {
-      const jwt = createMockJwt()
-      const signed = await createSigner(jwt).signContentKey({
+      const signer = createSigner()
+      const signed = await signer.signContentKey({
         bucket: 'public',
         contentKey: 'thumbnail.png',
         dateLessThan: new Date(Date.now() + 60_000),
@@ -483,7 +459,7 @@ describe(
       const tampered = new URL(signed)
       tampered.pathname = '/assets/private/passport-scan.png'
 
-      const result = await validate(createServer(jwt), tampered)
+      const result = await validate(createServer(signer), tampered)
       assert.equal(
         result.ok,
         false,
@@ -493,22 +469,21 @@ describe(
     })
 
     test('accepts the URL for the key it was signed for', async () => {
-      const jwt = createMockJwt()
-      const signed = await createSigner(jwt).signContentKey({
+      const signer = createSigner()
+      const signed = await signer.signContentKey({
         bucket: 'public',
         contentKey: 'thumbnail.png',
         dateLessThan: new Date(Date.now() + 60_000),
         dateGreaterThan: new Date(Date.now() - 1_000),
       })
 
-      const result = await validate(createServer(jwt), signed)
+      const result = await validate(createServer(signer), signed)
       assert.equal(result.ok, true)
     })
 
     test('accepts nested keys and keys needing url encoding', async () => {
-      const jwt = createMockJwt()
-      const signer = createSigner(jwt)
-      const server = createServer(jwt)
+      const signer = createSigner()
+      const server = createServer(signer)
 
       for (const contentKey of [
         'nested/deep/thumbnail.png',
@@ -526,35 +501,35 @@ describe(
     })
 
     test('rejects an expired signed URL', async () => {
-      const jwt = createMockJwt()
-      const signed = await createSigner(jwt).signContentKey({
+      const signer = createSigner()
+      const signed = await signer.signContentKey({
         bucket: 'public',
         contentKey: 'thumbnail.png',
         dateLessThan: new Date(Date.now() - 1_000),
       })
 
-      const result = await validate(createServer(jwt), signed)
+      const result = await validate(createServer(signer), signed)
       assert.equal(result.ok, false)
       assert.equal(result.ok === false && result.status, 403)
     })
 
     test('rejects a signed URL that is not yet valid', async () => {
-      const jwt = createMockJwt()
-      const signed = await createSigner(jwt).signContentKey({
+      const signer = createSigner()
+      const signed = await signer.signContentKey({
         bucket: 'public',
         contentKey: 'thumbnail.png',
         dateLessThan: new Date(Date.now() + 120_000),
         dateGreaterThan: new Date(Date.now() + 60_000),
       })
 
-      const result = await validate(createServer(jwt), signed)
+      const result = await validate(createServer(signer), signed)
       assert.equal(result.ok, false)
       assert.equal(result.ok === false && result.status, 403)
     })
 
     test('rejects signature params when no signing key is available', async () => {
-      const jwt = createMockJwt()
-      const signed = await createSigner(jwt).signContentKey({
+      const signer = createSigner()
+      const signed = await signer.signContentKey({
         bucket: 'public',
         contentKey: 'thumbnail.png',
         dateLessThan: new Date(Date.now() + 60_000),
@@ -579,14 +554,14 @@ describe(
       assert.equal(result.ok === false && result.status, 403)
     })
 
-    test('falls back to the jwt service in singleton services', async () => {
-      const jwt = createMockJwt()
+    test('falls back to the content service in singleton services', async () => {
+      const signer = createSigner()
       pikkuState(null, 'package', 'singletonServices', {
         ...pikkuState(null, 'package', 'singletonServices'),
-        jwt,
+        content: signer,
       })
 
-      const signed = await createSigner(jwt).signContentKey({
+      const signed = await signer.signContentKey({
         bucket: 'public',
         contentKey: 'thumbnail.png',
         dateLessThan: new Date(Date.now() + 60_000),
@@ -900,6 +875,31 @@ describe('PikkuNodeHTTPServer shutdown', { concurrency: false }, () => {
     }
     return { errors, listening: server.server.listening }
   }
+
+  test('an open WebSocket does not hold the shutdown', async () => {
+    const server = new PikkuNodeHTTPServer(
+      { port: 0, hostname: '127.0.0.1', shutdownGracePeriodMs: 100 },
+      createMockLogger() as any
+    )
+    await server.init()
+    await server.start()
+    server.server.on('upgrade', (_request, socket) => {
+      socket.on('error', () => {})
+      socket.write('HTTP/1.1 101 Switching Protocols\r\n\r\n')
+    })
+    const { port } = server.server.address() as AddressInfo
+    const client = connect(port, '127.0.0.1')
+    client.on('error', () => {})
+    client.write(
+      'GET / HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'
+    )
+    await once(client, 'data')
+    const closed = once(client, 'close')
+    const started = Date.now()
+    await server.stop()
+    await closed
+    assert.ok(Date.now() - started < 2_000)
+  })
 
   test('a rejected beforeStop does not skip the server stop', async () => {
     const { errors, listening } = await runShutdown({

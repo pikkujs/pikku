@@ -1,3 +1,4 @@
+import type { WorkflowRun, WorkflowRunWire } from './workflow.types.js'
 import type { WorkflowService } from '../../services/workflow-service.js'
 import { resolveWorkflowMeta } from './workflow-meta-resolver.js'
 
@@ -25,4 +26,23 @@ export const storeWorkflowVersion = async (
   if (!meta || meta.graphHash !== graphHash) return
   await service.upsertWorkflowVersion(name, graphHash, meta, meta.source)
   stored.add(key)
+}
+
+export const replayWorkflowRun = (
+  existing: WorkflowRun,
+  name: string,
+  wire: WorkflowRunWire,
+  expected?: { name: string; graphHash: string }
+): { runId: string } => {
+  if (
+    expected &&
+    (expected.name !== name ||
+      !expected.graphHash ||
+      existing.workflow !== name ||
+      existing.graphHash !== expected.graphHash ||
+      existing.wire?.type !== wire.type ||
+      existing.wire?.id !== wire.id)
+  )
+    throw new Error('Workflow version or origin differs from the requested run')
+  return { runId: existing.id }
 }

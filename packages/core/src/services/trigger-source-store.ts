@@ -43,7 +43,50 @@ export type TriggerSourceResult = {
   detail?: string | null
 }
 
-/** What each declared trigger source registered with its provider. */
+/** Where an in-process listener source is: set up and subscribed, torn down, or last failed. */
+export type ListenerState = 'running' | 'stopped' | 'failed'
+
+/** What the in-process trigger runner last recorded for one `wireTriggerSource` listener. */
+export type ListenerStatus = {
+  /** The `wireTriggerSource` name. */
+  name: string
+  /** Whether the source is subscribed now, was torn down cleanly, or last threw. */
+  state: ListenerState
+  /** When the source last finished setting up; null if it never has. */
+  startedAt: string | null
+  /** When it last fired, to within the recorder's debounce window. */
+  lastFiredAt: string | null
+  /** The last throw while starting or tearing down, cleared when it next starts. */
+  error: { at: string; message: string } | null
+}
+
+/** The fields of a {@link ListenerStatus} one event changes; the rest are kept. */
+export type ListenerStatusPatch = Partial<Omit<ListenerStatus, 'name'>>
+
+/** What the messaging runner last recorded for one messaging registration. */
+export type MessagingStatus = {
+  /** The `wireMessaging` name. */
+  name: string
+  /** When a platform's `verifyWebhook` handshake last succeeded. */
+  verifiedAt: string | null
+  /** When a message was last accepted, to within the recorder's debounce window. */
+  lastMessageAt: string | null
+  /** The last request refused (a bad signature, a failed handshake). */
+  rejected: { at: string; reason: string } | null
+}
+
+/** The fields of a {@link MessagingStatus} one event changes; the rest are kept. */
+export type MessagingStatusPatch = Partial<Omit<MessagingStatus, 'name'>>
+
+/**
+ * What each declared trigger source registered with its provider, plus, where
+ * the store implements the optional methods, the runtime status of listener
+ * sources and messaging.
+ *
+ * The status methods are optional so a store written before they existed keeps
+ * compiling and keeps working: a runner that finds them missing records
+ * nothing.
+ */
 export interface TriggerSourceStore {
   /** Upserts the declared sources, keeping a known address when none is given, and marks the rest undeclared. */
   syncTriggerSources(sources: DeclaredTriggerSource[]): Promise<void>
@@ -52,6 +95,22 @@ export interface TriggerSourceStore {
   recordTriggerSource(name: string, result: TriggerSourceResult): Promise<void>
   setTriggerSourceEnabled(name: string, enabled: boolean): Promise<void>
   deleteTriggerSource(name: string): Promise<void>
+  /**
+   * Merges `patch` into the listener's row, creating it. A `state` sent with a
+   * `startedAt` older than the stored start or error is from a process that has
+   * since been replaced: its `state`, `startedAt` and `error` are ignored, so an old
+   * process stopping during a rolling restart leaves the new one `running`.
+   */
+  recordListenerStatus?(name: string, patch: ListenerStatusPatch): Promise<void>
+  /** Every listener a runner has recorded, by name. */
+  listListenerStatuses?(): Promise<ListenerStatus[]>
+  /** Merges `patch` into the registration's row, creating it. Last writer wins across instances. */
+  recordMessagingStatus?(
+    name: string,
+    patch: MessagingStatusPatch
+  ): Promise<void>
+  /** Every messaging registration a runner has recorded, by name. */
+  listMessagingStatuses?(): Promise<MessagingStatus[]>
 }
 
 /**
@@ -63,6 +122,8 @@ export interface TriggerSourceStore {
  */
 export class InMemoryTriggerSourceStore implements TriggerSourceStore {
   private rows = new Map<string, TriggerSourceRow>()
+  private listeners = new Map<string, ListenerStatus>()
+  private messaging = new Map<string, MessagingStatus>()
 
   async syncTriggerSources(sources: DeclaredTriggerSource[]) {
     const names = new Set(sources.map((s) => s.name))
@@ -120,5 +181,43 @@ export class InMemoryTriggerSourceStore implements TriggerSourceStore {
 
   async deleteTriggerSource(name: string) {
     this.rows.delete(name)
+  }
+
+  async recordListenerStatus(name: string, patch: ListenerStatusPatch) {
+    const row = this.listeners.get(name) ?? {
+      name,
+      state: 'stopped' as ListenerState,
+      startedAt: null,
+      lastFiredAt: null,
+      error: null,
+    }
+    const { state, startedAt, error, ...rest } = patch
+    const superseded =
+      state &&
+      startedAt &&
+      [row.startedAt, row.error?.at].some((at) => at && startedAt < at)
+    this.listeners.set(name, { ...row, ...(superseded ? rest : patch) })
+  }
+
+  async listListenerStatuses() {
+    return [...this.listeners.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((row) => ({ ...row }))
+  }
+
+  async recordMessagingStatus(name: string, patch: MessagingStatusPatch) {
+    const row = this.messaging.get(name) ?? {
+      name,
+      verifiedAt: null,
+      lastMessageAt: null,
+      rejected: null,
+    }
+    this.messaging.set(name, { ...row, ...patch })
+  }
+
+  async listMessagingStatuses() {
+    return [...this.messaging.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((row) => ({ ...row }))
   }
 }

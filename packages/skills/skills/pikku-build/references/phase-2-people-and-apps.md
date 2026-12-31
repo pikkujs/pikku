@@ -4,6 +4,10 @@ Part of the app workflow (`app.md` is the index and the rules that hold througho
 
 ## 3. Declare the people — virtual users and roles
 
+For a frontend-only app, describe the audience in the plan and go to §4.
+Keep anonymous pages public. A virtual user, role or sign-in flow needs a
+product requirement of its own.
+
 The answer to "who uses it" becomes code, in one file:
 `packages/functions/src/virtual-users.ts`. It ships with a single `visitor`; add the
 people the user named, and the roles they imply.
@@ -80,14 +84,7 @@ defineVirtualUsers({
   `pikku-auth` skill.
 
 `pikku virtual-user list` shows who is declared and `pikku roles audit` reports roles
-the database still holds that code no longer declares — both need §0's bootstrap
-to have run, and both are worth a look once it has.
-
-**One warning about the scaffold's own notes:** `knowledge/index.md` may claim
-the people live in `pikku.config.json`, put there by a virtual user command.
-That is stale. In this template they live in `virtual-users.ts` as above, and
-`pikku.config.json` carries no virtual users key at all — only `scenarios.emailDomain`.
-Trust the file you can read over the note describing it.
+the database still holds that code no longer declares. Both are worth a look.
 
 ## 4. Declare the apps — one API, several frontends
 
@@ -116,7 +113,7 @@ scenario in §7.
   of the shell and the difference is a handful of screens. Cheaper, and honest:
   two nav trees in one app is still two apps to a user.
 
-Either way, write the choice and its reason into `knowledge/decisions/`.
+Either way, say the choice and its reason in your reply.
 
 ### Adding a second frontend — later, not now
 
@@ -130,4 +127,4 @@ change that otherwise silently never starts your second app, the per-frontend
 scenario environments, and how sessions behave across two origins.
 
 What Phase 2 owes you now is only this: the split, its reason, and who each app
-serves, written into `knowledge/decisions/`.
+serves.

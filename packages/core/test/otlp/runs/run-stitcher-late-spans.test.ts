@@ -3,14 +3,6 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { FinishedSpan, SpanKind } from '../../../src/tracer.js'
-import { createTrace } from '../../../src/trace.js'
-import { OtlpTracer } from '../../../src/otlp/otlp-tracer.js'
-import {
-  createOtlpSinks,
-  fanOutOtlp,
-  type OpenSpan,
-  type OtlpSinkBase,
-} from '../../../src/otlp/otlp-sink.js'
 import { createRunStitcher } from '../../../src/otlp/runs/index.js'
 import type {
   RunEvent,

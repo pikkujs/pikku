@@ -1,13 +1,16 @@
 import { describe, test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { pikkuState } from '@pikku/core/state'
 import { PikkuWorkflowDoService } from '../../src/workflow-do/pikku-workflow-do-service.js'
 import type {
   PikkuWorkflowDoEnv,
   PikkuDoStepDispatch,
 } from '../../src/workflow-do/pikku-workflow-do-service.js'
 import type { DoPendingAlarm } from '../../src/workflow-do/do-storage-types.js'
+import { PikkuWorkflowDoClient } from '../../src/workflow-do/pikku-workflow-do-client.js'
 import { PikkuStepWorker } from '../../src/workflow-do/pikku-step-worker.js'
+import { PikkuWorkflowDO } from '../../src/workflow-do/pikku-workflow-do.js'
 
 // ─── Fake DurableObjectStorage ────────────────────────────────────────
 
@@ -180,15 +183,133 @@ describe('PikkuWorkflowDoService — step lifecycle', () => {
     )
   })
 
-  test('setStepError writes serialized error', async () => {
-    const step = await service.insertStepState(RUN_ID, 'step1', 'rpc.fn', {})
-    const err = Object.assign(new Error('boom'), { code: 'EBOOM' })
-    await service.setStepError(step.stepId, err)
+  const runWorker = async (execute: () => unknown) => {
+    const step = await service.insertStepState(
+      RUN_ID,
+      'step1',
+      'rpc.fn',
+      {},
+      { retries: 0 }
+    )
+    class Host extends PikkuWorkflowDO {
+      protected createService() {
+        return service
+      }
+    }
+    class Worker extends PikkuStepWorker {
+      protected async beginStep() {
+        return step.stepId
+      }
+      protected async executeStep() {
+        return execute()
+      }
+    }
+    const host = new Host({ id: RUN_ID } as never, env)
+    const worker = new Worker({
+      WORKFLOW_DO: {
+        idFromString: (id: string) => {
+          assert.equal(id, RUN_ID)
+          return id
+        },
+        get: () => host,
+      } as never,
+    })
+    await worker.run({
+      runId: RUN_ID,
+      stepName: 'step1',
+      rpcName: 'rpc.fn',
+      data: {},
+    })
+  }
+
+  test('a missing worker target waits for the client to resume the same run', async () => {
+    const { RPCNotFoundError } = await import('@pikku/core/rpc')
+    await runWorker(() => {
+      throw new RPCNotFoundError('rpc.fn')
+    })
+    const run = await service.getRun(RUN_ID)
+    assert.equal(run?.status, 'suspended')
+    assert.equal(run?.error?.code, 'RPC_NOT_FOUND')
+    assert.equal(await service.consumePendingAlarm(), null)
+    const step = await service.getStepState(RUN_ID, 'step1')
+    assert.equal(step.rpcName, 'rpc.fn')
+    assert.equal(step.error?.code, 'RPC_NOT_FOUND')
+    class Host extends PikkuWorkflowDO {
+      protected createService() {
+        return service
+      }
+      protected getRPCService() {
+        return {
+          rpcWithWire: async (target: string) => {
+            assert.equal(target, 'rpc.fn')
+            return 'restored'
+          },
+        }
+      }
+    }
+    const host = new Host({ id: RUN_ID } as never, env)
+    const client = new PikkuWorkflowDoClient({
+      idFromString: (id: string) => id,
+      get: (id: string) => {
+        assert.equal(id, RUN_ID)
+        return host
+      },
+    } as never)
+    const meta = pikkuState(null, 'workflows', 'meta')
+    const previous = meta.wf
+    try {
+      meta.wf = {
+        name: 'wf',
+        pikkuFuncId: 'wf',
+        source: 'graph',
+        auth: false,
+        graphHash: 'h',
+        entryNodeIds: ['step1'],
+        nodes: { step1: { nodeId: 'step1', rpcName: 'rpc.fn', retries: 0 } },
+      }
+      await client.resumeWorkflow(RUN_ID)
+      await host.alarm()
+      assert.equal((await service.getRun(RUN_ID))?.status, 'completed')
+      assert.equal(
+        (await service.getStepState(RUN_ID, 'step1')).result,
+        'restored'
+      )
+    } finally {
+      if (previous) meta.wf = previous
+      else delete meta.wf
+    }
+    await client.resumeWorkflow(RUN_ID)
+    assert.equal(await service.consumePendingAlarm(), null)
+  })
+
+  test('a failed wake cannot overwrite a successful worker result', async () => {
+    storage.setAlarm = async () => {
+      throw new Error('alarm unavailable')
+    }
+    await assert.rejects(
+      runWorker(() => 'sent'),
+      /alarm unavailable/
+    )
+    const fetched = await service.getStepState(RUN_ID, 'step1')
+    assert.equal(fetched.status, 'succeeded')
+    assert.equal(fetched.result, 'sent')
+  })
+
+  test('the worker callback preserves the error a workflow catches on replay', async () => {
+    await runWorker(() => {
+      throw Object.assign(new Error('boom'), {
+        name: 'Conflict',
+        code: 'EBOOM',
+        status: 409,
+      })
+    })
 
     const fetched = await service.getStepState(RUN_ID, 'step1')
     assert.equal(fetched.status, 'failed')
     assert.equal(fetched.error?.message, 'boom')
     assert.equal(fetched.error?.code, 'EBOOM')
+    assert.equal(fetched.error?.name, 'Conflict')
+    assert.equal(fetched.error?.status, 409)
   })
 
   test('createRetryAttempt increments attemptCount and resets result/error', async () => {
@@ -254,6 +375,7 @@ describe('PikkuWorkflowDoService — transport hooks', () => {
   })
 
   test('dispatchStep calls per-rpc step stub with dispatch payload', async () => {
+    const step = await service.insertStepState(RUN_ID, 'stepX', 'rpc.x', {})
     const ok = await (service as any).dispatchStep(
       RUN_ID,
       'stepX',
@@ -264,6 +386,8 @@ describe('PikkuWorkflowDoService — transport hooks', () => {
     assert.equal(ok, true)
     assert.equal(dispatched.length, 1)
     assert.deepEqual(dispatched[0], {
+      stepId: step.stepId,
+      attemptCount: 1,
       runId: RUN_ID,
       stepName: 'stepX',
       rpcName: 'rpc.x',
@@ -286,6 +410,7 @@ describe('PikkuWorkflowDoService — transport hooks', () => {
     } as any)
 
     assert.equal((await traced.getRun(RUN_ID))?.wire?.traceparent, traceparent)
+    await traced.insertStepState(RUN_ID, 'stepX', 'rpc.x', {})
     await (traced as any).dispatchStep(RUN_ID, 'stepX', 'rpc.x', {})
     assert.equal(dispatched[0]?.traceparent, traceparent)
     assert.equal(dispatched[0]?.pikkuUserId, 'user-1')

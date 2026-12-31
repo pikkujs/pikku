@@ -322,7 +322,7 @@ func (s *Context) loadAddon(ns string, decl *addonDecl) error {
 	s.Log.Debugf("Loaded %d addon functions for '%s' from %s", fns.Len(), ns, decl.pkg)
 	s.registerAddonTypes(metaPath, fns)
 
-	s.loadAddonMCPTools(ns, decl, meta)
+	s.loadAddonMCPTools(ns, decl, meta, metaPath)
 	if names, ok := decl.expose.([]string); ok {
 		for _, fn := range names {
 			if !meta.has(fn) {
@@ -353,9 +353,9 @@ func (s *Context) loadAddon(ns string, decl *addonDecl) error {
 }
 
 // studioManifestDeclaresUI is whether a screens meta declares anything Studio
-// can show: a screen, an arranged screen, a thing or a widget.
+// can show: a screen, an arranged screen, a thing, a widget, a messaging setup or a trigger source setup.
 func studioManifestDeclaresUI(manifest *ojson) bool {
-	for _, key := range []string{"screens", "arrangedScreens", "things", "widgets"} {
+	for _, key := range []string{"screens", "arrangedScreens", "things", "widgets", "messaging", "triggerSources"} {
 		if list := manifest.get(key); list != nil && len(list.arr) > 0 {
 			return true
 		}
@@ -385,7 +385,7 @@ func (s *Context) loadAddonStudio(ns string, decl *addonDecl, req addonResolver)
 	}
 	if manifest == nil || !studioManifestDeclaresUI(manifest) {
 		s.Log.Critical(diag.AddonUiHasNoScreens, fmt.Sprintf(
-			"wireAddon('%s') sets ui: true, but %s declares no screens, arranged screens, things or widgets. Add a definePlugin call to the package, or drop ui.", ns, decl.pkg))
+			"wireAddon('%s') sets ui: true, but %s declares no screens, arranged screens, things, widgets, messaging or trigger sources. Add a definePlugin call to the package, or drop ui.", ns, decl.pkg))
 		return nil
 	}
 	seen := map[string]bool{}
@@ -431,7 +431,7 @@ func (s *Context) registerAddonTypes(metaPath string, fns *state.Record[*Functio
 	})
 }
 
-func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson) {
+func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson, metaPath string) {
 	if decl.mcp == nil || decl.mcp == false {
 		return
 	}
@@ -453,6 +453,7 @@ func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson) {
 			s.State.MCPEndpoints.Surfaces.Set(ns, "/mcp/"+ns)
 		}
 	}
+	undescribed := 0
 	if meta.isObject() {
 		meta.obj.Each(func(fn string, fm *ojson) {
 			if isList && !inSelected[fn] || !isList && !fm.get("mcp").truthy() {
@@ -464,6 +465,8 @@ func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson) {
 				description = d
 			} else if t := fm.get("title"); t.truthy() {
 				description = t
+			} else {
+				undescribed++
 			}
 			nullish := func(v *ojson) *ojson {
 				if v == nil {
@@ -494,6 +497,15 @@ func (s *Context) loadAddonMCPTools(ns string, decl *addonDecl, meta *ojson) {
 			tool.FromAddon = true
 			s.State.MCPEndpoints.ToolsMeta.Set(toolName, tool)
 		})
+	}
+	// The descriptions live in the verbose copy alone, which `tsc` does not
+	// carry into a package's dist.
+	if undescribed > 0 && !strings.HasSuffix(metaPath, "-verbose.gen.json") {
+		s.Log.Warn(fmt.Sprintf(
+			"wireAddon('%s'): %d MCP tool(s) have no description, so clients see only their names. "+
+				"%s has no function/pikku-functions-meta-verbose.gen.json, the file descriptions are read from. "+
+				"Build it with `pikku all && tsc && pikku dist`.",
+			ns, undescribed, decl.pkg))
 	}
 	for _, fn := range selected {
 		if !meta.has(fn) {
@@ -631,6 +643,7 @@ func (s *Context) loadAddonWebhookSources(ns string, decl *addonDecl, req addonR
 		if existing, ok := s.State.Triggers.WebhookSourceMeta.Get(name); ok && len(existing) > 0 && string(existing) != "null" {
 			return
 		}
+		source.set("packageName", ojsonString(decl.pkg))
 		s.State.Triggers.WebhookSourceMeta.Set(name, source.raw())
 		for _, step := range webhookSourceSteps {
 			if id, ok := source.get(step).str(); ok && id != "" {

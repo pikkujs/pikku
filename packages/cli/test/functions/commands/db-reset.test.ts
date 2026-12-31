@@ -10,8 +10,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dbReset } from '../../../src/functions/commands/db-reset.js'
+import { dbSeed } from '../../../src/functions/commands/db-seed.js'
 import { resolveDb } from '../../../src/functions/db/local-db.js'
 import { loadSqliteRuntime } from '@pikku/migrator-sql/sqlite'
+import { LocalVariablesService } from '@pikku/core/services'
 
 /**
  * Drives the real command against a real sqlite database, so `--no-seed` is
@@ -46,6 +48,7 @@ const services = (wired: Record<string, { package: string }> = {}) => ({
   getInspectorState: async () => ({
     rpc: { wireAddonDeclarations: new Map(Object.entries(wired)) },
   }),
+  variables: new LocalVariablesService({}),
 })
 
 const todoCount = async () => {
@@ -89,6 +92,28 @@ afterEach(() => {
 })
 
 describe('pikku db reset', () => {
+  for (const [name, command] of [
+    ['reset', dbReset],
+    ['seed', dbSeed],
+  ] as const) {
+    test(`db ${name} refuses a DATABASE_URL on another machine that the config does not name`, async () => {
+      const url = 'postgres://app:hunter2@db.example.com/app'
+      await assert.rejects(
+        (command as any).func(
+          {
+            ...services(),
+            variables: new LocalVariablesService({ DATABASE_URL: url }),
+          },
+          {}
+        ),
+        (error: Error) =>
+          error.message.includes(
+            `Refusing to ${name} a database that is not local`
+          ) && !error.message.includes('hunter2')
+      )
+    })
+  }
+
   test('migrates and seeds by default', async () => {
     await dbReset.func(services() as any, {} as any)
 

@@ -33,8 +33,6 @@ type Types struct {
 // Options is the subset of InspectorOptions the analysis reads.
 type Options struct {
 	SetupOnly bool
-	// AllowComplexWorkflows is options.allow.complexWorkflows.
-	AllowComplexWorkflows bool
 	// AllowPermissionsInBody is options.allow.permissionsInBody.
 	AllowPermissionsInBody bool
 	// ClassificationCheck is options.classificationCheck (`pikku all --security`).
@@ -66,12 +64,16 @@ type Context struct {
 	// declaredUnknowns is read by the generated-schema check once schemas exist;
 	// it is not part of the serialized state.
 	declaredUnknowns map[string]map[string]bool
+	// reported holds what criticalOnce has said.
+	reported map[string]bool
 
 	// gateNames caches localGateNames per file (check_indirect.go).
 	gateNames map[*ast.SourceFile]map[string]bool
 	// disabledIndex caches disabledByLocalName (check_disabled.go).
 	disabledIndex map[string][]*state.DisabledFunctionMeta
 	coreTypes     []coreType
+	// appServicesFactories are the project's pikkuServices factories, for PKU726.
+	appServicesFactories []appServicesFactory
 
 	// cliConfigTypeWarned is add-cli.ts's module-level configTypeWarningShown.
 	cliConfigTypeWarned bool

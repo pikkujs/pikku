@@ -17,14 +17,11 @@ receive the host's environment.
 
 ```ts
 export const createSingletonServices = pikkuServices(
-  async (config, existingServices) => {
-    const variables = existingServices?.variables ?? new LocalVariablesService()
-    const secrets =
-      existingServices?.secrets ?? new LocalSecretService(variables)
-    const queueService =
-      existingServices?.queueService ?? (await makeQueue(secrets))
-    return { config, variables, secrets, queueService }
-  }
+  async (config, existingServices) => ({
+    config,
+    queueService: existingServices.queueService,
+    todoStore: new TodoStore(existingServices.logger),
+  })
 )
 
 export const createWireServices = pikkuWireServices(
@@ -38,6 +35,16 @@ export const createWireServices = pikkuWireServices(
 whatever the platform layer returned. Order and dependencies are the order of
 your code.
 
+It always holds a `logger`, `variables` and `secrets`, and a `schema` when the
+project has `@pikku/schema-cfworker` or `@pikku/schema-ajv`. The generated
+`pikkuServices` builds any the host did not pass: a console logger, the
+variables of `process.env`, secrets read from those variables, and the schema
+package's service. Every entry (`pikku dev`, `pikku serve`, a deployed unit, a
+`start.ts` of your own) calls the factory through it, so the factory hands them
+on rather than building them. Wrap the host's to type them:
+`new TypedVariablesService(existingServices.variables)`. The services come back
+to the runtime whether or not the factory returns them.
+
 Teardown is the service's own `stop()` on the value you return.
 `stopSingletonServices` calls it in reverse of the order services were built,
 addon packages first. Work to do once the server is up belongs in
@@ -45,6 +52,39 @@ addon packages first. Work to do once the server is up belongs in
 
 A service whose settings are missing at startup should throw. Do not fall back to
 a stub.
+
+### Internal services come from the platform
+
+A key of `CoreSingletonServices` (`content`, `queueService`, `kysely`,
+`cache`, `eventHub`, `workflowService`, `messaging` and the rest) is an
+interface Pikku itself calls. The app's `pikkuServices` does not build one:
+
+- Hand on the host's: `queueService: existingServices?.queueService`, a name
+  destructured from `existingServices`, or `undefined`.
+- Or wrap the host's own service for that key:
+  `cache: new TypedCacheService(existingServices.cache)`.
+- Add services of the app's own (`todoStore` above) freely.
+
+Anything else is `PKU726`, an error: `new S3Content(...)`, a module-level
+instance, a wrapper around a different service, and a fallback such as
+`existingServices?.queueService ?? new InMemoryQueueService()`. The fallback is
+flagged too: it is the app choosing a backend, just only when the host did not.
+The backend belongs in a [platform services module](#host-platform-services).
+
+`config`, `logger`, `variables`, `secrets` and `schema` are no exception: the
+runtime passes all of them (see above). `config` is the factory's first
+parameter, so return that parameter; a different object is `PKU726` too, and
+belongs in `createConfig`.
+
+`jwt` is the one key the app still builds. No runtime has a default for it: the
+signing keys are the app's (which secrets, which key ids, rotation), and an
+invented one would sign tokens no other instance accepts. Build it over the
+host's secrets, `new JoseJWTService(() => keysFrom(existingServices.secrets))`,
+or have a platform services module return one.
+
+Addon factories (`pikkuAddonServices`) are not checked. The check reads the
+returned object literals, the objects spread into them, and the locals they
+name; a value it cannot trace to `existingServices` counts as built.
 
 ## Host platform services
 
@@ -73,7 +113,8 @@ bindings.
   what you provide.
 - The app receives the result as `existingServices`. If the app returns its own
   service for one of those keys, the app's wins and `pikkuServices` logs a
-  warning.
+  warning. For an internal service, building one is `PKU726` at codegen (see
+  above).
 - `requiredServices` says what to construct.
 - Teardown is each service's `stop()`.
 - It is host code and reads the whole `env`. An addon's services never do.
@@ -113,10 +154,17 @@ export const serverLifecycle = pikkuServerLifecycle({
     resolved by the worktree's own install.
   - The modules are chosen when the build is made: `deploy apply --fromPlan`
     does not build, so it ignores the flag with a warning.
-- `pikku dev` and `pikku serve`: whoever starts the command passes
-  `--platform-services <module>`, repeatable, the same way. A module may not
+- `pikku dev`, `pikku serve` and `pikku scenario run --spawn`: whoever starts the
+  command passes `--platform-services <module>`, repeatable, the same way.
+  `scenario run --spawn` hands each module, in order, to the `pikku dev` it
+  starts, which resolves and refuses it as it would on its own. Without
+  `--spawn` there is no server to hand it to, and the option is refused. A
+  project whose core services (variables, secrets, logger, schema) live in a
+  platform services module needs it to run its scenarios against them. A module may not
   replace `kysely` when the project has a `db` section.
-- There is no config key: the host chooses, not the project.
+- There is no config key: the host chooses, not the project. An app cannot
+  pick a content, queue or cache backend for a deployed build itself; it gets
+  the host's, or none.
 
 **Which backends get them.** Each backend whose provider takes the host's
 modules (`standalone`) gets them. A backend on any other provider is built
@@ -185,6 +233,25 @@ receives the `variables` the module returns. In `pikku dev`, `pikku serve` and
 standalone, the database is set up from the config before the module runs, so
 `createConfig` does not see them.
 
+## Naming a provider from the host
+
+A host that owns a provider (a hosting platform's private build of a deploy
+adapter) does not have to edit the project to use it. `--providerModules
+<provider>=<package or path>` on `pikku deploy plan`, `pikku deploy apply` and
+`pikku ci` lays that module over `deploy.providers` for the run, so
+`-p cloudflare` loads the host's module and the project's `package.json` and
+`pikku.config.json` stay as committed. A path is read from the project root;
+under `pikku ci` a path outside the project stays absolute and one inside it
+moves into the worktree, as `--platformServices` does. Repeat the flag for
+several providers. `pikku ci` needs `-p` with it.
+
+```bash
+pikku ci -p cloudflare --providerModules cloudflare=/opt/host/deploy-cloudflare/dist/index.js
+```
+
+The module is imported from where it lives, so its own dependencies resolve
+from its own `node_modules`.
+
 ## Providers (adapter authors)
 
 A provider whose target needs its own services names a module:
@@ -215,3 +282,7 @@ module returns a `kysely`, the generated file attaches `createCoercionPlugin`
 from `@pikku/kysely` to it. A deployed query then returns the same Date, boolean
 and parsed JSON values it does under `pikku dev`. See
 [`db-column-annotations.md`](./db-column-annotations.md).
+
+## Cache
+
+`cache` is the generated `TypedCacheService` over a backend, typed by the caches declared with `defineCache`. The app wraps the host's backend, `new TypedCacheService(existingServices.cache)`; building the backend itself (`InMemoryCacheService`, Redis, Cloudflare KV) is `PKU726`. `pikku dev` passes one; a deployed build has one only when a platform services module returns it. Every ttl is whole seconds, at least 60; see [`cache.md`](./cache.md).

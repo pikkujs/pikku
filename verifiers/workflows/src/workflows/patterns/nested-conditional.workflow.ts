@@ -2,7 +2,7 @@
  * Nested conditional workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const nestedConditionalWorkflow = pikkuWorkflowFunc<
   { leadId: string; score: number; hasCompany: boolean; budget: number },

@@ -3,7 +3,7 @@
  * Demonstrates creating multiple subtasks in parallel
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Parallel subtask creation workflow

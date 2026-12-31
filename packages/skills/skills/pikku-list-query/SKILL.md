@@ -13,11 +13,11 @@ What to reach for and why. For how to call it, run this once: `pikku doc pikkuLi
 
 1. Write the backend with `pikkuListFunc`, never a bespoke `{items: [...]}` shape once the list can page. With no filters write `pikkuListFunc<Record<string, unknown>, Row>`: `Record<string, never>` makes the hook's `limit` a type error.
 2. Wire the frontend with `usePikkuInfiniteQuery`, not a hand-rolled `useState` page counter or a raw `useInfiniteQuery`. The generated hook resolves cursor plumbing from your function's types.
-3. Validate with `pikku all`, which also regenerates the hook.
+3. Validate with `pikku check`, which also regenerates the hook.
 
 ## The `pikkuListFunc` contract
 
-A list function is a normal `pikkuFunc`/`pikkuSessionlessFunc` whose input and output are `ListInput` and `ListOutput`. Echo `cursor` back opaquely.
+A list function is a normal `pikkuFunc` whose input and output are `ListInput` and `ListOutput`. It needs a session; set `auth: false` on the function itself to make the list public, and then check `session` before reading it, because its type still says it is present. Echo `cursor` back opaquely.
 
 The react-query codegen detects any RPC whose output includes `nextCursor` and generates an infinite-query hook for it. No manual wiring, no opt-in flag.
 

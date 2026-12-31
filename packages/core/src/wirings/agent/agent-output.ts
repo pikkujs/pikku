@@ -3,7 +3,7 @@ import {
   UnprocessableContentError,
 } from '../../errors/errors.js'
 import { getSingletonServices, pikkuState } from '../../pikku-state.js'
-import { validateSchema } from '../../schema.js'
+import { validateSchema } from '../../schema/index.js'
 
 type JSONSchemaNode = {
   type?: string | string[]

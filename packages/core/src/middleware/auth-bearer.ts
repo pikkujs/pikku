@@ -1,4 +1,7 @@
-import { InvalidSessionError } from '../errors/errors.js'
+import {
+  InvalidSessionError,
+  ServiceUnavailableError,
+} from '../errors/errors.js'
 import type {
   CoreSingletonServices,
   CoreUserSession,
@@ -13,7 +16,9 @@ import { timingSafeStringEqual } from '../utils/hmac.js'
  * Validates a bearer token: JWT-decoded by default, or compared in constant
  * time against a static `value` or a `secretId` resolved through the secrets
  * service per request. Pass `verify` instead to look the token up yourself
- * (opaque, hashed or revocable tokens); it fails closed.
+ * (opaque, hashed or revocable tokens); it fails closed. Throw
+ * `ServiceUnavailableError` when the lookup itself is down, and the client gets
+ * a 503 instead of a 401.
  *
  * @example snippet: machineAuth
  */
@@ -69,8 +74,12 @@ export const authBearer = pikkuMiddlewareFactory<{
           let verified: CoreUserSession | null = null
           try {
             verified = await verify(bearerToken, services)
-          } catch {
-            throw new InvalidSessionError()
+          } catch (error) {
+            // An unreachable token store says nothing about the token: a 401
+            // would make clients throw away a valid credential.
+            throw error instanceof ServiceUnavailableError
+              ? new ServiceUnavailableError()
+              : new InvalidSessionError()
           }
           if (!verified || typeof verified !== 'object') {
             throw new InvalidSessionError()

@@ -7,7 +7,7 @@ tags: [cli, frontends, native]
 
 # Every app command lives under `pikku app`
 
-An *app* is one entry in [`frontends`](frontends-is-the-one-list-of-apps.md):
+An _app_ is one entry in [`frontends`](frontends-is-the-one-list-of-apps.md):
 a frontend project with an audience. Everything that creates, inspects or
 packages one is a subcommand of `pikku app`:
 
@@ -31,7 +31,7 @@ had to already know the answer was under `deploy`.
   touches a native app is installing the compiled server into a shell that asked
   for one (see [a native app belongs to a frontend](a-native-app-belongs-to-a-frontend.md)),
   and that is driven by the app's config, not by a flag.
-- A top-level `pikku native` or `pikku tauri`. "Native" is something you do *to*
+- A top-level `pikku native` or `pikku tauri`. "Native" is something you do _to_
   an app, and "tauri" means nothing to someone who has not met it.
 
 The verb comes before the name — `pikku app native init customer` — matching

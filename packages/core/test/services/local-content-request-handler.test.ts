@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { JWTService, Logger } from '../../src/services/index.js'
+import type { Logger } from '../../src/services/index.js'
 import { LocalContent } from '../../src/services/local-content.js'
 import { createLocalContentRequestHandler } from '../../src/services/local-content-request-handler.js'
 
@@ -23,12 +23,7 @@ const noopLogger = {
   setLevel: () => {},
 } as unknown as Logger
 
-const fakeJWT = {
-  encode: async (_expiry: string, payload: unknown) =>
-    Buffer.from(JSON.stringify(payload)).toString('base64url'),
-  decode: async (token: string) =>
-    JSON.parse(Buffer.from(token, 'base64url').toString()),
-} as unknown as JWTService
+const signingKey = 'test-content-signing-key-0123456789abcdef'
 
 describe('createLocalContentRequestHandler', () => {
   let tmpDir: string
@@ -49,11 +44,11 @@ describe('createLocalContentRequestHandler', () => {
       assetUrlPrefix: '/assets',
       sizeLimit: '1mb',
     }
-    content = new LocalContent(config, noopLogger, fakeJWT)
+    content = new LocalContent(config, noopLogger, signingKey)
     handler = createLocalContentRequestHandler({
       content: config,
       logger: noopLogger,
-      getJWT: () => fakeJWT,
+      getVerifier: () => content,
     })
   })
 
@@ -202,7 +197,7 @@ describe('createLocalContentRequestHandler', () => {
     assert.equal(response?.status, 403)
   })
 
-  test('refuses signed reads when no JWT service is available', async () => {
+  test('refuses signed reads when nothing can verify them', async () => {
     const unverifiable = createLocalContentRequestHandler({
       content: {
         localFileUploadPath: tmpDir,
@@ -210,7 +205,7 @@ describe('createLocalContentRequestHandler', () => {
         assetUrlPrefix: '/assets',
       },
       logger: noopLogger,
-      getJWT: () => undefined,
+      getVerifier: () => undefined,
     })
     const signed = await content.signContentKey({
       bucket: 'bucket',
@@ -242,5 +237,75 @@ describe('createLocalContentRequestHandler', () => {
       existsSync(join(tmpDir, 'private', 'bucket', 'big.bin')),
       false
     )
+  })
+
+  describe('a part of a file', () => {
+    const ask = async (range?: string, method = 'GET') => {
+      const signed = await content.signContentKey({
+        bucket: 'bucket',
+        contentKey: 'existing.bin',
+        dateLessThan: new Date(Date.now() + 60_000),
+      })
+      const response = await handler(
+        new Request(new URL(signed, 'http://localhost'), {
+          method,
+          headers: range ? { range } : {},
+        })
+      )
+      return {
+        status: response!.status,
+        range: response!.headers.get('content-range'),
+        length: response!.headers.get('content-length'),
+        accepts: response!.headers.get('accept-ranges'),
+        body: await response!.text(),
+      }
+    }
+
+    for (const [range, body, said] of [
+      ['bytes=0-6', 'already', 'bytes 0-6/12'],
+      ['bytes=8-', 'here', 'bytes 8-11/12'],
+      ['bytes=-4', 'here', 'bytes 8-11/12'],
+      ['bytes=8-999', 'here', 'bytes 8-11/12'],
+      ['bytes=-999', 'already here', 'bytes 0-11/12'],
+    ] as const) {
+      test(`${range} is answered with that part`, async () => {
+        assert.deepEqual(await ask(range), {
+          status: 206,
+          range: said,
+          length: String(body.length),
+          accepts: 'bytes',
+          body,
+        })
+      })
+    }
+
+    for (const range of [
+      undefined,
+      'bytes=0-1,4-5',
+      'bytes=5-2',
+      'bytes=-',
+      'lines=1-2',
+    ]) {
+      test(`${range ?? 'no range'} is answered with the whole file`, async () => {
+        const { status, body, range: said } = await ask(range)
+        assert.deepEqual([status, body, said], [200, 'already here', null])
+      })
+    }
+
+    test('a part after the end is refused, with the size', async () => {
+      for (const range of ['bytes=12-', 'bytes=-0']) {
+        const { status, range: said } = await ask(range)
+        assert.deepEqual([status, said], [416, 'bytes */12'])
+      }
+    })
+
+    test('it still needs a signature', async () => {
+      const response = await handler(
+        new Request('http://localhost/assets/bucket/existing.bin', {
+          headers: { range: 'bytes=0-1' },
+        })
+      )
+      assert.equal(response!.status, 403)
+    })
   })
 })

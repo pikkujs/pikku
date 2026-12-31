@@ -1,7 +1,7 @@
 //! Port of Go `internal/schemas/customtypes.go` (utils/custom-types-generator.ts):
 //! the source of the virtual file the schema program is rooted at.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -24,6 +24,21 @@ fn capitalised_ident() -> &'static Regex {
 const UTILITY_TYPE_NAMES: [&str; 6] = ["Pick", "Omit", "Partial", "Required", "Record", "Readonly"];
 fn is_classification_tag(s: &str) -> bool {
     matches!(s, "Private" | "Pii" | "Secret")
+}
+
+/// A type whose text names a placeholder generic (`Name`, `In`, `Out`, `Key`)
+/// inside brackets: the type parameter of a generic that was never given an
+/// argument, which the schema program cannot resolve. A project type that
+/// happens to carry one of those names (an `Out[]` of a declared `Out`) is not
+/// a placeholder, and skipping it dropped the schema without a diagnostic, so a
+/// word counts only when the typesMap has no declaration under that name.
+fn has_undefined_generic(tm: &TypesMap, ty: &str) -> bool {
+    if !bracketed().is_match(ty) {
+        return false;
+    }
+    undefined_generic().find_iter(ty).any(|m| {
+        !tm.get_type_meta(m.as_str()).is_ok_and(|meta| meta.path.as_deref().is_some_and(|p| !p.is_empty()))
+    })
 }
 
 /// sanitizeTypeName. The TS regex has no u flag, so a character outside the
@@ -111,10 +126,13 @@ pub fn generate_custom_types(tm: &TypesMap) -> (String, Vec<String>) {
     let mut names = tm.custom_type_keys();
     locale_sort(&mut names);
 
+    // A contract may name JSONValue without the project importing it, as the
+    // type inferred from `z.record(z.string(), Json)` does.
+    let mut needs_json_value = false;
     let mut decls: Vec<String> = Vec::new();
     for original_name in &names {
         let ct = tm.custom_type(original_name).expect("key from custom_type_keys");
-        if undefined_generic().is_match(&ct.ty) && bracketed().is_match(&ct.ty) {
+        if has_undefined_generic(tm, &ct.ty) {
             continue;
         }
         let name = sanitize_type_name(original_name);
@@ -125,15 +143,19 @@ pub fn generate_custom_types(tm: &TypesMap) -> (String, Vec<String>) {
         }
 
         let type_string = strip_classification_wrappers(&ct.ty);
+        // Each name once: a large type repeats the same few names thousands of times.
+        let mut checked: HashSet<&str> = HashSet::new();
         for m in capitalised_ident().find_iter(&type_string) {
             let type_name = m.as_str();
+            if !checked.insert(type_name) {
+                continue;
+            }
             if type_string.contains(&format!("\"{type_name}\"")) || UTILITY_TYPE_NAMES.contains(&type_name) {
                 continue;
             }
-            if let Ok(meta) = tm.get_type_meta(type_name) {
-                if meta.path.as_deref().is_some_and(|p| !p.is_empty()) {
-                    required.add(&meta.original_name);
-                }
+            match tm.get_type_meta(type_name) {
+                Ok(meta) if meta.path.as_deref().is_some_and(|p| !p.is_empty()) => required.add(&meta.original_name),
+                _ => needs_json_value |= type_name == "JSONValue",
             }
         }
 
@@ -157,11 +179,48 @@ pub fn generate_custom_types(tm: &TypesMap) -> (String, Vec<String>) {
         imports_by_path.entry(path).or_default().add(&meta.original_name);
     }
 
-    let imports: Vec<String> = paths
+    let mut imports: Vec<String> = paths
         .iter()
         .map(|p| format!("import type {{ {} }} from '{}'", imports_by_path[p].items.join(", "), p))
         .collect();
+    if needs_json_value {
+        imports.push("import type { JSONValue } from '@pikku/core/utils'".to_string());
+    }
     (format!("{}\n\n{}", imports.join("\n"), decls.join("\n")), required.items)
+}
+
+/// What generateCustomTypes leaves out: an import line for each name a schema
+/// is wanted for that is a declared type rather than a custom one.
+///
+/// The schema program is rooted at the virtual file alone, so a declared type
+/// only gets in when something already imported happens to import its file.
+/// That depends on what has been generated so far (an addon's `#pikku/function`
+/// resolves to a barrel that imports every function file only once the barrel
+/// exists), so a cold build found a declared input or output type on its second
+/// pass but not its first, and the first pass reported it missing.
+/// `already_imported` is what generate_custom_types imported. A name whose
+/// unique name differs from its declared one cannot be imported under it.
+pub fn named_type_imports(tm: &TypesMap, names: &[String], already_imported: &[String]) -> String {
+    let mut paths: Vec<String> = Vec::new();
+    let mut by_path: HashMap<String, OrderedSet> = HashMap::new();
+    for name in names {
+        if tm.custom_type(name).is_some() || is_classification_tag(name) || already_imported.contains(name) {
+            continue;
+        }
+        let Ok(meta) = tm.get_type_meta(name) else { continue };
+        let Some(path) = meta.path.filter(|p| !p.is_empty()) else { continue };
+        if meta.original_name != *name || meta.unique_name != *name {
+            continue;
+        }
+        if !by_path.contains_key(&path) {
+            paths.push(path.clone());
+        }
+        by_path.entry(path).or_default().add(name);
+    }
+    paths
+        .iter()
+        .map(|p| format!("import type {{ {} }} from '{}'\n", by_path[p].items.join(", "), p))
+        .collect()
 }
 
 #[cfg(test)]
@@ -200,6 +259,26 @@ mod tests {
                     export type Beta = \"Order\" | string";
         assert_eq!(got, want);
         assert_eq!(required, ["User", "Order", "Item"]);
+    }
+
+    #[test]
+    fn named_type_imports_cover_declared_types_once() {
+        let mut tm = TypesMap::new();
+        tm.add_type("AttentionInput", "/p/attention.ts");
+        tm.add_type("AttentionOutput", "/p/attention.ts");
+        tm.add_type("Imported", "/p/other.ts");
+        tm.add_custom_type("InlineInput", "{ a: string }", vec![]);
+        let names: Vec<String> =
+            ["AttentionInput", "InlineInput", "Imported", "AttentionOutput", "Unknown"].iter().map(|s| s.to_string()).collect();
+        let got = named_type_imports(&tm, &names, &["Imported".to_string()]);
+        assert_eq!(got, "import type { AttentionInput, AttentionOutput } from '/p/attention.ts'\n");
+    }
+
+    #[test]
+    fn imports_json_value_when_a_contract_names_it() {
+        let mut tm = TypesMap::new();
+        tm.add_custom_type("BankInput", "Record<string, JSONValue>", vec![]);
+        assert!(generate_custom_types(&tm).0.contains("import type { JSONValue } from '@pikku/core/utils'"));
     }
 
     #[test]

@@ -134,6 +134,11 @@ function referencedPaths(text: string): string[] {
   return [...found]
 }
 
+async function everySkillFile(): Promise<string[]> {
+  const files = await Promise.all((await listSkillNames()).map(listSkillFiles))
+  return files.flat()
+}
+
 describe('bundled skills corpus', () => {
   test('every skill directory has a SKILL.md', async () => {
     const skills = await readSkills()
@@ -213,6 +218,61 @@ describe('bundled skills corpus', () => {
     assert.deepEqual(tagged, [], 'no skill belongs to a cloud install group')
   })
 
+  test('a pikku command is written one way', async () => {
+    // Every reader gets the same text, whatever runs their shell, so a command is
+    // plain `pikku` and pikku-concepts says once how to run it when it is not on
+    // the PATH. An addon package builds with its own yarn scripts, so the two
+    // addon skills keep theirs.
+    const offenders: string[] = []
+    for (const path of await everySkillFile()) {
+      if (!path.endsWith('.md') || /^pikku-addon(-screens)?\//.test(path))
+        continue
+      const text = await readFile(join(root, ...path.split('/')), 'utf-8')
+      for (const [i, line] of text.split('\n').entries())
+        if (/\b(?:yarn|npx)(?: --no)? pikku\b/.test(line))
+          offenders.push(`${path}:${i + 1}: ${line.trim()}`)
+    }
+    assert.deepEqual(offenders, [], 'write `pikku ...` instead')
+  })
+
+  test('the build skill does not require planning or bug reporting', async () => {
+    // Building, planning (pikku-knowledge, pikku-architect, pikku-changes) and
+    // reporting (pikku-report) are separate skills. An agent that only builds
+    // follows pikku-build as it is written, so nothing in it may depend on them.
+    const offenders: string[] = []
+    for (const path of await listSkillFiles('pikku-build')) {
+      const text = await readFile(join(root, ...path.split('/')), 'utf-8')
+      for (const [i, line] of text.split('\n').entries())
+        if (
+          /pikku (?:bootstrap|knowledge|changes|report)\b|pikku-report|`knowledge\//.test(
+            line
+          )
+        )
+          offenders.push(`${path}:${i + 1}: ${line.trim()}`)
+    }
+    assert.deepEqual(offenders, [])
+  })
+
+  test('a link to a heading in the build skill resolves', async () => {
+    const offenders: string[] = []
+    for (const path of await listSkillFiles('pikku-build')) {
+      if (!path.endsWith('.md')) continue
+      const text = await readFile(join(root, ...path.split('/')), 'utf-8')
+      const slugs = new Set(
+        [...text.matchAll(/^#{1,6} (.+)$/gm)].map((m) =>
+          m[1]!
+            .trim()
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+            .replace(/\s/g, '-')
+        )
+      )
+      for (const [, slug] of text.matchAll(/\]\(#([^)]+)\)/g))
+        if (!slugs.has(slug!)) offenders.push(`${path}: #${slug}`)
+    }
+    assert.deepEqual(offenders, [])
+  })
+
   test('no skill teaches a bare `cloud` command', async () => {
     // The corpus is the OSS one: a reader running these skills has the `pikku`
     // CLI and no `cloud` binary, so `cloud verify` is a command that does not
@@ -259,6 +319,19 @@ describe('bundled skills corpus', () => {
       [],
       `the OSS corpus has no cloud binary — use the pikku equivalent:\n  ${offenders.join('\n  ')}`
     )
+  })
+
+  test('server startup examples belong in recipes, outside the skills', () => {
+    const manual =
+      /import[^\n]*pikku-bootstrap\.gen|new Pikku\w*Server\s*\(|await createSingletonServices\s*\(|enableExitOnSig|\b(?:appServer|server)\.(?:listen|start)\s*\(/
+    const violations: string[] = []
+    for (const [file, text] of Object.entries(SKILL_FILES)) {
+      if (!file.endsWith('.md')) continue
+      for (const [i, line] of text.split('\n').entries()) {
+        if (manual.test(line)) violations.push(`${file}:${i + 1}`)
+      }
+    }
+    assert.deepEqual(violations, [])
   })
 
   test('relative paths referenced in a skill resolve on disk', async () => {

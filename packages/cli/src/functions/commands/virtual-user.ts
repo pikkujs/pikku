@@ -21,10 +21,7 @@ import { getSingletonServices, setSingletonServices } from '@pikku/core/state'
 import { PikkuError } from '@pikku/core/errors'
 
 import { resolveVirtualUsers } from '../../utils/resolve-virtual-users.js'
-import {
-  resolveStatementMint,
-  runtimeDirOf,
-} from '../../utils/virtual-user-signer.js'
+import { resolveStatementMint } from '../../utils/virtual-user-signer.js'
 import { primaryFrontendName, resolveEnvironment } from './environment.js'
 import { createDevAgentRunner } from './dev-agent-runner.js'
 import { formatVirtualUserReport } from './virtual-user-formatter.js'
@@ -163,7 +160,7 @@ export const virtualUserRun = pikkuSessionlessFunc<
 
     const mint = await resolveStatementMint(variables, {
       apiUrl: env.apiUrl,
-      runtimeDir: runtimeDirOf(config),
+      runtimeDir: config.runtimeDir,
       what: 'a virtual user',
     })
 

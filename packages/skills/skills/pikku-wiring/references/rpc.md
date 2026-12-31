@@ -98,7 +98,7 @@ RPC calls go through Pikku's middleware and permission pipeline. Direct imports 
 
 ### Generated RPC Client
 
-After `npx pikku all`:
+After `pikku all`:
 
 ```typescript
 import { pikkuRPC } from '@sdk/api/pikku-rpc.gen.js'

@@ -2,7 +2,7 @@ export {
   analyzeDeployment,
   serverlessSseRoutes,
   unroutedHttpWirings,
-  unservedGateways,
+  unservedMessaging,
 } from './analyzer.js'
 export type { AnalyzerOptions } from './analyzer.js'
 export type {

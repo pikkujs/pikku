@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { QueuedWorkflowHarness } from '../../support/queued-workflow-harness.js'
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState } from '../../../src/pikku-state.js'
 import { deriveInvocationId } from '../../../src/wirings/workflow/workflow-invocation-id.js'
@@ -91,4 +92,40 @@ describe('same step name invoked multiple times in one run', () => {
     assert.equal(r2, 'v', 'replay returns the cached result of the same step')
     assert.equal(runs, 1, 'step body ran exactly once across replays')
   })
+})
+
+describe('literal suffixes and repeated step names share a run', () => {
+  for (const [labels, expectedKeys] of [
+    [
+      ['A', 'A', 'A#1', 'A#1'],
+      ['A', 'A#1', 'A#1#1', 'A#1#2'],
+    ],
+    [
+      ['A#1', 'A', 'A', 'A'],
+      ['A#1', 'A', 'A#2', 'A#3'],
+    ],
+    [
+      ['A#1#1', 'A', 'A', 'A#1'],
+      ['A#1#1', 'A', 'A#1', 'A#1#2'],
+    ],
+  ] as const) {
+    test(`replays ${labels.join(', ')} without reusing another invocation`, async () => {
+      const h = new QueuedWorkflowHarness(new InMemoryWorkflowService())
+      h.register('echo', { forward: (input) => input })
+      h.defineDsl('flow', async (workflow) => {
+        const results = []
+        for (const [index, label] of labels.entries()) {
+          results.push(await workflow.do(label, 'echo', index))
+        }
+        return results
+      })
+      const runId = await h.start('flow')
+      assert.deepEqual((await h.run(runId)).output, [0, 1, 2, 3])
+      assert.deepEqual(
+        (await h.steps(runId)).map((s) => s.stepName),
+        expectedKeys
+      )
+      assert.equal(h.log.length, labels.length)
+    })
+  }
 })

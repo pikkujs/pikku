@@ -22,7 +22,12 @@ const status = async () => {
     return true
   }) as typeof process.stdout.write
   try {
-    await devStatus.func({ config: { rootDir: root } } as any, {} as any)
+    await devStatus.func(
+      {
+        config: { rootDir: root, runtimeDir: join(root, '.pikku-runtime') },
+      } as any,
+      {} as any
+    )
   } finally {
     process.stdout.write = originalWrite
   }

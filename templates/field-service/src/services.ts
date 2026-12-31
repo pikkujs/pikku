@@ -1,36 +1,17 @@
-import {
-  JsonConsoleLogger,
-  LocalEmailService,
-  LocalSecretService,
-  LocalVariablesService,
-  NoopAuditService,
-  createInvocationAudit,
-} from '@pikku/core/services'
+import { NoopAuditService, createInvocationAudit } from '@pikku/core/services'
 import { createAuditedKysely } from '@pikku/kysely'
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
-import { TypedSecretService } from '../.pikku/secrets/pikku-secrets.gen.js'
-import { TypedVariablesService } from '../.pikku/variables/pikku-variables.gen.js'
-import { CFWorkerSchemaService } from '@pikku/schema-cfworker'
+import { TypedSecretService } from '#pikku/secrets/pikku-secrets.gen.js'
+import { TypedVariablesService } from '#pikku/variables/pikku-variables.gen.js'
 import type { Kysely } from 'kysely'
-import { GeneratedTemplateEmailService } from './lib/email-service.js'
 import type { DB } from '#pikku/db/schema.gen.js'
 
 // @snippet start shopServices
 export const createSingletonServices = pikkuServices(
   async (config, existingServices) => {
-    const variables =
-      existingServices?.variables ??
-      new TypedVariablesService(new LocalVariablesService())
-    const secrets =
-      existingServices?.secrets ??
-      new TypedSecretService(new LocalSecretService(variables))
-    const logger = existingServices?.logger ?? new JsonConsoleLogger()
-    const schema = existingServices?.schema ?? new CFWorkerSchemaService(logger)
-    const emailService =
-      existingServices?.emailService ??
-      new GeneratedTemplateEmailService({
-        delegate: new LocalEmailService(),
-      })
+    const variables = new TypedVariablesService(existingServices.variables)
+    const secrets = new TypedSecretService(existingServices.secrets)
+    const { logger, schema } = existingServices
     // The durable audit sink. In a deployed stage cloud injects the platform's
     // audit service; locally it falls back to a no-op so nothing is persisted.
     const audit = existingServices?.audit ?? new NoopAuditService()
@@ -63,7 +44,6 @@ export const createSingletonServices = pikkuServices(
       secrets,
       schema,
       logger,
-      emailService,
       audit,
       kysely,
       // Constructed once here rather than read per call: the payment provider's

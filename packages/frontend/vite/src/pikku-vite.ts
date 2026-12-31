@@ -24,8 +24,11 @@ export const pikkuVite = (options: PikkuViteOptions = {}): PluginOption[] => {
   if (project?.betterAuth) {
     // Loaded on demand: a project without Better Auth need not have it installed.
     plugins.push(
-      import('@pikku/better-auth/vite').then(({ crossSiteSession }) =>
-        crossSiteSession({ envFile: project.envFile })
+      import('@pikku/better-auth/vite').then(
+        // The plugin is typed against whichever vite @pikku/better-auth
+        // resolved, which need not be the one this package builds against.
+        ({ crossSiteSession }) =>
+          crossSiteSession({ envFile: project.envFile }) as PluginOption
       )
     )
   }

@@ -25,7 +25,7 @@ import {
 } from '@modelcontextprotocol/client'
 import { createAuthClient } from 'better-auth/client'
 
-const mcpUrl = (apiUrl: string) => new URL('/mcp', apiUrl)
+const mcpUrl = (apiUrl: string, path = '/mcp') => new URL(path, apiUrl)
 
 /**
  * Connects a client, runs one interaction, and closes it.
@@ -42,9 +42,10 @@ const mcpUrl = (apiUrl: string) => new URL('/mcp', apiUrl)
 const withClient = async <T>(
   apiUrl: string,
   token: string | undefined,
-  use: (client: Client) => Promise<T>
+  use: (client: Client) => Promise<T>,
+  path?: string
 ): Promise<T> => {
-  const transport = new StreamableHTTPClientTransport(mcpUrl(apiUrl), {
+  const transport = new StreamableHTTPClientTransport(mcpUrl(apiUrl, path), {
     authProvider: { token: async () => token },
   })
   const client = new Client({ name: 'pikku-e2e', version: '1.0.0' })
@@ -62,18 +63,23 @@ export interface McpCatalogue {
 }
 
 export const listsMcpTools = pikkuScenarioStep<
-  { token?: string },
+  { token?: string; path?: string },
   McpCatalogue
 >({
   name: 'listsMcpTools',
   description: 'connects a real MCP client and lists the tools it is offered',
   template: 'lists the tools the MCP server offers',
-  default: async (_services, { token }, { scenarioStep }) => {
+  default: async (_services, { token, path }, { scenarioStep }) => {
     const { apiUrl } = requireScenarioEnv(scenarioStep)
-    return withClient(apiUrl, token, async (client) => {
-      const { tools } = await client.listTools()
-      return { toolNames: tools.map((tool) => tool.name).sort() }
-    })
+    return withClient(
+      apiUrl,
+      token,
+      async (client) => {
+        const { tools } = await client.listTools()
+        return { toolNames: tools.map((tool) => tool.name).sort() }
+      },
+      path
+    )
   },
 })
 
@@ -93,24 +99,34 @@ export interface McpToolCall {
 }
 
 export const callsMcpTool = pikkuScenarioStep<
-  { name: string; token?: string },
+  {
+    name: string
+    token?: string
+    path?: string
+    args?: Record<string, string>
+  },
   McpToolCall
 >({
   name: 'callsMcpTool',
   description: 'calls a tool through a real MCP client',
   template: 'calls {name} over MCP',
-  default: async (_services, { name, token }, { scenarioStep }) => {
+  default: async (_services, { name, token, path, args }, { scenarioStep }) => {
     const { apiUrl } = requireScenarioEnv(scenarioStep)
     try {
-      return await withClient(apiUrl, token, async (client) => {
-        const result = await client.callTool({ name, arguments: {} })
-        const content = (result.content ?? []) as Array<{ text?: string }>
-        return {
-          ok: result.isError !== true,
-          text: content.map((block) => block.text ?? '').join(''),
-          unauthorized: false,
-        }
-      })
+      return await withClient(
+        apiUrl,
+        token,
+        async (client) => {
+          const result = await client.callTool({ name, arguments: args ?? {} })
+          const content = (result.content ?? []) as Array<{ text?: string }>
+          return {
+            ok: result.isError !== true,
+            text: content.map((block) => block.text ?? '').join(''),
+            unauthorized: false,
+          }
+        },
+        path
+      )
     } catch (error) {
       return {
         ok: false,
@@ -208,6 +224,79 @@ export const expectsMcpCatalogue = pikkuScenarioStep<
       }
     }
     return { toolNames: catalogue.toolNames }
+  },
+})
+
+export const expectsExactMcpCatalogue = pikkuScenarioStep<
+  { catalogue: McpCatalogue; exactly: string[] },
+  { toolNames: string[] }
+>({
+  name: 'expectsExactMcpCatalogue',
+  description: 'expects the listed tools to be the named ones and no others',
+  template: 'expects the catalogue to be exactly {exactly}',
+  default: async (_services, { catalogue, exactly }) => {
+    const expected = [...exactly].sort()
+    if (JSON.stringify(catalogue.toolNames) !== JSON.stringify(expected)) {
+      throw new Error(
+        `Expected the MCP catalogue to be ${expected.join(', ')}, got ${catalogue.toolNames.join(', ')}`
+      )
+    }
+    return { toolNames: catalogue.toolNames }
+  },
+})
+
+/**
+ * That a call was refused, for the stated reason, and handed back none of the
+ * data it must not. `excludes` is checked against everything the client saw,
+ * the error included, because a refusal that quotes the data is a leak.
+ */
+export const expectsMcpRefusal = pikkuScenarioStep<
+  { call: McpToolCall; reason: string; excludes?: string[] },
+  { refused: true }
+>({
+  name: 'expectsMcpRefusal',
+  description: 'expects a tool call to have been refused for a stated reason',
+  template: 'expects the call to be refused with {reason}',
+  default: async (_services, { call, reason, excludes }) => {
+    const seen = JSON.stringify(call)
+    if (call.ok) {
+      throw new Error(`Expected the call to be refused, got ${seen}`)
+    }
+    if (!seen.includes(reason)) {
+      throw new Error(`Expected the refusal to say '${reason}', got ${seen}`)
+    }
+    for (const forbidden of excludes ?? []) {
+      if (seen.includes(forbidden)) {
+        throw new Error(`The refusal leaked '${forbidden}': ${seen}`)
+      }
+    }
+    return { refused: true }
+  },
+})
+
+export const expectsMcpResult = pikkuScenarioStep<
+  { call: McpToolCall; includes: string[]; excludes: string[] },
+  { ok: true }
+>({
+  name: 'expectsMcpResult',
+  description: "expects a tool's result to hold some data and none of other",
+  template: 'expects the result to include {includes}',
+  default: async (_services, { call, includes, excludes }) => {
+    const seen = JSON.stringify(call)
+    if (!call.ok) {
+      throw new Error(`Expected the call to succeed, got ${seen}`)
+    }
+    for (const wanted of includes) {
+      if (!seen.includes(wanted)) {
+        throw new Error(`Expected the result to include '${wanted}': ${seen}`)
+      }
+    }
+    for (const forbidden of excludes) {
+      if (seen.includes(forbidden)) {
+        throw new Error(`The result leaked '${forbidden}': ${seen}`)
+      }
+    }
+    return { ok: true }
   },
 })
 

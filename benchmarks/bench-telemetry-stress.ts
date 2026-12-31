@@ -186,9 +186,6 @@ const sampled = async <T>(
         loopLagMaxMs: s.window.eventLoopLagMs.max,
         gcPauseMs: s.window.gcPauseMs,
         errors: s.errors,
-        dropped: s.exporter?.dropped,
-        attributesDropped: s.exporter?.attributesDropped,
-        spansStarted: s.tracer?.started,
       })
       last = s
     } catch {}
@@ -232,7 +229,6 @@ const measure = async (stack: Stack, run: Load, warmSeconds = 4) => {
     handlerP99Us: Math.max(...series.map((s) => s.handlerP99Us), 0),
     gcPauseMsTotal: series.reduce((a, s) => a + s.gcPauseMs, 0),
     requests,
-    exporter: after.exporter,
     exportedBytesPerRequest: sink
       ? sum(sink.bytes) / Math.max(1, after.served)
       : undefined,
@@ -411,9 +407,7 @@ const soak = async () => {
           cpuUs: Math.round(s.cpuUsPerRequest),
           rssMb: Math.round(s.rssMb),
           heapMb: Math.round(s.heapUsedMb),
-          dropped: s.dropped,
         })),
-        exporter: (await stack.stats()).exporter,
       }
       log(
         'soak',
@@ -515,7 +509,6 @@ const failure = async () => {
         rows.length ? rows.reduce((a, r) => a + r[key], 0) / rows.length : 0
       const max = (rows: any[], key: string) =>
         Math.max(...rows.map((r) => r[key]), 0)
-      const final = series[series.length - 1]
       out[fault.name] = {
         load: summariseLoad(result),
         phases: Object.fromEntries(
@@ -530,7 +523,6 @@ const failure = async () => {
                 loopLagP99Ms: max(rows, 'loopLagP99Ms'),
                 loopLagMaxMs: max(rows, 'loopLagMaxMs'),
                 maxRssMb: max(rows, 'rssMb'),
-                droppedAtEnd: rows[rows.length - 1]?.dropped,
               },
             ]
           })
@@ -544,15 +536,12 @@ const failure = async () => {
             },
           ])
         ),
-        finalDropped: final?.dropped,
-        finalAttributesDropped: final?.attributesDropped,
         series: series.map((s) => ({
           t: s.t,
           rps: Math.round(s.reqPerSec),
           rssMb: Math.round(s.rssMb),
           heapMb: Math.round(s.heapUsedMb),
           lagMaxMs: Math.round(s.loopLagMaxMs),
-          dropped: s.dropped,
         })),
       }
       log(
@@ -595,11 +584,9 @@ const shutdown = async () => {
         mode === 'down' ? undefined : await get(sinkPort, '/__stats')
       out[name] = {
         requestsServed: before.served,
-        spansStarted: before.tracer.started,
         closeMs: closed.closeMs,
         spansReceivedBySinkAfterClose: sink?.items?.traces,
         logsReceivedBySinkAfterClose: sink?.items?.logs,
-        droppedAtClose: closed.exporter.dropped,
         tracePostsLaterAfterMoreRequests: sinkLater
           ? sinkLater.posts.traces - postsAfterClose
           : undefined,

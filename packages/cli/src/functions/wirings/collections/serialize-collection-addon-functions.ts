@@ -15,6 +15,7 @@ import {
 } from './collection-names.js'
 import { rowType, schemaName } from './serialize-collection-schemas.js'
 import {
+  filterColumns,
   guards,
   kinds,
   upperSnake,
@@ -32,7 +33,7 @@ const constants = (collection: CollectionModel): string => {
     `const ${prefix}_LIST_KINDS = ${kinds(collection, listColumns)}`,
     `const ${prefix}_KINDS = ${kinds(collection, readColumns)}`,
     ...(list.filter.length
-      ? [`const ${prefix}_FILTER_KINDS = ${kinds(collection, list.filter)}`]
+      ? [`const ${prefix}_FILTER = ${filterColumns(collection)}`]
       : []),
     ...(edited.length
       ? [`const ${prefix}_FIELD_KINDS = ${kinds(collection, edited)}`]
@@ -74,7 +75,7 @@ ${guards(collection, 'read', alias)}
       {
         limit,
         offset,
-        conditions: ${list.filter.length ? `collectionConditions(input.filter, ${prefix}_FILTER_KINDS)` : '[]'},
+        filter: ${list.filter.length ? `collectionBasicFilterTree(input.filter, ${prefix}_FILTER)` : 'undefined'},
         sort: ${list.sort.length ? 'input.sort ?? []' : '[]'},
         search: ${list.search.length ? 'input.search || undefined' : 'undefined'},
       },
@@ -131,6 +132,14 @@ ${body}
   },
 })`
 
+/** The fields a unique refusal is named by, rather than the handler's columns. */
+const fieldNames = (collection: CollectionModel): string =>
+  JSON.stringify(
+    collection.fields
+      .map((field) => field.name)
+      .filter((name) => name !== 'tags')
+  )
+
 const createSource = (collection: CollectionModel, alias: Alias) => {
   const { name, label, primaryKey } = collection
   const id = `answer.${primaryKey}`
@@ -145,7 +154,8 @@ const createSource = (collection: CollectionModel, alias: Alias) => {
         { kysely, logger },
         { values: ${given(collection, 'values')} },
         session
-      )
+      ),
+      ${fieldNames(collection)}
     )
     const answer = ${record(collection)}
     await collectionAudit(auditLog, 'created', '${name}', ${id}, Object.keys(values))
@@ -169,7 +179,8 @@ const updateSource = (collection: CollectionModel, alias: Alias) => {
         { kysely, logger },
         { id, patch: ${given(collection, 'patch')}${version ? ', expectedUpdatedAt' : ''} },
         session
-      )
+      ),
+      ${fieldNames(collection)}
     )
     const answer = ${record(collection)}
     await collectionAudit(auditLog, 'updated', '${name}', id, changed)
@@ -216,7 +227,8 @@ const actionSource = (
         { kysely, logger },
         { id, input: ${taken ? `collectionPick(input, ${upperSnake(name)}_ACTION_KINDS)` : '{}'} },
         session
-      )
+      ),
+      ${JSON.stringify(action.input)}
     )
     const answer = ${record(collection)}
     await collectionAuditAction(auditLog, '${action.name}', '${name}', id)

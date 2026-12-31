@@ -180,3 +180,19 @@ test('codegen brands the auth columns and raises no secret-form warning', async 
     JSON.stringify(result.warnings)
   )
 })
+
+test('generated messaging and incident storage carry their classifications without app declarations', () => {
+  const ddl =
+    'create table "pikku_messaging" ("value" text); create table "pikku_incident_group" ("revision" bigint); create table "pikku_incident_entry" ("value" text);'
+  const runtime = project(generated('pikku-runtime', ddl))
+  const merged = withBuiltinAnnotations({}, runtime.migrationsDir)
+  assert.equal(merged.pikku_messaging?.value?.classification, 'pii')
+  assert.equal(merged.pikku_incident_entry?.value?.classification, 'pii')
+  for (const column of ['revision', 'created_at', 'due_at']) {
+    assert.equal(merged.pikku_messaging?.[column]?.classification, 'private')
+    assert.equal(merged.pikku_messaging?.[column]?.tsType, undefined)
+  }
+  assert.equal(merged.pikku_incident_group?.revision?.classification, 'private')
+  const own = project({ '0001-init.sql': ddl })
+  assert.deepEqual(withBuiltinAnnotations({}, own.migrationsDir), {})
+})

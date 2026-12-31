@@ -20,6 +20,55 @@ import {
   wrapChannelWithMiddleware,
 } from '../../channel-middleware-runner.js'
 import { childTraceWire, type TraceContext } from '../../trace.js'
+import { pikkuState } from '../../pikku-state.js'
+import type { PikkuHTTP } from '../http/http.types.js'
+import { ForbiddenError } from '../../errors/errors.js'
+
+/** Run HTTP upgrade middleware once, before registering the connection. */
+export const runUpgradeMiddleware = async (
+  services: CoreSingletonServices,
+  http: PikkuHTTP,
+  userSession: PikkuSessionService<any>,
+  bubbleErrors: boolean
+): Promise<boolean> => {
+  const groups = pikkuState(null, 'middleware', 'httpGroup')
+  const middleware = combineMiddleware('channel', 'upgrade', {
+    wireInheritedMiddleware: groups['*']
+      ? [{ type: 'http', route: '*' }]
+      : undefined,
+  })
+  if (!middleware.length) return true
+  const proceed = await runMiddleware(
+    services,
+    {
+      http,
+      ...createMiddlewareSessionWireProps(userSession),
+    } as unknown as PikkuWire,
+    middleware,
+    async () => true
+  )
+  if (proceed === true) return true
+  // Providers such as Cloudflare use an exception to reject the socket.
+  if (bubbleErrors)
+    throw new ForbiddenError('Channel upgrade stopped by middleware')
+  if (http.response && http.response.statusCode < 300) http.response.status(403)
+  return false
+}
+
+/**
+ * The connection's wire services were built once at open, with no `audit` on
+ * the wire, so an audited function's database writes would go unrecorded (or
+ * under no function). An audited function is given none, and the runner builds
+ * its own for that call; every other function keeps the connection's.
+ */
+export const reusableWireServices = (
+  pikkuFuncId: string,
+  packageName: string | null | undefined,
+  wireServices: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined =>
+  pikkuState(packageName ?? null, 'function', 'meta')[pikkuFuncId]?.audit
+    ? undefined
+    : wireServices
 
 export const runChannelLifecycleWithMiddleware = async ({
   channelConfig,
@@ -89,7 +138,11 @@ export const runChannelLifecycleWithMiddleware = async ({
   const runLifecycle = async () => {
     return await runPikkuFunc('channel', channelConfig.name, meta.pikkuFuncId, {
       singletonServices: services,
-      wireServices,
+      wireServices: reusableWireServices(
+        meta.pikkuFuncId,
+        meta.packageName,
+        wireServices
+      ),
       data: () => data,
       wire,
       sessionService: userSession,

@@ -5,7 +5,7 @@ export const GIT_HELPER_COMMAND = '!pikku cloud auth git'
 /**
  * The git server that belongs to an api: `PIKKUSTUDIO_GIT_HOST` when set,
  * otherwise the api host with its `api.` label swapped for `git.`
- * (api.pikkustudio.app → git.pikkustudio.app). An api with no `api.` label —
+ * (api.appi.studio → git.appi.studio). An api with no `api.` label —
  * a local dev cloud — has no git host to register.
  */
 export function cloudGitHost(

@@ -118,7 +118,7 @@ export const defineRun = (
   if (isDsl(workflow)) {
     h.defineDsl(inner, async (w) => {
       await w.do('First', `first-${id}`, {})
-      if (step === 'sleep') await w.sleep('Nap', 1)
+      if (step === 'sleep') await w.sleep('Nap', '1ms')
       if (step === 'suspend' && !released) await w.suspend('Hold')
       if (step === 'approval') {
         const decision = await w.approval('Sign off', {

@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import {
   hasLocalCLIEntrypoint,
   projectHasDatabase,
+  projectDatabaseEngine,
   writeLocalServices,
 } from '../../../../src/functions/wirings/cli/write-local-services.js'
 
@@ -135,7 +136,6 @@ describe('writeLocalServices', () => {
   for (const [engine, pkg] of [
     ['sqlite', '@pikku/kysely-sqlite'],
     ['postgres', '@pikku/kysely-postgres'],
-    ['mysql', '@pikku/kysely-mysql'],
   ] as const) {
     test(`a project that only declares @pikku/kysely is told to add ${pkg}, and its package.json is left alone`, async () => {
       const rootDir = mkdtempSync(join(tmpdir(), 'pikku-local-services-'))
@@ -178,4 +178,14 @@ describe('writeLocalServices', () => {
       assert.ok(readFileSync(localServicesFile, 'utf-8').includes(`'${pkg}'`))
     })
   }
+})
+
+test('a db.engine Pikku does not run on is refused by name', async () => {
+  await assert.rejects(
+    projectDatabaseEngine(
+      {} as any,
+      { rootDir: '/none', sourceDirs: [], db: { engine: 'mysql' } } as any
+    ),
+    /db\.engine is 'mysql'/
+  )
 })

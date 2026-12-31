@@ -1,3 +1,4 @@
+import type { WireExtensionDeclaration } from './workflow-wire-extension.js'
 import type { PikkuRawWire } from '../../types/core.types.js'
 import type { SerializedError } from '../../errors/serialized-error.js'
 import type {
@@ -68,8 +69,14 @@ export interface WorkflowRunExtension {
       runId: string
       rpcService: any
       addonNamespace?: string | null
+      /**
+       * The workflow's compiled meta, when it has any. `wireMethods` lists the
+       * wire methods its graph calls: an extension adds methods to a wire only
+       * for a workflow that names them.
+       */
+      workflowMeta?: { source?: string; wireMethods?: readonly string[] } | null
     }
-  ): void
+  ): WireExtensionDeclaration | void
   onBeforeRunFunc(context: RunLifecycleContext): Promise<void>
   onAfterRunFunc(
     context: RunLifecycleContext,

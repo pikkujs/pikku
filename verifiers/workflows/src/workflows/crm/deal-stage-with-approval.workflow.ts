@@ -2,7 +2,7 @@
  * Deal stage change with approval workflow
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const dealStageWithApprovalWorkflow = pikkuWorkflowFunc<
   { dealId: string; targetStage: string; approvalRequired: boolean },

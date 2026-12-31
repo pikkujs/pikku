@@ -1,9 +1,9 @@
 import type { FinishedSpan, SpanAttributeValue } from '../../tracer.js'
-import type { OpenSpan } from '../otlp-sink.js'
 
-/** What a sink's `onSpanStart` receives. */
-export type SpanFrameStart = OpenSpan
-/** What a sink's `exportSpans` receives. */
+export type SpanFrameStart = Omit<
+  FinishedSpan,
+  'endTimeUnixNano' | 'status' | 'events'
+>
 export type SpanFrameEnd = FinishedSpan
 export type Attrs = Record<string, SpanAttributeValue>
 
@@ -26,7 +26,8 @@ export interface StitcherLimits {
    */
   maxSpansPerRun: number
   /**
-   * Closed runs kept for late children and for `snapshot().recent`; the least recently seen is dropped. Default 50.
+   * Closed runs kept for late children and for `snapshot().recent`. The least recently seen is dropped. Only an
+   * accepted, non-db late frame refreshes a closed run. Default 50.
    */
   maxRetained: number
   /**
@@ -37,7 +38,8 @@ export interface StitcherLimits {
   maxClosedTraces: number
   /**
    * Spans held across all runs, open, closed and root-less. Over it, root-less traces go first, then closed runs, then
-   * the least recently seen open runs (which expire). Default 50000.
+   * the least recently seen open runs (which expire). When one trace fills the budget, further children are
+   * ignored. A late root replaces the last unreported child. Zero disables span collection. Default 50000.
    */
   maxTotalSpans: number
   /** How long a trace waits for a root, and how long a run lingers for open hops after its root ended. Default 5000. */

@@ -76,6 +76,7 @@ export function validateAndBuildSecretDefinitionsMeta(
           generate: def.generate,
           allowedHosts: def.allowedHosts,
           docsUrl: def.docsUrl,
+          hostProvided: def.hostProvided,
           sourceFile: def.sourceFile,
         }
       }
@@ -97,6 +98,7 @@ export function validateAndBuildSecretDefinitionsMeta(
         generate: def.generate,
         allowedHosts: def.allowedHosts,
         docsUrl: def.docsUrl,
+        hostProvided: def.hostProvided,
         sourceFile: def.sourceFile,
       }
     }

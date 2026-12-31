@@ -1,7 +1,7 @@
 import type { FinishedSpan, SpanKind } from '../../../src/tracer.js'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { OpenSpan } from '../../../src/otlp/otlp-sink.js'
+import type { SpanFrameStart } from '../../../src/otlp/runs/types.js'
 import type {
   RunEvent,
   RunSnapshot,
@@ -59,7 +59,7 @@ export const loadFixture = (file: string): FinishedSpan[] => {
   }))
 }
 
-export const toOpen = (span: FinishedSpan): OpenSpan => ({
+export const toOpen = (span: FinishedSpan): SpanFrameStart => ({
   traceId: span.traceId,
   spanId: span.spanId,
   ...(span.parentSpanId ? { parentSpanId: span.parentSpanId } : {}),

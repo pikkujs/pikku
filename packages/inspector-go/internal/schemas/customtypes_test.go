@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/pikkujs/pikku/packages/inspector-go/internal/typesmap"
@@ -80,5 +81,31 @@ func TestLocaleSortMatchesNode(t *testing.T) {
 	want := []string{"_x", "$y", "9z", "a_b", "a-b", "aB", "Ab", "b", "B", "e", "é", "Get_user", "getUser", "GetUser10", "GetUser2", "GetUserInput", "Z"}
 	if !reflect.DeepEqual(names, want) {
 		t.Errorf("got %q\nwant %q", names, want)
+	}
+}
+
+// A declared input/output type is imported by name, once, beside the file's
+// other imports: the schema program is rooted at the virtual file alone, so
+// nothing else brings its file in (PKU463 on a cold build).
+func TestNamedTypeImports(t *testing.T) {
+	tm := typesmap.New()
+	tm.AddType("AttentionInput", "/p/attention.ts")
+	tm.AddType("AttentionOutput", "/p/attention.ts")
+	tm.AddType("Imported", "/p/other.ts")
+	tm.AddCustomType("InlineInput", "{ a: string }", nil)
+
+	got := NamedTypeImports(tm, []string{"AttentionInput", "InlineInput", "Imported", "AttentionOutput", "Unknown"}, []string{"Imported"})
+	want := "import type { AttentionInput, AttentionOutput } from '/p/attention.ts'\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestGenerateCustomTypesImportsJSONValue(t *testing.T) {
+	tm := typesmap.New()
+	tm.AddCustomType("BankInput", "Record<string, JSONValue>", nil)
+	got, _ := GenerateCustomTypes(tm)
+	if !strings.Contains(got, "import type { JSONValue } from '@pikku/core/utils'") {
+		t.Fatalf("JSONValue is not imported:\n%s", got)
 	}
 }

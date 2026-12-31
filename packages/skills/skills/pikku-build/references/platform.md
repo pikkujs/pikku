@@ -11,13 +11,12 @@
 - Reference
 
 **This file is a delta: it adds to the app workflow, which stays the base and is
-followed in full.** Everything there applies: knowledge base first, virtual users and roles,
-changes grouped into changesets, planned then built one at a time, scenarios, design pass, deploy
+followed in full.** Everything there applies: virtual users and roles,
+built one feature at a time, scenarios, design pass, deploy
 gates, deploy-readiness. This file adds the surfaces that turn an app into a
 demonstration of the platform, and says where each one slots into that workflow.
 
-Do not blend the two into one plan —
-the phases below hang off its phases by number.
+Do not blend the two into one plan — the phases below hang off its phases by number.
 
 ## What "platform" means here
 
@@ -26,16 +25,15 @@ failed; a showcase where every surface is a stub has also failed. The bar for
 each surface below: **it does something the app genuinely needs, and a scenario
 proves it.** A cron job that logs "tick" is not a schedule — it is a comment.
 
-Each surface is reported at the person's level (SKILL.md, "Who you are talking
-to"): a non-technical person hears about the workflow or the agent, never the
-queue, scheduler or wire behind it.
+When you talk about a surface, say what it does for the person: the workflow or the
+agent, never the queue, scheduler or wire behind it.
 
 Budget the extra surfaces at one changeset each. They are not free, and a
 half-wired workflow engine is worse than no workflow engine.
 
 ## Choosing surfaces — during app workflow §5 (planning)
 
-When you file the work, each surface below becomes its own changeset, ordered
+When you order the work, each surface below becomes its own changeset, ordered
 after the spine it depends on.
 
 **Five are required, and if the domain does not motivate them you chose the
@@ -45,10 +43,9 @@ something else. Pick a domain that needs all five — that choice is yours to ma
 at §1, and it is much cheaper than contriving a use later.
 
 The rest — MCP, triggers and webhooks, extra locales, contract versioning,
-addons — are chosen on merit. Write the motivation into the note. If you cannot
-name what one of _those_ is for in this app, drop it and say why in
-`knowledge/decisions/`: a documented omission is a stronger showcase than a
-contrived inclusion.
+addons — are chosen on merit. State the motivation. If you cannot
+name what one of _those_ is for in this app, drop it and say why:
+a documented omission is a stronger showcase than a contrived inclusion.
 
 What is never acceptable is a required surface present as a stub. A cron job
 that logs `tick` does not become a schedule by existing, and it is worse than
@@ -57,17 +54,17 @@ the documented omission because it claims to be finished.
 Most surfaces are switched on by the CLI rather than hand-wired:
 
 ```sh
-bunx --bun pikku enable workflow      # workflow workers
-bunx --bun pikku enable agent         # public agent endpoints
-bunx --bun pikku enable events        # realtime events channel + SSE stream
-bunx --bun pikku enable mesh-rpc      # mesh RPC queue worker + HTTP endpoint
-bunx --bun pikku enable webhook       # outgoing webhook delivery queue worker
-bunx --bun pikku enable scenarios     # scenario instrumentation
-bunx --bun pikku enable rpc           # public RPC endpoint
+pikku enable workflow      # HTTP routes for exposed workflows
+pikku enable agent         # public agent endpoints
+pikku enable events        # compatibility file only, see Realtime below
+pikku enable mesh-rpc      # mesh RPC queue worker + HTTP endpoint
+pikku enable webhook       # outgoing webhook delivery queue worker
+pikku enable scenarios     # scenario instrumentation
+pikku enable rpc           # public RPC endpoint
 ```
 
-Each scaffolds a `*.gen.ts` and wires it. Run the enable, then `pikku all`, then
-write the function — not the other way round.
+Check existing scaffold settings and run only the commands that the app needs.
+Regenerate with `pikku all` and exercise the resulting behaviour.
 
 ## The surfaces
 
@@ -126,8 +123,9 @@ questions over the app's own data is the showcase; a general chatbot is not.
 
 ### Realtime and events — `pikku-wiring`
 
-`pikku enable events` gives a realtime channel plus an SSE stream, and the
-generated typed client.
+Use a `pikkuSubscribeFunc` to decide which topic the caller can follow.
+Wire it to an SSE route or a channel action and regenerate the typed client.
+The events scaffold alone provides no route.
 
 - **Motivation test:** two people looking at the same thing at the same time, or
   a long operation whose progress matters.
@@ -161,17 +159,16 @@ the code to stop being English: identifiers are English in every project, and
 the language of `description`/`title`/`template` is `metaLocale` in
 `pikku.config.json`. The app workflow's §1a covers it.
 
-### Emails — `pikku-emails`
+### Emails — `pikku-emails`, `pikku-react-email`
 
-Templates in `emails/`, rendered and sent through the injected `email` service,
-localised like every other string. The base workflow asks for one; **a showcase
+Rendered first, then sent through `messaging.email`, localised like every other string. The base workflow asks for one; **a showcase
 sends three** — a welcome, a transactional confirmation, and one sent from a
 schedule or queue rather than a request, because that is the interesting path.
 
 ### Contract versioning — `pikku-meta`
 
 ```sh
-bunx --bun pikku versions init
+pikku versions init
 ```
 
 The CLI suggests this on every run of a project without it. Versioning a function
@@ -209,17 +206,20 @@ Everything in the app workflow's §9, plus the checks a showcase should be able 
 survive:
 
 ```sh
-bunx --bun pikku all --tsc-summary --fail-on-warn --strict-meta
-bunx --bun pikku all --security --fail-on-error
-bunx --bun pikku validate
-bunx --bun pikku knowledge validate
-bunx --bun pikku audit
-bunx --bun pikku scenario run local --spawn --coverage
-bunx --bun pikku scenario run local --spawn --run browser
+pikku all --tsc-summary --fail-on-warn --strict-meta
+pikku all --security --fail-on-error
+pikku validate
+pikku audit
+pikku scenario run local --spawn --coverage
+pikku scenario run local --spawn --run browser
 ```
 
-- `--strict-meta` fails an agent tool with no description, and a `pikkuPermission`
-  that never uses its data (PKU586).
+- `--strict-meta` fails an agent tool with no description, a `pikkuPermission`
+  that never uses its data (PKU586), and a `wireMessaging` whose `platform` has no
+  `messaging` setup in any `definePlugin` (PKU372), a `wireTrigger` no source
+  fires (PKU374), a wired trigger with no `description` (PKU376), a webhook
+  source with no `triggerSources` entry (PKU377), and a `keys` step naming a
+  secret that is neither declared nor the source's credential (PKU378).
 - `--security` runs the data-classification lint over function return types,
   catching a `Pii`/`Secret` field leaking through an exposed function. Expensive;
   worth it here.
@@ -239,5 +239,5 @@ built.
 
 - Base workflow: the app workflow, which this file adds to
 - Per-surface skills: `pikku-workflow`, `pikku-wiring`, `pikku-agent`,
-  `pikku-i18n`, `pikku-emails`,
+  `pikku-i18n`, `pikku-emails`, `pikku-react-email`,
   `pikku-meta`, `pikku-addon`, `pikku-auth`, `pikku-services`

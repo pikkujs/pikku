@@ -10,7 +10,7 @@
   "dependencies": {
     "@pikku/core": "workspace:*",
     "@pikku/verifier-ba-tools": "workspace:*",
-    "@pikku/websocket": "workspace:*"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@pikku/cli": "workspace:*"

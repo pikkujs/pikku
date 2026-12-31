@@ -312,26 +312,26 @@
           "inputHash": "162b36de",
           "outputHash": "342eeba0"
         },
-        "gateway__whatsapp__post": {
-          "pikkuFuncId": "gateway__whatsapp__post",
+        "messaging__whatsapp__post": {
+          "pikkuFuncId": "messaging__whatsapp__post",
           "inputSchemaName": null,
           "outputSchemaName": null,
           "sessionless": true,
-          "contractHash": "2705825aa54cea2c",
-          "inputHash": "dedb796f",
-          "outputHash": "da68d7e9"
+          "contractHash": "c359058105772799",
+          "inputHash": "b03922c2",
+          "outputHash": "bfdf5063"
         },
-        "gateway__whatsapp__verify": {
-          "pikkuFuncId": "gateway__whatsapp__verify",
+        "messaging__whatsapp__verify": {
+          "pikkuFuncId": "messaging__whatsapp__verify",
           "inputSchemaName": null,
           "outputSchemaName": null,
           "sessionless": true,
-          "contractHash": "143556c64763c21f",
-          "inputHash": "39cc4fce",
-          "outputHash": "717ae0a7"
+          "contractHash": "fc6677c76584fb43",
+          "inputHash": "58721bdc",
+          "outputHash": "905dce82"
         },
-        "gateway:chat-ws": {
-          "pikkuFuncId": "gateway:chat-ws",
+        "messaging:chat-ws": {
+          "pikkuFuncId": "messaging:chat-ws",
           "functionType": "inline",
           "name": "chat-ws",
           "services": {
@@ -342,11 +342,11 @@
           "outputSchemaName": null,
           "inputs": [],
           "outputs": [],
-          "sourceFile": "<fixture>/src/gateway.ts",
+          "sourceFile": "<fixture>/src/messaging.ts",
           "sessionless": true,
-          "contractHash": "1b07f18b78268cfd",
-          "inputHash": "8630affb",
-          "outputHash": "f904d622"
+          "contractHash": "44413daf7dc5b4b3",
+          "inputHash": "33a0b5f0",
+          "outputHash": "494f5cf5"
         },
         "scheduler:inline-job": {
           "pikkuFuncId": "scheduler:inline-job",
@@ -454,20 +454,72 @@
       "metaInputTypes": [],
       "meta": {
         "get": {
-          "/gateways/whatsapp": {
-            "pikkuFuncId": "gateway__whatsapp__verify",
-            "route": "/gateways/whatsapp",
+          "/api/shop/stock": {
+            "pikkuFuncId": "shop:stockEvents",
+            "packageName": "@fixture/shop-addon",
+            "route": "/api/shop/stock",
+            "sourceFile": "<fixture>/src/http.ts",
+            "method": "get",
+            "tags": [
+              "app"
+            ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
+            "sse": true,
+            "groupBasePath": "/api/shop",
+            "requiresSession": true
+          },
+          "/api/ext/stock": {
+            "pikkuFuncId": "shop:stockEvents",
+            "packageName": "@fixture/shop-addon",
+            "route": "/api/ext/stock",
+            "sourceFile": "<fixture>/src/http.ts",
+            "method": "get",
+            "tags": [
+              "app"
+            ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "http",
+                "route": "/api/ext/*"
+              }
+            ],
+            "sse": true,
+            "groupBasePath": "/api/ext",
+            "requiresSession": true
+          },
+          "/shop/stock": {
+            "pikkuFuncId": "shop:stockEvents",
+            "packageName": "@fixture/shop-addon",
+            "route": "/shop/stock",
+            "sourceFile": "<fixture>/src/http.ts",
+            "method": "get",
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
+            "sse": true,
+            "groupBasePath": "/shop",
+            "requiresSession": true
+          },
+          "/messaging/whatsapp": {
+            "pikkuFuncId": "messaging__whatsapp__verify",
+            "route": "/messaging/whatsapp",
             "method": "get",
             "requiresSession": false
           }
         },
         "post": {
-          "/gateways/whatsapp": {
-            "pikkuFuncId": "gateway__whatsapp__post",
-            "route": "/gateways/whatsapp",
-            "method": "post",
-            "requiresSession": false
-          },
           "/api/shop/charge": {
             "pikkuFuncId": "shop:charge",
             "packageName": "@fixture/shop-addon",
@@ -476,6 +528,12 @@
             "method": "post",
             "tags": [
               "app"
+            ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
             ],
             "groupBasePath": "/api/shop",
             "requiresSession": true
@@ -489,6 +547,12 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
             "groupBasePath": "/api/shop",
             "requiresSession": false
           },
@@ -500,6 +564,16 @@
             "method": "post",
             "tags": [
               "app"
+            ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "http",
+                "route": "/api/ext/*"
+              }
             ],
             "groupBasePath": "/api/ext",
             "requiresSession": true
@@ -513,6 +587,16 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "http",
+                "route": "/api/ext/*"
+              }
+            ],
             "groupBasePath": "/api/ext",
             "requiresSession": false
           },
@@ -522,6 +606,12 @@
             "route": "/shop/charge",
             "sourceFile": "<fixture>/src/http.ts",
             "method": "post",
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
             "groupBasePath": "/shop",
             "requiresSession": true
           },
@@ -531,7 +621,19 @@
             "route": "/shop/refund",
             "sourceFile": "<fixture>/src/http.ts",
             "method": "post",
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
             "groupBasePath": "/shop",
+            "requiresSession": false
+          },
+          "/messaging/whatsapp": {
+            "pikkuFuncId": "messaging__whatsapp__post",
+            "route": "/messaging/whatsapp",
+            "method": "post",
             "requiresSession": false
           }
         },
@@ -542,45 +644,80 @@
         "options": {}
       },
       "files": [
-        "<fixture>/src/gateway.ts",
-        "<fixture>/src/http.ts"
+        "<fixture>/src/http.ts",
+        "<fixture>/src/messaging.ts"
       ],
-      "routeMiddleware": []
+      "routeMiddleware": [
+        [
+          "*",
+          {
+            "exportName": "everyRoute",
+            "sourceFile": "<fixture>/src/http.ts",
+            "position": 222,
+            "services": {
+              "optimized": false,
+              "services": []
+            },
+            "count": 1,
+            "instanceIds": [
+              "http:*:0"
+            ],
+            "isFactory": false
+          }
+        ],
+        [
+          "/api/ext/*",
+          {
+            "exportName": "movedRoutes",
+            "sourceFile": "<fixture>/src/http.ts",
+            "position": 281,
+            "services": {
+              "optimized": false,
+              "services": []
+            },
+            "count": 1,
+            "instanceIds": [
+              "http:/api/ext/*:0"
+            ],
+            "isFactory": false
+          }
+        ]
+      ]
     },
     "channels": {
       "files": [],
       "meta": {}
     },
-    "gateways": {
+    "messaging": {
       "meta": {
         "whatsapp": {
           "pikkuFuncId": "chatHandler",
           "name": "whatsapp",
           "type": "webhook",
-          "route": "/gateways/whatsapp",
+          "route": "/messaging/whatsapp",
           "platform": "whatsapp",
           "auth": false,
-          "gateway": true,
+          "messaging": true,
           "tags": [
             "chat"
           ]
         },
         "chat-ws": {
-          "pikkuFuncId": "gateway:chat-ws",
+          "pikkuFuncId": "messaging:chat-ws",
           "name": "chat-ws",
           "type": "websocket",
-          "gateway": true,
+          "messaging": true,
           "description": "Live chat"
         },
         "listener": {
           "pikkuFuncId": "chatHandler",
           "name": "listener",
           "type": "listener",
-          "gateway": true
+          "messaging": true
         }
       },
       "files": [
-        "<fixture>/src/gateway.ts"
+        "<fixture>/src/messaging.ts"
       ]
     },
     "triggers": {
@@ -616,7 +753,8 @@
             "charge.succeeded"
           ],
           "receive": "shop:receiveHook",
-          "check": "other:check"
+          "check": "other:check",
+          "packageName": "@fixture/shop-addon"
         },
         "shop-connect": {
           "name": "shop-connect",
@@ -627,7 +765,8 @@
           "route": "/webhooks/shop-connect",
           "events": [],
           "receive": "shop:receiveHook",
-          "setup": "shop:charge"
+          "setup": "shop:charge",
+          "packageName": "@fixture/shop-addon"
         },
         "bare": {
           "name": "bare",
@@ -636,7 +775,8 @@
           "events": [
             "a"
           ],
-          "receive": "bare:ping"
+          "receive": "bare:ping",
+          "packageName": "@fixture/bare-addon"
         },
         "github": {
           "name": "github",
@@ -677,6 +817,13 @@
           "receive": "receive"
         }
       },
+      "listenerSources": [
+        "poller",
+        "inline-source"
+      ],
+      "disabledTriggers": [
+        "off"
+      ],
       "files": [
         "<fixture>/src/triggers.ts"
       ]
@@ -1073,6 +1220,10 @@
       "definitions": [],
       "files": []
     },
+    "caches": {
+      "definitions": [],
+      "files": []
+    },
     "scopes": {
       "definitions": [
         {
@@ -1166,30 +1317,30 @@
               }
             }
           },
-          "gateway__whatsapp__post": {
+          "messaging__whatsapp__post": {
             "latest": 1,
             "versions": {
               "1": {
-                "inputHash": "dedb796f",
-                "outputHash": "da68d7e9"
+                "inputHash": "b03922c2",
+                "outputHash": "bfdf5063"
               }
             }
           },
-          "gateway__whatsapp__verify": {
+          "messaging__whatsapp__verify": {
             "latest": 1,
             "versions": {
               "1": {
-                "inputHash": "39cc4fce",
-                "outputHash": "717ae0a7"
+                "inputHash": "58721bdc",
+                "outputHash": "905dce82"
               }
             }
           },
-          "gateway:chat-ws": {
+          "messaging:chat-ws": {
             "latest": 1,
             "versions": {
               "1": {
-                "inputHash": "8630affb",
-                "outputHash": "f904d622"
+                "inputHash": "33a0b5f0",
+                "outputHash": "494f5cf5"
               }
             }
           },
@@ -1226,7 +1377,20 @@
     },
     "middleware": {
       "definitions": {},
-      "instances": {},
+      "instances": {
+        "http:*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 222,
+          "isFactoryCall": false
+        },
+        "http:/api/ext/*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 281,
+          "isFactoryCall": false
+        }
+      },
       "globalFiles": [],
       "tagMiddleware": []
     },
@@ -1253,9 +1417,10 @@
         "other:check",
         "shop:charge",
         "bare:ping",
-        "chatHandler",
-        "gateway:chat-ws",
         "shop:refund",
+        "shop:stockEvents",
+        "chatHandler",
+        "messaging:chat-ws",
         "nightly",
         "scheduler:inline-job",
         "onPush",
@@ -1300,15 +1465,15 @@
         "inputType": "null",
         "outputType": "null"
       },
-      "gateway__whatsapp__post": {
+      "messaging__whatsapp__post": {
         "inputType": "null",
         "outputType": "null"
       },
-      "gateway__whatsapp__verify": {
+      "messaging__whatsapp__verify": {
         "inputType": "null",
         "outputType": "null"
       },
-      "gateway:chat-ws": {
+      "messaging:chat-ws": {
         "inputType": "null",
         "outputType": "null"
       },
@@ -1327,8 +1492,50 @@
     },
     "middlewareGroupsMeta": {
       "definitions": {},
-      "instances": {},
-      "httpGroups": {},
+      "instances": {
+        "http:*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 222,
+          "isFactoryCall": false
+        },
+        "http:/api/ext/*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 281,
+          "isFactoryCall": false
+        }
+      },
+      "httpGroups": {
+        "*": {
+          "exportName": "everyRoute",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 222,
+          "services": {
+            "optimized": false,
+            "services": []
+          },
+          "count": 1,
+          "instanceIds": [
+            "http:*:0"
+          ],
+          "isFactory": false
+        },
+        "/api/ext/*": {
+          "exportName": "movedRoutes",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 281,
+          "services": {
+            "optimized": false,
+            "services": []
+          },
+          "count": 1,
+          "instanceIds": [
+            "http:/api/ext/*:0"
+          ],
+          "isFactory": false
+        }
+      },
       "tagGroups": {},
       "channelMiddleware": {
         "definitions": {},
@@ -1391,6 +1598,17 @@
           "webhookReceive": true,
           "inputSchemaName": null,
           "outputSchemaName": null
+        },
+        "stockEvents": {
+          "pikkuFuncId": "stockEvents",
+          "functionType": "user",
+          "funcWrapper": "pikkuSubscribeFunc",
+          "sessionless": false,
+          "inputSchemaName": null,
+          "outputSchemaName": null,
+          "subscribe": {
+            "topicPattern": "stock"
+          }
         }
       },
       "bare": {
@@ -1833,6 +2051,23 @@
                     "packageName": "@fixture/shop-addon"
                   }
                 }
+              },
+              "stock": {
+                "method": "get",
+                "route": "/stock",
+                "sse": true,
+                "func": {
+                  "pikkuFuncId": "shop:stockEvents",
+                  "packageName": "@fixture/shop-addon"
+                }
+              },
+              "stockNow": {
+                "method": "get",
+                "route": "/stock-now",
+                "func": {
+                  "pikkuFuncId": "shop:stockEvents",
+                  "packageName": "@fixture/shop-addon"
+                }
               }
             }
           }
@@ -1879,6 +2114,14 @@
       "level": "critical",
       "code": "PKU344",
       "message": "wireAddon's expose must be true, false or an array of string literals, got: someList"
+    },
+    {
+      "level": "warn",
+      "message": "• HTTP middleware group 'everyRoute' for pattern '*' is not wrapped in a factory function. For tree-shaking, use: export const everyRoute = () => addHTTPMiddleware('*', [...])"
+    },
+    {
+      "level": "warn",
+      "message": "• HTTP middleware group 'movedRoutes' for pattern '/api/ext/*' is not wrapped in a factory function. For tree-shaking, use: export const movedRoutes = () => addHTTPMiddleware('/api/ext/*', [...])"
     },
     {
       "level": "critical",
@@ -1998,7 +2241,11 @@
     {
       "level": "critical",
       "code": "PKU346",
-      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things or widgets. Add a definePlugin call to the package, or drop ui."
+      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things, widgets, messaging or trigger sources. Add a definePlugin call to the package, or drop ui."
+    },
+    {
+      "level": "warn",
+      "message": "wireAddon('bare'): 1 MCP tool(s) have no description, so clients see only their names. @fixture/bare-addon has no function/pikku-functions-meta-verbose.gen.json, the file descriptions are read from. Build it with `pikku all && tsc && pikku dist`."
     },
     {
       "level": "warn",
@@ -2019,23 +2266,38 @@
     },
     {
       "level": "critical",
+      "code": "PKU559",
+      "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
+      "code": "PKU956",
+      "message": "Subscribe function 'shop:stockEvents' is wired as Route 'GET /api/shop/stock-now'. A subscribe function is wired only as an `sse: true` HTTP route or a channel `onMessageWiring` action, because only those streams can be subscribed to a topic."
+    },
+    {
+      "level": "critical",
+      "code": "PKU559",
+      "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
+      "code": "PKU956",
+      "message": "Subscribe function 'shop:stockEvents' is wired as Route 'GET /api/ext/stock-now'. A subscribe function is wired only as an `sse: true` HTTP route or a channel `onMessageWiring` action, because only those streams can be subscribed to a topic."
+    },
+    {
+      "level": "critical",
+      "code": "PKU559",
+      "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
+      "code": "PKU956",
+      "message": "Subscribe function 'shop:stockEvents' is wired as Route 'GET /shop/stock-now'. A subscribe function is wired only as an `sse: true` HTTP route or a channel `onMessageWiring` action, because only those streams can be subscribed to a topic."
+    },
+    {
+      "level": "critical",
       "code": "PKU236",
-      "message": "No valid 'func' property for gateway 'nofunc'."
-    },
-    {
-      "level": "critical",
-      "code": "PKU559",
-      "message": "No function metadata found for 'x:listCharges'."
-    },
-    {
-      "level": "critical",
-      "code": "PKU559",
-      "message": "No function metadata found for 'x:listCharges'."
-    },
-    {
-      "level": "critical",
-      "code": "PKU559",
-      "message": "No function metadata found for 'x:listCharges'."
+      "message": "No valid 'func' property for messaging 'nofunc'."
     },
     {
       "level": "critical",
@@ -2240,6 +2502,66 @@
       "message": "wireAddon('shop') declares tag 'addon', but no addTagMiddleware('addon', …) registers anything for it. The tag resolves to an empty middleware list, so it applies no gate to the addon at all. Register middleware for it, or drop the tag if it is only meant to group and document."
     },
     {
+      "level": "warn",
+      "code": "PKU372",
+      "message": "Messaging wiring 'whatsapp' uses platform 'whatsapp', but no definePlugin declares messaging['whatsapp'], so Studio has no steps to connect it. Add `messaging: { whatsapp: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
+      "level": "warn",
+      "code": "PKU374",
+      "message": "Trigger 'plain' is wired, but no source fires it: no wireTriggerSource is named 'plain' and no webhook source is named 'plain'. A trigger is fired by the source whose name it carries: a wireTriggerSource with the same name, or a webhook source named before the colon of `<source>:<event>`."
+    },
+    {
+      "level": "warn",
+      "code": "PKU375",
+      "message": "The trigger source 'poller' fires a trigger nobody wired: no wireTrigger is named 'poller'. Wire the trigger, or remove the source."
+    },
+    {
+      "level": "warn",
+      "code": "PKU375",
+      "message": "The trigger source 'inline-source' fires a trigger nobody wired: no wireTrigger is named 'inline-source'. Wire the trigger, or remove the source."
+    },
+    {
+      "level": "warn",
+      "code": "PKU375",
+      "message": "The webhook source 'my-hook_source' delivers events no trigger listens to: no wireTrigger is named 'my-hook_source:<event>'. Wire a trigger for the events it declares, or remove the source."
+    },
+    {
+      "level": "warn",
+      "code": "PKU375",
+      "message": "The webhook source 'no-verify' delivers events no trigger listens to: no wireTrigger is named 'no-verify:<event>'. Wire a trigger for the events it declares, or remove the source."
+    },
+    {
+      "level": "warn",
+      "code": "PKU376",
+      "message": "Trigger 'github:push' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
+    },
+    {
+      "level": "warn",
+      "code": "PKU376",
+      "message": "Trigger 'github:deleted' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
+    },
+    {
+      "level": "warn",
+      "code": "PKU376",
+      "message": "Trigger 'plain' is wired with no `description`, so Studio has no words for what makes it fire. Add `description: '...'` (one plain sentence saying when it fires) to its wireTrigger, and a `title` if the name is not enough on its own."
+    },
+    {
+      "level": "warn",
+      "code": "PKU377",
+      "message": "The webhook source 'github' has no setup for Studio: no definePlugin declares triggerSources['github'], so Studio cannot say how to connect it. Add `triggerSources: { github: { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
+      "level": "warn",
+      "code": "PKU377",
+      "message": "The webhook source 'my-hook_source' has no setup for Studio: no definePlugin declares triggerSources['my-hook_source'], so Studio cannot say how to connect it. Add `triggerSources: { 'my-hook_source': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
+      "level": "warn",
+      "code": "PKU377",
+      "message": "The webhook source 'no-verify' has no setup for Studio: no definePlugin declares triggerSources['no-verify'], so Studio cannot say how to connect it. Add `triggerSources: { 'no-verify': { title, setup: [...] } }` to the definePlugin of an addon wired with `ui: true` (a definePlugin in an addon is only read for a wireAddon with ui: true), or to this app's own definePlugin."
+    },
+    {
       "level": "critical",
       "code": "PKU124",
       "message": "Secret grant 'A' in addon 'shop' (@fixture/shop-addon) targets a secret that does not exist. Available secrets: SHOP_STRIPE_KEY, legacy, [object Object]App"
@@ -2311,7 +2633,7 @@
     }
   ],
   "validationPass": {
-    "start": 78,
-    "end": 93
+    "start": 84,
+    "end": 111
   }
 }

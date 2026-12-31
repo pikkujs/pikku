@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
-import { connect } from 'node:net'
+import { connect, createServer } from 'node:net'
 
 import { SERVER_READY_MARKER } from './server-ready.js'
 import {
@@ -44,6 +44,48 @@ export const assertPortFree = (
     socket.on('error', () => settle())
     socket.on('timeout', () => settle())
   })
+
+/** A port nothing listens on, handed out by the OS. */
+export const findFreePort = (host = '127.0.0.1'): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, host, () => {
+      const address = server.address()
+      server.close(() =>
+        typeof address === 'object' && address
+          ? resolve(address.port)
+          : reject(new Error('The OS did not hand out a port'))
+      )
+    })
+  })
+
+/**
+ * The port a spawned server takes: `port` when it is free; when it is taken, a
+ * free one, unless the caller named `port` explicitly (`fixed`), which keeps
+ * the clear error of {@link assertPortFree}.
+ *
+ * A configured environment's port (`ci` on 4020, say) is a default, not a
+ * contract: the run spawns its own server and points itself at it, so a busy
+ * port, or a second run on the same machine, need not stop it.
+ */
+export const pickSpawnPort = async ({
+  port,
+  host = '127.0.0.1',
+  fixed = false,
+}: {
+  port: number
+  host?: string
+  fixed?: boolean
+}): Promise<number> => {
+  try {
+    await assertPortFree(port, host)
+    return port
+  } catch (error) {
+    if (fixed) throw error
+    return findFreePort(host)
+  }
+}
 
 export interface ReadyBarrier {
   /** Feed a chunk of the child's output. */
@@ -109,6 +151,8 @@ export interface SpawnedServer {
   stop: () => void
   /** The same, with the signal to send. */
   kill: (signal: NodeJS.Signals) => void
+  /** Kill this process group, start the same command and wait until ready. */
+  restart: () => Promise<void>
   /** Resolves on the ready marker; rejects if the server dies or never reports. */
   waitUntilReady: (options?: { timeoutMs?: number }) => Promise<void>
 }
@@ -120,6 +164,18 @@ export interface SpawnDevServerOptions {
   coverage?: boolean
   /** Serve only this backend; needed when the project declares several. */
   backend?: string
+  /**
+   * Start the project's frontend dev servers too. Off passes `--no-frontends`:
+   * a run that drives only the API has no use for them, and a frontend whose
+   * fixed port is taken would stop the whole server.
+   */
+  frontends?: boolean
+  /**
+   * Platform services modules (package or path), handed to `pikku dev` as
+   * repeated `--platform-services`, in order. Dev resolves, validates and
+   * refuses them; nothing is checked here.
+   */
+  platformServices?: readonly string[]
   /** Passed through as `--test`, which sets PIKKU_TEST_RUN for isTestRun(). */
   test?: boolean
   env?: NodeJS.ProcessEnv
@@ -136,12 +192,36 @@ export interface SpawnDevServerOptions {
 export const spawnDevServer = async (
   options: SpawnDevServerOptions
 ): Promise<SpawnedServer> => {
+  let server = await spawnOnce(options)
+  let restarting = false
+  return {
+    stop: () => server.kill('SIGTERM'),
+    kill: (signal) => server.kill(signal),
+    waitUntilReady: (opts) => server.waitUntilReady(opts),
+    async restart() {
+      if (restarting) throw new Error('Server restart already in progress')
+      restarting = true
+      try {
+        server.kill('SIGKILL')
+        await server.exited
+        server = await spawnOnce(options)
+        await server.waitUntilReady()
+      } finally {
+        restarting = false
+      }
+    },
+  }
+}
+
+const spawnOnce = async (options: SpawnDevServerOptions) => {
   const {
     cwd,
     port,
     hostname = '127.0.0.1',
     coverage,
     backend,
+    frontends = true,
+    platformServices = [],
     test = true,
     env,
     onOutput = (text) => process.stdout.write(text),
@@ -152,11 +232,16 @@ export const spawnDevServer = async (
 
   const args = [...cli.args, 'dev', '--port', String(port)]
   if (backend) args.push('--backend', backend)
+  if (!frontends) args.push('--no-frontends')
   if (coverage) args.push('--coverage')
+  for (const module of platformServices) {
+    args.push('--platform-services', module)
+  }
   if (test) args.push('--test')
 
   const child: ChildProcess = spawn(cli.command, args, {
     cwd,
+    // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
     env: { ...process.env, ...env },
     stdio: 'pipe',
     detached: true,
@@ -175,7 +260,18 @@ export const spawnDevServer = async (
   }
   child.stdout?.on('data', forward)
   child.stderr?.on('data', forward)
-  child.on('exit', (code) => barrier.markExited(code))
+  const exited = new Promise<void>((resolve) => {
+    child.once('exit', (code) => {
+      barrier.markExited(code)
+      resolve()
+    })
+    // A server that cannot start emits this and no `exit`.
+    child.once('error', (error) => {
+      onOutput(`[server] failed to start: ${error.message}\n`)
+      barrier.markExited(null)
+      resolve()
+    })
+  })
 
   const kill = (signal: NodeJS.Signals) => {
     child.stdout?.destroy()
@@ -189,6 +285,7 @@ export const spawnDevServer = async (
     }
   }
 
+  // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
   const pidFile = { ...process.env, ...env }[SERVER_PID_FILE_ENV]
   if (pidFile && child.pid) {
     try {
@@ -203,7 +300,6 @@ export const spawnDevServer = async (
   return {
     waitUntilReady: barrier.wait,
     kill,
-    // Takes nothing, so it stays safe to hand to `process.once('exit', ...)`.
-    stop: () => kill('SIGTERM'),
+    exited,
   }
 }

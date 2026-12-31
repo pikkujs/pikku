@@ -1,6 +1,7 @@
 import type { FunctionsMeta } from '@pikku/core/services'
 import { isHarnessFunction } from '@pikku/harness'
 import type { SerializedWorkflowGraphs } from '@pikku/inspector/workflow-graph'
+import { resolveFromProject } from '../../../utils/resolve-from-project.js'
 
 export type WiringFileMap = Map<string, { path: string; exportedName: string }>
 
@@ -81,6 +82,21 @@ export const declaresScenarios = (
   scenarioNames.length > 0 ||
   featureFiles.size > 0 ||
   Object.values(functionsMeta).some(isScenarioFunction)
+
+/**
+ * A bootstrap pass has inspected nothing, so `declared` is always false there.
+ * The first full inspection imports the step files while the bootstrap barrel is
+ * still on disk, so bootstrap writes the full one wherever `@pikku/test`
+ * resolves, and the pass after the inspection settles which one stays.
+ */
+export const needsFullScenarioBarrel = (
+  declared: boolean,
+  bootstrap: boolean,
+  barrelDir: string
+): boolean =>
+  declared ||
+  (bootstrap &&
+    resolveFromProject(barrelDir, '@pikku/test/package.json') !== undefined)
 
 export const isScenarioWorkflow = (
   graphMeta: SerializedWorkflowGraphs,

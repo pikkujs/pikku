@@ -1,15 +1,15 @@
 import { betterAuth } from 'better-auth'
-import { createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { oAuthProxy } from 'better-auth/plugins'
 import type { CoreSingletonServices } from '@pikku/core/types'
 import type { BetterAuthInstance } from './define-auth.js'
-import { PROVIDER_REGISTRY } from './provider-registry.js'
 import { isSecretForbidden, isSecretNotFound } from './secret-not-found.js'
 import {
   OAUTH_PROXY_SECRET_ID,
   OAUTH_PROXY_URL_VARIABLE,
   OAUTH_PROXY_KEY_ID_VARIABLE,
   OAUTH_PROXY_PROVIDERS_VARIABLE,
+  OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET,
 } from './oauth-proxy-constants.js'
 export {
   OAUTH_PROXY_SECRET_ID,
@@ -17,13 +17,8 @@ export {
   OAUTH_PROXY_KEY_ID_VARIABLE,
   OAUTH_PROXY_PROVIDERS_VARIABLE,
   OAUTH_PROXY_PROVIDER_IDS,
+  OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET,
 } from './oauth-proxy-constants.js'
-
-/**
- * The client secret handed to a provider that signs in through the proxy. The
- * real one never leaves the proxy; better-auth only insists the field is set.
- */
-const PLACEHOLDER_CLIENT_SECRET = 'oauth-proxy'
 
 type ProxyServices = Pick<CoreSingletonServices, 'logger'> & {
   secrets?: { getSecret(id: string): Promise<{ reveal(): unknown }> }
@@ -39,7 +34,8 @@ export interface OAuthProxyConfig {
   productionURL: string
   secret: string
   keyId: string | undefined
-  providers: Record<string, { clientId: string; clientSecret: string }>
+  /** The providers the host routes through the proxy, if the app configures them. */
+  providers: string[]
 }
 
 const readSecret = async (
@@ -102,43 +98,82 @@ export const resolveOAuthProxyConfig = async (
     )
   }
 
-  const providers: OAuthProxyConfig['providers'] = {}
-  for (const id of parseProviders(providerList!)) {
-    const def = (PROVIDER_REGISTRY as Record<string, { secretId: string }>)[id]
-    if (!def) {
-      throw new Error(
-        `OAuth proxy: "${id}" in ${OAUTH_PROXY_PROVIDERS_VARIABLE} is not a known provider.`
-      )
-    }
-    const credentials = (await readSecret(services, def.secretId)) as
-      { clientId?: string } | undefined
-    if (!credentials?.clientId) {
-      throw new Error(
-        `OAuth proxy: ${id} is listed in ${OAUTH_PROXY_PROVIDERS_VARIABLE} but ${def.secretId} has no clientId.`
-      )
-    }
-    providers[id] = {
-      clientId: credentials.clientId,
-      clientSecret: PLACEHOLDER_CLIENT_SECRET,
-    }
-  }
-
   return {
     productionURL: productionURL!,
     secret: secret as string,
     keyId,
-    providers,
+    providers: parseProviders(providerList!),
   }
 }
 
-const keyIdPrefix = (keyId: string) => ({
+type Hook = {
+  matcher: (context: any) => boolean
+  handler: ReturnType<typeof createAuthMiddleware>
+}
+
+const isSignInPath = (path: string | undefined) =>
+  !!path?.startsWith('/sign-in/social') || path === '/link-social'
+
+/**
+ * Better Auth's proxy plugin reroutes every provider's sign-in. This keeps its
+ * sign-in hooks to the proxied ones; its callback hooks already act only on a
+ * hand-back the proxy sealed.
+ */
+const forProvidersOnly = (hooks: Hook[], proxied: Set<string>): Hook[] =>
+  hooks.map((hook) => ({
+    handler: hook.handler,
+    matcher: (context) =>
+      hook.matcher(context) &&
+      (!isSignInPath(context.path) || proxied.has(context.body?.provider)),
+  }))
+
+const proxyOnly = (
+  config: OAuthProxyConfig & { secret: string },
+  proxied: Set<string>
+) => {
+  const plugin = oAuthProxy({
+    productionURL: config.productionURL,
+    secret: config.secret,
+  })
+  return {
+    ...plugin,
+    hooks: {
+      before: forProvidersOnly(plugin.hooks.before as Hook[], proxied),
+      after: forProvidersOnly(plugin.hooks.after as Hook[], proxied),
+    },
+  }
+}
+
+/**
+ * Refuses a hand-back for a provider that is not proxied, so the key shared with
+ * the proxy cannot sign anyone in through a provider the app runs itself. The
+ * deprecated hand-back endpoint names no provider, so it is always refused.
+ */
+const handBackGuard = (proxied: Set<string>) => ({
+  id: 'oauth-proxy-hand-back-guard',
+  hooks: {
+    before: [
+      {
+        matcher: (context: { path?: string; params?: { id?: string } }) =>
+          context.path === '/oauth-proxy-callback' ||
+          (context.path === '/callback/:id/oauth-proxy' &&
+            !proxied.has(context.params?.id ?? '')),
+        handler: createAuthMiddleware(async () => {
+          throw new APIError('NOT_FOUND')
+        }),
+      },
+    ],
+  },
+})
+
+const keyIdPrefix = (keyId: string, proxied: Set<string>) => ({
   id: 'oauth-proxy-key-id',
   hooks: {
     after: [
       {
-        matcher: (context: { path?: string }) =>
-          !!context.path?.startsWith('/sign-in/social') ||
-          context.path === '/link-social',
+        matcher: (context: { path?: string; body?: { provider?: string } }) =>
+          isSignInPath(context.path) &&
+          proxied.has(context.body?.provider ?? ''),
         handler: createAuthMiddleware(async (ctx) => {
           const returned = ctx.context.returned
           if (!returned || typeof returned !== 'object' || !('url' in returned))
@@ -155,37 +190,88 @@ const keyIdPrefix = (keyId: string) => ({
   },
 })
 
+type SocialProvider = {
+  clientId?: string | string[]
+  clientSecret?: string
+  enabled?: boolean
+  redirectURI?: string
+  disableSignUp?: boolean
+  disableImplicitSignUp?: boolean
+}
+
+/** The app's providers as better-auth would read them, a function one called. */
+const resolveProviders = async (
+  socialProviders: Record<string, unknown>
+): Promise<Record<string, SocialProvider | undefined>> =>
+  Object.fromEntries(
+    await Promise.all(
+      Object.entries(socialProviders).map(async ([id, entry]) => [
+        id,
+        typeof entry === 'function' ? await entry() : entry,
+      ])
+    )
+  )
+
+const holdsPlaceholder = (
+  found: [string, SocialProvider | undefined]
+): found is [string, SocialProvider] =>
+  found[1]?.clientSecret === OAUTH_PROXY_PLACEHOLDER_CLIENT_SECRET &&
+  found[1].enabled !== false
+
 /**
- * Turns on sign-in through a host's OAuth proxy when the stage carries its
- * configuration, and returns the instance unchanged when it does not.
+ * Options a proxy hand-back ignores: better-auth takes them from what the proxy
+ * sends, so proxying such a provider would sign up people the app refuses.
+ */
+const unproxiableOption = (provider: SocialProvider) =>
+  (['disableSignUp', 'disableImplicitSignUp'] as const).find(
+    (option) => provider[option]
+  )
+
+/**
+ * Sends the app's sign-in through a host's OAuth proxy, for each provider the
+ * app configures with the host's placeholder secret and the stage lists. The app
+ * decides which providers exist: one it does not configure is never added, and
+ * one with its own credentials is left alone.
+ *
+ * A placeholder names the host's shared client, so it never accepts a raw ID
+ * token, and is turned off unless it can be proxied.
  *
  * better-auth resolves its plugins and providers once, at construction, so the
  * proxy cannot be bolted onto a finished instance. The app's own options are
- * read back off it and a second instance is built from them with the proxy's
- * providers and plugins added.
- *
- * A provider the app already configures itself is a conflict, not an override:
- * the proxy plugin redirects every provider's callback to the proxy, which
- * would then try to exchange a code issued to the app's own credentials.
+ * read back off it and a second instance is built from them.
  */
 export const applyOAuthProxy = async <I extends BetterAuthInstance>(
   instance: I,
   services: ProxyServices
 ): Promise<I> => {
   const config = await resolveOAuthProxyConfig(services)
-  if (!config) return instance
-
   const options = instance.options ?? {}
-  const own = Object.keys(options.socialProviders ?? {}).filter((id) =>
-    Object.hasOwn(config.providers, id)
-  )
-  if (own.length) {
-    throw new Error(
-      `OAuth proxy is on for ${own.join(', ')}, which the app also configures with its own credentials. Remove them from socialProviders, or remove ${own.join(', ')} from ${OAUTH_PROXY_PROVIDERS_VARIABLE}.`
-    )
-  }
+  const providers = await resolveProviders(options.socialProviders ?? {})
+  const placeholders = Object.entries(providers).filter(holdsPlaceholder)
+  if (!placeholders.length) return instance
 
-  const google = config.providers.google
+  const proxied = new Set(
+    placeholders
+      .filter(([id, provider]) => {
+        if (!config?.providers.includes(id)) {
+          services.logger?.warn(
+            `pikku: ${id} holds the host's placeholder secret but is not listed in ${OAUTH_PROXY_PROVIDERS_VARIABLE}, so it is turned off.`
+          )
+          return false
+        }
+        const option = unproxiableOption(provider)
+        if (option) {
+          services.logger?.warn(
+            `pikku: ${id} sets ${option}, which sign-in through a proxy cannot enforce, so it is turned off. Give ${id} your own credentials to use it here.`
+          )
+          return false
+        }
+        return true
+      })
+      .map(([id]) => id)
+  )
+
+  const google = placeholders.find(([id]) => id === 'google')?.[1]
   const oneTap = (options.plugins ?? []).find(
     (plugin: { id?: string }) => plugin.id === 'one-tap'
   ) as { options?: { clientId?: string | string[] } } | undefined
@@ -194,35 +280,43 @@ export const applyOAuthProxy = async <I extends BetterAuthInstance>(
     oneTap &&
     [oneTap.options?.clientId || google.clientId]
       .flat()
-      .includes(google.clientId)
+      .some((id) => [google.clientId].flat().includes(id))
   ) {
     throw new Error(
-      `OAuth proxy is on for google, and the oneTap plugin would accept Google ID tokens issued to the proxy's shared client. Give oneTap the app's own clientId, remove the oneTap plugin, or remove google from ${OAUTH_PROXY_PROVIDERS_VARIABLE}.`
+      "Google sign-in uses the host's shared client, and the oneTap plugin would accept Google ID tokens issued to it. Give oneTap the app's own clientId, remove the oneTap plugin, or give google your own credentials."
     )
   }
 
-  services.logger?.info(
-    `pikku: OAuth sign-in for ${Object.keys(config.providers).join(', ')} goes through ${config.productionURL}.`
-  )
+  if (proxied.size) {
+    services.logger?.info(
+      `pikku: OAuth sign-in for ${[...proxied].join(', ')} goes through ${config!.productionURL}.`
+    )
+  }
 
   return betterAuth({
     ...options,
     socialProviders: {
-      ...options.socialProviders,
+      ...providers,
       ...Object.fromEntries(
-        Object.entries(config.providers).map(([id, provider]) => [
+        placeholders.map(([id, { redirectURI, ...provider }]) => [
           id,
-          { ...provider, disableIdTokenSignIn: true },
+          {
+            ...provider,
+            ...(proxied.has(id) ? {} : { redirectURI, enabled: false }),
+            disableIdTokenSignIn: true,
+          },
         ])
       ),
-    },
+    } as typeof options.socialProviders,
     plugins: [
       ...(options.plugins ?? []),
-      oAuthProxy({
-        productionURL: config.productionURL,
-        secret: config.secret,
-      }),
-      ...(config.keyId ? [keyIdPrefix(config.keyId)] : []),
+      ...(proxied.size
+        ? [
+            proxyOnly(config!, proxied),
+            handBackGuard(proxied),
+            ...(config!.keyId ? [keyIdPrefix(config!.keyId, proxied)] : []),
+          ]
+        : []),
     ],
   }) as unknown as I
 }

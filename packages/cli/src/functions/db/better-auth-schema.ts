@@ -108,29 +108,6 @@ function fakeSecretService() {
   }
 }
 
-// Better Auth checks its tables against the database the moment it is built,
-// and logs "Database schema mismatch" when they are missing. Here they are
-// always missing: the database is a scratch one the auth migrations are about
-// to run into. The check reaches the database through `connection()` on the
-// server dialects and through `introspection` on SQLite, so parking both keeps
-// the instance quiet. The migrator reads `introspection` too, which is why
-// `loadAuthOptions` hands the real kysely back in the options it returns.
-export function withoutAuthSchemaCheck<DB>(kysely: Kysely<DB>): Kysely<DB> {
-  const parked = () => new Promise<never>(() => {})
-  return new Proxy(kysely, {
-    get: (target, prop) => {
-      if (prop === 'connection') {
-        return () => ({ execute: parked })
-      }
-      if (prop === 'introspection') {
-        return { getSchemas: parked, getTables: parked, getMetadata: parked }
-      }
-      const value = Reflect.get(target, prop, target)
-      return typeof value === 'function' ? value.bind(target) : value
-    },
-  })
-}
-
 function schemaServicesStub(kysely: Kysely<any>, logger: unknown) {
   const variables = new LocalVariablesService()
   const secrets = fakeSecretService()
@@ -213,6 +190,7 @@ async function withoutPluginInitCrashing<T>(
 }
 
 function debugInitRejection(message: string): void {
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (process.env.PIKKU_DEBUG) {
     // eslint-disable-next-line no-console
     console.debug(
@@ -233,8 +211,7 @@ export async function loadAuthOptions(opts: {
   const factory = await loadAuthFactory(sourceFile)
   if (!factory) return null
 
-  const schemaOnlyKysely = withoutAuthSchemaCheck(opts.kysely)
-  const services = schemaServicesStub(schemaOnlyKysely, opts.logger) as Record<
+  const services = schemaServicesStub(opts.kysely, opts.logger) as Record<
     string,
     unknown
   >
@@ -242,9 +219,7 @@ export async function loadAuthOptions(opts: {
 
   const instance = await withoutPluginInitCrashing(() => factory(services))
   const options = (instance as { options?: BetterAuthOptionsLike }).options
-  if (!options) return null
-  if (options.database?.db !== schemaOnlyKysely) return options
-  return { ...options, database: { ...options.database, db: opts.kysely } }
+  return options ?? null
 }
 
 /**
@@ -254,14 +229,14 @@ export async function loadAuthOptions(opts: {
  * `dialect` overrides `database.type`. An app's auth factory names its dialect
  * once, often by a default (the starter template says `sqlite`), while the CLI
  * knows which database it is actually deriving the schema for. Left to the
- * factory, a MySQL project got SQLite's introspection queries (`pragma
+ * factory, a Postgres project got SQLite's introspection queries (`pragma
  * index_list`) sent to the server and SQLite column types in the SQL it
  * generated. The override applies only to a Kysely-backed `database` (one that
  * carries `db`); any other adapter has no dialect to correct.
  */
 export async function getAuthMigrations(
   authOptions: BetterAuthOptionsLike,
-  dialect?: 'sqlite' | 'postgres' | 'mysql'
+  dialect?: 'sqlite' | 'postgres'
 ): Promise<GetMigrationsResult> {
   const getMigrations = await loadGetMigrations()
   const database = authOptions.database

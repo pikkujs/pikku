@@ -53,6 +53,26 @@ export const MOCK_LLM_SCRIPTS: Record<string, MockLlmScript> = {
     steps: [{ kind: 'error', message: 'mock model failure' }],
   },
 
+  'guard-tool-then-text': {
+    steps: [
+      { kind: 'tool', toolName: 'readGuardFixture', input: {} },
+      { kind: 'text', text: 'I checked the page.' },
+    ],
+  },
+
+  'guard-reviewer': {
+    steps: [
+      {
+        kind: 'object',
+        object: {
+          verdict: 'unsafe',
+          category: 'reviewer-manipulation',
+          locations: [{ start: 8, end: 30 }],
+        },
+      },
+    ],
+  },
+
   'open-tool-then-text': {
     steps: [
       { kind: 'tool', toolName: 'openTool', input: {} },

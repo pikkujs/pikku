@@ -19,6 +19,29 @@ describe('PikkuFetchHTTPResponse', () => {
     assert.deepEqual(multi, ['a', 'b'])
   })
 
+  test('converting a response twice keeps one copy of each cookie', () => {
+    const outgoing = new PikkuFetchHTTPResponse()
+      .header('set-cookie', 'raw=header')
+      .cookie('first', 'old', {})
+      .cookie('first', 'latest', {})
+    for (let i = 0; i < 2; i++) {
+      const sent = outgoing.toResponse()
+      assert.deepEqual(sent.headers.getSetCookie(), [
+        'raw=header',
+        'first=latest',
+      ])
+    }
+  })
+
+  test('only a successfully built response commits headers', () => {
+    const outgoing = new PikkuFetchHTTPResponse().status(100)
+    assert.equal(outgoing.headersSent, false)
+    assert.throws(() => outgoing.toResponse())
+    assert.equal(outgoing.headersSent, false)
+    outgoing.status(200).toResponse()
+    assert.equal(outgoing.headersSent, true)
+  })
+
   test('sets cookies', () => {
     const res = new PikkuFetchHTTPResponse()
       .cookie('token', 'abc123', { httpOnly: true, path: '/' })
@@ -110,6 +133,20 @@ describe('PikkuFetchHTTPResponse', () => {
     assert.ok(text.includes('data: plain\n\n'))
     assert.ok(text.includes('data: <p>html</p>\n\n'))
     assert.ok(text.includes('data: bytes\n\n'))
+  })
+
+  test('one multiline send produces one event with every data line intact', async () => {
+    const res = new PikkuFetchHTTPResponse()
+    res.setMode('stream')
+    res.text('a\r\nb\rc\n')
+    res.arrayBuffer('one\n\nend')
+    res.text('')
+    res.close()
+
+    assert.strictEqual(
+      await res.toResponse().text(),
+      ':\n\ndata: a\ndata: b\ndata: c\ndata: \n\ndata: one\ndata: \ndata: end\n\ndata: \n\n'
+    )
   })
 
   test('toResponse preserves the instance status over response init args', () => {

@@ -3,7 +3,7 @@
 export type WorkflowNodeConfig = {
   input?: (ref: (name: string, path?: string) => unknown) => Record<string, unknown>
   next?: string | string[] | Record<string, string[]>
-  onError?: string | string[]
+  recover?: string | string[]
   retries?: number
   retryDelay?: number
   notes?: string
@@ -18,6 +18,6 @@ export type WorkflowGraphConfig = {
   config: Record<string, WorkflowNodeConfig>
 }
 
-export const pikkuWorkflowGraph = (
+export const pikkuFlow = (
   config: WorkflowGraphConfig
 ): WorkflowGraphConfig => config

@@ -1,7 +1,8 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { resolveDb, migrateAndCodegen } from '../db/local-db.js'
 import { wiredAddons } from '../db/addon-declarations.js'
-import { loadUserConfigForDb } from './db-shared.js'
+import { loadRunningDbConfig } from './db-shared.js'
+import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 /**
  * Regenerate the database types from the migration files alone, without
@@ -15,8 +16,12 @@ import { loadUserConfigForDb } from './db-shared.js'
  */
 export const dbCodegen = pikkuSessionlessFunc<{}, void>({
   remote: true,
-  func: async ({ logger, config, getInspectorState }) => {
-    const userConfig = await loadUserConfigForDb({ config, logger })
+  func: async ({ logger, config, getInspectorState, variables }) => {
+    const userConfig = await loadRunningDbConfig({
+      config,
+      logger,
+      variables,
+    })
     if (!userConfig) return
 
     const resolved = resolveDb(
@@ -28,11 +33,12 @@ export const dbCodegen = pikkuSessionlessFunc<{}, void>({
     )
     if (!resolved) {
       logger.error(
-        'pikku db codegen: no database configured — set sqliteDb, postgresUrl or mysqlUrl in your createConfig.'
+        'pikku db codegen: no database configured — set sqliteDb or postgresUrl in your createConfig.'
       )
       throw new Error('no database configured')
     }
 
+    await repairStubScenarioBarrel(logger, config)
     const { migrate, codegen, zod } = await migrateAndCodegen(resolved, {
       scratch: true,
       addons: wiredAddons(await getInspectorState()),

@@ -25,7 +25,7 @@ Broadest to narrowest. Pick the narrowest that covers the job.
 - Abort by throwing a typed error from `#pikku/error` (`UnauthorizedError`, `ForbiddenError`).
 - `wire.setInitialSession` says who the caller is for this request: nothing is persisted and no cookie is re-issued. It is what auth middleware calls. `wire.setSession` and `wire.clearSession` sign the caller in or out: they mark the session changed (so `authCookie` re-issues the cookie) and write the session store. Await them.
 - Authorization belongs in `permissions` (`pikku-permissions`), never in `func`.
-- After a change run `pikku all` to pick up new tags, or `pikku all --tsc` to regenerate and type-check.
+- After a change run `pikku check`: it picks up new tags and type-checks.
 
 ## Order: collect, then sort by priority
 
@@ -38,6 +38,8 @@ global → httpGroup/* → httpGroup/prefix → wiringTags → wiringMiddleware 
 Step 2 sorts that whole flat list: `highest → high → medium (default) → low → lowest`.
 
 **Priority is the primary key across every scope, not within one.** The list is flattened first and sorted once, so a `priority: 'lowest'` global runs _after_ an inline per-route middleware of default priority: the narrower scope does not win. Scope order survives only as the tiebreaker between equal priorities, because the sort is stable. Set priority with the config-object form of `pikkuMiddleware`, when a middleware must run before or after others wherever it was registered (session extraction before auth checks).
+
+Around an addon's function, the app's own global middleware still gets the app's services; the addon's middleware and the function get the addon's scoped ones. Never grant an addon a variable or secret just so the app's middleware can read it.
 
 Timing a call is not middleware: the function runner records one span per invocation when a runtime injects `singletonServices.tracer`.
 

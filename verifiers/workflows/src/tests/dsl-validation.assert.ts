@@ -16,9 +16,15 @@ const PIKKU_BIN = join(
   '../../../../packages/cli/dist/bin/pikku.js'
 )
 
+type Engine = 'go' | 'rs'
+
 interface TestCase {
   name: string
+  /** The inspector engines this case runs under; both unless it says otherwise. */
+  engines?: Engine[]
   wrapper: 'pikkuWorkflowFunc' | 'pikkuWorkflowComplexFunc'
+  /** Module-level code written between the imports and the workflow. */
+  prelude?: string
   body: string
   shouldFail: boolean
   /** The diagnostic that has to be the reason it failed. */
@@ -60,36 +66,9 @@ const cases: TestCase[] = [
     shouldFail: true,
   },
 
-  // --- pikkuWorkflowComplexFunc rejections ---
   {
-    name: 'complex: rejects while loops',
-    wrapper: 'pikkuWorkflowComplexFunc',
-    body: `
-      let i = 0
-      while (i < 3) {
-        await workflow.do('step', 'myRpc', { i })
-        i++
-      }`,
-    shouldFail: true,
-  },
-  {
-    name: 'complex: rejects for-in loops',
-    wrapper: 'pikkuWorkflowComplexFunc',
-    body: `
-      for (const key in data) {
-        await workflow.do('step', 'myRpc', { key })
-      }`,
-    shouldFail: true,
-  },
-  {
-    name: 'complex: rejects unawaited workflow.do',
-    wrapper: 'pikkuWorkflowComplexFunc',
-    body: `workflow.do('step', 'myRpc', data)`,
-    shouldFail: true,
-  },
-  {
-    name: 'complex: rejects do-while loops',
-    wrapper: 'pikkuWorkflowComplexFunc',
+    name: 'dsl: rejects do-while loops',
+    wrapper: 'pikkuWorkflowFunc',
     body: `
       let i = 0
       do {
@@ -120,9 +99,21 @@ const cases: TestCase[] = [
     mentions: 'PKU641',
   },
   {
-    name: 'dsl: rejects a ternary in the body',
+    name: 'dsl: rejects a virtualUser on a plain workflow step',
     wrapper: 'pikkuWorkflowFunc',
-    body: `await workflow.do('step', 'myRpc', { to: data.value ? 'a' : 'b' })`,
+    body: `
+      const virtualUsers: any = {}
+      await workflow.do('step', 'myRpc', {}, { virtualUser: virtualUsers.bob })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+  {
+    name: 'dsl: rejects reassigning a let that holds a filtered data array',
+    wrapper: 'pikkuWorkflowFunc',
+    body: `
+      let kept = data.value.filter((i: any) => i.on)
+      kept = data.value
+      await workflow.do('second', 'myRpc', { kept })`,
     shouldFail: true,
     mentions: 'PKU641',
   },
@@ -137,19 +128,65 @@ const cases: TestCase[] = [
     mentions: 'PKU641',
   },
 
+  // --- a DSL body is a closed whitelist: anything outside it is PKU641 ---
+  {
+    name: 'dsl: rejects a call to a helper function',
+    wrapper: 'pikkuWorkflowFunc',
+    body: `
+      const pick = (v: string) => v.toUpperCase()
+      await workflow.do('step', 'myRpc', { v: pick(data.value) })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+  {
+    name: 'dsl: rejects a name that is not declared',
+    wrapper: 'pikkuWorkflowFunc',
+    body: `
+      let total = 0
+      await workflow.do('step', 'myRpc', { total, limit: maxRefund })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+  {
+    name: 'dsl: rejects JSON.parse in the body',
+    wrapper: 'pikkuWorkflowFunc',
+    body: `await workflow.do('step', 'myRpc', { v: JSON.parse(data.value) })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+  {
+    name: 'dsl: rejects JSON.stringify with a replacer',
+    wrapper: 'pikkuWorkflowFunc',
+    body: `await workflow.do('step', 'myRpc', { v: JSON.stringify(data, null, 2) })`,
+    shouldFail: true,
+    mentions: 'PKU641',
+  },
+
   // --- approval gates must say who answers them ---
   {
     name: 'dsl: rejects an approval with no approvers',
     wrapper: 'pikkuWorkflowFunc',
-    body: `await workflow.approval('sign-off', { schema: data as any })`,
+    prelude: `export const Decision: any = {}`,
+    body: `await workflow.approval('sign-off', { schema: Decision })`,
     shouldFail: true,
     mentions: 'PKU645',
   },
   {
-    name: 'complex: rejects an approval with no approvers',
-    wrapper: 'pikkuWorkflowComplexFunc',
-    body: `await workflow.approval('sign-off', { schema: data as any })`,
+    name: 'dsl: rejects an approval schema that is not exported',
+    wrapper: 'pikkuWorkflowFunc',
+    prelude: `const Decision: any = {}`,
+    body: `await workflow.approval('sign-off', { approvers: 'owner', schema: Decision })`,
     shouldFail: true,
+    mentions: 'PKU641',
+  },
+
+  // --- the removed complex workflow wrapper is refused with its migration ---
+  {
+    name: 'removed: pikkuWorkflowComplexFunc is refused',
+    wrapper: 'pikkuWorkflowComplexFunc',
+    body: `await workflow.do('step', 'myRpc', data)`,
+    shouldFail: true,
+    mentions: 'PKU643',
   },
 ]
 
@@ -201,6 +238,7 @@ async function createTestProject(testCase: TestCase): Promise<TestProject> {
 
   const workflowCode = `
 import { ${testCase.wrapper} } from '../.pikku/workflow/pikku-workflow-types.gen.js'
+${testCase.prelude ?? ''}
 
 export const testWorkflow = ${testCase.wrapper}<{ value: string }, unknown>({
   func: async (_services, data, { workflow }) => {
@@ -218,10 +256,14 @@ export const testWorkflow = ${testCase.wrapper}<{ value: string }, unknown>({
   }
 }
 
-function runPikku(dir: string): { exitCode: number; output: string } {
+function runPikku(
+  dir: string,
+  engine: Engine
+): { exitCode: number; output: string } {
   try {
     const output = execFileSync('node', [PIKKU_BIN], {
       cwd: dir,
+      env: { ...process.env, PIKKU_INSPECTOR: engine },
       stdio: 'pipe',
       timeout: 30_000,
     })
@@ -236,33 +278,35 @@ function runPikku(dir: string): { exitCode: number; output: string } {
 
 describe('DSL validation verifier', () => {
   for (const testCase of cases) {
-    test(testCase.name, async () => {
-      const project = await createTestProject(testCase)
-      try {
-        const { exitCode, output } = runPikku(project.dir)
+    for (const engine of testCase.engines ?? (['go', 'rs'] as const)) {
+      test(`${testCase.name} (${engine})`, async () => {
+        const project = await createTestProject(testCase)
+        try {
+          const { exitCode, output } = runPikku(project.dir, engine)
 
-        if (testCase.shouldFail) {
-          assert.notEqual(
-            exitCode,
-            0,
-            `Expected pikku to fail for "${testCase.name}" but it succeeded.\nOutput: ${output}`
-          )
-          if (testCase.mentions) {
-            assert.ok(
-              output.includes(testCase.mentions),
-              `Expected "${testCase.name}" to fail with ${testCase.mentions}.\nOutput: ${output}`
+          if (testCase.shouldFail) {
+            assert.notEqual(
+              exitCode,
+              0,
+              `Expected pikku to fail for "${testCase.name}" but it succeeded.\nOutput: ${output}`
+            )
+            if (testCase.mentions) {
+              assert.ok(
+                output.includes(testCase.mentions),
+                `Expected "${testCase.name}" to fail with ${testCase.mentions}.\nOutput: ${output}`
+              )
+            }
+          } else {
+            assert.equal(
+              exitCode,
+              0,
+              `Expected pikku to succeed for "${testCase.name}" but it failed with exit code ${exitCode}.\nOutput: ${output}`
             )
           }
-        } else {
-          assert.equal(
-            exitCode,
-            0,
-            `Expected pikku to succeed for "${testCase.name}" but it failed with exit code ${exitCode}.\nOutput: ${output}`
-          )
+        } finally {
+          await project.remove()
         }
-      } finally {
-        await project.remove()
-      }
-    })
+      })
+    }
   }
 })

@@ -335,6 +335,8 @@ export const runVirtualUser = async (
   }
 
   const maxSteps = budget?.steps ?? DEFAULT_MAX_STEPS
+  // knowledge: decisions/internals/virtual-user-write-budgets-count-attempts.md
+  let writesLeft = Math.floor(budget?.mutations ?? Infinity)
   const maxDurationMs =
     budget?.duration === undefined
       ? undefined
@@ -365,10 +367,7 @@ export const runVirtualUser = async (
       stoppedBy = 'budget-duration'
       break
     }
-    if (
-      budget?.mutations !== undefined &&
-      tally.mutations >= budget.mutations
-    ) {
+    if (writesLeft <= 0) {
       stoppedBy = 'budget-mutations'
       break
     }
@@ -407,7 +406,8 @@ export const runVirtualUser = async (
       ])
     }
     const messages = history.get(intentId)!
-    if (tick.move === 'resume' || tick.move === 'suspend') {
+    // knowledge: decisions/internals/a-virtual-user-interruption-requires-a-change-of-goal.md
+    if (tick.move !== 'continue' && tick.intent.steps.length > 1) {
       messages.push(
         msg(
           'user',
@@ -581,14 +581,15 @@ export const runVirtualUser = async (
     const mutating = !isReadOnly(entry)
 
     const args = readArgs((action as { args?: unknown }).args)
-    const repeats =
-      profile.repeatRate > 0 && rng.chance(profile.repeatRate) ? 2 : 1
+    const doubleClick = profile.repeatRate > 0 && rng.chance(profile.repeatRate)
+    const repeats = doubleClick && (!mutating || writesLeft >= 2) ? 2 : 1
     let lastResponseText = ''
     let lastResponseShort: string | undefined
 
     for (let attempt = 0; attempt < repeats; attempt++) {
       let response
       try {
+        if (mutating) writesLeft--
         response = await target.call(entry.name, args)
       } catch (error) {
         record.findingKinds = [

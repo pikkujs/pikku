@@ -56,7 +56,7 @@ type ForEachConfig<FuncMap extends Record<string, string>> =
   | Extract<keyof FuncMap, string>
   | ((ref: RefFunction<FuncMap>) => TypedRef<unknown>)
 type NextConfig<NodeIds extends string> = NodeIds | NodeIds[] | { if: string; then: NodeIds; else?: NodeIds }
-type GraphNodeConfigMap<FuncMap extends Record<string, string>> = {
+type FlowNodeConfigMap<FuncMap extends Record<string, string>> = {
   [K in Extract<keyof FuncMap, string>]?: {
     next?: NextConfig<Extract<keyof FuncMap, string>>
     forEach?: ForEachConfig<FuncMap>
@@ -68,18 +68,18 @@ type GraphNodeConfigMap<FuncMap extends Record<string, string>> = {
     onError?: Extract<keyof FuncMap, string> | Extract<keyof FuncMap, string>[]
   }
 }
-interface PikkuWorkflowGraphConfig<FuncMap extends Record<string, string>, T> {
+interface PikkuFlowConfig<FuncMap extends Record<string, string>, T> {
   disabled?: true; name?: string; description?: string; tags?: string[]; nodes: FuncMap; config?: T
 }
-interface PikkuWorkflowGraphResult { __type: 'pikkuWorkflowGraph' }
-declare function pikkuWorkflowGraph<
+interface PikkuFlowResult { __type: 'pikkuFlow' }
+declare function pikkuFlow<
   const FuncMap extends Record<
     string,
     | (keyof FlattenedRPCMap & string)
     | (keyof FlattenedWorkflowMap & string)
     | (keyof FlattenedAgentMap & string)
   >
->(config: PikkuWorkflowGraphConfig<FuncMap, GraphNodeConfigMap<FuncMap>>): PikkuWorkflowGraphResult
+>(config: PikkuFlowConfig<FuncMap, FlowNodeConfigMap<FuncMap>>): PikkuFlowResult
 `
 
 const typeErrors = (consumer: string): string[] => {
@@ -104,10 +104,10 @@ const typeErrors = (consumer: string): string[] => {
   }
 }
 
-describe('pikkuWorkflowGraph forEach fanout', () => {
+describe('pikkuFlow forEach fanout', () => {
   test('a forEach node id with $item() input compiles', () => {
     const errors = typeErrors(`
-export const g = pikkuWorkflowGraph({
+export const g = pikkuFlow({
   nodes: { entry: 'userCreate', notify: 'emailSend' },
   config: {
     entry: { next: 'notify' },
@@ -127,7 +127,7 @@ export const g = pikkuWorkflowGraph({
 
   test('forEach also accepts a (ref) callback, with a sequential mode', () => {
     const errors = typeErrors(`
-export const g = pikkuWorkflowGraph({
+export const g = pikkuFlow({
   nodes: { entry: 'userCreate', notify: 'emailSend' },
   config: {
     entry: { next: 'notify' },
@@ -144,7 +144,7 @@ export const g = pikkuWorkflowGraph({
 
   test('forEach rejects a node id that is not in the graph', () => {
     const errors = typeErrors(`
-export const g = pikkuWorkflowGraph({
+export const g = pikkuFlow({
   nodes: { entry: 'userCreate', notify: 'emailSend' },
   config: { notify: { forEach: 'nope' } },
 })
@@ -157,7 +157,7 @@ export const g = pikkuWorkflowGraph({
 
   test('mode rejects an unknown value', () => {
     const errors = typeErrors(`
-export const g = pikkuWorkflowGraph({
+export const g = pikkuFlow({
   nodes: { entry: 'userCreate', notify: 'emailSend' },
   config: { notify: { forEach: 'entry', mode: 'batched' } },
 })
@@ -167,7 +167,7 @@ export const g = pikkuWorkflowGraph({
 
   test('an existing single-param (ref) => ... node still compiles untouched', () => {
     const errors = typeErrors(`
-export const g = pikkuWorkflowGraph({
+export const g = pikkuFlow({
   nodes: { entry: 'userCreate', notify: 'emailSend' },
   config: {
     entry: { next: 'notify' },
@@ -182,7 +182,7 @@ export const g = pikkuWorkflowGraph({
 
   test('an existing (ref, template) => ... node still compiles untouched', () => {
     const errors = typeErrors(`
-export const g = pikkuWorkflowGraph({
+export const g = pikkuFlow({
   nodes: { entry: 'userCreate', notify: 'emailSend' },
   config: {
     entry: { next: 'notify' },

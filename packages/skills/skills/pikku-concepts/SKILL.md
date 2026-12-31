@@ -7,15 +7,19 @@ installGroups: [core]
 
 # Pikku Framework Concepts
 
+Commands here are written `pikku ...`. If your shell cannot find `pikku`, run the project's own copy from the project root with `bunx --bun pikku ...`.
+
 ## Operating procedure
 
 1. Discover before editing. Run `pikku doc --ai` for the installed API surface, and the relevant `pikku meta ... --json` for what this project has wired.
 2. Identify the source files that own the behavior. Do not start by reading generated output, `.pikku`, `node_modules`, vendored packages, or broad build artifacts.
 3. Make the smallest source change that satisfies the task. Keep generated files generated, and avoid hand-editing SDKs, schema output, or typegen.
-4. Validate with the narrowest relevant command first, then run `pikku all` when functions, wirings, schemas, or generated clients may have changed.
+4. Validate with `pikku check`: it regenerates and type-checks, or reads the result of a `pikku dev` that is already running.
 5. If validation fails, fix the source cause and rerun validation. Do not paper over generated errors by editing generated files.
 
 Pikku is a TypeScript framework that separates business logic from transport mechanisms. You define a function once, then wire it to HTTP, WebSocket, queues, schedulers, MCP, CLI, or RPC — without the function knowing how it's being called.
+
+Use `pikku dev` locally, `pikku serve` for the built app and the standalone provider for a binary. Pikku owns startup. If the user explicitly requests a separate server integration, follow the matching recipe in `pikku-deploy`.
 
 ## Ask The Installed Pikku, Don't Guess
 
@@ -98,9 +102,17 @@ The function never imports Express, never reads `req.body`, never touches `ws.se
 
 Controllers/routes → `pikkuFunc`; auth/sessions and authorization checks → `pikku-auth`, a separate install; request interception → `pikku-middleware`; DI → `pikku-services`; transports (HTTP/WS/queue/cron) → their `wire*` + skill. For the full Generic Backend → Pikku mapping table (with side-by-side code examples), read `references/concept-mapping.md`.
 
+## Inside a function body
+
+The lint rejects these, so do not write them:
+
+- `throw new Error(...)`: throw a typed error from `#pikku/error` (`NotFoundError`, `ConflictError`, `BadRequestError`), or the caller gets a 500.
+- `throw new ForbiddenError()`: authorization goes in `permissions`.
+- `if (!session) throw ...` in a `pikkuFunc`: it never runs without a session.
+
 ## Code Generation
 
-Run `npx pikku all` to generate:
+Run `pikku all` to generate:
 
 - one directory per wiring (`function/`, `http/`, `workflow/`, …), each with an
   `index.ts` reached as `#pikku/<name>` — typed function factories and wiring
@@ -145,7 +157,7 @@ src/
 │   └── queue.wiring.ts
 ├── schemas.ts           # Zod/Valibot schemas
 ├── services.ts          # Service factories (see pikku-services)
-├── lifecycle.ts         # Server lifecycle hooks (pikku dev/serve only)
+├── lifecycle.ts         # Application lifecycle hooks
 ├── middleware.ts         # Middleware definitions (see pikku-middleware)
 ├── permissions.ts       # Permission definitions (see pikku-auth)
 └── .pikku/              # Generated (gitignored)
@@ -170,7 +182,7 @@ Pikku ships runtime adapters and service packages. For the full list with use ca
 
 - `references/cli.md` — every CLI command, with its flags.
 - `references/functions.md` — function types, config keys and schemas (Standard Schema).
-- `references/bootstrap.md` — letting Pikku own the server versus bootstrapping it yourself.
+- `references/bootstrap.md` — running and packaging the app with Pikku.
 - `references/testing.md` — calling `.func` directly with mock services.
 - Env vars and secrets: `pikku-services`. Never `process.env` inside a function.
 - `references/language.md`, `references/concept-mapping.md`, `references/packages.md`.

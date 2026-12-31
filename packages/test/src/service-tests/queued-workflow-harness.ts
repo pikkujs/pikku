@@ -1,9 +1,9 @@
-import {
-  addWorkflow,
-  type PikkuWorkflowService,
-  type PikkuWorkflowWire,
+import type {
+  PikkuWorkflowService,
+  PikkuWorkflowWire,
 } from '@pikku/core/workflow'
 import { pikkuState, resetPikkuState } from '@pikku/core/state'
+import { defineBodyWorkflow } from './body-workflow.js'
 
 type CompensatingFor = NonNullable<PikkuWorkflowWire['compensatingFor']>
 
@@ -88,8 +88,8 @@ export class QueuedWorkflowHarness {
         return handler.compensate!(data, wire.workflow.compensatingFor)
       }
       this.log.push(`do:${base}`)
-      if (wire.graph?.recoveringFrom) {
-        this.recovering.push({ rpc: base, from: wire.graph.recoveringFrom })
+      if (wire.flow?.recoveringFrom) {
+        this.recovering.push({ rpc: base, from: wire.flow.recoveringFrom })
       }
       return handler.forward(data, wire)
     },
@@ -109,21 +109,7 @@ export class QueuedWorkflowHarness {
   }
 
   defineDsl(name: string, body: (workflow: any, input: any) => Promise<any>) {
-    pikkuState(null, 'workflows', 'meta')[name] = {
-      name,
-      pikkuFuncId: name,
-      source: 'dsl',
-      graphHash: `${name}-hash`,
-    } as never
-    pikkuState(null, 'function', 'meta')[name] = {
-      name,
-      sessionless: true,
-      permissions: [],
-    } as never
-    addWorkflow(name, {
-      func: async (_services: any, input: any, wire: any) =>
-        body(wire.workflow, input),
-    } as never)
+    defineBodyWorkflow(this.ws, name, body)
   }
 
   defineGraph(name: string, entry: string, nodes: Record<string, any>) {

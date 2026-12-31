@@ -14,7 +14,9 @@ import {
   addonPackageName,
   addonRequirements,
   addonSource,
+  declaredPackages,
   discoverSpec,
+  nameToWire,
   requirementLines,
 } from '../../../src/functions/commands/addons.js'
 
@@ -150,6 +152,53 @@ describe('addonNeeds', () => {
     const dir = tempApp()
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'a' }))
     assert.deepEqual(addonNeeds(dir), [])
+  })
+})
+
+describe('nameToWire', () => {
+  const packageName = '@pikku/addon-valkey'
+  const wired = [{ name: 'valkey', packageName }]
+  const problem = (...args: Parameters<typeof nameToWire>) => {
+    const result = nameToWire(...args)
+    return 'problem' in result ? result.problem : undefined
+  }
+
+  test('the first takes its name from the package, or the one given', () => {
+    assert.deepEqual(nameToWire(packageName, undefined, []), { name: 'valkey' })
+    assert.deepEqual(nameToWire(packageName, 'sessions', []), {
+      name: 'sessions',
+    })
+  })
+
+  test('a second one needs a name of its own', () => {
+    assert.match(
+      problem(packageName, undefined, wired)!,
+      /already wired as valkey\..*--name/
+    )
+    assert.deepEqual(nameToWire(packageName, 'sessions', wired), {
+      name: 'sessions',
+    })
+  })
+
+  test('a taken or unusable name is refused', () => {
+    assert.match(problem(packageName, 'valkey', wired)!, /already used/)
+    assert.match(
+      problem('@acme/addon-valkey', undefined, wired)!,
+      /already used by @pikku\/addon-valkey/
+    )
+    assert.match(problem(packageName, '../x', [])!, /letters and digits/)
+  })
+})
+
+describe('declaredPackages', () => {
+  test('reads every dependency field, and nothing without a package.json', () => {
+    const root = tempApp()
+    assert.deepEqual([...declaredPackages(root)], [])
+    writeFileSync(
+      join(root, 'package.json'),
+      JSON.stringify({ dependencies: { a: '1' }, devDependencies: { b: '1' } })
+    )
+    assert.deepEqual([...declaredPackages(root)], ['a', 'b'])
   })
 })
 

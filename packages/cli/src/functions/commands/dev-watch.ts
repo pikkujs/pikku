@@ -13,10 +13,13 @@ import {
   isIgnoredByWatcher,
   watchStatusFile,
 } from '../../utils/watch-status.js'
+import { compilerReads } from '../wirings/compilers/reads.js'
 import { collectCodegenPass, hasChangesSince } from './codegen-child.js'
 
 type WatchConfig = {
   rootDir: string
+  sourceDirs: string[]
+  ignoreFiles?: string[]
   config?: string
   security?: boolean
 }
@@ -67,6 +70,11 @@ export const startDevWatch = ({
       debounceMs: 10,
       security: config.security,
       routePaths: () => routeWatchPaths(dirs.typecheckDirs),
+      codegenFiles: async () => {
+        const files = await compilerReads(config)
+        watcher.add(files)
+        return files
+      },
       codegen: () => collectCodegenPass(regenerate),
       messages: () => compileMessages(dirs.typecheckDirs),
       routes: () => generateRouteTrees(dirs.typecheckDirs),

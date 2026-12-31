@@ -1,0 +1,27 @@
+{
+  "name": "@pikku/verifiers-deploy-mesh",
+  "type": "module",
+  "private": true,
+  "description": "Builds an app as two Cloudflare units and runs both, so a call from one to the other is really made",
+  "imports": {
+    "#pikku/*.js": "./.pikku/*.ts",
+    "#pikku/*": "./.pikku/*/index.ts"
+  },
+  "scripts": {
+    "pikku": "echo 'skip'",
+    "tsc": "echo 'skip'",
+    "build": "echo 'skip'",
+    "test": "bun run.mjs"
+  },
+  "devDependencies": {
+    "@pikku/cli": "workspace:*",
+    "@pikku/cloudflare": "workspace:*",
+    "@pikku/core": "workspace:*",
+    "@pikku/deploy-cloudflare": "workspace:*",
+    "@pikku/jose": "workspace:*",
+    "@pikku/schema-cfworker": "workspace:*",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^26",
+    "zod": "^4"
+  }
+}

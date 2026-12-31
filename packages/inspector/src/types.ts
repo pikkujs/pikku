@@ -1,7 +1,8 @@
+import type { PrimitiveMetadata } from './primitive/manifest.js'
 import type { SecretUsage, SurfaceUsageCounts } from './utils/usage-types.js'
 import type { AddonDependency } from './utils/addon-dependencies.js'
 import type { ChannelMessageMeta, ChannelsMeta } from '@pikku/core/channel'
-import type { GatewaysMeta } from '@pikku/core/gateway'
+import type { MessagingMeta } from '@pikku/core/messaging'
 import type { HTTPWiringsMeta } from '@pikku/core/http'
 import type { ScheduledTasksMeta } from '@pikku/core/scheduler'
 import type {
@@ -16,7 +17,7 @@ import type {
   MCPToolMeta,
   MCPPromptMeta,
 } from '@pikku/core/mcp'
-import type { AgentsMeta } from '@pikku/core/agent'
+import type { AgentsMeta, ModelDefinition } from '@pikku/core/agent'
 import type { ScorerMeta } from '@pikku/core/agent-scorer'
 import type { HarnessesMeta, HarnessGateAgentsMeta } from '@pikku/harness'
 import type { CLIMeta } from '@pikku/core/cli'
@@ -24,9 +25,13 @@ import type { CLICommandMeta } from '@pikku/core/cli'
 import type { NodesMeta } from '@pikku/core/node'
 import type { SecretDefinitions } from '@pikku/core/secret'
 import type { KeyPairDefinitions } from '@pikku/core/keypair'
+import type { CacheDefinitions } from '@pikku/core/cache'
 import type { CredentialDefinitions } from '@pikku/core/credential'
 import type { ScopeDefinitions } from '@pikku/core/scope'
-import type { SystemRoleDefinitions } from '@pikku/core/role'
+import type {
+  SystemRoleDefinitions,
+  ServiceAccountDefinition,
+} from '@pikku/core/role'
 import type { FeatureFlagDefinitions } from '@pikku/core/flag'
 import type { VirtualUserDefinitions } from '@pikku/core/virtual-user'
 import type { VariableDefinitions } from '@pikku/core/variable'
@@ -120,6 +125,13 @@ export interface SchemaRef {
   variableName: string
   sourceFile: string
   vendor?: SchemaVendor
+  /** `output` for a schema that types what a function returns; empty is an input. */
+  role?: 'output'
+  /**
+   * The paths of the objects that are not `z.strictObject`, set when the schema
+   * is a function's input. What `pikku update --update` rewrites.
+   */
+  openObjects?: string[]
 }
 
 export interface InspectorFunctionState {
@@ -397,8 +409,12 @@ export type InspectorOptions = Partial<{
   /**
    * Fail the build on quality gates the runtime can live without: an agent tool
    * with no description (the runtime falls back to the tool's own name), and a
-   * `pikkuPermission` that never reads its data, which is otherwise a warning
-   * (PKU586). Off by default.
+   * `pikkuPermission` that never reads its data (PKU586), a `wireMessaging`
+   * whose `platform` no `definePlugin` sets up (PKU372), a `wireTrigger` no
+   * source fires (PKU374), a wired trigger with no `description` (PKU376),
+   * a webhook source with no `triggerSources` entry (PKU377) and a setup's
+   * `keys` step naming a secret that is neither declared nor the source's credential (PKU378);
+   * each is otherwise a warning. Off by default.
    */
   strictMeta: boolean
   /** The `models` table from pikku.config.json, alias -> `provider/model`. */
@@ -419,6 +435,8 @@ export type InspectorOptions = Partial<{
     tsconfig: string
     schemasFromTypes?: string[]
     schema?: { additionalProperties?: boolean }
+    /** Refuse a function input holding a Zod object that is not `z.strictObject` (PKU494). */
+    strictObjects?: boolean
     /**
      * Directory for the on-disk TS-schema cache. When set, generated TS schemas
      * are persisted here keyed by a hash of the custom-types content, so a warm
@@ -445,7 +463,6 @@ export type InspectorOptions = Partial<{
    */
   allow: Partial<{
     permissionsInBody: boolean
-    complexWorkflows: boolean
   }>
 }>
 
@@ -752,6 +769,33 @@ export type StudioArrangedScreenMeta = {
   poll?: number | { fast: number; slow: number }
 }
 
+/** One setup step for a messaging platform, read statically. */
+export type StudioMessagingStepMeta = {
+  text: string
+  values?: Record<string, string>
+} & (
+  | { kind: 'keys'; secret: string }
+  | { kind: 'address' }
+  | { kind: 'check'; expect: 'verified' | 'message' }
+  | { kind: 'link' }
+  | { kind: 'manual' }
+)
+
+/** How Studio sets up one messaging platform, read statically. */
+export type StudioMessagingMeta = {
+  platform: string
+  title: string
+  setup: StudioMessagingStepMeta[]
+}
+
+/** How Studio sets up one webhook trigger source, read statically; no `link` step. */
+export type StudioTriggerSourceMeta = {
+  /** The `name` of the `wireTriggerWebhookSource`. */
+  source: string
+  title: string
+  setup: Exclude<StudioMessagingStepMeta, { kind: 'link' }>[]
+}
+
 export type StudioMeta = {
   title: string
   /** The source file whose `definePlugin` call declared this manifest. */
@@ -761,6 +805,10 @@ export type StudioMeta = {
   widgets?: StudioWidgetMeta[]
   things?: StudioThingMeta[]
   arrangedScreens?: StudioArrangedScreenMeta[]
+  /** The messaging setups, in declaration order; absent when `definePlugin` declares none. */
+  messaging?: StudioMessagingMeta[]
+  /** The webhook trigger source setups, in declaration order; absent when `definePlugin` declares none. */
+  triggerSources?: StudioTriggerSourceMeta[]
   /**
    * The addon's role: every scope its own functions require, derived by
    * `pikku all` and never declared. Absent from the raw `definePlugin` read.
@@ -779,7 +827,16 @@ export interface InspectorServiceTypes {
   secretAliases: string[]
 }
 
+export interface AtomicSyntax {
+  kind: string
+  text?: string
+  children?: AtomicSyntax[]
+}
+
 export interface InspectorState {
+  /** Addon-defined primitives and the systems declared with them. */
+  primitives?: PrimitiveMetadata
+  atomicFunctions?: { name: string; sourceFile: string; config: AtomicSyntax }[]
   /** Set when this package calls `definePlugin`: the screens it ships. */
   studio?: StudioMeta
   /** The `definePlugin` metadata of the addons this project wires with `ui: true`, by namespace. */
@@ -818,6 +875,12 @@ export interface InspectorState {
     description?: string
     payload?: Record<string, string>
   }>
+  /** Exported provider declarations and per-function reads, before unit filtering. */
+  namedServices?: Array<
+    { service: 'graph' | 'messaging' | 'timeSeries'; name: string } & (
+      { file: string; variable: string } | { funcId: string }
+    )
+  >
   addonServerlessIncompatible: Map<string, string[]> // namespace → service names that are serverless-incompatible (scoped per addon)
   configFactories: PathToNameAndType
   serverLifecycleFactories: PathToNameAndType
@@ -834,14 +897,18 @@ export interface InspectorState {
   http: InspectorHTTPState
   functions: InspectorFunctionState
   channels: InspectorChannelState
-  gateways: {
-    meta: GatewaysMeta
+  messaging: {
+    meta: MessagingMeta
     files: Set<string>
   }
   triggers: {
     meta: TriggerMeta
     sourceMeta: TriggerSourceMeta
     webhookSourceMeta: WebhookSourcesMeta
+    /** The name of every `wireTriggerSource`, including those `sourceMeta` leaves out because their `func` is not a named function. */
+    listenerSources?: string[]
+    /** The name of every `wireTrigger` declared with `disabled`, which `meta` leaves out. */
+    disabledTriggers?: string[]
     files: Set<string>
   }
   scheduledTasks: {
@@ -992,6 +1059,7 @@ export interface InspectorState {
     surfaces: Record<string, string>
   }
   agents: {
+    models?: Record<string, ModelDefinition>
     agentsMeta: AgentsMeta
     files: Map<string, { path: string; exportedName: string }>
     /**
@@ -1050,12 +1118,17 @@ export interface InspectorState {
     definitions: KeyPairDefinitions
     files: Set<string>
   }
+  caches: {
+    definitions: CacheDefinitions
+    files: Set<string>
+  }
   scopes: {
     definitions: ScopeDefinitions
     files: Set<string>
     /** Ids from `declareScopes([...])`, merged into `definitions` once addon scopes are loaded. */
     declared?: Map<string, string>
   }
+  serviceAccounts?: ServiceAccountDefinition[]
   systemRoles: {
     definitions: SystemRoleDefinitions
     files: Set<string>

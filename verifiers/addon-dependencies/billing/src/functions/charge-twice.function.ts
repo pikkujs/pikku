@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { pikkuSessionlessFunc } from '../../.pikku/addon/function/index.js'
+import { pikkuSessionlessFunc } from '#pikku/addon/function/index.js'
 
 export const ChargeTwiceInput = z.object({ amountCents: z.number().int() })
 export const ChargeTwiceOutput = z.object({ totalCents: z.number() })

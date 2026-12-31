@@ -21,21 +21,21 @@ pikku info tags --verbose        # Understand project organization
 
 ```typescript
 import { pikkuServices } from '#pikku/setup'
-import { ConsoleLogger } from '@pikku/core/services'
 import { JoseJWTService } from '@pikku/jose'
 
 export const createSingletonServices = pikkuServices(
-  async (config, existingServices?) => {
+  async (config, existingServices) => {
     // config: your CoreConfig object
-    // existingServices: optional, for chaining factories
-    const logger = new ConsoleLogger()
+    // existingServices: what the runtime built — always a logger, variables
+    // and secrets, and schema when a schema package is installed
+    const { logger } = existingServices
     const database = new DatabasePool(config.database)
     await database.connect()
     const jwt = new JoseJWTService(
       async () => [{ id: 'my-key', value: config.jwtSecret }],
       logger
     )
-    return { config, logger, database, jwt, books: new BookService() }
+    return { config, database, jwt, books: new BookService() }
   }
 )
 ```
@@ -89,11 +89,11 @@ Every hook is optional. Order is `beforeStart` → server starts → `afterStart
 
 Export **exactly one** `pikkuServerLifecycle` from anywhere in the project source; the inspector finds it by the wrapper call, so the filename is free (`src/lifecycle.ts` by convention). It must be an exported `const` initialized with a direct call to `pikkuServerLifecycle` — a re-export or a conditional wrapper is invisible to the inspector.
 
-**Only `pikku dev` and `pikku serve` run these hooks.** If you bootstrap your own server (Express, Fastify, uWS, Lambda, Cloudflare, Next.js), no runtime adapter invokes them — put the work in your entrypoint instead.
+The CLI runs these hooks in `pikku dev` and `pikku serve`. The standalone provider also generates calls to them in the binary. Check the provider before relying on a process lifetime in a serverless environment.
 
 ### Auto-Generated Service Manifest
 
-After `npx pikku all`, Pikku generates `.pikku/pikku-services.gen.ts`, a manifest of which services are actually used by wired functions:
+After `pikku all`, Pikku generates `.pikku/pikku-services.gen.ts`, a manifest of which services are actually used by wired functions:
 
 ```typescript
 export const requiredSingletonServices = {
@@ -115,10 +115,10 @@ export type RequiredSingletonServices = Pick<
 There are three layers: platform services, singletons and wire services. The
 first belongs to whoever runs the app. A hosting platform or local tool names one
 module that exports `createPlatformServices`, typed with `pikkuPlatformServices`
-from `@pikku/core/lifecycle`:
+from `#pikku/setup`.
 
 ```typescript
-import { pikkuPlatformServices } from '@pikku/core/lifecycle'
+import { pikkuPlatformServices } from '#pikku/setup'
 
 export const createPlatformServices = pikkuPlatformServices(
   async (env, services, { requiredServices }) => ({
@@ -193,7 +193,7 @@ const getUser = pikkuFunc({
 
 **Never write a `if (!service) throw ...` existence guard in a function body.** It is dead code, and it defeats the platform.
 
-Optionality lives in exactly one place — `services.ts` / the `SingletonServices` declaration — and it means _"this may not be created"_, not _"this may be missing at call time"_. A service is optional precisely because **nothing destructures it**, and the generated `requiredSingletonServices` manifest therefore never marks it for creation. The moment any wired function destructures it, Pikku creates it and guarantees it is there.
+Optionality lives in exactly one place — `services.ts` / the `SingletonServices` declaration — and it means _"this may not be created"_, not _"this may be missing at call time"_. The generated manifest records direct consumers. The factory must also construct dependencies of required services and services used only by lifecycle hooks. For example, guard a database needed by an API client with `requiredSingletonServices.database || requiredSingletonServices.api`.
 
 The types enforce this rather than merely documenting it. The inspector records the services destructured by every wired `func`, `permissions` **and** `middleware`, and emits them as `RequiredSingletonServices`. The generated function types then default their service parameter to:
 
@@ -236,11 +236,9 @@ If a service really is conditional at runtime (e.g. an optional integration a de
 Use the generated manifest to conditionally import heavy dependencies — only the services actually wired get instantiated:
 
 ```typescript
-import { requiredSingletonServices } from '.pikku/pikku-services.gen.js'
+import { requiredSingletonServices } from '#pikku/pikku-services.gen.js'
 
-const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new ConsoleLogger()
-
+const createSingletonServices = pikkuServices(async (config, { logger }) => {
   let jwt: JWTService | undefined
   if (requiredSingletonServices.jwt) {
     const { JoseJWTService } = await import('@pikku/jose')
@@ -252,7 +250,7 @@ const createSingletonServices = pikkuServices(async (config) => {
     database = await createDatabase(config.databaseUrl)
   }
 
-  return { config, logger, jwt, database }
+  return { config, jwt, database }
 })
 ```
 
@@ -284,7 +282,6 @@ what makes the split real.
 ```typescript
 // services.ts
 import { pikkuServices, pikkuWireServices } from '#pikku/setup'
-import { ConsoleLogger } from '@pikku/core/services'
 import { JoseJWTService } from '@pikku/jose'
 
 // Custom service
@@ -306,21 +303,19 @@ class TodoStore {
   }
 }
 
-export const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new ConsoleLogger()
-  const jwt = new JoseJWTService(
-    async () => [{ id: 'my-key', value: config.jwtSecret }],
-    logger
-  )
-  return {
-    config,
-    logger,
-    jwt,
-    secrets: new LocalSecretService(),
-    variables: new LocalVariablesService(),
-    todoStore: new TodoStore(),
+export const createSingletonServices = pikkuServices(
+  async (config, existingServices) => {
+    const jwt = new JoseJWTService(
+      async () => [{ id: 'my-key', value: config.jwtSecret }],
+      existingServices.logger
+    )
+    return {
+      config,
+      jwt,
+      todoStore: new TodoStore(),
+    }
   }
-})
+)
 
 export const createWireServices = pikkuWireServices(
   async (singletonServices, wire) => ({

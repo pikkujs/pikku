@@ -1,0 +1,2837 @@
+{
+ "workflows": {
+  "meta": {
+   "everyCall": {
+    "pikkuFuncId": "everyCall",
+    "name": "everyCall",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "or",
+         "conditions": [
+          {
+           "type": "simple",
+           "expression": "!virtualUsers?.shopper"
+          },
+          {
+           "type": "simple",
+           "expression": "!virtualUsers?.admin"
+          }
+         ]
+        },
+        "conditionExpr": [
+         "||",
+         [
+          "!",
+          [
+           "get?",
+           [
+            "wire",
+            "virtualUsers"
+           ],
+           "shopper"
+          ]
+         ],
+         [
+          "!",
+          [
+           "get?",
+           [
+            "wire",
+            "virtualUsers"
+           ],
+           "admin"
+          ]
+         ]
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "Error",
+          "messageExpr": "needs the shopper and admin virtual users"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "rpc",
+      "stepName": "places an order",
+      "stepNameExpr": "places an order",
+      "rpcName": "placeOrder",
+      "outputVar": "order",
+      "inputs": {
+       "sku": {
+        "from": "input",
+        "path": "sku"
+       },
+       "n": {
+        "from": "literal",
+        "value": 2
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "data",
+         "sku"
+        ]
+       ],
+       [
+        "n",
+        2
+       ]
+      ],
+      "options": {
+       "retries": 1
+      },
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "do",
+       "args": [
+        "places an order",
+        "placeOrder",
+        [
+         "obj",
+         [
+          "sku",
+          [
+           "data",
+           "sku"
+          ]
+         ],
+         [
+          "n",
+          2
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ],
+        [
+         "retries",
+         1
+        ]
+       ]
+      }
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "has a basket",
+      "stepNameExpr": "has a basket",
+      "stepFunc": "hasABasket",
+      "phase": "given",
+      "outputVar": "basket",
+      "inputs": {
+       "orderId": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      ],
+      "options": {
+       "description": "owns a basket"
+      },
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "given",
+       "args": [
+        "has a basket",
+        "hasABasket",
+        [
+         "obj",
+         [
+          "orderId",
+          [
+           "step",
+           "order",
+           "id"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ],
+        [
+         "description",
+         "owns a basket"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "pays",
+      "stepNameExpr": "pays",
+      "stepFunc": "pays",
+      "phase": "when",
+      "inputs": {
+       "orderId": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "orderId",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "when",
+       "args": [
+        "pays",
+        "pays",
+        [
+         "obj",
+         [
+          "orderId",
+          [
+           "step",
+           "order",
+           "id"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "rpc",
+      "stepName": "the order settles",
+      "stepNameExpr": "the order settles",
+      "rpcName": "getOrder",
+      "outputVar": "settled",
+      "inputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      ],
+      "virtualUser": "admin",
+      "expectEventually": true,
+      "wireCall": {
+       "method": "expectEventually",
+       "args": [
+        "the order settles",
+        "getOrder",
+        [
+         "obj",
+         [
+          "id",
+          [
+           "step",
+           "order",
+           "id"
+          ]
+         ]
+        ],
+        [
+         "lambda",
+         [
+          "o"
+         ],
+         [
+          "&&",
+          [
+           "===",
+           [
+            "item",
+            "o",
+            "status"
+           ],
+           "paid"
+          ],
+          [
+           "fn",
+           "Boolean",
+           [
+            "item",
+            "o",
+            "status"
+           ]
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "within",
+         "5s"
+        ],
+        [
+         "interval",
+         50
+        ]
+       ]
+      }
+     },
+     {
+      "type": "expectError",
+      "stepName": "refuses a bad sku",
+      "virtualUser": "shopper",
+      "rpcName": "placeOrder",
+      "outputVar": "message",
+      "wireCall": {
+       "method": "expectError",
+       "args": [
+        "refuses a bad sku",
+        "placeOrder",
+        [
+         "obj",
+         [
+          "sku",
+          ""
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ],
+        [
+         "matches",
+         "sku"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "expectService",
+      "stepName": "sends the email",
+      "virtualUser": "admin",
+      "wireCall": {
+       "method": "expectService",
+       "args": [
+        "sends the email",
+        "emailService.send"
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "calledWith",
+         [
+          "obj",
+          [
+           "to",
+           "a@b.c"
+          ]
+         ]
+        ],
+        [
+         "times",
+         1
+        ]
+       ]
+      }
+     },
+     {
+      "type": "expectScore",
+      "stepName": "answers briefly",
+      "virtualUser": "support",
+      "outputVar": "grade",
+      "wireCall": {
+       "method": "expectScore",
+       "args": [
+        "answers briefly",
+        [
+         "step",
+         "order",
+         "runId"
+        ],
+        "brevity"
+       ],
+       "options": [
+        "obj",
+        [
+         "atLeast",
+         0.8
+        ],
+        [
+         "atMost",
+         1
+        ],
+        [
+         "virtualUser",
+         "support"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "runScheduledTask",
+      "wireCall": {
+       "method": "runScheduledTask",
+       "args": [
+        "sweepOrders"
+       ]
+      }
+     },
+     {
+      "type": "scenarioContext",
+      "wireCall": {
+       "method": "setContext",
+       "args": [
+        [
+         "arr",
+         "orderId"
+        ],
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "fanout",
+      "sourceVar": "data.skus",
+      "itemVar": "sku",
+      "mode": "sequential",
+      "body": [
+       {
+        "type": "scenarioStep",
+        "stepName": "sees ${sku}",
+        "stepNameExpr": [
+         "tpl",
+         "sees ",
+         [
+          "item",
+          "sku"
+         ],
+         ""
+        ],
+        "stepFunc": "seesItem",
+        "phase": "then",
+        "inputs": {
+         "sku": {
+          "from": "item",
+          "path": "sku"
+         }
+        },
+        "inputExpr": [
+         "obj",
+         [
+          "sku",
+          [
+           "item",
+           "sku"
+          ]
+         ]
+        ],
+        "virtualUser": "shopper",
+        "wireCall": {
+         "method": "then",
+         "args": [
+          [
+           "tpl",
+           "sees ",
+           [
+            "item",
+            "sku"
+           ],
+           ""
+          ],
+          "seesItem",
+          [
+           "obj",
+           [
+            "sku",
+            [
+             "item",
+             "sku"
+            ]
+           ]
+          ]
+         ],
+         "options": [
+          "obj",
+          [
+           "virtualUser",
+           "shopper"
+          ]
+         ]
+        }
+       }
+      ],
+      "sourceExpr": [
+       "data",
+       "skus"
+      ]
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "order is paid",
+      "stepNameExpr": "order is paid",
+      "stepFunc": "seesOrderPaid",
+      "phase": "then",
+      "inputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ],
+       [
+        "basket",
+        [
+         "fn",
+         "JSON.stringify",
+         [
+          "step",
+          "basket"
+         ]
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "then",
+       "args": [
+        "order is paid",
+        "seesOrderPaid",
+        [
+         "obj",
+         [
+          "id",
+          [
+           "step",
+           "order",
+           "id"
+          ]
+         ],
+         [
+          "basket",
+          [
+           "fn",
+           "JSON.stringify",
+           [
+            "step",
+            "basket"
+           ]
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       },
+       "status": {
+        "from": "outputVar",
+        "name": "settled",
+        "path": "status"
+       },
+       "message": {
+        "from": "outputVar",
+        "name": "message"
+       },
+       "score": {
+        "from": "outputVar",
+        "name": "grade",
+        "path": "score"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ],
+       [
+        "status",
+        [
+         "step",
+         "settled",
+         "status"
+        ]
+       ],
+       [
+        "message",
+        [
+         "step",
+         "message"
+        ]
+       ],
+       [
+        "score",
+        [
+         "step",
+         "grade",
+         "score"
+        ]
+       ]
+      ]
+     }
+    ],
+    "title": "Every scenario call",
+    "tags": [
+     "scenario"
+    ],
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "asserts": true,
+    "virtualUsers": [
+     "shopper",
+     "admin",
+     "support"
+    ],
+    "wireMethods": [
+     "do",
+     "expectError",
+     "expectEventually",
+     "expectScore",
+     "expectService",
+     "given",
+     "runScheduledTask",
+     "setContext",
+     "then",
+     "when"
+    ]
+   },
+   "refusal": {
+    "pikkuFuncId": "refusal",
+    "name": "refusal",
+    "steps": [
+     {
+      "type": "try",
+      "trySteps": [
+       {
+        "type": "rpc",
+        "stepName": "call",
+        "stepNameExpr": "call",
+        "rpcName": "rpcCall",
+        "inputExpr": [
+         "obj"
+        ]
+       }
+      ],
+      "catchSteps": [
+       {
+        "type": "set",
+        "variable": "status",
+        "expression": "e.status ?? 0",
+        "expr": [
+         "??",
+         [
+          "item",
+          "e",
+          "status"
+         ],
+         0
+        ]
+       }
+      ],
+      "errorVar": "e"
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "status": {
+        "from": "stateVar",
+        "name": "status"
+       },
+       "shown": {
+        "from": "expression",
+        "expression": "JSON.stringify({ status })"
+       },
+       "flag": {
+        "from": "expression",
+        "expression": "Boolean(status)"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "status",
+        [
+         "state",
+         "status"
+        ]
+       ],
+       [
+        "shown",
+        [
+         "fn",
+         "JSON.stringify",
+         [
+          "obj",
+          [
+           "status",
+           [
+            "state",
+            "status"
+           ]
+          ]
+         ]
+        ]
+       ],
+       [
+        "flag",
+        [
+         "fn",
+         "Boolean",
+         [
+          "state",
+          "status"
+         ]
+        ]
+       ]
+      ]
+     }
+    ],
+    "context": {
+     "status": {
+      "type": "number",
+      "default": 0
+     }
+    }
+   },
+   "falsyOptions": {
+    "pikkuFuncId": "falsyOptions",
+    "name": "falsyOptions",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "starts",
+      "stepNameExpr": "starts",
+      "rpcName": "startRun",
+      "outputVar": "run",
+      "inputExpr": 0,
+      "virtualUser": "admin",
+      "wireCall": {
+       "method": "do",
+       "args": [
+        "starts",
+        "startRun",
+        0
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "rpc",
+      "stepName": "settles",
+      "stepNameExpr": "settles",
+      "rpcName": "getRun",
+      "inputExpr": null,
+      "virtualUser": "admin",
+      "expectEventually": true,
+      "wireCall": {
+       "method": "expectEventually",
+       "args": [
+        "settles",
+        "getRun",
+        null,
+        [
+         "lambda",
+         [
+          "o"
+         ],
+         [
+          "item",
+          "o",
+          "done"
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "within",
+         0
+        ],
+        [
+         "interval",
+         0
+        ]
+       ]
+      }
+     },
+     {
+      "type": "expectError",
+      "stepName": "refuses",
+      "virtualUser": "admin",
+      "rpcName": "startRun",
+      "wireCall": {
+       "method": "expectError",
+       "args": [
+        "refuses",
+        "startRun",
+        false
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "matches",
+         ""
+        ]
+       ]
+      }
+     },
+     {
+      "type": "expectService",
+      "stepName": "never emails",
+      "virtualUser": "admin",
+      "wireCall": {
+       "method": "expectService",
+       "args": [
+        "never emails",
+        "emailService.send"
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "calledWith",
+         null
+        ],
+        [
+         "times",
+         0
+        ]
+       ]
+      }
+     },
+     {
+      "type": "expectScore",
+      "stepName": "is graded low",
+      "virtualUser": "admin",
+      "wireCall": {
+       "method": "expectScore",
+       "args": [
+        "is graded low",
+        [
+         "step",
+         "run",
+         "runId"
+        ],
+        "brevity"
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "admin"
+        ],
+        [
+         "atLeast",
+         0
+        ],
+        [
+         "atMost",
+         0
+        ],
+        [
+         "reference",
+         ""
+        ]
+       ]
+      }
+     }
+    ],
+    "title": "Falsy options",
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "asserts": true,
+    "virtualUsers": [
+     "admin"
+    ],
+    "wireMethods": [
+     "do",
+     "expectError",
+     "expectEventually",
+     "expectScore",
+     "expectService"
+    ]
+   },
+   "returnsADo": {
+    "pikkuFuncId": "returnsADo",
+    "name": "returnsADo",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "reads",
+      "stepNameExpr": "reads",
+      "rpcName": "getOrder",
+      "inputs": {
+       "id": {
+        "from": "input",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "id"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "do",
+       "args": [
+        "reads",
+        "getOrder",
+        [
+         "obj",
+         [
+          "id",
+          [
+           "data",
+           "id"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      },
+      "returns": true
+     }
+    ],
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "do"
+    ]
+   },
+   "returnsEventually": {
+    "pikkuFuncId": "returnsEventually",
+    "name": "returnsEventually",
+    "steps": [
+     {
+      "type": "rpc",
+      "stepName": "settles",
+      "stepNameExpr": "settles",
+      "rpcName": "getOrder",
+      "inputs": {
+       "id": {
+        "from": "input",
+        "path": "id"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "data",
+         "id"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "expectEventually": true,
+      "wireCall": {
+       "method": "expectEventually",
+       "args": [
+        "settles",
+        "getOrder",
+        [
+         "obj",
+         [
+          "id",
+          [
+           "data",
+           "id"
+          ]
+         ]
+        ],
+        [
+         "lambda",
+         [
+          "o"
+         ],
+         [
+          "item",
+          "o",
+          "done"
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      },
+      "returns": true
+     }
+    ],
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "asserts": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "expectEventually"
+    ]
+   },
+   "runIdAndDestructuring": {
+    "pikkuFuncId": "runIdAndDestructuring",
+    "name": "runIdAndDestructuring",
+    "steps": [
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'sku' of 'data' as it is ",
+           [
+            "data"
+           ],
+           "."
+          ]
+         }
+        ]
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.buyer == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "buyer"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot read properties of ",
+           [
+            "data",
+            "buyer"
+           ],
+           " (reading 'note')"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "places",
+      "stepNameExpr": "places",
+      "stepFunc": "placeOrder",
+      "phase": "when",
+      "outputVar": "result",
+      "inputs": {
+       "sku": {
+        "from": "input",
+        "path": "sku"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "data",
+         "sku"
+        ]
+       ],
+       [
+        "note",
+        [
+         "data",
+         "buyer",
+         "note"
+        ]
+       ],
+       [
+        "run",
+        [
+         "wire",
+         "runId"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "when",
+       "args": [
+        "places",
+        "placeOrder",
+        [
+         "obj",
+         [
+          "sku",
+          [
+           "data",
+           "sku"
+          ]
+         ],
+         [
+          "note",
+          [
+           "data",
+           "buyer",
+           "note"
+          ]
+         ],
+         [
+          "run",
+          [
+           "wire",
+           "runId"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result"
+         ],
+         null
+        ],
+        "steps": [
+         {
+          "type": "fail",
+          "errorName": "TypeError",
+          "messageExpr": [
+           "tpl",
+           "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+           [
+            "step",
+            "result"
+           ],
+           "."
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "sees it",
+      "stepNameExpr": "sees it",
+      "stepFunc": "getOrder",
+      "phase": "then",
+      "inputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "result",
+        "path": "id"
+       },
+       "total": {
+        "from": "outputVar",
+        "name": "result",
+        "path": "total"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "result",
+         "id"
+        ]
+       ],
+       [
+        "total",
+        [
+         "step",
+         "result",
+         "total"
+        ]
+       ],
+       [
+        "name",
+        [
+         "wire",
+         "name"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "then",
+       "args": [
+        "sees it",
+        "getOrder",
+        [
+         "obj",
+         [
+          "id",
+          [
+           "step",
+           "result",
+           "id"
+          ]
+         ],
+         [
+          "total",
+          [
+           "step",
+           "result",
+           "total"
+          ]
+         ],
+         [
+          "name",
+          [
+           "wire",
+           "name"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "result",
+        "path": "id"
+       },
+       "runId": {
+        "from": "expression",
+        "expression": "scenario.runId"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "result",
+         "id"
+        ]
+       ],
+       [
+        "runId",
+        [
+         "wire",
+         "runId"
+        ]
+       ]
+      ]
+     }
+    ],
+    "title": "Run id and destructuring",
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "then",
+     "when"
+    ]
+   },
+   "fixedTargets": {
+    "pikkuFuncId": "fixedTargets",
+    "name": "fixedTargets",
+    "steps": [
+     {
+      "type": "scenarioStep",
+      "stepName": "places",
+      "stepNameExpr": "places",
+      "stepFunc": "placeOrder",
+      "phase": "when",
+      "inputs": {
+       "sku": {
+        "from": "input",
+        "path": "sku"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "data",
+         "sku"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "when",
+       "args": [
+        "places",
+        "placeOrder",
+        [
+         "obj",
+         [
+          "sku",
+          [
+           "data",
+           "sku"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ],
+        [
+         "retries",
+         [
+          "data",
+          "n"
+         ]
+        ]
+       ]
+      }
+     },
+     {
+      "type": "scenarioStep",
+      "stepName": "sees it",
+      "stepNameExpr": "sees it",
+      "stepFunc": "getOrder",
+      "phase": "then",
+      "inputs": {
+       "sku": {
+        "from": "input",
+        "path": "sku"
+       }
+      },
+      "inputExpr": [
+       "obj",
+       [
+        "sku",
+        [
+         "data",
+         "sku"
+        ]
+       ]
+      ],
+      "virtualUser": "shopper",
+      "wireCall": {
+       "method": "then",
+       "args": [
+        "sees it",
+        "getOrder",
+        [
+         "obj",
+         [
+          "sku",
+          [
+           "data",
+           "sku"
+          ]
+         ]
+        ]
+       ],
+       "options": [
+        "obj",
+        [
+         "virtualUser",
+         "shopper"
+        ]
+       ]
+      }
+     }
+    ],
+    "expose": null,
+    "auth": null,
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "then",
+     "when"
+    ]
+   }
+  },
+  "files": [
+   [
+    "everyCall",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "everyCall"
+    }
+   ],
+   [
+    "refusal",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "refusal"
+    }
+   ],
+   [
+    "falsyOptions",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "falsyOptions"
+    }
+   ],
+   [
+    "returnsADo",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "returnsADo"
+    }
+   ],
+   [
+    "returnsEventually",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "returnsEventually"
+    }
+   ],
+   [
+    "runIdAndDestructuring",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "runIdAndDestructuring"
+    }
+   ],
+   [
+    "fixedTargets",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "fixedTargets"
+    }
+   ],
+   [
+    "letTarget",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "letTarget"
+    }
+   ],
+   [
+    "computedOptionKey",
+    {
+     "path": "<root>/wf.ts",
+     "exportedName": "computedOptionKey"
+    }
+   ]
+  ],
+  "graphMeta": {
+   "everyCall": {
+    "name": "everyCall",
+    "pikkuFuncId": "everyCall",
+    "source": "scenario",
+    "scenario": true,
+    "title": "Every scenario call",
+    "tags": [
+     "scenario"
+    ],
+    "virtualUsers": [
+     "shopper",
+     "admin",
+     "support"
+    ],
+    "wireMethods": [
+     "do",
+     "expectError",
+     "expectEventually",
+     "expectScore",
+     "expectService",
+     "given",
+     "runScheduledTask",
+     "setContext",
+     "then",
+     "when"
+    ],
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "or",
+         "conditions": [
+          {
+           "type": "simple",
+           "expression": "!virtualUsers?.shopper"
+          },
+          {
+           "type": "simple",
+           "expression": "!virtualUsers?.admin"
+          }
+         ]
+        },
+        "conditionExpr": [
+         "||",
+         [
+          "!",
+          [
+           "get?",
+           [
+            "wire",
+            "virtualUsers"
+           ],
+           "shopper"
+          ]
+         ],
+         [
+          "!",
+          [
+           "get?",
+           [
+            "wire",
+            "virtualUsers"
+           ],
+           "admin"
+          ]
+         ]
+        ],
+        "entry": "step_0_branch0_0"
+       }
+      ],
+      "next": "places an order"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "Error",
+      "messageExpr": "needs the shopper and admin virtual users"
+     },
+     "places an order": {
+      "nodeId": "places an order",
+      "flow": "wireCall",
+      "method": "do",
+      "stepName": "places an order",
+      "args": [
+       "places an order",
+       "placeOrder",
+       [
+        "obj",
+        [
+         "sku",
+         [
+          "data",
+          "sku"
+         ]
+        ],
+        [
+         "n",
+         2
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ],
+       [
+        "retries",
+        1
+       ]
+      ],
+      "outputVar": "order",
+      "next": "has a basket"
+     },
+     "has a basket": {
+      "nodeId": "has a basket",
+      "flow": "wireCall",
+      "method": "given",
+      "stepName": "has a basket",
+      "args": [
+       "has a basket",
+       "hasABasket",
+       [
+        "obj",
+        [
+         "orderId",
+         [
+          "step",
+          "order",
+          "id"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ],
+       [
+        "description",
+        "owns a basket"
+       ]
+      ],
+      "outputVar": "basket",
+      "next": "pays"
+     },
+     "pays": {
+      "nodeId": "pays",
+      "flow": "wireCall",
+      "method": "when",
+      "stepName": "pays",
+      "args": [
+       "pays",
+       "pays",
+       [
+        "obj",
+        [
+         "orderId",
+         [
+          "step",
+          "order",
+          "id"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "next": "the order settles"
+     },
+     "the order settles": {
+      "nodeId": "the order settles",
+      "flow": "wireCall",
+      "method": "expectEventually",
+      "stepName": "the order settles",
+      "args": [
+       "the order settles",
+       "getOrder",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "step",
+          "order",
+          "id"
+         ]
+        ]
+       ],
+       [
+        "lambda",
+        [
+         "o"
+        ],
+        [
+         "&&",
+         [
+          "===",
+          [
+           "item",
+           "o",
+           "status"
+          ],
+          "paid"
+         ],
+         [
+          "fn",
+          "Boolean",
+          [
+           "item",
+           "o",
+           "status"
+          ]
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "within",
+        "5s"
+       ],
+       [
+        "interval",
+        50
+       ]
+      ],
+      "outputVar": "settled",
+      "next": "refuses a bad sku"
+     },
+     "refuses a bad sku": {
+      "nodeId": "refuses a bad sku",
+      "flow": "wireCall",
+      "method": "expectError",
+      "stepName": "refuses a bad sku",
+      "args": [
+       "refuses a bad sku",
+       "placeOrder",
+       [
+        "obj",
+        [
+         "sku",
+         ""
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ],
+       [
+        "matches",
+        "sku"
+       ]
+      ],
+      "outputVar": "message",
+      "next": "sends the email"
+     },
+     "sends the email": {
+      "nodeId": "sends the email",
+      "flow": "wireCall",
+      "method": "expectService",
+      "stepName": "sends the email",
+      "args": [
+       "sends the email",
+       "emailService.send"
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "calledWith",
+        [
+         "obj",
+         [
+          "to",
+          "a@b.c"
+         ]
+        ]
+       ],
+       [
+        "times",
+        1
+       ]
+      ],
+      "next": "answers briefly"
+     },
+     "answers briefly": {
+      "nodeId": "answers briefly",
+      "flow": "wireCall",
+      "method": "expectScore",
+      "stepName": "answers briefly",
+      "args": [
+       "answers briefly",
+       [
+        "step",
+        "order",
+        "runId"
+       ],
+       "brevity"
+      ],
+      "options": [
+       "obj",
+       [
+        "atLeast",
+        0.8
+       ],
+       [
+        "atMost",
+        1
+       ],
+       [
+        "virtualUser",
+        "support"
+       ]
+      ],
+      "outputVar": "grade",
+      "next": "step_8"
+     },
+     "step_8": {
+      "nodeId": "step_8",
+      "flow": "wireCall",
+      "method": "runScheduledTask",
+      "args": [
+       "sweepOrders"
+      ],
+      "next": "step_9"
+     },
+     "step_9": {
+      "nodeId": "step_9",
+      "flow": "wireCall",
+      "method": "setContext",
+      "args": [
+       [
+        "arr",
+        "orderId"
+       ],
+       [
+        "step",
+        "order",
+        "id"
+       ]
+      ],
+      "next": "step_10"
+     },
+     "step_10": {
+      "nodeId": "step_10",
+      "flow": "fanout",
+      "sourceVar": "data.skus",
+      "itemVar": "sku",
+      "mode": "sequential",
+      "childEntry": "sees ${sku}",
+      "sourceExpr": [
+       "data",
+       "skus"
+      ],
+      "next": "order is paid"
+     },
+     "sees ${sku}": {
+      "nodeId": "sees ${sku}",
+      "flow": "wireCall",
+      "method": "then",
+      "stepName": "sees ${sku}",
+      "args": [
+       [
+        "tpl",
+        "sees ",
+        [
+         "item",
+         "sku"
+        ],
+        ""
+       ],
+       "seesItem",
+       [
+        "obj",
+        [
+         "sku",
+         [
+          "item",
+          "sku"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ]
+     },
+     "order is paid": {
+      "nodeId": "order is paid",
+      "flow": "wireCall",
+      "method": "then",
+      "stepName": "order is paid",
+      "args": [
+       "order is paid",
+       "seesOrderPaid",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "step",
+          "order",
+          "id"
+         ]
+        ],
+        [
+         "basket",
+         [
+          "fn",
+          "JSON.stringify",
+          [
+           "step",
+           "basket"
+          ]
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "next": "step_12"
+     },
+     "step_12": {
+      "nodeId": "step_12",
+      "flow": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "order",
+        "path": "id"
+       },
+       "status": {
+        "from": "outputVar",
+        "name": "settled",
+        "path": "status"
+       },
+       "message": {
+        "from": "outputVar",
+        "name": "message"
+       },
+       "score": {
+        "from": "outputVar",
+        "name": "grade",
+        "path": "score"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "order",
+         "id"
+        ]
+       ],
+       [
+        "status",
+        [
+         "step",
+         "settled",
+         "status"
+        ]
+       ],
+       [
+        "message",
+        [
+         "step",
+         "message"
+        ]
+       ],
+       [
+        "score",
+        [
+         "step",
+         "grade",
+         "score"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "80a5644ca697"
+   },
+   "refusal": {
+    "name": "refusal",
+    "pikkuFuncId": "refusal",
+    "source": "dsl",
+    "context": {
+     "status": {
+      "type": "number",
+      "default": 0
+     }
+    },
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "try",
+      "tryEntry": "call",
+      "catchEntry": "step_0_catch_0",
+      "errorVar": "e",
+      "next": "step_1"
+     },
+     "call": {
+      "nodeId": "call",
+      "rpcName": "rpcCall",
+      "stepName": "call",
+      "stepNameExpr": "call",
+      "inputExpr": [
+       "obj"
+      ],
+      "stepHash": "96244e3c979c"
+     },
+     "step_0_catch_0": {
+      "nodeId": "step_0_catch_0",
+      "flow": "set",
+      "variable": "status",
+      "expression": "e.status ?? 0",
+      "expr": [
+       "??",
+       [
+        "item",
+        "e",
+        "status"
+       ],
+       0
+      ]
+     },
+     "step_1": {
+      "nodeId": "step_1",
+      "flow": "return",
+      "outputs": {
+       "status": {
+        "from": "stateVar",
+        "name": "status"
+       },
+       "shown": {
+        "from": "expression",
+        "expression": "JSON.stringify({ status })"
+       },
+       "flag": {
+        "from": "expression",
+        "expression": "Boolean(status)"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "status",
+        [
+         "state",
+         "status"
+        ]
+       ],
+       [
+        "shown",
+        [
+         "fn",
+         "JSON.stringify",
+         [
+          "obj",
+          [
+           "status",
+           [
+            "state",
+            "status"
+           ]
+          ]
+         ]
+        ]
+       ],
+       [
+        "flag",
+        [
+         "fn",
+         "Boolean",
+         [
+          "state",
+          "status"
+         ]
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "b0a6c61324e4",
+    "deterministic": false,
+    "plannedSteps": [
+     {
+      "stepName": "call"
+     }
+    ]
+   },
+   "falsyOptions": {
+    "name": "falsyOptions",
+    "pikkuFuncId": "falsyOptions",
+    "source": "scenario",
+    "scenario": true,
+    "title": "Falsy options",
+    "virtualUsers": [
+     "admin"
+    ],
+    "wireMethods": [
+     "do",
+     "expectError",
+     "expectEventually",
+     "expectScore",
+     "expectService"
+    ],
+    "nodes": {
+     "starts": {
+      "nodeId": "starts",
+      "flow": "wireCall",
+      "method": "do",
+      "stepName": "starts",
+      "args": [
+       "starts",
+       "startRun",
+       0
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ]
+      ],
+      "outputVar": "run",
+      "next": "settles"
+     },
+     "settles": {
+      "nodeId": "settles",
+      "flow": "wireCall",
+      "method": "expectEventually",
+      "stepName": "settles",
+      "args": [
+       "settles",
+       "getRun",
+       null,
+       [
+        "lambda",
+        [
+         "o"
+        ],
+        [
+         "item",
+         "o",
+         "done"
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "within",
+        0
+       ],
+       [
+        "interval",
+        0
+       ]
+      ],
+      "next": "refuses"
+     },
+     "refuses": {
+      "nodeId": "refuses",
+      "flow": "wireCall",
+      "method": "expectError",
+      "stepName": "refuses",
+      "args": [
+       "refuses",
+       "startRun",
+       false
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "matches",
+        ""
+       ]
+      ],
+      "next": "never emails"
+     },
+     "never emails": {
+      "nodeId": "never emails",
+      "flow": "wireCall",
+      "method": "expectService",
+      "stepName": "never emails",
+      "args": [
+       "never emails",
+       "emailService.send"
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "calledWith",
+        null
+       ],
+       [
+        "times",
+        0
+       ]
+      ],
+      "next": "is graded low"
+     },
+     "is graded low": {
+      "nodeId": "is graded low",
+      "flow": "wireCall",
+      "method": "expectScore",
+      "stepName": "is graded low",
+      "args": [
+       "is graded low",
+       [
+        "step",
+        "run",
+        "runId"
+       ],
+       "brevity"
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "admin"
+       ],
+       [
+        "atLeast",
+        0
+       ],
+       [
+        "atMost",
+        0
+       ],
+       [
+        "reference",
+        ""
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "starts"
+    ],
+    "graphHash": "686fec82b3af"
+   },
+   "returnsADo": {
+    "name": "returnsADo",
+    "pikkuFuncId": "returnsADo",
+    "source": "scenario",
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "do"
+    ],
+    "nodes": {
+     "reads": {
+      "nodeId": "reads",
+      "flow": "wireCall",
+      "method": "do",
+      "stepName": "reads",
+      "args": [
+       "reads",
+       "getOrder",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "data",
+          "id"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "returns": true
+     }
+    },
+    "entryNodeIds": [
+     "reads"
+    ],
+    "graphHash": "eff0cb8397a8"
+   },
+   "returnsEventually": {
+    "name": "returnsEventually",
+    "pikkuFuncId": "returnsEventually",
+    "source": "scenario",
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "expectEventually"
+    ],
+    "nodes": {
+     "settles": {
+      "nodeId": "settles",
+      "flow": "wireCall",
+      "method": "expectEventually",
+      "stepName": "settles",
+      "args": [
+       "settles",
+       "getOrder",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "data",
+          "id"
+         ]
+        ]
+       ],
+       [
+        "lambda",
+        [
+         "o"
+        ],
+        [
+         "item",
+         "o",
+         "done"
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "returns": true
+     }
+    },
+    "entryNodeIds": [
+     "settles"
+    ],
+    "graphHash": "57642d3ea4e6"
+   },
+   "runIdAndDestructuring": {
+    "name": "runIdAndDestructuring",
+    "pikkuFuncId": "runIdAndDestructuring",
+    "source": "scenario",
+    "scenario": true,
+    "title": "Run id and destructuring",
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "then",
+     "when"
+    ],
+    "nodes": {
+     "step_0": {
+      "nodeId": "step_0",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data"
+         ],
+         null
+        ],
+        "entry": "step_0_branch0_0"
+       },
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "data.buyer == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "data",
+          "buyer"
+         ],
+         null
+        ],
+        "entry": "step_0_branch1_0"
+       }
+      ],
+      "next": "places"
+     },
+     "step_0_branch0_0": {
+      "nodeId": "step_0_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'sku' of 'data' as it is ",
+       [
+        "data"
+       ],
+       "."
+      ]
+     },
+     "step_0_branch1_0": {
+      "nodeId": "step_0_branch1_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot read properties of ",
+       [
+        "data",
+        "buyer"
+       ],
+       " (reading 'note')"
+      ]
+     },
+     "places": {
+      "nodeId": "places",
+      "flow": "wireCall",
+      "method": "when",
+      "stepName": "places",
+      "args": [
+       "places",
+       "placeOrder",
+       [
+        "obj",
+        [
+         "sku",
+         [
+          "data",
+          "sku"
+         ]
+        ],
+        [
+         "note",
+         [
+          "data",
+          "buyer",
+          "note"
+         ]
+        ],
+        [
+         "run",
+         [
+          "wire",
+          "runId"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "outputVar": "result",
+      "next": "step_2"
+     },
+     "step_2": {
+      "nodeId": "step_2",
+      "flow": "branch",
+      "branches": [
+       {
+        "condition": {
+         "type": "simple",
+         "expression": "result == null"
+        },
+        "conditionExpr": [
+         "==",
+         [
+          "step",
+          "result"
+         ],
+         null
+        ],
+        "entry": "step_2_branch0_0"
+       }
+      ],
+      "next": "sees it"
+     },
+     "step_2_branch0_0": {
+      "nodeId": "step_2_branch0_0",
+      "flow": "fail",
+      "errorName": "TypeError",
+      "messageExpr": [
+       "tpl",
+       "Cannot destructure property 'id' of '(intermediate value)' as it is ",
+       [
+        "step",
+        "result"
+       ],
+       "."
+      ]
+     },
+     "sees it": {
+      "nodeId": "sees it",
+      "flow": "wireCall",
+      "method": "then",
+      "stepName": "sees it",
+      "args": [
+       "sees it",
+       "getOrder",
+       [
+        "obj",
+        [
+         "id",
+         [
+          "step",
+          "result",
+          "id"
+         ]
+        ],
+        [
+         "total",
+         [
+          "step",
+          "result",
+          "total"
+         ]
+        ],
+        [
+         "name",
+         [
+          "wire",
+          "name"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ],
+      "next": "step_4"
+     },
+     "step_4": {
+      "nodeId": "step_4",
+      "flow": "return",
+      "outputs": {
+       "id": {
+        "from": "outputVar",
+        "name": "result",
+        "path": "id"
+       },
+       "runId": {
+        "from": "expression",
+        "expression": "scenario.runId"
+       }
+      },
+      "outputExpr": [
+       "obj",
+       [
+        "id",
+        [
+         "step",
+         "result",
+         "id"
+        ]
+       ],
+       [
+        "runId",
+        [
+         "wire",
+         "runId"
+        ]
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "step_0"
+    ],
+    "graphHash": "08a2af03ffd2"
+   },
+   "fixedTargets": {
+    "name": "fixedTargets",
+    "pikkuFuncId": "fixedTargets",
+    "source": "scenario",
+    "scenario": true,
+    "virtualUsers": [
+     "shopper"
+    ],
+    "wireMethods": [
+     "then",
+     "when"
+    ],
+    "nodes": {
+     "places": {
+      "nodeId": "places",
+      "flow": "wireCall",
+      "method": "when",
+      "stepName": "places",
+      "args": [
+       "places",
+       "placeOrder",
+       [
+        "obj",
+        [
+         "sku",
+         [
+          "data",
+          "sku"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ],
+       [
+        "retries",
+        [
+         "data",
+         "n"
+        ]
+       ]
+      ],
+      "next": "sees it"
+     },
+     "sees it": {
+      "nodeId": "sees it",
+      "flow": "wireCall",
+      "method": "then",
+      "stepName": "sees it",
+      "args": [
+       "sees it",
+       "getOrder",
+       [
+        "obj",
+        [
+         "sku",
+         [
+          "data",
+          "sku"
+         ]
+        ]
+       ]
+      ],
+      "options": [
+       "obj",
+       [
+        "virtualUser",
+        "shopper"
+       ]
+      ]
+     }
+    },
+    "entryNodeIds": [
+     "places"
+    ],
+    "graphHash": "5a301dc159b0"
+   }
+  },
+  "graphFiles": [],
+  "featureFiles": [],
+  "invokedWorkflows": []
+ },
+ "invokedFunctions": [
+  "placeOrder",
+  "hasABasket",
+  "pays",
+  "getOrder",
+  "seesItem",
+  "seesOrderPaid",
+  "rpcCall",
+  "startRun",
+  "getRun"
+ ],
+ "diagnostics": [
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'letTarget' could not be compiled to a graph, so it cannot run:\n- The step function name 'step' of step 'places' is not a string literal, so the graph would call the step function named by its text rather than by its value. Name it as a literal, and branch with if/switch to call a different one.\n- The RPC name of 'scenario.expectError('fails', `get${data.kind}`, {}, { virtu' must be a string literal."
+  },
+  {
+   "level": "critical",
+   "code": "PKU679",
+   "message": "Scenario 'computedOptionKey' could not be compiled to a graph, so it cannot run:\n- The option '[SCENARIO_OPTION]: virtualUsers.shopper' of 'when' is not part of the scenario DSL. Use virtualUser, description, retries or retryDelay.\n- The computed object key '[SCENARIO_OPTION]' is not allowed in DSL workflows. Use a fixed key."
+  }
+ ]
+}

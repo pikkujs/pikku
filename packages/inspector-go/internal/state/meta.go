@@ -1,6 +1,10 @@
 package state
 
-import "github.com/pikkujs/pikku/packages/inspector-go/internal/jsjson"
+import (
+	"encoding/json"
+
+	"github.com/pikkujs/pikku/packages/inspector-go/internal/jsjson"
+)
 
 // Typed element structs for the sections whose visitor groups are ported.
 //
@@ -99,6 +103,7 @@ type FunctionMeta struct {
 	Readonly                        *bool          `json:"readonly,omitempty"`
 	Mock                            *bool          `json:"mock,omitempty"`
 	Deploy                          string         `json:"deploy,omitempty"`
+	IncidentPolicy                  map[string]Raw `json:"incidentPolicy,omitempty"`
 	ApprovalRequired                *bool          `json:"approvalRequired,omitempty"`
 	ApprovalDescription             string         `json:"approvalDescription,omitempty"`
 	WorkflowQueued                  *bool          `json:"workflowQueued,omitempty"`
@@ -240,6 +245,8 @@ type QueueWorkerMeta struct {
 	Errors      []string  `json:"errors,omitempty"`
 	Tags        []string  `json:"tags,omitzero"`
 	Middleware  []WireRef `json:"middleware,omitempty"`
+	// Config is the worker config a workflow declared with its `queue` option.
+	Config json.RawMessage `json:"config,omitempty"`
 }
 
 func (m *QueueWorkerMeta) MarshalJSON() ([]byte, error) {
@@ -281,6 +288,13 @@ type SchemaRef struct {
 	VariableName string `json:"variableName"`
 	SourceFile   string `json:"sourceFile"`
 	Vendor       string `json:"vendor,omitempty"`
+	// Role is "output" for a schema that types what a function returns, where a
+	// field with a default is always there. Empty is an input.
+	Role string `json:"role,omitempty"`
+	// OpenObjects are the paths of the objects in this schema that are not
+	// z.strictObject, set when the schema is a function's input. What
+	// `pikku update --update` rewrites.
+	OpenObjects []string `json:"openObjects,omitempty"`
 }
 
 // SecretUsage is extract-secret-usage.ts's per-file result.

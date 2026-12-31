@@ -182,7 +182,7 @@ describe('pages compare', () => {
     assert.ok(routeExists('/about/', routes))
     assert.ok(routeExists('/events/full-moon', routes))
     assert.ok(routeExists('/docs/a/b', routes))
-    assert.ok(!routeExists(routeFor('beforeyoudie'), routes))
+    assert.ok(!routeExists(routeFor('before-you-go'), routes))
     assert.ok(!routeExists('/events', routes))
   })
 

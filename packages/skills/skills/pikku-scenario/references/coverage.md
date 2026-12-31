@@ -16,7 +16,7 @@ one as a flag would be worse than failing.
 `scaffold.scenarios` generates the coverage and stub RPCs into your project (`pikkuScenarioTakeLiveCoverage`, `pikkuScenarioResetLiveCoverage`, `pikkuScenarioResetStubs`, `pikkuScenarioGetStubCalls`), so scenario runs work against any server. The coverage RPC reads `<outDir>/function/pikku-functions-meta-verbose.gen.json` off disk at request time — codegen always writes it, but it has to be deployed alongside the app or the RPC returns `null`.
 
 ```bash
-pikku dev --coverage                                   # V8 precise coverage, in-process
+pikku dev --coverage                                   # collect coverage, in-process
 pikku dev --coverage --test                            # also enable stubs (needed for expectService)
 pikku scenario run local --coverage
 ```

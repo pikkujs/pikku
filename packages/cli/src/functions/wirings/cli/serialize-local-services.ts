@@ -13,8 +13,6 @@ export interface LocalServicesDrivers {
   pg: boolean
   /** `pg` ships no types, so its import needs them from `@types/pg` or a waiver. */
   pgTypes: boolean
-  /** `mysql2` ships its own types. */
-  mysql: boolean
 }
 
 /**
@@ -33,12 +31,12 @@ export interface LocalCLIServicesOptions {
   conventionalSqliteDb?: string
 }
 
-export type DatabaseEngine = 'sqlite' | 'postgres' | 'mysql'
+export type DatabaseEngine = 'sqlite' | 'postgres'
 
 /**
  * Each engine's workflow services and the lease service that fences its runs
  * between processes. SQLite's lease service is the base one in
- * `@pikku/kysely`; the others judge leases on the database's clock.
+ * `@pikku/kysely`; Postgres judges leases on the database's clock.
  */
 const ENGINE_WORKFLOW = {
   sqlite: {
@@ -55,13 +53,6 @@ const ENGINE_WORKFLOW = {
     leaseService: 'PgKyselyLeaseService',
     leasePkg: '@pikku/kysely-postgres',
   },
-  mysql: {
-    pkg: '@pikku/kysely-mysql',
-    service: 'MySQLKyselyWorkflowService',
-    runService: 'MySQLKyselyWorkflowRunService',
-    leaseService: 'MySQLKyselyLeaseService',
-    leasePkg: '@pikku/kysely-mysql',
-  },
 } as const
 
 export interface SerializeLocalServicesOptions {
@@ -69,6 +60,7 @@ export interface SerializeLocalServicesOptions {
   packageMappings: Record<string, string>
   /** The services the project's functions reach for, as the inspector found them. */
   requiredServices: Iterable<string>
+  localEmail?: boolean
   scopes: FlatScope[]
   systemRoles: SystemRole[]
   /** The events the project declares with `defineAnalyticsEvents`: the map the local database sink is registered with. */
@@ -113,6 +105,8 @@ export const localServicesPackages = ({
  * over a service nothing uses.
  */
 const GATED_SERVICES = [
+  'graph',
+  'timeSeries',
   'scopeService',
   'webhookService',
   'incomingWebhookService',
@@ -176,34 +170,6 @@ const postgresOpener = (
 }`
 }
 
-const mysqlOpener = (
-  drivers: LocalServicesDrivers,
-  plugins: string
-): string => {
-  if (!drivers.mysql) {
-    return `const openMysql = async (_url: string): Promise<Kysely<any>> => {
-  throw new Error(
-    "This project's database is mysql, and opening it needs the mysql2 driver. Add mysql2 to the project's dependencies."
-  )
-}`
-  }
-  return `const openMysql = async (url: string): Promise<Kysely<any>> => {
-  const { createPool } = await import('mysql2')
-  const pool = createPool({ uri: url, connectionLimit: 10, decimalNumbers: true })
-  // A CLI command returns rather than being stopped, so an idle pooled socket
-  // must not hold the process open once it has printed its answer (mysql2 has
-  // no allowExitOnIdle). A socket is referenced while a query runs on it.
-  const socket = (connection: any) => (connection.connection ?? connection).stream
-  pool.on('acquire', (connection) => socket(connection)?.ref())
-  pool.on('release', (connection) => socket(connection)?.unref())
-  return new Kysely<any>({
-    // mysql2's callback Pool is what Kysely drives; its types differ by version.
-    dialect: new MysqlDialect({ pool: pool as any }),
-    plugins: [new CamelCasePlugin(), ...${plugins}],
-  })
-}`
-}
-
 const databaseOpener = (
   localCLI: LocalCLIServicesOptions,
   coerces: boolean
@@ -212,23 +178,24 @@ const databaseOpener = (
     ? '[createCoercionPlugin({ map: coercionMap })]'
     : '[]'
   const conventional = localCLI.conventionalSqliteDb
-    ? `'${localCLI.conventionalSqliteDb}'`
+    ? `'${localCLI.conventionalSqliteDb.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
     : 'undefined'
   return `const conventionalSqliteDb: string | undefined = ${conventional}
 
 /** DATABASE_URL read the way \`pikku serve\` reads it. A remote libsql URL is not opened here. */
 const parseDatabaseUrl = (url: string): DatabaseTarget => {
   if (/^postgres(ql)?:\\/\\//.test(url)) return { postgresUrl: url }
-  if (/^mysql:\\/\\//.test(url)) return { mysqlUrl: url }
   if (/^(libsql|https?):\\/\\//.test(url)) return {}
+  const scheme = /^([a-z][a-z0-9+.-]*):\\/\\//i.exec(url)?.[1]
+  if (scheme && !/^(file|sqlite)$/i.test(scheme)) {
+    throw new Error(\`DATABASE_URL has the unsupported scheme '\${scheme}://'. Use a postgres:// URL or a path to a SQLite file.\`)
+  }
   return { sqliteDb: url }
 }
 
 ${sqliteOpener(localCLI.drivers, plugins)}
 
 ${postgresOpener(localCLI.drivers, plugins)}
-
-${mysqlOpener(localCLI.drivers, plugins)}
 
 /**
  * Opens the database this app runs against locally, or returns undefined when
@@ -247,7 +214,6 @@ export const openLocalDatabase = async (
     [
       ['postgresUrl', target.postgresUrl],
       ['sqliteDb', target.sqliteDb],
-      ['mysqlUrl', target.mysqlUrl],
     ] as const
   ).filter(([, value]) => value)
   if (configured.length > 1) {
@@ -257,9 +223,6 @@ export const openLocalDatabase = async (
   }
   if (target.postgresUrl) {
     return openPostgres(target.postgresUrl)
-  }
-  if (target.mysqlUrl) {
-    return openMysql(target.mysqlUrl)
   }
   const sqliteDb = target.sqliteDb ?? conventionalSqliteDb
   if (sqliteDb) {
@@ -272,9 +235,12 @@ export const openLocalDatabase = async (
 
 /** The services a project without a database gets: all in memory. */
 const inMemoryBody = (
-  localCLI: boolean
+  localCLI: boolean,
+  messaging: string,
+  usesGraph: boolean,
+  usesTimeSeries: boolean
 ): string => `export const createLocalServices = async (
-  _config: DatabaseTarget,
+  config: LocalServicesConfig,
   extras: LocalServicesExtras = {},
   options: LocalServicesOptions = {}
 ): Promise<Record<string, any>> => {
@@ -292,8 +258,7 @@ const inMemoryBody = (
   const triggerSourceStore = new InMemoryTriggerSourceStore()
 
   return {
-    emailService: new LocalEmailService(),
-${localCLI ? cliOnlyServices : ''}    queueService,
+${messaging}${localCLI ? cliOnlyServices : ''}    queueService,
     webhookService: new QueueWebhookService(queueService),
     incomingWebhookService: new IncomingWebhookService(queueService),
     workflowService,
@@ -303,9 +268,10 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     agentStorage: undefined,
     agentRunState: new InMemoryAgentRunStateService(),
     agentRunService: undefined,
+    cache: new InMemoryCacheService({ maxEntries: config.cache?.maxEntries }),
     analyticsSinks: analyticsSinks ?? createAnalyticsSinks(),
     ...(kysely ? { kysely } : {}),
-    ...hostServices,
+    ...hostServices,${usesGraph ? '\n    graph: hostServices.graph ?? new InMemoryGraphService(),' : ''}${usesTimeSeries ? '\n    timeSeries: hostServices.timeSeries ?? new InMemoryTimeSeriesService(),' : ''}
   }
 }
 `
@@ -317,6 +283,9 @@ const cliOnlyServices = `    metaService: new LocalMetaService(dirname(fileURLTo
 /** The services a project with a database gets, backed by it when one is open. */
 const databaseBody = (
   localCLI: boolean,
+  messaging: string,
+  usesGraph: boolean,
+  usesTimeSeries: boolean,
   engine: DatabaseEngine | undefined
 ): string => `/**
  * Brings a database-backed service up, or drops it with the reason.
@@ -344,7 +313,7 @@ const initOrWarn = async <T extends { init(): Promise<void> }>(
 }
 
 export const createLocalServices = async (
-  ${localCLI ? 'config' : '_config'}: DatabaseTarget,
+  config: LocalServicesConfig,
   extras: LocalServicesExtras = {},
   options: LocalServicesOptions = {}
 ): Promise<Record<string, any>> => {
@@ -360,7 +329,37 @@ export const createLocalServices = async (
       ? ${localCLI ? 'await openLocalDatabase(config)' : 'undefined'}
       : (hostKysely ?? undefined)
 
-  const agentStorage =
+${
+  usesGraph
+    ? `  let graph = hostServices.graph
+  if (graph == null && isRequired('graph')) {
+    if (kysely) {
+      const provider = new KyselyGraphService(kysely)
+      await provider.init()
+      graph = provider
+    } else {
+      graph = new InMemoryGraphService()
+    }
+  }
+
+`
+    : ''
+}${
+  usesTimeSeries
+    ? `  let timeSeries = hostServices.timeSeries
+  if (timeSeries == null && isRequired('timeSeries')) {
+    if (kysely) {
+      const provider = new KyselyTimeSeriesService(kysely)
+      await provider.init()
+      timeSeries = provider
+    } else {
+      timeSeries = new InMemoryTimeSeriesService()
+    }
+  }
+
+`
+    : ''
+}  const agentStorage =
     kysely && isRequired('agentStorage')
       ? new KyselyAgentStorageService(kysely)
       : undefined
@@ -384,6 +383,21 @@ export const createLocalServices = async (
   // service falls back to the logger.
   const featureFlags = kysely
     ? await initOrWarn(new KyselyFeatureFlagStore(kysely), 'featureFlags', warnLogger)
+    : undefined
+  // The cache lives in the database when there is one, and in memory when
+  // there is none or its table is not migrated yet.
+  const cache =
+    (kysely
+      ? await initOrWarn(
+          new KyselyCacheService(kysely, { maxEntries: config.cache?.maxEntries }),
+          'cache',
+          warnLogger
+        )
+      : undefined) ?? new InMemoryCacheService({ maxEntries: config.cache?.maxEntries })
+  // Shared through the database, so every instance sees which projects asked
+  // for attention; leases keep two of them off the same check.
+  const attentionResults = kysely
+    ? await initOrWarn(new KyselyAttentionResultStore(kysely), 'attentionResults', warnLogger)
     : undefined
   const analyticsSinks = hostAnalyticsSinks ?? createAnalyticsSinks()
   const analyticsDatabase = kysely
@@ -480,8 +494,7 @@ ${
 }
 
   return {
-    emailService: new LocalEmailService(),
-${localCLI ? cliOnlyServices : ''}    queueService,
+${messaging}${localCLI ? cliOnlyServices : ''}    queueService,
     webhookService,
     incomingWebhookService,
     ...(scopeService ? { scopeService } : {}),
@@ -494,10 +507,12 @@ ${localCLI ? cliOnlyServices : ''}    queueService,
     agentRunService,
     ...(virtualUserRunStore ? { virtualUserRunStore } : {}),
     ...(virtualUserScheduleStore ? { virtualUserScheduleStore } : {}),
+    cache,
     ...(featureFlags ? { featureFlags } : {}),
+    ...(attentionResults ? { attentionResults } : {}),
     analyticsSinks,
     ...(kysely ? { kysely } : {}),
-    ...hostServices,
+    ...hostServices,${usesGraph ? '\n    graph,' : ''}${usesTimeSeries ? '\n    timeSeries,' : ''}
   }
 }
 `
@@ -521,6 +536,7 @@ export const serializeLocalServices = ({
   localServicesFile,
   packageMappings,
   requiredServices,
+  localEmail = true,
   scopes,
   systemRoles,
   analyticsEvents,
@@ -540,9 +556,20 @@ export const serializeLocalServices = ({
     opens &&
     !!localCLI?.coercionFile &&
     !!drivers &&
-    (drivers.nodeSqlite || drivers.bunSqlite || drivers.pg || drivers.mysql)
+    (drivers.nodeSqlite || drivers.bunSqlite || drivers.pg)
 
   const imports: string[] = []
+  const messaging = localEmail
+    ? '    messaging: { email: new LocalEmailService() },\n'
+    : ''
+  const usesGraph = required.has('graph')
+  if (usesGraph)
+    imports.push(`import { InMemoryGraphService } from '@pikku/core/graph'`)
+  const usesTimeSeries = required.has('timeSeries')
+  if (usesTimeSeries)
+    imports.push(
+      `import { InMemoryTimeSeriesService } from '@pikku/core/time-series'`
+    )
   if (localCLI) {
     imports.push(
       opens
@@ -553,8 +580,8 @@ export const serializeLocalServices = ({
   }
   if (database) {
     imports.push(
-      opens && (drivers?.pg || drivers?.mysql)
-        ? `import { CamelCasePlugin, Kysely${drivers?.mysql ? ', MysqlDialect' : ''}${drivers?.pg ? ', PostgresDialect' : ''} } from '@pikku/kysely'`
+      opens && drivers?.pg
+        ? `import { CamelCasePlugin, Kysely, PostgresDialect } from '@pikku/kysely'`
         : `import type { Kysely } from '@pikku/kysely'`
     )
   }
@@ -563,12 +590,13 @@ export const serializeLocalServices = ({
   IncomingWebhookService,
   InMemoryAgentRunStateService,
   InMemoryTriggerSourceStore,
-  ${database && engine ? 'InMemoryLeaseService,\n  ' : ''}LocalEmailService,
+  ${database && engine ? 'InMemoryLeaseService,\n  ' : ''}${localEmail ? 'LocalEmailService,' : ''}
   QueueWebhookService,
 } from '@pikku/core/services'`,
     ...(database && engine
       ? [`import type { LeaseService } from '@pikku/core/services'`]
       : []),
+    `import { InMemoryCacheService } from '@pikku/core/cache'`,
     `import { createAnalyticsSinks } from '@pikku/core/analytics'`,
     `import type { AnalyticsSinkRegistry } from '@pikku/core/analytics'`,
     `import { InMemoryQueueService } from '@pikku/core/services/in-memory-queue'`,
@@ -591,7 +619,9 @@ export const serializeLocalServices = ({
   KyselyAgentRunStateService,
   KyselyAgentStorageService,
   KyselyAnalyticsService,
-  KyselyFeatureFlagStore,
+  KyselyAttentionResultStore,
+  KyselyCacheService,
+  ${usesGraph ? 'KyselyGraphService,\n  ' : ''}${usesTimeSeries ? 'KyselyTimeSeriesService,\n  ' : ''}KyselyFeatureFlagStore,
   KyselyIncomingWebhookService,
   ${engine && ENGINE_WORKFLOW[engine].leasePkg === '@pikku/kysely' ? `${ENGINE_WORKFLOW[engine].leaseService},\n  ` : ''}KyselyScopeService,
   KyselyTriggerSourceStore,
@@ -650,7 +680,7 @@ export interface LocalServicesExtras {
   /**
    * A database the host has already opened, or \`null\` for none.${
      opens
-       ? " Left out, one\n   * is opened from DATABASE_URL or the config's `sqliteDb` / `postgresUrl` / `mysqlUrl`."
+       ? " Left out, one\n   * is opened from DATABASE_URL or the config's `sqliteDb` / `postgresUrl`."
        : ''
    }
    */
@@ -671,8 +701,10 @@ export interface LocalServicesOptions {
   analyticsEvents?: string[]
 }
 
-type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string; mysqlUrl?: string }
+type DatabaseTarget = { sqliteDb?: string; postgresUrl?: string }
+/** The project's config: where its database is, and what its cache keeps. */
+type LocalServicesConfig = DatabaseTarget & { cache?: { maxEntries?: number } }
 
 ${opens && localCLI ? databaseOpener(localCLI, coerces) : ''}
-${database ? databaseBody(!!localCLI, engine) : inMemoryBody(!!localCLI)}`
+${database ? databaseBody(!!localCLI, messaging, usesGraph, usesTimeSeries, engine) : inMemoryBody(!!localCLI, messaging, usesGraph, usesTimeSeries)}`
 }

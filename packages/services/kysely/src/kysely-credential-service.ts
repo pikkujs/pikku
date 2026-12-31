@@ -62,7 +62,7 @@ export class KyselyCredentialService implements CredentialService {
         credentialName: name,
         userId: userId ?? null,
         action,
-        performedAt: timestampParam(this.db),
+        performedAt: timestampParam(),
       })
       .execute()
   }
@@ -80,11 +80,10 @@ export class KyselyCredentialService implements CredentialService {
     let salt = existing?.salt
     if (!salt) {
       await insertOrIgnore(
-        this.db,
         this.db.insertInto('credentialKekSalts').values({
           keyVersion: version,
           salt: generateKEKSalt(),
-          createdAt: timestampParam(this.db),
+          createdAt: timestampParam(),
         }),
         ['keyVersion']
       ).execute()
@@ -152,7 +151,7 @@ export class KyselyCredentialService implements CredentialService {
       await this.getKEK(this.keyVersion),
       plaintext
     )
-    const now = timestampParam(this.db)
+    const now = timestampParam()
     const exists = await this.has(name, userId)
 
     if (exists) {
@@ -273,7 +272,7 @@ export class KyselyCredentialService implements CredentialService {
         .set({
           wrappedDek: newWrappedDEK,
           keyVersion: this.keyVersion,
-          updatedAt: timestampParam(this.db),
+          updatedAt: timestampParam(),
         })
         .where('name', '=', row.name)
       qb = this.whereUserId(qb, row.userId ?? undefined)

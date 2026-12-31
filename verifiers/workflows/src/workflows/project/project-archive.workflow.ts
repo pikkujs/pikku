@@ -3,7 +3,7 @@
  * Demonstrates project archival with cleanup
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 /**
  * Project archive workflow: get tasks, notify members, archive

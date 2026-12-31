@@ -9,6 +9,7 @@ const VALUES = {
   why_timeout: { $: 'studio_verifier_why_timeout' },
 } as const
 
+// @snippet start addonStudioScreens
 export default definePlugin({
   title: 'studio_verifier__title',
   screens: [
@@ -111,3 +112,4 @@ export default definePlugin({
     },
   },
 })
+// @snippet end addonStudioScreens

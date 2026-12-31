@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'path'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { serializeLeafIndex } from './serialize-leaf-index.js'
+import { ensureDbLeaf } from '../../db/db-leaf.js'
 
 /**
  * The entry files a wiring's leaf is reached by. An addon never generates
@@ -25,7 +26,7 @@ export const leafEntries = [
   ['error', ['errorTypesFile']],
   ['http', ['httpTypesFile']],
   ['channel', ['channelsTypesFile']],
-  ['gateway', ['gatewaysTypesFile']],
+  ['messaging', ['messagingTypesFile']],
   ['trigger', ['triggersTypesFile']],
   ['scheduler', ['schedulersTypesFile']],
   ['queue', ['queueTypesFile']],
@@ -34,6 +35,7 @@ export const leafEntries = [
   ['mcp', ['mcpTypesFile']],
   ['agent', ['agentTypesFile']],
   ['attention', ['attentionTypesFile']],
+  ['check', ['checkTypesFile']],
   ['cli', ['cliTypesFile']],
   ['addon', ['addonTypesFile']],
   ['secrets', ['secretTypesFile', 'secretsFile']],
@@ -43,6 +45,7 @@ export const leafEntries = [
   ['analytics', ['analyticsTypesFile']],
   ['utils', ['utilsTypesFile']],
   ['variables', ['variableTypesFile', 'variablesFile']],
+  ['caches', ['cachesFile']],
   ['auth', ['authGuardsFile', 'authTypesFile']],
   ['screens', ['pluginTypesFile']],
 ] as const
@@ -55,7 +58,7 @@ export const leafEntries = [
  * still has the files an earlier run wrote, which would otherwise keep the leaf
  * looking alive to `existsSync` forever.
  */
-const ADDON_RETIRED_LEAVES = new Set(['queue', 'scheduler', 'gateway'])
+const ADDON_RETIRED_LEAVES = new Set(['queue', 'scheduler', 'messaging'])
 
 export const pikkuLeafIndexes = pikkuSessionlessFunc<void, void>({
   func: async ({ logger, config }) => {
@@ -94,6 +97,11 @@ export const pikkuLeafIndexes = pikkuSessionlessFunc<void, void>({
       written.add(indexFile)
     }
 
+    // `#pikku/db` forwards `@pikku/core/db` and depends on nothing generated.
+    // It is also written before `db/tables.ts` is loaded, so this only keeps
+    // the sweep below from removing an index it did not write.
+    written.add(ensureDbLeaf(config.outDir))
+
     // This command owns the leaf surface outright. An index it did not write is
     // one whose entry file is gone — a wiring the project stopped generating,
     // or a directory that was never a leaf — and left in place it keeps
@@ -111,6 +119,17 @@ export const pikkuLeafIndexes = pikkuSessionlessFunc<void, void>({
     for (const entryFile of retired) {
       await rm(entryFile, { force: true })
       await rm(join(dirname(entryFile), 'index.ts'), { force: true })
+    }
+
+    // Earlier CLIs generated a separate leaf. TypeScript still compiles its
+    // obsolete imports after the source migration unless we retire the files.
+    for (const file of [
+      'pikku-gateway-types.gen.ts',
+      'pikku-gateway-wirings.gen.ts',
+      'pikku-gateway-wirings-meta.gen.ts',
+      'pikku-gateway-wirings-meta.gen.json',
+    ]) {
+      await rm(join(config.outDir, 'gateway', file), { force: true })
     }
 
     // `console/pikku-node-types.gen.ts` held only `NodeCategory` and

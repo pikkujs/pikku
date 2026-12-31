@@ -16,7 +16,7 @@ func init() {
 // read; none of them does anything when it is called from inside a function.
 var topLevelWirings = []string{
 	"wireAddon", "wireRemoteAddon", "wireChannel", "wireCLI",
-	"wireGateway", "wireHTTP", "wireHTTPRoutes", "wireMCPPrompt", "wireMCPResource",
+	"wireMessaging", "wireHTTP", "wireHTTPRoutes", "wireMCPPrompt", "wireMCPResource",
 	"wireQueueWorker", "wireScheduler", "wireTrigger", "wireTriggerSource",
 }
 

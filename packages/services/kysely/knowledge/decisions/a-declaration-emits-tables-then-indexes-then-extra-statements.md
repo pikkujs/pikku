@@ -24,7 +24,7 @@ comes before any index. The migration writer slices SQL per table
 either way; only the full body of a first migration reads in a different order.
 
 **The gate:** `src/schema/framework-schemas.golden.json` holds the SQL the builder
-statements compiled to, per schema, for sqlite, postgres and MySQL, unqualified, under
+statements compiled to, per schema, for sqlite and postgres, unqualified, under
 `withSchema('app')` and under `withUserTable('users')`. `framework-schemas.golden.test.ts`
 requires the declarations to compile to exactly that, rearranged as tables then the rest.
 Every statement is byte-identical. Do not regenerate the fixture from the declarations:

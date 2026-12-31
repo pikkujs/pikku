@@ -1,0 +1,13 @@
+{
+  "name": "@pikku/verifiers-meta-i18n",
+  "type": "module",
+  "private": true,
+  "description": "Translated meta: an app's and an add-on's i18n/<locale>.json compiled by pikku all and overlaid by the meta service",
+  "scripts": {
+    "test": "bun run.ts"
+  },
+  "devDependencies": {
+    "@pikku/core": "workspace:*",
+    "@types/node": "^26"
+  }
+}

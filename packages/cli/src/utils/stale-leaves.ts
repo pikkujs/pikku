@@ -1,11 +1,18 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
+import { needsFullScenarioBarrel } from '../functions/wirings/scenarios/scenario-partition.js'
 import { serializeSecretsTypes } from '../functions/wirings/secrets/serialize-secrets-types.js'
 import { serializeVariablesTypes } from '../functions/wirings/variables/serialize-variables-types.js'
+import {
+  isScenarioStubBarrel,
+  serializeProjectScenarioTypes,
+  type ScenarioBarrelConfig,
+} from '../functions/wirings/workflow/serialize-scenario-types.js'
 import type { CLILogger } from '../services/cli-logger.service.js'
 import { analyticsSchemasFile } from './analytics-schemas-file.js'
 import { writeFileInDir } from './file-writer.js'
+import { findSourceFiles } from './find-source-files.js'
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs']
 
@@ -146,5 +153,69 @@ export const repairStaleLeaves = async (
         packageMappings,
       })
     )
+  }
+}
+
+const SCENARIO_DEFINER =
+  /\bpikku(?:(?:Platform|Addon)?ScenarioStep|ScenarioHook|Scenario|Feature)\b/
+
+const mentionsScenarioDefiner = async (
+  rootDir: string,
+  sourceDirs: string[],
+  ignoreFiles: string[]
+): Promise<boolean> =>
+  (await findSourceFiles(rootDir, sourceDirs, ignoreFiles)).some((file) =>
+    SCENARIO_DEFINER.test(readFileSync(file, 'utf8'))
+  )
+
+/**
+ * Replaces a stub scenario barrel with the full one wherever `@pikku/test`
+ * resolves. An inspection imports the step files, so a stub left by an earlier
+ * run, from before the project's first step, fails every one of them and the run
+ * never reaches the step that would rewrite it. `pikku all` settles which barrel
+ * stays. From a root, the main package's barrel is the one its steps import.
+ *
+ * Only where a source file names a scenario definer: rewriting the stub of a
+ * project with none makes the pass that restores it cost another inspection.
+ */
+export const repairStubScenarioBarrel = async (
+  logger: CLILogger,
+  config: ScenarioBarrelConfig & {
+    outDir: string
+    mainPackage?: { dir: string }
+    rootDir: string
+    sourceDirs: string[]
+    ignoreFiles?: string[]
+  }
+): Promise<void> => {
+  const barrels = new Set([config.scenarioTypesFile])
+  if (config.mainPackage) {
+    barrels.add(
+      join(
+        config.mainPackage.dir,
+        '.pikku',
+        relative(config.outDir, config.scenarioTypesFile)
+      )
+    )
+  }
+  const stubs = [...barrels].filter(
+    (barrel) =>
+      existsSync(barrel) &&
+      isScenarioStubBarrel(readFileSync(barrel, 'utf8')) &&
+      needsFullScenarioBarrel(false, true, dirname(barrel))
+  )
+  if (
+    stubs.length === 0 ||
+    !(await mentionsScenarioDefiner(
+      config.rootDir,
+      config.sourceDirs,
+      config.ignoreFiles ?? []
+    ))
+  ) {
+    return
+  }
+  for (const barrel of stubs) {
+    logger.debug(`• Rewriting stub ${barrel}`)
+    await writeFileInDir(logger, barrel, serializeProjectScenarioTypes(config))
   }
 }

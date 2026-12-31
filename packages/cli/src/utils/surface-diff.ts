@@ -1,6 +1,6 @@
 import { normalize } from './meta-diff.js'
 import { diffSchema, type SchemaChange } from './schema-diff.js'
-import type { Surface, WiringCategory } from './surface.js'
+import type { Surface, SurfaceFunction, WiringCategory } from './surface.js'
 
 /**
  * Turn two surfaces into the release verdict and the reasons behind it.
@@ -13,7 +13,7 @@ import type { Surface, WiringCategory } from './surface.js'
 
 export type Verdict = 'major' | 'minor' | 'patch'
 export type ChangeKind = 'function' | WiringCategory
-export type ChangeStatus = 'added' | 'removed' | 'modified'
+export type ChangeStatus = 'added' | 'removed' | 'modified' | 'deprecated'
 
 export interface SurfaceChange {
   kind: ChangeKind
@@ -36,6 +36,7 @@ export interface SurfaceChanges {
     added: number
     removed: number
     modified: number
+    deprecated: number
   }
   changes: SurfaceChange[]
 }
@@ -46,22 +47,119 @@ const STATUS_ORDER: Record<ChangeStatus, number> = {
   removed: 0,
   modified: 1,
   added: 2,
+  deprecated: 3,
 }
 
 const describe = (change: SchemaChange, side: 'input' | 'output') =>
   `${side}${change.path ? `.${change.path}` : ''}: ${change.reason}`
 
 /**
- * Published versions are immutable, so a function id that vanished from the
- * source is still being served while the manifest records it — that is a `@vN`
- * bump, not a removal.
+ * The same version of a function under another id: pinning `getUser` as
+ * `getUser@v1` moves it, it does not remove it. Only the code counts.
+ * `versions.pikku.json` remembers every version there ever was, whether or not
+ * anything still serves it.
  */
-function stillPublished(
+function sameVersion(
   surface: Surface,
-  key: string,
-  version: number
-): boolean {
-  return (surface.publishedVersions[key] ?? []).includes(version)
+  { key, version }: SurfaceFunction
+): string | undefined {
+  return Object.keys(surface.functions).find((id) => {
+    const fn = surface.functions[id]!
+    return fn.key === key && fn.version === version
+  })
+}
+
+const newestVersion = (
+  surface: Surface,
+  key: string
+): [string, number] | null =>
+  Object.entries(surface.functions).reduce<[string, number] | null>(
+    (newest, [id, fn]) =>
+      fn.key === key && fn.version > (newest?.[1] ?? 0)
+        ? [id, fn.version]
+        : newest,
+    null
+  )
+
+/** Versions that still work, and got a newer one next to them in this release. */
+function diffDeprecations(
+  before: Surface,
+  after: Surface,
+  changes: SurfaceChange[]
+): void {
+  for (const [id, fn] of Object.entries(after.functions)) {
+    const newest = newestVersion(after, fn.key)
+    if (!newest || newest[1] <= fn.version) continue
+    if (!sameVersion(before, fn)) continue
+    if ((newestVersion(before, fn.key)?.[1] ?? 0) > fn.version) continue
+    changes.push({
+      kind: 'function',
+      id,
+      status: 'deprecated',
+      breaking: false,
+      platform: fn.platform === true,
+      reasons: [`still works, replaced by ${newest[0]}`],
+    })
+  }
+}
+
+/** What moving a caller from one function's contract to another's means for that caller. */
+function diffContract(
+  before: Surface,
+  after: Surface,
+  previous: SurfaceFunction,
+  current: SurfaceFunction
+): { breaking: boolean; reasons: string[] } {
+  const reasons: string[] = []
+  let breaking = false
+
+  const pairs = [
+    {
+      side: 'input' as const,
+      before: previous.inputSchemaName,
+      after: current.inputSchemaName,
+    },
+    {
+      side: 'output' as const,
+      before: previous.outputSchemaName,
+      after: current.outputSchemaName,
+    },
+  ]
+
+  let unresolved = false
+  for (const pair of pairs) {
+    const beforeSchema = pair.before ? before.schemas[pair.before] : undefined
+    const afterSchema = pair.after ? after.schemas[pair.after] : undefined
+    // A named schema whose body did not travel with the snapshot cannot be
+    // compared; fall through to the hash so it is never silently "unchanged".
+    if (
+      (pair.before && beforeSchema === undefined) ||
+      (pair.after && afterSchema === undefined)
+    ) {
+      unresolved = true
+      continue
+    }
+    for (const change of diffSchema(beforeSchema, afterSchema, pair.side)) {
+      if (change.breaking) breaking = true
+      reasons.push(describe(change, pair.side))
+    }
+  }
+
+  if (
+    unresolved &&
+    previous.contractHash !== undefined &&
+    current.contractHash !== undefined &&
+    previous.contractHash !== current.contractHash
+  ) {
+    // The contract moved but the schemas were not available to say how.
+    // Treating that as compatible would be a guess in the unsafe direction.
+    breaking = true
+    reasons.push(
+      'contract hash changed, and the schemas were not available to determine whether it is breaking'
+    )
+  }
+
+  return { breaking, reasons }
 }
 
 function diffFunctions(
@@ -76,26 +174,27 @@ function diffFunctions(
 
   for (const id of [...ids].sort()) {
     const previous = before.functions[id]
-    const current = after.functions[id]
+    const movedTo =
+      previous && !after.functions[id]
+        ? sameVersion(after, previous)
+        : undefined
+    const current = after.functions[movedTo ?? id]
 
     if (previous && !current) {
-      const superseded = stillPublished(after, previous.key, previous.version)
       changes.push({
         kind: 'function',
         id,
         status: 'removed',
-        breaking: !superseded,
+        breaking: true,
         platform: previous.platform === true,
-        reasons: [
-          superseded
-            ? `no longer in the source, but v${previous.version} is still published in versions.pikku.json`
-            : 'function removed',
-        ],
+        reasons: ['function removed'],
       })
       continue
     }
 
     if (!previous && current) {
+      const movedFrom = sameVersion(before, current)
+      if (movedFrom && !after.functions[movedFrom]) continue
       const priorVersions = before.publishedVersions[current.key] ?? []
       changes.push({
         kind: 'function',
@@ -114,59 +213,11 @@ function diffFunctions(
 
     if (!previous || !current) continue
 
-    const reasons: string[] = []
-    let breaking = false
-
-    const pairs = [
-      {
-        side: 'input' as const,
-        before: previous.inputSchemaName,
-        after: current.inputSchemaName,
-      },
-      {
-        side: 'output' as const,
-        before: previous.outputSchemaName,
-        after: current.outputSchemaName,
-      },
-    ]
-
-    let unresolved = false
-    for (const pair of pairs) {
-      const beforeSchema = pair.before ? before.schemas[pair.before] : undefined
-      const afterSchema = pair.after ? after.schemas[pair.after] : undefined
-      // A named schema whose body did not travel with the snapshot cannot be
-      // compared; fall through to the hash so it is never silently "unchanged".
-      if (
-        (pair.before && beforeSchema === undefined) ||
-        (pair.after && afterSchema === undefined)
-      ) {
-        unresolved = true
-        continue
-      }
-      for (const change of diffSchema(beforeSchema, afterSchema, pair.side)) {
-        if (change.breaking) breaking = true
-        reasons.push(describe(change, pair.side))
-      }
-    }
-
-    if (
-      unresolved &&
-      previous.contractHash !== undefined &&
-      current.contractHash !== undefined &&
-      previous.contractHash !== current.contractHash
-    ) {
-      // The contract moved but the schemas were not available to say how.
-      // Treating that as compatible would be a guess in the unsafe direction.
-      breaking = true
-      reasons.push(
-        'contract hash changed, and the schemas were not available to determine whether it is breaking'
-      )
-    }
-
+    const { breaking, reasons } = diffContract(before, after, previous, current)
     if (reasons.length > 0) {
       changes.push({
         kind: 'function',
-        id,
+        id: movedTo ?? id,
         status: 'modified',
         breaking,
         platform: current.platform === true,
@@ -185,6 +236,46 @@ const isPlatform = (meta: unknown): boolean =>
   !!meta &&
   typeof meta === 'object' &&
   (meta as { platform?: boolean }).platform === true
+
+/** Every function a wiring runs, by where in the wiring it is named. */
+function wiredFunctions(
+  meta: unknown,
+  path = '',
+  found: Record<string, string> = {}
+): Record<string, string> {
+  if (!meta || typeof meta !== 'object') return found
+  for (const [key, value] of Object.entries(meta)) {
+    if (key === 'pikkuFuncId' && typeof value === 'string') found[path] = value
+    else wiredFunctions(value, `${path}/${key}`, found)
+  }
+  return found
+}
+
+/** The wiring with each function named by key and version, so pinning one is no change. */
+const withStableIds = (meta: unknown, surface: Surface): string =>
+  JSON.stringify(normalize(meta), (key, value) => {
+    const fn = key === 'pikkuFuncId' ? surface.functions[value] : undefined
+    return fn ? `${fn.key}@v${fn.version}` : value
+  })
+
+/** Why callers of a wiring that now runs another function would break. */
+function brokenCallers(
+  before: Surface,
+  after: Surface,
+  previous: unknown,
+  current: unknown
+): string[] {
+  const now = wiredFunctions(current)
+  return Object.entries(wiredFunctions(previous)).flatMap(([path, id]) => {
+    const nextId = now[path]
+    const from = before.functions[id]
+    const to = nextId ? after.functions[nextId] : undefined
+    if (!from || !to) return []
+    if (from.key === to.key && from.version === to.version) return []
+    const { breaking, reasons } = diffContract(before, after, from, to)
+    return breaking ? [`now runs ${nextId}: ${reasons.join(', ')}`] : []
+  })
+}
 
 function diffWirings(
   before: Surface,
@@ -224,22 +315,26 @@ function diffWirings(
           reasons: [`${category} wiring added`],
         })
       } else if (
-        JSON.stringify(normalize(previous[id])) !==
-        JSON.stringify(normalize(current[id]))
+        withStableIds(previous[id], before) !==
+        withStableIds(current[id], after)
       ) {
-        // Requiring a session on something that did not is the one wiring-level
-        // change that shuts out existing callers outright.
+        // Existing callers are shut out by a session they did not need before,
+        // or by a function whose contract they do not meet.
         const closed = !authRequired(previous[id]) && authRequired(current[id])
+        const broken = brokenCallers(before, after, previous[id], current[id])
         changes.push({
           kind: category,
           id,
           status: 'modified',
-          breaking: closed,
+          breaking: closed || broken.length > 0,
           platform: isPlatform(current[id]),
           reasons: [
-            closed
-              ? `${category} wiring now requires authentication`
-              : `${category} wiring changed`,
+            ...(closed
+              ? [`${category} wiring now requires authentication`]
+              : broken.length > 0
+                ? []
+                : [`${category} wiring changed`]),
+            ...broken,
           ],
         })
       }
@@ -254,6 +349,7 @@ export function computeSurfaceDiff(
 ): SurfaceChanges {
   const changes: SurfaceChange[] = []
   diffFunctions(before, after, changes)
+  diffDeprecations(before, after, changes)
   diffWirings(before, after, changes)
 
   changes.sort(
@@ -269,6 +365,7 @@ export function computeSurfaceDiff(
     added: changes.filter((c) => c.status === 'added').length,
     removed: changes.filter((c) => c.status === 'removed').length,
     modified: changes.filter((c) => c.status === 'modified').length,
+    deprecated: changes.filter((c) => c.status === 'deprecated').length,
   }
 
   const verdict: Verdict =

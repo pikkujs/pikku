@@ -32,7 +32,7 @@ export const addonUiFiles = (name: string): Record<string, string> => {
           './.pikku/*': './dist/.pikku/addon/*',
           './screens/*': './dist/src/screens/*.js',
         },
-        files: ['dist', 'messages', 'agents', 'skills'],
+        files: ['dist', 'messages', 'agents', 'skills', 'i18n'],
         studio: {
           addon: name,
           ui: './src',
@@ -61,7 +61,11 @@ export const addonUiFiles = (name: string): Record<string, string> => {
         $schema:
           'https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json',
         tsconfig: './tsconfig.json',
-        addon: { displayName: title, description: `${title} for Pikku Studio` },
+        addon: {
+          extension: 'embedded',
+          displayName: title,
+          description: `${title} for Pikku Studio`,
+        },
       },
       null,
       2

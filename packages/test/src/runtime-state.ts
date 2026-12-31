@@ -1,4 +1,6 @@
-import { getAllPackageStates } from '@pikku/core/state'
+import type { TestContext } from 'node:test'
+import type { OutboundAdapter } from '@pikku/core/messaging'
+import { getAllPackageStates, pikkuState } from '@pikku/core/state'
 import { resetFeatures } from './scenario/feature.js'
 
 /**
@@ -36,4 +38,16 @@ export const clearPikkuRuntimeState = (): void => {
   for (const packageState of getAllPackageStates().values()) {
     packageState.package.singletonServices = null
   }
+}
+
+/** Replace the app's outbound providers for one test. Tests sharing state must run serially. */
+export function setTestMessagingProviders(
+  t: Pick<TestContext, 'after'>,
+  providers: Record<string, OutboundAdapter>
+): void {
+  const prior = pikkuState(null, 'messaging', 'providers')
+  t.after(() => {
+    pikkuState(null, 'messaging', 'providers', prior)
+  })
+  pikkuState(null, 'messaging', 'providers', new Map(Object.entries(providers)))
 }

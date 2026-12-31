@@ -15,6 +15,15 @@
 //   node scripts/npm-trust-publishers.mjs --dry-run   # print the plan
 //   node scripts/npm-trust-publishers.mjs             # apply it
 //   node scripts/npm-trust-publishers.mjs --list      # show current state
+//   node scripts/npm-trust-publishers.mjs --reset --only=<pkg>,<pkg>
+//                                                     # recreate expired entries
+//
+// A NEW entry expires unless its package completes a successful publish within
+// 2 days of the entry being created (docs.npmjs.com/trusted-publishers). The
+// first publish validates it, and a validated entry keeps working. So create
+// or recreate entries only for packages the next Publish run will publish, and
+// only shortly before it runs. The npm website shows an expired entry as
+// "Expired"; `npm trust list` does not show the status at all.
 //
 // Every mode reads the current configuration from the registry first, so even
 // `--dry-run` needs to be logged in.
@@ -53,6 +62,18 @@ const argv = process.argv.slice(2)
 const args = new Set(argv)
 const dryRun = args.has('--dry-run')
 const list = args.has('--list')
+// `--reset` revokes this repo's publish.yml entry and creates it again, for an
+// entry that expired before its first publish. An expired entry still shows
+// in `npm trust list`, so the normal run reads it as correct and skips it,
+// while the registry refuses the token exchange and `npm publish` dies on
+// ENEEDAUTH. That hit react-email, guard, vite and addon-altcha: their entries
+// were created, then every release of them was published by hand, so none
+// was ever validated.
+//
+// It needs `--only`. Resetting a validated entry replaces it with one that
+// expires in 2 days unless that package publishes, so a reset of every
+// package would take trusted publishing away from all the ones that do not.
+const reset = args.has('--reset')
 const otp = argv.find((a) => a.startsWith('--otp='))?.slice('--otp='.length)
 // Through the environment rather than the command line. Each `npm trust`
 // subcommand declares the flags it accepts and `otp` is not among them, so
@@ -186,6 +207,13 @@ const only = argv
   .split(',')
   .filter(Boolean)
 
+if (reset && !only) {
+  console.error(
+    '--reset needs --only=<pkg>,...: a recreated entry expires in 2 days unless its package publishes.'
+  )
+  process.exit(1)
+}
+
 if (only) {
   const unknown = only.filter((name) => !names.includes(name))
   if (unknown.length) {
@@ -229,39 +257,42 @@ for (const name of names) {
   const stale = existing.filter(obsolete)
   const alreadyCorrect = existing.some(wanted)
 
-  if (alreadyCorrect && stale.length === 0) {
+  if (!reset && alreadyCorrect && stale.length === 0) {
     console.log(`${name}: already ${REPO}/${WORKFLOW}`)
     continue
   }
 
-  // Add first, revoke second. The two calls are separate requests inside a 2FA
-  // window that can expire between them, and of the two orders only this one
-  // fails safe: the package is briefly trusted by both workflows, rather than
-  // briefly trusted by none.
-  const plan = [
-    ...(alreadyCorrect
-      ? []
-      : [
-          [
-            'trust',
-            'github',
-            name,
-            '--file',
-            WORKFLOW,
-            '--repo',
-            REPO,
-            '--allow-publish',
-            '--yes',
-          ],
-        ]),
-    ...stale.map((config) => [
-      'trust',
-      'revoke',
-      name,
-      '--id',
-      String(config.id),
-    ]),
+  const add = [
+    'trust',
+    'github',
+    name,
+    '--file',
+    WORKFLOW,
+    '--repo',
+    REPO,
+    '--allow-publish',
+    '--yes',
   ]
+  const revoke = (config) => [
+    'trust',
+    'revoke',
+    name,
+    '--id',
+    String(config.id),
+  ]
+
+  // Normally add first, revoke second. The two calls are separate requests
+  // inside a 2FA window that can expire between them, and of the two orders
+  // only this one fails safe: the package is briefly trusted by both
+  // workflows, rather than briefly trusted by none.
+  //
+  // A reset revokes every entry of this repo's first, then adds: the new
+  // entry is identical to the old one, and npm refuses a duplicate. If the
+  // window closes in between, the package has no entry at all; `--from`
+  // re-reads it, finds nothing to revoke and adds it.
+  const plan = reset
+    ? [...existing.filter((c) => wanted(c) || obsolete(c)).map(revoke), add]
+    : [...(alreadyCorrect ? [] : [add]), ...stale.map(revoke)]
 
   if (dryRun) {
     for (const step of plan) console.log(`npm ${step.join(' ')}`)
@@ -283,7 +314,7 @@ if (resumeAt) {
   console.error(`\nStopped at ${resumeAt} — the one-time password expired.`)
   console.error(
     'Re-run with a fresh code, from where this one stopped:\n' +
-      `  node scripts/npm-trust-publishers.mjs --from=${resumeAt} --otp=<code>\n` +
+      `  node scripts/npm-trust-publishers.mjs${reset ? ' --reset' : ''}${only ? ` --only=${only.join(',')}` : ''} --from=${resumeAt} --otp=<code>\n` +
       '\nInspect or clear a single package by hand with:\n' +
       '  npm trust list <pkg>\n' +
       '  npm trust revoke <pkg> --id <trust-id>'

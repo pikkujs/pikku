@@ -70,6 +70,12 @@ export const ThreadDeleted = z.object({ deleted: z.boolean() })
 import { pikkuSessionlessFunc } from '${leaf('function')}'
 import { pikkuPermission } from '${leaf('auth')}'
 import { MissingServiceError } from '@pikku/core/errors'
+import type {
+  AgentContentPart,
+  AgentMessage,
+  AgentThread,
+} from '@pikku/core/agent'
+import type { JSONValue } from '@pikku/core/utils'
 import { defineHTTPRoutes, wireHTTPRoutes } from '${leaf('http')}'
 import {
   AgentCall,
@@ -137,6 +143,26 @@ export const agentResumeCaller = pikkuSessionlessFunc({
   },
 })
 
+/**
+ * What storage gives back, typed as the JSON it was stored as: the schema of
+ * these endpoints is generated from it.
+ */
+export type JSONObject = Record<string, JSONValue>
+// Exported because the schema generator cannot read a type that is not.
+export type StoredPart =
+  | Exclude<AgentContentPart, { type: 'data' | 'generative-ui' }>
+  | { type: 'data'; name: string; data: JSONValue }
+  | { type: 'generative-ui'; spec: JSONValue }
+export type StoredThread = Omit<AgentThread, 'metadata'> & {
+  metadata?: JSONObject
+}
+export type StoredMessage = Omit<AgentMessage, 'content' | 'toolCalls'> & {
+  content?: string | StoredPart[]
+  toolCalls?: (Omit<NonNullable<AgentMessage['toolCalls']>[number], 'args'> & {
+    args: JSONObject
+  })[]
+}
+
 export const getAgentThreads = pikkuSessionlessFunc({
   tags: ['pikku', 'pikku:agent'],
   input: ThreadsQuery,
@@ -145,18 +171,18 @@ export const getAgentThreads = pikkuSessionlessFunc({
     'Returns the caller\\'s AI agent threads from storage. Accepts optional filters: agentName, resourceId, limit, and offset for pagination.',
   expose: true,
   auth: true,
-  func: async ({ agentRunService }, input, { session }) => {
+  func: async ({ agentRunService }, input, { session }): Promise<StoredThread[]> => {
     if (!agentRunService) throw new MissingServiceError('agentRunService is required')
 
     // \`owners\` is an authorization constraint derived from the session, never
     // from input — \`resourceId\` remains a caller-supplied filter within it.
-    return await agentRunService.listThreads({
+    return (await agentRunService.listThreads({
       agentName: input?.agentName,
       resourceId: input?.resourceId,
       owners: threadOwnerConstraint(session),
       limit: input?.limit,
       offset: input?.offset,
-    })
+    })) as StoredThread[]
   },
 })
 
@@ -169,9 +195,11 @@ export const getAgentThreadMessages = pikkuSessionlessFunc({
   expose: true,
   auth: true,
   permissions: { owner: isThreadOwner },
-  func: async ({ agentRunService }, input) => {
+  func: async ({ agentRunService }, input): Promise<StoredMessage[]> => {
     if (!agentRunService) throw new MissingServiceError('agentRunService is required')
-    return await agentRunService.getThreadMessages(input.threadId)
+    return (await agentRunService.getThreadMessages(
+      input.threadId
+    )) as StoredMessage[]
   },
 })
 

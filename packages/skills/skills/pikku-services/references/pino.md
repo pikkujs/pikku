@@ -1,10 +1,9 @@
 # Pikku Pino (Structured Logging)
 
-
 ## Installation
 
 ```bash
-yarn add @pikku/pino
+bun add @pikku/pino
 ```
 
 ## API Reference

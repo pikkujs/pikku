@@ -8,15 +8,25 @@ import {
   computeDeclaredTablesDrift,
 } from '../db/local-db.js'
 import { wiredAddons } from '../db/addon-declarations.js'
-import { loadUserConfigForDb } from './db-shared.js'
+import { worktreeOwnsDatabase } from '../ci/ownership.js'
+import { loadRunningDbConfig, loadUserConfigForDb } from './db-shared.js'
+import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 export const dbMigrate = pikkuSessionlessFunc<
-  { localOnly?: boolean; allowDestructive?: boolean },
+  {
+    localOnly?: boolean
+    allowDestructive?: boolean
+    allowDestructiveInside?: string
+  },
   void
 >({
   remote: true,
-  func: async ({ logger, config, getInspectorState }, data) => {
-    const userConfig = await loadUserConfigForDb({ config, logger })
+  func: async ({ logger, config, getInspectorState, variables }, data) => {
+    // CI unsets DATABASE_URL, but bun reads it back from `.env`. `--localOnly` is
+    // the project's own database either way.
+    const userConfig = data?.localOnly
+      ? await loadUserConfigForDb({ config, logger })
+      : await loadRunningDbConfig({ config, logger, variables })
     if (!userConfig) return
 
     const resolved = resolveDb(
@@ -28,16 +38,20 @@ export const dbMigrate = pikkuSessionlessFunc<
     )
     if (!resolved) {
       logger.error(
-        'pikku db migrate: no database configured — set sqliteDb, postgresUrl or mysqlUrl in your createConfig.'
+        'pikku db migrate: no database configured — set sqliteDb or postgresUrl in your createConfig.'
       )
       throw new Error('no database configured')
     }
 
     if (data?.localOnly) assertLocalDatabase(resolved)
 
+    await repairStubScenarioBarrel(logger, config)
     const addons = wiredAddons(await getInspectorState())
     const { migrate, codegen, zod } = await migrateAndCodegen(resolved, {
-      allowDestructive: data?.allowDestructive,
+      allowDestructive:
+        data?.allowDestructive ||
+        (!!data?.allowDestructiveInside &&
+          worktreeOwnsDatabase(resolved, data.allowDestructiveInside)),
       addons,
     })
 

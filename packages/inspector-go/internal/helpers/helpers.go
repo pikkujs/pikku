@@ -2,7 +2,7 @@
 // outside inspect(): collectSurface, readJsxLiteralText, readModuleSpecifiers,
 // readTsconfigOutDir, the `pikku mocks` stub scan, and the source scans and
 // edits @pikku/code-edit and @pikku/n8n-import run (readSyntaxErrors,
-// scanMessageUsage, readJsxProps, writeJsxProp, writeJsxStyle, findPikkuCall,
+// scanMessageUsage, readJsxProps, writeJsxProp, findPikkuCall,
 // readImports). Each method takes JSON
 // params and returns a JSON-encodable result, so the same table backs the
 // one-shot subcommands and `serve`.
@@ -63,11 +63,6 @@ type writeJsxPropParams struct {
 	Value any    `json:"value"`
 }
 
-type writeJsxStyleParams struct {
-	jsxPosition
-	Styles []sourcescan.StyleEntry `json:"styles"`
-}
-
 type findPikkuCallParams struct {
 	Content      string `json:"content"`
 	ExportedName string `json:"exportedName"`
@@ -116,11 +111,11 @@ type scanHooksParams struct {
 var Methods = []string{
 	"collectSurface",
 	"readJsxLiteralText", "readJsxLiteralTextBatch",
-	"readModuleSpecifiers", "readModuleSpecifiersBatch",
+	"readModuleSpecifiers", "readModuleSpecifiersBatch", "readModuleBindingsBatch",
 	"readTsconfigOutDir",
 	"scanFrontend", "scanHooks",
 	"readSyntaxErrors", "scanMessageUsage",
-	"readJsxProps", "writeJsxProp", "writeJsxStyle",
+	"readJsxProps", "writeJsxProp",
 	"findPikkuCall", "readImports", "findWireRemoteAddonLiterals",
 	"scanAsI18nArguments", "scanAsI18nStubs", "scanSepArguments",
 	"scanJsxLiteralText", "scanJsxLiteralProps", "scanStringLiteralCopy",
@@ -159,10 +154,6 @@ func Dispatch(method string, params json.RawMessage) (any, *Error) {
 	res, err := dispatch(method, params)
 	if err == nil {
 		return res, nil
-	}
-	var jsxStyle *sourcescan.JsxStyleError
-	if errors.As(err, &jsxStyle) {
-		return nil, &Error{Name: "JsxStyleError", Message: jsxStyle.Message}
 	}
 	var snippet *surface.UnknownSnippetError
 	if errors.As(err, &snippet) {
@@ -208,6 +199,16 @@ func dispatch(method string, params json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return nonNil(sourcescan.ReadModuleSpecifiers(p.FileName, p.Content)), nil
+	case "readModuleBindingsBatch":
+		var p batch
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		out := make([][]sourcescan.ModuleBinding, len(p.Files))
+		for i, f := range p.Files {
+			out[i] = sourcescan.ReadModuleBindings(f.FileName, f.Content)
+		}
+		return out, nil
 	case "readModuleSpecifiersBatch":
 		var p batch
 		if err := decode(params, &p); err != nil {
@@ -248,12 +249,6 @@ func dispatch(method string, params json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return sourcescan.WriteJsxProp(p.Source, p.Line, p.Col, p.Name, p.Value), nil
-	case "writeJsxStyle":
-		var p writeJsxStyleParams
-		if err := decode(params, &p); err != nil {
-			return nil, err
-		}
-		return sourcescan.WriteJsxStyle(p.Source, p.Line, p.Col, p.Styles)
 	case "findWireRemoteAddonLiterals":
 		var p sourceFile
 		if err := decode(params, &p); err != nil {

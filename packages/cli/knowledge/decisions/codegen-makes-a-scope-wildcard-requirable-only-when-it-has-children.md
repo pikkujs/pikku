@@ -7,7 +7,7 @@ tags: cli, scopes, codegen
 
 # Codegen makes a wildcard requirable only for a scope that has children, and never the bare star
 
-`serializeScopesTypes` writes the `ScopeId` union (`packages/cli/src/functions/wirings/scopes/serialize-scopes-types.ts:19`). Every declared id is a member (`:28-29`). A wildcard form is added only for ids that have a descendant. `hasChildren` looks for an id that starts with `${id}:` (`:25-26`), and `ids.filter(hasChildren).map((id) => \`${id}:*\`)` (`:30`) is the only place a wildcard is produced. A bare `*` is never produced.
+`serializeScopesTypes` writes the `ScopeId` union (`packages/cli/src/functions/wirings/scopes/serialize-scopes-types.ts:19`). Every declared id is a member (`:28-29`). A wildcard form is added only for ids that have a descendant. `hasChildren` looks for an id that starts with `${id}:` (`:25-26`), and `ids.filter(hasChildren).map((id) => \`${id}:_\`)` (`:30`) is the only place a wildcard is produced. A bare `_` is never produced.
 
 The doc comment gives the rule and its reason: `admin:*` is requirable when `admin` has children, and a leaf's wildcard "would grant nothing beyond the leaf itself, so it is omitted" (`:13-17`). The generated type comment says a `:*` entry requires the scope and all of its descendants (`:59-61`).
 

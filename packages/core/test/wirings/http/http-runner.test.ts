@@ -307,6 +307,14 @@ describe('setSession from middleware', () => {
     )
   })
 
+  test('a broken escape in a path parameter is answered with 400', async () => {
+    wireWith('users/:id', [])
+
+    const result = await fetch(new Request('http://localhost/users/%'))
+
+    assert.strictEqual(result.status, 400)
+  })
+
   test('setInitialSession reaches the function body without persisting or re-issuing', async () => {
     const seen = wireWith('restore', [COOKIE])
 
@@ -571,6 +579,31 @@ describe('http-runner helpers', () => {
     assert.equal(response.jsonBody, undefined)
   })
 
+  test('HTTP middleware observes a returned error Response before the body is written', async () => {
+    setRouteMeta('/unavailable')
+    let observed: number | undefined
+    const captureStatus: CorePikkuMiddleware = async (_, wire, next) => {
+      await next()
+      observed = wire.http?.response?.statusCode
+    }
+    wireHTTP({
+      route: '/unavailable',
+      method: 'get',
+      auth: false,
+      middleware: [captureStatus],
+      func: { func: async () => new Response('unavailable', { status: 503 }) },
+    })
+    httpRouter.initialize()
+
+    const result = await pikkuFetch(
+      new Request('https://example.com/unavailable')
+    )
+    const response = result.toResponse()
+    assert.equal(observed, 503)
+    assert.equal(response.status, 503)
+    assert.equal(await response.text(), 'unavailable')
+  })
+
   test('fetchData applies native Response results', async () => {
     setRouteMeta('/native-response')
     wireHTTP({
@@ -624,6 +657,31 @@ describe('http-runner helpers', () => {
     assert.equal(response.headersMap.get('Cache-Control'), 'no-cache')
     assert.equal(response.closed, true)
     assert.equal(response.bufferBody, JSON.stringify({ hello: 'world' }))
+  })
+
+  test('binary data sent on a stream reaches the response as its text', async () => {
+    setRouteMeta('/sse-binary', 'get', { sse: true })
+    const bytes = new TextEncoder().encode('é')
+    wireHTTP({
+      route: '/sse-binary',
+      method: 'get',
+      sse: true,
+      auth: false,
+      func: {
+        func: async (_services, _data, wire) => {
+          await wire.channel.sendBinary(bytes)
+          await wire.channel.sendBinary(bytes.slice().buffer)
+          await wire.channel.send(bytes)
+          await wire.channel.close()
+        },
+      },
+    })
+    httpRouter.initialize()
+
+    const response = new TestResponse()
+    await fetchData(new TestRequest('/sse-binary', 'get'), response)
+
+    assert.deepEqual(response.frames, ['é', 'é', 'é'])
   })
 
   test('a failed pikku-protocol stream ends with error and done frames', async () => {

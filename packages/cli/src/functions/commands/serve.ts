@@ -6,10 +6,13 @@ import { codegenStateFile, runCodegenChild } from './codegen-child.js'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { flattenScopeDefinitions } from '@pikku/core/scope'
 import { resolveScaffoldFeature } from '../../utils/resolve-scaffold-feature.js'
-import { registerOtlpRuns } from '../wirings/otlp/register-otlp-runs.js'
 import { projectScopeDefinitions } from '../wirings/scopes/pikku-command-scopes.js'
 import { flattenSystemRoleDefinitions } from '@pikku/core/role'
-import { ConsoleLogger, InMemoryTriggerSourceStore } from '@pikku/core/services'
+import {
+  ConsoleLogger,
+  InMemoryTriggerSourceStore,
+  LocalSecretService,
+} from '@pikku/core/services'
 import { stopSingletonServices } from '@pikku/core/utils'
 import { onShutdownSignals } from '@pikku/core/lifecycle'
 import { pikkuState } from '@pikku/core/state'
@@ -19,14 +22,9 @@ import {
   VaultSecretService,
   vaultConnectionFromEnv,
 } from '../../utils/vault-secret-service.js'
-import { LocalContent } from '@pikku/core/services/local-content'
 import { InMemorySchedulerService } from '@pikku/schedule'
-import {
-  resolveDb,
-  createKysely,
-  parseDatabaseUrl,
-  type ResolvedDb,
-} from '../db/local-db.js'
+import { resolveDb, createKysely, type ResolvedDb } from '../db/local-db.js'
+import { applyDatabaseUrl } from '../db/database-url.js'
 import {
   loadCreateLocalServices,
   loadUserBootstrap,
@@ -41,23 +39,30 @@ import { composeServerLifecycles } from '@pikku/core/internal/platform-services'
 import { resolveFrontendMount } from './serve-frontend.js'
 import { servedFrontend } from '../../utils/frontend.js'
 import { serverReadyLine } from '../../server/server-ready.js'
-import { createEphemeralContentSigningJWT } from '../../server/content-signing-jwt.js'
 import {
   backendForContent,
-  resolveLocalContentConfig,
+  createLocalContent,
+  largestImageBytes,
 } from '../../server/local-content-config.js'
+import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
 import { disableDevVirtualUserSignIn } from '../../server/virtual-user-sign-in.js'
+import {
+  isLoopbackHost,
+  resolveBindHost,
+  urlHostFor,
+} from '../../utils/bind-address.js'
 import { applyModelAliasOverride } from '../../utils/model-alias-override.js'
 import { assertBackendToServe } from '../../utils/select-backends.js'
 import { resolveProjectVersion } from '../../deploy/build-pipeline.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { asContextStorage, createRuntimeTelemetry } from '@pikku/core/otlp'
+import { asContextStorage, createRuntimeTelemetry } from '@pikku/otel'
 import { createAnalyticsSinks } from '@pikku/core/analytics'
 import { installEventHubDistributor } from '@pikku/core/internal/event-hub'
 
 export const serve = pikkuSessionlessFunc<
   {
     port?: string
+    host?: string
     model?: string
     backend?: string
     platformServices?: string[]
@@ -74,35 +79,19 @@ export const serve = pikkuSessionlessFunc<
       variables,
       devServerRunner,
     },
-    { port, model, backend, platformServices }
+    { port, host, model, backend, platformServices }
   ) => {
     assertBackendToServe(config)
     disableDevVirtualUserSignIn(logger)
     applyModelAliasOverride(logger, model, config.models)
-    // The tracer is always real and writes to the otlpSinks registry; an
-    // endpoint only adds the HTTP exporter as one sink, and PIKKU_TELEMETRY=0 is
-    // the inert case. A non-loopback endpoint throws here, at boot.
-    const telemetry = createRuntimeTelemetry(process.env, {
-      logger: new ConsoleLogger(),
-      serviceName: basename(config.rootDir),
-      version: resolveProjectVersion(config.rootDir),
-      contextStorage: asContextStorage(new AsyncLocalStorage()),
-    })
-    const analyticsSinks = createAnalyticsSinks()
-    // Created before the app's services so a relay can be added from
-    // `createSingletonServices`; the distributor stays here and is reached by
-    // the transports, while services get the publisher and the registry.
-    const { services: eventHubServices } = installEventHubDistributor()
-    const tracing = telemetry.enabled
-      ? {
-          tracer: telemetry.tracer,
-          currentTrace: telemetry.currentTrace,
-          recordSqlText: telemetry.recordSqlText,
-        }
-      : undefined
     const resolvedPort = parseInt(port || '3000', 10)
-    const hostname = 'localhost'
-    const bindHostname = '127.0.0.1'
+    const bindHostname = resolveBindHost(host)
+    const hostname = urlHostFor(bindHostname)
+    if (!isLoopbackHost(bindHostname)) {
+      logger.warn(
+        `pikku serve is listening on ${bindHostname}: anyone who can reach this machine can use the server.`
+      )
+    }
     const pikkuDir = resolve(config.rootDir, config.outDir)
 
     const stateFile = codegenStateFile()
@@ -141,17 +130,31 @@ export const serve = pikkuSessionlessFunc<
       registerScenarioInstrumentation()
     }
 
-    if (
-      resolveScaffoldFeature('otlpRuns', config.scaffold?.otlpRuns).enabled &&
-      telemetry.enabled
-    ) {
-      registerOtlpRuns({
-        otlpSinks: telemetry.otlpSinks,
-        eventHub: eventHubServices.eventHub,
-        serviceName: basename(config.rootDir),
-        logger,
-      })
-    }
+    const requiredServices = inspectorState.serviceAggregation.requiredServices
+    const analyticsSinks = createAnalyticsSinks()
+    // The factory receives the publisher and may return a cluster relay.
+    const { services: eventHubServices, connectClusterRelay } =
+      installEventHubDistributor()
+    const liveRuns =
+      requiredServices.has('otlpLive') ||
+      resolveScaffoldFeature('otlpRuns', config.scaffold?.otlpRuns).enabled
+    // eslint-disable-next-line node/no-process-env -- server bootstrap: the runtime telemetry reads its whole configuration from the environment it is given
+    const telemetry = createRuntimeTelemetry(process.env, {
+      logger: new ConsoleLogger(),
+      serviceName: basename(config.rootDir),
+      version: resolveProjectVersion(config.rootDir),
+      publishRuns: liveRuns
+        ? (topic, batch) => eventHubServices.eventHub.publish(topic, batch)
+        : undefined,
+      contextStorage: asContextStorage(new AsyncLocalStorage()),
+    })
+    const tracing = telemetry.enabled
+      ? {
+          tracer: telemetry.tracer,
+          currentTrace: telemetry.currentTrace,
+          recordSqlText: telemetry.recordSqlText,
+        }
+      : undefined
 
     const configModule = await loadUserModule(pikkuConfigFactory.file)
     const servicesModule = await loadUserModule(singletonServicesFactory.file)
@@ -161,12 +164,8 @@ export const serve = pikkuSessionlessFunc<
 
     const userConfig = await callUserCreateConfig(userCreateConfig, variables)
 
-    const envDatabaseUrl = await variables.get('DATABASE_URL')
-    const effectiveDbConfig = envDatabaseUrl
-      ? parseDatabaseUrl(envDatabaseUrl)
-      : userConfig
     const resolvedDb = resolveDb(
-      effectiveDbConfig,
+      await applyDatabaseUrl(userConfig, variables),
       config.rootDir,
       config.outDir,
       config.runtimeDir,
@@ -177,23 +176,6 @@ export const serve = pikkuSessionlessFunc<
       ? await createKysely(resolvedLocalDb, tracing)
       : undefined
 
-    const localContentConfig = resolveLocalContentConfig({
-      appContent: userConfig.content,
-      rootContent: config.content,
-      backendContent: backendForContent(config.backends, backend, 'pikku serve')
-        .content,
-      rootDir: config.rootDir,
-      runtimeDir: config.runtimeDir,
-      server: `http://${hostname}:${resolvedPort}`,
-    })
-    const contentSigningJWT = createEphemeralContentSigningJWT()
-    const localContent = new LocalContent(
-      localContentConfig,
-      logger,
-      contentSigningJWT
-    )
-
-    const requiredServices = inspectorState.serviceAggregation.requiredServices
     const hasAgents = Object.keys(inspectorState.agents.agentsMeta).length > 0
     const agentRunner =
       hasAgents || requiredServices.has('agentRunner')
@@ -222,9 +204,11 @@ export const serve = pikkuSessionlessFunc<
       userConfig,
       {
         kysely: kysely ?? null,
-        otlpSinks: telemetry.otlpSinks,
+        metrics: telemetry.metrics,
+        ...(telemetry.otlpLive && { otlpLive: telemetry.otlpLive }),
         analyticsSinks,
         logger: telemetry.enabled ? telemetry.logger : new ConsoleLogger(),
+        variables,
         ...(telemetry.enabled ? { tracer: telemetry.tracer } : {}),
         ...(vaultSecrets ? { secrets: vaultSecrets } : {}),
         ...(agentRunner ? { agentRunner } : {}),
@@ -232,7 +216,6 @@ export const serve = pikkuSessionlessFunc<
         schedulerService: new InMemorySchedulerService(),
         triggerSourceStore: new InMemoryTriggerSourceStore(),
         ...eventHubServices,
-        content: localContent,
         getInspectorState,
       },
       {
@@ -256,6 +239,7 @@ export const serve = pikkuSessionlessFunc<
       paths: hostModulePaths,
     } = await loadPlatformServicesOption(platformServices, baseLocalServices, {
       rootDir: config.rootDir,
+      // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
       env: process.env,
       requiredServices: [
         ...new Set([
@@ -265,20 +249,49 @@ export const serve = pikkuSessionlessFunc<
       ],
     })
 
-    const singletonServices = await userCreateSingletonServices(
-      userConfig,
-      localServices
-    )
-    // The runtime's own registries win: the tracer and the analytics fan-out
-    // read these instances, so an app that returned others would lose its sinks,
-    // and the event hub's publisher and registry are the distributor's own.
+    // Built once the platform services have run, as they may hold the secrets.
+    const usesContent =
+      Boolean(config.content || userConfig.content) ||
+      requiredServices.has('content')
+    const ownContent =
+      usesContent && !localServices.content
+        ? await createLocalContent(
+            {
+              appContent: userConfig.content,
+              rootContent: config.content,
+              backendContent: backendForContent(
+                config.backends,
+                backend,
+                'pikku serve'
+              ).content,
+              rootDir: config.rootDir,
+              runtimeDir: config.runtimeDir,
+              server: `http://${hostname}:${resolvedPort}`,
+              imageBytes: largestImageBytes(
+                await loadCollectionDeclaration(config.rootDir).catch(
+                  () => null
+                )
+              ),
+            },
+            logger,
+            localServices.secrets ?? new LocalSecretService(variables)
+          )
+        : undefined
+
+    const singletonServices = await userCreateSingletonServices(userConfig, {
+      ...localServices,
+      ...(ownContent ? { content: ownContent.localContent } : {}),
+    })
     const resolvedServices = {
       ...singletonServices,
-      otlpSinks: telemetry.otlpSinks,
+      tracer: singletonServices.tracer ?? telemetry.tracer,
+      metrics: telemetry.metrics,
+      ...(telemetry.otlpLive && { otlpLive: telemetry.otlpLive }),
       analyticsSinks,
       ...eventHubServices,
       getInspectorState,
     }
+    await connectClusterRelay(resolvedServices.clusterRelay)
     pikkuState(null, 'package', 'singletonServices', resolvedServices)
     resolvedServices.workflowService?.wireQueueWorkers?.()
     wireAgentScorerQueueWorkers()
@@ -307,11 +320,11 @@ export const serve = pikkuSessionlessFunc<
         ...userConfig,
         hostname: bindHostname,
         port: resolvedPort,
-        content: localContentConfig,
+        content: ownContent?.localContentConfig,
         ...(staticMounts.length ? { staticMounts } : {}),
       },
       telemetry.enabled ? telemetry.logger : logger,
-      { contentSigningJWT }
+      { localContent: ownContent?.localContent }
     )
 
     const appLifecycle = await loadLifecycle()
@@ -320,6 +333,8 @@ export const serve = pikkuSessionlessFunc<
       : appLifecycle
 
     await pikkuServer.init()
+    // Starts the cron tasks; without it a scheduled task never runs here.
+    await resolvedServices.schedulerService?.start()
     await lifecycle?.beforeStart?.(resolvedServices)
     await pikkuServer.start()
     await lifecycle?.afterStart?.(resolvedServices)

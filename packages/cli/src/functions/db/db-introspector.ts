@@ -1,5 +1,5 @@
 /**
- * One `CHECK` constraint that restricts a single column, as the database holds
+ * One `CHECK` constraint, as the database holds
  * it. `expression` is the tested condition without the `CHECK` keyword or its
  * outer parentheses, whitespace collapsed (see `normaliseCheck`).
  */
@@ -7,8 +7,6 @@ export interface ColumnCheck {
   /** The constraint's name; empty for one written without a name. */
   name: string
   expression: string
-  /** `false` for a MySQL `NOT ENFORCED` check: held by the table, ignored by the server. Absent means enforced. */
-  enforced?: false
 }
 
 export interface ColumnInfo {
@@ -20,6 +18,8 @@ export interface ColumnInfo {
   defaultValue: string | null
   /** True for virtual or stored generated columns — these are read-only and never inserted. */
   generated?: boolean
+  generationExpression?: string
+  generationStored?: boolean
   /**
    * Underlying DB type name (Postgres `udt_name`). For an enum column `type` is
    * the generic `'USER-DEFINED'`, while `udtName` holds the actual enum type
@@ -33,8 +33,8 @@ export interface ColumnInfo {
    */
   enumValues?: string[]
   /**
-   * The `CHECK` constraints that restrict only this column. Absent when there
-   * are none. A check across several columns belongs to none of them.
+   * Column constraints and named row predicates. A row predicate is recorded
+   * once per table and compared independently of its position.
    */
   checks?: ColumnCheck[]
 }

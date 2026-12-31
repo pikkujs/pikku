@@ -1,7 +1,7 @@
 ---
 type: decision
 title: A scenario database reset is refused unless its target is a loopback host
-description: The scenario reset replaces database rows, so the CLI refuses it for a production environment or a non-loopback API URL, and the baseline capture refuses a non-loopback MySQL or Postgres connection string
+description: The scenario reset replaces database rows, so the CLI refuses it for a production environment or a non-loopback API URL, and the baseline capture refuses a non-loopback Postgres connection string
 tags: cli, scenarios, database, safety
 ---
 
@@ -10,7 +10,7 @@ tags: cli, scenarios, database, safety
 The scenario reset replaces database rows with seed data. Two checks in the CLI guard it.
 
 - In `scenario run`, with `scenarios.reset.enabled` set, the run refuses an environment marked `production` (`packages/cli/src/functions/commands/scenario.ts:498-500`). It also refuses when `isLocalUrl(env.apiUrl)` is false (`scenario.ts:503-507`).
-- In the baseline function in `packages/cli/src/functions/db/scenario-baseline.ts`, the reset refuses when `NODE_ENV` is `production` (`scenario-baseline.ts:77-81`). For a MySQL or Postgres-URL dialect it also refuses when `isLocalUrl` of the connection string is false (`scenario-baseline.ts:89-90`).
+- In the baseline function in `packages/cli/src/functions/db/scenario-baseline.ts`, the reset refuses when `NODE_ENV` is `production` (`scenario-baseline.ts:77-81`). For a Postgres URL it also refuses when `isLocalUrl` of the connection string is false.
 
 `isLocalUrl` is a hostname check against the loopback set (`packages/cli/src/functions/commands/environment.ts:58-71`, the check at `:65-70`).
 

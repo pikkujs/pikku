@@ -1,7 +1,9 @@
+import type { WorkflowQueueConfig } from '@pikku/core/workflow'
+
 /**
  * Serialized types for workflow graphs
  * These are extracted by the inspector and stored as JSON
- * Can be created from code (pikkuWorkflowGraph) or UI
+ * Can be created from code (pikkuFlow) or UI
  */
 
 /**
@@ -76,7 +78,7 @@ export type SerializedNext =
       /** Default target if no conditions match */
       default?: string | string[]
     }
-  // Key-based branching: the running node picks a key via `graph.branch(key)`,
+  // Key-based branching: the running node picks a key via `flow.branch(key)`,
   // routing to `next[key]`. Keys are branch/output identifiers, not predicates.
   | Record<string, string | string[]>
 
@@ -103,7 +105,6 @@ export type FlowType =
   | 'branch'
   | 'parallel'
   | 'fanout'
-  | 'inline'
   | 'switch'
   | 'filter'
   | 'arrayPredicate'
@@ -202,11 +203,10 @@ export const isFlowNode = (node: SerializedGraphNode): node is FlowNode =>
 /**
  * Workflow source type
  * - 'dsl': Pure DSL workflow (pikkuWorkflowFunc) - can be round-tripped to code
- * - 'complex': Complex workflow (pikkuWorkflowComplexFunc) - contains inline steps, not serializable
- * - 'graph': Graph-based workflow (pikkuWorkflowGraph)
- * - 'scenario': Scenario (pikkuScenario) - complex workflow whose steps run as virtual users
+ * - 'graph': Graph-based workflow (pikkuFlow)
+ * - 'scenario': Scenario (pikkuScenario) - a workflow whose steps run as virtual users
  */
-export type WorkflowSourceType = 'dsl' | 'complex' | 'graph' | 'scenario'
+export type WorkflowSourceType = 'dsl' | 'graph' | 'scenario'
 
 /**
  * Serialized workflow graph - the canonical JSON format
@@ -216,7 +216,7 @@ export interface SerializedWorkflowGraph {
   name: string
   /** Pikku function name (for runtime registration) */
   pikkuFuncId: string
-  /** Source type: 'dsl' for pikkuWorkflowFunc, 'graph' for pikkuWorkflowGraph */
+  /** Source type: 'dsl' for pikkuWorkflowFunc, 'graph' for pikkuFlow */
   source: WorkflowSourceType
   /** True for a scenario, so meta readers can tell it from a real workflow */
   scenario?: boolean
@@ -226,6 +226,12 @@ export interface SerializedWorkflowGraph {
   description?: string
   /** Tags for organization */
   tags?: string[]
+  /** Whether the workflow is exposed over the generated routes, when declared */
+  expose?: boolean
+  /** Whether the workflow's routes require a session, when declared */
+  auth?: boolean
+  /** Worker settings for this workflow's orchestrator queue. */
+  queue?: WorkflowQueueConfig
   /** Virtual user names a scenario's steps run as */
   virtualUsers?: string[]
   /** Why a scenario is held out of a default run, stated where it is declared */

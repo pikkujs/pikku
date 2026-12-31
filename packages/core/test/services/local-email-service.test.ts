@@ -16,11 +16,7 @@ test('LocalEmailService logs sent email metadata as JSON', async () => {
       to: 'user@example.com',
       from: 'hello@example.com',
       subject: 'Welcome',
-      template: {
-        name: 'welcome',
-        locale: 'en',
-        data: { userName: 'Yasser' },
-      },
+      text: 'Hello',
     })
   } finally {
     console.info = originalInfo
@@ -33,11 +29,6 @@ test('LocalEmailService logs sent email metadata as JSON', async () => {
   assert.equal(payload.to, 'user@example.com')
   assert.equal(payload.from, 'hello@example.com')
   assert.equal(payload.subject, 'Welcome')
-  assert.deepEqual(payload.template, {
-    name: 'welcome',
-    locale: 'en',
-    data: { userName: 'Yasser' },
-  })
 })
 
 test('LocalEmailService logs htmlLength and textLength for HTML email', async () => {

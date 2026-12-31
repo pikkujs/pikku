@@ -140,6 +140,10 @@ impl JsObj {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     pub fn has(&self, k: &str) -> bool {
         self.entries.iter().any(|(n, _)| n == k)
     }

@@ -91,6 +91,20 @@ export interface CopyFileArgs<
 }
 
 /**
+ * One stored file as a listing reports it. `size` is in bytes and
+ * `lastModified` an ISO 8601 timestamp. `contentType` is the store's own when
+ * it keeps one, otherwise a guess from the key's extension, and absent when the
+ * extension is not known.
+ */
+export interface ContentFileInfo {
+  /** The key, relative to the bucket. */
+  key: string
+  size: number
+  lastModified: string
+  contentType?: string
+}
+
+/**
  * File storage, reached as the `content` service: `async ({ content }) => ...`.
  * A bucket is a name you pick, created by the first write.
  *
@@ -153,4 +167,14 @@ export interface ContentService<TBucket extends string = string> {
     prefix: string,
     visibility?: ContentVisibility
   ): Promise<string[]>
+
+  /**
+   * Like `listFilesByPrefix`, but each entry carries the file's size in bytes,
+   * when it last changed and its content type. Sorted by key.
+   */
+  listFileInfoByPrefix(
+    bucket: TBucket,
+    prefix: string,
+    visibility?: ContentVisibility
+  ): Promise<ContentFileInfo[]>
 }

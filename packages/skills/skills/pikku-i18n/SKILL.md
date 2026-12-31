@@ -48,13 +48,14 @@ use that key rather than searching the source for the text.
 - Writing copy, wiring Paraglide, or adding a language: `references/messages.md`
 - Labelling an enum, status, kind or role value: `references/enum-labels.md`
 - Adding Arabic (or Hebrew, Farsi, Urdu), or writing layout styles: `references/rtl.md`
+- Translating meta (function titles and descriptions, secret and scope names, workflow step names) for Studio or the console: `references/meta.md`
 
 ## Three axes, and a brief usually means only one
 
 "The entire UI is German" is about the product, not the codebase. Reading it as about the codebase is the most expensive mistake here.
 
 - **Identifiers** (function, component, type and file names; tables and columns): always English, nothing changes that.
-- **Meta** (`description` / `name` / `title` authored in code, read back to the team): set by `metaLocale` in `pikku.config.json`.
+- **Meta** (`description` / `name` / `title` authored in code, read back to the team): written in `metaLocale` (`pikku.config.json`); other languages are per-key overrides in `i18n/<locale>.json`, never edits to the code (`references/meta.md`).
 - **Product UI** (every string the app shows a user): set by `messages/<locale>.json` + `defaultLocale`.
 
 `baseLocale` stays `en` whatever language the product speaks: it names the message _source_ catalogue every other locale derives from. Set `defaultLocale` instead.

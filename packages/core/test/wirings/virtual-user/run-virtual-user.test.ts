@@ -561,6 +561,56 @@ describe('budgets and stopping', () => {
     assert.equal(result.stoppedBy, 'budget-steps')
   })
 
+  for (const [rpcName, limit, calls] of [
+    ['createProject', 1, 1],
+    ['createProject', 2, 2],
+    ['listProjects', 1, 2],
+  ] as const) {
+    test(`a double click on ${rpcName} with ${limit} write(s) left sends ${calls} request(s)`, async () => {
+      const target = recordingTarget(() => respond(200, {}))
+      const { llm } = scripted([
+        { kind: 'describe', rpcName },
+        { kind: 'call', rpcName, args: {} },
+        { kind: 'complete' },
+      ])
+      const result = await runVirtualUser({
+        ...base,
+        llm,
+        target,
+        tuning: { repeatRate: 1 },
+        budget: { steps: 4, mutations: limit },
+      })
+      assert.equal(target.calls.length, calls)
+      assert.equal(result.tally.calls, calls)
+      assert.equal(
+        result.tally.mutations,
+        rpcName === 'listProjects' ? 0 : calls
+      )
+    })
+  }
+
+  test('losing the reply cannot restore the write budget', async () => {
+    const target = recordingTarget(() => {
+      throw new Error('connection closed after sending the write')
+    })
+    const { llm } = scripted([
+      { kind: 'describe', rpcName: 'createProject' },
+      { kind: 'call', rpcName: 'createProject', args: {} },
+      { kind: 'call', rpcName: 'createProject', args: {} },
+    ])
+    const result = await runVirtualUser({
+      ...base,
+      llm,
+      target,
+      budget: { steps: 4, mutations: 1 },
+    })
+    assert.equal(target.calls.length, 1)
+    assert.equal(result.stoppedBy, 'budget-mutations')
+    assert.equal(result.tally.calls, 0)
+    assert.equal(result.tally.mutations, 0)
+    assert.equal(result.findings[0]!.kind, 'transport-error')
+  })
+
   test('the mutation budget stops a destructive run before the step budget does', async () => {
     const target = recordingTarget(() => respond(200, {}))
     const { llm } = scripted([
@@ -719,6 +769,41 @@ describe('goals and virtual user', () => {
 })
 
 describe('what a virtual user carries between intents', () => {
+  test('a return reminder follows the interrupted goal, including after completion', async () => {
+    const turns: number[] = []
+    const { llm } = scripted(
+      [IDLE, { kind: 'complete' }, { kind: 'complete' }],
+      (_, messages) =>
+        turns.push(
+          messages.filter((text) => text.includes('pulled away')).length
+        )
+    )
+    await runVirtualUser({
+      ...base,
+      goals: ['review the roadmap', 'check the project name'],
+      tuning: { moves: { continue: 0, suspend: 1, resume: 0, abandon: 0 } },
+      llm,
+      target: recordingTarget(() => respond(200, {})),
+      budget: { steps: 3 },
+    })
+    assert.deepEqual(turns, [0, 0, 1])
+  })
+
+  test('resuming with nowhere to go adds no reminder to the conversation', async () => {
+    const transcript: string[] = []
+    const { llm } = scripted([IDLE, { kind: 'complete' }], (_, messages) =>
+      transcript.push(...messages)
+    )
+    await runVirtualUser({
+      ...base,
+      tuning: { moves: { continue: 0, suspend: 0, resume: 1, abandon: 0 } },
+      llm,
+      target: recordingTarget(() => respond(200, {})),
+      budget: { steps: 2 },
+    })
+    assert.ok(transcript.every((text) => !text.includes('pulled away')))
+  })
+
   test('ids it saw are remembered and offered back', async () => {
     const target = recordingTarget(() => respond(200, { projectId: 'p-42' }))
     const { llm } = scripted([

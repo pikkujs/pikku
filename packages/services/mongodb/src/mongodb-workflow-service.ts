@@ -2,6 +2,7 @@ import type { SerializedError } from '@pikku/core/errors'
 import {
   leaseAttemptsExhausted,
   PikkuWorkflowService,
+  WorkflowRunNotFoundError,
   WorkflowStepFunctionMismatchError,
   WorkflowStepLeaseExpiredError,
   WorkflowStepSupersededError,
@@ -18,9 +19,16 @@ import type {
 } from '@pikku/core/workflow'
 import type { Db, Collection } from 'mongodb'
 import { MongoDBWorkflowRunService } from './mongodb-workflow-run-service.js'
+import {
+  LIVE_RUNS,
+  MongoDBWorkflowStorage,
+  jsonBytes,
+} from './mongodb-workflow-storage.js'
 
 interface WorkflowRunDoc {
   _id: string
+  /** Tells this run from an earlier one that held the same id. */
+  incarnation?: string
   workflow: string
   status: string
   input: any
@@ -32,12 +40,18 @@ interface WorkflowRunDoc {
   deterministic?: boolean
   plannedSteps?: WorkflowPlannedStep[]
   wire: any | null
+  /** What the run and its steps store, counted as they are written. */
+  storedBytes?: number
+  /** `updatedAt - createdAt`, kept at each status change so a listing can sort by it. */
+  durationMs?: number
   createdAt: Date
   updatedAt: Date
 }
 
 interface WorkflowStepDoc {
   _id: string
+  /** The `incarnation` of the run it was inserted for. */
+  incarnation?: string
   workflowRunId: string
   stepName: string
   rpcName: string | null
@@ -100,10 +114,12 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   private steps: Collection<WorkflowStepDoc>
   private stepHistory: Collection<WorkflowStepHistoryDoc>
   private versions: Collection<WorkflowVersionDoc>
+  private storage: MongoDBWorkflowStorage
 
   constructor(db: Db, options: WorkflowServiceOptions) {
     super(options)
     this.runService = new MongoDBWorkflowRunService(db)
+    this.storage = new MongoDBWorkflowStorage(db)
     this.runs = db.collection<WorkflowRunDoc>('workflow_runs')
     this.steps = db.collection<WorkflowStepDoc>('workflow_step')
     this.stepHistory = db.collection<WorkflowStepHistoryDoc>(
@@ -118,6 +134,13 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     await this.runs.createIndex({ workflow: 1 })
     await this.runs.createIndex({ status: 1 })
     await this.runs.createIndex({ createdAt: -1 })
+    await this.runs.createIndex({ workflow: 1, createdAt: -1 })
+    await this.runs.createIndex({ status: 1, createdAt: -1 })
+    await this.runs.createIndex({ workflow: 1, status: 1, createdAt: -1 })
+    await this.runs.createIndex({ workflow: 1, updatedAt: -1 })
+    await this.runs.createIndex({ workflow: 1, durationMs: -1 })
+    // Claimed runs, for the cleanup that finishes an interrupted delete.
+    await this.runs.createIndex({ deletingAt: 1 }, { sparse: true })
 
     await this.steps.createIndex(
       { workflowRunId: 1, stepName: 1 },
@@ -145,10 +168,12 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     options?: {
       deterministic?: boolean
       plannedSteps?: WorkflowPlannedStep[]
+      runId?: string
     }
   ): Promise<string> {
-    const id = crypto.randomUUID()
+    const id = options?.runId ?? crypto.randomUUID()
     const now = new Date()
+    const inputBytes = jsonBytes(input)
 
     await this.runs.insertOne({
       _id: id,
@@ -163,11 +188,33 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       deterministic: options?.deterministic ?? false,
       plannedSteps: options?.plannedSteps ?? [],
       wire,
+      storedBytes: inputBytes,
+      incarnation: crypto.randomUUID(),
+      durationMs: 0,
       createdAt: now,
       updatedAt: now,
     })
+    await this.countStorage(() =>
+      this.storage.add(workflowName, {
+        bytes: inputBytes,
+        runs: 1,
+        written: inputBytes,
+      })
+    )
 
     return id
+  }
+
+  /**
+   * Storage counters are a reading aid: a write to them that fails is
+   * dropped rather than failing the run it was counting.
+   */
+  private async countStorage(write: () => Promise<void>): Promise<void> {
+    try {
+      await write()
+    } catch {
+      // A missed count is corrected by `recountStorage`.
+    }
   }
 
   async getRun(id: string): Promise<WorkflowRun | null> {
@@ -180,16 +227,23 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     output?: any,
     error?: SerializedError
   ): Promise<void> {
-    await this.runs.updateOne(
-      { _id: id },
+    const now = new Date()
+    // An update pipeline, so `durationMs` is computed from the stored start.
+    // A run a delete has claimed is frozen: the write is dropped, so a
+    // compensation that read the run before the claim cannot revive it.
+    await this.runs.updateOne({ _id: id, ...LIVE_RUNS }, [
       {
         $set: {
           status,
-          output: output ?? null,
-          error: error ?? null,
-          updatedAt: new Date(),
+          output: { $literal: output ?? null },
+          error: { $literal: error ?? null },
+          updatedAt: now,
+          durationMs: { $subtract: [now, '$createdAt'] },
         },
-      }
+      },
+    ])
+    await this.countStorage(() =>
+      this.storage.addToRun(id, jsonBytes(output) + jsonBytes(error))
     )
   }
 
@@ -203,10 +257,20 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   ): Promise<StepState> {
     const stepId = crypto.randomUUID()
     const now = new Date()
+    // The step belongs to this run instance, so a cleanup of an earlier run
+    // that held the same id cannot take it.
+    const owner = await this.runs.findOne(
+      { _id: runId, ...LIVE_RUNS },
+      { projection: { incarnation: 1 } }
+    )
+    if (!owner) {
+      throw new WorkflowRunNotFoundError(runId)
+    }
 
     await this.steps.insertOne({
       _id: stepId,
       workflowRunId: runId,
+      ...(owner?.incarnation ? { incarnation: owner.incarnation } : {}),
       stepName,
       rpcName,
       data: data ?? null,
@@ -223,6 +287,24 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     })
 
     await this.insertHistoryRecord(stepId, 1, 'pending')
+    // A cleanup that claimed the run between the read and the insert may
+    // already have swept its children, and the id may even have been reused.
+    // Check again now the step is written: a claim set before this check is
+    // seen here, and one set after it finds the step in its own sweep.
+    const stillOwned = await this.runs.countDocuments(
+      {
+        _id: runId,
+        ...LIVE_RUNS,
+        incarnation: owner.incarnation ?? { $exists: false },
+      } as any,
+      { limit: 1 }
+    )
+    if (stillOwned === 0) {
+      await this.stepHistory.deleteMany({ workflowStepId: stepId })
+      await this.steps.deleteOne({ _id: stepId })
+      throw new WorkflowRunNotFoundError(runId)
+    }
+    await this.countStorage(() => this.storage.addToRun(runId, jsonBytes(data)))
 
     return {
       stepId,
@@ -294,11 +376,16 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   }
 
   protected async setStepScheduledImpl(stepId: string): Promise<void> {
-    await this.steps.updateOne(
-      { _id: stepId },
+    const { matchedCount } = await this.steps.updateOne(
+      { _id: stepId, status: 'pending' },
       { $set: { status: 'scheduled', updatedAt: new Date() } }
     )
-    await this.writeLatestHistory(stepId, 'scheduled')
+    if (matchedCount === 0) return
+    await this.stepHistory.findOneAndUpdate(
+      { workflowStepId: stepId, status: 'pending' },
+      { $set: { status: 'scheduled', scheduledAt: new Date() } as any },
+      { sort: { attempt: -1 } }
+    )
   }
 
   /**
@@ -421,17 +508,23 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       attempt
     )
     await this.writeLatestHistory(stepId, 'succeeded', { result }, attempt)
+    // Stored twice: on the step and on its history attempt.
+    await this.countStorage(() =>
+      this.storage.addToStep(stepId, 2 * jsonBytes(result))
+    )
   }
 
   protected async setStepErrorImpl(
     stepId: string,
-    error: Error,
+    error: Error & { code?: string; status?: number },
     attempt?: number
   ): Promise<void> {
     const serializedError: SerializedError = {
+      name: error.name,
       message: error.message,
       stack: error.stack,
-      code: (error as any).code,
+      ...(error.code !== undefined && { code: error.code }),
+      ...(error.status !== undefined && { status: error.status }),
     }
 
     await this.writeStepOutcome(
@@ -445,6 +538,9 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       'failed',
       { error: serializedError },
       attempt
+    )
+    await this.countStorage(() =>
+      this.storage.addToStep(stepId, 2 * jsonBytes(serializedError))
     )
   }
 
@@ -469,13 +565,15 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
 
   protected async createRetryAttemptImpl(
     stepId: string,
-    status: 'pending' | 'running'
+    status: 'pending' | 'running',
+    retryBudget?: number
   ): Promise<StepState> {
     const row = await this.steps.findOneAndUpdate(
       { _id: stepId },
       {
         $set: {
           status,
+          ...(retryBudget === undefined ? {} : { retries: retryBudget }),
           result: null,
           error: null,
           updatedAt: new Date(),
@@ -648,8 +746,10 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
   }
 
   /**
-   * A `running` step matches only once its lease has lapsed; a null lease —
-   * a step parked on a child run — never does.
+   * A `running` step matches only once its lease has lapsed, or if it never
+   * had one and is parked on no child run (a pass that died before inline
+   * steps took a lease). A step parked on a child run has no lease by design
+   * and never matches.
    */
   private claimFilter(
     stepState: StepState,
@@ -660,7 +760,14 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
       _id: stepState.stepId,
       attempt: stepState.attemptCount,
       status: { $in: from },
-      ...(from.includes('running') ? { leaseExpiresAt: { $lt: now } } : {}),
+      ...(from.includes('running')
+        ? {
+            $or: [
+              { leaseExpiresAt: { $lt: now } },
+              { leaseExpiresAt: null, childRunId: null },
+            ],
+          }
+        : {}),
     }
   }
 
@@ -756,7 +863,7 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
     value: unknown
   ): Promise<void> {
     await this.runs.updateOne(
-      { _id: runId },
+      { _id: runId, ...LIVE_RUNS },
       {
         $set: {
           [`state.${encodeStateKey(name)}`]: value,
@@ -764,11 +871,16 @@ export class MongoDBWorkflowService extends PikkuWorkflowService {
         },
       }
     )
+    // `durationMs` is `updatedAt - createdAt`, the key a listing sorts by:
+    // kept on every `updatedAt` write, here derived from the stored values.
+    await this.runs.updateOne({ _id: runId, ...LIVE_RUNS }, [
+      { $set: { durationMs: { $subtract: ['$updatedAt', '$createdAt'] } } },
+    ])
   }
 
   async getRunState(runId: string): Promise<Record<string, unknown>> {
     const row = await this.runs.findOne(
-      { _id: runId },
+      { _id: runId, ...LIVE_RUNS },
       { projection: { state: 1 } }
     )
     if (!row) return {}

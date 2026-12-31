@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import type { Kysely } from 'kysely'
+import type { VariablesService } from '@pikku/core/services'
 import type { FlatScope, ScopeDefinitionsMeta } from '@pikku/core/scope'
 import { flattenScopeDefinitions } from '@pikku/core/scope'
 import { KyselyScopeService } from '@pikku/kysely'
 import type { KyselyPikkuDB } from '@pikku/kysely'
-import { createKysely, resolveDb } from '../db/local-db.js'
-import { loadUserConfigForDb } from './db-shared.js'
-import type { UserConfigShape } from './db-shared.js'
+import { assertLocalDatabase, createKysely, resolveDb } from '../db/local-db.js'
+import { loadRunningDbConfig } from './db-shared.js'
 
 type Logger = {
   info: (msg: string) => void
@@ -86,6 +86,7 @@ export const openScopeService = async (
   {
     config,
     logger,
+    variables,
   }: {
     config: {
       rootDir: string
@@ -95,13 +96,15 @@ export const openScopeService = async (
       db?: { schema?: string; defaultSchema?: string }
     }
     logger: Logger
+    variables: Pick<VariablesService, 'get'>
   },
   declared: FlatScope[],
   command: string
 ): Promise<OpenedScopeService | null> => {
-  const userConfig: UserConfigShape | null = await loadUserConfigForDb({
+  const userConfig = await loadRunningDbConfig({
     config,
     logger,
+    variables,
   })
   if (!userConfig) {
     return null
@@ -116,9 +119,15 @@ export const openScopeService = async (
   )
   if (!resolved) {
     logger.error(
-      `${command}: no database configured — set sqliteDb, postgresUrl or mysqlUrl in your createConfig.`
+      `${command}: no database configured — set sqliteDb or postgresUrl in your createConfig.`
     )
     throw new Error('no database configured')
+  }
+
+  // Opening the service already writes the declared scopes, so even an audit
+  // must not reach a shared database that only the shell names.
+  if (userConfig.fromEnvironment) {
+    assertLocalDatabase(resolved, 'change the scopes of')
   }
 
   const db = await createKysely<KyselyPikkuDB>(resolved)

@@ -1,6 +1,6 @@
 {
   "name": "@pikku/browser",
-  "version": "0.12.49",
+  "version": "0.12.51",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -31,7 +31,7 @@
     "!dist/**/*.tsbuildinfo"
   ],
   "peerDependencies": {
-    "puppeteer-core": "25.7.0"
+    "puppeteer-core": "25.7.0 || 26.2.0"
   },
   "peerDependenciesMeta": {
     "puppeteer-core": {
@@ -39,9 +39,9 @@
     }
   },
   "devDependencies": {
-    "puppeteer-core": "25.14.0"
+    "puppeteer-core": "26.2.0"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   }
 }

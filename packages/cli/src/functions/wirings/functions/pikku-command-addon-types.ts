@@ -82,7 +82,8 @@ export const pikkuAddonTypes = pikkuSessionlessFunc<
           join(config.outDir, ADDONS_META_FILE),
           serializeAddonsMeta(
             state.rpc.wireAddonDeclarations,
-            state.addonFunctions
+            state.addonFunctions,
+            state.remoteAddonFunctions
           )
         )
       }

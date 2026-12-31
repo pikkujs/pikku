@@ -1,16 +1,11 @@
 /**
- * Dev server runner abstraction.
- *
- * The `pikku dev` server differs by runtime: under Node it's
- * `@pikku/node-http-server` + the `ws` WebSocketServer; under Bun it's
- * `@pikku/bun-server` (native `Bun.serve` WebSockets). Both also supply the
- * EventHub that is shared into singleton services so function-side broadcasts
- * reach the transport's sockets. The right runner is resolved once in
- * `services.ts` and injected — no `typeof Bun` checks in the dev command.
+ * What serves `pikku dev` and `pikku serve`: `@pikku/bun-server`, injected from
+ * `services.ts` so the commands can be tested with another one.
  */
+import type { SignedContentVerifier } from '@pikku/core/services/local-content'
 
-import type { JWTService, Logger } from '@pikku/core/services'
-import type { NodeHTTPServerConfig } from '@pikku/node-http-server'
+import type { Logger } from '@pikku/core/services'
+import type { PikkuBunServer } from '@pikku/bun-server'
 
 export interface DevServerInstance {
   init(): Promise<void>
@@ -28,16 +23,17 @@ export interface DevServerInstance {
   readonly port: number
 }
 
-/** Config shape both runtimes accept (Core config + host/port/content). */
-export type DevServerConfig = NodeHTTPServerConfig
+/** Core config plus host, port, content and static mounts. */
+export type DevServerConfig = ConstructorParameters<typeof PikkuBunServer>[0]
+
+export type StaticMount = NonNullable<DevServerConfig['staticMounts']>[number]
 
 export type DevServerOptions = {
   /**
-   * The JWTService the dev server's content service signs asset URLs with.
-   * The transport verifies signed asset reads with it, so it must be the same
-   * instance — otherwise every signed URL is rejected.
+   * The content service the dev server built. The transport asks it to verify
+   * the URLs it signed.
    */
-  contentSigningJWT?: JWTService
+  localContent?: SignedContentVerifier
   /**
    * The generated MCP manifest. Handed straight to the transport, which mounts
    * the MCP endpoint only when it is present — so a runner that forgets to
@@ -65,7 +61,7 @@ export type DevServerOptions = {
 
 export interface DevServerRunner {
   /**
-   * Load the transport modules this runtime serves with. Must be called once
+   * Load the transport module. Must be called once
    * before `createServer`. Channels it serves attach to the process's event hub
    * distributor, which the host creates and holds in package state.
    */

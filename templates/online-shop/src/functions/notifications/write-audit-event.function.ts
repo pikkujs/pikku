@@ -7,7 +7,7 @@ export const AuditEventInput = z.object({
   entityId: z.string(),
   action: z.string(),
   performedById: z.string().optional(),
-  payload: z.record(z.string(), z.unknown()).optional(),
+  payload: z.record(z.string(), z.json()).optional(),
 })
 
 // @snippet start writeAuditEvent

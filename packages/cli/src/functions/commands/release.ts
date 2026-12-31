@@ -10,7 +10,12 @@ import {
   resolveRef,
 } from '../../utils/git.js'
 import { loadManifest } from '../../utils/contract-versions.js'
-import { loadSurface, readSurface, type Surface } from '../../utils/surface.js'
+import {
+  loadSurface,
+  parseSurface,
+  readSurface,
+  type Surface,
+} from '../../utils/surface.js'
 import {
   computeSurfaceDiff,
   type SurfaceChanges,
@@ -26,10 +31,12 @@ import {
   parseCommits,
   prependChangelog,
   readPackageVersion,
+  releaseNotes,
   renderChangelogSection,
   serializeSnapshot,
   setPackageVersion,
   SNAPSHOT_FILE,
+  type ReleaseNote,
 } from '../../utils/release.js'
 
 type ReleaseConfig = {
@@ -91,6 +98,112 @@ async function assertProductionBehindTrunk(
   throw new PikkuError(
     `${s.remote}/${s.production} has commits ${s.remote}/${s.trunk} does not. Merge ${s.production} into ${s.trunk} (with a merge commit, not a squash) before releasing.`
   )
+}
+
+type ReleaseRefs = {
+  trunk: string
+  trunkSha: string
+  production: string
+  productionSha: string | null
+}
+
+const assertClean = async (cwd: string): Promise<void> => {
+  if (await isWorkingTreeClean(cwd)) return
+  throw new PikkuError('The working tree has uncommitted changes.')
+}
+
+/** Trunk and production as branches on the remote, which HEAD has to match. */
+async function remoteRefs(
+  s: ReturnType<typeof settings>,
+  cwd: string
+): Promise<ReleaseRefs> {
+  await fetchRemote(s.remote, cwd)
+  const trunkSha = await remoteBranchSha(s.remote, s.trunk, cwd)
+  if (!trunkSha) {
+    throw new PikkuError(
+      `${s.remote}/${s.trunk} does not exist. To release from the current branch, without a remote, pass --local.`
+    )
+  }
+  if ((await headSha(cwd)) !== trunkSha) {
+    throw new PikkuError(
+      `HEAD is not ${s.remote}/${s.trunk}. Check out ${s.trunk} at ${trunkSha.slice(0, 7)} and run \`pikku all\` before preparing a release.`
+    )
+  }
+  await assertClean(cwd)
+  const productionSha = await remoteBranchSha(s.remote, s.production, cwd)
+  await assertProductionBehindTrunk(s, productionSha, trunkSha, cwd)
+  return { trunk: s.trunk, trunkSha, production: s.production, productionSha }
+}
+
+const fileAt = (rev: string, file: string, cwd: string) =>
+  git(['show', `${rev}:./${file}`], cwd).then(
+    (text) => `${text}\n`,
+    () => null
+  )
+
+const versionAt = async (rev: string, cwd: string): Promise<string | null> => {
+  try {
+    return readPackageVersion((await fileAt(rev, 'package.json', cwd)) ?? '')
+  } catch {
+    return null
+  }
+}
+
+/** `--since`, as the commit it names: one the checked-out branch builds on. */
+async function sinceSha(since: string, cwd: string): Promise<string> {
+  const sha = since ? await resolveRef(since, cwd) : null
+  if (sha && /^[0-9a-f]+$/.test(sha) && (await isAncestor(sha, 'HEAD', cwd))) {
+    return sha
+  }
+  await assertNotShallow(cwd, `--since ${since}`)
+  throw new PikkuError(
+    `--since "${since}" is not a commit the checked-out branch builds on.`
+  )
+}
+
+async function assertNotShallow(cwd: string, wanted: string): Promise<void> {
+  if ((await git(['rev-parse', '--is-shallow-repository'], cwd)) === 'true') {
+    throw new PikkuError(
+      `This clone does not reach back to ${wanted}. Run \`git fetch --unshallow\` first.`
+    )
+  }
+}
+
+/**
+ * The last commit that changed the app's version. A release that replaces a
+ * failed one can have its version, which is why `since` is given from then on.
+ */
+async function lastReleaseSha(cwd: string): Promise<string | null> {
+  const touched = await git(
+    ['log', '--format=%H', '-G"version"', '--', 'package.json'],
+    cwd
+  )
+  for (const sha of touched.split('\n').filter(Boolean)) {
+    const previous = await versionAt(`${sha}^`, cwd)
+    if (previous && previous !== (await versionAt(sha, cwd))) return sha
+  }
+  await assertNotShallow(cwd, 'the last release')
+  return null
+}
+
+/** The branch that is checked out, with no remote asked. */
+async function localRefs(cwd: string, since?: string): Promise<ReleaseRefs> {
+  await assertClean(cwd)
+  const trunk = await git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd)
+  if (trunk === 'HEAD') {
+    throw new PikkuError(
+      'No branch is checked out. Check out the branch to release from.'
+    )
+  }
+  return {
+    trunk,
+    trunkSha: await headSha(cwd),
+    production: trunk,
+    productionSha:
+      since === undefined
+        ? await lastReleaseSha(cwd)
+        : await sinceSha(since, cwd),
+  }
 }
 
 export type ReleaseDiffInput = {
@@ -223,7 +336,12 @@ export const pikkuReleaseInit = pikkuSessionlessFunc<
   },
 })
 
-export type ReleasePrepareInput = { dryRun?: boolean; goLive?: boolean }
+export type ReleasePrepareInput = {
+  dryRun?: boolean
+  goLive?: boolean
+  local?: boolean
+  since?: string
+}
 export type ReleasePrepareResult =
   | { status: 'nothing'; trunk: string; trunkSha: string }
   | {
@@ -238,6 +356,7 @@ export type ReleasePrepareResult =
       level: Verdict
       surface: SurfaceChanges
       commits: number
+      notes: ReleaseNote[]
       changelog: string
       files: string[]
     }
@@ -250,29 +369,20 @@ export const pikkuReleasePrepare = pikkuSessionlessFunc<
     const s = settings(config)
     const cwd = config.rootDir
 
-    await fetchRemote(s.remote, cwd)
-    const trunkSha = await remoteBranchSha(s.remote, s.trunk, cwd)
-    if (!trunkSha) {
-      throw new PikkuError(`${s.remote}/${s.trunk} does not exist.`)
+    const since = input?.since
+    if (since !== undefined && !input?.local) {
+      throw new PikkuError('--since only works together with --local.')
     }
-    if ((await headSha(cwd)) !== trunkSha) {
-      throw new PikkuError(
-        `HEAD is not ${s.remote}/${s.trunk}. Check out ${s.trunk} at ${trunkSha.slice(0, 7)} and run \`pikku all\` before preparing a release.`
-      )
-    }
-    if (!(await isWorkingTreeClean(cwd))) {
-      throw new PikkuError('The working tree has uncommitted changes.')
-    }
-
-    const productionSha = await remoteBranchSha(s.remote, s.production, cwd)
-    await assertProductionBehindTrunk(s, productionSha, trunkSha, cwd)
+    const { trunk, trunkSha, production, productionSha } = input?.local
+      ? await localRefs(cwd, since)
+      : await remoteRefs(s, cwd)
 
     const range = productionSha ? `${productionSha}..${trunkSha}` : trunkSha
     const commits = parseCommits(
       await git(['log', '--no-merges', `--format=${COMMIT_FORMAT}`, range], cwd)
     )
     if (commits.length === 0 && !input?.goLive) {
-      return { status: 'nothing', trunk: s.trunk, trunkSha }
+      return { status: 'nothing', trunk, trunkSha }
     }
 
     const snapshotPath = join(cwd, SNAPSHOT_FILE)
@@ -281,11 +391,32 @@ export const pikkuReleasePrepare = pikkuSessionlessFunc<
     const migrating = baselinePath === legacyPath && existsSync(legacyPath)
     if (!existsSync(baselinePath)) {
       throw new PikkuError(
-        `No ${SNAPSHOT_FILE} on ${s.trunk}. Run \`pikku release init\` and commit what it writes.`
+        `No ${SNAPSHOT_FILE} on ${trunk}. Run \`pikku release init\` and commit what it writes.`
       )
     }
+    // What was prepared after `since` never shipped, so the version, changelog
+    // and snapshot start over from what that commit has.
+    const released = async (file: string) =>
+      since
+        ? fileAt(productionSha!, file, cwd)
+        : existsSync(join(cwd, file))
+          ? readFileSync(join(cwd, file), 'utf-8')
+          : null
+    const releasedSurface = since
+      ? ((await released(SNAPSHOT_FILE)) ??
+        (await released(LEGACY_SNAPSHOT_FILE)))
+      : null
+    if (since && !releasedSurface) {
+      throw new PikkuError(`${since} has no ${SNAPSHOT_FILE} in ${cwd}.`)
+    }
+    const releasedVersion = since ? await versionAt(productionSha!, cwd) : null
+    if (since && !releasedVersion) {
+      throw new PikkuError(`${since} has no version in package.json.`)
+    }
     const [before, after] = await Promise.all([
-      loadSurface(baselinePath),
+      releasedSurface
+        ? parseSurface(releasedSurface, since!)
+        : loadSurface(baselinePath),
       currentSurface(config),
     ])
     const surface = computeSurfaceDiff(
@@ -296,7 +427,7 @@ export const pikkuReleasePrepare = pikkuSessionlessFunc<
 
     const packagePath = join(cwd, 'package.json')
     const packageJson = readFileSync(packagePath, 'utf-8')
-    const previousVersion = readPackageVersion(packageJson)
+    const previousVersion = releasedVersion ?? readPackageVersion(packageJson)
     const level = surface.verdict
     let version: string
     try {
@@ -315,15 +446,16 @@ export const pikkuReleasePrepare = pikkuSessionlessFunc<
     const result: ReleasePrepareResult = {
       status: input?.dryRun ? 'dry-run' : 'prepared',
       branch: s.branch,
-      trunk: s.trunk,
+      trunk,
       trunkSha,
-      production: s.production,
+      production,
       productionSha,
       previousVersion,
       version,
       level,
       surface,
       commits: commits.length,
+      notes: releaseNotes(commits),
       changelog,
       files: [
         'package.json',
@@ -338,10 +470,7 @@ export const pikkuReleasePrepare = pikkuSessionlessFunc<
     writeFileSync(packagePath, setPackageVersion(packageJson, version), 'utf-8')
     writeFileSync(
       changelogPath,
-      prependChangelog(
-        existsSync(changelogPath) ? readFileSync(changelogPath, 'utf-8') : null,
-        changelog
-      ),
+      prependChangelog(await released(CHANGELOG_FILE), changelog),
       'utf-8'
     )
     writeFileSync(snapshotPath, serializeSnapshot(after), 'utf-8')

@@ -14,7 +14,7 @@ In scope:
 
 - Running `pikku import n8n` and triaging its output.
 - Filling integration stubs (→ addon refs), Code stubs (→ function bodies), and
-  loop/control stubs (→ `graph:map`/reduce/branch).
+  loop/control stubs (→ `flow:map`/reduce/branch).
 - Reporting missing `@pikku/addon-*` integrations as a first-class output.
 - Verifying via `pikku all` + `tsc` + a zero-surviving-stub check.
 
@@ -51,7 +51,7 @@ Out of scope:
 Authoritative sources:
 
 - `@pikku/n8n-import` codegen (stub markers, manifest shape, `import-n8n` command).
-- `@pikku/addon-graph` function contracts (`graph:map`/`fanout`, `branch`).
+- `@pikku/addon-flow` function contracts (`flow:map`/`fanout`, `branch`).
 - Installed `@pikku/addon-*` source (function names verified by grep, never guessed).
 
 Useful improvement sources: real imported workflows, harness coverage deltas,
@@ -81,7 +81,7 @@ what a manifest already records for reproduction.
 ## Maintenance Notes
 
 - Update `SKILL.md` when the import command, stub taxonomy, or verify gates change.
-- Update a reference when an addon convention, the `graph:map` contract, or a rubric
+- Update a reference when an addon convention, the `flow:map` contract, or a rubric
   changes.
 - This skill supersedes the former `pikku-n8n-addon-map` and `pikku-n8n-code-translate`
   skills (folded into `references/addon-mapping.md` and `references/code-translation.md`).

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -8,7 +8,8 @@ import { resolveTsc } from '../../src/verify/tsc.js'
 
 /** A project whose node_modules holds a fake `typescript` that ships `binName`. */
 const projectWithCompiler = (bin: Record<string, string> | string) => {
-  const root = mkdtempSync(join(tmpdir(), 'pikku-tsc-'))
+  // resolution answers with real paths, and macOS's temp directory is a symlink
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'pikku-tsc-')))
   const pkg = join(root, 'node_modules', 'typescript')
   mkdirSync(join(pkg, 'bin'), { recursive: true })
   writeFileSync(

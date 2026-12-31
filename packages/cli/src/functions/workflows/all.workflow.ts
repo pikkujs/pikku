@@ -1,161 +1,16 @@
-import { existsSync, readdirSync } from 'fs'
-import { join, relative } from 'path'
-import { loadUserConfigForDb } from '../commands/db-shared.js'
-import {
-  ErrorCode,
-  findUnusedFunctions,
-  unresolvedSchemaReferences,
-} from '@pikku/inspector'
-import { pikkuWorkflowComplexFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
-import { assertSingleCoreVersion } from '../../utils/assert-single-core-version.js'
-import { checkAddonDependencyVersions } from '../../utils/addon-dependencies.js'
-import { warnOnSplitTypeIdentity } from '../validate/type-identity-checks.js'
-import {
-  pruneLegacyScaffoldFiles,
-  refreshScaffoldsImportingRemovedEntryPoints,
-  removeDisabledOriginScaffolds,
-  removeRetiredScaffoldFiles,
-} from '../../utils/remove-legacy-scaffold-file.js'
-import { backendBuckets } from '../../utils/content-buckets.js'
-import {
-  PACKAGE_PASS_ENV,
-  rootPackagePasses,
-  runPikkuPackagePasses,
-} from '../../utils/package-passes.js'
-import { generateBackendCodegen } from '../../deploy/codegen/per-unit-codegen.js'
-import {
-  assembleBackendSdk,
-  writeBackendPassSdk,
-} from '../../utils/backend-sdk.js'
-import { selectBackends } from '../../utils/select-backends.js'
-import { writeSurfaceUsage } from '../surface/write-surface-usage.js'
-import {
-  RemoteAddonSyncError,
-  runAddonSync,
-  type RegistryInvoke,
-} from '../../utils/remote-addon-sync.js'
-import { writeAddonDeclaration } from '../db/addon-declarations.js'
-import { writeAddonCollection } from '../wirings/collections/collection-addon.js'
-import { ensureDbTypes } from '../db/ensure-db-types.js'
-import { COLLECTIONS_FILE } from '../wirings/collections/load-collection-declaration.js'
-import {
-  PikkuTypecheckFailedError,
-  renderTscFull,
-  renderTscSummary,
-  runProjectTypecheck,
-} from '../../utils/tsc-check.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
-type ScaffoldGenerator =
-  | 'pikkuPublicRPC'
-  | 'pikkuAnalytics'
-  | 'pikkuCors'
-  | 'pikkuFeatureFlagsScaffold'
-  | 'pikkuOtlpRunsScaffold'
-  | 'pikkuAdminFunctions'
-  | 'pikkuVirtualUserFunctions'
-  | 'pikkuPublicAgent'
-  | 'pikkuEventsScaffold'
-  | 'pikkuGraphWirings'
-
-const scaffoldFiles = (
-  config: any
-): { file: string; generator: ScaffoldGenerator }[] => {
-  const files: { file: string; generator: ScaffoldGenerator }[] = []
-  if (config.scaffold?.graph && config.graphWiringsFile)
-    files.push({
-      file: config.graphWiringsFile,
-      generator: 'pikkuGraphWirings',
-    })
-  if (config.scaffold?.rpc && config.publicRpcFile)
-    files.push({ file: config.publicRpcFile, generator: 'pikkuPublicRPC' })
-  if (config.scaffold?.analytics && config.analyticsFile)
-    files.push({ file: config.analyticsFile, generator: 'pikkuAnalytics' })
-  // The origins file is wanted by `scaffold.cors` and by the analytics origin
-  // lock alike, so the one generator is queued for whichever needs it.
-  if (config.corsOriginsFile)
-    files.push({ file: config.corsOriginsFile, generator: 'pikkuCors' })
-  if (config.scaffold?.featureFlags && config.featureFlagsFile)
-    files.push({
-      file: config.featureFlagsFile,
-      generator: 'pikkuFeatureFlagsScaffold',
-    })
-  if (config.scaffold?.otlpRuns && config.otlpRunsFile)
-    files.push({
-      file: config.otlpRunsFile,
-      generator: 'pikkuOtlpRunsScaffold',
-    })
-  if (config.scaffold?.admin && config.adminFunctionsFile)
-    files.push({
-      file: config.adminFunctionsFile,
-      generator: 'pikkuAdminFunctions',
-    })
-  if (config.scaffold?.virtualUser && config.virtualUserFunctionsFile)
-    files.push({
-      file: config.virtualUserFunctionsFile,
-      generator: 'pikkuVirtualUserFunctions',
-    })
-  if (config.scaffold?.agent && config.publicAgentFile)
-    files.push({
-      file: config.publicAgentFile,
-      generator: 'pikkuPublicAgent',
-    })
-  if (config.scaffold?.events && config.eventsChannelFile)
-    files.push({
-      file: config.eventsChannelFile,
-      generator: 'pikkuEventsScaffold',
-    })
-  return files
-}
-
-const RUN_RECORDS_DIR = 'runs'
-// The remote addon sync writes SDKs into .pikku/remote before anything is
-// generated, so its presence says nothing about whether codegen has run.
-const REMOTE_SDK_DIR = 'remote'
-// Written by a watcher that may outlive the tree it describes.
-const WATCH_STATUS_FILE = 'status.json'
-// Filtered per-backend trees live beside the shared output.
-const BACKENDS_DIR = 'backends'
-
-const hasGeneratedOutput = (outDir: string): boolean =>
-  existsSync(outDir) &&
-  readdirSync(outDir).some(
-    (entry) =>
-      entry !== RUN_RECORDS_DIR &&
-      entry !== REMOTE_SDK_DIR &&
-      entry !== WATCH_STATUS_FILE &&
-      entry !== BACKENDS_DIR
-  )
-
-export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
+export const allWorkflow = pikkuWorkflowFunc<void, void>({
   title: 'Pikku All',
   auth: false,
-  func: async (
-    { logger, config, getInspectorState },
-    _data,
-    { workflow, rpc }
-  ) => {
-    // Preflight: a split @pikku/core install silently breaks wiring registration
-    // (workflows/RPCs "disappear"), so refuse to codegen against it.
-    await assertSingleCoreVersion(config.rootDir, logger)
-    // Preflight: a linked dependency at a skewed version can exhaust the heap
-    // during the typecheck below, and an OOM aborts before anything can explain
-    // it. Say it now or never.
-    await warnOnSplitTypeIdentity(config.rootDir, logger)
-
-    await pruneLegacyScaffoldFiles(config)
-    await refreshScaffoldsImportingRemovedEntryPoints(config)
-    await removeRetiredScaffoldFiles(config)
-    await removeDisabledOriginScaffolds(config)
+  func: async ({}, _data, { workflow }) => {
+    await workflow.do('Preflight', 'pikkuAllPreflight', null, { retries: 0 })
+    const plan = await workflow.do('Plan', 'pikkuAllPlan', null)
 
     // A root project's packages are generated first: the main package's `#pikku`
     // imports need its own pass.
-    const packages = rootPackagePasses(config)
-    if (packages.length > 0) {
-      await workflow.do('Packages', async () => {
-        await runPikkuPackagePasses(packages, (pkg) =>
-          logger.info(`• pikku all in ${pkg.entry}`)
-        )
-      })
+    if (plan.hasPackages) {
+      await workflow.do('Packages', 'pikkuAllPackages', null)
     }
 
     // Before the first inspection: codegen imports the remote addons' types
@@ -163,69 +18,30 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
     // pikku-addons.lock. A sync that cannot reach the registry is reported and
     // left to that check (PKU338), so an offline build with a matching lock
     // still runs.
-    await workflow.do('Sync remote addon SDKs', async () => {
-      try {
-        await runAddonSync({
-          config,
-          logger,
-          // Typed by the registry's synced SDK (see RegistryInvoke); a lock hit never calls it.
-          resolveSdk: (request) =>
-            (rpc.invoke as RegistryInvoke)('registry:resolveSdk', request),
-        })
-      } catch (e: any) {
-        if (e instanceof RemoteAddonSyncError) {
-          logger.critical(e.code, e.message)
-        } else {
-          logger.error(`Syncing remote addon SDKs failed: ${e?.message ?? e}`)
-        }
-      }
-    })
+    await workflow.do('Sync remote addon SDKs', 'pikkuAllSyncAddons', null)
 
-    const needsBootstrap = !hasGeneratedOutput(config.outDir)
-    // Only a MySQL project needs its createConfig read this early: its scratch
-    // database is on a server that only the config names.
-    let mysqlUserConfig: { mysqlUrl?: string } | undefined
-    if (existsSync(join(config.rootDir, 'db', 'mysql'))) {
-      try {
-        mysqlUserConfig =
-          (await loadUserConfigForDb({
-            config,
-            logger: { error() {}, warn() {} },
-          })) ?? undefined
-      } catch {}
-    }
-    const dbTypes = await ensureDbTypes(
-      config.rootDir,
-      config.outDir,
-      config.runtimeDir,
-      config.db,
-      mysqlUserConfig
+    const bootstrap = await workflow.do(
+      'Probe bootstrap',
+      'pikkuAllProbeBootstrap',
+      null
     )
-    if (dbTypes === 'stubbed') {
-      logger.warn(
-        'db/schema.gen.ts could not be generated from the migrations; wrote an empty DB until `pikku db migrate` runs'
-      )
-    }
+    await workflow.do('DB types', 'pikkuAllDbTypes', null, { retries: 0 })
 
-    const hasCollection =
-      !config.addon && existsSync(join(config.rootDir, COLLECTIONS_FILE))
-    await workflow.do('collection', 'pikkuCollection', null)
+    await workflow.do(
+      'Compile project sources',
+      'pikkuCompilers',
+      {
+        phase: 'beforeInspection',
+      },
+      { retries: 0 }
+    )
 
     const allImports: string[] = []
-    let functionTypesFileExists = true
 
-    if (needsBootstrap) {
-      logger.debug(`• .pikku directory not found, running bootstrap first...`)
-      // Every `getInspectorState` step below discards its result on purpose. A
-      // step's return value is stored as the step result and stays reachable for
-      // the life of the run, and an InspectorState holds a whole ts.Program — so
-      // returning it pins one TypeScript program per inspection instead of
-      // letting the previous one be collected. On a large project that is the
-      // difference between ~1.7GB and ~2.6GB peak RSS, i.e. between fitting in a
-      // 2GB CI heap and dying in it. Callers that need the state call
-      // `getInspectorState()` directly (it caches), never through a step.
-      await workflow.do('Bootstrap inspect', async () => {
-        await getInspectorState(false, true, true)
+    if (bootstrap.needsBootstrap) {
+      await workflow.do('Bootstrap inspect', 'pikkuAllInspect', {
+        setupOnly: true,
+        bootstrapMode: true,
       })
       // All before the function types: the function leaf imports ScopeId and
       // FeatureFlagName from these, so any later import of '#pikku/function' —
@@ -268,20 +84,17 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
         workflow.do('Bootstrap MCP types', 'pikkuMCPTypes', null),
         workflow.do('Bootstrap AI agent types', 'pikkuAgentTypes', null),
         workflow.do('Bootstrap attention types', 'pikkuAttentionTypes', null),
-        ...(config.addon
-          ? []
-          : [
-              workflow.do(
-                'Bootstrap scheduler types',
-                'pikkuSchedulerTypes',
-                null
-              ),
-              workflow.do('Bootstrap queue types', 'pikkuQueueTypes', null),
-              workflow.do('Bootstrap gateway types', 'pikkuGatewayTypes', {
-                bootstrap: true,
-              }),
-            ]),
+        workflow.do('Bootstrap check types', 'pikkuCheckTypes', null),
       ])
+      if (!plan.addon) {
+        await Promise.all([
+          workflow.do('Bootstrap scheduler types', 'pikkuSchedulerTypes', null),
+          workflow.do('Bootstrap queue types', 'pikkuQueueTypes', null),
+          workflow.do('Bootstrap messaging types', 'pikkuMessagingTypes', {
+            bootstrap: true,
+          }),
+        ])
+      }
       await workflow.do(
         'Bootstrap Secret definition types',
         'pikkuSecretDefinitionTypes',
@@ -297,6 +110,7 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
         'pikkuVariableDefinitionTypes',
         null
       )
+      await workflow.do('Bootstrap caches', 'pikkuCaches', { bootstrap: true })
       await workflow.do('Bootstrap CLI types', 'pikkuCLITypes', {
         bootstrap: true,
       })
@@ -309,75 +123,87 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
         'pikkuLeafIndexes',
         null
       )
-      await workflow.do('Bootstrap re-inspect', async () => {
-        await getInspectorState(true, true)
+      await workflow.do('Bootstrap re-inspect', 'pikkuAllInspect', {
+        refresh: true,
+        setupOnly: true,
       })
     }
 
-    if (!existsSync(config.functionTypesFile)) {
-      functionTypesFileExists = false
-    }
-
-    const missingScaffolds = scaffoldFiles(config).filter(
-      (s) => !existsSync(s.file)
+    const scaffolds = await workflow.do(
+      'Probe scaffolds',
+      'pikkuAllProbeScaffolds',
+      null
     )
-    if (missingScaffolds.length > 0) {
-      // One literal call per generator: the inspector reads the rpc name of
-      // every step (PKU943), so it cannot be a loop variable.
-      for (const { generator } of missingScaffolds) {
-        switch (generator) {
-          case 'pikkuGraphWirings':
-            await workflow.do(
-              'Scaffold pikkuGraphWirings',
-              'pikkuGraphWirings',
-              null
-            )
-            break
-          case 'pikkuPublicRPC':
-            await workflow.do('Scaffold pikkuPublicRPC', 'pikkuPublicRPC', null)
-            break
-          case 'pikkuAnalytics':
-            await workflow.do('Scaffold pikkuAnalytics', 'pikkuAnalytics', null)
-            break
-          case 'pikkuCors':
-            await workflow.do('Scaffold pikkuCors', 'pikkuCors', null)
-            break
-          case 'pikkuFeatureFlagsScaffold':
-            await workflow.do(
-              'Scaffold pikkuFeatureFlagsScaffold',
-              'pikkuFeatureFlagsScaffold',
-              null
-            )
-            break
-          case 'pikkuOtlpRunsScaffold':
-            await workflow.do(
-              'Scaffold pikkuOtlpRunsScaffold',
-              'pikkuOtlpRunsScaffold',
-              null
-            )
-            break
-          case 'pikkuVirtualUserFunctions':
-            await workflow.do(
-              'Scaffold pikkuVirtualUserFunctions',
-              'pikkuVirtualUserFunctions',
-              null
-            )
-            break
-          case 'pikkuPublicAgent':
-            await workflow.do(
-              'Scaffold pikkuPublicAgent',
-              'pikkuPublicAgent',
-              null
-            )
-            break
-          case 'pikkuEventsScaffold':
-            await workflow.do(
-              'Scaffold pikkuEventsScaffold',
-              'pikkuEventsScaffold',
-              null
-            )
-            break
-        }
+
+    // One literal call per generator: the inspector reads the rpc name of
+    // every step (PKU943), so it cannot be a loop variable.
+    for (const generator of scaffolds.missingScaffolds) {
+      switch (generator) {
+        case 'pikkuFlowWirings':
+          await workflow.do(
+            'Scaffold pikkuFlowWirings',
+            'pikkuFlowWirings',
+            null
+          )
+          break
+        case 'pikkuPublicRPC':
+          await workflow.do('Scaffold pikkuPublicRPC', 'pikkuPublicRPC', null)
+          break
+        case 'pikkuAnalytics':
+          await workflow.do('Scaffold pikkuAnalytics', 'pikkuAnalytics', null)
+          break
+        case 'pikkuCors':
+          await workflow.do('Scaffold pikkuCors', 'pikkuCors', null)
+          break
+        case 'pikkuAttentionScaffold':
+          await workflow.do(
+            'Scaffold pikkuAttentionScaffold',
+            'pikkuAttentionScaffold',
+            null
+          )
+          break
+        case 'pikkuFeatureFlagsScaffold':
+          await workflow.do(
+            'Scaffold pikkuFeatureFlagsScaffold',
+            'pikkuFeatureFlagsScaffold',
+            null
+          )
+          break
+        case 'pikkuOtlpRunsScaffold':
+          await workflow.do(
+            'Scaffold pikkuOtlpRunsScaffold',
+            'pikkuOtlpRunsScaffold',
+            null
+          )
+          break
+        case 'pikkuAdminFunctions':
+          await workflow.do(
+            'Scaffold pikkuAdminFunctions',
+            'pikkuAdminFunctions',
+            null
+          )
+          break
+        case 'pikkuVirtualUserFunctions':
+          await workflow.do(
+            'Scaffold pikkuVirtualUserFunctions',
+            'pikkuVirtualUserFunctions',
+            null
+          )
+          break
+        case 'pikkuPublicAgent':
+          await workflow.do(
+            'Scaffold pikkuPublicAgent',
+            'pikkuPublicAgent',
+            null
+          )
+          break
+        case 'pikkuEventsScaffold':
+          await workflow.do(
+            'Scaffold pikkuEventsScaffold',
+            'pikkuEventsScaffold',
+            null
+          )
+          break
       }
     }
 
@@ -414,64 +240,66 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
     await workflow.do('Function types split', 'pikkuFunctionTypesSplit', {})
     await workflow.do('Leaf subpath entries', 'pikkuLeafIndexes', null)
 
-    if (hasCollection) {
+    if (plan.hasCollection) {
       await workflow.do('collection checks', 'pikkuCollectionChecks', null)
     }
 
-    if (!functionTypesFileExists || missingScaffolds.length > 0) {
-      logger.debug(
-        `• Type file or scaffolds first created, inspecting again...`
-      )
-      await workflow.do('Re-inspect after types', async () => {
-        await getInspectorState(true)
+    if (
+      !scaffolds.functionTypesFileExists ||
+      scaffolds.missingScaffolds.length > 0
+    ) {
+      await workflow.do('Re-inspect after types', 'pikkuAllInspect', {
+        refresh: true,
+        reason: 'Type file or scaffolds first created, inspecting again...',
       })
     }
 
-    // Type generators are independent of each other
-    // These write the addon-safe subset of their leaf when the project is an
-    // addon, so they run either way. Skipping them for an addon only meant the
-    // bootstrap pass's copy was never rewritten, and an addon generated by an
-    // older CLI kept wiring leaves that no longer compiled against the current
-    // function leaf.
-    const typeGenerators: Promise<any>[] = [
+    // Type generators are independent of each other. These write the
+    // addon-safe subset of their leaf when the project is an addon, so they
+    // run either way. Skipping them for an addon only meant the bootstrap
+    // pass's copy was never rewritten, and an addon generated by an older CLI
+    // kept wiring leaves that no longer compiled against the current function
+    // leaf.
+    await Promise.all([
       workflow.do('Trigger types', 'pikkuTriggerTypes', {}),
       workflow.do('AI agent types', 'pikkuAgentTypes', null),
       workflow.do('Attention types', 'pikkuAttentionTypes', null),
+      workflow.do('Check types', 'pikkuCheckTypes', null),
+      workflow.do('Checks', 'pikkuChecks', null),
       workflow.do('HTTP types', 'pikkuHTTPTypes', null),
       workflow.do('Channel types', 'pikkuChannelTypes', null),
       workflow.do('MCP types', 'pikkuMCPTypes', null),
-    ]
-    if (!config.addon) {
-      typeGenerators.push(
-        workflow.do('Gateway types', 'pikkuGatewayTypes', {}),
+    ])
+    if (!plan.addon) {
+      await Promise.all([
+        workflow.do('Messaging types', 'pikkuMessagingTypes', {}),
         workflow.do('Scheduler types', 'pikkuSchedulerTypes', null),
-        workflow.do('Queue types', 'pikkuQueueTypes', null)
-      )
+        workflow.do('Queue types', 'pikkuQueueTypes', null),
+      ])
     }
-    await Promise.all(typeGenerators)
     await workflow.do('CLI types', 'pikkuCLITypes', {})
 
     // These write declarations into project source, so they run before anything
     // derived from what the project declares.
     // knowledge: generated-project-source-is-written-before-what-derives-from-it
-    if (!config.addon) {
+    if (!plan.addon) {
       await workflow.do('Mesh RPC', 'pikkuMeshRPC', null)
       await workflow.do('Webhook', 'pikkuWebhook', null)
       await workflow.do('Webhook sources', 'pikkuWebhookSources', null)
       await workflow.do('Remote jobs', 'pikkuRemoteJobs', null)
-      const { workflows: declared, cli: declaredCLI } =
-        await getInspectorState()
-      if (
-        Object.keys(declared.meta).length > 0 ||
-        Object.keys(declared.graphMeta).length > 0
-      ) {
+      const declared = await workflow.do(
+        'Probe declared wirings',
+        'pikkuAllProbeDeclaredWirings',
+        null
+      )
+      if (declared.workflows) {
         await workflow.do('Workflow routes', 'pikkuWorkflowRoutes', null)
       }
-      if (Object.keys(declaredCLI.meta.programs).length > 0) {
+      if (declared.cli) {
         await workflow.do('CLI entry', 'pikkuCLIEntry', null)
       }
-      await workflow.do('Re-inspect after wirings', async () => {
-        await getInspectorState(true)
+      await workflow.do('Re-inspect after wirings', 'pikkuAllInspect', {
+        refresh: true,
       })
     }
 
@@ -480,10 +308,10 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       workflow.do('Permissions', 'pikkuPermissions', null),
     ])
     if (middleware) {
-      allImports.push(config.middlewareFile)
+      allImports.push(plan.files.middleware)
     }
     if (permissions) {
-      allImports.push(config.permissionsFile)
+      allImports.push(plan.files.permissions)
     }
 
     await workflow.do('Services', 'pikkuServices', null)
@@ -494,10 +322,10 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       null
     )
     if (hasPackageFactories) {
-      allImports.push(config.packageFile)
+      allImports.push(plan.files.package)
     }
 
-    const [hasInternalRPCs, agents, scorers] = await Promise.all([
+    const [hasInternalRPCs, agents, scorers, _harness] = await Promise.all([
       workflow.do('RPC', 'pikkuRPC', null),
       workflow.do('AI agent', 'pikkuAgent', null),
       workflow.do('AI scorer', 'pikkuAgentScorer', null),
@@ -505,17 +333,22 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       workflow.do('Harness', 'pikkuHarnessMeta', null),
     ])
 
-    allImports.push(config.modelAliasesFile)
+    allImports.push(plan.files.modelAliases)
 
-    if (agents) {
-      allImports.push(config.agentWiringMetaFile, config.agentWiringsFile)
-      if (config.scaffold?.agent) {
-        await workflow.do('Public agent scaffold', 'pikkuPublicAgent', null)
-      }
+    if (agents.hasMeta) {
+      allImports.push(plan.files.agentWiringMeta)
+    }
+    if (agents.hasAgents) {
+      allImports.push(plan.files.agentWirings)
+    }
+
+    if (agents.hasAgents && plan.scaffoldAgent) {
+      await workflow.do('Public agent scaffold', 'pikkuPublicAgent', null)
     }
 
     if (scorers) {
-      allImports.push(config.scorerWiringMetaFile, config.scorerWiringsFile)
+      allImports.push(plan.files.scorerWiringMeta)
+      allImports.push(plan.files.scorerWirings)
     }
 
     const attentionFuncs = await workflow.do(
@@ -524,24 +357,22 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       null
     )
     if (attentionFuncs) {
-      allImports.push(
-        config.attentionFuncMetaFile,
-        config.attentionFuncWiringsFile
-      )
+      allImports.push(plan.files.attentionFuncMeta)
+      allImports.push(plan.files.attentionFuncWirings)
     }
 
     // Scaffold and definition generators are all independent
     await Promise.all([
-      workflow.do('Graph wirings', 'pikkuGraphWirings', null),
+      workflow.do('Flow wirings', 'pikkuFlowWirings', null),
       workflow.do('Public RPC', 'pikkuPublicRPC', null),
       workflow.do('CORS scaffold', 'pikkuCors', null),
+      workflow.do('Attention scaffold', 'pikkuAttentionScaffold', null),
       workflow.do('Analytics ingest', 'pikkuAnalytics', null),
       workflow.do('Feature flag wire', 'pikkuFeatureFlagsScaffold', null),
       workflow.do('Live runs scaffold', 'pikkuOtlpRunsScaffold', null),
       workflow.do('Admin functions', 'pikkuAdminFunctions', null),
       workflow.do('Virtual user functions', 'pikkuVirtualUserFunctions', null),
       workflow.do('Events scaffold', 'pikkuEventsScaffold', null),
-      workflow.do('Emails', 'pikkuEmails', null),
       workflow.do('Error types', 'pikkuErrorTypes', null),
       workflow.do('Auth', 'pikkuAuth', {}),
       workflow.do('Secrets', 'pikkuSecrets', null),
@@ -552,24 +383,26 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       workflow.do('Flags', 'pikkuFlags', {}),
       workflow.do('VirtualUsers', 'pikkuVirtualUsers', {}),
       workflow.do('Variables', 'pikkuVariables', null),
+      workflow.do('Caches', 'pikkuCaches', {}),
+      workflow.do('Atomic functions', 'pikkuAtomicFunctions', null),
       workflow.do('Outgoing webhooks', 'pikkuOutgoingWebhooks', null),
       workflow.do('Addon types', 'pikkuAddonTypes', {}),
       workflow.do('Screens', 'pikkuScreens', null),
     ])
 
     if (hasInternalRPCs) {
-      allImports.push(config.rpcInternalWiringMetaFile)
+      allImports.push(plan.files.rpcInternalWiringMeta)
     }
 
     // Unconditional, like the model aliases: pikkuAnalytics always writes it,
     // and a bundle that lost it fails to build rather than dropping events.
-    if (!config.addon) {
-      allImports.push(config.analyticsMetaFile)
+    if (!plan.addon) {
+      allImports.push(plan.files.analyticsMeta)
     }
 
-    if (agents || !config.addon) {
-      await workflow.do('Re-inspect after agents', async () => {
-        await getInspectorState(true)
+    if (agents.hasAgents || !plan.addon) {
+      await workflow.do('Re-inspect after agents', 'pikkuAllInspect', {
+        refresh: true,
       })
     }
 
@@ -590,32 +423,33 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
     // 'Authentication required' however the caller authenticated. It corrects
     // itself on the next run, which is why it only ever bites a clean checkout
     // (a CI deploy that wipes generated scaffolds, most of all).
-    const stateAfterScaffold = await getInspectorState()
+    const afterScaffold = await workflow.do(
+      'Probe after scaffold',
+      'pikkuAllProbeAfterScaffold',
+      null
+    )
+    let middlewareAfterScaffold = false
+    if (afterScaffold.rerunDefinitions) {
+      const [_secrets, _credentials, _variables, middlewareRerun] =
+        await Promise.all([
+          workflow.do('Secrets (post-scaffold)', 'pikkuSecrets', null),
+          workflow.do('Credentials (post-scaffold)', 'pikkuCredentials', null),
+          workflow.do('Variables (post-scaffold)', 'pikkuVariables', null),
+          workflow.do('Middleware (post-scaffold)', 'pikkuMiddleware', null),
+        ])
+      middlewareAfterScaffold = middlewareRerun
+    }
     if (
-      stateAfterScaffold.auth.definition ||
-      stateAfterScaffold.virtualUsers.definitions.length > 0
+      middlewareAfterScaffold &&
+      !allImports.includes(plan.files.middleware)
     ) {
-      const [, , , middlewareAfterScaffold] = await Promise.all([
-        workflow.do('Secrets (post-scaffold)', 'pikkuSecrets', null),
-        workflow.do('Credentials (post-scaffold)', 'pikkuCredentials', null),
-        workflow.do('Variables (post-scaffold)', 'pikkuVariables', null),
-        workflow.do('Middleware (post-scaffold)', 'pikkuMiddleware', null),
-      ])
-      if (
-        middlewareAfterScaffold &&
-        !allImports.includes(config.middlewareFile)
-      ) {
-        allImports.push(config.middlewareFile)
-      }
+      allImports.push(plan.files.middleware)
     }
 
     // The function types were written from the setup-only inspection, which
     // never visits `defineCredential`, so they fell back to an untyped
     // CredentialsMap. Now that the credentials leaf exists, point them at it.
-    if (
-      config.credentialsFile &&
-      stateAfterScaffold.credentials?.definitions.length
-    ) {
+    if (afterScaffold.credentialsTyped) {
       await workflow.do(
         'Function types (credentials)',
         'pikkuFunctionTypesSplit',
@@ -626,119 +460,112 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
     // The generated credentials file registers the project's own credential
     // meta into pikku state, which is what lets `wire.getCredential` resolve a
     // credential the app declares rather than one an addon brought with it.
-    if (
-      !config.addon &&
-      config.credentialsFile &&
-      stateAfterScaffold.credentials?.definitions.length
-    ) {
-      allImports.push(config.credentialsFile)
+    if (afterScaffold.credentialsWired) {
+      allImports.push(plan.files.credentials)
     }
 
     const schemas = await workflow.do('Schemas', 'pikkuSchemas', null)
     if (schemas) {
-      allImports.push(`${config.schemaDirectory}/register.gen.ts`)
+      allImports.push(plan.files.schemaRegister)
     }
 
-    const hadRPCInternalMap = existsSync(config.rpcInternalMapDeclarationFile)
+    const rpcMap = await workflow.do(
+      'Probe RPC internal map',
+      'pikkuAllProbeRpcInternalMap',
+      null
+    )
 
-    const [, , , workflows] = await Promise.all([
-      workflow.do('RPC internal map', 'pikkuRPCInternalMap', null),
-      workflow.do('RPC exposed map', 'pikkuRPCExposedMap', null),
-      workflow.do('RPC remote map', 'pikkuRPCRemoteMap', null),
-      workflow.do('Workflow', 'pikkuWorkflow', {}),
-    ])
+    const [_internalMap, _exposedMap, _remoteMap, workflows] =
+      await Promise.all([
+        workflow.do('RPC internal map', 'pikkuRPCInternalMap', null),
+        workflow.do('RPC exposed map', 'pikkuRPCExposedMap', null),
+        workflow.do('RPC remote map', 'pikkuRPCRemoteMap', null),
+        workflow.do('Workflow', 'pikkuWorkflow', {}),
+      ])
 
-    // The inspector checks that a wired addon's declared dependencies are
-    // mapped to the right packages; whether the versions fit needs semver,
-    // which stays out of the inspector.
-    await workflow.do('Addon dependency versions', async () => {
-      const { rpc: rpcState } = await getInspectorState()
-      for (const problem of checkAddonDependencyVersions(
-        config.rootDir,
-        rpcState.wireAddonDeclarations
-      )) {
-        logger.critical(problem.code, problem.message)
-      }
-    })
+    await workflow.do(
+      'Addon dependency versions',
+      'pikkuAllAddonDependencyVersions',
+      null
+    )
 
-    // A contract type reaches the schema generator only through a file that
-    // imports it, and for a type exported by nothing but its own function file
-    // that file is the RPC internal map — written just above, after schemas.
-    // A first build has no map to read yet, so those schemas come out missing
-    // from a run that otherwise succeeds and the RPC dies with
-    // MissingSchemaError on its first call. The map exists now, so
-    // re-inspecting resolves them.
-    //
-    // Only on the build that created the map: a project whose references are
-    // unresolved for some other reason would otherwise pay a second inspection
-    // on every run for a re-generation that cannot help it.
-    const unresolvedSchemas =
-      !hadRPCInternalMap &&
-      unresolvedSchemaReferences(await getInspectorState()).length > 0
+    const unresolved = await workflow.do(
+      'Probe unresolved schemas',
+      'pikkuAllProbeUnresolvedSchemas',
+      { hadRPCInternalMap: rpcMap.hadRPCInternalMap }
+    )
 
-    if (workflows || unresolvedSchemas) {
-      await workflow.do('Re-inspect after workflows', async () => {
-        await getInspectorState(true)
+    let regeneratedSchemas = false
+    if (workflows || unresolved.unresolvedSchemas) {
+      await workflow.do('Re-inspect after workflows', 'pikkuAllInspect', {
+        refresh: true,
       })
-      const regeneratedSchemas = await workflow.do(
+      regeneratedSchemas = await workflow.do(
         'Re-generate schemas',
         'pikkuSchemas',
         null
       )
-      if (regeneratedSchemas && !schemas) {
-        allImports.push(`${config.schemaDirectory}/register.gen.ts`)
-      }
+    }
+    if (regeneratedSchemas && !schemas) {
+      allImports.push(plan.files.schemaRegister)
     }
 
-    if (!config.addon) {
-      const [http, scheduler, triggers] = await Promise.all([
-        workflow.do('HTTP', 'pikkuCommandHTTP', null),
-        workflow.do('Scheduler', 'pikkuScheduler', null),
-        workflow.do('Trigger', 'pikkuTrigger', null),
-      ])
-
-      if (http) {
+    let http = false
+    let scheduler = false
+    let triggers = false
+    if (!plan.addon) {
+      const [httpGenerated, schedulerGenerated, triggersGenerated] =
         await Promise.all([
-          workflow.do('HTTP map', 'pikkuHTTPMap', null),
-          workflow.do('Fetch', 'pikkuFetch', null),
-          workflow.do('RPC client', 'pikkuRPCClient', null),
-          workflow.do('React query', 'pikkuReactQuery', null),
-          workflow.do('Product hooks', 'pikkuProduct', null),
-          workflow.do('TanStack Start', 'pikkuTanStackStart', null),
-          workflow.do('Realtime client', 'pikkuRealtime', null),
+          workflow.do('HTTP', 'pikkuCommandHTTP', null),
+          workflow.do('Scheduler', 'pikkuScheduler', null),
+          workflow.do('Trigger', 'pikkuTrigger', null),
         ])
-        allImports.push(config.httpWiringMetaFile, config.httpWiringsFile)
-      }
-
-      if (scheduler) {
-        allImports.push(
-          config.schedulersWiringMetaFile,
-          config.schedulersWiringFile
-        )
-      }
-
-      if (triggers) {
-        allImports.push(
-          config.triggersWiringMetaFile,
-          config.triggerSourcesMetaFile,
-          config.webhookSourcesMetaFile,
-          config.triggersWiringFile
-        )
-      }
+      http = httpGenerated
+      scheduler = schedulerGenerated
+      triggers = triggersGenerated
     }
-    if (config.addon) {
-      await Promise.all([
-        workflow.do('HTTP', 'pikkuCommandHTTP', null),
-        workflow.do('Channels', 'pikkuCommandChannels', null),
-        workflow.do('CLI', 'pikkuCLI', null),
-        workflow.do('Webhook sources', 'pikkuWebhookSources', null),
-      ])
 
-      // Written on every build, empty when the addon has no tables: the
-      // consumer reads an absent file as a package that cannot say whether it
-      // ships a schema, which is a broken publish rather than a quiet no.
-      await writeAddonDeclaration(config.rootDir, config.outDir)
-      await writeAddonCollection(config.rootDir, config.outDir)
+    if (http) {
+      await Promise.all([
+        workflow.do('HTTP map', 'pikkuHTTPMap', null),
+        workflow.do('Fetch', 'pikkuFetch', null),
+        workflow.do('RPC client', 'pikkuRPCClient', null),
+        workflow.do('React query', 'pikkuReactQuery', null),
+        workflow.do('Product hooks', 'pikkuProduct', null),
+        workflow.do('TanStack Start', 'pikkuTanStackStart', null),
+        workflow.do('Realtime client', 'pikkuRealtime', null),
+      ])
+      allImports.push(plan.files.httpWiringMeta)
+      allImports.push(plan.files.httpWirings)
+    }
+
+    if (scheduler) {
+      allImports.push(plan.files.schedulersWiringMeta)
+      allImports.push(plan.files.schedulersWiring)
+    }
+
+    if (triggers) {
+      allImports.push(plan.files.triggersWiringMeta)
+      allImports.push(plan.files.triggerSourcesMeta)
+      allImports.push(plan.files.webhookSourcesMeta)
+      allImports.push(plan.files.triggersWiring)
+    }
+
+    if (plan.addon) {
+      await Promise.all([
+        workflow.do('Addon HTTP', 'pikkuCommandHTTP', null),
+        workflow.do('Addon channels', 'pikkuCommandChannels', null),
+        workflow.do('Addon CLI', 'pikkuCLI', null),
+        workflow.do('Addon webhook sources', 'pikkuWebhookSources', null),
+      ])
+      await workflow.do(
+        'Addon declarations',
+        'pikkuAllAddonDeclarations',
+        null,
+        {
+          retries: 0,
+        }
+      )
     }
 
     const hasFunctionRegistrations = await workflow.do(
@@ -746,78 +573,91 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
       'pikkuFunctions',
       null
     )
-    allImports.push(config.functionsMetaFile)
+    allImports.push(plan.files.functionsMeta)
     if (hasFunctionRegistrations) {
-      allImports.push(config.functionsFile)
+      allImports.push(plan.files.functions)
     }
 
     if (workflows) {
-      allImports.push(config.workflowsWiringFile)
+      allImports.push(plan.files.workflowsWiring)
     }
 
-    if (!config.addon) {
-      const [queues, channels, gateways, mcp, cli] = await Promise.all([
+    let queues = false
+    let channels = false
+    let messaging = false
+    let mcp = false
+    let cli = false
+    if (!plan.addon) {
+      const [
+        queuesGenerated,
+        channelsGenerated,
+        messagingGenerated,
+        mcpGenerated,
+        cliGenerated,
+      ] = await Promise.all([
         workflow.do('Queue', 'pikkuCommandQueue', null),
         workflow.do('Channels', 'pikkuCommandChannels', null),
-        workflow.do('Gateway', 'pikkuGateway', null),
+        workflow.do('Messaging', 'pikkuMessaging', null),
         workflow.do('MCP', 'pikkuMCP', null),
         workflow.do('CLI', 'pikkuCLI', null),
       ])
+      queues = queuesGenerated
+      channels = channelsGenerated
+      messaging = messagingGenerated
+      mcp = mcpGenerated
+      cli = cliGenerated
+    }
 
-      if (queues) {
-        await Promise.all([
-          workflow.do('Queue map', 'pikkuCommandQueueMap', null),
-          workflow.do('Queue service', 'pikkuQueueService', null),
-        ])
-        allImports.push(
-          config.queueWorkersWiringMetaFile,
-          config.queueWorkersWiringFile
-        )
-      }
+    if (queues) {
+      await Promise.all([
+        workflow.do('Queue map', 'pikkuCommandQueueMap', null),
+        workflow.do('Queue service', 'pikkuQueueService', null),
+      ])
+      allImports.push(plan.files.queueWorkersWiringMeta)
+      allImports.push(plan.files.queueWorkersWiring)
+    }
 
-      if (channels) {
-        await Promise.all([
-          workflow.do('Channels map', 'pikkuChannelsMap', null),
-          workflow.do('WebSocket typed', 'pikkuWebSocketTyped', null),
-        ])
-        allImports.push(
-          config.channelsWiringMetaFile,
-          config.channelsWiringFile
-        )
-      }
+    if (channels) {
+      await Promise.all([
+        workflow.do('Channels map', 'pikkuChannelsMap', null),
+        workflow.do('WebSocket typed', 'pikkuWebSocketTyped', null),
+      ])
+      allImports.push(plan.files.channelsWiringMeta)
+      allImports.push(plan.files.channelsWiring)
+    }
 
-      if (gateways) {
-        allImports.push(
-          config.gatewaysWiringMetaFile,
-          config.gatewaysWiringFile
-        )
-      }
+    if (messaging) {
+      allImports.push(plan.files.messagingWiringMeta)
+      allImports.push(plan.files.messagingWiring)
+    }
 
+    if (!plan.addon) {
       await workflow.do('MCP JSON', 'pikkuMCPJSON', null)
-      if (mcp) {
-        allImports.push(config.mcpWiringsMetaFile, config.mcpWiringsFile)
-      }
+    }
+    if (mcp) {
+      allImports.push(plan.files.mcpWiringsMeta)
+      allImports.push(plan.files.mcpWirings)
+    }
 
-      if (cli) {
-        allImports.push(config.cliWiringMetaFile, config.cliWiringsFile)
-      }
+    if (cli) {
+      allImports.push(plan.files.cliWiringMeta)
+      allImports.push(plan.files.cliWirings)
     }
 
     await workflow.do('Nodes meta', 'pikkuNodesMeta', null)
+    await workflow.do('Translated meta', 'pikkuMetaI18n', null, {
+      retries: 0,
+    })
 
-    if (
-      config.clientFiles?.nextBackendFile ||
-      config.clientFiles?.nextHTTPFile
-    ) {
+    if (plan.next) {
       await workflow.do('Next.js', 'pikkuNext', null)
     }
 
-    if (config.openAPI) {
-      logger.debug(
-        `• OpenAPI requires a reinspection to pickup new generated types..`
-      )
-      await workflow.do('OpenAPI re-inspect', async () => {
-        await getInspectorState(true)
+    if (plan.openAPI) {
+      await workflow.do('OpenAPI re-inspect', 'pikkuAllInspect', {
+        refresh: true,
+        reason:
+          'OpenAPI requires a reinspection to pickup new generated types..',
       })
       await workflow.do('OpenAPI', 'pikkuOpenAPI', null)
     }
@@ -826,141 +666,64 @@ export const allWorkflow = pikkuWorkflowComplexFunc<void, void>({
 
     // An addon's types-only SDK, from the maps and meta written above, at the
     // package.json version. `pikku versions check` gates a contract change.
-    if (config.addon) {
+    if (plan.addon) {
       await workflow.do('Addon SDK', 'pikkuAddonSdk', null)
+      await workflow.do('Sealed connector', 'pikkuSealedConnector', null)
     }
 
-    // A backend pass cuts its remote SDK; the parent moves both SDKs into
-    // .pikku/sdk/<backend>/ once every pass is done.
-    if (config.backend && process.env.PIKKU_DEPLOY_CODEGEN === '1') {
-      await workflow.do('Backend SDK', async () => {
-        writeBackendPassSdk(
-          logger,
-          await getInspectorState(),
-          config,
-          config.backend!
-        )
-      })
+    if (plan.backendSdk) {
+      await workflow.do('Backend SDK', 'pikkuAllBackendSdk', null)
     }
 
     // Last, because a leaf index only exists for an entry file that was
     // actually generated — that absence is what makes `#pikku/http` fail to
     // resolve in an addon rather than resolve to a module missing the export.
-    await workflow.do('Leaf subpath entries', 'pikkuLeafIndexes', null)
+    await workflow.do('Final leaf subpath entries', 'pikkuLeafIndexes', null)
 
-    // Reads the counters the inspector accumulated during the sweep it already
-    // makes — no second pass over the project's source, and nothing retained.
-    await workflow.do('Surface usage', async () => {
-      const { surfaceUsage } = await getInspectorState()
-      await writeSurfaceUsage(logger, config, surfaceUsage ?? {})
-    })
-
-    // Disabled functions are left out of everything above; say which, once.
-    // An app function nothing uses fails `pikku validate --codegen` (error, not critical,
-    // so the build itself still goes through). Addon functions are never judged.
-    await workflow.do('Disabled and unused functions', async () => {
-      const state = await getInspectorState()
-      const disabled = Object.values(state.functions.disabled ?? {})
-      if (disabled.length > 0) {
-        logger.warn(
-          `${disabled.length} disabled function${disabled.length === 1 ? '' : 's'} left out of the build:\n` +
-            disabled
-              .map(
-                (fn) =>
-                  `  ${fn.name} (${relative(config.rootDir, fn.sourceFile)})` +
-                  (fn.reason ? `: ${fn.reason}` : '')
-              )
-              .join('\n')
-        )
-      }
-      for (const fn of findUnusedFunctions(state, { addon: !!config.addon })) {
-        logger.diagnostic({
-          severity: 'error',
-          code: ErrorCode.UNUSED_FUNCTION,
-          message:
-            `'${fn.name ?? fn.pikkuFuncId}'` +
-            (fn.sourceFile
-              ? ` in ${relative(config.rootDir, fn.sourceFile)}`
-              : '') +
-            ' is not wired, exposed or called by anything. Use it, or mark it `disabled`.',
-        })
-      }
-    })
-
-    await workflow.do('Bootstrap', 'pikkuBootstrap', { allImports })
-    await workflow.do('Summary', 'pikkuSummary', null)
-
-    // Opt-in type-check gate (--tsc / --tsc-summary). Runs last, over the
-    // post-codegen project, so generated .pikku files are included — matching a
-    // real build. Printed inside the step; the throw lives in the workflow body
-    // (like assertSingleCoreVersion) so it reliably fails the run.
-    if (config.tsc || config.tscSummary) {
-      const errorCount = await workflow.do('Type check', async () => {
-        const result = await runProjectTypecheck(
-          config.tsconfig,
-          config.rootDir
-        )
-        logger.info(
-          config.tsc ? renderTscFull(result) : renderTscSummary(result)
-        )
-        return result.errorCount
+    await workflow.do('Primitive declarations', 'pikkuAllPrimitives', null)
+    const unresolvedTypes = await workflow.do(
+      'Probe unresolved types',
+      'pikkuAllProbeUnresolvedTypes',
+      null
+    )
+    if (unresolvedTypes) {
+      await workflow.do('Re-inspect with all types', 'pikkuAllInspect', {
+        refresh: true,
       })
-      if (errorCount > 0) {
-        throw new PikkuTypecheckFailedError(
-          `Type check failed: ${errorCount} error${errorCount === 1 ? '' : 's'}`
-        )
-      }
+      await workflow.do('Functions with all types', 'pikkuFunctions', null)
+      await workflow.do('Schemas with all types', 'pikkuSchemas', null)
     }
 
-    // The shared pass above wrote the full, unfiltered tree. Each backend is a
-    // filtered build of it, written to .pikku/backends/<name>/. Re-executed
-    // children (per-unit deploy codegen, and these backend passes themselves)
-    // run a single pass.
-    const backendNames = Object.keys(config.backends ?? {})
-    if (
-      process.env.PIKKU_DEPLOY_CODEGEN !== '1' &&
-      process.env[PACKAGE_PASS_ENV] !== '1' &&
-      !config.addon &&
-      backendNames.length > 0
-    ) {
-      const selected = selectBackends(config.backends, config.backend)
-      const { errors, backendDirs } = await workflow.do(
-        'Backends',
-        async () => {
-          const state = await getInspectorState(false, false, false, true)
-          const result = await generateBackendCodegen({
-            projectDir: config.configDir,
-            backends: selected,
-            contentBuckets: Object.fromEntries(
-              selected.map((name) => [name, backendBuckets(config, name)])
-            ),
-            inspectorState: state,
-            onProgress: (name, status) => {
-              if (status === 'done') logger.debug(`• backend ${name} generated`)
-            },
-          })
-          return { errors: result.errors, backendDirs: [...result.backendDirs] }
-        }
-      )
-      if (errors.length === 0) {
-        for (const [name, backendOutDir] of backendDirs) {
-          const sdk = assembleBackendSdk({
-            projectDir: config.configDir,
-            rootDir: config.rootDir,
-            backend: name,
-            backendOutDir,
-            publish: config.backends?.[name]?.publish === true,
-          })
-          logger.debug(`• backend ${name} SDK at ${sdk.dir}`)
-        }
-      }
-      if (errors.length > 0) {
-        throw new Error(
-          errors
-            .map((e) => `Backend '${e.backend}' failed: ${e.error}`)
-            .join('\n')
-        )
-      }
+    await workflow.do('Project structure', 'pikkuAllStructureChecks', null)
+
+    await workflow.do('Surface usage', 'pikkuAllSurfaceUsage', null)
+    await workflow.do(
+      'Disabled and unused functions',
+      'pikkuAllDisabledAndUnused',
+      null
+    )
+
+    await workflow.do('Bootstrap', 'pikkuBootstrap', {
+      allImports: allImports,
+    })
+    await workflow.do(
+      'Compile from metadata',
+      'pikkuCompilers',
+      {
+        phase: 'afterInspection',
+      },
+      { retries: 0 }
+    )
+    await workflow.do('Summary', 'pikkuSummary', null)
+
+    if (plan.typecheck) {
+      await workflow.do('Type check', 'pikkuAllTypecheck', null, {
+        retries: 0,
+      })
+    }
+
+    if (plan.backends) {
+      await workflow.do('Backends', 'pikkuAllBackends', null, { retries: 0 })
     }
   },
 })

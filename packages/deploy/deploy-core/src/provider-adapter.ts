@@ -14,6 +14,8 @@ import type { RuntimeProfile } from './runtime-profile.js'
 import type { RuntimeTier } from './runtime-tier.js'
 
 export interface EntryGenerationContext {
+  /** Full inspector service set when the deployment bundles the entire application. */
+  requiredServices?: ReadonlySet<string>
   /** The unit being generated */
   unit: DeploymentUnit
   /** Absolute path to the unit's output directory */
@@ -55,6 +57,11 @@ export interface EntryGenerationContext {
   frontend?: {
     urlPrefix: string
     spaFallback: boolean
+    /**
+     * The frontend renders on the server: the asset manifest also exports
+     * `frontendServer`, whose `fetch(request)` answers every unclaimed request.
+     */
+    ssr?: boolean
   }
   /**
    * The project's own version, for the artifact to report as its own.
@@ -113,6 +120,23 @@ export interface EntryGenerationContext {
      * `sqlite-extensions.gen.js`. Absent everywhere else.
      */
     sqliteLibrary?: string
+  }
+
+  /**
+   * The local content service the generated entry has to build for itself, or
+   * undefined when the project configures no `content`.
+   *
+   * `pikku dev` and `pikku serve` hand the app a `LocalContent`; a standalone
+   * artifact is its own runtime, so without this its `content` service is
+   * absent and every `!!content` permission answers 403. Only what the build
+   * decides travels: the routes and the size limit. Where files are kept is
+   * the artifact's host's business, as with the database.
+   */
+  content?: {
+    uploadUrlPrefix: string
+    assetUrlPrefix: string
+    /** The most one upload may hold, such as `10mb`. Absent for the service's default. */
+    sizeLimit?: string
   }
 
   /**
@@ -214,6 +238,14 @@ export interface ProviderAdapter {
   readonly workflowQueues?: boolean
 
   /**
+   * Whether the generated entry builds the `content` service from
+   * `EntryGenerationContext.content`. A provider that does not leaves it to
+   * `--platformServices`, and the build says so when a project configures
+   * `content` and neither supplies it.
+   */
+  readonly buildsLocalContent?: boolean
+
+  /**
    * Whether a serverless unit's bootstrap defers its addons' function and
    * schema registration to an exported `loadAddons()`, which the provider's
    * entry awaits before building services. For runtimes that cap the CPU a
@@ -229,6 +261,13 @@ export interface ProviderAdapter {
    * own libsqlite3 and the entry points bun at it before the first open.
    */
   readonly bundlesSqliteLibrary?: boolean
+
+  /**
+   * Whether the artifact carries the `bundle.chunk-*.js` files a split build
+   * writes beside `bundle.js`. Leave it unset for a provider that uploads
+   * `bundle.js` alone: the first lazy import would fail at runtime.
+   */
+  readonly shipsBundleChunks?: boolean
 
   /**
    * Generate the entry file source for a deployment unit.

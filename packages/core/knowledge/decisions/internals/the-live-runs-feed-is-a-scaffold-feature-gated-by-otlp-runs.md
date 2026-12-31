@@ -8,8 +8,7 @@ tags: core, cli, observability, security
 # The live runs feed is a scaffold feature gated by pikku:otlp:runs
 
 The live run feed is generated into the project by `scaffold.otlpRuns`, off by
-default. Core owns the listener, the topic and the payload; the CLI owns the
-holder; the project owns the routes and the scope.
+default. Core owns the feed, topic and payload. The host injects the feed and the project owns the routes and scope.
 
 - **Generated, not built into the CLI.** The scaffold file declares the
   `pikku:otlp:runs` scope with `defineScope`, the two functions and the two
@@ -20,13 +19,11 @@ holder; the project owns the routes and the scope.
 - **Closed by default.** Both routes require a session (401) and `pikku:otlp:runs`
   (403); the stream's subscribe function runs before it opens. The routes sit
   behind a group middleware that answers 404 unless a command started the feed
-  in this process. `pikku dev` and `pikku serve` start it only for a project
-  whose scaffold feature is on, and not when telemetry is off
-  (`PIKKU_TELEMETRY=0`), which is also the supervising parent of several
-  backends.
-- **The holder is a public CLI path.** The scaffold reads the live feed through
-  `@pikku/cli/otlp-runs`, the module `registerOtlpRuns` sets it on. The scaffold
-  imports the CLI, so a deployed bundle should leave the feature off.
+  in this process. The host checks for the `otlpLive` service requirement
+  before creating the feed. Dev and serve also check the scaffold setting.
+  Disabling telemetry leaves the feed unavailable.
+- **The SDK processor supplies live frames.** Routes read `otlpLive` from
+  singleton services. Standalone builds use the same event hub and processor.
 - **The scope tree is under the `pikku` root.** A bare `otlp` root of an app plus
   an ancestor grant would otherwise satisfy it.
 - **The topic is guarded by scope, whichever function returns it.** A subscribe

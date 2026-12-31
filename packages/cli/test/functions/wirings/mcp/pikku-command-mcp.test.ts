@@ -103,4 +103,65 @@ describe('pikkuMCP', () => {
     assert.equal(await run(root, empty), undefined)
     assert.equal(existsSync(join(root, '.pikku', 'mcp-meta.gen.json')), false)
   })
+
+  test('records each target wire name, assigned over the whole registry', async () => {
+    const root = await project()
+    const tool = (name: string) => ({
+      name,
+      title: name,
+      description: name,
+      pikkuFuncId: `${name}Func`,
+      inputSchema: null,
+      outputSchema: 'MCPToolResponse',
+    })
+    const state = async () =>
+      ({
+        mcpEndpoints: {
+          files: new Set<string>(),
+          toolsMeta: {
+            'a:b': tool('a:b'),
+            'a.b': tool('a.b'),
+            a_b: tool('a_b'),
+            listProducts: tool('listProducts'),
+          },
+          resourcesMeta: {},
+          promptsMeta: {
+            'bb2:draft': { ...tool('bb2:draft'), arguments: [] },
+          },
+        },
+        functions: { meta: {}, typesMap: { customTypes: new Map() } },
+      }) as never
+
+    assert.equal(await run(root, state), true)
+
+    const meta = JSON.parse(
+      await readFile(join(root, '.pikku', 'mcp-meta.gen.json'), 'utf-8')
+    )
+    const wire = Object.fromEntries(
+      Object.entries(
+        meta.toolsMeta as Record<string, { wireName: string }>
+      ).map(([name, entry]) => [name, entry.wireName])
+    )
+    assert.deepEqual(wire, {
+      'a:b': 'a_b_3',
+      'a.b': 'a_b_2',
+      a_b: 'a_b',
+      listProducts: 'listProducts',
+    })
+    assert.equal(meta.promptsMeta['bb2:draft'].wireName, 'bb2_draft')
+    assert.deepEqual(meta.wireNames, {
+      tool: { a_b_2: 'a.b', a_b_3: 'a:b' },
+      resource: {},
+      prompt: { bb2_draft: 'bb2:draft' },
+    })
+
+    const generated = await readFile(
+      join(root, '.pikku', 'mcp-meta.gen.ts'),
+      'utf-8'
+    )
+    assert.match(
+      generated,
+      /pikkuState\(null, 'mcp', 'wireNames', metaData\.wireNames as MCPWireNames\)/
+    )
+  })
 })

@@ -19,6 +19,7 @@
 //! * `json:"-"` scratch fields           -> `#[serde(skip)]`
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use serde_json::{Map as JsonMap, Value};
 use std::ops::{Deref, DerefMut};
 
@@ -189,6 +190,8 @@ pub struct FunctionMetaFields {
     pub mock: Option<bool>,
     #[serde(default, skip_serializing_if = "is_empty_str")]
     pub deploy: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incident_policy: Option<BTreeMap<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_required: Option<bool>,
     #[serde(default, skip_serializing_if = "is_empty_str")]
@@ -484,6 +487,9 @@ pub struct QueueWorkerMetaFields {
     pub tags: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "is_empty_vec")]
     pub middleware: Vec<WireRef>,
+    /// The worker config a workflow declared with its `queue` option.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -565,6 +571,14 @@ pub struct SchemaRef {
     pub source_file: String,
     #[serde(default, skip_serializing_if = "is_empty_str")]
     pub vendor: String,
+    /// `output` for a schema that types what a function returns, where a field with a
+    /// default is always there. Empty is an input.
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub role: String,
+    /// The paths of the objects that are not z.strictObject, set when the schema is a
+    /// function's input. What `pikku update --update` rewrites.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_objects: Vec<String>,
 }
 
 /// extract-secret-usage.ts's per-file result.
@@ -918,17 +932,27 @@ pub struct AgentMeta {
     pub permissions: Vec<WireRef>,
 }
 
-/// A scorers.scorersMeta entry. `sample_rate` and `requires_reference` are raw
-/// for the same reason as `AgentMeta::max_steps`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HarnessAssets {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepts: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub produces: Option<Vec<String>>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct HarnessMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assets: Option<HarnessAssets>,
     pub name: String,
     pub description: String,
     pub harness: bool,
     pub agent: HarnessAgentMeta,
     pub gates: Vec<HarnessGateEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writes: Option<Vec<String>>,
     pub source_file: String,
     #[serde(default, skip_serializing_if = "is_empty_str")]
     pub exported_name: String,
@@ -938,6 +962,46 @@ pub struct HarnessMeta {
 #[serde(default)]
 pub struct HarnessAgentMeta {
     pub model: String,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub prompt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub tools: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mcp: BTreeMap<String, HarnessMcpMeta>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talk: Option<HarnessTalkMeta>,
+}
+
+/// One MCP server of a harness's agent: a command or a URL.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HarnessMcpMeta {
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub url: String,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub description: String,
+}
+
+/// What differs when a person talks to a harness's agent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HarnessTalkMeta {
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub prompt: String,
+    #[serde(default, skip_serializing_if = "is_empty_str")]
+    pub tools: String,
 }
 
 /// One entry of a harness's gate list; `fail_on` is set only when the entry

@@ -1,4 +1,5 @@
 import type {
+  TriggerDeclarationsMeta,
   TriggerMeta,
   TriggerSourceMeta,
   WebhookSourcesMeta,
@@ -35,6 +36,18 @@ export const serializeTriggerMetaTS = (
   }
   return serializedOutput.join('\n')
 }
+
+/**
+ * What the inspector saw that the runtime meta drops: every `disabled` trigger
+ * and every `wireTriggerSource`. Sorted so the file does not churn between runs.
+ */
+export const serializeTriggerDeclarationsMeta = (triggers: {
+  disabledTriggers?: string[]
+  listenerSources?: string[]
+}): TriggerDeclarationsMeta => ({
+  disabledTriggers: [...(triggers.disabledTriggers ?? [])].sort(),
+  listenerSources: [...(triggers.listenerSources ?? [])].sort(),
+})
 
 export const serializeTriggerSourceMeta = (sourceMeta: TriggerSourceMeta) => {
   return sourceMeta

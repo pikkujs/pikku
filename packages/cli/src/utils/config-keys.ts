@@ -22,12 +22,15 @@ const SCAFFOLD = obj({
   middlewareDir: 'any',
   permissionDir: 'any',
   pikkuDir: 'any',
-  graph: 'any',
+  flow: 'any',
   rpc: 'any',
   analytics: 'any',
   cors: 'any',
   featureFlags: 'any',
+  attention: 'any',
   otlpRuns: 'any',
+  incidents: 'any',
+  messaging: 'any',
   admin: 'any',
   scenarios: 'any',
   virtualUser: 'any',
@@ -68,8 +71,11 @@ const SHAPE: Shape = obj({
   // loader accepts the key and reads nothing from it.
   srcDirectories: 'any',
   ignoreFiles: 'any',
+  strictObjects: 'any',
   packageMappings: 'any',
   addon: obj({
+    extension: 'any',
+    sealed: obj({ addresses: 'any', keyHeader: 'any' }),
     categories: 'any',
     icon: 'any',
     displayName: 'any',
@@ -101,8 +107,8 @@ const SHAPE: Shape = obj({
     homePath: 'any',
     resetPasswordPath: 'any',
   }),
-  emailTemplatesDir: 'any',
   i18n: obj({ ignore: 'any' }),
+  experimental: obj({ remoteAddonAlwaysRemote: 'any' }),
   registry: 'any',
   cloud: obj({ projectId: 'any' }),
   frontends: rec(
@@ -137,14 +143,12 @@ const SHAPE: Shape = obj({
   db: obj({
     engine: 'any',
     pgVersion: 'any',
-    mysqlUrl: 'any',
     schema: 'any',
     defaultSchema: 'any',
     pgliteExtensions: 'any',
     sqliteExtensions: 'any',
   }),
   cli: obj({ entrypoints: 'any' }),
-  workflows: obj({ orchestratorQueue: 'any', workerQueue: 'any' }),
   // Entries are checked by `normalizeEnvironments`, which knows the shapes.
   environments: 'any',
   scenarios: obj({
@@ -154,8 +158,9 @@ const SHAPE: Shape = obj({
     reset: obj({ enabled: 'any', keep: 'any' }),
   }),
   validate: obj({
+    profile: 'any',
     rules: 'any',
-    oxlint: obj({ timeoutSeconds: 'any' }),
+    lint: obj({ timeoutSeconds: 'any' }),
   }),
   scaffold: SCAFFOLD,
   models: 'any',
@@ -170,9 +175,10 @@ const SHAPE: Shape = obj({
     enforceVariablesService: 'any',
     customServerBootstrap: 'any',
     coreImport: 'any',
+    timers: 'any',
     strict: 'any',
   }),
-  allow: obj({ permissionsInBody: 'any', complexWorkflows: 'any' }),
+  allow: obj({ permissionsInBody: 'any' }),
   addonMetaJsonFile: 'any',
   globalHTTPPrefix: 'any',
   binary: obj({ entrypoint: 'any', output: 'any', targets: 'any' }),
@@ -203,6 +209,7 @@ const SDK_HOME = '.pikku/sdk/<backend>/exposed/'
 const FLAG = (name: string) =>
   `is the \`--${name}\` flag of the CLI, not a config key; delete it`
 const UNREAD = 'is not read by anything; delete it'
+const WORKFLOWS_UNREAD = `${UNREAD}. The workflow queue names are \`config.workflow\` (orchestratorQueueName, stepWorkerQueueName) in the app's own config`
 
 /**
  * Keys that used to be accepted at the top level, and what to say about each.
@@ -260,9 +267,15 @@ const MOVED_TOP_LEVEL: Record<
   addonPackages: 'is derived by the CLI; delete it',
   mainPackage: 'is derived by the CLI; delete it',
   clientAuthFile: UNREAD,
+  workflows: WORKFLOWS_UNREAD,
+  emailTemplatesDir:
+    'is no longer a key: Pikku has no email templates. Render the email first and send the result with `messaging.email.send({ to, subject, html, text })`, then delete the key and the directory (pikku-emails skill, docs/MIGRATION.md)',
 }
 
 const NESTED_MOVED: Record<string, string> = {
+  'scaffold.graph': 'has moved to scaffold.flow',
+  'allow.complexWorkflows':
+    'is gone: pikkuWorkflowComplexFunc was removed, so there is nothing to allow. Delete it, and rewrite any workflow still using that function (see docs/MIGRATION.md, pikkuWorkflowComplexFunc removed)',
   'scenarios.environments':
     'is the top-level `environments` block. Move it there (backends and frontends by name)',
   'clientFiles.startServerFnsFile': 'is now clientFiles.tanstackStartFile',
@@ -279,7 +292,7 @@ const NESTED_MOVED: Record<string, string> = {
   'backends.*.content.sizeLimit':
     'lives in the root `content` block (content.sizeLimit): the limit is shared by every backend, which only choose their buckets',
   'backends.*.openapi': 'is the top-level openAPI block',
-  'backends.*.workflows': 'is the top-level workflows block',
+  'backends.*.workflows': WORKFLOWS_UNREAD,
   'backends.*.globalHTTPPrefix': 'is the top-level globalHTTPPrefix',
 }
 

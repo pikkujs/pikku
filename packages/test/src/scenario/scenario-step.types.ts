@@ -106,6 +106,8 @@ export interface ScenarioEnvironment {
   apiUrl: string
   /** Base URL of the app's UI, for environments with browser steps. */
   appUrl?: string
+  /** Kill and restart this run's own dev server. Only available with --spawn. */
+  restartServer?: () => Promise<void>
 }
 
 /**

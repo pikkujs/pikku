@@ -40,7 +40,7 @@ export const addGlobalRateLimiter = (
   return config
 }
 
-/** A caller and a scope are cut to these, so a key fits the narrowest store (a MySQL `varchar(255)`). */
+/** A caller and a scope are cut to these, so a key stays short in every store. */
 const MAX_CALLER_LENGTH = 64
 const MAX_SCOPE_LENGTH = 128
 
@@ -79,7 +79,7 @@ const callerOf = (check: RateLimitCheck, config: RateLimitConfig): string => {
  * the same whether or not it would have succeeded.
  *
  * @throws TooManyRequestsError (429) when the window is full.
- * @throws MissingServiceError (500) when a limit applies and no `rateLimitService` is configured.
+ * @throws MissingServiceError (501) when a limit applies and no `rateLimitService` is configured.
  * @throws ServiceUnavailableError (503) when the store fails, unless the limit sets `onStoreError: 'allow'`.
  */
 export const enforceRateLimit = async (

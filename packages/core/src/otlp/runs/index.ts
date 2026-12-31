@@ -16,11 +16,12 @@ export type {
   StitcherLimits,
   StitcherOptions,
 } from './types.js'
-export { OTLP_RUNS_SCOPE, OTLP_RUNS_TOPIC, registerOtlpLive } from './live.js'
+export { OTLP_RUNS_SCOPE, OTLP_RUNS_TOPIC, createOtlpLive } from './live.js'
 export type {
   OtlpLive,
   OtlpLiveClock,
   OtlpLivePublish,
   OtlpRunsBatch,
-  RegisterOtlpLiveOptions,
+  OtlpLiveOptions,
+  OtlpLiveFeed,
 } from './live.js'

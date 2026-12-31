@@ -2,11 +2,20 @@
  * `db/collections.ts` checked against `db/tables.ts` and read into the one form every
  * generator works from. Pure: whatever is refused here fails the build.
  */
-import type {
-  CollectionImageType,
-  CollectionInputKind,
+import {
+  collectionListable,
+  collectionListSettings,
+  type CollectionImageType,
+  type CollectionInputKind,
+  type CollectionTimestamps,
 } from '@pikku/core/collections'
-import type { TablesDeclaration } from '@pikku/core/db'
+import type { ColumnType, TablesDeclaration } from '@pikku/core/db'
+import {
+  collectionTimestampKinds,
+  collectionTimestampLabels,
+  findCollectionTimestamps,
+  holdsCollectionTimestamp,
+} from '../../db/collection-timestamps.js'
 import type {
   CollectionCheck,
   CollectionColumn,
@@ -16,9 +25,14 @@ import type {
   CollectionsModelChecks,
   CollectionModel,
   CollectionModelField,
+  CollectionModelImageField,
   CollectionsModelTags,
 } from './collection-model.types.js'
-import { collectionFunctionNames, humanise } from './collection-names.js'
+import {
+  collectionFunctionNames,
+  defaultLabel,
+  optionsFunction,
+} from './collection-names.js'
 
 export interface BuildCollectionsModelInput {
   declaration: Record<string, unknown>
@@ -75,8 +89,9 @@ const COLLECTION_SETTINGS = [
   'create',
   'delete',
   'permissions',
+  'publicRead',
 ]
-const LIST_SETTINGS = ['columns', 'filter', 'sort', 'search']
+const LIST_SETTINGS = ['columns', 'filter', 'sort', 'initialSort', 'search']
 const CHECK_KEYS = ['read', 'create', 'edit', 'delete'] as const
 const FIELD_SETTINGS: Record<string, string[]> = {
   derived: ['input', 'label', 'help'],
@@ -84,9 +99,11 @@ const FIELD_SETTINGS: Record<string, string[]> = {
   richtext: ['input', 'label', 'help'],
   relation: ['input', 'label', 'help'],
   money: ['input', 'label', 'help', 'currency'],
-  image: ['input', 'label', 'help', 'bucket', 'accept', 'maxBytes'],
+  image: ['input', 'label', 'help', 'bucket', 'accept', 'maxBytes', 'public'],
 }
 const TAGS_SETTINGS = ['input', 'label', 'help', 'maxItems', 'maxLength']
+const INPUT_FORMS =
+  "true to follow the column's type, 'longtext', 'richtext' for Markdown, 'relation', { input: 'money', currency } or { input: 'image', bucket, accept, maxBytes }"
 
 /** The longest an image key gets after `collections/<collection>/<field>/`: a UUID and `.webp`. */
 const IMAGE_KEY_TAIL = 41
@@ -94,7 +111,10 @@ const IMAGE_KEY_TAIL = 41
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
-const FAMILIES: Record<string, CollectionColumnFamily> = {
+const FAMILIES: Record<
+  Exclude<ColumnType, `string(${number})`>,
+  CollectionColumnFamily
+> = {
   id: 'text',
   key: 'text',
   text: 'text',
@@ -102,6 +122,7 @@ const FAMILIES: Record<string, CollectionColumnFamily> = {
   integer: 'integer',
   bigint: 'bigint',
   real: 'real',
+  double: 'real',
   boolean: 'boolean',
   timestamp: 'timestamp',
   timestamptz: 'timestamp',
@@ -157,7 +178,7 @@ const readColumn = (
     type: type as CollectionColumn['type'],
     family: type.startsWith('string(')
       ? 'text'
-      : (FAMILIES[type] ?? ('text' as const)),
+      : (FAMILIES[type as keyof typeof FAMILIES] ?? 'text'),
     kind: entry.kind,
     nullable: !entry.required && !primaryKey,
     hasDefault: entry.default !== undefined,
@@ -194,6 +215,28 @@ export const derivedInput = (column: CollectionColumn): CollectionInputKind => {
   return 'text'
 }
 
+/**
+ * How a screen shows a column of a collection: its field's input, or what the
+ * column's type derives. A reference that is no relation of the collection is
+ * only a value to read.
+ */
+export const columnInput = (
+  collection: CollectionModel,
+  name: string
+): CollectionInputKind => {
+  const column = collection.columns[name]!
+  const input =
+    collection.fields.find((field) => field.name === name)?.input ??
+    collection.readRelations.find((relation) => relation.name === name)
+      ?.input ??
+    derivedInput(column)
+  return input === 'relation' &&
+    !collection.fields.some((field) => field.name === name) &&
+    !collection.readRelations.some((relation) => relation.name === name)
+    ? 'text'
+    : input
+}
+
 /** A column the server fills when a record is created. */
 export const isServerFilledKey = (column: CollectionColumn): boolean =>
   column.primaryKey &&
@@ -201,35 +244,28 @@ export const isServerFilledKey = (column: CollectionColumn): boolean =>
   (column.family === 'uuid' ||
     (column.family === 'text' && (column.maxLength ?? 36) >= 36))
 
-/** The column that versions a record for concurrent edits, when a table has one. */
-export const versionColumn = (
-  columns: Record<string, CollectionColumn>
-): CollectionColumn | undefined => {
-  const column = columns.updatedAt
-  return column &&
-    !column.primaryKey &&
-    (column.family === 'timestamp' || column.family === 'text')
-    ? column
-    : undefined
-}
-
 /**
- * The version column the server stamps on each write, which is also what an
+ * The updated-at column the server stamps on each write, which is also what an
  * update compares so two editors cannot silently overwrite each other.
  */
 export const stampedColumn = (
-  collection: Pick<CollectionModel, 'columns' | 'edit' | 'fields'>
+  collection: Pick<
+    CollectionModel,
+    'columns' | 'edit' | 'fields' | 'timestamps'
+  >
 ): CollectionColumn | undefined => {
-  const version = versionColumn(collection.columns)
-  return version &&
+  const name = collection.timestamps.updatedAt
+  return name &&
     collection.edit &&
-    !collection.fields.some((field) => field.name === version.name)
-    ? version
+    !collection.fields.some((field) => field.name === name)
+    ? collection.columns[name]
     : undefined
 }
 
 export const imageFields = (collection: CollectionModel) =>
-  collection.fields.filter((field) => field.image)
+  collection.fields.filter(
+    (field): field is CollectionModelImageField => field.image !== undefined
+  )
 
 /** The collection a relation points at, which the model has checked is there. */
 export const relationTarget = (
@@ -250,6 +286,28 @@ const parseCheck = (value: unknown): CollectionCheck | undefined => {
     return undefined
   }
   return { module, exportName: match[2]! }
+}
+
+/**
+ * The title column of another of the app's collections, when it is personal
+ * data (named in its `pii` or declared so in `db/tables.ts`), and so not
+ * something a sort by a relation to it may reveal. Nothing for a target that is
+ * not a collection here, or an addon's, which no relation points at.
+ */
+const personalTitle = (
+  input: BuildCollectionsModelInput,
+  target: string
+): string | undefined => {
+  const entry = input.declaration[target]
+  if (!isRecord(entry) || entry.from !== undefined) return undefined
+  const title = entry.title
+  if (typeof title !== 'string') return undefined
+  const security = input.tables[target]?.columns[title]?.security
+  return security === 'pii' ||
+    security === 'secret' ||
+    (Array.isArray(entry.pii) && entry.pii.includes(title))
+    ? title
+    : undefined
 }
 
 const buildCollection = (
@@ -330,48 +388,139 @@ const buildCollection = (
     return true
   }
 
+  // `createdAt` and `updatedAt` name the system dates whichever way the
+  // table spells the column (`created_at`), so a list reads the same on both.
+  const dateName = (column: unknown): unknown =>
+    typeof column === 'string' &&
+    !input.addon &&
+    !Object.hasOwn(table.columns, column) &&
+    (column === 'createdAt' || column === 'updatedAt')
+      ? (timestamps[column] ?? column)
+      : column
+
   const columnList = (value: unknown, where: string): string[] => {
     if (value === undefined) return []
     if (!Array.isArray(value)) {
       refuse(`${where} must be a list of columns`)
       return []
     }
-    if (new Set(value).size !== value.length) {
+    const named = value.map(dateName)
+    // Checked on the names the table has, so `createdAt` and `created_at` are
+    // the one column named twice.
+    if (new Set(named).size !== named.length) {
       refuse(`${where} names a column twice`)
     }
-    return value.filter((column): column is string => use(column, where))
+    return named.filter((column): column is string => use(column, where))
   }
 
   if (typeof entry.label !== 'string' || !entry.label.trim()) {
     refuse(`'label' must be a non-empty string`)
   }
   use(primaryKey, 'the primary key')
+
+  // The created and updated dates every collection has, under the names the
+  // table gives them. An addon's handlers write their own tables, so only the
+  // version column they always had is read there.
+  const timestamps: CollectionTimestamps = {}
+  const found = input.addon
+    ? Object.hasOwn(table.columns, 'updatedAt')
+      ? { updatedAt: 'updatedAt' }
+      : {}
+    : findCollectionTimestamps(Object.keys(table.columns))
+  for (const kind of collectionTimestampKinds) {
+    const column = found[kind]
+    if (!column) continue
+    const read = readColumn(input.tables, name, column, keys)
+    // An addon's version column keeps whatever text type it always had.
+    const fits =
+      read &&
+      !read.primaryKey &&
+      (input.addon || holdsCollectionTimestamp(read))
+    if (!fits) {
+      // A table the migrations create keeps whatever it has: a column that
+      // cannot hold a date there is no system date, not a mistake to refuse.
+      if (!input.addon && table.declareOnly !== true) {
+        refuse(
+          `'${column}' is the ${collectionTimestampLabels[kind].toLowerCase()} of every collection, so it must be a timestamp column (it is ${read?.type ?? 'unreadable'}). Rename it, or change its type`
+        )
+      }
+      continue
+    }
+    if (use(column, collectionTimestampLabels[kind].toLowerCase())) {
+      timestamps[kind] = column
+    }
+  }
+  const stamped = Object.values(timestamps)
   const title = use(entry.title, 'title') ? (entry.title as string) : primaryKey
   const optional = (value: unknown, where: string) =>
     value !== undefined && use(value, where) ? value : undefined
   const thumbnail = optional(entry.thumbnail, 'thumbnail')
   const badge = optional(entry.badge, 'badge')
 
-  const listEntry = isRecord(entry.list) ? entry.list : {}
+  const declaredList = isRecord(entry.list) ? entry.list : {}
+  // The settings read the names the table has.
+  const listEntry: Record<string, unknown> = {
+    ...declaredList,
+    ...(Array.isArray(declaredList.filter)
+      ? { filter: declaredList.filter.map(dateName) }
+      : {}),
+    ...(Array.isArray(declaredList.sort)
+      ? { sort: declaredList.sort.map(dateName) }
+      : {}),
+    ...(Array.isArray(declaredList.initialSort)
+      ? {
+          initialSort: declaredList.initialSort.map((item: unknown) =>
+            isRecord(item)
+              ? { ...item, column: dateName(item.column) }
+              : dateName(item)
+          ),
+        }
+      : {}),
+  }
   if (!isRecord(entry.list)) refuse(`'list' must say which columns it shows`)
   unknown(listEntry, LIST_SETTINGS, 'list setting')
-  const list = {
+  // An addon's handlers filter by what they were written for. A collection
+  // with `publicRead` is defaulted like any other: `publicRead` only makes
+  // image links lasting, and every generated function needs a session.
+  const defaulted = !input.addon
+  const list: {
+    columns: string[]
+    available: string[]
+    filter: string[]
+    sort: string[]
+    initialSort: { column: string; direction: 'asc' | 'desc' }[]
+    search: string[]
+  } = {
     columns: columnList(listEntry.columns, 'list.columns'),
-    filter: columnList(listEntry.filter, 'list.filter'),
-    sort: columnList(listEntry.sort, 'list.sort'),
+    available: [],
+    filter: [],
+    sort: [],
+    initialSort: [],
     search: columnList(listEntry.search, 'list.search'),
+  }
+  // Every column the settings name is read once here; core says what is wrong
+  // with the way they are named.
+  for (const key of ['filter', 'sort'] as const) {
+    const named = listEntry[key]
+    if (Array.isArray(named)) {
+      for (const column of named) {
+        if (typeof column === 'string') use(column, `list.${key}`)
+      }
+    }
+  }
+  if (Array.isArray(listEntry.initialSort)) {
+    for (const item of listEntry.initialSort) {
+      const column = isRecord(item) ? item.column : item
+      if (typeof column === 'string') use(column, 'list.initialSort')
+    }
   }
   if (isRecord(entry.list) && list.columns.length === 0) {
     refuse(`list.columns must name at least one column`)
   }
-  for (const key of ['filter', 'sort', 'search'] as const) {
-    for (const column of list[key]) {
-      if (!list.columns.includes(column)) {
-        refuse(`list.${key} names '${column}', which is not in list.columns`)
-      }
-    }
-  }
   for (const column of list.search) {
+    if (!list.columns.includes(column)) {
+      refuse(`list.search names '${column}', which is not in list.columns`)
+    }
     if (columns[column]!.family !== 'text') {
       refuse(`list.search names '${column}', which is not a text column`)
     }
@@ -386,6 +535,10 @@ const buildCollection = (
   }
   const create = entry.create === true
   const remove = entry.delete === true
+  if (entry.publicRead !== undefined && typeof entry.publicRead !== 'boolean') {
+    refuse(`'publicRead' must be true or false`)
+  }
+  const publicRead = entry.publicRead === true
 
   const fields: CollectionModelField[] = []
   let tags: CollectionsModelTags | undefined
@@ -447,7 +600,9 @@ const buildCollection = (
     const kind =
       named === undefined ? 'derived' : typeof named === 'string' ? named : ''
     if (!Object.hasOwn(FIELD_SETTINGS, kind)) {
-      refuse(`edit.${column}: unknown input ${JSON.stringify(named)}`)
+      refuse(
+        `edit.${column}: unknown input ${JSON.stringify(named)} (use ${INPUT_FORMS})`
+      )
       continue
     }
     if ((kind === 'money' || kind === 'image') && typeof raw === 'string') {
@@ -455,6 +610,8 @@ const buildCollection = (
       continue
     }
     unknown(settings, FIELD_SETTINGS[kind]!, `edit.${column} setting`)
+    // The server stamps them: a caller never writes a created or updated date.
+    if (!input.addon && stamped.includes(column)) continue
     if (!use(column, 'edit')) continue
     const declared = columns[column]!
     if (declared.primaryKey) {
@@ -481,14 +638,17 @@ const buildCollection = (
 
     const field: CollectionModelField = {
       name: column,
-      label:
-        typeof settings.label === 'string' ? settings.label : humanise(column),
+      label: '',
       help: typeof settings.help === 'string' ? settings.help : undefined,
       input:
         kind === 'derived'
           ? derivedInput(declared)
           : (kind as CollectionInputKind),
     }
+    field.label =
+      typeof settings.label === 'string'
+        ? settings.label
+        : defaultLabel(column, field.input)
 
     // Both are served by queries and files of the host's own, which an addon's
     // handlers do not offer.
@@ -543,10 +703,18 @@ const buildCollection = (
           `edit.${column}: an image key is up to ${keyLength} characters and the column holds ${declared.maxLength}`
         )
       }
+      if (
+        settings.public !== undefined &&
+        typeof settings.public !== 'boolean'
+      ) {
+        refuse(`edit.${column}: 'public' must be true or false`)
+      }
       field.image = {
         bucket: String(bucket),
         accept: Array.isArray(accept) ? (accept as CollectionImageType[]) : [],
         maxBytes: Number(maxBytes),
+        public:
+          typeof settings.public === 'boolean' ? settings.public : publicRead,
       }
     }
     if (kind === 'money') {
@@ -688,24 +856,21 @@ const buildCollection = (
     }
   }
 
-  const version = versionColumn(
-    Object.hasOwn(table.columns, 'updatedAt')
-      ? {
-          updatedAt: readColumn(input.tables, name, 'updatedAt', keys)!,
-        }
-      : {}
+  const versioned = Boolean(
+    timestamps.updatedAt &&
+    editable.length > 0 &&
+    (!input.addon || !editable.includes(timestamps.updatedAt))
   )
-  const versioned =
-    version && editable.length > 0 && !editable.includes('updatedAt')
-      ? use('updatedAt', 'the version column')
-      : false
 
   const currencyColumn = (field: CollectionModelField) =>
     field.currency && 'column' in field.currency ? [field.currency.column] : []
   const unique = (names: (string | undefined)[]) => [
     ...new Set(names.filter((n): n is string => n !== undefined)),
   ]
-  const listColumns = unique([
+  // The dates are in every row, so a list that filters and sorts by every
+  // readable column does so by them too.
+  const systemDates = input.addon ? [] : stamped
+  const shownColumns = unique([
     primaryKey,
     ...list.columns,
     title,
@@ -719,13 +884,13 @@ const buildCollection = (
     primaryKey,
     ...editedColumns,
     ...fields.flatMap(currencyColumn),
-    ...listColumns,
+    ...shownColumns,
     ...detail,
     ...submitted,
     ...actions.flatMap((action) => action.input),
-    versioned ? 'updatedAt' : undefined,
+    ...systemDates,
+    versioned ? timestamps.updatedAt : undefined,
   ])
-
   const pii = Array.isArray(entry.pii) ? (entry.pii as unknown[]) : []
   if (entry.pii !== undefined && !Array.isArray(entry.pii)) {
     refuse(`'pii' must be a list of columns`)
@@ -737,6 +902,101 @@ const buildCollection = (
       )
     }
   }
+  // The rest of the table a list row holds, and a caller may filter and sort by.
+  const unseen = defaulted
+    ? Object.keys(table.columns).flatMap((column) => {
+        // A column the collection calls personal is not read unasked.
+        if (shownColumns.includes(column) || pii.includes(column)) return []
+        const read =
+          columns[column] ?? readColumn(input.tables, name, column, keys)
+        if (!read || !collectionListable(read)) return []
+        columns[column] = read
+        return [column]
+      })
+    : []
+  const listColumns = unique([...shownColumns, ...unseen, ...systemDates])
+  list.available = listColumns
+  const inputOf = (column: string) =>
+    fields.find((field) => field.name === column)?.input
+  const isPersonal = (column: string) =>
+    table.columns[column]?.security === 'pii' || pii.includes(column)
+  // A sort by a relation looks at the title of the record it links. A column
+  // is a relation when the collection edits it as one, or reads it as a
+  // reference to another collection's primary key.
+  // The eligibility of `findReadRelations`: the reference points at the
+  // primary key of another of the app's own collections, and an addon reads
+  // none. (A name another function already has is settled once every
+  // collection is built, and only narrows this.)
+  const readsAsRelation = (
+    references: { table: string; column: string } | undefined
+  ) => {
+    if (!references || input.addon) return false
+    const target = input.declaration[references.table]
+    const declared = input.tables[references.table]
+    return (
+      isRecord(target) &&
+      target.from === undefined &&
+      declared !== undefined &&
+      references.column === primaryKeyColumns(declared)[0]
+    )
+  }
+  const linkedPersonal = (column: string): string | undefined => {
+    const edited = fields.find((field) => field.name === column)
+    const references = columns[column]?.references
+    const target = edited
+      ? edited.input === 'relation'
+        ? edited.target
+        : undefined
+      : readColumns.includes(column) && readsAsRelation(references)
+        ? references?.table
+        : undefined
+    return target ? personalTitle(input, target) : undefined
+  }
+  for (const column of list.search) {
+    if (isPersonal(column)) {
+      refuse(`list.search names '${column}', which is personal data`)
+    }
+  }
+  const settings = collectionListSettings(
+    listEntry,
+    [
+      ...listColumns.map((name) => ({
+        name,
+        personal: isPersonal(name),
+        linkedPersonal: linkedPersonal(name),
+        input: inputOf(name),
+      })),
+      // Named, personal data is refused as such rather than as not shown.
+      ...Object.keys(table.columns)
+        .filter((name) => !listColumns.includes(name) && isPersonal(name))
+        .map((name) => ({ name, personal: true })),
+    ],
+    { addon: !defaulted, system: systemDates }
+  )
+  for (const problem of settings.problems) refuse(problem)
+  list.filter = settings.filter
+  list.sort = settings.sort
+  list.initialSort = settings.initialSort
+  const system = collectionTimestampKinds.flatMap((kind) => {
+    const column =
+      timestamps[kind] ??
+      (Object.hasOwn(table.columns, kind) &&
+      readColumn(input.tables, name, kind, keys)?.family === 'timestamp'
+        ? kind
+        : undefined)
+    return column
+      ? [
+          {
+            name: column,
+            kind:
+              kind === 'createdAt'
+                ? ('created' as const)
+                : ('updated' as const),
+          },
+        ]
+      : []
+  })
+
   for (const column of readColumns) {
     if (columns[column]?.security === 'pii' && !pii.includes(column)) {
       refuse(
@@ -756,7 +1016,13 @@ const buildCollection = (
       if (!required) continue
       if (editable.includes(column)) continue
       if (declared && isServerFilledKey(declared)) continue
-      if (versioned && column === 'updatedAt') continue
+      // Create stamps both dates.
+      if (
+        input.addon
+          ? versioned && column === timestamps.updatedAt
+          : stamped.includes(column)
+      )
+        continue
       refuse(
         `create is on, but nothing fills the required column '${column}': put it in 'edit' or give it a default in db/tables.ts`
       )
@@ -767,13 +1033,16 @@ const buildCollection = (
     name,
     label: String(entry.label),
     columns,
+    timestamps: input.addon && !versioned ? {} : timestamps,
     primaryKey,
     title,
     thumbnail,
     badge,
     listColumns,
     readColumns,
-    list,
+    list: list as CollectionModel['list'],
+    system,
+    ...(input.addon ? { basicFilters: true as const } : {}),
     detail,
     submitted,
     groups,
@@ -781,7 +1050,10 @@ const buildCollection = (
     create,
     edit: editable.length > 0,
     delete: remove,
+    publicRead,
+    linkedFrom: [],
     fields,
+    readRelations: [],
     checks,
     deletesAlso: [],
     actions,
@@ -830,7 +1102,12 @@ const optIn = (
   const base = buildCollection(
     name,
     published,
-    { ...input, tables: addon.tables, addon: true },
+    {
+      ...input,
+      declaration: addon.collections ?? {},
+      tables: addon.tables,
+      addon: true,
+    },
     found
   )
   if (!base || found.length > 0) {
@@ -969,6 +1246,26 @@ const checkAcrossCollections = (
       }
     }
     collection.deletesAlso = [...new Set(effects)]
+    if (!collection.from && !input.addon) {
+      collection.linkedFrom = Object.entries(input.tables).flatMap(
+        ([table, declaration]) =>
+          Object.entries(declaration.columns).flatMap(([column, entry]) =>
+            entry.references?.split('.')[0] === collection.name &&
+            entry.references.split('.')[1] === collection.primaryKey
+              ? [
+                  {
+                    table,
+                    column,
+                    collection:
+                      byName.get(table) && !byName.get(table)!.from
+                        ? table
+                        : null,
+                  },
+                ]
+              : []
+          )
+      )
+    }
     // An addon's delete handler is written for what goes with a record.
     if (
       !collection.from &&
@@ -980,6 +1277,44 @@ const checkAcrossCollections = (
         `${collection.name}: delete is on, but deleting a record would also delete or clear rows of ${collection.deletesAlso.join(', ')} through 'cascade' or 'setNull'`
       )
     }
+  }
+}
+
+/**
+ * The references each of the app's own collections reads without editing that
+ * point at another of its collections by the primary key. Any other reference,
+ * and one whose options function would take a name another function already
+ * has, stays a plain value to read.
+ */
+const findReadRelations = (
+  collections: CollectionModel[],
+  input: BuildCollectionsModelInput
+) => {
+  if (input.addon) return
+  const byName = new Map(collections.map((c) => [c.name, c]))
+  const taken = new Set(collections.flatMap(collectionFunctionNames))
+  for (const collection of collections) {
+    if (collection.from) continue
+    const edited = new Set(collection.fields.map((field) => field.name))
+    collection.readRelations = collection.readColumns.flatMap((name) => {
+      const references = collection.columns[name]?.references
+      if (!references || edited.has(name)) return []
+      const target = byName.get(references.table)
+      if (!target || target.from || references.column !== target.primaryKey) {
+        return []
+      }
+      const fn = optionsFunction(collection.name, name)
+      if (taken.has(fn)) return []
+      taken.add(fn)
+      return [
+        {
+          name,
+          label: defaultLabel(name, 'relation'),
+          input: 'relation' as const,
+          target: target.name,
+        },
+      ]
+    })
   }
 }
 
@@ -1017,6 +1352,7 @@ export const buildCollectionsModel = (
   }
   if (problems.length === 0) {
     checkAcrossCollections(collections, input, problems)
+    findReadRelations(collections, input)
   }
   if (problems.length === 0) {
     const owners = new Map<string, string>()

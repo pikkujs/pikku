@@ -6,7 +6,7 @@ export const STARTS = [
   'mcp',
   'cli',
   'trigger',
-  'gateway',
+  'messaging',
   'queue-job',
   'schedule',
   'agent-tool',
@@ -135,10 +135,10 @@ export const EXCLUSIONS: ReadonlyArray<{
 }> = [
   {
     id: 'no-inbound-carrier',
-    why: 'CLI argv, a trigger source event and a gateway platform message carry no traceparent: each is the root of a trace',
+    why: 'CLI argv, a trigger source event and a messaging platform message carry no traceparent: each is the root of a trace',
     applies: ({ start, inbound }) =>
       known(start, inbound) &&
-      ['cli', 'trigger', 'gateway'].includes(start!) &&
+      ['cli', 'trigger', 'messaging'].includes(start!) &&
       inbound !== 'none',
   },
   {

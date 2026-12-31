@@ -14,6 +14,7 @@
 // ===== FILE: packages/functions/src/functions/generate-image.function.ts =====
 import { z } from 'zod'
 import { pikkuFunc } from '#pikku/function'
+import { BadGatewayError, ServiceUnavailableError } from '#pikku/error'
 import { defineVariable } from '#pikku/variables'
 
 //~ ⚠️ READ THIS BEFORE COPYING — image generation is NOT free like vision/extract.
@@ -61,11 +62,11 @@ export const generateImage = pikkuFunc({
   output: GenerateImageOutput,
   func: async ({ agentRunner, variables }, input) => {
     if (!agentRunner) {
-      throw new Error('agentRunner not configured — AI is unavailable in this stage')
+      throw new ServiceUnavailableError('agentRunner not configured — AI is unavailable in this stage')
     }
     if (!agentRunner.generateImage) {
       //~ THE addon-dependent path (see the warning at top). Fail loud and actionable.
-      throw new Error(
+      throw new ServiceUnavailableError(
         'Image generation is not enabled: the AI runner has no image model. Route an ' +
           'image model (e.g. gpt-image-1) in your LiteLLM config and register it in ' +
           'the runner, or wire a provider addon that generates images.',
@@ -80,7 +81,7 @@ export const generateImage = pikkuFunc({
     })
     const image = images[0]
     if (!image) {
-      throw new Error('image model returned no image')
+      throw new BadGatewayError('image model returned no image')
     }
     return {
       dataUrl: `data:${image.mediaType};base64,${image.base64}`,

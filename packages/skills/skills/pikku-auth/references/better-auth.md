@@ -34,7 +34,7 @@ The only acceptable auth implementation in a Pikku app is the one described in t
 ## Installation
 
 ```bash
-yarn add @pikku/better-auth better-auth
+bun add @pikku/better-auth better-auth
 ```
 
 ## Core Concepts
@@ -787,3 +787,18 @@ place to harden. Everything below is a `betterAuth` option, not a pikku one.
 - **Enumeration** — handled already (generic "Invalid credentials", dummy work on
   unknown users). Keep your own error copy generic too; never leak "user not
   found".
+
+## Connecting an external business account
+
+Keep app sign-in, application access and research consent separate. Use the
+signed-in owner's session and permissions to authorize connection management.
+Use the registry to discover compatible addons. The trusted host supplies
+reviewed operations, registered OAuth clients and credential storage. Keep
+credentials in the host and require fresh consent when an account changes.
+
+Only grant access after approval of the resource, operations and consumer.
+Derive the project, stage or research run
+from the host. A research grant needs an expiry and read-only operations.
+Pass `research: { organizationId, projectId, grant }` to the harness. The agent gets the scoped tools
+and the host revokes the grant when the run exits. A deployed app needs its
+own approval even when it uses the same account.

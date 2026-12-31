@@ -210,13 +210,13 @@ describe('collectKnownResources', () => {
         dependencies: { '@pikku/addon-stripe': '1', kysely: '1' },
       },
       'packages/functions/package.json': {
-        devDependencies: { '@pikku/addon-graph': '1' },
+        devDependencies: { '@pikku/addon-flow': '1' },
       },
     })
     const addons = (await known(root)).get('addon')!
     assert.ok(addons.has('@pikku/addon-stripe'))
     assert.ok(addons.has('stripe'))
-    assert.ok(addons.has('graph'))
+    assert.ok(addons.has('flow'))
     assert.ok(!addons.has('kysely'))
   })
 

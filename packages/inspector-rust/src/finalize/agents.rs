@@ -26,6 +26,21 @@ pub fn validate_agent_models(log: &mut Logger, st: &State, model_aliases: &std::
             continue;
         }
         let model = meta.get("model").template_string();
+        if let Some(models) = &st.agents.models {
+            let Some(definition) = models.get(&model) else {
+                log.critical(codes::INVALID_MODEL, format!("AI agent '{name}' uses undeclared model '{model}'."));
+                continue;
+            };
+            let needs_tools = ["tools", "agents", "workflows"].iter().any(|k| !meta.get(k).items().is_empty());
+            let supports = |cap: &str| definition.capabilities.iter().any(|c| c == cap);
+            if needs_tools && !supports("tools") {
+                log.critical(codes::INVALID_MODEL, format!("AI agent '{name}' requires model '{model}' to declare 'tools'."));
+            }
+            if meta.get("outputSchema").truthy() && !supports("json_schema") {
+                log.critical(codes::INVALID_MODEL, format!("AI agent '{name}' requires model '{model}' to declare 'json_schema'."));
+            }
+            continue;
+        }
         if model.contains('/') || model_aliases.contains_key(&model) {
             continue;
         }

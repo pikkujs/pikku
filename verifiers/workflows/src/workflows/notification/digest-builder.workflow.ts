@@ -3,7 +3,7 @@
  * Demonstrates collecting items and building digest notifications
  */
 
-import { pikkuWorkflowFunc } from '../../../.pikku/workflow/pikku-workflow-types.gen.js'
+import { pikkuWorkflowFunc } from '#pikku/workflow/pikku-workflow-types.gen.js'
 
 export const digestBuilderWorkflow = pikkuWorkflowFunc<
   { userId: string; since: string; format: 'html' | 'text' },

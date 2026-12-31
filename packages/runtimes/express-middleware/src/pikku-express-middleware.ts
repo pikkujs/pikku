@@ -20,6 +20,8 @@ type PikkuMiddlewareArgs = RunHTTPWiringOptions & {
 
 /**
  * Creates Express middleware for handling requests using the Pikku framework.
+ * A request Pikku answers ends there; one it does not handle (an unmatched route
+ * with `respondWith404: false`) goes on to the next handler untouched.
  *
  * @param options - The configuration options for the middleware.
  * @returns The Express middleware function.
@@ -49,9 +51,13 @@ export const pikkuExpressMiddleware = ({
       coerceDataFromSchema,
       ...runOptions,
     })
-    response.flush()
-    if (!response.isStreaming) {
+    // A request Pikku did not handle (no matching route and `respondWith404`
+    // off) is left untouched for the next handler; one it answered is not
+    // passed on, since a later handler would write to a finished response.
+    if (!response.answered) {
       next()
+      return
     }
+    response.flush()
   }
 }

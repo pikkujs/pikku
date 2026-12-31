@@ -22,6 +22,7 @@ import {
 } from '@pikku/core/services'
 import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'
 import { CLILogger } from './services/cli-logger.service.js'
+import { ValidateRuns } from './services/validate-runs.service.js'
 import { CLIWorkflowMirror } from './services/ci-workflow-mirror.js'
 import {
   getPikkuCLIConfig,
@@ -35,7 +36,7 @@ import {
   getInitialInspectorState,
   ErrorCode,
 } from '@pikku/inspector'
-import { inspect as inspectWithGo } from '@pikku/inspector-go'
+import { inspect as inspectNative } from '@pikku/inspector/native'
 import { selectInspectorEngine } from './inspector-engine.js'
 import { findSourceFiles } from './utils/find-source-files.js'
 import { checkAddonsWired } from './utils/project-packages.js'
@@ -50,7 +51,6 @@ import { getTsWriteGeneration } from './utils/file-writer.js'
 import { join } from 'path'
 import { NodeBundler } from './deploy/bundler/node-bundler.js'
 import { BunBundler } from './deploy/bundler/bun-bundler.js'
-import { NodeServerRunner } from './server/node-server-runner.js'
 import { BunServerRunner } from './server/bun-server-runner.js'
 import { parseCLIFilters } from './utils/parse-cli-filters.js'
 
@@ -181,6 +181,10 @@ export const CONFIG_FREE_COMMANDS = new Set([
   'changes.ready',
   'changes.run',
   'changes.next',
+  'changes.question',
+  'changes.question.add',
+  'changes.question.list',
+  'changes.question.answer',
 ])
 
 /**
@@ -199,7 +203,14 @@ export const NO_LOGO_COMMANDS = new Set(['graph'])
 export const createConfig: CreateConfig<
   Config,
   [PikkuCLIConfig, string[]?]
-> = async (_variablesService, data, commandPath = []) => {
+> = async (variablesService, data, commandPath = []) => {
+  // A runner that hands no variables service gets the process environment,
+  // as the config loader does.
+  const variables = variablesService ?? new LocalVariablesService()
+  // A per-backend codegen child runs with PIKKU_DEPLOY_CODEGEN=1. The variables
+  // service parses '1' to the number 1, hence String().
+  const deployCodegen =
+    String(await variables.get('PIKKU_DEPLOY_CODEGEN')) === '1'
   // Determine log level based on CLI flags with precedence:
   // --silent > --loglevel > --verbose > --info > default (info)
   let logLevel: LogLevel = LogLevel.info // default
@@ -253,11 +264,23 @@ export const createConfig: CreateConfig<
   // it behaves the same inside a project; it just does not demand one.
   const configFree = CONFIG_FREE_COMMANDS.has(commandPath.join('.'))
   const cliConfig = configFree
-    ? ((await tryGetPikkuCLIConfig(logger, data.config, [], data.outDir)) ??
-      ({} as PikkuCLIConfig))
-    : await getPikkuCLIConfig(logger, data.config, [], true, data.outDir)
+    ? ((await tryGetPikkuCLIConfig(
+        logger,
+        data.config,
+        [],
+        data.outDir,
+        variables
+      )) ?? ({} as PikkuCLIConfig))
+    : await getPikkuCLIConfig(
+        logger,
+        data.config,
+        [],
+        true,
+        data.outDir,
+        variables
+      )
 
-  selectInspectorEngine({
+  await selectInspectorEngine({
     flag: (data as any).inspector,
     config: (cliConfig as any).inspector,
   })
@@ -294,8 +317,7 @@ export const createConfig: CreateConfig<
   // A backend pass writes its clients inside its own output directory; the
   // parent moves them to .pikku/sdk/<backend>/. Frontend glue in the
   // frontend's source is written by the parent, against the final place.
-  const isBackendPass =
-    Boolean(backend) && process.env.PIKKU_DEPLOY_CODEGEN === '1'
+  const isBackendPass = Boolean(backend) && deployCodegen
   const glue = cliConfig.clientFiles ?? {}
   const hasGlue = Object.keys(glue).some((k) =>
     [
@@ -340,10 +362,7 @@ export const createConfig: CreateConfig<
       // `--backend` narrows which passes the parent runs; only the per-backend
       // child (spawned with PIKKU_DEPLOY_CODEGEN) and a `pikku dev --backend`
       // server apply that backend's filter.
-      process.env.PIKKU_DEPLOY_CODEGEN === '1' ||
-        commandPath.join('.') === 'dev'
-        ? backend
-        : undefined
+      deployCodegen || commandPath.join('.') === 'dev' ? backend : undefined
     ),
     backend,
     preloadedInspectorState,
@@ -361,6 +380,11 @@ export const createSingletonServices: CreateSingletonServices<
   const { rootDir, sourceDirs, filters, stateOutput } = config
   let preloadedInspectorState = config.preloadedInspectorState
   const variables = new LocalVariablesService()
+  // Any non-empty PIKKU_TIMING turns the per-pass timing rows on, as `pikku
+  // all`'s step table does: '0' and 'false' parse to falsy values, so they are
+  // compared as given.
+  const timingValue = await variables.get('PIKKU_TIMING')
+  const timing = timingValue !== undefined && timingValue !== ''
 
   // Store unfiltered state
   let unfilteredState: InspectorState | undefined = preloadedInspectorState
@@ -462,10 +486,15 @@ export const createSingletonServices: CreateSingletonServices<
         config.analyticsOriginFile,
         config.corsFile,
         config.corsOriginsFile,
+        // The attention functions, and their schemas and variables beside them.
+        config.attentionFunctionsFile,
+        config.attentionSchemasFile,
         // Same for the feature flag read wire.
         config.featureFlagsFile,
         // Same for the live runs routes.
         config.otlpRunsFile,
+        config.incidentsFile,
+        config.messagingFile,
         // The auth scaffold (catch-all routes + session middleware) and its
         // sibling secrets file (defineSecret per provider) are generated into the
         // scaffold dir, which may live outside sourceDirs (e.g. a project's
@@ -491,9 +520,8 @@ export const createSingletonServices: CreateSingletonServices<
           undefined)
         : undefined
       const inspectStart = Date.now()
-      unfilteredStateIsSetupOnly = setupOnly
       const tsGenerationAtInspect = getTsWriteGeneration()
-      unfilteredState = await inspectWithGo(logger, wiringFiles, {
+      unfilteredState = await inspectNative(logger, wiringFiles, {
         setupOnly,
         rootDir,
         baseDir: config.mainPackage?.dir,
@@ -517,6 +545,7 @@ export const createSingletonServices: CreateSingletonServices<
               tsconfig: config.tsconfig,
               schemasFromTypes: config.schemasFromTypes,
               schema: config.schema,
+              strictObjects: !!config.strictObjects,
               // Persist generated TS schemas under node_modules/.cache (gitignored
               // by convention) so a warm `pikku all` with unchanged function types
               // skips ts-json-schema-generator — the largest cold-run cost.
@@ -529,12 +558,13 @@ export const createSingletonServices: CreateSingletonServices<
             : undefined,
         manifest,
       })
+      unfilteredStateIsSetupOnly = setupOnly
 
       logger.debug(`Inspector took ${Date.now() - inspectStart}ms`)
       // One row per inspector pass under PIKKU_TIMING, next to the step table
       // `pikku all` prints: the counts say what the pass did, the ms say what
       // it cost here. The benchmark gates on the counts.
-      if (process.env.PIKKU_TIMING && unfilteredState.stats) {
+      if (timing && unfilteredState.stats) {
         const s = unfilteredState.stats
         inspectPass++
         logger.info(
@@ -630,14 +660,6 @@ export const createSingletonServices: CreateSingletonServices<
     mirror: new CLIWorkflowMirror(logger),
   })
 
-  // Resolve the runtime ONCE here, then inject runtime-specific implementations.
-  // Keeping the check in this single place avoids `typeof Bun` branches leaking
-  // into the deploy pipeline / dev command.
-  const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined'
-  const deployBundler = config.deploy?.bundler ?? 'auto'
-  const bundleWithBun =
-    deployBundler === 'bun' || (deployBundler === 'auto' && isBun)
-
   return {
     config,
     logger,
@@ -648,10 +670,12 @@ export const createSingletonServices: CreateSingletonServices<
     invalidateInspectorState,
     loadInspectorStateFile,
     workflowService,
-    bundler: bundleWithBun ? new BunBundler() : new NodeBundler(),
-    devServerRunner: isBun
-      ? new BunServerRunner()
-      : new NodeServerRunner(rootDir),
+    bundler:
+      config.deploy?.bundler === 'esbuild'
+        ? new NodeBundler()
+        : new BunBundler(),
+    devServerRunner: new BunServerRunner(),
+    validateRuns: new ValidateRuns(),
   }
 }
 

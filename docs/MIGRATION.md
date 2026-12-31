@@ -31,9 +31,126 @@ Version numbers in brackets are the release of the named package that shipped th
 
 ## 0.13.0 changes
 
+### Declarative workflows use `pikkuFlow`
+
+1. In `pikku.config.json`, change `scaffold.graph` to `scaffold.flow` if enabled.
+2. Run `pikku update` to review the migration and `pikku update --update` to apply it.
+   The migration updates named workflow imports, direct wire access, literal
+   node and tool references, and the `@pikku/addon-graph` dependency.
+3. Review any custom imports, aliases and dynamically built RPC names. Replace
+   `pikkuWorkflowGraph` with `pikkuFlow`, `wire.graph.graphName` with
+   `wire.flow.flowName`, and the default `graph:` addon prefix with `flow:`.
+   A destructured `{ flow: graph }` keeps its local name. Use
+   `@pikku/addon-flow` for built-in nodes.
+4. Regenerate with `pikku all`. Existing source filenames may stay as they are.
+   New n8n imports write `*.flow.ts`.
+
+The compiled graph format and run state are unchanged. Drain active runs
+that call `graph:*` before removing that namespace. Stored RPC names are literal.
+
 > **TODO (release workstream):** fill in this section when 0.13.0 is cut. Known items so far:
 >
 > - `@pikku/core/services` no longer re-exports the in-memory workflow, queue, trigger and gateway services (pending `refactor/core-services-surface`).
+
+### A scenario body compiles to a graph and follows the DSL rules (`PKU679`)
+
+`pikkuScenario` bodies used to run as written, so a scenario could log, read the clock or call a virtual user directly. They now compile to a graph, like a `pikkuWorkflowFunc`, and the runtime runs only the graph. A body the compiler cannot convert fails `pikku all` with `PKU679`, naming the construct. The signature of `pikkuScenario`, `before`/`after` hooks and every `scenario.*` call are unchanged; what changes is what may sit between the calls.
+
+| In a scenario body                                                                           | Write instead                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `async ({ logger }, …)` and `logger.debug(…)` (any service, `config` too)                    | `async (_services, …)`; log from a `pikkuScenarioStep`, or assert on a step's result                              |
+| `scenario.do('name', async () => …)`                                                         | a `pikkuScenarioStep`, called with `scenario.when('name', 'stepName', data, { virtualUser })`                     |
+| `await virtualUsers.x.invoke(…)`, `.converse(…)`, or `try { invoke } catch` to read a status | a step with `virtualUser: true` that calls `virtualUser.invoke`, `invokeRaw` (returns `{ status }`) or `converse` |
+| `virtualUsers.a ?? virtualUsers.b`, `Object.values(virtualUsers)[0]`                         | name one virtual user; pick dynamically inside a step                                                             |
+| `Date.now()`, `crypto.randomUUID()`, `JSON.parse(x)`                                         | a step that returns the value                                                                                     |
+| a module const that is not a literal (`import { USER } from …`), `{ [HEADER]: x }`           | a literal const, a written-out key                                                                                |
+| `({ name }) => …` in an array helper                                                         | `(item) => item.name`                                                                                             |
+
+Two additions apply to every DSL workflow too: a `catch (e)` binding now carries `e.status` next to `name`, `message` and `code`, and `Boolean(x)` and `JSON.stringify(x)` (one argument) are allowed in a body. `scenario.expectEventually`, `expectError`, `expectService`, `expectScore`, `runScheduledTask` and `scenario.context.x = …` compile as calls, so their options must be an object literal with the documented keys, and `expectEventually`'s predicate an inline single-expression arrow. To find affected scenarios, run `pikku all`: each refused scenario is reported once, with its construct.
+
+### MySQL is an addon, not a database Pikku runs on
+
+Pikku no longer runs on MySQL or MariaDB. A MySQL database is reached the way every other outside system is: through an addon, `@pikku/addon-mysql`, whose functions run queries against it. Pikku's own tables (workflows, agents, secrets, leases, sessions) and the `pikku db` commands need Postgres or SQLite.
+
+**Why:** a third engine cost every schema, lease and migration change its own branch and its own server in CI, for a database Pikku's own services were rarely run on.
+
+| Removed                                                                             | Use instead                                                                    |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `@pikku/kysely-mysql` (`MySQLKysely*Service`)                                       | `@pikku/kysely-postgres` or `@pikku/kysely-sqlite`                             |
+| `mysqlUrl` in `createConfig`, `db/mysql/`, `db.engine: 'mysql'`                     | `postgresUrl` or `sqliteDb`, with migrations in `db/postgres/` or `db/sqlite/` |
+| `@pikku/migrator-sql/mysql`, `mysqlProbeExecutor`                                   | your own MySQL migration tool                                                  |
+| The `mysql` key in `default: { sql }`, `onUpdate: { sql }` and an index `where`     | delete it; it is now an unknown engine and refused                             |
+| `MysqlDialect`, `mysqlCheckSupport`, `MYSQL_MIN_CHECK_VERSION` from `@pikku/kysely` | import `MysqlDialect` from `kysely`                                            |
+
+- **To query a MySQL database:** `bun add @pikku/addon-mysql` and wire it with `wireAddon`.
+- **If Pikku's tables live in MySQL today:** stay on your current version until you have moved them to Postgres. There is no automatic data migration.
+- A `DATABASE_URL` whose scheme Pikku does not know (`mysql://` included) is now an error. It is never opened as a SQLite file of that name.
+- `mysqlUrl` as the only database in `createConfig` is now an error, so the app does not start with its state in memory. Beside `postgresUrl` or `sqliteDb` it is ignored.
+- In `@pikku/migrator-sql`, `runCheckProbe`, `rowEstimateSql` and `boundedCountSql` lost their dialect argument.
+
+**Find:** `rg -n "kysely-mysql|mysqlUrl|MySQLKysely|migrator-sql/mysql|MysqlDialect|mysql:" --glob '!node_modules'`
+
+### Compiled workflow cancellation
+
+Upgrade core alongside the inspectors before deploying new graphs. Compiled cancellation now evaluates the arguments to `new WorkflowCancelledException(workflow.runId, reason)` in order. A single argument supplies the run ID and leaves the message at its default. Stored graphs with a literal `reason` retain their previous behaviour.
+
+### Pinned workflow functions
+
+Keep the versions referenced by in-flight runs deployed. If a workflow needs
+`charge@v1` and only `charge@v2` remains, the run suspends with `RPC_NOT_FOUND`.
+Restore `charge@v1` and resume the same run. The missing lookup preserves its
+retry budget, including steps with `retries: 0`.
+
+Custom workflow stores must persist the optional third argument to
+`createRetryAttemptImpl(stepId, status, retries?)` when supplied and return it
+as `StepState.retries`. Otherwise the lookup can consume a business retry.
+Keep the existing limit when the argument is omitted. Preserve the step's
+`rpcName`, `error.name` and `error.code` on reads so recovery can distinguish
+a missing target from a failure inside a sibling step. Runs suspended before
+this step-level marker was recorded keep their existing retry limits. Check
+those runs before upgrading, especially steps with no retries left.
+
+### Workflow replay and approval deadlines
+
+A queued step keeps its saved result if the orchestrator wake fails. A parallel step finishing during retry backoff no longer ends the run early. Cancelling a run skips queued forward work that has yet to start. Work already in progress can still finish, so keep side effects idempotent.
+
+Compiled DSL steps honor `compensate: false`. Repeated labels use the first available suffix. If a running workflow used both `Send` twice and a literal `Send#1`, replay can now execute the previously skipped call. Check those runs before upgrading.
+
+An approval submitted at or after expiry receives HTTP 409, even if the scheduled wake is late. Valid decisions recorded before expiry still count. Upgrade the workflow store alongside core to preserve error fields on new failures. Older records cannot supply a missing `code` or `status`.
+
+### `pikkuWorkflowComplexFunc` is removed; every workflow runs from its compiled graph (`PKU643`)
+
+A "complex" workflow was a `pikkuWorkflowComplexFunc` whose TypeScript body ran as arbitrary code, with `workflow.do('name', async () => …)` closures as steps. Its steps were not all in the workflow graph, so it could not be replayed against a changed definition, migrated, or shown in the console. It is gone. A workflow is now one of:
+
+- `pikkuWorkflowFunc`, a body of the step DSL that compiles to a graph;
+- `pikkuFlow`, a graph written as data;
+- `pikkuScenario`, which compiles to a graph too.
+
+The runtime runs only the compiled graph. A workflow whose generated meta has no graph fails when it starts, naming the workflow and telling you to rerun `pikku`. A call to `pikkuWorkflowComplexFunc` fails `pikku all` with `PKU643` (the code that used to say complex workflows were not allowed), and the generated types no longer export it. `allow.complexWorkflows` is gone from `pikku.config.json`: the loader refuses it, naming this entry, so delete the key.
+
+Also removed: the inline form of `workflow.do` (`workflow.do(name, fn)`, typed as `WorkflowWireDoInline`), the `InlineStepMeta` step type, the `'inline'` graph flow, the `'complex'` workflow source, and the `dsl` field of workflow meta. A run that was started on a complex version and is resumed after the definition changed fails with `VERSION_CONFLICT`. A run whose workflow no longer exists at all is marked `failed` with code `WORKFLOW_NOT_FOUND` the next time it is picked up, instead of staying `running`. **Drain or cancel every in-flight complex run before upgrading**: a complex run that is still going when the new version starts cannot be finished.
+
+A workflow's function can no longer be called by name (`rpc.invoke`, RPC, HTTP, a queue worker): it is started with `rpc.startWorkflow` or the generated workflow routes, and a call as a function fails with a `BadRequestError`. `PikkuWorkflowService.setRunExtension` is deprecated for `addRunExtension`: a service now holds several run extensions (scenarios and harness runs on one service), and `setRunExtension` adds rather than replaces.
+
+| In a complex workflow                                                     | Write instead                                                                                                    |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `workflow.do('name', async () => { … })`                                  | a `pikkuSessionlessFunc` holding the body, called with `workflow.do('name', 'functionName', input)`              |
+| `const x = await workflow.do('name', async () => data.items.length)`      | a step function that takes the items and returns the length, or read `data.items.length` where it is used        |
+| `while`, `do`, `for (;;)`, a counting loop                                | `for (const x of data.items)` over a real array, or a step function that does the looping and returns its result |
+| `if` on a value computed from several steps with `Date`, `Math`, `crypto` | compute it in a step function (a step records its result, so replay sees the same value)                         |
+| `await someHelper(…)` or `rpc.invoke(…)` in the body                      | a step: `await workflow.do('name', 'functionName', …)`                                                           |
+| `try { … } catch { … }` around untyped work                               | `compensate` on the function, or a `catch` around steps, which carries `e.status`, `name`, `message` and `code`  |
+| reshaping results with helpers that are not in the DSL whitelist          | a step function that reshapes them                                                                               |
+| a loop of agent turns or git calls driven from the body (a harness run)   | not expressible in the DSL: use `pikkuHarnessWorkflowFunc` and the harness run extension (see below)             |
+
+Steps to migrate:
+
+1. Change the import and the wrapper to `pikkuWorkflowFunc`; the config keys (`input`, `output`, `auth`, `expose`, `tags`) are the same.
+2. Move each inline closure into a `pikkuSessionlessFunc` in the same package and call it by name.
+3. Run `pikku all` and read `PKU641`: it names each construct the graph cannot hold and what to write instead.
+4. Run `pikku meta workflows get <name>` to read the compiled steps.
+
+`@pikku/harness`'s `runHarness` records each gate and agent turn as an inline step of a running workflow, so it relied on workflow bodies that run as code. A harness run is now a compiled workflow too. Declare it with `pikkuHarnessWorkflowFunc({ harness: buildHarness })` (it has no body; `harness` is the `pikkuHarness` constant or its name), which `pikku` compiles to a graph of one call to `runHarness`. The app that runs it installs the host once, `workflowService.addRunExtension(harnessRunExtension(setup))` from `@pikku/harness/engine`, where `setup` returns what the run needs (the worktree, the agent, the tools, `markDone`), and starts the workflow with the wire `{ type: HARNESS_RUN }`. `runHarness`'s `workflow` option is a `HarnessWorkflowWire`, which the extension provides; the old complex workflow that called `runHarness` itself is replaced by the two.
 
 ### The test kit moved from `@pikku/core` to `@pikku/test`
 
@@ -108,6 +225,26 @@ The generated input schema of a `pikkuListFunc` no longer merges the fields of `
 
 `pikku verify` also fails with `PKU492` when a generated input or output schema contains an `unknown` that the source did not write, or any `never`. Write `unknown` explicitly in the type or Zod schema where it is meant; a `never` always fails, even when declared.
 
+### A list function needs a session
+
+A `pikkuListFunc` ran without a session, although its types say `session` is present. An exposed one with no `auth`, `scopes` or `permissions` answered callers who were not signed in. It now needs a session, like a `pikkuFunc`.
+
+For a list that is meant to be public, set `auth: false` on the function:
+
+```ts
+export const listProducts = pikkuListFunc<{}, Product>({
+  expose: true,
+  auth: false,
+  func: async ({ kysely }, input) => { ... },
+})
+```
+
+`session` is still typed as present on a public list, so check it before reading it. A route with `auth: false` on an exported list function that does not say so itself now fails the build. A list written inline in a route follows the route's `auth`, like an inline `pikkuFunc`.
+
+Callers with no session are refused too: a scheduled job, a queue worker, a sessionless function that calls `rpc.invoke('someList')`, and a list on a message route of an `auth: false` channel. These build, and fail with `MissingSessionError` when they run. An installed addon keeps its old behaviour until it is rebuilt with this version.
+
+A helper of your own around `pikkuListFunc` is still registered as sessionless, as one around `pikkuFunc` is. `pikku all` reports it as PKU574 when it is exposed. Search for `pikkuListFunc`.
+
 ### `WiringService` moved to `@pikku/core`; `agentCredentialCheck` moved to `@pikku/addon-admin`
 
 `WiringService`, `readAllMeta` and the `AllMeta` types now live in `@pikku/core/services/wiring-service` (MIT). `@pikku/addon-console` no longer exports them and the `@pikku/addon-console/services` entry is removed; import from `@pikku/core/services/wiring-service` instead.
@@ -132,30 +269,21 @@ The console's `agentCredentialCheck` (scope `pikku:console:credentials:read`) wa
 
 ### The event hub is publish-only; a subscribe function decides the topic
 
-`services.eventHub` is now an `EventHubPublisher`: `publish(topic, data, options?)` and nothing else. The runtime creates the hub (the distributor) before `createSingletonServices` in `pikku dev`, `pikku serve` and a standalone build, and adds `services.eventHubRegistry` for relays. A client no longer names a topic: it calls a `pikkuSubscribeFunc`, whose body returns the topic after the normal session, scope and permission checks.
+`services.eventHub` is now an `EventHubPublisher`: `publish(topic, data, options?)` and nothing else. The runtime creates the hub (the distributor) before `createSingletonServices` in `pikku dev`, `pikku serve` and a standalone build. A client no longer names a topic: it calls a `pikkuSubscribeFunc`, whose body returns the topic after the normal session, scope and permission checks.
 
 **Removed from `@pikku/core`:** the `EventHubService` interface, `eventHub.subscribe` and `eventHub.unsubscribe`, `LocalEventHubService`, `defineEventHubServiceTests` (now `defineEventHubDeliveryBackendTests`), and the `realtimeEventHubTopicsImport` config key with its `eventhub-topics.d.ts` file (topics are now the generated `EventHubTopic` union).
-**Removed from the runtimes:** `BunEventHubService`, `UWSEventHubService`, `CloudflareEventHubService`, `LambdaEventHubService`, `PgEventHubService`, and the `eventHub` option of `PikkuBunServer`. `PgEventHubService` is replaced by `PgEventHubRelay`: `services.eventHubRegistry.add(new PgEventHubRelay(url), { topics: ['order:${string}'] })`. A Postgres NOTIFY payload of 8 kB or more is refused with the topic named. The serverless backends return in a later change; until then Lambda and Cloudflare have no `services.eventHub`.
+**Removed from the runtimes:** `BunEventHubService`, `UWSEventHubService`, `CloudflareEventHubService`, `LambdaEventHubService`, `PgEventHubService`, and the `eventHub` option of `PikkuBunServer`. Remove per-topic relay registrations. For live updates across nodes, return one optional `clusterRelay` from the host singleton factory. Choose `new PgClusterRelay(url)`, `new RedisClusterRelay(redis)` or `new NatsClusterRelay(connection)`. See [cluster relay setup](./channel-rooms.md#optional-cluster-relay). A Postgres NOTIFY payload of 8 kB or more is refused with the topic named. The serverless backends return in a later change; until then Lambda and Cloudflare have no `services.eventHub`.
 **Added:** an open SSE stream gets a `:` comment frame every `sseHeartbeatMs` (default 5 s, `0` off; set on `createEventHubDistributor`). Open subscriptions are re-checked every `subscriptionRecheckMs` (default one minute, `0` off) by re-running the subscribe function on the session's refreshed scopes, and a subscription whose session cannot be re-read (`mapSession`, `mapKey`) ends after `maxSubscriptionLifetime` (default one hour), so a client must reconnect. A subscribe function must therefore compute a topic and not write. Express, Fastify and uWS responses now report `onClose`, and a custom `PikkuHTTPResponse` can add `heartbeat()`.
 **Removed from the generated client and scaffold:** the open `/events` channel and `/events/:topic` SSE route, `PikkuRealtime.subscribe`, `unsubscribe` and `subscribeToTopic`. `subscribeToSSE` and `connectToChannel` remain.
 **Changed:** `publish(topic, channelId, data)` is now `publish(topic, data, { except })`. A publish to a topic no subscribe function can return is refused.
 
 **Find the code:** search for `eventHub.subscribe`, `eventHub.unsubscribe`, `LocalEventHubService`, `subscribeToTopic` and `eventhub-topics`.
 
-### OTLP and analytics sinks are registries; `analyticsService` and `accepts` are gone
+### OpenTelemetry SDK and analytics
 
-Core now creates two singleton services, `otlpSinks` and `analyticsSinks`, before your `createSingletonServices` runs in `pikku dev`, `pikku serve` and a standalone build. Register sinks in plain code with `add(sink, map)`. See [telemetry-sinks.md](./telemetry-sinks.md).
+Import `createRuntimeTelemetry` from `@pikku/otel`. Replace `otlpSinks.add` with SDK processors and metric readers configured at startup. Live run consumers request the `otlpLive` service. See [runtime telemetry](./telemetry-sinks.md) for export settings and Worker delivery.
 
-**Removed from `@pikku/core`:**
-
-- The `analyticsService` singleton service. Register a sink with `analyticsSinks.add(sink, { event_name: true })` instead.
-- `AnalyticsSink` (`{ service, accepts }`) and its `accepts` predicate. A sink now carries a map of the events it receives; an event not in the map never reaches it (fail closed).
-- The old `fanOutAnalytics(sinks)` signature. It is now `fanOutAnalytics(registry, fallback)`.
-- `OtlpTracer`, `OtlpLogger` and `startProcessMetrics` no longer take an `OtlpHttpExporter`; they take an `OtlpSinkBase`.
-
-**Behaviour change:** with no `PIKKU_OTLP_ENDPOINT` the tracer is now real, not inert. The endpoint only decides whether the HTTP exporter is registered. `PIKKU_TELEMETRY=0` still turns it all off. Callers that passed `{}` as the environment to `createRuntimeTelemetry` and want it off must pass `{ PIKKU_TELEMETRY: '0' }`.
-
-**Find the code:** search for `analyticsService`, `AnalyticsSink` and `accepts`.
+For analytics, replace `analyticsService` and `AnalyticsSink.accepts` with `analyticsSinks.add(sink, { event_name: true })`. The map selects the events each sink receives. `fanOutAnalytics` takes the registry and fallback.
 
 ### Declared analytics events ship in the bundle; the meta JSON holds names only
 
@@ -180,9 +308,28 @@ A column or a table that left `db/tables.ts` used to be refused. It is now writt
 
 To keep a column's rows through a rename, declare the column under the new name with `renamedFrom: 'old_name'`; `generate` writes `RENAME COLUMN` and needs no approval. Delete `renamedFrom` once the migration is applied. A table rename is not supported: it is a drop and a create. Changing an existing column's type or making it `NOT NULL` is still refused.
 
+### An addon says where it has to run (`PKU923`)
+
+`addon.extension` in an addon's `pikku.config.json` is now one of two words, or left out:
+
+- `"embedded"`: it has to run inside an app, and shares that app's database.
+- `"sealed"`: it has to run on its own, never inside an app. An app that wires it fails its build.
+- Left out: whoever installs it decides. This is right for an addon that only passes calls to an outside service.
+
+An addon that ships tables, agents, workflows, harnesses or Studio screens has to say, and `pikku all` fails with `PKU923`, naming what it found, until it does:
+
+```json
+{ "addon": { "extension": "embedded" } }
+```
+
+- **What to do:** replace `"extension": true` with `"extension": "embedded"`. In an addon that fails without having had it, add it to the `addon` block, or replace `"addon": true` with the block above.
+- **Order:** upgrade `@pikku/cli` first. An older CLI does not know the words.
+- **Runs sealed or not:** `pikku all` finds out by itself, and publishes the answer with its reasons in `pikku-addon-sealed.gen.json`. Add `"sealed"` to `files` in `package.json` so that hosts can run it that way.
+- **Apps** that only wire addons change nothing.
+
 ### An addon declares its tables in `db/tables.ts`; the SQL per dialect is gone
 
-An addon that ships tables now declares them with `defineTables` from `@pikku/core/db` in its own `db/tables.ts`. `pikku all` and `pikku db export` publish the declaration as plain JSON in `.pikku/db/pikku-db-meta.gen.json`, with no database and no `db.mysqlUrl`, and the app's `pikku db generate` adds it to its own declaration. The artifact that carried SQL per dialect (`{ sqlite, postgres, mysql }`), and the per-addon migration it produced, are gone.
+An addon that ships tables now declares them with `defineTables` from `#pikku/addon/db` in its own `db/tables.ts`. `pikku all` and `pikku db export` publish the declaration as plain JSON in `.pikku/db/pikku-db-meta.gen.json`, with no database, and the app's `pikku db generate` adds it to its own declaration. The artifact that carried SQL per dialect (`{ sqlite, postgres, mysql }`), and the per-addon migration it produced, are gone.
 
 - **Addon authors:** replace `db/sqlite|postgres|mysql` with one `db/tables.ts`, and give every table the wired addon name as prefix (`wireAddon({ name: 'labels' })` owns `labelsLabel`, physically `labels_label`). Export fails for an addon that still ships SQL and no `db/tables.ts`. `declareOnly` is refused in an addon. Rebuild and republish.
 - **App authors:** an addon built the old way is refused by `pikku db generate` with "rebuild or upgrade the addon". Tables its old migration created are adopted by name. A table the old addon created without the prefix is not adopted: the prefixed table is created beside it, and the old one is left in place, orphaned and never offered as a drop, because nothing recorded that the addon owned it. Move its rows and drop it by hand.
@@ -238,7 +385,7 @@ What an app sees:
 
 **What:** a project inspects its own directory, so `srcDirectories` is no longer read: the loader accepts the key and ignores it. Packages are found by a role marker in each package's own `pikku.config.json`, and the root config has no key that lists them. `base` and `addons` are refused by the loader, with a message that points here.
 
-- The root `pikku.config.json` holds every setting: `db`, `scaffold`, `scenarios`, `environments`, `backends`, `frontends`, `clientFiles`, `packageMappings`, `deploy`, `release`, `emailTemplatesDir` and the rest. `db/`, `emails/` and `surface.pikku.json` stay in the root.
+- The root `pikku.config.json` holds every setting: `db`, `scaffold`, `scenarios`, `environments`, `backends`, `frontends`, `clientFiles`, `packageMappings`, `deploy`, `release` and the rest. `db/` and `surface.pikku.json` stay in the root.
 - A package's config is only a role. `"main": true` marks the one package that owns all wirings and services, with a `package.json` name. An addon has the `"addon"` section it already had and nothing else: the name it is called by is whatever each `wireAddon({ name, package })` in the main package chooses, and it may be wired more than once.
 - Discovery reads the `workspaces` of the root `package.json` (the array or the `packages` object, with `!` negations) and takes the members that have a `pikku.config.json`. `node_modules`, `dist`, `build`, `.pikku`, dot-directories and any directory the workspace does not list are never members, so a nested fixture stays out. A member that resolves outside the project root, through a symlink or otherwise, is an error.
 - Zero or one `main` is allowed. A project with no marker is its own main, as before. Two or more is an error naming both. A workspace package config with neither marker is an error, because a package that expected to be built and was silently skipped is worse than a refusal; one with both is an error too. A config that is itself marked (`main` or `addon`) is a package, not a root, and finds nothing.
@@ -294,7 +441,7 @@ A config declares the servers it builds as `backends` (`"backends": { "api": { "
 
 ### `deploy` is a project default with per-backend overrides, and `standalone` is the default provider
 
-`deploy` at the top of `pikku.config.json` is the default for every backend and frontend: `provider`, `target` (`serverless` or `server`), `bundler`, `mangleIdentifiers`, `serverlessIncompatible`, and the `providers` name-to-package map. A backend overrides `provider` and `target` in `backends.<name>.deploy`, and a frontend in `frontends.<name>.deploy` (`deploy: false` still keeps a frontend out of the deploy). `grouping` and `embed` are per backend only. `target` in a backend `filter` is unchanged: it selects which functions the backend carries, and `deploy.target` says how the backend is deployed.
+`deploy` at the top of `pikku.config.json` is the default for every backend and frontend: `provider`, `target` (`serverless` or `server`), `bundler`, `mangleIdentifiers`, `splitting`, `serverlessIncompatible`, and the `providers` name-to-package map. A backend overrides `provider` and `target` in `backends.<name>.deploy`, and a frontend in `frontends.<name>.deploy` (`deploy: false` still keeps a frontend out of the deploy). `grouping` and `embed` are per backend only. `target` in a backend `filter` is unchanged: it selects which functions the backend carries, and `deploy.target` says how the backend is deployed.
 
 - `deploy.defaultProvider` is now `deploy.provider`. `deploy.defaultTarget` is now `deploy.target`. `deploy.grouping` and `deploy.embed` moved to `backends.<name>.deploy.grouping` and `.embed`. The loader refuses the old keys and names the new home. `deploy.contributors` stays refused (register contributors in an addon).
 - A deploy with no provider resolves to `standalone` with target `server`. It used to fall back to cloudflare, and never does now. Precedence is `-p`, then `backends.<n>.deploy` / `frontends.<n>.deploy`, then `deploy.provider`, then `standalone`. A project that relied on the cloudflare fallback must set `deploy.provider: "cloudflare"`.
@@ -309,6 +456,7 @@ Every key in `pikku.config.json` must be a key of the CLI input type (`packages/
 - `outDir`: removed. Generated files always go to `.pikku/` beside `pikku.config.json`.
 - `dev`: removed at the top level. `dev.port` is `backends.<name>.dev.port`; `dev.db` and `dev.contributors` are gone.
 - `entrypoint`, `showcase`, `fabric`, `node`, `rpc`, `frontend`, `verboseMeta`: nothing read them; delete.
+- `workflows` (`orchestratorQueue`, `workerQueue`), at the top level or under a backend: nothing read it; delete. The workflow queue names are `config.workflow` (`orchestratorQueueName`, `stepWorkerQueueName`) in the app's own config.
 - `supportsImportAttributes` at the top level is `schema.supportsImportAttributes`. `nextHTTPFile` and `nextBackendFile` at the top level are `clientFiles.*`.
 - `security`, `tsc`, `diff`, `tags`, `wires` and the other flags that leaked into configs: delete (a filter is `backends.<name>.filter`).
 - Any `*File`, `*Dir` or `*Directory` generated path (`scenarioSchemaDirectory`, `workflowRoutesFile`): generated, not configurable. `authFile`, `authTypesFile` and `authMetaJsonFile` stay real keys.
@@ -350,7 +498,7 @@ The routes stay one per action. They take an optional session and leave the deci
 
 What to do:
 
-- **Schedules, triggers and queue jobs:** a workflow or agent started with no user now fails with `Authentication required`. Add `auth: false`. A workflow written as `pikkuWorkflowFunc(async ...)` must use the `{ auth: false, func }` form, and `pikkuWorkflowGraph` takes `auth` too.
+- **Schedules, triggers and queue jobs:** a workflow or agent started with no user now fails with `Authentication required`. Add `auth: false`. A workflow written as `pikkuWorkflowFunc(async ...)` must use the `{ auth: false, func }` form, and `pikkuFlow` takes `auth` too.
 - **Clients of the generated routes:** add `expose: true` to each workflow or agent they call. Send a session unless it is `auth: false`.
 - **A run with an owner** is only for that owner, even on an `auth: false` workflow.
 - **Permissions on status:** a workflow's permissions are not run on status, stream or approve. A run is read by its owner, and answered by the gate's `approvers`.
@@ -399,7 +547,7 @@ Related changes:
 - **A route built for one agent cannot resume another agent's run.** `rpc.exposedAgent.resume` and `.approve` take the route's `expectedAgentName`; after the run's owner is checked, a run of a different agent answers 403 `This run does not belong to this agent`. `rpc.agent.resume`, `.approve`, `resumeAgent` and `resumeAgentSync` take no agent name: they check only the run's owner and the run's own agent's auth. The `agentApprove(name)` helper now calls `rpc.exposedAgent.approve`, so its agent must be `expose: true`.
 - **A published addon** keeps its old meta until it is rebuilt, so its workflows stay open until then.
 
-To find affected code, search for `pikkuWorkflowFunc`, `pikkuWorkflowGraph`, `pikkuAgent(`, `rpc.startWorkflow`, `workflow.approval(` and `assertWorkflowRunOwner`, and run `pikku validate`.
+To find affected code, search for `pikkuWorkflowFunc`, `pikkuFlow`, `pikkuAgent(`, `rpc.startWorkflow`, `workflow.approval(` and `assertWorkflowRunOwner`, and run `pikku validate`.
 
 ### `pikku dev` and `pikku serve` read vault secrets over HTTP from a connection file
 
@@ -616,10 +764,9 @@ A string `disabled` on a wiring (`wireHTTP({ disabled: 'reason', ... })`) now di
 | `layout-config-not-at-root`    | `pikku.config.json` is inside a package (a directory with its own `package.json`) below a workspace root, and that workspace holds no other project                                                                                                                                         |
 | `layout-config-duplicate`      | another file named exactly `pikku.config.json` is below the config (addons, `node_modules` and dot-directories such as `.pikku` are skipped)                                                                                                                                                |
 | `layout-db-in-package`         | the base package has a `db/` and there is none at `<rootDir>/db`                                                                                                                                                                                                                            |
-| `layout-emails-in-package`     | the base package has an `emails/` and there is none at `emailTemplatesDir` (default `emails/` beside the config), or `emailTemplatesDir` points into the package                                                                                                                            |
 | `layout-pikku-import-not-root` | a `#pikku/*` entry in the `paths` of the tsconfig that governs a package (its own or the nearest one above it) or in its `package.json` `imports` points at a `.pikku` other than the one beside `pikku.config.json`, or, in a base with its own config, other than the base's own `.pikku` |
 
-The layout they enforce: `pikku.config.json`, `db/` and `emails/` at the project top level, generated output in `<config dir>/.pikku` (the main package has its own config, so its own `.pikku`, which its `package.json` `imports` name), and the code in the project's `main` package, whatever it is called. To fix a project that moved them into its functions package, move them back to the top level, rewrite the config's paths relative to it, and point `#pikku/*` at `<top level>/.pikku` (for example `"#pikku/*": ["../../.pikku/*/index.ts"]` in `packages/functions/tsconfig.json`).
+The layout they enforce: `pikku.config.json` and `db/` at the project top level, generated output in `<config dir>/.pikku` (the main package has its own config, so its own `.pikku`, which its `package.json` `imports` name), and the code in the project's `main` package, whatever it is called. To fix a project that moved them into its functions package, move them back to the top level, rewrite the config's paths relative to it, and point `#pikku/*` at `<top level>/.pikku` (for example `"#pikku/*": ["../../.pikku/*/index.ts"]` in `packages/functions/tsconfig.json`).
 
 To find the affected projects, run `pikku validate` and look for findings whose id starts with `layout-`.
 
@@ -712,11 +859,24 @@ The body of a `pikkuWorkflowFunc` is analysed into a graph, but it runs again on
 
 - `forEach`, `reduce` and a bare `map` whose callback calls a workflow step, or that stands alone as a statement. Use `for (const x of data.items)` (sequential) or `await Promise.all(data.items.map((x) => workflow.do(...)))` (parallel). A `map` that only reshapes data and is not a step (`const ids = data.items.map((i) => i.id)`) is still fine.
 - A ternary (`a ? b : c`) anywhere in the body. Use `if`/`else`, which becomes a branch step, or compute the value inside a step function.
-- A `Promise.all(x.map(...))` that does not match the parallel fanout shape. The array must be a data array (`data.items`, not `data.items.filter(...)`), the callback an inline arrow with a plain item parameter, and its body a flat list of `workflow.do` steps. The message says which part did not match. A nested `Promise.all` or a `switch` per item belongs in `pikkuWorkflowComplexFunc`.
+- A `Promise.all(x.map(...))` that does not match the parallel fanout shape. The array must be a data array (`data.items`, not `data.items.filter(...)`), the callback an inline arrow with a plain item parameter, and its body a flat list of `workflow.do` steps. The message says which part did not match. A nested `Promise.all` or a `switch` per item belongs in a pikku function the workflow calls as a step, or in a child workflow started per item.
 
 The same check rejects what replay would repeat: `Date.now()`, `new Date()` with no arguments, `Math.random()`, `crypto.randomUUID()` (and a bare `randomUUID()`), and `await` of any call that is not a workflow call, such as `await rpc.invoke(...)` or `await someHelper()`. Move the work into a step function and call it with `workflow.do`; `await rpc.invoke('x', input)` becomes `await workflow.do('Step name', 'x', input)`. An id built from `Date.now()` should come from the workflow's own data.
 
-`pikkuWorkflowComplexFunc` and scenarios run the body as written and are not checked. To find affected workflows, run `pikku all` and read `PKU641`. There is no opt-out.
+Scenarios are held to the same rules. To find affected workflows, run `pikku all` and read `PKU641`. There is no opt-out.
+
+### A `pikkuFlow` the compiler cannot read fails the build
+
+A graph used to be compiled with whatever the extractor could read, and the rest was dropped without a word: a node with a computed function name, a `config` entry for a node that is not in `nodes`, an option it did not know, a `next` that pointed nowhere. `pikku validate` and `pikku all` now stop with `[PKU646]`, one line per problem naming the node and the key. These now fail:
+
+- A `nodes` entry that is a spread, shorthand or method, a key that is not a plain name, or a function name that is not a string literal.
+- A `config` entry for a node that is not in `nodes`, or one that is not an object literal.
+- An option other than `next`, `recover`, `compensate`, `input`, `forEach`, `mode`, `retries`, `retryDelay` and `notes`. This includes `onError`, which was removed in favour of `recover`: write `recover: 'handlerNode'` (or `'ignore'`) instead of `onError: 'handlerNode'`.
+- A value the compiler cannot represent: `compensate` other than `false`, a `retries`, `retryDelay`, `mode` or `notes` that is not a literal, an `input` that is not an arrow function returning an object of literals and `ref`, `template` or `item` calls, or a `forEach` that is not a node id or an arrow returning a `ref`.
+- A `next` or `recover` target that is not a node of the graph, and a `template('$0-$1', [...])` placeholder with no matching argument.
+- A top-level key other than `name`, `description`, `tags`, `notes`, `expose`, `auth`, `disabled`, `nodes` and `config`, or a `name` that is not a string literal.
+
+To find affected graphs, run `pikku all` and read `PKU646`. There is no opt-out.
 
 ### An `invokes` or `startsWorkflows` name that does not exist fails the build
 
@@ -726,29 +886,29 @@ Fix the name, or wire the addon that provides it. There is no opt-out.
 
 ### Direct `fs`, `process.env`, `child_process` and `process.argv` use fails validate
 
-Four lint keys are on by default at `error`. They apply to Pikku apps and addons, not to library packages: a library or developer-tool package that `pikku validate` checks and cannot meet a key sets that key to `"off"` in its `pikku.config.json`. A project that sets nothing is enforced. All are enforced by the app's own oxlint, which `pikku validate` already requires and runs; `pikku enable oxlint` writes the rules.
+Four lint keys are on by default at `error`. They apply to Pikku apps and addons, not to library packages: a library or developer-tool package that `pikku validate` checks and cannot meet a key sets that key to `"off"` in its `pikku.config.json`. A project that sets nothing is enforced. All are enforced by the app's own oxlint, which `pikku validate` already requires and runs; `pikku enable lint` writes the rules.
 
-| Key                            | oxlint rules required                                                                                                                                                                                                                           | Use instead                                                                      |
+| Key                            | lint rules required                                                                                                                                                                                                                             | Use instead                                                                      |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `lint.enforceContentService`   | `no-restricted-imports` on `fs`, `node:fs`, `fs/promises`, `node:fs/promises`, `fs-extra` and `graceful-fs` (type-only imports allowed), and `typescript/no-require-imports`                                                                    | the `content` service: keyed, project-scoped, signed reads and writes            |
 | `lint.enforceVariablesService` | `no-restricted-properties` on `process.env`                                                                                                                                                                                                     | the `variables` service for non-secret values, the `secrets` service for secrets |
 | `lint.enforceSupervisor`       | `no-restricted-imports` on `child_process`, `node:child_process`, `execa`, `cross-spawn` and `shelljs` (type-only imports allowed), `typescript/no-require-imports`, and `no-restricted-properties` on `Bun.spawn`, `Bun.spawnSync` and `Bun.$` | the Supervisor, which owns the process, its lifecycle and its output             |
 | `lint.enforceCliCommands`      | `no-restricted-properties` on `process.argv`, `Bun.argv` and `Deno.args`, and `no-restricted-imports` on `commander`, `yargs`, `minimist` and `parseArgs` from `node:util` (or `util`)                                                          | a `pikku` CLI command, which receives typed input                                |
 
-`lint.enforceSupervisor` and `lint.enforceCliCommands` are new. `lint.enforceVariablesService` changed rule: it required `node/no-process-env` with the `node` plugin, which reports `process.env.X` but not `{ ...process.env }` or `const { env } = process`. It now requires `no-restricted-properties` on `process.env`, which reports all three. `node/no-process-env` no longer satisfies the key. An app with a config that was valid yesterday therefore fails `pikku validate` with `oxlint-enforce-variables-service`, `oxlint-enforce-supervisor` and `oxlint-enforce-cli-commands`. Run `pikku enable oxlint`: it adds the missing `no-restricted-imports` paths and `no-restricted-properties` entries, keeps the entries you already have, removes a `node/no-process-env` set to `"error"` (it would report every site twice) and adds an `overrides` entry. Or set the key to `'off'`.
+`lint.enforceSupervisor` and `lint.enforceCliCommands` are new. `lint.enforceVariablesService` changed rule: it required `node/no-process-env` with the `node` plugin, which reports `process.env.X` but not `{ ...process.env }` or `const { env } = process`. It now requires `no-restricted-properties` on `process.env`, which reports all three. `node/no-process-env` no longer satisfies the key. An app with a config that was valid yesterday therefore fails `pikku validate` with `lint-enforce-variables-service`, `lint-enforce-supervisor` and `lint-enforce-cli-commands`. Run `pikku enable lint`: it adds the missing `no-restricted-imports` paths and `no-restricted-properties` entries, keeps the entries you already have, removes a `node/no-process-env` set to `"error"` (it would report every site twice) and adds an `overrides` entry. Or set the key to `'off'`.
 
 Several keys share `no-restricted-imports` and `no-restricted-properties`; there is one value for each rule in the config, holding every entry (every `paths` entry in the one options object, one object per restricted property). A path restricted only for other names (`{ "name": "node:util", "importNames": ["promisify"] }`) does not count for `parseArgs`. A rule shared by keys at different levels runs at the stricter level.
 
-When a rule is missing or below the key's level, validate reports `oxlint-enforce-content-service`, `oxlint-enforce-variables-service`, `oxlint-enforce-supervisor` or `oxlint-enforce-cli-commands`; each use in the source is reported as the oxlint finding (`oxlint-eslint-no-restricted-imports`, `oxlint-eslint-no-restricted-properties`, `oxlint-typescript-no-require-imports`). `pikku enable oxlint` and `create-pikku` write an `overrides` entry that turns the policy rules off for `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `*.test.*` and `*.spec.*`. There is no exemption for services directories. Exempt one line with a plain oxlint comment, which works in `.ts` and `.tsx` and for each of these rules:
+When a rule is missing or below the key's level, validate reports `lint-enforce-content-service`, `lint-enforce-variables-service`, `lint-enforce-supervisor` or `lint-enforce-cli-commands`; each use in the source is reported as the lint finding (`lint-no-restricted-imports`, `lint-no-restricted-properties`, `lint-typescript-no-require-imports`). `pikku enable lint` and `create-pikku` write an `overrides` entry that turns the policy rules off for `**/start.ts`, `**/server.ts`, `**/bin/**`, `**/scripts/**`, `**/artifacts/**`, `*.test.*` and `*.spec.*`. There is no exemption for services directories. Exempt one line with a plain oxlint comment, which works in `.ts` and `.tsx` and for each of these rules:
 
 ```ts
-// oxlint-disable-next-line no-restricted-properties -- bootstrap reads the port before services exist
+// eslint-disable-next-line no-restricted-properties -- bootstrap reads the port before services exist
 const port = process.env.PORT
 ```
 
 Not caught: access through an alias (`const b = Bun; b.argv`), string-indirected imports, and the `Bun.file` / `Deno.readFile` file APIs. Caught: `globalThis.process.env`, `globalThis.process.argv`, `globalThis.Bun.argv`, `globalThis.Bun.spawn` (and `spawnSync`, `$`), `globalThis.Deno.args`, the same through `global` and `self` (`global.process.env`, `self.Bun.spawn`, `global.Deno.args`), `process['env']`, `process?.argv`, `(process as any).argv`, `const { env } = process`, `export { x } from 'node:child_process'` and `import x = require('child_process')`. A `require()` of a listed module is reported by `typescript/no-require-imports`, not by `no-restricted-imports`.
 
-oxlint 1.88.0 cannot match a dotted object such as `globalThis.process`. The `globalThis`, `global` and `self` forms are therefore restricted as whole properties: `globalThis.process`, `global.process`, `self.process`, and the same for `Bun` and `Deno` (`globalThis.process.cwd()` and `typeof self.Bun` are reported too, and plain `process.cwd()` is not). A config written before this change reports `oxlint-enforce-variables-service`, `oxlint-enforce-supervisor` and `oxlint-enforce-cli-commands` until `pikku enable oxlint` adds the entries.
+bun lint cannot match a dotted object such as `globalThis.process`. The `globalThis`, `global` and `self` forms are therefore restricted as whole properties: `globalThis.process`, `global.process`, `self.process`, and the same for `Bun` and `Deno` (`globalThis.process.cwd()` and `typeof self.Bun` are reported too, and plain `process.cwd()` is not). A config written before this change reports `lint-enforce-variables-service`, `lint-enforce-supervisor` and `lint-enforce-cli-commands` until `pikku enable lint` adds the entries.
 
 To relax a key for the whole project, set it to `'warn'` or `'off'`:
 
@@ -758,7 +918,8 @@ To relax a key for the whole project, set it to `'warn'` or `'off'`:
     "enforceContentService": "off",
     "enforceVariablesService": "warn",
     "enforceSupervisor": "off",
-    "enforceCliCommands": "off"
+    "enforceCliCommands": "off",
+    "enforceThrowingQueries": "off"
   }
 }
 ```
@@ -767,17 +928,114 @@ To relax a key for the whole project, set it to `'warn'` or `'off'`:
 
 To find the affected code, run `pikku validate`. Each finding names the file and line.
 
-### Opt in to the strict oxlint preset with `lint.strict`
+### A missing row is thrown by the query, not by the next line
 
-Nothing changes unless you opt in. `pikku enable oxlint --strict` merges a strict preset into `.oxlintrc.json` (adding the `import` plugin and two `overrides` entries) and sets `"lint": { "strict": true }` in `pikku.config.json`. From then on `pikku validate` reports `oxlint-strict` when the resolved config lacks a preset rule at its level or one of the `typescript`, `unicorn` and `import` plugins, and reports each use as an oxlint finding. Set `"strict": false` (the default) to stop requiring it. oxlint 1.88.0 built-in rules only.
+`lint.enforceThrowingQueries` (default `'error'`) requires `pikku/prefer-execute-take-first-or-throw` from the `@pikku/cli/lint` JS plugin, listed in the config's `plugins`. It reports `executeTakeFirst()` followed at once by `if (!row) throw ...`; write `executeTakeFirstOrThrow(() => ...)` instead. It has no autofix. It matches the method name, whatever library the object comes from, and an error that reads the row is not reported. Run `pikku enable lint` to add it, or set the key to `'off'`. The app needs `@pikku/cli` resolvable from the directory of its lint config.
 
-| Level                       | Rules                                                                                                                                                                                                                                                                                                                         |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `error`                     | `typescript/no-floating-promises`, `typescript/no-misused-promises`, `typescript/await-thenable`, `typescript/only-throw-error`, `eqeqeq`, `no-new-func`, `no-throw-literal`, `prefer-promise-reject-errors`, `typescript/ban-ts-comment`, `typescript/consistent-type-imports`, `import/no-cycle`, `unicorn/no-process-exit` |
-| `warn`                      | `no-await-in-loop`, `typescript/no-unsafe-type-assertion`, `typescript/no-explicit-any`, `typescript/no-non-null-assertion`, `no-console`, `typescript/switch-exhaustiveness-check`, `no-shadow`                                                                                                                              |
-| `off` (conflict with Pikku) | `require-await`, `import/no-default-export`, `oxc/no-barrel-file`, `no-param-reassign`, `import/no-unassigned-import`                                                                                                                                                                                                         |
+### Three rules for function bodies
 
-Two overrides ship with it: `no-await-in-loop` is off in `**/*.workflow.ts` (`for...of` with `workflow.do` is the workflow DSL's sequential fanout), and `typescript/no-floating-promises` is off in `**/*.assert.ts`, `**/*.verify.ts`, `*.test.*` and `*.spec.*`. That override of a required rule is accepted by validate only while `lint.strict` is true. A `pikkuWorkflowFunc` in a `*.functions.ts` file is not covered by the workflow glob: use `// oxlint-disable-next-line no-await-in-loop -- reason`.
+The `@pikku/cli/lint` plugin has three more rules, each under its own key, all defaulting to `'error'`. They look only at code written inside a function's handler.
+
+| Key                          | Reports                                                                   | Write instead                                        |
+| ---------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `lint.enforceTypedErrors`    | `new Error` thrown from a function, or made for `executeTakeFirstOrThrow` | a typed error from `#pikku/error`                    |
+| `lint.enforcePermissionGate` | `new ForbiddenError` thrown from a function                               | a `permissions` check                                |
+| `lint.enforceNoSessionGuard` | `if (!session) throw` in a `pikkuFunc`, which always has a session        | nothing; or `pikkuSessionlessFunc` if it is optional |
+
+The session rule covers `pikkuFunc` only: a `pikkuListFunc` or `pikkuSubscribeFunc` can be public, and then a guard there is a real check. Keep it.
+
+They do not see a handler declared apart from its `pikku*Func` call, an error built first and thrown later, an error caught and thrown again, or anything in `pikkuVoidFunc`. A permission may throw its own `ForbiddenError` to keep a specific message. Where a check cannot run before the function, disable the rule on that line with a reason. Run `pikku enable lint`.
+
+### Function style in Bun lint
+
+Run `pikku enable lint` after updating `@pikku/cli`. New projects get these rules automatically. The `lint.enforceFunctionStyle` setting defaults to `"error"` and also accepts `"warn"` or `"off"`.
+
+- `pikku/export-const-arrow` expects `export const load = async () => { ... }` for exported functions. Keep generators, overloads and class methods. Check hoisting, `this` and `arguments` when converting a declaration.
+- `pikku/function-spacing` requires a blank line between adjacent functions, class methods and steps with inline callbacks such as consecutive `filter` and `map` assignments. Run `bun lint --fix` to insert missing blank lines.
+
+### Screens are made of components
+
+The `@pikku/cli/lint` plugin checks that screens compose the app's component library. Run `pikku enable lint` to add the rules.
+
+| Key                     | Default   | Reports                                                                                                                                                                                                                                   |
+| ----------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint.enforceBlocks`    | `'error'` | a control made by hand: `<button>`, `<input>`, `<select>`, `<textarea>`, `<table>`, `<dialog>`, `<details>`, `<progress>`, `<meter>` (`pikku/no-raw-control`), and an `own-part:` comment that excuses nothing (`pikku/no-idle-own-part`) |
+| `lint.enforceBlockLook` | `'warn'`  | an element with its own `className` or `style`, or with spread props that can hide one, and a library component whose look is changed through them (`pikku/no-own-look`)                                                                  |
+
+A part the library cannot make says why on the line above it. The reason covers the look of everything inside that element; a control inside it needs its own. A comment with no reason is refused.
+
+```tsx
+// own-part: the bar is the step's length in time, which no component draws
+<div className="h-2 bg-ink" />
+```
+
+The comment stands on a line of its own above the element, or above the statement or JSX expression that comes down to it, such as `{open && (`.
+
+The rules are off in `**/components/ui/**`, in stories and in tests. A library component is one imported from a `components/ui` folder. Name another library in the config's settings, and switch the rules off in its own source with an `overrides` entry:
+
+```json
+{ "settings": { "pikku": { "blocks": ["@acme/ui"] } } }
+```
+
+A component may still be placed with layout classes such as `mt-4` or `w-full`. Not caught: a class held in a variable, props spread onto a library component, and an element made with `createElement`.
+
+To adopt the rules in an app that already has hand-made parts, run `bun lint --suppress-all` once. It records today's errors for each file in `eslint-suppressions.json`, and a count that grows fails. A count that falls fails too, until `bun lint --prune-suppressions` lowers it, so run that after replacing a part. Warnings are not recorded: set `pikku/no-own-look` to `"error"` first to have them counted.
+
+`pikku validate --explain` prints every reason, by file, for a review to question. It runs no checks. While developing, the `ownParts()` Vite plugin keeps the same list in `.pikku/own-parts.md`:
+
+```ts
+import { ownParts } from '@pikku/cli/vite'
+
+export default defineConfig({ plugins: [ownParts({ dirs: ['src'] })] })
+```
+
+### `@ts-ignore`, `any` and a blanket lint disable fail validate
+
+`pikku validate` requires three more lint rules at `error` in every project, whatever `lint.strict` says: `typescript/ban-ts-comment`, `typescript/no-explicit-any` and `unicorn/no-abusive-eslint-disable`. Each one is a way to switch the type checker or the linter off from inside the code: `// @ts-ignore` and `// @ts-nocheck` hide a type error, `any` turns checking off for a value, and an `eslint-disable` / `eslint-disable` comment naming no rule turns every rule off, the required ones included.
+
+- **Config:** a config without them reports `lint-rule-missing`. So does an `overrides` entry that lowers one of them for any files, tests included, and an option that keeps a rule on while letting its case through: `ts-ignore` or `ts-nocheck` other than `true`, `ts-expect-error: false`, or `ignoreRestArgs: true` on `no-explicit-any`. Run `pikku enable lint` to add the rules and the plugin and remove those options.
+- **Code:** each use is reported as `lint-typescript-ban-ts-comment`, `lint-typescript-no-explicit-any` or `lint-unicorn-no-abusive-eslint-disable`. Fix the type error rather than hiding it; where a line genuinely cannot type-check, `// @ts-expect-error -- reason` is allowed and fails once the error is gone. Replace `any` with the real type, a generic, or `unknown` narrowed where it is read (`catch (e: any)` becomes `catch (e)`), not with `as never` or `as unknown as T`. Name the rule in a disable comment: `// eslint-disable-next-line <rule> -- reason`.
+- **Not covered:** a disable comment that names one of these rules (`// eslint-disable-next-line typescript/no-explicit-any`) is still accepted, and generated output (`*.gen.ts`, `.pikku/`, the scaffold directory) is not linted.
+- **Strict preset:** `typescript/no-explicit-any` moves from `warn` to `error` there too.
+
+To find affected code, run `pikku validate`.
+
+### The CLI runs on Bun only
+
+`pikku` needs Bun 1.5 or later. Install it from https://bun.sh, or run `bun upgrade`. Started on Node, for example by `npx pikku`, it re-runs itself on Bun, so scripts keep working wherever `bun` is on PATH. Where it is not, such as a Node-only CI image, install Bun first.
+
+- **Your app can still run on Node.** The Pikku libraries and the servers you deploy are unchanged.
+- **Bundling:** a project that ran the CLI on Node without setting `deploy.bundler` was bundled with esbuild, and is now bundled with Bun. Set `"deploy": { "bundler": "esbuild" }` to keep esbuild.
+- **WebSockets:** `pikku dev` and `pikku serve` no longer use `@pikku/ws` and `ws`. The `websocket-deps-missing` finding is gone.
+- **Your config and services are loaded by Bun**, not by `tsx`.
+
+### Lint is `bun lint`, configured in `bunfig.toml`
+
+Run `pikku enable lint`. It writes the `[lint]` section of `bunfig.toml` and points your `lint` script at `bun lint`. Then delete `.oxlintrc.json`, any ESLint config, and the `oxlint` and `oxlint-tsgolint` dependencies: while one of them exists, `bun lint` ignores the rules in `bunfig.toml`, and `pikku lint` reports `lint-config-overridden`. Carry your own rules into `bunfig.toml`.
+
+What was named after oxlint is now named after lint, with no alias:
+
+| Before                                                | Now                        |
+| ----------------------------------------------------- | -------------------------- |
+| `pikku enable oxlint`                                 | `pikku enable lint`        |
+| `@pikku/cli/oxlint`                                   | `@pikku/cli/lint`          |
+| `jsPlugins`                                           | `plugins`                  |
+| `oxlint-*` finding ids                                | `lint-*`                   |
+| `validate.rules` / `validate.lint` keys naming oxlint | the `lint-*` / `lint` ones |
+
+Disable comments are `// eslint-disable-next-line <rule> -- reason`.
+
+### Opt in to the strict lint preset with `lint.strict`
+
+Nothing changes unless you opt in. `pikku enable lint --strict` merges a strict preset into `bunfig.toml` (adding two `overrides` entries) and sets `"lint": { "strict": true }` in `pikku.config.json`. From then on `pikku validate` reports `lint-strict` when the resolved config lacks a preset rule at its level, and reports each use as a lint finding. Set `"strict": false` (the default) to stop requiring it. bun lint built-in rules only.
+
+| Level                       | Rules                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `error`                     | `typescript/no-floating-promises`, `typescript/no-misused-promises`, `typescript/await-thenable`, `typescript/only-throw-error`, `eqeqeq`, `no-new-func`, `no-throw-literal`, `prefer-promise-reject-errors`, `typescript/ban-ts-comment`, `typescript/no-explicit-any`, `typescript/consistent-type-imports`, `import/no-cycle`, `unicorn/no-process-exit` |
+| `warn`                      | `no-await-in-loop`, `typescript/no-unsafe-type-assertion`, `typescript/no-non-null-assertion`, `no-console`, `typescript/switch-exhaustiveness-check`, `no-shadow`                                                                                                                                                                                          |
+| `off` (conflict with Pikku) | `require-await`, `import/no-default-export`, `oxc/no-barrel-file`, `no-param-reassign`, `import/no-unassigned-import`                                                                                                                                                                                                                                       |
+
+Two overrides ship with it: `no-await-in-loop` is off in `**/*.workflow.ts` (`for...of` with `workflow.do` is the workflow DSL's sequential fanout), and `typescript/no-floating-promises` is off in `**/*.assert.ts`, `**/*.verify.ts`, `*.test.*` and `*.spec.*`. That override of a required rule is accepted by validate only while `lint.strict` is true. A `pikkuWorkflowFunc` in a `*.functions.ts` file is not covered by the workflow glob: use `// eslint-disable-next-line no-await-in-loop -- reason`.
 
 `@pikku/core/utils` gains `mapConcurrent(items, fn, { concurrency, signal? })` for the loops the warning reports: results in input order, `concurrency: 1` is sequential, the first rejection stops new work, and an aborted `signal` rejects with `signal.reason` before the next item starts. Do not use it inside a `pikkuWorkflowFunc` body.
 
@@ -994,7 +1252,7 @@ To find affected code, search for `implements AgentRunStateService|PendingApprov
 
 **What:** in `db/tables.ts`, a raw `default: { sql: '...' }` and an index `where: '...'` took one verbatim string for every engine. They now take an object with the SQL for each engine, and only the key for the project's configured engine (`db.engine`) is required. A missing key is an error naming the column and the engine; an unknown key is an error too.
 
-**Why:** one string could not be right for SQLite, Postgres and MySQL at once, so a declaration written for one engine failed on another with a raw database error.
+**Why:** one string could not be right for SQLite and Postgres at once, so a declaration written for one engine failed on another with a raw database error.
 
 **Before and after:**
 
@@ -1008,7 +1266,7 @@ token: { type: 'uuid', default: { uuid: true } },
 indexes: [{ columns: ['id'], where: { postgres: 'finished_at IS NULL', sqlite: 'finished_at IS NULL' } }],
 ```
 
-`{ uuid: true }` is new and stands for `gen_random_uuid()` on Postgres, `(UUID())` on MySQL and a version 4 UUID built from `randomblob` on SQLite. `{ now: true }` now compiles to `now()` on Postgres (it stays `CURRENT_TIMESTAMP` elsewhere); generate treats `now()` and `CURRENT_TIMESTAMP` as the same default, so an existing table does not read as changed.
+`{ uuid: true }` is new and stands for `gen_random_uuid()` on Postgres and a version 4 UUID built from `randomblob` on SQLite. `{ now: true }` now compiles to `now()` on Postgres (it stays `CURRENT_TIMESTAMP` elsewhere); generate treats `now()` and `CURRENT_TIMESTAMP` as the same default, so an existing table does not read as changed.
 
 **Find:** `rg -n "default: \{ sql|where: ['\"\`]" db/tables.ts`
 
@@ -1022,7 +1280,7 @@ indexes: [{ columns: ['id'], where: { postgres: 'finished_at IS NULL', sqlite: '
 
 There are no codemods. The old names are removed with no aliases, and in most cases there is no deprecation shim either. Work through the steps below in order.
 
-1. **Check the runtime.** Node ≥ 24 is required (core 0.12.58). Server and container deploys run on bun (see [Runtimes](#runtimes)).
+1. **Check the runtime.** Node ≥ 26 is required. Server and container deploys run on bun (see [Runtimes](#runtimes)).
 2. **Update the dependencies.** `pikku update` reports which `@pikku/*` ranges can move and which peers they need. `pikku update --update` writes the new ranges into every `package.json`, and `--update-peers` writes the peer ranges as well.
 3. **Rename what this guide lists.** Each entry has a search pattern. The patterns use [ripgrep](https://github.com/BurntSushi/ripgrep); `grep -rnE` takes the same regular expressions. Search your source, `pikku.config.json`, `.env*` files and CI configuration.
 4. **Regenerate.** Run `pikku all`. Codegen now refuses removed config keys by name (for example `locale`, `startServerFnsFile` and `scaffold.*.auth`), so a stale config fails at load instead of being ignored.
@@ -1045,6 +1303,15 @@ pikkuUserFlow|FABRIC_|pikkuFabric|pikku (fabric|persona|userflow|tests|console)\
 ---
 
 ## `@pikku/core`
+
+### Collection SQL helpers moved to `@pikku/kysely/collections`
+
+Apps using SQL collections need `@pikku/kysely` as a direct dependency.
+Upgrade it together with `@pikku/core` and `@pikku/cli`, then run `pikku all`
+to regenerate `collection-runtime.gen.ts`. If you import `collectionSort`,
+`collectionWhere` or the `CollectionDatabase` type directly, change the import from `@pikku/core/collections/sql`
+to `@pikku/kysely/collections`. Database-independent filter and page helpers
+remain available from `@pikku/core/collections`.
 
 ### `TelemetryStore` has three more required methods
 
@@ -1209,10 +1476,10 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
 
 - **`addMiddleware` is gone** (core 0.12.98 `80eb5c0`). Use `addTagMiddleware` or `addGlobalMiddleware`. The inspector matches the call by name, so a leftover `addMiddleware(...)` compiled and registered nothing.
 - **`scopes` are gone from `pikkuSessionlessFunc`** (core 0.12.75 `dd19aa7`). A scope check always fails when there is no session, so the field could never pass.
-- **`selfAuthenticated` is now `permissionsInBody`**, and it has to be allowed in `pikku.config.json`. `pikkuWorkflowComplexFunc` needs the same opt-in (otherwise PKU576 and PKU643):
+- **`selfAuthenticated` is now `permissionsInBody`**, and it has to be allowed in `pikku.config.json`. (`pikkuWorkflowComplexFunc` needed a second opt-in, `complexWorkflows`, until it was removed; see [`pikkuWorkflowComplexFunc` is removed](#pikkuworkflowcomplexfunc-is-removed-every-workflow-runs-from-its-compiled-graph-pku643).)
 
   ```json
-  { "allow": { "permissionsInBody": true, "complexWorkflows": true } }
+  { "allow": { "permissionsInBody": true } }
   ```
 
 - **`wireGateway` takes no `permissions`.** Gateway handlers now go through the function runner, so their own `auth`, `scopes` and `permissions` apply. `CoreWorkflow` lost its unused `permissions` field (core 0.12.66 `b501612`).
@@ -1241,9 +1508,9 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
   return { leaseService, workflowService /* register the same leaseService */ }
   ```
 
-  The lease services are `InMemoryLeaseService` (`@pikku/core/services`), `PgKyselyLeaseService`, `MySQLKyselyLeaseService`, `KyselyLeaseService` (SQLite, single host only) and `RedisLeaseService`. They need the `pikku_lease` table and the `workflow_step.lease_expires_at` column, which `pikku db generate` writes.
+  The lease services are `InMemoryLeaseService` (`@pikku/core/services`), `PgKyselyLeaseService`, `KyselyLeaseService` (SQLite, single host only) and `RedisLeaseService`. They need the `pikku_lease` table and the `workflow_step.lease_expires_at` column, which `pikku db generate` writes.
 
-- **The `onError` step option and graph `onError` node field are removed** (core 0.12.135 `ce3e5f5`). A graph node uses `recover` (`nodeId`, `nodeId[]` or `'ignore'`) and reads the failure from `wire.graph.recoveringFrom`. A DSL workflow undoes completed steps with saga compensation: a function declares `compensate`, `workflow.milestone(name)` bounds how far the unwind goes, and `{ compensate: false }` opts a call out. `getRunSteps` is now abstract on `PikkuWorkflowService`.
+- **The `onError` step option and graph `onError` node field are removed** (core 0.12.135 `ce3e5f5`). A graph node uses `recover` (`nodeId`, `nodeId[]` or `'ignore'`) and reads the failure from `wire.flow.recoveringFrom`. A DSL workflow undoes completed steps with saga compensation: a function declares `compensate`, `workflow.milestone(name)` bounds how far the unwind goes, and `{ compensate: false }` opts a call out. `getRunSteps` is now abstract on `PikkuWorkflowService`.
 
   ```ts
   // before (graph)
@@ -1324,6 +1591,7 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
 - **Stored secrets and credentials must be set again** (core 0.12.74 `afef587`). The key derivation is now PBKDF2 with a salt. Values held by the Kysely, MongoDB and Redis secret services and by the Kysely credential service cannot be decrypted after the upgrade, and the app fails on the first read until each value is set again.
 - **`PIKKU_REMOTE_SECRET` must be at least 32 characters** (same release). Generate one with `openssl rand -base64 32`. Roll it out to every service in the mesh at once, because old bearer tokens no longer verify.
 - **Signed content URLs bind the request path**, and `LocalContent` requires a `JWTService`. URLs signed before the upgrade stop working and must be issued again.
+- **`LocalContent` signs its own URLs.** Its third constructor argument is a signing key instead of a `JWTService`. Servers take `localContent` instead of `contentSigningJWT`, `createLocalContentRequestHandler` takes `getVerifier` instead of `getJWT`, and `verifySignedContentRequest` is now `LocalContent.verifySignedURL`. Previously issued links stop verifying. Find: `rg -n "new LocalContent|contentSigningJWT|getJWT|verifySignedContentRequest"`
 - **`ContentService` takes object arguments with a required `bucket`** (core 0.12.20 `66d1b4f`). For example `signURL({ bucket, key, … })`, `writeFile({ bucket, key, … })`.
 - **`GopassSecretService` and `@pikku/core/services/gopass-secrets` are removed** (core 0.12.72 `6be5ab0`). Implement `SecretService` against your own secret backend.
 - **The passphrase data lock is removed** (`b3bc7d635`). This removes `@pikku/core/data-lock`, `DataLock`, `wireDataLock`, `createDataLockResolver` and the `dataLocks` table. Column encryption remains. Supply your own `KEKResolver`.
@@ -1337,6 +1605,14 @@ Sessionless agent threads are no longer shared (core 0.12.74 `afef587`). Reading
 ---
 
 ## `@pikku/cli` and `pikku.config.json`
+
+### Emails are written in React; the HTML templates are gone
+
+**What:** `pikku emails` (`generate`, `init`, `catalog`, `add`) and `pikku meta emails` are removed, as are `renderEmail` and the email metadata accessors in `@pikku/core`, the catalogue in `@pikku/code-edit/emails`, and the re-branding of `emails/theme.json` by `pikku ui theme apply`. A config that sets `emailTemplatesDir` is refused.
+
+**Write instead:** render the email first and send the result. See [Emails are rendered before they are sent](#emails-are-rendered-before-they-are-sent). `@pikku/react-email` inlines `className` styles for emails you write in React.
+
+**To find affected code:** search for `emailTemplatesDir`, `pikku-emails.gen` and `renderEmailTemplate`.
 
 ### Fabric is now Pikku Studio Cloud
 
@@ -1387,15 +1663,15 @@ No environment variable turns a `pikku changes done` gate off: `PIKKU_CHANGES_CH
 
 `pikku changes next` takes its merge settings as options, not environment variables: `--no-merge` instead of `PIKKU_CHANGES_NO_MERGE=1`, and `--merge-one` instead of `PIKKU_CHANGES_MERGE_ONE=1`. The variables are ignored, so a loop that still sets them merges. Search for `PIKKU_CHANGES_NO_MERGE` and `PIKKU_CHANGES_MERGE_ONE`.
 
-`spawnSync`, `execSync` and `execFileSync` from `node:child_process` are refused by oxlint (`no-restricted-imports`) in `@pikku/addon-changes-cli`'s source, tests excepted: run a tool with `runCli`, asynchronously, with an explicit `cwd` and an absolute binary. `refuseUntilChecked` and `checkPageGate` take the CLI to run (`cli: [binary, ...args]`) and `checkPageGate` the `cwd`; `mergeChangeset` takes `{ storePath, bun }`, and without a `bun` a lockfile conflict stays a conflict.
+`spawnSync`, `execSync` and `execFileSync` from `node:child_process` are refused by `bun lint` (`no-restricted-imports`) in `@pikku/addon-changes-cli`'s source, tests excepted: run a tool with `runCli`, asynchronously, with an explicit `cwd` and an absolute binary. `refuseUntilChecked` and `checkPageGate` take the CLI to run (`cli: [binary, ...args]`) and `checkPageGate` the `cwd`; `mergeChangeset` takes `{ storePath, bun }`, and without a `bun` a lockfile conflict stays a conflict.
 
 `pikku dev` keeps workflow runs where `pikku serve` keeps them: in the project's database when it has the workflow tables, so a run survives a restart of the dev server and is resumed by it. It used to keep every run in memory. A local script or test that relied on runs vanishing with the dev server now finds them in `dev.db` (or the configured database); start from an empty one with `pikku db reset`. To find affected code, search for code that expects a run to be gone after a restart.
 
-The generated local services (`pikku serve`, `pikku dev`, a generated local CLI) and the standalone entry fence workflow runs with leases in the same database (`KyselyLeaseService` on SQLite, `PgKyselyLeaseService`, `MySQLKyselyLeaseService`) instead of in-memory leases, unless the host passes its own `leaseService`. A second process on the same database can no longer run a run or step the first holds, and a run whose server was killed is resumed once its lease lapses (about 30 seconds) rather than at once. A project whose migrations predate the `pikku_lease` table gets a warning at boot and keeps in-memory leases until `pikku db generate` and `pikku db migrate` add it.
+The generated local services (`pikku serve`, `pikku dev`, a generated local CLI) and the standalone entry fence workflow runs with leases in the same database (`KyselyLeaseService` on SQLite, `PgKyselyLeaseService`) instead of in-memory leases, unless the host passes its own `leaseService`. A second process on the same database can no longer run a run or step the first holds, and a run whose server was killed is resumed once its lease lapses (about 30 seconds) rather than at once. A project whose migrations predate the `pikku_lease` table gets a warning at boot and keeps in-memory leases until `pikku db generate` and `pikku db migrate` add it.
 
 ### `pikku.config.json`
 
-- **`allow`**: `permissionsInBody` and `complexWorkflows` have to be listed here before they can be used (see [Authorization](#authorization-function-scoped-permissions-opt-in-escape-hatches)).
+- **`allow`**: `permissionsInBody` has to be listed here before it can be used (see [Authorization](#authorization-function-scoped-permissions-opt-in-escape-hatches)).
 - **`scaffold.<feature>`** is `boolean | { path?: string }` (cli 0.12.108 `8d6a6bc`, 0.12.111 `c858555`). The `auth` key and the `'auth'`/`'no-auth'` strings are refused at load. A feature that was `{ "auth": false }` becomes `true`.
 - **`locale` → `metaLocale`** (cli 0.12.126 `967d1de`).
 - **`clientFiles.startServerFnsFile` → `clientFiles.tanstackStartFile`** (`2783d93c6`).
@@ -1428,6 +1704,8 @@ The generated local services (`pikku serve`, `pikku dev`, a generated local CLI)
 
   `createConfig` lives in its own `config.ts`, which is where `pikku db` looks for it (cli 0.12.111 `274cab3`).
 
+- **`DATABASE_URL` picks the database for every command that opens one**, as it already did for `pikku dev` and `pikku serve`: `pikku db`, `pikku scopes`, `pikku roles` and `scenarios.reset`. They used to read `createConfig` alone, so a migration could land in a different database from the one the app opened. `pikku db reset`, `pikku db seed`, `pikku scopes` and `pikku roles` refuse a `DATABASE_URL` on another machine unless `createConfig` names the same `postgresUrl`; `scenarios.reset` refuses any database on another machine. To keep a command on the configured database, unset `DATABASE_URL` in the shell and in `.env`. `pikku db migrate --localOnly` always uses the configured one.
+
 - **Generated files renamed:** `db/schema.d.ts` → `db/schema.gen.ts`, `versions.json` → `versions.pikku.json` next to `pikku.config.json`, and `pikku-nodes-meta.gen.json` → `pikku-addon-meta.gen.json`.
 - **Scenario codegen moved to `.pikku/scenarios/`**, with its own `pikku-bootstrap-scenarios.gen.ts`. Production bootstraps no longer import step bodies (core 0.12.70 `dc3e11e`).
 - **The generated `#pikku` leaves no longer export** `createScenarioRunner`, `flattenAnalyticsEvent` or the feature flag values. Import those from `pikku-flags-manifest.gen.js`, where they are named `declaredFeatureFlags`, `featureFlagsMeta` and `featureFlagsFallback` (cli 0.12.180 `62680bf`).
@@ -1436,7 +1714,7 @@ The generated local services (`pikku serve`, `pikku dev`, a generated local CLI)
 
 ## Runtimes
 
-- **Node ≥ 24** for every package (core 0.12.58 `daec082`).
+- **Node ≥ 26** for every package. Node 24 was the minimum from core 0.12.58 (`daec082`).
 - **Server and container entries run on `@pikku/bun-server`**, and the generated Dockerfile uses `oven/bun` (cli 0.12.177 `fa83945`). `@pikku/node-http-server` no longer carries the `dispatchJobs` / `dispatchSecret` shim. The remote job inbox is served by the `scaffold.remoteJobs` routes.
 - **Dispatch routes fail closed** (`@pikku/cloudflare` 0.12.17 `c2d4f86`, `@pikku/node-http-server` 0.12.8 `b28e2da`). `POST /__pikku/queue-job` and `/__pikku/scheduler-job` reject every request until `PIKKU_DISPATCH_SECRET` is set on the worker and sent in `x-pikku-dispatch`.
 - **A deployed Cloudflare Worker is always production** (core 0.12.138 `6f11bb5`). The adapter pins `NODE_ENV=production`, so 5xx responses no longer include the error message or stack.
@@ -1537,10 +1815,10 @@ Declare `VIRTUAL_USER_VERIFY_KEY` as an optional variable. Delete the `SCENARIO_
   - The dev "Sign in as …" switcher is removed (cli 0.12.187 `8606fd7`): `useDevVirtualUsers`, `signInAsVirtualUser`, and the earlier `useDevActors` and `<DevActorSwitcher>`. To sign in with one click, post a virtual user id to `/auth/sign-in/switch-virtual-user`.
 - **Removed packages:** `@pikku/mantine` (use Tailwind and shadcn), `@pikku/react-layout-panel` (now a shadcn registry item), `@pikku/cucumber` (use `pikkuFeature`, `pikkuScenario` and `pikkuScenarioStep`), `@pikku/shadcdn` (use `npx shadcn add`), and `@pikku/console` (see [the Console](#the-pikku-console-is-no-longer-served-by-the-cli)).
 - **`@pikku/code-edit`**: the brand placeholder helpers, Unsplash search and site crawling are removed (`862a4f5`).
-- **`@pikku/addon-graph`**: `graph:map` → `graph:fanout` (`cb079cc`).
+- **`@pikku/addon-flow`**: `flow:map` → `flow:fanout` (`cb079cc`).
 - **`@pikku/addon-console`**: `getAddonMeta` is paginated (`{ cursor?, limit?, … }` → `{ packages, total, nextCursor }`), and the `oauth-*` functions are removed.
 
-**Find:** `rg -n "@pikku/(mantine|react-layout-panel|cucumber|shadcdn|console)\b|@pikku/react/i18n|useI18n|useDev(Actors|VirtualUsers)|DevActorSwitcher|graph:map"`
+**Find:** `rg -n "@pikku/(mantine|react-layout-panel|cucumber|shadcdn|console)\b|@pikku/react/i18n|useI18n|useDev(Actors|VirtualUsers)|DevActorSwitcher|flow:map"`
 
 ---
 
@@ -1574,11 +1852,11 @@ Created by `pikku db generate`:
 - the `audit` and `virtual-user` tables, which used to be created at boot;
 - the removal of `user.role` and `session.impersonatedBy` once `admin()` is dropped, and the `banned`, `banReason` and `banExpires` columns that `pikkuBan()` adds.
 
-`templates/online-shop/db/sqlite/` and `recipes/starter-template/db/sqlite/` contain the rename migrations as they were applied to those projects.
+`templates/online-shop/db/sqlite/` and `templates/starter/db/sqlite/` contain the rename migrations as they were applied to those projects.
 
 ### Declaring tables in `db/tables.ts`
 
-`db/tables.ts` now holds a plain declaration: `defineTables` from `@pikku/core/db`, one entry per table with its `columns`, and the annotations on the columns. See [Declaring tables](./db-tables.md). It is opt-in: an app with no `db/tables.ts` and hand-written migrations behaves as before.
+`db/tables.ts` now holds a plain declaration: `defineTables` from `#pikku/db`, one entry per table with its `columns`, and the annotations on the columns. See [Declaring tables](./db-tables.md). It is opt-in: an app with no `db/tables.ts` and hand-written migrations behaves as before.
 
 The earlier shape is gone, with no fallback. `pikku db generate`, `migrate` and `check` stop on a `db/tables.ts` that exports `statements`, and say so. The pieces that shape used are removed from `@pikku/kysely`: `defineTables`, `requiredType`, and the `AppTables`, `SchemaStatementFactory` and `ForeignKeyTarget` types. `PikkuSchema`, `compileTables`, `tableRequirements`, `pikkuSchemas`, `applyPikkuSchemas` and `requiredPikkuSchemas` stay.
 
@@ -1608,7 +1886,7 @@ export const tables = defineTables({
 After:
 
 ```ts
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   note: {
@@ -1641,13 +1919,25 @@ To move an app that has no `db/tables.ts` yet:
 
 **Find:** search for `statements:` and for `defineTables`, `requiredType`, `AppTables`, `SchemaStatementFactory` and `ForeignKeyTarget` imported from `@pikku/kysely`.
 
-### Column annotation types moved to `@pikku/core/db`
+### Column annotation types moved to `#pikku/db`
 
-`ColumnAnnotation` and `TableAnnotations` are no longer exported from `@pikku/kysely`. Import them from `@pikku/core/db`, which also holds the new plain table declaration types (`defineTables`, `TablesDeclaration`, `ColumnDeclaration`, `OnDelete`):
+`ColumnAnnotation` and `TableAnnotations` are no longer exported from `@pikku/kysely`. Import them from `#pikku/db`, which also holds the new plain table declaration types (`defineTables`, `TablesDeclaration`, `ColumnDeclaration`, `OnDelete`):
 
 ```ts
-import type { ColumnAnnotation, TableAnnotations } from '@pikku/core/db'
+import type { ColumnAnnotation, TableAnnotations } from '#pikku/db'
 ```
+
+### `db/tables.ts` imports from `#pikku/db`
+
+An app reaches Pikku through the generated `#pikku` alias, and that includes `db/tables.ts`. `pikku all` writes `.pikku/db/index.ts`, a forwarder of `@pikku/core/db`, and the commands that load `db/tables.ts` (`db generate`, `db codegen`, `db migrate`, `db export`, `all`) write it first, so it exists on a fresh clone with no `.pikku`. Importing `defineTables`, `ColumnAnnotation`, `TableAnnotations` or any declaration type from `@pikku/core/db` is now a `core-import` error from `pikku validate`, which names `#pikku/db`:
+
+```ts
+import { defineTables } from '#pikku/db'
+```
+
+In an addon the generated tree is `.pikku/addon`, so the import is `#pikku/addon/db`. In an app the `imports` map carries the usual `"#pikku/*": "./.pikku/*/index.ts"` entry. An addon publishes only `dist`, so its `imports` map points at `./dist/.pikku/*/index.js` and the `./.pikku/*/index.ts` form goes in its `tsconfig.json` `paths`. A scaffolded project already has these.
+
+**Find:** search for `@pikku/core/db`.
 
 Find affected code by searching for `ColumnAnnotation` and `TableAnnotations` imported from `@pikku/kysely`.
 
@@ -1686,7 +1976,7 @@ After:
 
 ```ts
 // db/tables.ts
-import { defineTables } from '@pikku/core/db'
+import { defineTables } from '#pikku/db'
 
 export const tables = defineTables({
   user: {
@@ -1739,34 +2029,152 @@ Any explicit `security` ends the warning, `private` included, except `public` on
 
 **Find:** run `pikku db migrate` and read the PKU486 and PKU487 lines.
 
+### HTTP method values in telemetry follow OpenTelemetry
+
+HTTP function spans now carry uppercase `http.request.method` values such as `GET` and `POST`. Filters covering data on both sides of the upgrade should handle both cases. Unrecognized methods are recorded as `_OTHER`. The Pikku route and request APIs still use lowercase methods.
+
 ### Run telemetry moves to OTLP; `.pikku/runs` is gone
 
 `pikku dev` and `pikku all` no longer write run samples to `.pikku/runs`, and the run-telemetry middleware (`packages/cli/src/utils/run-telemetry.ts`) is deleted. Nothing reads those files any more.
 
 Spans, logs and process metrics now leave a standalone binary and `pikku serve` over OTLP/HTTP, and only when asked:
 
-- `PIKKU_OTLP_ENDPOINT` turns it on. Unset, or `PIKKU_TELEMETRY=0`, means no exporter and no connection.
+- Set `OTEL_EXPORTER_OTLP_ENDPOINT` or `PIKKU_OTLP_ENDPOINT` to export all signals. `PIKKU_TELEMETRY=0` disables telemetry.
 - `PIKKU_OTLP_HEADERS` applies to every signal; `PIKKU_OTLP_TRACES_HEADERS`, `PIKKU_OTLP_LOGS_HEADERS` and `PIKKU_OTLP_METRICS_HEADERS` add to one signal. For GreptimeDB put `x-greptime-pipeline-name=greptime_trace_v1` on the traces variable only.
 - A non-loopback endpoint needs `PIKKU_OTLP_ALLOW_REMOTE=1` and `https`. Credentials in the URL, or a malformed headers value, stop the process at boot.
 - The generated Kysely database now records a `db.*` child span under the function span when telemetry is on.
 
-The full environment, in one table (also in `packages/core/knowledge/decisions/internals/otlp-exporter-is-protobuf-only-and-never-throws.md`):
+The table covers Pikku-specific variables. See [runtime telemetry](./telemetry-sinks.md) for standard OpenTelemetry endpoint and queue settings.
 
-| Variable                                                                             | Default                                        | Meaning                                                                                                                         |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `PIKKU_OTLP_ENDPOINT`                                                                | unset (off)                                    | OTLP/HTTP base URL. Unset means no exporter, no timer, no connection.                                                           |
-| `PIKKU_TELEMETRY`                                                                    | unset                                          | `0`, `false` or `off` (trimmed, any case) turns telemetry off even when an endpoint is set.                                     |
-| `PIKKU_OTLP_ALLOW_REMOTE`                                                            | unset                                          | `1` allows a non-loopback host. The endpoint must then be `https`.                                                              |
-| `PIKKU_OTLP_HEADERS`                                                                 | none                                           | `k=v,k2=v2`, sent with every signal.                                                                                            |
-| `PIKKU_OTLP_TRACES_HEADERS`, `PIKKU_OTLP_LOGS_HEADERS`, `PIKKU_OTLP_METRICS_HEADERS` | none                                           | Added to one signal only.                                                                                                       |
-| `PIKKU_OTLP_LOG_LEVEL`                                                               | `info`                                         | Lowest level forwarded as an OTLP log. An unknown name logs a warning and uses `info`.                                          |
-| `PIKKU_OTLP_LOG_FIELDS`                                                              | unset                                          | `1` also exports an object's fields as log attributes (sensitive names redacted). Off by default: only the message text leaves. |
-| `PIKKU_OTLP_SQL_TEXT`                                                                | unset                                          | `1` records the (parameterless) SQL text on `db.*` spans. Off by default.                                                       |
-| `PIKKU_OTLP_SERVICE_NAME`                                                            | `PIKKU_PROJECT`, else the unit or project name | `service.name`.                                                                                                                 |
-| `PIKKU_STAGE`, `PIKKU_PROJECT`                                                       | none                                           | Resource attributes when set.                                                                                                   |
+| Variable                                                                             | Default                                        | Meaning                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PIKKU_OTLP_ENDPOINT`                                                                | unset (off)                                    | OTLP/HTTP base URL. Unset means no exporter, no timer, no connection.                                                                                                     |
+| `PIKKU_TELEMETRY`                                                                    | unset                                          | `0`, `false` or `off` (trimmed, any case) turns telemetry off even when an endpoint is set.                                                                               |
+| `PIKKU_OTLP_ALLOW_REMOTE`                                                            | unset                                          | `1` allows a non-loopback host. The endpoint must then be `https`.                                                                                                        |
+| `PIKKU_OTLP_HEADERS`                                                                 | none                                           | `k=v,k2=v2`, sent with every signal.                                                                                                                                      |
+| `PIKKU_OTLP_TRACES_HEADERS`, `PIKKU_OTLP_LOGS_HEADERS`, `PIKKU_OTLP_METRICS_HEADERS` | none                                           | Added to one signal only.                                                                                                                                                 |
+| `PIKKU_OTLP_LOG_LEVEL`                                                               | `info`                                         | Lowest level forwarded as an OTLP log. An unknown name logs a warning and uses `info`.                                                                                    |
+| `PIKKU_OTLP_LOG_FIELDS`                                                              | unset                                          | `1` also exports an object's fields as log attributes (sensitive names redacted). Off by default: only the message text leaves.                                           |
+| `PIKKU_OTLP_OUTCOME_PRODUCER`                                                        | unset                                          | Supervisor-assigned ID unique to this boot. HTTP roots carry the ID and a completion sequence for incident monitoring. Skipping a root disables sequencing until restart. |
+| `PIKKU_OTLP_SQL_TEXT`                                                                | unset                                          | `1` records the (parameterless) SQL text on `db.*` spans. Off by default.                                                                                                 |
+| `PIKKU_OTLP_SERVICE_NAME`                                                            | `PIKKU_PROJECT`, else the unit or project name | `service.name`.                                                                                                                                                           |
+| `PIKKU_STAGE`, `PIKKU_PROJECT`                                                       | none                                           | Resource attributes when set.                                                                                                                                             |
 
 Fails closed, at boot (exit 1), never by silently dropping telemetry: a non-loopback host without `PIKKU_OTLP_ALLOW_REMOTE=1`; a non-loopback `http` endpoint; credentials in the URL; a query string, fragment or trailing `?` or `#` in the URL (send credentials in a headers variable); a malformed headers value; a non-http(s) or unparsable URL. Error messages never echo the URL, only the host of a refused remote endpoint.
 
 Logs export the message text only. Object fields leave only with `PIKKU_OTLP_LOG_FIELDS=1`, and then any field whose name contains `token`, `secret`, `password`, `pwd`, `pass`, `auth`, `cookie`, `key`, `credential`, `session`, `bearer`, `jwt`, `otp`, `pin`, `ssn`, `sig`, `salt`, `dsn`, `csrf`, `xsrf`, `sid`, `cvv`, `card`, `oauth`, `url`, `headers` or `connection` is exported as `[redacted]`. Message text and exported strings are scrubbed best-effort for URL userinfo, `Bearer` tokens, `Authorization` headers and `token=`/`key=`/`secret=`/`password=`/`sig=`/`code=` pairs; do not put secrets in messages.
 
 **Find:** search for `.pikku/runs` and for imports of `run-telemetry`. Anything that read the samples should read the exported spans instead.
+
+## Messaging wiring
+
+Use `wireMessaging` from `#pikku/messaging` in apps and `@pikku/core/messaging` in libraries.
+Run `pikku update --update` to migrate named imports, calls and re-exports
+from `@pikku/core/gateway` and `#pikku/gateway`, then run `pikku all` to
+regenerate the project. This covers both `wireGateway` and `wireMessagingGateway`.
+Use the direct `wireMessaging(...)` spelling so the inspector can find the wiring.
+
+The new type names are `MessagingAdapter`, `InboundMessage` and `OutboundMessage`.
+The codemod recognizes `wire.gateway.send` in Pikku callbacks and converts it
+to `wire.messaging.reply`. Check namespace imports, destructured handlers and
+custom wrappers manually. Replace `wire.gateway.gatewayName` with `wire.messaging.name`.
+
+The listener service is now `LocalMessagingService` from
+`@pikku/core/services/local-messaging`. Slack apps replace `@pikku/gateway-slack`
+with `@pikku/addon-slack`, and import `SlackMessagingAdapter` from `@pikku/addon-slack/messaging`. Check the package name in workspace catalogs or
+custom dependency ranges after updating. Update any external consumers of
+generated metadata to read `messaging`, including deployment manifests.
+
+For runtime status, grant `admin:messaging:read` to roles that need it and
+read `messaging` from `admin:messagingStatus`. If you already applied the
+earlier runtime status schema, preserve its rows by renaming the table in
+your migration before generating a new schema diff. For example, on PostgreSQL
+run `ALTER TABLE pikku_gateway_status RENAME TO pikku_messaging_status` if
+only the old table exists. New installations can use the generated schema.
+
+## Messaging setup moves into `definePlugin`
+
+In `definePlugin`, rename `gateways` to `messaging`. Each key matches the `platform` on a `wireMessaging` registration. Studio uses this metadata to guide setup. See [Messaging setup](./pikku-studio-screens.md#messaging-setup) for the available steps and validation rules.
+
+- `PKU372`: a `wireMessaging` with a `platform` that no `definePlugin` sets up is a warning, and a failure under `pikku all --strict-meta`, so `pikku validate --strict --codegen` now fails on it. Add the platform's `messaging` entry to the `definePlugin` of an addon wired with `ui: true` (an addon's `definePlugin` is only read for a `wireAddon` with `ui: true`), or to the app's own `definePlugin`.
+- `PKU373`: a `keys` step of the app's own `definePlugin` that names a secret no `defineSecret` declares is a warning, and a failure under `--strict-meta`. The typed `definePlugin` also types `secret` as one of the declared secret ids (any string when the app declares none). Declare the secret, or fix the name.
+- `PKU345` also refuses an empty `setup: []`.
+- `PKU371`: a second `definePlugin` in one package silently replaced the first. It is now a build error naming both files; merge them into one call.
+
+A main app now gets the typed `definePlugin` at `#pikku/screens`, as an addon gets `#pikku/addon/screens`; import it from there to have the app's message keys and functions checked.
+
+## Trigger wording moves onto `wireTrigger`, webhook source setup into `definePlugin`
+
+`wireTrigger` takes an optional `title` next to its `description`, plain English strings recorded in the trigger meta. Studio words a trigger from them, so `definePlugin` has no `triggers` field. It takes `triggerSources`, keyed by a `wireTriggerWebhookSource`'s name, so a package says how a person connects a webhook source without any code at runtime; see [pikku-studio-screens.md](./pikku-studio-screens.md#triggers-and-trigger-sources). A setup step gains the kind `manual` (something only a person can do at the provider's console), for gateways too. The checks are new:
+
+- `PKU374`: a `wireTrigger` that no `wireTriggerSource` and no webhook source (named before the colon of `<source>:<event>`; a source name that holds a colon, like `acme:eu`, is matched by its longest prefix) can fire is a warning, and a failure under `pikku all --strict-meta`. A trigger named under a `wireAddon` namespace is not checked, and one inside an addon is left to the addon bans (PKU920).
+- `PKU375`: a `wireTriggerSource`, or a webhook source of the package, with no `wireTrigger` is a warning, always. A `disabled` trigger counts as wired.
+- `PKU376`: a wired trigger with no `description` is a warning, and a failure under `--strict-meta`, so `pikku validate --strict --codegen` now fails on it. A `title` is not required. A trigger an addon words (it fires from a webhook source the addon ships, or is named under a `wireAddon` namespace) is not checked, and a `disabled` trigger is not wired.
+- `PKU377`: a webhook source of the package with no `triggerSources` entry is a warning, and a failure under `--strict-meta`.
+- `PKU378`: a `keys` step of a `triggerSources` entry in this app's own `definePlugin` must name a secret a `defineSecret` declares (a provider API key, say) or the credential the source verifies with; any other is a warning, and a failure under `--strict-meta`. A source with no `verify` has no credential, so only a declared secret passes. An addon's `definePlugin` is not checked, as for PKU373.
+
+A webhook source's event whose schema is an identifier with no traceable vendor (a hand-written `~standard` object, or an unknown library) is no longer a build error: it is a PKU489 warning, and the event is recorded without a schema.
+
+Each webhook source's `events` also records, for an event whose schema is an exported variable, the name of its JSON schema under `eventSchemas` in the generated meta. An event whose schema is written inline has none, and the build warns.
+
+**Find:** `pikku all --strict-meta` (or `pikku validate --strict --codegen`) now reports PKU376 for every `wireTrigger` without a `description` and PKU377 for every webhook source you wire without a `triggerSources` entry. Add `description` (and, if you like, `title`) to each `wireTrigger`, and the setup entry to your `definePlugin`.
+
+## Move email to messaging
+
+Replace the singleton `emailService` with `messaging: { email: ... }` in host services, and send with `messaging.email.send(input)`. The project type is `messaging: { email: EmailService }`. Run code generation again. The local scenario spy records `email.send`.
+
+## Emails are rendered before they are sent
+
+**What:** `messaging.email.send` takes a text or an HTML email and nothing else. Removed with no alias:
+
+| Removed                                                                                                                                                              | From                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `template` on a send, `SendTemplateEmailInput`                                                                                                                       | `@pikku/core/services`  |
+| `TemplateEmailService`, `TypedEmailService`, `TemplateEmailInput`, `TemplateEmailServiceOptions`, `TemplateRender`, `TemplateRenderingEmailService`, `RenderedEmail` | `@pikku/core/services`  |
+| `renderTemplate` on `LocalEmailService`                                                                                                                              | `@pikku/core/services`  |
+| the type parameter of `createEmailProvider` and `EmailContent`                                                                                                       | `@pikku/core/messaging` |
+| the `Emails` step of `pikku all`, `.pikku/email/pikku-emails-meta.gen.json`, and the emails watch and re-render of `pikku dev`                                       | `@pikku/cli`            |
+| `@pikku/react-email/dev`                                                                                                                                             | `@pikku/react-email`    |
+
+`@pikku/react-email` itself stays, as an optional build tool for emails written in React. Neither core nor the CLI knows about it.
+
+**Before:**
+
+```ts
+// services.ts
+const emailService = new TemplateEmailService({
+  emails,
+  delegate: existingServices?.messaging?.email,
+})
+
+// a function
+await messaging.email.send({
+  to: user.email,
+  template: { name: 'welcome', data: { firstName: user.name } },
+})
+```
+
+**After:**
+
+```ts
+import { renderEmail } from '@project/emails'
+
+await messaging.email.send({
+  to: user.email,
+  ...renderEmail({ name: 'welcome', data: { firstName: user.name } }),
+})
+```
+
+1. Render at each send, as above. Any renderer that returns `{ subject, html, text }` works: an email published in Appi, a `packages/emails` you keep, or plain `subject` and `text`. The `x-pikku-email-template` header is no longer added: pass it in `headers` if something reads it.
+2. Delete the `TemplateEmailService` from `services.ts`, hand `existingServices.messaging` on, and type it `messaging: { email: EmailService }`. Remove `messaging` from `allowShadowedServices`. A language you passed as `defaultLocale` is now chosen at the render.
+3. If you keep a `packages/emails`, build it yourself. `pikku all` and `pikku dev` import the built module and no longer build it: put its own `build` before them in the project's scripts, and in CI. To see an edit under `pikku dev`, build the package and restart.
+4. A sign-in method turned on by an older `@pikku/code-edit` sends a template from `auth.ts`: change those sends too. Newly added ones send a short plain-text email, which you can replace with a rendered one.
+5. The online-shop and field-service starters have no `packages/emails` any more, and `pikku validate` no longer checks its `brand.ts`. A project created from an older starter keeps its own.
+
+**Compiler:** a project that pins emails published in Appi builds them with Appi's artifact compiler, installed in that project. Pikku needs no compiler for a rendered email.
+
+**Order:** a project that publishes its emails from Appi moves its sends to the rendered form first, which already works with the previous release, and updates Pikku second. Update `@pikku/core`, `@pikku/cli`, `@pikku/code-edit` and `@pikku/react-email` together.
+
+**Rolling back:** pin the last set that renders templates: `@pikku/core@0.12.180`, `@pikku/cli@0.12.238` and `@pikku/react-email@0.12.4`. Rendered sends work with it unchanged, so only step 2 has to be undone, and only if templates are still sent.
+
+**Find:** `rg -n "TemplateEmailService|TypedEmailService|SendTemplateEmailInput|template: \{|pikku-emails-meta|react-email/dev"`

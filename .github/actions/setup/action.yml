@@ -4,7 +4,7 @@ description: Setup Node, download build output, and install dependencies. Must r
 inputs:
   node-version:
     description: Node.js version
-    default: '24'
+    default: '26'
   download-build:
     description: Whether to download build output artifact
     default: 'true'
@@ -18,9 +18,15 @@ inputs:
   download-inspector-rs:
     description: >-
       Download this runner's pikku-inspect-rs binary from the inspector-rs-build
-      job into inspector-go's prebuilt/ (the Rust inspector engine, selected
+      job into inspector-rust's prebuilt/ (the Rust inspector engine, selected
       with PIKKU_INSPECTOR=rs). Such a job must also need inspector-rs-build.
     default: 'false'
+  cache:
+    description: >-
+      Restore cached tool binaries (setup-bun's cache of the bun executable).
+      The publish workflow turns this off: anything on main can write those
+      caches, and a planted bun would run the whole release.
+    default: 'true'
 
 runs:
   using: composite
@@ -30,7 +36,8 @@ runs:
         node-version: ${{ inputs.node-version }}
     - uses: oven-sh/setup-bun@v2
       with:
-        bun-version: 1.4.3
+        bun-version-file: package.json
+        no-cache: ${{ inputs.cache != 'true' }}
     - name: Download build output
       if: ${{ inputs.download-build == 'true' }}
       uses: ./.github/actions/download-tar
@@ -78,7 +85,7 @@ runs:
       # those two directories across mounts, and none of them has ever failed
       # this way.
       #
-      # Above the checkout rather than inside it so that prettier, oxlint and
+      # Above the checkout rather than inside it so that prettier, bun lint and
       # knip do not walk either directory, and $HOME is no good either: in a
       # container that is the container's own writable layer, a different
       # filesystem again.

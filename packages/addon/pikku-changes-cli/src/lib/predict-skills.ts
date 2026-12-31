@@ -10,6 +10,10 @@ const KIND_SKILLS: Array<[RegExp, string]> = [
   ],
   [/\b(emails?|newsletters?)\b/i, 'pikku-emails'],
   [
+    /\b(react[- ]email|emails? (templates?|design|layout|styles?|components?)|(re)?(design|style)\b[^.\n]{0,40}\bemails?)\b/i,
+    'pikku-react-email',
+  ],
+  [
     /\b(uploads?|files?|photos?|images?|avatars?|receipts?|download links?|documents|(signed|uploaded|scanned) documents?|attachments?|pdfs?)\b/i,
     'pikku-content',
   ],

@@ -26,7 +26,7 @@ export const CLOUDSUPPORT: CloudSupportData = {
           'Reads and writes the local disk (node:fs, node:path, node:os): the meta, state-diff and code-edit services.',
       },
     ],
-    '@pikku/addon-graph': [
+    '@pikku/addon-flow': [
       {
         versions: '*',
         cloud: {
@@ -172,17 +172,6 @@ export const CLOUDSUPPORT: CloudSupportData = {
         },
         reason:
           'These subpaths use the filesystem, coverage tooling or the host resolver, so they are Node-only. Carried over from the declaration in pikkujs/pikku#1962 (pikku-edge); not re-audited since.',
-      },
-    ],
-    '@pikku/gateway-slack': [
-      {
-        versions: '*',
-        cloud: {
-          edge: false,
-          serverless: true,
-        },
-        reason:
-          'Uses node:crypto, which the edge runtime does not provide; it is available under serverless nodejs_compat.',
       },
     ],
     '@pikku/jose': [

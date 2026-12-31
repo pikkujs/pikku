@@ -107,6 +107,19 @@ test('data() returns arrayBuffer for unknown content-type', async () => {
   assert.equal(str, 'raw')
 })
 
+test('data() hands a multipart body over as raw bytes', async () => {
+  const form = new FormData()
+  form.append('model', 'whisper')
+  const req = new Request('http://localhost', { method: 'POST', body: form })
+  const type = req.headers.get('content-type')!
+  const { data } = await new PikkuFetchHTTPRequest<any>(req).data()
+  assert(data instanceof ArrayBuffer)
+  const parsed = await new Response(data, {
+    headers: { 'content-type': type },
+  }).formData()
+  assert.equal(parsed.get('model'), 'whisper')
+})
+
 test('data() handles invalid JSON safely', async () => {
   const req = new Request('http://localhost', {
     method: 'POST',

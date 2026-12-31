@@ -129,7 +129,10 @@ export const watchTodos = pikkuSubscribeFunc<void, `todos:${string}`>({
 export const createTodo = pikkuFunc({
   func: async ({ db, eventHub }, { text }, { session }) => {
     const todo = await db.createTodo({ text })
-    await eventHub.publish(`todos:${session.userId}`, { event: 'created', todo })
+    await eventHub.publish(`todos:${session.userId}`, {
+      event: 'created',
+      todo,
+    })
     return { todo }
   },
 })
@@ -166,7 +169,7 @@ wireChannel({
 
 ### Generated WebSocket Client
 
-After `npx pikku all`:
+After `pikku all`:
 
 ```typescript
 import { PikkuWebSocket } from '@sdk/api/pikku-websocket.gen.js'

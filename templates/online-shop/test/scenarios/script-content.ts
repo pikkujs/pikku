@@ -6,7 +6,7 @@
  */
 import { Readable } from 'node:stream'
 import { LocalContent } from '@pikku/core/services/local-content'
-import type { JWTService, Logger } from '@pikku/core/services'
+import type { Logger } from '@pikku/core/services'
 
 const logger = {
   info() {},
@@ -17,16 +17,9 @@ const logger = {
   debug() {},
 } as unknown as Logger
 
-const noJwt: JWTService = {
-  encode: async () => {
-    throw new Error('script content does not sign URLs')
-  },
-  decode: async () => {
-    throw new Error('script content does not sign URLs')
-  },
-}
-
-export const createScriptContent = (root: string) =>
+// @snippet start localContentSigning
+// The key is the app's PIKKU_CONTENT_SIGNING_KEY secret. Never make one up.
+export const createScriptContent = (root: string, signingKey: string) =>
   new LocalContent(
     {
       localFileUploadPath: root,
@@ -34,8 +27,9 @@ export const createScriptContent = (root: string) =>
       assetUrlPrefix: '/assets',
     },
     logger,
-    noJwt
+    signingKey
   )
+// @snippet end localContentSigning
 
 export const putText = async (
   content: LocalContent,

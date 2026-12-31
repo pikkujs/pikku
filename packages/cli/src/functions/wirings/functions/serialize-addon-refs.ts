@@ -1,11 +1,30 @@
+import type { FunctionsMeta } from '@pikku/core/services'
+import { isAddonSubscribe } from '../../../utils/addon-subscribe.js'
+
 interface AddonContracts {
   addonHttp: Record<string, Record<string, any>>
   addonChannel: Record<string, Record<string, any>>
   addonCli: Record<string, Record<string, any>>
+  /** Each addon's function meta, by namespace: says which functions are subscribed to rather than called. */
+  addonFunctions?: Record<string, FunctionsMeta>
 }
 
-const refFunc = (pikkuFuncId: string): string =>
-  `ref(${JSON.stringify(pikkuFuncId)})`
+type RefFunc = (pikkuFuncId: string) => string
+
+const refFuncOf =
+  (addonFunctions: AddonContracts['addonFunctions']): RefFunc =>
+  (pikkuFuncId) => {
+    const helper = isAddonSubscribe(addonFunctions, pikkuFuncId)
+      ? '__refSubscribe'
+      : 'ref'
+    return `${helper}(${JSON.stringify(pikkuFuncId)})`
+  }
+
+/** The maps are `as const`, which would make a list readonly; the wirings take a plain one. */
+const serializeField = (value: unknown): string =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string')
+    ? `${JSON.stringify(value)} as string[]`
+    : JSON.stringify(value)
 
 const isHttpRouteConfig = (value: any): boolean =>
   value &&
@@ -20,7 +39,10 @@ const isHttpRouteGroup = (value: any): boolean =>
   'routes' in value &&
   !('method' in value)
 
-const serializeHttpRouteMap = (routes: Record<string, any>): string => {
+const serializeHttpRouteMap = (
+  routes: Record<string, any>,
+  refFunc: RefFunc
+): string => {
   const entries = Object.entries(routes).map(([key, value]) => {
     if (isHttpRouteConfig(value)) {
       const parts: string[] = []
@@ -30,7 +52,7 @@ const serializeHttpRouteMap = (routes: Record<string, any>): string => {
           continue
         }
         if (fieldValue === null || fieldValue === undefined) continue
-        parts.push(`${JSON.stringify(field)}: ${JSON.stringify(fieldValue)}`)
+        parts.push(`${JSON.stringify(field)}: ${serializeField(fieldValue)}`)
       }
       return `${JSON.stringify(key)}: { ${parts.join(', ')} }`
     }
@@ -41,36 +63,39 @@ const serializeHttpRouteMap = (routes: Record<string, any>): string => {
         parts.push(`basePath: ${JSON.stringify(value.basePath)}`)
       }
       if (Array.isArray(value.tags) && value.tags.length > 0) {
-        parts.push(`tags: ${JSON.stringify(value.tags)}`)
+        parts.push(`tags: ${serializeField(value.tags)}`)
       }
       if (value.auth !== undefined && value.auth !== null) {
         parts.push(`auth: ${JSON.stringify(value.auth)}`)
       }
-      parts.push(`routes: ${serializeHttpRouteMap(value.routes)}`)
+      parts.push(`routes: ${serializeHttpRouteMap(value.routes, refFunc)}`)
       return `${JSON.stringify(key)}: { ${parts.join(', ')} }`
     }
 
-    return `${JSON.stringify(key)}: ${serializeHttpRouteMap(value)}`
+    return `${JSON.stringify(key)}: ${serializeHttpRouteMap(value, refFunc)}`
   })
   return `{ ${entries.join(', ')} }`
 }
 
-const serializeHttpContract = (contract: any): string => {
+const serializeHttpContract = (contract: any, refFunc: RefFunc): string => {
   const parts: string[] = []
   if (contract.basePath) {
     parts.push(`basePath: ${JSON.stringify(contract.basePath)}`)
   }
   if (Array.isArray(contract.tags) && contract.tags.length > 0) {
-    parts.push(`tags: ${JSON.stringify(contract.tags)}`)
+    parts.push(`tags: ${serializeField(contract.tags)}`)
   }
   if (contract.auth !== undefined && contract.auth !== null) {
     parts.push(`auth: ${JSON.stringify(contract.auth)}`)
   }
-  parts.push(`routes: ${serializeHttpRouteMap(contract.routes ?? {})}`)
+  parts.push(`routes: ${serializeHttpRouteMap(contract.routes ?? {}, refFunc)}`)
   return `{ ${parts.join(', ')} }`
 }
 
-const serializeChannelContract = (contract: Record<string, any>): string => {
+const serializeChannelContract = (
+  contract: Record<string, any>,
+  refFunc: RefFunc
+): string => {
   const entries = Object.entries(contract).map(
     ([action, value]) =>
       `${JSON.stringify(action)}: { func: ${refFunc(value.pikkuFuncId)} }`
@@ -95,7 +120,7 @@ const collectRendererPackages = (
 const rendererAlias = (packageName: string): string =>
   `__renderers_${packageName.replace(/[^a-zA-Z0-9]/g, '_')}`
 
-const serializeCliCommand = (value: any): string => {
+const serializeCliCommand = (value: any, refFunc: RefFunc): string => {
   const parts: string[] = []
   if (value.pikkuFuncId) {
     parts.push(`func: ${refFunc(value.pikkuFuncId)}`)
@@ -116,21 +141,23 @@ const serializeCliCommand = (value: any): string => {
     )
   }
   if (value.subcommands) {
-    parts.push(`subcommands: ${serializeCliCommands(value.subcommands)}`)
+    parts.push(
+      `subcommands: ${serializeCliCommands(value.subcommands, refFunc)}`
+    )
   }
   return `{ ${parts.join(', ')} }`
 }
 
-const serializeCliCommands = (commands: Record<string, any>): string => {
+const serializeCliCommands = (
+  commands: Record<string, any>,
+  refFunc: RefFunc
+): string => {
   const entries = Object.entries(commands).map(
     ([command, value]) =>
-      `${JSON.stringify(command)}: ${serializeCliCommand(value)}`
+      `${JSON.stringify(command)}: ${serializeCliCommand(value, refFunc)}`
   )
   return `{ ${entries.join(', ')} }`
 }
-
-const serializeCliContract = (contract: Record<string, any>): string =>
-  serializeCliCommands(contract)
 
 const serializeRendererImports = (
   namespaces: Record<string, Record<string, any>>
@@ -151,17 +178,26 @@ const serializeRendererImports = (
 
 const serializeMap = (
   namespaces: Record<string, Record<string, any>>,
-  serializeContract: (contract: any) => string
+  serializeContract: (contract: any, refFunc: RefFunc) => string,
+  refFunc: RefFunc
 ): string => {
   const entries: string[] = []
   for (const [namespace, contracts] of Object.entries(namespaces)) {
     for (const [contractName, contract] of Object.entries(contracts)) {
       const key = `${namespace}:${contractName}`
-      entries.push(`  ${JSON.stringify(key)}: ${serializeContract(contract)},`)
+      entries.push(
+        `  ${JSON.stringify(key)}: ${serializeContract(contract, refFunc)},`
+      )
     }
   }
   return entries.length > 0 ? `{\n${entries.join('\n')}\n}` : '{}'
 }
+
+/** `ref()` for a function that answers with a topic: same proxy, not limited to what the RPC map lists. */
+const SUBSCRIBE_HELPER = `const __refSubscribe = (name: string): PikkuFunctionConfig<any, string, 'session' | 'rpc'> => ({
+  func: async (_services: any, data: any, { rpc }: any) => rpc.invoke(name, data),
+})
+`
 
 /**
  * Emit the addon contract reference helpers (refHTTP / refChannel / refCLI)
@@ -171,19 +207,34 @@ const serializeMap = (
  * per HTTP reference; otherwise the addon contract's own basePath is preserved.
  */
 export const serializeAddonRefs = (state: AddonContracts): string => {
-  const exported = state ?? {
+  const exported: AddonContracts = state ?? {
     addonHttp: {},
     addonChannel: {},
     addonCli: {},
   }
-  const httpMap = serializeMap(exported.addonHttp ?? {}, serializeHttpContract)
+  const refFunc = refFuncOf(exported.addonFunctions)
+  const httpMap = serializeMap(
+    exported.addonHttp ?? {},
+    serializeHttpContract,
+    refFunc
+  )
   const channelMap = serializeMap(
     exported.addonChannel ?? {},
-    serializeChannelContract
+    serializeChannelContract,
+    refFunc
   )
-  const cliMap = serializeMap(exported.addonCli ?? {}, serializeCliContract)
+  const cliMap = serializeMap(
+    exported.addonCli ?? {},
+    serializeCliCommands,
+    refFunc
+  )
 
   const rendererImports = serializeRendererImports(exported.addonCli ?? {})
+  const subscribeHelper = [httpMap, channelMap].some((map) =>
+    map.includes('__refSubscribe(')
+  )
+    ? SUBSCRIBE_HELPER
+    : ''
 
   return `
 ${rendererImports}
@@ -192,7 +243,7 @@ ${rendererImports}
  * contract metadata — no addon source is imported. Functions are proxied via
  * ref() (RPC) exactly like ref('namespace:fn').
  */
-const __addonHttp = ${httpMap} as const
+${subscribeHelper}const __addonHttp = ${httpMap} as const
 const __addonChannel = ${channelMap} as const
 const __addonCli = ${cliMap} as const
 

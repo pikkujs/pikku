@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import { InMemoryWorkflowService } from '../../../src/wirings/workflow/in-memory-workflow-service.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
+import { defineBodyWorkflow } from '../../support/body-workflow.js'
 
 const silentLogger = { error() {}, info() {}, warn() {}, debug() {} }
 
@@ -32,25 +33,9 @@ const startRun = async (): Promise<{
   } as any)
 
   let bodyEntered = false
-  const func = async () => {
+  defineBodyWorkflow('flow', async () => {
     bodyEntered = true
-  }
-  pikkuState(null, 'workflows', 'meta', {
-    flow: { name: 'flow', pikkuFuncId: 'flow', source: 'dsl' },
-  } as any)
-  pikkuState(null, 'workflows', 'registrations').set('flow', {
-    name: 'flow',
-    func,
-  } as any)
-  pikkuState(null, 'function', 'meta', {
-    flow: {
-      pikkuFuncId: 'flow',
-      inputSchemaName: null,
-      outputSchemaName: null,
-      sessionless: true,
-    },
-  } as any)
-  pikkuState(null, 'function', 'functions').set('flow', { func } as any)
+  })
 
   const service = new LeaseSpyWorkflowService()
   const runId = await service.createRun('flow', {}, false, '', { type: 'test' })

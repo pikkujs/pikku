@@ -1,4 +1,4 @@
-import type { TypedPikkuRPC } from '../.pikku/addon/rpc/pikku-rpc-wirings-map.internal.gen.js'
+import type { TypedPikkuRPC } from '#pikku/addon/rpc/pikku-rpc-wirings-map.internal.gen.d.js'
 
 declare const rpc: TypedPikkuRPC
 

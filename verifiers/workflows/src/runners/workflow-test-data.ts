@@ -4,6 +4,14 @@
  */
 
 export const workflowTestData: Record<string, any> = {
+  expressionHelpersWorkflow: {
+    owner: 'owner@example.com',
+    vip: false,
+    lines: [
+      { sku: 'a-1', price: 40, qty: 2 },
+      { sku: 'b-2', price: 25, qty: 1 },
+    ],
+  },
   // CRM workflows
   bulkContactEnrichmentWorkflow: {
     contactIds: ['contact-1', 'contact-2', 'contact-3'],
@@ -438,6 +446,16 @@ export const workflowTestData: Record<string, any> = {
     tagsToRemove: ['draft'],
   },
 
+  // Wait workflows
+  waitForPlacementWorkflow: { key: 'placement-1' },
+
+  // Try/catch workflows
+  tryCatchRecoveryWorkflow: {
+    items: [{ id: 'a1' }, { id: 'bad2' }, { id: 'a3' }],
+  },
+
+  statusCatchWorkflow: { code: 403 },
+
   // Versioned workflows
   versionedItemWorkflow: { itemId: 'item-123' },
 
@@ -446,4 +464,5 @@ export const workflowTestData: Record<string, any> = {
     email: 'newuser@test.com',
     name: 'New User',
   },
+  graphShipmentFanout: { orderId: 'order-1' },
 }

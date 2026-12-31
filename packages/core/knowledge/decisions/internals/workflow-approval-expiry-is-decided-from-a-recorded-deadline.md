@@ -32,3 +32,8 @@ result, letting a `scheduleRunWake` failure propagate, or turning expiry into a
 thrown error. Expiry also fires unconditionally once enqueued — a durable timer
 cannot be retracted — so the replay must no-op it when a decision has already
 landed.
+
+A decision counts when its recorded `decidedAt` precedes `expiresAt`.
+A valid answer that arrived on time survives a delayed replay. A late
+submission is refused and wakes the run to evaluate any earlier answer.
+Replay also checks the timestamp for decisions stored by older workers.

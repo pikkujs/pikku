@@ -37,7 +37,8 @@ export class StubTracker {
   stub<T>(service: string): T {
     const self = this
     return new Proxy(Object.create(null) as object, {
-      get(_, method: string) {
+      get(_, method: string | symbol) {
+        if (typeof method === 'symbol') return undefined
         return (...args: unknown[]) => {
           self.record(service, method, args)
           return Promise.resolve()

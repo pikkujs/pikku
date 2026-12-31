@@ -15,6 +15,7 @@ export {
   mcpEveryTargetRequiresSession,
   mcpWireName,
   mcpResolveWireName,
+  assignMcpWireNames,
 } from './mcp-runner.js'
 export type { McpTargetType } from './mcp-runner.js'
 export type {
@@ -27,5 +28,6 @@ export type {
   MCPToolMeta,
   MCPToolResponse,
   MCPPromptMeta,
+  MCPWireNames,
   PikkuMCP,
 } from './mcp.types.js'

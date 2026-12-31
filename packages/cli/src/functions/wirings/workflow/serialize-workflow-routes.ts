@@ -17,7 +17,7 @@ import { z } from 'zod'
 
 export const WorkflowStart = z.object({
   workflowName: z.string(),
-  data: z.unknown().optional(),
+  data: z.json().optional(),
 })
 
 export const WorkflowRunRef = z.object({
@@ -31,7 +31,7 @@ export const WorkflowApproval = z.object({
   workflowName: z.string(),
   runId: z.string(),
   reason: z.string(),
-  decision: z.unknown(),
+  decision: z.json(),
 })
 
 export const Acknowledged = z.object({ ok: z.literal(true) })

@@ -21,10 +21,6 @@ const probesOf = (tables: TablesDeclaration): Probe[] =>
     ])
   )
 
-/** Whether a declaration has anything `runDeclaredSql` would run. */
-export const hasDeclaredSql = (tables: TablesDeclaration): boolean =>
-  probesOf(tables).length > 0
-
 /**
  * Run every declared `default: { sql }` and `onUpdate` on the throwaway
  * database the declaration was applied to, and say what failed.

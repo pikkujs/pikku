@@ -11,14 +11,14 @@ import type { TypedPikkuRPC } from '#pikku/rpc/pikku-rpc-wirings-map.gen.js'
 declare const rpc: TypedPikkuRPC
 
 // Valid: the required fields on their own
-rpc.agent.run('typedAgent', {
+void rpc.agent.run('typedAgent', {
   message: 'hello',
   threadId: 'thread-1',
   resourceId: 'user-1',
 })
 
 // Valid: per-run model and temperature overrides
-rpc.agent.run('typedAgent', {
+void rpc.agent.run('typedAgent', {
   message: 'hello',
   threadId: 'thread-1',
   resourceId: 'user-1',
@@ -27,7 +27,7 @@ rpc.agent.run('typedAgent', {
 })
 
 // Valid: attachments and upfront context
-rpc.agent.run('typedAgent', {
+void rpc.agent.run('typedAgent', {
   message: 'describe this',
   threadId: 'thread-1',
   resourceId: 'user-1',
@@ -36,7 +36,7 @@ rpc.agent.run('typedAgent', {
 })
 
 // Valid: the same input shape on the streaming call
-rpc.agent.stream('typedAgent', {
+void rpc.agent.stream('typedAgent', {
   message: 'hello',
   threadId: 'thread-1',
   resourceId: 'user-1',
@@ -44,9 +44,9 @@ rpc.agent.stream('typedAgent', {
 })
 
 // @ts-expect-error — threadId is required
-rpc.agent.run('typedAgent', { message: 'hello', resourceId: 'user-1' })
+void rpc.agent.run('typedAgent', { message: 'hello', resourceId: 'user-1' })
 
-rpc.agent.run('typedAgent', {
+void rpc.agent.run('typedAgent', {
   message: 'hello',
   threadId: 'thread-1',
   resourceId: 'user-1',

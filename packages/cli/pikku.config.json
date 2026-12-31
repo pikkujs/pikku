@@ -1,5 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json",
+  "registry": "https://api.appi.studio",
   "tsconfig": "./tsconfig.json",
   "srcDirectories": ["src", "bin", "types"],
   "ignoreFiles": [
@@ -10,6 +11,7 @@
     "**/*.d.ts",
     "**/node_modules/**",
     "**/dist/**",
+    "**/validate/checks/**",
     "examples/**",
     "test-fixtures/**"
   ],
@@ -22,9 +24,6 @@
     "../inspector/src": "@pikku/inspector"
   },
   "schemasFromTypes": ["PikkuCLIConfig"],
-  "allow": {
-    "complexWorkflows": true
-  },
   "schema": {
     "supportsImportAttributes": true
   },

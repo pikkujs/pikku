@@ -4,7 +4,7 @@
  * n8n runs every node once per incoming item, so a "read"/"list" node that
  * returns an array implicitly loops its downstream consumers. Pikku's graph is
  * declarative (one value per node, no ambient fan-out), so that edge is lowered
- * into an explicit `graph:fanout` node: the collection source stays a node, and
+ * into an explicit `flow:fanout` node: the collection source stays a node, and
  * its single per-item consumer is pulled out of the graph flow and invoked once
  * per element as the fanout's `child`, with its `$json` references rebound to the
  * per-item `$item`.
@@ -20,7 +20,7 @@ import type { ParsedNode } from './types.js'
 import { nativeSpecFor } from './native-map.js'
 
 export interface FanoutMap {
-  /** Synthetic `graph:fanout` node id inserted between the source and consumer. */
+  /** Synthetic `flow:fanout` node id inserted between the source and consumer. */
   mapNodeId: string
   /** The collection source whose array output is fanned out over. */
   sourceNodeId: string
@@ -75,7 +75,7 @@ export function planFanout(topo: Topology): FanoutPlan {
     const preds = tChild.predecessorNodeIds ?? []
     if (preds.length !== 1 || preds[0] !== source.nodeId) continue
     // …and it must be terminal (single-hop v1 — no downstream to rebind).
-    if (tChild.next !== undefined || tChild.onError !== undefined) continue
+    if (tChild.next !== undefined || tChild.recover !== undefined) continue
 
     let mapNodeId = `${childId}Map`
     let n = 2

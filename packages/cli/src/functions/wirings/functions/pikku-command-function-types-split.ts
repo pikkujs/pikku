@@ -11,6 +11,7 @@ import {
 } from './serialize-event-hub-topics.js'
 import { serializeMiddlewareTypes } from '../middleware/serialize-middleware-types.js'
 import { serializeSetupTypes } from '../setup/serialize-setup-types.js'
+import { findDefaultSchemaService } from '../../../utils/default-schema-service.js'
 import { serializeAuthGuards } from '../auth/serialize-auth-guards.js'
 
 export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
@@ -64,6 +65,7 @@ export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
       ? `import type { ${pikkuConfigType.type} } from '${getFileImportRelativePath(functionTypesFile, pikkuConfigType.typePath, packageMappings)}'`
       : '// Config type not found, will use fallback'
 
+    const named = visitState.namedServices?.some((entry) => 'file' in entry)
     const content = serializeFunctionTypes(
       `import type { ${userSessionType.type} } from '${getFileImportRelativePath(functionTypesFile, userSessionType.typePath, packageMappings)}'`,
       userSessionType.type,
@@ -72,7 +74,7 @@ export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
       `import type { ${wireServicesType.type} } from '${getFileImportRelativePath(functionTypesFile, wireServicesType.typePath, packageMappings)}'`,
       wireServicesType.type,
       `import type { TypedPikkuRPC, FlattenedRPCMap } from '${getFileImportRelativePath(functionTypesFile, rpcInternalMapDeclarationFile, packageMappings)}'`,
-      `import type { RequiredSingletonServices } from '${getFileImportRelativePath(functionTypesFile, servicesFile, packageMappings)}'`,
+      `import type { ${named ? 'NamedSingletonServices as ' : ''}RequiredSingletonServices } from '${getFileImportRelativePath(functionTypesFile, servicesFile, packageMappings)}'`,
       configTypeImport,
       getFileImportRelativePath(
         functionTypesFile,
@@ -121,7 +123,17 @@ export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
         pikkuConfigType?.type,
         `import type { RequiredSingletonServices, RequiredWireServices } from '${getFileImportRelativePath(setupTypesFile, servicesFile, packageMappings)}'`,
         config.allowShadowedServices,
-        { addon: !!config.addon }
+        {
+          addon: !!config.addon,
+          schemaService: findDefaultSchemaService(config.rootDir),
+          namedServicesPath: named
+            ? getFileImportRelativePath(
+                setupTypesFile,
+                servicesFile,
+                packageMappings
+              )
+            : undefined,
+        }
       )
     )
 
@@ -143,6 +155,7 @@ export const pikkuFunctionTypesSplit = pikkuSessionlessFunc<
       addonHttp: visitState.exportedContracts.addonHttp,
       addonChannel: visitState.exportedContracts.addonChannel,
       addonCli: visitState.exportedContracts.addonCli,
+      addonFunctions: visitState.addonFunctions,
     })
 
     const eventHubTopics = serializeEventHubTopics(

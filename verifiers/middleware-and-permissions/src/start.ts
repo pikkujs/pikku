@@ -12,6 +12,7 @@ import {
   testMCPPromptWiring,
 } from './functions/mcp.assert.js'
 import { testSchedulerWiring } from './functions/scheduler.assert.js'
+import { testAgentVoiceRouting } from './functions/voice.assert.js'
 import { testQueueWiring } from './functions/queue.assert.js'
 import { testCLIWiring } from './functions/cli.assert.js'
 import { testChannelWiring } from './functions/channel-local.assert.js'
@@ -24,6 +25,7 @@ import { testPriorityWiring } from './functions/priority.assert.js'
 import { testGlobalPermissionWiring } from './functions/global-permission.assert.js'
 import { testAgentProviderOptionsMeta } from './functions/agent-provider-options.assert.js'
 import { testAgentApproveScope } from './functions/agent-approve.assert.js'
+import { testJudgePrompt } from './functions/judge.assert.js'
 
 async function main(): Promise<void> {
   try {
@@ -240,6 +242,10 @@ async function main(): Promise<void> {
     // TODO: Fix middleware execution order - function inline middleware should run AFTER tag middleware
     // Currently: channel-inline → noOp (function) → function (tag)
     // Should be: channel-inline → function (tag) → noOp (function)
+    const outgoingMiddleware = [
+      { name: 'test-cm', type: 'channel-middleware', phase: 'before' },
+      { name: 'wire-cm', type: 'channel-middleware', phase: 'before' },
+    ]
     const channelTest1Passed = await testChannelWiring(
       '/test-channel',
       'simple',
@@ -250,6 +256,7 @@ async function main(): Promise<void> {
         { name: 'channel-inline', type: 'wire', phase: 'before' },
         { name: 'noOp', type: 'function', phase: 'before' }, // TODO: Should be after 'function' tag
         { name: 'function', type: 'tag', phase: 'before' }, // TODO: Should be before 'noOp'
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices
@@ -267,6 +274,7 @@ async function main(): Promise<void> {
         { name: 'message-middleware', type: 'message', phase: 'before' },
         { name: 'function', type: 'tag', phase: 'before' },
         { name: 'noOp', type: 'function', phase: 'before' },
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices
@@ -284,6 +292,7 @@ async function main(): Promise<void> {
         { name: 'channel-test', type: 'wire', phase: 'before' },
         { name: 'function', type: 'tag', phase: 'before' },
         { name: 'noOp', type: 'function', phase: 'before' },
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices
@@ -302,6 +311,7 @@ async function main(): Promise<void> {
         { name: 'message-middleware', type: 'message', phase: 'before' },
         { name: 'function', type: 'tag', phase: 'before' },
         { name: 'noOp', type: 'function', phase: 'before' },
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices
@@ -319,8 +329,8 @@ async function main(): Promise<void> {
         { name: 'message-middleware', type: 'message', phase: 'before' },
         { name: 'function', type: 'tag', phase: 'before' },
         { name: 'channelSend', type: 'function', phase: 'before' },
-        { name: 'test-cm', type: 'channel-middleware', phase: 'before' },
-        { name: 'wire-cm', type: 'channel-middleware', phase: 'before' },
+        ...outgoingMiddleware,
+        ...outgoingMiddleware,
         { name: 'onDisconnect', type: 'lifecycle', phase: 'execute' },
       ],
       singletonServices
@@ -333,6 +343,7 @@ async function main(): Promise<void> {
       'simple',
       {},
       [
+        { name: 'global', type: 'http', phase: 'before' },
         { name: 'onConnect', type: 'lifecycle', phase: 'execute' },
         { name: 'channel-inline', type: 'wire', phase: 'before' },
         { name: 'noOp', type: 'function', phase: 'before' }, // TODO: Should be after 'function' tag
@@ -348,6 +359,7 @@ async function main(): Promise<void> {
       'withMiddleware',
       {},
       [
+        { name: 'global', type: 'http', phase: 'before' },
         { name: 'onConnect', type: 'lifecycle', phase: 'execute' },
         { name: 'channel-inline', type: 'wire', phase: 'before' },
         { name: 'message-middleware', type: 'message', phase: 'before' },
@@ -364,6 +376,7 @@ async function main(): Promise<void> {
       'withWireMiddleware',
       {},
       [
+        { name: 'global', type: 'http', phase: 'before' },
         { name: 'onConnect', type: 'lifecycle', phase: 'execute' },
         { name: 'channel-inline', type: 'wire', phase: 'before' },
         { name: 'channel-test', type: 'wire', phase: 'before' },
@@ -380,6 +393,7 @@ async function main(): Promise<void> {
       'withBoth',
       {},
       [
+        { name: 'global', type: 'http', phase: 'before' },
         { name: 'onConnect', type: 'lifecycle', phase: 'execute' },
         { name: 'channel-inline', type: 'wire', phase: 'before' },
         { name: 'channel-test', type: 'wire', phase: 'before' },
@@ -398,6 +412,7 @@ async function main(): Promise<void> {
       'withChannelSend',
       {},
       [
+        { name: 'global', type: 'http', phase: 'before' },
         { name: 'onConnect', type: 'lifecycle', phase: 'execute' },
         { name: 'channel-inline', type: 'wire', phase: 'before' },
         { name: 'message-middleware', type: 'message', phase: 'before' },
@@ -428,6 +443,7 @@ async function main(): Promise<void> {
     // never reached a full stop, and waits on audio it has already paid to
     // synthesize. Sent raw, that work is thrown away by the `close()` that
     // follows.
+    testAgentVoiceRouting()
     const agentStreamPassed = await testAgentStreamWiring(
       [
         { name: 'modifyInput', type: 'agent-middleware', phase: 'before' },
@@ -479,6 +495,7 @@ async function main(): Promise<void> {
       singletonServices
     )
 
+    await testJudgePrompt()
     const agentApproveScopePassed =
       await testAgentApproveScope(singletonServices)
 

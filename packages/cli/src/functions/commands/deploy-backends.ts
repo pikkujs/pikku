@@ -15,6 +15,11 @@ import {
 import { parseCLIFilters } from '../../utils/parse-cli-filters.js'
 import { selectBackends } from '../../utils/select-backends.js'
 import { servedFrontend } from '../../utils/frontend.js'
+import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
+import {
+  largestImageBytes,
+  resolveStandaloneContent,
+} from '../../server/local-content-config.js'
 
 /** One backend, with everything `deploy plan` and `deploy apply` need to build it. */
 export type BackendDeploy = {
@@ -127,6 +132,45 @@ export const planFrontendDeploys = (
 }
 
 /**
+ * A provider that hosts frontends only inside a backend's bundle (standalone:
+ * one binary, no `deployFrontend`) takes a frontend that does not set `serve`
+ * by embedding it, as if it set `serve: {}`. Without this the starter's own
+ * frontend (`kind: "ssr"`, `deploy: true`, no `serve`, deployed on its own to
+ * Cloudflare) stopped every standalone build, so a project made from it could
+ * not pass `pikku ci -p standalone` (DEV-247).
+ *
+ * Only when no frontend already sets `serve`: a pikku server serves one
+ * frontend, and the one the project chose wins. The resolved config is updated
+ * too, because the backend build embeds whatever `servedFrontend` names.
+ */
+// knowledge: decisions/an-embed-only-provider-embeds-a-frontend-that-sets-no-serve.md
+export const embedWhereProviderOnlyEmbeds = (
+  frontend: FrontendDeploy,
+  provider: ProviderAdapter,
+  frontends: FrontendsConfig['frontends'],
+  logger?: Pick<Logger, 'info'>
+): FrontendDeploy => {
+  const support = provider.frontends
+  if (
+    frontend.embedded ||
+    !support?.embedded ||
+    !support.kinds.includes(frontend.kind) ||
+    typeof provider.deployFrontend === 'function'
+  ) {
+    return frontend
+  }
+  const config = frontends?.[frontend.name]
+  if (!config || Object.values(frontends ?? {}).some((f) => f?.serve)) {
+    return frontend
+  }
+  config.serve = { urlPrefix: '/', spaFallback: frontend.kind !== 'ssr' }
+  logger?.info(
+    `Frontend '${frontend.name}' is embedded in the backend's bundle: provider '${provider.name}' hosts frontends only that way.`
+  )
+  return { ...frontend, embedded: true }
+}
+
+/**
  * Throws unless the provider can host this frontend. Runs before any build so a
  * deploy that cannot ship a frontend fails with nothing built.
  */
@@ -136,8 +180,12 @@ export const assertFrontendSupported = (
 ): void => {
   const support = provider.frontends
   if (!support || !support.kinds.includes(frontend.kind)) {
+    const supported =
+      support && support.kinds.length > 0
+        ? `it supports: ${support.kinds.join(', ')}`
+        : 'it hosts no frontends'
     throw new Error(
-      `Frontend '${frontend.name}' (kind ${frontend.kind}) cannot deploy to provider '${provider.name}': no ${frontend.kind} frontend support. Set frontends.${frontend.name}.deploy.provider to a provider that supports it, or deploy: false.`
+      `Frontend '${frontend.name}' (kind ${frontend.kind}) cannot deploy to provider '${provider.name}': no ${frontend.kind} frontend support (${supported}). Set frontends.${frontend.name}.deploy.provider to a provider that supports ${frontend.kind}, or deploy: false.`
     )
   }
   if (frontend.embedded) {
@@ -177,11 +225,68 @@ export const backendState = (
     logger as never
   ) as InspectorState
 
-export const buildBackend = (args: {
+/**
+ * Said when the project configures `content` and nothing builds the service:
+ * the provider does not, and no `--platformServices` module can have.
+ */
+export const unsuppliedContentWarning = (
+  provider: Pick<ProviderAdapter, 'name' | 'buildsLocalContent'>,
+  content: unknown,
+  platformServices: readonly string[] | undefined,
+  required = true
+): string | undefined =>
+  content &&
+  required &&
+  !provider.buildsLocalContent &&
+  !platformServices?.length
+    ? `This project configures \`content\`, and ${provider.name} does not build the content service from it. Unless createSingletonServices builds its own, \`!!content\` permissions answer 403 and uploads and assets are not served. Supply \`content\` from a --platformServices module, or deploy with the standalone provider.`
+    : undefined
+
+/**
+ * The one provider whose generated entry starts the trigger service. Every
+ * other provider (serverless, azure, cloudflare) deploys units that never
+ * start one, so a trigger source wired for them never subscribes.
+ */
+const PROVIDER_WITH_TRIGGER_WORKER = 'standalone'
+
+/**
+ * Said when a project wires a trigger source that has consumers and deploys to
+ * a provider with no long-running trigger worker. A source is a long-lived
+ * subscription that only a trigger worker process runs, so its `wireTrigger`
+ * consumers never fire there.
+ */
+export const unsupportedTriggerSourcesWarning = (
+  provider: Pick<ProviderAdapter, 'name'>,
+  triggers:
+    | Pick<
+        InspectorState['triggers'],
+        'meta' | 'sourceMeta' | 'listenerSources' | 'disabledTriggers'
+      >
+    | undefined
+): string | undefined => {
+  if (provider.name === PROVIDER_WITH_TRIGGER_WORKER) return undefined
+  if (!triggers) return undefined
+  const consumed = new Set(Object.keys(triggers.meta ?? {}))
+  const sources = [
+    ...new Set([
+      ...Object.keys(triggers.sourceMeta ?? {}),
+      ...(triggers.listenerSources ?? []),
+    ]),
+  ].filter((name) => consumed.has(name))
+  if (sources.length === 0) return undefined
+  return `wireTriggerSource does not run on ${provider.name}, which has no long-running trigger worker: ${sources.map((n) => `'${n}'`).join(', ')} ${sources.length === 1 ? 'is a long-lived subscription' : 'are long-lived subscriptions'} that only a trigger worker process runs, so ${sources.length === 1 ? 'its' : 'their'} wireTrigger consumers will never fire. Use wireTriggerWebhookSource (an HTTP route, supported on serverless targets) or poll from a scheduled task, or deploy the project with the standalone provider.`
+}
+
+export const buildBackend = async (args: {
   config: DeployConfig & {
     globalHTTPPrefix?: string
     sourceDirs?: string[]
     db?: { sqliteExtensions?: string[] }
+    content?: Parameters<typeof resolveStandaloneContent>[0]['rootContent']
+    backends?: Record<
+      string,
+      { content?: { uploadUrlPrefix?: string; assetUrlPrefix?: string } }
+    >
     frontends?: Parameters<typeof servedFrontend>[0]
   }
   backend: BackendDeploy
@@ -210,6 +315,25 @@ export const buildBackend = (args: {
     }
   }
   const { resolved } = backend
+  const content = resolveStandaloneContent({
+    rootContent: config.content,
+    backendContent: config.backends?.[backend.name]?.content,
+    imageBytes: config.content
+      ? largestImageBytes(await loadCollectionDeclaration(config.rootDir))
+      : 0,
+  })
+  const warning = unsuppliedContentWarning(
+    provider,
+    content,
+    args.platformServices,
+    args.inspectorState.serviceAggregation.requiredServices.has('content')
+  )
+  if (warning) args.logger.warn(warning)
+  const triggerWarning = unsupportedTriggerSourcesWarning(
+    provider,
+    args.inspectorState.triggers
+  )
+  if (triggerWarning) args.logger.warn(triggerWarning)
   return runBuildPipeline({
     projectDir: config.rootDir,
     projectId: args.projectId,
@@ -219,6 +343,7 @@ export const buildBackend = (args: {
     defaultTarget: resolved.target,
     grouping: resolved.grouping,
     mangleIdentifiers: resolved.mangleIdentifiers,
+    splitting: resolved.splitting,
     globalHTTPPrefix: config.globalHTTPPrefix,
     getEntryContext: args.getEntryContext,
     frontend,
@@ -227,6 +352,7 @@ export const buildBackend = (args: {
     backendDir: backend.backendDir,
     sourceDirs: config.sourceDirs,
     sqliteExtensions: config.db?.sqliteExtensions,
+    content,
     embed: resolved.embed,
     debugArtifacts: args.debugArtifacts,
     platformServices: args.platformServices,

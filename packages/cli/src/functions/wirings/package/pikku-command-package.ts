@@ -2,6 +2,7 @@ import { pikkuSessionlessFunc } from '#pikku/function'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { serializePackageFactories } from './serialize-package.js'
+import { serializeAddonNamedServices } from '../functions/named-services.js'
 
 export const pikkuPackage = pikkuSessionlessFunc<void, boolean | undefined>({
   func: async ({ logger, config, getInspectorState }) => {
@@ -55,15 +56,15 @@ export const pikkuPackage = pikkuSessionlessFunc<void, boolean | undefined>({
       }
     }
 
-    // A secret read the inspector could not resolve to a literal is absent by
-    // construction — such an addon needs `globalSecrets` on its `wireAddon`.
+    // An addon is self-contained: it reads the secrets it defines with
+    // `defineSecret`, and the host lends anything else with `secretGrants`.
+    // A read of an undefined secret is denied at runtime and warned about at
+    // build time (PKU951).
     const declaredSecrets = new Set<string>()
     for (const definition of state.secrets?.definitions ?? []) {
       declaredSecrets.add(definition.secretId)
-    }
-    for (const usage of state.secrets?.usage?.values() ?? []) {
-      for (const key of usage.keys) {
-        declaredSecrets.add(key)
+      if (definition.oauth2?.tokenSecretId) {
+        declaredSecrets.add(definition.oauth2.tokenSecretId)
       }
     }
 
@@ -91,7 +92,9 @@ export const pikkuPackage = pikkuSessionlessFunc<void, boolean | undefined>({
       packageMappings,
       Object.keys(credentialsMeta).length > 0 ? credentialsMeta : undefined,
       state.addonRequiredParentServices,
-      [...declaredSecrets].sort()
+      [...declaredSecrets].sort(),
+      [...new Set(state.variables.definitions.map((d) => d.variableId))].sort(),
+      serializeAddonNamedServices(state, packageFile, packageMappings)
     )
 
     if (!content) {

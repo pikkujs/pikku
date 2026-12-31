@@ -236,10 +236,10 @@ warning for a guide mid-way through; do not hand one over with it on.
 
 ```sh
 # 1. a full, passing browser run that writes the shots to disk
-bunx --bun pikku scenario run local --run browser --screenshots
+pikku scenario run local --run browser --screenshots
 
 # 2. merge prose + evidence → .pikku/guide/
-bunx --bun pikku scenario guide --docs docs
+pikku scenario guide --docs docs
 ```
 
 - `--screenshots` is what writes files. Without it every block is empty.

@@ -1,11 +1,12 @@
 import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { StandaloneProviderAdapter } from '../src/adapter.js'
+import { StandaloneProviderAdapter, bunCompileArgs } from '../src/index.js'
 
 const baseContext = {
   unit: { name: 'app', role: 'function' },
@@ -60,12 +61,47 @@ describe('StandaloneProviderAdapter frontend serving', () => {
     assert.match(source, /spaFallback: false/)
   })
 
+  test('a server-rendered frontend hands unclaimed requests to its fetch', () => {
+    const adapter = new StandaloneProviderAdapter({})
+    const source = adapter.generateEntrySource({
+      ...(baseContext as object),
+      frontend: { urlPrefix: '/', spaFallback: false, ssr: true },
+    } as never)
+
+    assert.ok(adapter.frontends.kinds.includes('ssr'))
+    assert.match(
+      source,
+      /import \{ frontendAssets, frontendServer \} from '\.\/frontend-assets\.gen\.js'/
+    )
+    assert.match(
+      source,
+      /frontendFetch: \(request: Request\) => frontendServer\.fetch\(request\)/
+    )
+  })
+
+  test('a static frontend gets no renderer', () => {
+    const source = new StandaloneProviderAdapter({}).generateEntrySource(
+      withFrontend
+    )
+
+    assert.doesNotMatch(source, /frontendServer|frontendFetch/)
+  })
+
   test('bun externalises the asset manifest so esbuild never parses it', () => {
     // esbuild rejects `with { type: 'file' }` outright; the manifest has to
     // survive to the `bun build --compile` step untouched.
     const externals = new StandaloneProviderAdapter({}).getExternals()
 
     assert.ok(externals.includes('./frontend-assets.gen.js'))
+  })
+
+  test("the inspector's native module is left for bun to embed", () => {
+    // esbuild has no loader for the .node file behind it.
+    assert.ok(
+      new StandaloneProviderAdapter({})
+        .getExternals()
+        .includes('@ast-grep/napi')
+    )
   })
 })
 
@@ -128,6 +164,30 @@ describe('StandaloneProviderAdapter port', () => {
 
     assert.match(source, /process\.env\.PORT \|\| '4740'/)
   })
+})
+
+test('Bun builds use AOT on the host and named targets unless explicitly disabled', () => {
+  const previous = process.env.PIKKU_COMPILE_AOT
+  try {
+    delete process.env.PIKKU_COMPILE_AOT
+    const defaults = bunCompileArgs()
+    assert.ok(defaults.includes('--aot'))
+    assert.ok(defaults.includes('--compile-autoload-dotenv'))
+    assert.ok(defaults.includes('--compile-autoload-bunfig'))
+    assert.deepEqual(bunCompileArgs('bun-linux-arm64'), [
+      ...defaults,
+      '--target=bun-linux-arm64',
+    ])
+    process.env.PIKKU_COMPILE_AOT = '0'
+    assert.deepEqual(bunCompileArgs('bun-linux-arm64'), [
+      'build',
+      '--compile',
+      '--target=bun-linux-arm64',
+    ])
+  } finally {
+    if (previous === undefined) delete process.env.PIKKU_COMPILE_AOT
+    else process.env.PIKKU_COMPILE_AOT = previous
+  }
 })
 
 describe('StandaloneProviderAdapter deploy output', () => {
@@ -844,7 +904,11 @@ describe('StandaloneProviderAdapter runtime telemetry', () => {
     assert.ok(telemetry > 0)
     assert.ok(telemetry < source.indexOf('createBunSqliteKysely({'))
     assert.ok(telemetry < source.indexOf('createSingletonServices('))
-    assert.match(source, /from '@pikku\/core\/otlp'/)
+    assert.match(
+      source,
+      /createRuntimeTelemetry } from '@pikku\/deploy-standalone\/runtime'/
+    )
+    assert.doesNotMatch(source, /from '@pikku\/otel'/)
     assert.match(source, /AsyncLocalStorage as __pikkuAsyncLocalStorage/)
   })
 
@@ -856,9 +920,26 @@ describe('StandaloneProviderAdapter runtime telemetry', () => {
     )
   })
 
-  test('the runtime registries are created before the services and win over what the app returns', () => {
+  test('only an app requiring live runs gets a publisher, connected before telemetry starts', () => {
+    assert.doesNotMatch(generate(baseContext), /publishRuns:/)
+    const source = generate({
+      ...(baseContext as object),
+      requiredServices: new Set(['otlpLive']),
+    })
+    assert.match(
+      source,
+      /publishRuns: \(topic, batch\) => eventHub.publish\(topic, batch\)/
+    )
+    assert.ok(
+      source.indexOf('const { eventHub }') <
+        source.indexOf('createRuntimeTelemetry(')
+    )
+    assert.match(source, /otlpLive: __pikkuTelemetry.otlpLive/)
+  })
+
+  test('metrics and analytics are available at startup and during invocation', () => {
     const source = generate(baseContext)
-    assert.match(source, /otlpSinks: __pikkuTelemetry\.otlpSinks,/)
+    assert.match(source, /metrics: __pikkuTelemetry\.metrics,/)
     assert.match(source, /analyticsSinks: __pikkuAnalyticsSinks,/)
     assert.ok(
       source.indexOf('createAnalyticsSinks()') <
@@ -866,7 +947,7 @@ describe('StandaloneProviderAdapter runtime telemetry', () => {
     )
     assert.match(
       source,
-      /Object\.assign\(singletonServices, \{ otlpSinks: __pikkuTelemetry\.otlpSinks, analyticsSinks: __pikkuAnalyticsSinks, \.\.\.eventHubServices \}\)/
+      /Object\.assign\(singletonServices, \{ metrics: __pikkuTelemetry\.metrics, analyticsSinks: __pikkuAnalyticsSinks, \.\.\.eventHubServices \}\)/
     )
   })
 
@@ -992,5 +1073,214 @@ describe(`StandaloneProviderAdapter workflow service`, () => {
         'startRecovery must follow server.start()'
       )
     }
+  })
+})
+
+describe('StandaloneProviderAdapter redeploy', () => {
+  const tempDirs: string[] = []
+
+  after(() => {
+    for (const dir of tempDirs) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("never builds from an earlier run's output", async () => {
+    const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-redeploy-'))
+    tempDirs.push(buildDir)
+    await mkdir(join(buildDir, 'app'), { recursive: true })
+    await mkdir(join(buildDir, 'app-dist'), { recursive: true })
+    await writeFile(join(buildDir, 'app-dist', 'bundle.js'), '// stale')
+
+    const result = await new StandaloneProviderAdapter({}).deploy({
+      buildDir,
+      logger: { info() {}, error() {} },
+    })
+
+    assert.equal(result.success, false)
+    assert.deepEqual(result.errors, [
+      { step: 'build', error: 'No bundle found' },
+    ])
+    assert.equal(existsSync(join(buildDir, 'app-dist-dist')), false)
+  })
+
+  test('the bundling pass is told to build for production', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pikku-standalone-define-'))
+    tempDirs.push(dir)
+    await writeFile(join(dir, 'entry.js'), 'console.log(process.env.NODE_ENV)')
+    const define = new StandaloneProviderAdapter({}).getDefine()
+
+    const bundled = execFileSync(
+      'bun',
+      [
+        'build',
+        ...Object.entries(define).flatMap(([name, value]) => [
+          '--define',
+          `${name}=${value}`,
+        ]),
+        join(dir, 'entry.js'),
+      ],
+      { encoding: 'utf-8' }
+    )
+
+    assert.match(bundled, /console\.log\("production"\)/)
+  })
+
+  test('a split bundle ships its chunks and stays split in the binary', async () => {
+    const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-split-'))
+    tempDirs.push(buildDir)
+    await mkdir(join(buildDir, 'app'), { recursive: true })
+    await mkdir(join(buildDir, 'app-dist'), { recursive: true })
+    await writeFile(join(buildDir, 'app-dist', 'bundle.chunk-old.js'), '// old')
+    await writeFile(
+      join(buildDir, 'app', 'bundle.js'),
+      `const lazy = await import('./bundle.chunk-new.js')
+process.stdout.write(lazy.url === import.meta.url ? 'merged' : 'split')`
+    )
+    await writeFile(
+      join(buildDir, 'app', 'bundle.chunk-new.js'),
+      'export const url = import.meta.url'
+    )
+
+    const result = await new StandaloneProviderAdapter({}).deploy({
+      buildDir,
+      logger: { info() {}, error() {} },
+    })
+
+    assert.deepEqual(result.errors, [])
+    assert.equal(
+      existsSync(join(buildDir, 'app-dist', 'bundle.chunk-new.js')),
+      true
+    )
+    assert.equal(
+      existsSync(join(buildDir, 'app-dist', 'bundle.chunk-old.js')),
+      false
+    )
+    assert.equal(
+      execFileSync(join(buildDir, 'app-dist', 'app'), {
+        encoding: 'utf-8',
+        timeout: 10_000,
+      }),
+      'split'
+    )
+  })
+
+  test('the binary reads production whatever it is run with', async () => {
+    const buildDir = await mkdtemp(join(tmpdir(), 'pikku-standalone-env-'))
+    tempDirs.push(buildDir)
+    await mkdir(join(buildDir, 'app'), { recursive: true })
+    await writeFile(
+      join(buildDir, 'app', 'bundle.js'),
+      'process.stdout.write(String(process.env.NODE_ENV))'
+    )
+
+    const result = await new StandaloneProviderAdapter({}).deploy({
+      buildDir,
+      logger: { info() {}, error() {} },
+    })
+
+    assert.deepEqual(result.errors, [])
+    assert.equal(
+      execFileSync(join(buildDir, 'app-dist', 'app'), {
+        env: { ...process.env, NODE_ENV: 'development' },
+        encoding: 'utf-8',
+        timeout: 10_000,
+      }),
+      'production'
+    )
+  })
+})
+
+describe('StandaloneProviderAdapter content', () => {
+  const withContent = {
+    ...(baseContext as object),
+    content: {
+      uploadUrlPrefix: '/upload',
+      assetUrlPrefix: '/assets',
+      sizeLimit: '5mb',
+    },
+  } as never
+  const generate = (ctx: never) =>
+    new StandaloneProviderAdapter({}).generateEntrySource(ctx)
+
+  test('a project with content gets a LocalContent handed to the app and the server', () => {
+    const source = generate(withContent)
+
+    assert.match(
+      source,
+      /import \{ LocalContent \} from '@pikku\/core\/services\/local-content'/
+    )
+    assert.match(source, /uploadUrlPrefix: "\/upload"/)
+    assert.match(source, /assetUrlPrefix: "\/assets"/)
+    assert.match(source, /sizeLimit: "5mb"/)
+    assert.match(
+      source,
+      /new LocalContent\(__pikkuContentConfig, logger, \(await new LocalSecretService\(\)\.getSecret\('PIKKU_CONTENT_SIGNING_KEY'\)\)\.reveal\(\)\)/
+    )
+    assert.match(source, /content: __pikkuLocalContent \}/)
+    assert.match(source, /content: __pikkuContentConfig/)
+  })
+
+  test('the service and handler share one signer loaded at startup', () => {
+    const source = generate(withContent)
+
+    assert.ok(
+      source.includes(
+        "new LocalContent(__pikkuContentConfig, logger, (await new LocalSecretService().getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())"
+      )
+    )
+    assert.doesNotMatch(source, /Buffer.from\(JSON.stringify\(payload\)\)/)
+    assert.match(source, /localContent: __pikkuLocalContent/)
+    assert.doesNotMatch(source, /Ephemeral|randomBytes/)
+  })
+
+  test('files are kept under the data directory, which the build requires', () => {
+    const source = generate(withContent)
+
+    assert.match(
+      source,
+      /localFileUploadPath: .*__pikkuJoin\(__pikkuRequireDataDir\(\), 'content'\)/
+    )
+    assert.match(source, /function __pikkuRequireDataDir\(\)/)
+    assert.doesNotMatch(source, /PIKKU_DATABASE_FILE/)
+  })
+
+  test('an app that sets content in its config keeps it', () => {
+    const source = generate(withContent)
+
+    assert.match(source, /\.\.\.__pikkuContentOptions,/)
+    assert.ok(
+      source.includes(
+        '__pikkuContentOptions?.localFileUploadPath ?? __pikkuContentOptions?.contentPath ??'
+      )
+    )
+  })
+
+  test('a host supplies the authoritative secret service or replaces local content entirely', () => {
+    const source = generate({
+      ...(withContent as object),
+      platformServices: { importPath: './platform.gen.js' },
+    } as never)
+
+    assert.ok(
+      source.includes('(platformServices as any).content ? undefined : {')
+    )
+    assert.ok(
+      source.includes(
+        "(platformServices as any).secrets ?? new LocalSecretService()).getSecret('PIKKU_CONTENT_SIGNING_KEY')"
+      )
+    )
+    assert.ok(source.includes('hostname, content: __pikkuContentConfig'))
+    assert.ok(
+      source.indexOf('{ content: __pikkuLocalContent }') <
+        source.indexOf('    ...platformServices,')
+    )
+  })
+
+  test('a project without content builds none', () => {
+    const source = generate(baseContext)
+
+    assert.doesNotMatch(source, /LocalContent/)
+    assert.doesNotMatch(source, /__pikkuContent/)
   })
 })

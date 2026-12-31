@@ -4,13 +4,15 @@
  * Produces a self-contained distributable directory:
  *
  *   {app-name}/
- *   ├── bundle.js            # esbuild bundle (all deps inlined)
+ *   ├── bundle.js            # the bundle (all deps inlined)
+ *   ├── bundle.chunk-*.js    # lazily imported code, with `deploy.splitting`
  *   ├── config/              # user config (env, secrets, etc.)
  *
  * Runs on `@pikku/bun-server` (Bun.serve, native WebSockets) and compiles the
- * bundle into a single self-contained executable via `bun build --compile`.
+ * bundle into a single self-contained executable via `bun build --compile --aot`.
  * No runtime needed on the target host.
  */
+import { bunCompileArgs } from './bun-compile.js'
 import type { EntryGenerationContext, ProviderAdapter } from '@pikku/deploy'
 import {
   entryLifecycleVariable,
@@ -77,6 +79,9 @@ const telemetryLines = (ctx: EntryGenerationContext): string[] => [
   `    logger: baseLogger,`,
   `    serviceName: '${ctx.unit.name.replace(/'/g, "\\'")}',`,
   `    version: '${(ctx.version ?? 'unknown').replace(/'/g, "\\'")}',`,
+  ...(ctx.requiredServices?.has('otlpLive')
+    ? ['    publishRuns: (topic, batch) => eventHub.publish(topic, batch),']
+    : []),
   `    contextStorage: __pikkuAsContextStorage(new __pikkuAsyncLocalStorage()),`,
   `  })`,
   `  const logger = __pikkuTelemetry.logger`,
@@ -493,6 +498,39 @@ const shutdownHooksArg = (ctx: EntryGenerationContext): string => {
 }
 
 /**
+ * The local content service a project that configures `content` gets, the same
+ * one `pikku dev` builds, so its `!!content` permissions can answer. An app that
+ * sets `content` in its own config keeps it; otherwise the build supplies the
+ * routes and the size limit, and the files live under `PIKKU_DATA_DIR`.
+ * Resolve the key at startup, after platform services and only for the built-in
+ * store. A host supplying content owns both its storage and its HTTP routes.
+ */
+const contentLines = (ctx: EntryGenerationContext): string[] => {
+  const content = ctx.content!
+  const platform = ctx.platformServices
+    ? '(platformServices as any)'
+    : undefined
+  const secrets = platform
+    ? `(${platform}.secrets ?? new LocalSecretService())`
+    : 'new LocalSecretService()'
+  return [
+    `  const __pikkuContentOptions = (config as any).content`,
+    `  const __pikkuContentConfig = ${platform ? `${platform}.content ? undefined : ` : ''}{`,
+    `    uploadUrlPrefix: ${JSON.stringify(content.uploadUrlPrefix)},`,
+    `    assetUrlPrefix: ${JSON.stringify(content.assetUrlPrefix)},`,
+    ...(content.sizeLimit
+      ? [`    sizeLimit: ${JSON.stringify(content.sizeLimit)},`]
+      : []),
+    `    ...__pikkuContentOptions,`,
+    `    localFileUploadPath: __pikkuContentOptions?.localFileUploadPath ?? __pikkuContentOptions?.contentPath ?? __pikkuJoin(__pikkuRequireDataDir(), 'content'),`,
+    `  }`,
+    `  const __pikkuLocalContent = __pikkuContentConfig`,
+    `    ? new LocalContent(__pikkuContentConfig, logger, (await ${secrets}.getSecret('PIKKU_CONTENT_SIGNING_KEY')).reveal())`,
+    `    : undefined`,
+  ]
+}
+
+/**
  * Fails with the variable's name rather than whatever SQLite says about a path
  * of `undefined/pikku.db`, which is the error an operator would otherwise have
  * to work backwards from.
@@ -502,7 +540,7 @@ const dataDirHelperLines = (): string[] => [
   `  const dir = process.env.${DATA_DIR_VAR}`,
   `  if (!dir) {`,
   `    throw new Error(`,
-  `      'This build bundles a SQLite database, so it needs somewhere to keep it. Set ${DATA_DIR_VAR} to a writable directory that survives a release swap, or set ${DATABASE_FILE_VAR} to the database file itself.'`,
+  `      'This build needs somewhere to keep its files. Set ${DATA_DIR_VAR} to a writable directory that survives a release swap.'`,
   `    )`,
   `  }`,
   `  return dir`,
@@ -552,7 +590,6 @@ const runtimeServiceNames = (ctx: EntryGenerationContext): string[] => [
   'triggerService',
   'triggerSourceStore',
   'eventHub',
-  'eventHubRegistry',
 ]
 
 export class StandaloneProviderAdapter implements ProviderAdapter {
@@ -560,11 +597,13 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
   readonly deployDirName = 'standalone'
   readonly singleUnit = true
   readonly frontends = {
-    kinds: ['spa', 'static'],
+    kinds: ['spa', 'static', 'ssr'],
     embedded: true,
   } as const
   readonly supportedRuntimes = ['bun'] as const
   readonly bundlesSqliteLibrary = true
+  readonly shipsBundleChunks = true
+  readonly buildsLocalContent = true
   private readonly port: number
   readonly nativeSidecars: ReadonlyArray<{ name: string; dir: string }>
 
@@ -574,6 +613,16 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
     this.port = options.port ?? 3000
     this.nativeSidecars = options.nativeSidecars ?? []
     this.platformServices = options.platformServices ?? []
+  }
+
+  /**
+   * `bun build` fixes `process.env.NODE_ENV` as `development` unless told
+   * otherwise, which sends error details to clients. Both the bundling pass
+   * and the compile need the definition, since the first pass has already
+   * replaced the expression by the time the compile runs.
+   */
+  getDefine(): Record<string, string> {
+    return { 'process.env.NODE_ENV': '"production"' }
   }
 
   /** The modules the host named with `--platformServices`, if any. */
@@ -610,7 +659,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `import { InMemoryTriggerService } from '@pikku/core/services/in-memory-trigger'`,
       `import { InMemoryWorkflowService } from '@pikku/core/services/in-memory-workflow'`,
       `import { AsyncLocalStorage as __pikkuAsyncLocalStorage } from 'node:async_hooks'`,
-      `import { asContextStorage as __pikkuAsContextStorage, createRuntimeTelemetry } from '@pikku/core/otlp'`,
+      `import { asContextStorage as __pikkuAsContextStorage, createRuntimeTelemetry } from '@pikku/deploy-standalone/runtime'`,
       `import { assertAnalyticsSinksDeclared, createAnalyticsSinks } from '@pikku/core/analytics'`,
       ...(ctx.db
         ? [
@@ -626,16 +675,24 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `import { PikkuBunServer } from '@pikku/bun-server'`,
       `import { installEventHubDistributor } from '@pikku/core/internal/event-hub'`,
       ...(ctx.frontend
-        ? [`import { frontendAssets } from '${STANDALONE_FRONTEND_MANIFEST}'`]
+        ? [
+            `import { frontendAssets${ctx.frontend.ssr ? ', frontendServer' : ''} } from '${STANDALONE_FRONTEND_MANIFEST}'`,
+          ]
         : []),
       ...(ctx.embedded
         ? [
             `import { embeddedFiles as __pikkuEmbeddedFiles } from '${STANDALONE_EMBEDDED_MANIFEST}'`,
           ]
         : []),
-      ...(ctx.db
+      ...(ctx.db || ctx.content
         ? [
             `import { dirname as __pikkuDirname, join as __pikkuJoin } from 'node:path'`,
+          ]
+        : []),
+      ...(ctx.content
+        ? [
+            `import { LocalSecretService } from '@pikku/core/services'`,
+            `import { LocalContent } from '@pikku/core/services/local-content'`,
           ]
         : []),
       ...(ctx.db ? dbImportLines(ctx.db) : []),
@@ -662,19 +719,20 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `async function main() {`,
       `  const config = await ${ctx.configVar}()`,
       `  const hostname = process.env.HOST || config.hostname || '0.0.0.0'`,
+      `  // The factory receives the publisher and may return a cluster relay.`,
+      `  const { services: eventHubServices, connectClusterRelay } = installEventHubDistributor()`,
+      `  const { eventHub } = eventHubServices`,
       ...telemetryLines(ctx),
       `  const schedulerService = new InMemorySchedulerService()`,
       `  const queueService = new InMemoryQueueService()`,
       `  const triggerService = new InMemoryTriggerService()`,
-      `  // Created before the app's services so a relay can be added from them; transports reach the distributor, services get its publisher and registry.`,
-      `  const { services: eventHubServices } = installEventHubDistributor()`,
-      `  const { eventHub, eventHubRegistry } = eventHubServices`,
       `  wireAgentScorerQueueWorkers()`,
       ...(ctx.db ? dbSetupLines(ctx.db) : []),
       ...workflowServiceLines(ctx.db),
       ...triggerSourceStoreLines(ctx.db !== undefined),
       ...commandDispatchLines(ctx),
       ...this.platformServicesCallLines(ctx),
+      ...(ctx.content ? contentLines(ctx) : []),
       `  const __pikkuAnalyticsSinks = createAnalyticsSinks()`,
       `  const singletonServices = await ${ctx.servicesVar}(config, {`,
       `    logger,`,
@@ -686,14 +744,21 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `    triggerService,`,
       `    triggerSourceStore,`,
       `    eventHub,`,
-      `    eventHubRegistry,`,
+      ...(ctx.content
+        ? [
+            `    ...(__pikkuLocalContent ? { content: __pikkuLocalContent } : {}),`,
+          ]
+        : []),
       `    ...(__pikkuTelemetry.enabled ? { tracer: __pikkuTelemetry.tracer } : {}),`,
-      `    otlpSinks: __pikkuTelemetry.otlpSinks,`,
+      `    ...(__pikkuTelemetry.otlpLive && { otlpLive: __pikkuTelemetry.otlpLive }),`,
+      `    metrics: __pikkuTelemetry.metrics,`,
       `    analyticsSinks: __pikkuAnalyticsSinks,`,
       ...this.platformServicesSpreadLines(ctx),
       `  })`,
-      `  // The runtime's registries win: the tracer and the analytics fan-out read these instances.`,
-      `  Object.assign(singletonServices, { otlpSinks: __pikkuTelemetry.otlpSinks, analyticsSinks: __pikkuAnalyticsSinks, ...eventHubServices })`,
+      `  // Use the same runtime services during invocation.`,
+      `  Object.assign(singletonServices, { ...(__pikkuTelemetry.otlpLive && { otlpLive: __pikkuTelemetry.otlpLive }), tracer: singletonServices.tracer ?? __pikkuTelemetry.tracer })`,
+      `  Object.assign(singletonServices, { metrics: __pikkuTelemetry.metrics, analyticsSinks: __pikkuAnalyticsSinks, ...eventHubServices })`,
+      `  await connectClusterRelay(singletonServices.clusterRelay)`,
       `  assertAnalyticsSinksDeclared(__pikkuAnalyticsSinks)`,
       `  pikkuState(null, 'package', 'singletonServices', singletonServices)`,
       ``,
@@ -710,7 +775,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             ``,
           ]
         : []),
-      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.frontend ? ', staticMounts' : ''} }, logger, { ${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
+      `  const server = new PikkuBunServer({ ...config, port, hostname${ctx.content ? ', content: __pikkuContentConfig' : ''}${ctx.frontend ? ', staticMounts' : ''}${ctx.frontend?.ssr ? ', frontendFetch: (request: Request) => frontendServer.fetch(request)' : ''} }, logger, { ${ctx.content ? 'localContent: __pikkuLocalContent, ' : ''}${ctx.mcpServerOption.replace(/,\s*$/, '')} })`,
       `  await server.init()`,
       `  await singletonServices.schedulerService?.start()`,
       `  await singletonServices.triggerService?.start()`,
@@ -727,7 +792,9 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       `  process.exit(1)`,
       `})`,
       ``,
-      ...(ctx.db?.engine === 'sqlite' ? [...dataDirHelperLines(), ``] : []),
+      ...(ctx.db?.engine === 'sqlite' || ctx.content
+        ? [...dataDirHelperLines(), ``]
+        : []),
     ].join('\n')
   }
 
@@ -752,6 +819,9 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       'bun:*',
       'bun:sqlite',
       'bun:ffi',
+      // Native code, which @pikku/inspector loads: esbuild has no loader for its
+      // .node file, `bun build --compile` embeds it.
+      '@ast-grep/napi',
       STANDALONE_FRONTEND_MANIFEST,
       STANDALONE_SQLITE_EXTENSIONS_MANIFEST,
       STANDALONE_EMBEDDED_MANIFEST,
@@ -780,14 +850,20 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
     const { buildDir, logger } = options
 
     const { join, dirname } = await import('node:path')
-    const { cp, readdir, writeFile, copyFile, mkdir } =
+    const { cp, readdir, writeFile, copyFile, mkdir, rm } =
       await import('node:fs/promises')
     const { existsSync } = await import('node:fs')
 
     // Find the unit dir with the bundle
     const entries = await readdir(buildDir)
+    // An earlier run's `<unit>-dist` output sits beside the unit with its own bundle.js.
     const unitDirName = entries.find(
-      (e) => !e.startsWith('.') && existsSync(join(buildDir, e, 'bundle.js'))
+      (e) =>
+        !e.startsWith('.') &&
+        !(
+          e.endsWith('-dist') && entries.includes(e.slice(0, -'-dist'.length))
+        ) &&
+        existsSync(join(buildDir, e, 'bundle.js'))
     )
     if (!unitDirName) {
       return {
@@ -810,6 +886,14 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
         join(unitDir, 'bundle.js.map'),
         join(outDir, 'bundle.js.map')
       )
+    }
+    const isChunk = (name: string) => name.startsWith('bundle.chunk-')
+    for (const name of (await readdir(outDir)).filter(isChunk)) {
+      await rm(join(outDir, name))
+    }
+    const chunks = (await readdir(unitDir)).filter(isChunk)
+    for (const name of chunks) {
+      await copyFile(join(unitDir, name), join(outDir, name))
     }
     logger.info(`Bundle: ${join(outDir, 'bundle.js')}`)
 
@@ -873,12 +957,16 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       execFileSync(
         'bun',
         [
-          'build',
-          '--compile',
-          ...(process.env.PIKKU_COMPILE_TARGET
-            ? [`--target=${process.env.PIKKU_COMPILE_TARGET}`]
-            : []),
+          ...bunCompileArgs(process.env.PIKKU_COMPILE_TARGET),
           '--minify',
+          // Error class names are part of Pikku's HTTP responses.
+          '--keep-names',
+          // Without it the compile merges the chunks back into one module.
+          ...(chunks.length > 0 ? ['--splitting'] : []),
+          ...Object.entries(this.getDefine()).flatMap(([name, value]) => [
+            '--define',
+            `${name}=${value}`,
+          ]),
           `--outfile=${binaryPath}`,
           join(outDir, 'bundle.js'),
         ],
@@ -892,7 +980,7 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
         errors: [
           {
             step: 'compile',
-            error: `bun build --compile failed (is bun installed?): ${message}`,
+            error: `Bun compilation failed: ${message}`,
           },
         ],
       }

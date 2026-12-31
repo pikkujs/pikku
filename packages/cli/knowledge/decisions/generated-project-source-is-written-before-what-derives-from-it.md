@@ -19,7 +19,7 @@ package this also splits the types: the root pass finds the files the main
 package's pass created, so the root maps carry functions the main package's
 maps lack, and a project that mixes the two fails its type check.
 
-`verifiers/package-markers/first-run.mjs` runs `pikku all` twice from a clean
+`verifiers/webhooks/first-run.mjs` runs `pikku all` twice from a clean
 tree and refuses any difference.
 
 A new generator that writes declarations into project source belongs in this

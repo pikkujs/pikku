@@ -35,7 +35,7 @@ describe('definition types', () => {
     )
   })
 
-  test('the scopes leaf carries defineScope and defineSystemRole', () => {
+  test('the scopes leaf exports the scope, system role and service account definitions', () => {
     const scopes = serializeScopeDefinitionTypes()
     assert.match(
       scopes,
@@ -43,7 +43,7 @@ describe('definition types', () => {
     )
     assert.match(
       scopes,
-      /export \{ defineSystemRole \} from '@pikku\/core\/role'/
+      /export \{ defineSystemRole, defineServiceAccount \} from '@pikku\/core\/role'/
     )
   })
 

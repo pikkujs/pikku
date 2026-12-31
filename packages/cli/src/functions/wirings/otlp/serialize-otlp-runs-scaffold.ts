@@ -6,10 +6,6 @@
  * is declared by the project's own `defineScope`, so a project that leaves
  * `scaffold.otlpRuns` off has no scope and no routes, and the CLI itself needs
  * no scope store.
- *
- * The routes answer 404 until a command has started the feed in this process
- * (`registerOtlpRuns`), so the handlers can assume it exists. The holder is read
- * through `@pikku/cli/otlp-runs`, which is the module the commands set it on.
  */
 export const serializeOtlpRunsScaffold = (
   leaf: (name: string) => string,
@@ -20,7 +16,6 @@ export const serializeOtlpRunsScaffold = (
  */
 import { NotFoundError } from '@pikku/core/errors'
 import { OTLP_RUNS_TOPIC } from '@pikku/core/otlp/runs'
-import { getOtlpRuns } from '@pikku/cli/otlp-runs'
 import { pikkuFunc, pikkuSubscribeFunc } from '${leaf('function')}'
 import { pikkuMiddleware } from '${leaf('middleware')}'
 import { defineHTTPRoutes, wireHTTPRoutes } from '${leaf('http')}'
@@ -47,8 +42,8 @@ defineScope({
 
 // Where no command started the feed the gate answers 404, so the handlers can
 // assume it exists.
-const otlpRunsLiveGate = pikkuMiddleware(async (_services, _wire, next) => {
-  if (!getOtlpRuns()) throw new NotFoundError()
+const otlpRunsLiveGate = pikkuMiddleware(async ({ otlpLive }, _wire, next) => {
+  if (!otlpLive || otlpLive.closed) throw new NotFoundError()
   return next()
 })
 
@@ -58,7 +53,7 @@ export const pikkuOtlpRunsSnapshot = pikkuFunc({
     'The open runs, the recent closed ones and the health window of this process, with the seq they reflect.',
   scopes: ['pikku:otlp:runs'],
   tags: ['pikku'],
-  func: async () => getOtlpRuns()!.snapshot(),
+  func: async ({ otlpLive }) => otlpLive!.snapshot(),
 })
 
 export const pikkuOtlpRunsSubscribe = pikkuSubscribeFunc<void, 'otlp.runs'>({

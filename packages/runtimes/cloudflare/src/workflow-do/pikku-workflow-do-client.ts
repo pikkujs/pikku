@@ -25,14 +25,14 @@ interface DoStub {
   getRun(): Promise<WorkflowRun | null>
   getRunStatus(): Promise<WorkflowRunStatus | null>
   getRunHistory(): Promise<Array<StepState & { stepName: string }>>
+  resume(): Promise<void>
   cancel(reason?: string): Promise<void>
 }
 
-const notSupported = (method: string): never => {
-  throw new Error(
+const notSupported = (method: string): Error =>
+  new Error(
     `PikkuWorkflowDoClient.${method}: not supported in DO client mode — call directly on the workflow DO instance`
   )
-}
 
 /**
  * `WorkflowService` implementation that proxies to a per-run
@@ -44,6 +44,7 @@ const notSupported = (method: string): never => {
  *
  * Only the run-lifecycle methods used by user-facing RPC paths are
  * implemented:
+ *   - `resumeWorkflow` — wakes a run suspended for a missing RPC
  *   - `startWorkflow` — mints a new DO id, forwards to `stub.start`
  *   - `getRun`, `getRunStatus`, `getRunHistory` — proxy to the DO
  *   - `updateRunStatus('cancelled', ...)` — proxies to `stub.cancel`
@@ -118,7 +119,11 @@ export class PikkuWorkflowDoClient implements WorkflowService {
       await this.getStub(id).cancel(error?.message)
       return
     }
-    notSupported('updateRunStatus')
+    throw notSupported('updateRunStatus')
+  }
+
+  async resumeWorkflow(runId: string): Promise<void> {
+    await this.getStub(runId).resume()
   }
 
   async close(): Promise<void> {}
@@ -143,10 +148,6 @@ export class PikkuWorkflowDoClient implements WorkflowService {
     return Promise.reject(notSupported('withRunLease'))
   }
 
-  resumeWorkflow(_runId: string): Promise<void> {
-    return Promise.reject(notSupported('resumeWorkflow'))
-  }
-
   approveStep(
     _runId: string,
     _reason: string,
@@ -161,7 +162,7 @@ export class PikkuWorkflowDoClient implements WorkflowService {
     _rpcService: any,
     _options?: { pollIntervalMs?: number; wire?: WorkflowRunWire }
   ): Promise<unknown> {
-    return notSupported('runToCompletion')
+    throw notSupported('runToCompletion')
   }
 
   runWorkflowJob(_runId: string, _rpcService: any): Promise<void> {

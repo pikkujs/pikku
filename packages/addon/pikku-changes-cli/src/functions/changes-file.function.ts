@@ -1,10 +1,13 @@
-import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
 import { CloudPreconditionError } from '@pikku/cli/addon-support'
-import { changesContext, idList, nonBlank } from '../lib/changes.js'
+import {
+  changesContext,
+  idList,
+  nonBlank,
+  requireProjectId,
+} from '../lib/changes.js'
 import { dim, safe } from '@pikku/cli/addon-support'
 import type { CreateChangeOutput } from '../lib/types.js'
 import { LOCAL_PROJECT_ID } from '../lib/changes-local.js'
@@ -16,10 +19,8 @@ import {
   filingOrder,
   parsePlanText,
   validatePlan,
-  type PlannedChange,
 } from '../lib/change-plan.js'
 import { isCloneProject } from '../lib/page-reference.js'
-import { evidenceProblems } from '../lib/plan-evidence.js'
 import { git } from '@pikku/cli/addon-support'
 
 export const ChangesFileInput = z.object({
@@ -34,8 +35,14 @@ export const ChangesFileInput = z.object({
   locale: z.string().optional(),
   specialist: z.enum(SPECIALISTS).optional(),
   dependsOn: z.array(z.string()).optional(),
+  waitsOn: z.array(z.string()).optional(),
   backlog: z.boolean().optional(),
   pages: z.string().optional(),
+  checked: z
+    .boolean()
+    .optional()
+    .describe('Accepted for older callers; it does nothing.'),
+  planId: z.string().optional(),
 })
 
 /**
@@ -75,7 +82,15 @@ export const ChangesFile = pikkuSessionlessFunc({
   input: ChangesFileInput,
   output: ChangesFileOutput,
   func: async (_services, input) => {
+    if (process.env.PIKKU_CHANGES_NO_FILE === '1')
+      throw new CloudPreconditionError(
+        'Filing is done for you here: write the plan to artifacts/plan.json and stop. Do not run `pikku changes file`.'
+      )
     if (input.plan !== undefined) return await filePlan(input)
+    if (input.checked !== undefined || input.planId !== undefined)
+      throw new CloudPreconditionError(
+        '--checked and --plan-id go with --plan.'
+      )
     if (input.body && input.bodyFile)
       throw new CloudPreconditionError('Pass --body or --body-file, not both.')
 
@@ -101,6 +116,7 @@ export const ChangesFile = pikkuSessionlessFunc({
       locale: input.locale,
       specialist: input.specialist,
       dependsOn: idList(input.dependsOn),
+      waitsOn: idList(input.waitsOn),
       backlog:
         input.backlog || builderFilesToBacklog(projectId) ? true : undefined,
     }
@@ -108,56 +124,71 @@ export const ChangesFile = pikkuSessionlessFunc({
   },
 })
 
-/** How long a refusal of a site plan's evidence counts: the retry that follows it is filed, not refused again. */
-const EVIDENCE_RETRY_MS = 2 * 60 * 60 * 1000
+const planIdLine = (planId: string, ref: string) => `Plan-Id: ${planId}/${ref}`
+
+const plainPlanId = (planId: string): string => {
+  if (!/^[A-Za-z0-9._:-]{1,120}$/.test(planId))
+    throw new CloudPreconditionError(
+      '--plan-id is letters, digits, and . _ : - only (at most 120 characters).'
+    )
+  return planId
+}
 
 /**
- * A site plan's evidence is checked against the capture (evidenceProblems). The first time it fails the plan is
- * refused with every bad citation and unnamed host, so the planner fixes them in the same turn; a second failure is
- * filed, with what is still wrong as an open question in the first change, so a planner cannot loop on it.
+ * The changes an earlier call of `--plan-id <planId>` already filed, by plan ref, found by the `Plan-Id:` line that
+ * call put at the end of each body. Done and dismissed changes count: they were filed.
  */
-export async function checkEvidence(plan: PlannedChange[], top: string) {
-  const common = (await git(['rev-parse', '--git-common-dir'], top)).trim()
-  const marker = join(
-    isAbsolute(common) ? common : join(top, common),
-    'pikku-changes-evidence.json'
-  )
-  const problems = evidenceProblems(plan, top)
-  const refused =
-    existsSync(marker) &&
-    Date.now() - statSync(marker).mtimeMs < EVIDENCE_RETRY_MS
-  if (problems.length && !refused) {
-    writeFileSync(
-      marker,
-      JSON.stringify({ at: new Date().toISOString(), problems }, null, 1)
-    )
-    throw new CloudPreconditionError(
-      [
-        'The plan was not filed: its evidence does not check out against the capture. Fix these and run the same command again (a second time it is filed, with what is still wrong as open questions in the first change):',
-        ...problems.map((p) => `- ${p}`),
-      ].join('\n')
-    )
+async function filedUnder(
+  rpc: Awaited<ReturnType<typeof changesContext>>['rpc'],
+  projectId: string,
+  planId: string
+): Promise<Map<string, CreateChangeOutput['change']>> {
+  const { changes } = await rpc.invoke('listChanges', {
+    projectId: requireProjectId(projectId),
+    includeDone: true,
+  })
+  const prefix = planIdLine(planId, '')
+  const filed = new Map<string, CreateChangeOutput['change']>()
+  for (const change of changes) {
+    // Only the last line counts: a body that quotes a Plan-Id line (page text can reach a plan) is not that plan's change.
+    const line = change.body?.trimEnd().split('\n').at(-1)
+    if (line?.startsWith(prefix))
+      filed.set(line.slice(prefix.length).trim(), change)
   }
-  if (problems.length)
-    plan[0]!.body += `\n\nOpen question: this evidence did not check out against the capture when the plan was filed:\n${problems.map((p) => `- ${p}`).join('\n')}`
-  rmSync(marker, { force: true })
+  return filed
 }
 
 /**
  * `--plan` files every change of a plan in one call, or none: the plan is
  * checked whole before the first change is written, and each `dependsOn` ref
  * becomes the real id of a change filed earlier in the same call.
+ *
+ * `--plan-id` marks each body with the run it came from, and a repeat of the
+ * same id (a replay, or a call that died halfway) files only what is not
+ * filed yet, the earlier changes standing in for their refs.
  */
 async function filePlan(
   input: z.infer<typeof ChangesFileInput>
 ): Promise<z.infer<typeof ChangesFileOutput>> {
   const single = (
-    ['title', 'body', 'bodyFile', 'specialist', 'dependsOn', 'pages'] as const
+    [
+      'title',
+      'body',
+      'bodyFile',
+      'specialist',
+      'dependsOn',
+      'waitsOn',
+      'pages',
+    ] as const
   ).filter((key) => input[key] !== undefined)
   if (single.length)
     throw new CloudPreconditionError(
       `--plan files the whole plan from its JSON; drop ${single.map((k) => `--${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`).join(', ')}.`
     )
+  const planId =
+    input.planId === undefined
+      ? undefined
+      : plainPlanId(nonBlank(input.planId, 'Give --plan-id the id of the run.'))
   const source = input.plan === '-' ? 'stdin' : input.plan!
   const text =
     input.plan === '-' ? await readStdin() : await readPlanFile(input.plan!)
@@ -166,7 +197,6 @@ async function filePlan(
     .catch(() => process.cwd())
   const clone = isCloneProject(top)
   const plan = validatePlan(parsePlanText(text, source), { clone })
-  if (clone) await checkEvidence(plan, top)
 
   const { rpc, projectId } = await changesContext(input.apiUrl, input.projectId)
   if (input.backlog && projectId !== LOCAL_PROJECT_ID)
@@ -175,17 +205,29 @@ async function filePlan(
     )
   const ids = new Map<string, string>()
   const filed: Array<{ ref: string; change: CreateChangeOutput['change'] }> = []
+  const before = planId
+    ? await filedUnder(rpc, projectId, planId)
+    : new Map<string, CreateChangeOutput['change']>()
   for (const planned of filingOrder(plan)) {
+    const already = before.get(planned.ref)
+    if (already) {
+      ids.set(planned.ref, already.changeId)
+      filed.push({ ref: planned.ref, change: already })
+      continue
+    }
     const filing = {
       stageId: input.stageId ?? 'local',
       title: planned.title,
-      body: bodyWithPages(planned),
+      body: planId
+        ? `${bodyWithPages(planned)}\n\n${planIdLine(planId, planned.ref)}`
+        : bodyWithPages(planned),
       route: input.route,
       locale: input.locale,
       specialist: planned.specialist,
       dependsOn: planned.dependsOn.length
         ? planned.dependsOn.map((ref) => ids.get(ref)!)
         : undefined,
+      waitsOn: planned.waitsOn.length ? planned.waitsOn : undefined,
       backlog:
         input.backlog || builderFilesToBacklog(projectId) ? true : undefined,
     }
@@ -265,13 +307,20 @@ export const renderChangesFile = (
 ): void => {
   if (filed) {
     for (const { ref, change } of filed) {
-      const tagged = change as { dependsOn?: string[]; specialist?: string }
+      const tagged = change as {
+        dependsOn?: string[]
+        waitsOn?: string[]
+        specialist?: string
+      }
       const deps = tagged.dependsOn ?? []
       const after = deps.length
         ? `  (after ${deps.map((id) => `#${safe(filed.find((f) => f.change.changeId === id)?.change.shortId ?? id)}`).join(', ')})`
         : ''
+      const asks = tagged.waitsOn?.length
+        ? `  (waits on ${tagged.waitsOn.map(safe).join(', ')})`
+        : ''
       console.log(
-        `Filed #${safe(change.shortId)}  ${safe(ref)}  ${safe(tagged.specialist ?? '')}  ${safe(change.title)}${after}`
+        `Filed #${safe(change.shortId)}  ${safe(ref)}  ${safe(tagged.specialist ?? '')}  ${safe(change.title)}${after}${asks}`
       )
     }
     if (

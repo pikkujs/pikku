@@ -5,7 +5,7 @@ import type {
   CoreUserSession,
 } from '@pikku/core/types'
 import type { FeatureFlagSource } from '@pikku/core/services'
-import type { NoopService } from '../src/services/noop-service.js'
+import type { NoopService } from '../src/services/noop.service.js'
 
 /**
  * A field of the addon's own, required, and a core service narrowed to what

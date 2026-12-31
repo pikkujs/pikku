@@ -56,8 +56,7 @@ The sampled flag already travels everywhere a trace does: `formatTraceparent`
 writes it as `traceparent` flags `00`/`01` and `parseTraceparent` reads it back.
 So a local `rpc.invoke`, a queue job, a scheduled RPC, a workflow started by
 the call (every step continues the run's stored `traceparent`), and a remote
-addon call all inherit the decision. No new carrier was added. `OtlpTracer`
-already exports nothing for an unsampled context.
+addon call all inherit the decision. No new carrier was added. The SDK adapter skips unsampled contexts.
 
 A child does not make its own decision with `'on'` or `{ sample }`. Only two
 settings override the parent:

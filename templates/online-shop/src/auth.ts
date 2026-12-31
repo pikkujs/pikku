@@ -1,10 +1,12 @@
 import { betterAuth } from 'better-auth'
 import {
   VIRTUAL_USER_SIGN_IN_OPT_IN_ENV,
+  pikkuMachineUser,
   pikkuVirtualUser,
   pikkuBan,
 } from '@pikku/better-auth'
 import { pikkuBetterAuth } from '#pikku/auth'
+import { virtualUserList } from '#pikku/scenarios/pikku-virtual-users.gen.js'
 
 /**
  * Better Auth configuration — email + password sign-in.
@@ -23,13 +25,13 @@ import { pikkuBetterAuth } from '#pikku/auth'
  * on one naming convention. To offer Google / GitHub / ... add a `socialProviders`
  * entry (and a button on the login page) — the CLI will wire its secret too.
  */
-// The factory receives the FULL singleton services (emailService, logger, …) —
-// destructure whatever you need, e.g. `{ kysely, secrets, emailService }` to wire
+// The factory receives the FULL singleton services (messaging, logger, …) —
+// destructure whatever you need, e.g. `{ kysely, secrets, messaging }` to wire
 // sendResetPassword/verification emails. It runs lazily after all services exist,
 // so never re-construct a service here or reach for a dynamic import.
 // @snippet start betterAuthConfig
 export const auth = pikkuBetterAuth(
-  async ({ kysely, secrets, variables, emailService }) => {
+  async ({ kysely, secrets, variables, messaging }) => {
     // `.reveal()` at the sink, not earlier: getSecret hands back a nominal
     // SecretValue that no concretely-typed parameter accepts, so every disclosure
     // is one greppable call. Better Auth wants the raw string, and this is where
@@ -60,13 +62,24 @@ export const auth = pikkuBetterAuth(
         // Better Auth builds `url` from its baseURL + the client's redirectTo, so
         // the app only supplies the message. Errors are logged, never swallowed:
         // a reset the user never receives must be visible in the logs.
-        sendResetPassword: async ({ user, url }) => {
-          await emailService.send({
+        sendResetPassword: async ({
+          user,
+          url,
+        }: {
+          user: { email: string }
+          url: string
+        }) => {
+          if (!messaging?.email) {
+            throw new Error(
+              'No email provider: the host passes messaging.email'
+            )
+          }
+          await messaging.email.send({
             to: user.email,
-            template: {
-              name: 'reset-password',
-              data: { email: user.email, resetUrl: url },
-            },
+            subject: 'Reset your password',
+            text: `Choose a new password: ${url}
+
+The link expires in 1 hour. If you did not ask for it, ignore this email.`,
           })
         },
       },
@@ -88,8 +101,12 @@ export const auth = pikkuBetterAuth(
         pikkuVirtualUser({
           verifyKey: VIRTUAL_USER_VERIFY_KEY,
           allowSignIn: ALLOW_VIRTUAL_USER_SIGN_IN,
+          virtualUserSignIn: {
+            virtualUsers: virtualUserList,
+          },
         }),
         pikkuBan(),
+        pikkuMachineUser({ serviceAccounts: true }),
       ],
     })
   }

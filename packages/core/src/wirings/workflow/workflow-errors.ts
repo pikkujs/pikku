@@ -1,19 +1,26 @@
-import { PikkuError, addError } from '../../errors/error-handler.js'
+import {
+  PikkuError,
+  addError,
+  isExpectedError,
+} from '../../errors/error-handler.js'
+import type { SerializedError } from '../../errors/serialized-error.js'
 import type { ApprovalOutcome } from './workflow.types.js'
 
-/**
- * Thrown to unwind a run that cannot continue on this tick. Not a failure:
- * the run resumes from its recorded step state.
- */
-export class WorkflowAsyncException extends Error {
-  constructor(
-    public readonly runId: string,
-    public readonly stepName: string
-  ) {
-    super(`Workflow paused at step: ${stepName}`)
-    this.name = 'WorkflowAsyncException'
-  }
-}
+export const serializeStepError = (
+  error: Error & { code?: string; status?: number }
+): SerializedError => ({
+  name: error.name,
+  message: error.message,
+  stack: error.stack,
+  code: error.code,
+  status: error.status,
+  expected: isExpectedError(error),
+})
+
+export {
+  WorkflowAsyncException,
+  WorkflowSuspendedException,
+} from '../../errors/workflow-control.js'
 
 /**
  * Thrown inside a workflow step when the run has been cancelled, so the step
@@ -21,24 +28,13 @@ export class WorkflowAsyncException extends Error {
  */
 export class WorkflowCancelledException extends Error {
   constructor(
+    /** The run that was cancelled. */
     public readonly runId: string,
+    /** Why, when whoever cancelled it said. */
     public readonly reason?: string
   ) {
     super(reason || 'Workflow cancelled')
     this.name = 'WorkflowCancelledException'
-  }
-}
-
-/**
- * Thrown to stop a run that is now waiting to be resumed — a `suspend`, an approval gate. Not a failure.
- */
-export class WorkflowSuspendedException extends Error {
-  constructor(
-    public readonly runId: string,
-    public readonly reason: string
-  ) {
-    super(reason || 'Workflow suspended')
-    this.name = 'WorkflowSuspendedException'
   }
 }
 
@@ -182,5 +178,16 @@ addError(WorkflowStepSupersededError, {
 export class WorkflowStepNameNotString extends Error {
   constructor(stepName: unknown) {
     super(`Workflow step name must be a string. Received: ${typeof stepName}`)
+  }
+}
+
+export class ChildWorkflowStartedException extends Error {
+  name = 'ChildWorkflowStartedException'
+  constructor(
+    public parentRunId: string,
+    public stepId: string,
+    public childRunId: string
+  ) {
+    super(`Child workflow started: ${childRunId}`)
   }
 }

@@ -18,7 +18,7 @@ import type { ContextStorage } from '@pikku/core/otlp'
  * A `Tracer` that keeps every finished span in memory, under the same limits
  * and redaction a real tracer applies. For tests and verifiers that assert one
  * span per hop. Given a `contextStorage`, `runInSpan` and `currentContext`
- * behave as `OtlpTracer`'s do.
+ * behave as `PikkuTracer`'s do.
  */
 export class RecordingTracer implements Tracer {
   readonly spans: FinishedSpan[] = []

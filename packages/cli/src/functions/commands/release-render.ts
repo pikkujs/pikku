@@ -44,7 +44,7 @@ export const renderReleasePrepare = (
     result.status === 'dry-run'
       ? dim('   dry run — nothing written')
       : dim(
-          `   wrote ${result.files.join(', ')}; commit them on ${result.trunk} and fast-forward ${result.production} to ship`
+          `   wrote ${result.files.join(', ')}; ${result.production === result.trunk ? `commit them on ${result.trunk}` : `commit them on ${result.trunk} and fast-forward ${result.production} to ship`}`
         ),
   ]
   console.log(lines.join('\n'))

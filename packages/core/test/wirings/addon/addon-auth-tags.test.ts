@@ -167,7 +167,7 @@ describe('wireAddon auth on direct wirings', () => {
       'cli',
       'mcp',
       'trigger',
-      'gateway',
+      'messaging',
     ]) {
       await assert.rejects(
         () => callOverDirectWiring('credentialGet', { wireType }),

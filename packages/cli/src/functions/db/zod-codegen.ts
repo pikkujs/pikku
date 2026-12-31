@@ -284,7 +284,7 @@ function scalarSchema(
           schema = 'z.boolean()'
           break
         case 'Date':
-          schema = 'z.date()'
+          schema = 'z.coerce.date()'
           break
         case 'Uuid':
           schema = 'z.uuid()'

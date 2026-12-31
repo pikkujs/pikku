@@ -77,8 +77,6 @@ fn is_false(b: &bool) -> bool {
 #[serde(rename_all = "camelCase", default)]
 pub struct Allow {
     #[serde(skip_serializing_if = "is_false")]
-    pub complex_workflows: bool,
-    #[serde(skip_serializing_if = "is_false")]
     pub permissions_in_body: bool,
 }
 
@@ -96,6 +94,9 @@ pub struct SchemaConfig {
     /// The Node script that converts the Zod (vendor) schemas QuickJS cannot.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub vendor_script: String,
+    /// A function input holding a Zod object other than z.strictObject is an error (PKU494).
+    #[serde(skip_serializing_if = "is_false")]
+    pub strict_objects: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

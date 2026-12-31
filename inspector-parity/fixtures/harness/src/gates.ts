@@ -67,3 +67,29 @@ export const repeatedSpreadHarness = pikkuHarness({
   agent: { model: 'cheap' },
   gates: [...noExtraGates, ...noExtraGates, 'lint'],
 })
+
+export const profileHarness = pikkuHarness({
+  name: 'profile',
+  assets: { accepts: ['image/*'], produces: ['model/gltf-binary'] },
+  description: 'Declares its whole agent',
+  agent: {
+    model: 'default',
+    prompt: 'agent/prompt.md',
+    skills: ['agent/skill'],
+    tools: 'read,bash,edit,write',
+    extensions: ['agent/extension.mjs'],
+    mcp: {
+      blender: {
+        command: 'uvx',
+        args: ['blender-mcp'],
+        env: { DISABLE_TELEMETRY: 'true' },
+        description: 'Drives Blender',
+      },
+      docs: { url: 'https://example.com/mcp' },
+    },
+    env: { MODE: 'build', 'with-dash': 'yes' },
+    talk: { prompt: 'agent/talk.md', tools: 'read' },
+  },
+  gates: ['lint'],
+  writes: ['design.json', 'artifacts/**'],
+})

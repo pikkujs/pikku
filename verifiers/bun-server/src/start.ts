@@ -3,6 +3,7 @@ import WebSocket from 'ws'
 
 import { PikkuBunServer } from '@pikku/bun-server'
 import { LocalVariablesService } from '@pikku/core/services'
+import { verifyEventHubIsolation } from './event-hub.js'
 import { createConfig, createSingletonServices } from './services.js'
 import '../.pikku/pikku-bootstrap.gen.js'
 
@@ -177,6 +178,11 @@ async function main(): Promise<void> {
         })
       })
     }
+  )
+
+  await runTest(
+    'room topics are independent of application subscriptions',
+    verifyEventHubIsolation
   )
 
   await server.stop()

@@ -10,6 +10,7 @@ import { createSubscriptionSweeper } from '../../../../src/wirings/channel/event
 
 const makeChannel = (channelId: string) => {
   const closed: string[] = []
+  const received: unknown[] = []
   const handler = {
     getChannel: () =>
       ({
@@ -19,10 +20,12 @@ const makeChannel = (channelId: string) => {
           closed.push(channelId)
         },
       }) as any,
-    send: () => {},
+    send: (data: unknown) => {
+      received.push(data)
+    },
     sendBinary: () => {},
   } as unknown as PikkuChannelHandler
-  return { handler, closed }
+  return { handler, closed, received }
 }
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} }
@@ -100,6 +103,49 @@ describe('the subscription sweeper', () => {
     scopes: ['orders:read'],
     scopesResolvedAt: 1,
   }
+
+  test('a stale recheck cannot revoke a renewed subscription to the same topic', async () => {
+    const { distributor, backend } = setup()
+    const channel = open(distributor, backend, 'a', resolved)
+    const recheck = Promise.withResolvers<string>()
+    const started = Promise.withResolvers<void>()
+    const sweep = createSubscriptionSweeper({
+      distributor,
+      recheckIntervalMs: 1000,
+      rerun: async () => {
+        started.resolve()
+        return recheck.promise
+      },
+    }).sweep()
+    await started.promise
+    distributor.addSubscription('a', 'order:7', {
+      pikkuFuncId: 'orderEvents',
+      wireType: 'http',
+      wireId: 'GET:/orders/events',
+      input: { orderId: '7' },
+      session: resolved,
+      packageName: null,
+    })
+    recheck.resolve('order:8')
+    await sweep
+    await distributor.publish('order:7', 'updated')
+    assert.deepEqual(channel.closed, [])
+    assert.deepEqual(channel.received, ['updated'])
+  })
+
+  test('delivery enforces hard expiry even without a periodic sweep', async () => {
+    const { distributor, backend } = setup(1000)
+    const channel = open(distributor, backend, 'a', { userId: 'u1' })
+    const fresh = open(distributor, backend, 'b', resolved)
+    clock += 999
+    await distributor.publish('order:7', 'before')
+    clock++
+    await distributor.publish('order:7', 'after')
+    assert.deepEqual(channel.received, ['before'])
+    assert.deepEqual(channel.closed, ['a'])
+    assert.deepEqual(fresh.received, ['before', 'after'])
+    assert.equal(distributor.subscriptionCount(), 1)
+  })
 
   test('a scope revoked after connecting drops the subscription at the next recheck', async () => {
     const { distributor, backend } = setup()

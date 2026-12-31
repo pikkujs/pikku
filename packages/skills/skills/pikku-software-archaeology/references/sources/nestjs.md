@@ -8,41 +8,41 @@ Read this when the survey finds `@nestjs/core` in `package.json` and `nest-cli.j
 
 ## Where intent hides
 
-| Location                                                                    | Blueprint concept                                                    |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `*.module.ts` (imports/providers/exports)                                   | domain candidates; the dependency graph shows ownership              |
-| `*.controller.ts`: `@Get/@Post/...`, `@UseGuards`, `@Roles`, `@HttpCode`    | api surfaces, command/query split, authorization                     |
-| `*.service.ts`                                                              | the actual command/query logic (controllers are usually thin)        |
-| `dto/*.ts` with `class-validator` (`@IsString`, `@Min`), `class-transformer` | command `input[]` + validation policies                             |
-| `*.entity.ts` (TypeORM), `schema.prisma`, `*.schema.ts` (Mongoose), `*.model.ts` (Sequelize/MikroORM) | entities, relations, constraints         |
-| `*.guard.ts`, `@Roles()`/`@Public()` decorators, `APP_GUARD` providers      | policies (authorization), including global defaults                  |
-| `*.pipe.ts`, global `ValidationPipe` options                                | validation policies (check `whitelist`, `forbidNonWhitelisted`)      |
-| `*.interceptor.ts`, `*.filter.ts`, `*.middleware.ts`                        | cross-cutting behavior: audit, caching, error mapping, tenancy       |
-| `@nestjs/schedule` (`@Cron`, `@Interval`), `@nestjs/bull`/`bullmq` (`@Processor`, `@Process`) | system workflows, queue consumers                |
-| `@nestjs/event-emitter` (`@OnEvent`, `emitter.emit`), `@nestjs/cqrs`        | explicit events and consumers; CQRS gives commands/queries for free  |
-| `@nestjs/microservices` (`@MessagePattern`, `@EventPattern`)                | event/command ingress from other services                            |
-| `*.gateway.ts` (`@WebSocketGateway`, `@SubscribeMessage`)                   | realtime interface                                                   |
-| `*.resolver.ts` (GraphQL)                                                   | queries/commands via `@Query`/`@Mutation`                            |
-| `@nestjs/config` + `.env.example`, `config/*.ts`                            | integrations, toggles                                                |
-| `*.spec.ts` (unit), `test/*.e2e-spec.ts` (supertest)                        | scenarios; e2e specs are the best source                             |
+| Location                                                                                              | Blueprint concept                                                   |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `*.module.ts` (imports/providers/exports)                                                             | domain candidates; the dependency graph shows ownership             |
+| `*.controller.ts`: `@Get/@Post/...`, `@UseGuards`, `@Roles`, `@HttpCode`                              | api surfaces, command/query split, authorization                    |
+| `*.service.ts`                                                                                        | the actual command/query logic (controllers are usually thin)       |
+| `dto/*.ts` with `class-validator` (`@IsString`, `@Min`), `class-transformer`                          | command `input[]` + validation policies                             |
+| `*.entity.ts` (TypeORM), `schema.prisma`, `*.schema.ts` (Mongoose), `*.model.ts` (Sequelize/MikroORM) | entities, relations, constraints                                    |
+| `*.guard.ts`, `@Roles()`/`@Public()` decorators, `APP_GUARD` providers                                | policies (authorization), including global defaults                 |
+| `*.pipe.ts`, global `ValidationPipe` options                                                          | validation policies (check `whitelist`, `forbidNonWhitelisted`)     |
+| `*.interceptor.ts`, `*.filter.ts`, `*.middleware.ts`                                                  | cross-cutting behavior: audit, caching, error mapping, tenancy      |
+| `@nestjs/schedule` (`@Cron`, `@Interval`), `@nestjs/bull`/`bullmq` (`@Processor`, `@Process`)         | system workflows, queue consumers                                   |
+| `@nestjs/event-emitter` (`@OnEvent`, `emitter.emit`), `@nestjs/cqrs`                                  | explicit events and consumers; CQRS gives commands/queries for free |
+| `@nestjs/microservices` (`@MessagePattern`, `@EventPattern`)                                          | event/command ingress from other services                           |
+| `*.gateway.ts` (`@WebSocketGateway`, `@SubscribeMessage`)                                             | realtime interface                                                  |
+| `*.resolver.ts` (GraphQL)                                                                             | queries/commands via `@Query`/`@Mutation`                           |
+| `@nestjs/config` + `.env.example`, `config/*.ts`                                                      | integrations, toggles                                               |
+| `*.spec.ts` (unit), `test/*.e2e-spec.ts` (supertest)                                                  | scenarios; e2e specs are the best source                            |
 
 ## Idiom -> blueprint -> Pikku
 
-| NestJS idiom                                         | Blueprint concept                              | Pikku shortcut                                              |
-| ---------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------- |
-| `@Controller` method + service method                | one command or query                           | one `pikkuFunc`, wired with `wireHTTP`                      |
-| DTO class + `class-validator`                        | `input[]` + validation policy                  | Zod schema                                                  |
-| `@UseGuards(AuthGuard, RolesGuard)` / `@Roles`       | authorization policy                           | permission functions / middleware                           |
-| `APP_GUARD` global guard + `@Public()` opt-out       | default-deny policy + exceptions list          | auth by default, `auth: false` for the listed routes        |
-| `@Injectable` provider                               | service or domain logic                        | class in `services.ts`                                      |
-| `@Cron`, `@Interval`, `@Timeout`                     | system workflow with `schedule`                | `wireScheduler`                                             |
-| `@Processor` / `@Process`                            | queue consumer                                 | `wireQueueWorker`                                           |
-| `emitter.emit('x')` + `@OnEvent('x')`                | explicit event + consumer                      | EventHub topic / queue                                      |
-| CQRS `CommandHandler`, `QueryHandler`, `EventsHandler`, sagas | commands, queries, events, workflow  | direct 1:1; sagas become `pikkuWorkflowFunc`                |
-| `@Interceptor` (logging/caching/transform)           | cross-cutting concern                          | middleware, only if behavior matters to the product         |
-| Exception filter mapping errors to status codes      | error contract of the API                      | keep status/code mapping explicit in the func               |
-| Request-scoped provider (`Scope.REQUEST`), `AsyncLocalStorage`, `nestjs-cls` | session / tenant context       | Pikku session / services                                    |
-| `@nestjs/swagger` decorators                         | documented contract (check for drift)          | generated from `wireHTTP` + schemas                         |
+| NestJS idiom                                                                 | Blueprint concept                     | Pikku shortcut                                       |
+| ---------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
+| `@Controller` method + service method                                        | one command or query                  | one `pikkuFunc`, wired with `wireHTTP`               |
+| DTO class + `class-validator`                                                | `input[]` + validation policy         | Zod schema                                           |
+| `@UseGuards(AuthGuard, RolesGuard)` / `@Roles`                               | authorization policy                  | permission functions / middleware                    |
+| `APP_GUARD` global guard + `@Public()` opt-out                               | default-deny policy + exceptions list | auth by default, `auth: false` for the listed routes |
+| `@Injectable` provider                                                       | service or domain logic               | class in `services.ts`                               |
+| `@Cron`, `@Interval`, `@Timeout`                                             | system workflow with `schedule`       | `wireScheduler`                                      |
+| `@Processor` / `@Process`                                                    | queue consumer                        | `wireQueueWorker`                                    |
+| `emitter.emit('x')` + `@OnEvent('x')`                                        | explicit event + consumer             | EventHub topic / queue                               |
+| CQRS `CommandHandler`, `QueryHandler`, `EventsHandler`, sagas                | commands, queries, events, workflow   | direct 1:1; sagas become `pikkuWorkflowFunc`         |
+| `@Interceptor` (logging/caching/transform)                                   | cross-cutting concern                 | middleware, only if behavior matters to the product  |
+| Exception filter mapping errors to status codes                              | error contract of the API             | keep status/code mapping explicit in the func        |
+| Request-scoped provider (`Scope.REQUEST`), `AsyncLocalStorage`, `nestjs-cls` | session / tenant context              | Pikku session / services                             |
+| `@nestjs/swagger` decorators                                                 | documented contract (check for drift) | generated from `wireHTTP` + schemas                  |
 
 ## Traps
 

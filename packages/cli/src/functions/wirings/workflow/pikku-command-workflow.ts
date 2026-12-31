@@ -4,8 +4,8 @@ import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { serializeWorkflowTypes } from './serialize-workflow-types.js'
 import {
+  serializeProjectScenarioTypes,
   serializeScenarioStubTypes,
-  serializeScenarioTypes,
 } from './serialize-scenario-types.js'
 import {
   projectVirtualUserEnvironments,
@@ -19,7 +19,12 @@ import { serializeScenarioStepMap } from './serialize-scenario-step-map.js'
 import { serializeWorkflowBootstrapMap } from './serialize-workflow-bootstrap-map.js'
 import { serializeWorkflowMeta } from './serialize-workflow-meta.js'
 import {
+  collectApprovalSchemas,
+  serializeWorkflowApprovalSchemas,
+} from './serialize-workflow-approval-schemas.js'
+import {
   declaresScenarios,
+  needsFullScenarioBarrel,
   partitionScenarioWorkflows,
 } from '../scenarios/scenario-partition.js'
 import { serializeScenarioRegistration } from '../scenarios/serialize-scenario-registration.js'
@@ -39,7 +44,7 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
   WorkflowCommandInput,
   boolean | undefined
 >({
-  func: async ({ logger, config, getInspectorState }, input) => {
+  func: async ({ logger, config, getInspectorState, variables }, input) => {
     const bootstrap = input?.bootstrap === true
     const visitState = bootstrap
       ? await getInspectorState(false, true, true)
@@ -180,6 +185,23 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
       packageMappings
     )
 
+    const approvalSchemasFile = join(
+      dirname(workflowsWiringFile),
+      'workflow-approval-schemas.gen.ts'
+    )
+    const approvalSchemas = collectApprovalSchemas(workflows.meta, appNames)
+    await writeFileInDir(
+      logger,
+      approvalSchemasFile,
+      serializeWorkflowApprovalSchemas(
+        approvalSchemasFile,
+        config.rootDir,
+        approvalSchemas,
+        packageMappings,
+        config.addonName
+      )
+    )
+
     await writeFileInDir(
       logger,
       workflowsWiringFile,
@@ -190,7 +212,14 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
         appFiles,
         workflows.graphFiles,
         packageMappings,
-        config.addonName
+        config.addonName,
+        approvalSchemas.size > 0
+          ? getFileImportRelativePath(
+              workflowsWiringFile,
+              approvalSchemasFile,
+              packageMappings
+            )
+          : undefined
       )
     )
 
@@ -245,44 +274,22 @@ export const pikkuWorkflow = pikkuSessionlessFunc<
     // Scenarios get their own barrel: a scenario is a testing primitive, and
     // mixing it into the workflow barrel meant every project that only ships
     // workflows still imported the whole scenario surface. The barrel imports
-    // `@pikku/test`, so a project that declares nothing for it gets a stub that
-    // does not.
+    // `@pikku/test`, so a project an inspection found nothing for gets a stub
+    // that does not. Bootstrap has not inspected: see needsFullScenarioBarrel.
     await writeFileInDir(
       logger,
       config.scenarioTypesFile,
-      declaresScenarios(
-        scenarioNames,
-        workflows.featureFiles,
-        functionState.meta,
-        process.env.PIKKU_FULL_SCENARIO_BARREL === '1'
+      needsFullScenarioBarrel(
+        declaresScenarios(
+          scenarioNames,
+          workflows.featureFiles,
+          functionState.meta,
+          String(await variables.get('PIKKU_FULL_SCENARIO_BARREL')) === '1'
+        ),
+        bootstrap,
+        dirname(config.scenarioTypesFile)
       )
-        ? serializeScenarioTypes(
-            getFileImportRelativePath(
-              config.scenarioTypesFile,
-              functionTypesFile,
-              packageMappings
-            ),
-            getFileImportRelativePath(
-              config.scenarioTypesFile,
-              config.middlewareTypesFile,
-              packageMappings
-            ),
-            getFileImportRelativePath(
-              config.scenarioTypesFile,
-              workflowTypesFile,
-              packageMappings
-            ),
-            getFileImportRelativePath(
-              config.scenarioTypesFile,
-              config.scenarioStepMapDeclarationFile,
-              packageMappings
-            ),
-            getFileImportRelativePath(
-              config.scenarioTypesFile,
-              config.virtualUsersWiringFile,
-              packageMappings
-            )
-          )
+        ? serializeProjectScenarioTypes(config)
         : serializeScenarioStubTypes(
             getFileImportRelativePath(
               config.scenarioTypesFile,

@@ -43,6 +43,15 @@ surface and the code, and what this decision pins is how they relate to core.
   which asks for the full barrel; without it the shipped doc loses `pikkuScenario`,
   `pikkuFeature` and the step definers, and the documented-keys floor in
   `surface-quality.test.ts` drops below 80%.
+  Bootstrap is the exception: it has inspected nothing, so it cannot know what the
+  project declares, and the first full inspection imports the step files to read
+  their zod schemas. It writes the full barrel wherever `@pikku/test` resolves,
+  and the pass after that inspection writes the one that stays.
+  `pikku all` and the inspecting `pikku db` commands do the same to a stub an
+  earlier run left, so a project can add its first step, but only when a source
+  file names a scenario definer: rewriting the stub of a project with none costs
+  a third inspection on every warm run. A standalone `pikku bootstrap` leaves the
+  full barrel until the next `pikku all`.
 - **The error classes register on import**, as they did from core, so
   `package.json` lists `scenario/pikku-scenario-service.js` in `sideEffects` and a
   test fails when that list and the modules calling `addError` at the top level

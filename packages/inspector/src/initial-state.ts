@@ -52,7 +52,7 @@ export function getInitialInspectorState(rootDir: string): InspectorState {
       files: new Set(),
       meta: {},
     },
-    gateways: {
+    messaging: {
       meta: {},
       files: new Set(),
     },
@@ -135,6 +135,10 @@ export function getInitialInspectorState(rootDir: string): InspectorState {
       files: new Set(),
     },
     keyPairs: {
+      definitions: [],
+      files: new Set(),
+    },
+    caches: {
       definitions: [],
       files: new Set(),
     },

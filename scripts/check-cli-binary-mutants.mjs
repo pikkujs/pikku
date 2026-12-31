@@ -8,7 +8,7 @@
 // 2. A whole run happens in verifiers/scenario-mutate: codegen, migrations, a
 //    spawned server, tsc and a scenario, each of them the binary starting itself
 //    or loading the project's packages. Needs the packages built, and
-//    PIKKU_INSPECTOR_RS_BIN where @pikku/inspector-go has no prebuilt binary.
+//    PIKKU_INSPECTOR_RS_BIN where @pikku/inspector-rs has no prebuilt binary.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

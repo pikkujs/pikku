@@ -43,13 +43,13 @@ below is the compiler's own label per node type (`yarn harness`).
 
 | Class                    | Mechanism                                                           | Example types (corpus count)                                | Status    |
 | ------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------------- | --------- |
-| Data / transform         | native `@pikku/addon-graph` fns                                     | set 2,448 · aggregate 240 · splitOut 402 · limit 67         | supported |
-| HTTP                     | `graph:httpRequest` (+ static auth recipes)                         | httpRequest 2,093                                           | supported |
-| Control flow             | `graph:branch` (normalizable IF/Filter/Switch)                      | if 1,058 · switch 277 · filter 267                          | supported |
+| Data / transform         | native `@pikku/addon-flow` fns                                     | set 2,448 · aggregate 240 · splitOut 402 · limit 67         | supported |
+| HTTP                     | `flow:httpRequest` (+ static auth recipes)                         | httpRequest 2,093                                           | supported |
+| Control flow             | `flow:branch` (normalizable IF/Filter/Switch)                      | if 1,058 · switch 277 · filter 267                          | supported |
 | Integrations w/ an addon | `ref('<ns>:<fn>')` to installed addon                               | googleSheets 589 · telegram 389 · gmail 257 · slack 175     | supported |
 | Agents / chains          | `pikkuAgent` (+ tools/memory absorbed)                              | agent 457 · chainLlm 256 · informationExtractor 91          | supported |
 | RAG retrieval            | tool + chain → `<store>:query`                                      | vectorStoreQdrant 82                                        | supported |
-| RAG ingestion            | synthesized `graph:splitText → <store>:ingest`                      | graphSplitText 85 (synthesized)                             | supported |
+| RAG ingestion            | synthesized `flow:splitText → <store>:ingest`                      | graphSplitText 85 (synthesized)                             | supported |
 | Triggers / AI sub-nodes  | absorbed (become the workflow trigger, or folded into an agent/RAG) | manualTrigger 769 · lmChatOpenAi 630 · embeddingsOpenAi 130 | skipped¹  |
 
 ¹ "skipped" ≠ dropped — triggers and model/memory/embedding sub-nodes are
@@ -89,17 +89,17 @@ Measured scoping (why this is a skill job, not a compiler epic):
 | Cut                                                             |     Count | Note                                                     |
 | --------------------------------------------------------------- | --------: | -------------------------------------------------------- |
 | Total splitInBatches nodes                                      |       282 | across 223 workflows                                     |
-| `batchSize = 1`                                                 | 249 (88%) | = per-item `graph:map`, not real batching                |
+| `batchSize = 1`                                                 | 249 (88%) | = per-item `flow:map`, not real batching                |
 | Loop body ≤1 node                                               |        40 | trivially a single-node map child                        |
 | Loop body 2–3 nodes                                             |        79 | needs a per-item sub-graph child                         |
 | Loop body 4+ nodes                                              |       135 | needs a per-item sub-graph child                         |
-| Provably-safe subset (clean 1-node body, **empty** done branch) |        10 | unambiguous `graph:map`, no `next`                       |
+| Provably-safe subset (clean 1-node body, **empty** done branch) |        10 | unambiguous `flow:map`, no `next`                       |
 | Clean 1-node body, **passthrough** done branch                  |        26 | done-branch data semantics are version-dependent → guess |
 
 The only guess-free deterministic subset is ~10 workflows — too little to justify
 the sub-graph-child + rebind-boundary compiler work. **Recommendation: the skill
 lowers loops with judgment** (map vs reduce, done-branch intent), using the existing
-`graph:map`/`fanout` + `subWorkflowParsed` machinery. `batchSize > 1` (30 nodes) has
+`flow:map`/`fanout` + `subWorkflowParsed` machinery. `batchSize > 1` (30 nodes) has
 no primitive — leave stubbed.
 
 ## Resuming later
@@ -111,7 +111,7 @@ picking the work back up when someone chooses to.
 **Frozen / done:**
 
 - Core roles, native-map, integration-map, branch, fanout, agents, sub-workflow lift.
-- RAG retrieval (tool + chain) **and** ingestion (`graph:splitText` + `<store>:ingest`)
+- RAG retrieval (tool + chain) **and** ingestion (`flow:splitText` + `<store>:ingest`)
   shipped this session. 153 unit tests green; `yarn tsc` clean.
 
 **Key source:** `src/parse-n8n.ts` (classification + splices), `src/codegen.ts`

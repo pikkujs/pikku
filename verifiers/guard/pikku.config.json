@@ -1,0 +1,5 @@
+{
+  "tsconfig": "./tsconfig.json",
+  "rootDir": "./src",
+  "backends": { "api": { "filter": {} } }
+}

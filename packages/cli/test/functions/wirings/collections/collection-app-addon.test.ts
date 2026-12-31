@@ -94,23 +94,29 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
         const { rows } = await ok('listCollectionNotesNote', {
           search: 'echo',
           limit: 5,
-          filter: [
-            { state: { in: ['open'] } },
-            { remindAt: { gte: '2026-01-01 00:00:00+01' } },
-          ],
+          filter: {
+            and: [
+              { state: { in: ['open'] } },
+              { not: { remindAt: { lt: '2026-01-01 00:00:00+01' } } },
+            ],
+          },
           sort: [{ column: 'title', direction: 'desc' }],
         })
         assert.deepEqual(JSON.parse(rows[0].title), {
           limit: 5,
           offset: 0,
-          conditions: [
-            { column: 'state', operator: 'in', value: ['open'] },
-            {
-              column: 'remindAt',
-              operator: 'gte',
-              value: '2025-12-31T23:00:00.000Z',
-            },
-          ],
+          filter: {
+            and: [
+              { column: 'state', operator: 'in', value: ['open'] },
+              {
+                not: {
+                  column: 'remindAt',
+                  operator: 'lt',
+                  value: '2025-12-31T23:00:00.000Z',
+                },
+              },
+            ],
+          },
           sort: [{ column: 'title', direction: 'desc' }],
           search: 'echo',
         })
@@ -118,6 +124,8 @@ for (const engine of ['sqlite', 'postgres'] as Engine[]) {
           { limit: 101 },
           { filter: { writerId: { equals: 'x' } } },
           { filter: { state: { like: 'o%' } } },
+          { filter: { or: [{ and: [{ writerId: { equals: 'x' } }] }] } },
+          { filter: { or: [{ state: { contains: 'o' } }] } },
           { sort: [{ column: 'state', direction: 'asc' }] },
           { where: '1=1' },
         ]) {

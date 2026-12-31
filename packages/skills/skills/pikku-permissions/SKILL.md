@@ -92,7 +92,8 @@ PKU587, whether it is on the function or global. Pick one:
 ```typescript
 export const isNotSuspended = pikkuAuth({
   skipWithoutSession: true,
-  func: async ({ kysely }, session) => !(await isSuspended(kysely, session.userId)),
+  func: async ({ kysely }, session) =>
+    !(await isSuspended(kysely, session.userId)),
 })
 
 export const listBooks = pikkuSessionlessFunc({
@@ -156,4 +157,4 @@ They are independent: a broad global (e.g. `isEmployee`) can never satisfy an ad
 
 ## After changes
 
-`pikku all --tsc` regenerates, then verifies the checker types. A wrong permission signature fails here, not at runtime.
+`pikku check` regenerates, then verifies the checker types. A wrong permission signature fails here, not at runtime.

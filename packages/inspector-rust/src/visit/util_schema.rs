@@ -32,6 +32,13 @@ impl Context<'_> {
     /// variable's declaring file (through an import) and its vendor, or `None`
     /// after logging when the vendor cannot be determined.
     pub fn resolve_schema_ref(&mut self, ident: P<Node>, context: &str) -> Option<SchemaRef> {
+        self.resolve_schema_ref_opt(ident, context, false)
+    }
+
+    /// `resolveSchemaRefOpt`: `resolve_schema_ref`, which with `quiet` returns
+    /// `None` for a schema whose vendor cannot be traced without logging, so the
+    /// caller decides how loud that is.
+    pub fn resolve_schema_ref_opt(&mut self, ident: P<Node>, context: &str, quiet: bool) -> Option<SchemaRef> {
         let sym = self.symbol_at(ident)?;
         let mut decl = symbol_decl(sym)?;
         if ast::is_import_specifier(decl) {
@@ -39,11 +46,11 @@ impl Context<'_> {
             decl = symbol_decl(aliased)?;
         }
         let source_file = file_name_of(decl);
-        let vendor = self.detect_schema_vendor_or_error(ident, context, source_file);
+        let vendor = if quiet { self.detect_schema_vendor(ident) } else { self.detect_schema_vendor_or_error(ident, context, source_file) };
         if vendor.is_empty() {
             return None;
         }
-        Some(SchemaRef { variable_name: ident.text().to_string(), source_file: source_file.to_string(), vendor })
+        Some(SchemaRef { variable_name: ident.text().to_string(), source_file: source_file.to_string(), vendor, role: String::new(), open_objects: Vec::new() })
     }
 
     /// `detectSchemaVendor` ports utils/detect-schema-vendor.ts: trace the type

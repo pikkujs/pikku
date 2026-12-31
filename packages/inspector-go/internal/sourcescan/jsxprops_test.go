@@ -14,7 +14,6 @@ type jsxCase struct {
 	Col    int            `json:"col"`
 	Name   string         `json:"name"`
 	Value  any            `json:"value"`
-	Styles [][]*string    `json:"styles"`
 	Want   map[string]any `json:"want"`
 }
 
@@ -30,7 +29,7 @@ func TestJsxPropsMatchTypeScriptReference(t *testing.T) {
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) < 300 {
+	if len(cases) < 200 {
 		t.Fatalf("expected the full golden set, got %d cases", len(cases))
 	}
 	for _, c := range cases {
@@ -45,20 +44,9 @@ func TestJsxPropsMatchTypeScriptReference(t *testing.T) {
 			got = map[string]any{"ok": any(byName)}
 		case "prop":
 			got = map[string]any{"ok": WriteJsxProp(c.Source, c.Line, c.Col, c.Name, c.Value)}
-		case "style":
-			styles := []StyleEntry{}
-			for _, pair := range c.Styles {
-				styles = append(styles, StyleEntry{Prop: *pair[0], Value: pair[1]})
-			}
-			out, err := WriteJsxStyle(c.Source, c.Line, c.Col, styles)
-			if err != nil {
-				got = map[string]any{"err": err.Error()}
-			} else {
-				got = map[string]any{"ok": out}
-			}
 		}
 		if !reflect.DeepEqual(got, c.Want) {
-			t.Errorf("%s %q at %d:%d %s %v: got %v, want %v", c.Op, c.Source, c.Line, c.Col, c.Name, c.Styles, got, c.Want)
+			t.Errorf("%s %q at %d:%d %s: got %v, want %v", c.Op, c.Source, c.Line, c.Col, c.Name, got, c.Want)
 		}
 	}
 }

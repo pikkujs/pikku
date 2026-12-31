@@ -161,8 +161,10 @@ export const serializeAuthGen = (
     secrets.push(`  displayName: '${def.displayName}',`)
     secrets.push(`  secretId: '${def.secretId}',`)
     secrets.push(`  schema: ${schemaName},`)
-    if ((proxied as readonly string[]).includes(name))
+    if ((proxied as readonly string[]).includes(name)) {
       secrets.push(`  optional: true,`)
+      secrets.push(`  hostProvided: true,`)
+    }
     secrets.push(`})`)
     secrets.push('')
   }
@@ -182,6 +184,7 @@ export const serializeAuthGen = (
   secrets.push(`  secretId: '${OAUTH_PROXY_SECRET_ID}',`)
   secrets.push(`  schema: OAuthProxySecretSchema,`)
   secrets.push(`  optional: true,`)
+  secrets.push(`  hostProvided: true,`)
   secrets.push(`})`)
   secrets.push('')
   for (const [name, displayName, description, variableId] of [
@@ -214,6 +217,7 @@ export const serializeAuthGen = (
     secrets.push(`  variableId: '${variableId}',`)
     secrets.push(`  schema: ${schemaName},`)
     secrets.push(`  optional: true,`)
+    secrets.push(`  hostProvided: true,`)
     secrets.push(`})`)
     secrets.push('')
   }

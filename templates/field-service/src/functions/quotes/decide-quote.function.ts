@@ -28,9 +28,7 @@ export const decideQuote = pikkuFunc({
       .select(['quoteId', 'status'])
       .where('quoteId', '=', quoteId)
       .where('companyId', '=', companyId)
-      .executeTakeFirst()
-
-    if (!quote) throw new WrongCompanyError()
+      .executeTakeFirstOrThrow(() => new WrongCompanyError())
     // A second approval is not idempotent — it would overwrite who decided and
     // when, which is the part anybody ever looks back at.
     if (quote.status !== 'awaiting_approval') {

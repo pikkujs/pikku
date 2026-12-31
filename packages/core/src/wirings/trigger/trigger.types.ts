@@ -22,6 +22,7 @@ export interface TriggerInvokeOptions {
 }
 
 export interface PikkuTrigger<TOutput = unknown> {
+  readonly name?: string
   invoke: (data: TOutput, options?: TriggerInvokeOptions) => void
 }
 
@@ -33,6 +34,19 @@ export type TriggerSourceMeta = Record<
   string,
   { name: string; pikkuFuncId: string; packageName?: string }
 >
+
+/**
+ * What the inspector saw that the runtime meta leaves out, written beside the
+ * trigger meta for tools to read: the triggers wired with `disabled`, and every
+ * `wireTriggerSource` by name, including those whose function is not a named
+ * one and so have no {@link TriggerSourceMeta} entry. Names are sorted.
+ */
+export type TriggerDeclarationsMeta = {
+  /** The name of every `wireTrigger` declared with `disabled`. */
+  disabledTriggers: string[]
+  /** The name of every `wireTriggerSource`, named function or not. */
+  listenerSources: string[]
+}
 
 /**
  * A trigger source's body: subscribes using `input`, calls `wire.trigger.invoke`
@@ -102,7 +116,9 @@ export interface CoreTrigger<PikkuFunctionConfig = any> {
   name: string
   /** The function to run each time the trigger fires. */
   func: PikkuFunctionConfig
-  /** What firing this trigger means, for whoever is reading the wiring rather than writing it. */
+  /** A few words naming what happens, shown wherever the trigger is listed. */
+  title?: string
+  /** One plain sentence saying when the trigger fires, for whoever is reading the wiring rather than writing it. A wired trigger with none is PKU376. */
   description?: string
   /** Filters this trigger in and out of a build — see the `tags` option on `pikku all`. It has no effect at runtime. */
   tags?: string[]

@@ -596,9 +596,9 @@ const steps = (
   const built: Record<string, unknown> = {}
   nodes.forEach(([rpcName, scenarioStepPhase, input], i) => {
     built[`n${i}`] = {
-      rpcName,
-      scenarioStepPhase,
-      input,
+      flow: 'wireCall',
+      method: scenarioStepPhase,
+      args: [`${rpcName} step`, rpcName, ['obj', ...Object.entries(input)]],
       ...(nodes[i + 1] ? { next: `n${i + 1}` } : {}),
     }
   })

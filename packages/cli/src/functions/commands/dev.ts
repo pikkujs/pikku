@@ -1,13 +1,14 @@
 import { exitWhenParentDies } from '../../utils/parent-watch.js'
 import { callUserCreateConfig } from '../../utils/call-user-create-config.js'
 import { rm } from 'node:fs/promises'
-import { basename, join, resolve } from 'path'
+import { join, resolve } from 'path'
 import {
   codegenStateFile,
   collectCodegenPass,
   runCodegenChild,
 } from './codegen-child.js'
 import { startDevWatch } from './dev-watch.js'
+import { partitionScenarioFunctions } from '../wirings/scenarios/scenario-partition.js'
 import {
   BACKEND_RELOAD_SIGNAL,
   planDev,
@@ -28,9 +29,11 @@ import { projectScopeDefinitions } from '../wirings/scopes/pikku-command-scopes.
 import { flattenSystemRoleDefinitions } from '@pikku/core/role'
 import {
   ConsoleLogger,
+  InMemorySessionStore,
   InMemoryTriggerSourceStore,
   LocalEmailService,
   spy,
+  LocalSecretService,
 } from '@pikku/core/services'
 import { stopSingletonServices } from '@pikku/core/utils'
 import { onShutdownSignals } from '@pikku/core/lifecycle'
@@ -44,14 +47,9 @@ import {
   VaultSecretService,
   vaultConnectionFromEnv,
 } from '../../utils/vault-secret-service.js'
-import { LocalContent } from '@pikku/core/services/local-content'
 import { InMemorySchedulerService } from '@pikku/schedule'
-import {
-  resolveDb,
-  createKysely,
-  parseDatabaseUrl,
-  type ResolvedDb,
-} from '../db/local-db.js'
+import { resolveDb, createKysely, type ResolvedDb } from '../db/local-db.js'
+import { applyDatabaseUrl } from '../db/database-url.js'
 import {
   loadCreateLocalServices,
   loadUserBootstrap,
@@ -79,22 +77,28 @@ import {
   mockScaffoldEnabled,
   resolveScaffoldFeature,
 } from '../../utils/resolve-scaffold-feature.js'
-import { registerOtlpRuns } from '../wirings/otlp/register-otlp-runs.js'
 import { serverReadyLine } from '../../server/server-ready.js'
 import {
   clearDevAddress,
   recordDevCodegen,
   writeDevAddress,
 } from './dev-address.js'
-import { createEphemeralContentSigningJWT } from '../../server/content-signing-jwt.js'
 import {
   backendForContent,
-  resolveLocalContentConfig,
+  createLocalContent,
+  largestImageBytes,
 } from '../../server/local-content-config.js'
+import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
 import {
+  closeDevVirtualUserSignIn,
   enableDevVirtualUserSignIn,
   setDevVirtualUserApiUrl,
 } from '../../server/virtual-user-sign-in.js'
+import {
+  isLoopbackHost,
+  resolveBindHost,
+  urlHostFor,
+} from '../../utils/bind-address.js'
 import { applyModelAliasOverride } from '../../utils/model-alias-override.js'
 import { resolveProjectVersion } from '../../deploy/build-pipeline.js'
 import { servedFrontend } from '../../utils/frontend.js'
@@ -162,6 +166,7 @@ const runFrontendsOnly = async ({
 export const dev = pikkuSessionlessFunc<
   {
     port?: string
+    host?: string
     watch?: boolean
     hmr?: boolean
     coverage?: boolean
@@ -188,6 +193,7 @@ export const dev = pikkuSessionlessFunc<
     },
     {
       port,
+      host,
       watch,
       hmr,
       coverage,
@@ -200,6 +206,7 @@ export const dev = pikkuSessionlessFunc<
       platformServices,
     }
   ) => {
+    const bindHostname = resolveBindHost(host)
     // Which backends this process carries is settled before anything starts, so
     // a bad --backend or a missing dev.port fails in a second, not after codegen.
     const plan = planDev(config, {
@@ -212,6 +219,7 @@ export const dev = pikkuSessionlessFunc<
         test,
         model,
         hmr,
+        host,
         platformServices,
       },
     })
@@ -227,8 +235,10 @@ export const dev = pikkuSessionlessFunc<
     // What the shell gave us, before any .env is merged in: a frontend's own
     // .env has to be able to override the root one, which it could not if the
     // root values were already indistinguishable from the process's.
+    // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
     const shellEnv = { ...process.env }
     const rootEnvPath = join(config.rootDir, '.env')
+    // eslint-disable-next-line node/no-process-env -- loads the root .env into the process-wide env, which child processes and later code read
     fillMissing(process.env, readEnvFile(rootEnvPath))
     if (plan.mode === 'frontends') {
       await runFrontendsOnly({
@@ -242,64 +252,45 @@ export const dev = pikkuSessionlessFunc<
     // Assigning undefined to process.env stores the string 'undefined'.
     const devEnvironment = resolveDevEnvironmentName(config.environments ?? {})
     if (devEnvironment) {
+      // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
       process.env.PIKKU_ENV ??= devEnvironment
     }
-    enableDevVirtualUserSignIn(
-      logger,
-      config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
-    )
+    // Virtual user sign-in asks for no credentials, so it is only for a server
+    // nothing else can reach.
+    if (isLoopbackHost(bindHostname)) {
+      enableDevVirtualUserSignIn(logger, config.runtimeDir, {
+        supervisor: plan.mode === 'parent',
+      })
+    } else {
+      closeDevVirtualUserSignIn()
+      logger.warn(
+        `pikku dev is listening on ${bindHostname}: anyone who can reach this machine can use the development server. Virtual user sign-in is off.`
+      )
+    }
     applyModelAliasOverride(logger, model, config.models)
     if (test) {
+      // eslint-disable-next-line node/no-process-env -- sets the process-wide env that child processes and later code read
       process.env.PIKKU_TEST_RUN = 'true'
     }
-    // The process that serves builds the runtime telemetry from PIKKU_OTLP_*,
-    // exactly as `pikku serve` does: PIKKU_TELEMETRY=0 is inert, an endpoint only adds the HTTP sink, a
-    // non-loopback endpoint throws here, at boot. The parent of a multi-backend
-    // dev serves nothing and leaves it to its backends, which inherit the env.
-    const telemetry = createDevTelemetry({
-      mode: plan.mode === 'inline' ? 'inline' : 'parent',
-      env: process.env,
-      rootDir: config.rootDir,
-      backend: plan.mode === 'inline' ? plan.backend : undefined,
-      version: resolveProjectVersion(config.rootDir),
-    })
-    const analyticsSinks = createAnalyticsSinks()
-    // Created before the app's services so a relay can be added from
-    // `createSingletonServices`; the distributor stays here and is reached by
-    // the transports, while services get the publisher and the registry.
-    const { services: eventHubServices } = installEventHubDistributor()
-    const tracing = telemetry.enabled
-      ? {
-          tracer: telemetry.tracer,
-          currentTrace: telemetry.currentTrace,
-          recordSqlText: telemetry.recordSqlText,
-        }
-      : undefined
     const coverageService =
       coverage && plan.mode === 'inline'
         ? await startCoverageService(logger, config.rootDir)
         : undefined
     const resolvedPort = plan.mode === 'inline' ? plan.port : 0
-    const hostname = 'localhost'
     // Bind on IPv4 loopback explicitly. Under Bun, hostname 'localhost' resolves
     // to IPv6 [::1] only, so a 127.0.0.1 proxy (e.g. the sandbox Caddy) can't
     // reach it. '127.0.0.1' binds IPv4 on both Node and Bun (Node otherwise
     // relies on --dns-result-order=ipv4first for the same effect). `hostname`
-    // stays 'localhost' for the user-facing content URL below.
-    const bindHostname = '127.0.0.1'
+    // is what URLs on this machine use to reach what was bound.
+    const hostname = urlHostFor(bindHostname)
     // A backend process never watches: its parent runs codegen and signals it.
     const enableWatch = watch !== false && !serveOnly
     const enableHmr = hmr !== false
-    const watchDirectories = [
-      ...new Set(
-        [config.emailTemplatesDir, ...config.sourceDirs].filter(Boolean)
-      ),
-    ] as string[]
+    const watchDirectories = [...new Set(config.sourceDirs.filter(Boolean))]
     // `sharedDir` is the unfiltered tree codegen writes first. A process that
     // serves a named backend loads that backend's own filtered tree instead.
     const sharedDir = resolve(config.rootDir, config.outDir)
-    const resolvedRuntimeDir =
-      config.runtimeDir ?? join(config.rootDir, '.pikku-runtime')
+    const resolvedRuntimeDir = config.runtimeDir
     const servedBackend = plan.mode === 'inline' ? plan.backend : undefined
     const pikkuDir = servedBackend
       ? join(sharedDir, 'backends', servedBackend)
@@ -355,6 +346,7 @@ export const dev = pikkuSessionlessFunc<
     if (generatedNames.length > 0) {
       logger.info(`dev: generated ${generatedNames.join(', ')} in .env`)
     }
+    // eslint-disable-next-line node/no-process-env -- loads the root .env into the process-wide env, which child processes and later code read
     fillMissing(process.env, readEnvFile(rootEnvPath))
     // A vault holds secrets that never appear in .env, so there is nothing to
     // say about them here.
@@ -362,6 +354,7 @@ export const dev = pikkuSessionlessFunc<
       ? []
       : missingRequiredSecrets(
           inspectorState.secrets.definitions,
+          // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
           process.env,
           generatedSecrets
         )) {
@@ -421,6 +414,7 @@ export const dev = pikkuSessionlessFunc<
           processes: plan.processes,
           cwd: config.rootDir,
           write: (line) => console.log(line),
+          host: bindHostname,
         })
       } catch (error) {
         logger.error(error instanceof Error ? error.message : String(error))
@@ -510,22 +504,37 @@ export const dev = pikkuSessionlessFunc<
     const mockProject = projectFromDisk(config.rootDir, pikkuDir)
     const mockOn =
       mockScaffoldEnabled(config.scaffold?.mock) &&
-      isDevMachineEnvironment(process.env.PIKKU_ENV, config.environments ?? {})
+      isDevMachineEnvironment(
+        await variables.get<string>('PIKKU_ENV'),
+        config.environments ?? {}
+      )
     if (mockOn) registerMockEndpoint(mockProject)
-    // The live runs feed is for a project that turned scaffold.otlpRuns on, and
-    // needs the telemetry of a process that serves: the supervising parent of
-    // several backends runs with telemetry off.
-    if (
-      resolveScaffoldFeature('otlpRuns', config.scaffold?.otlpRuns).enabled &&
-      telemetry.enabled
-    ) {
-      registerOtlpRuns({
-        otlpSinks: telemetry.otlpSinks,
-        eventHub: eventHubServices.eventHub,
-        serviceName: basename(config.rootDir),
-        logger,
-      })
-    }
+    const requiredServices = inspectorState.serviceAggregation.requiredServices
+    const analyticsSinks = createAnalyticsSinks()
+    // The factory receives the publisher and may return a cluster relay.
+    const { services: eventHubServices, connectClusterRelay } =
+      installEventHubDistributor()
+    const liveRuns =
+      requiredServices.has('otlpLive') ||
+      resolveScaffoldFeature('otlpRuns', config.scaffold?.otlpRuns).enabled
+    const telemetry = createDevTelemetry({
+      mode: plan.mode === 'inline' ? 'inline' : 'parent',
+      // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+      env: process.env,
+      rootDir: config.rootDir,
+      backend: plan.mode === 'inline' ? plan.backend : undefined,
+      version: resolveProjectVersion(config.rootDir),
+      publishRuns: liveRuns
+        ? (topic, batch) => eventHubServices.eventHub.publish(topic, batch)
+        : undefined,
+    })
+    const tracing = telemetry.enabled
+      ? {
+          tracer: telemetry.tracer,
+          currentTrace: telemetry.currentTrace,
+          recordSqlText: telemetry.recordSqlText,
+        }
+      : undefined
 
     const configModule = await loadUserModule(pikkuConfigFactory.file)
     const servicesModule = await loadUserModule(singletonServicesFactory.file)
@@ -535,12 +544,8 @@ export const dev = pikkuSessionlessFunc<
 
     const userConfig = await callUserCreateConfig(userCreateConfig, variables)
 
-    const envDatabaseUrl = await variables.get('DATABASE_URL')
-    const effectiveDbConfig = envDatabaseUrl
-      ? parseDatabaseUrl(envDatabaseUrl)
-      : userConfig
     const resolvedDb = resolveDb(
-      effectiveDbConfig,
+      await applyDatabaseUrl(userConfig, variables),
       config.rootDir,
       config.outDir,
       config.runtimeDir,
@@ -550,27 +555,6 @@ export const dev = pikkuSessionlessFunc<
     const kysely = resolvedLocalDb
       ? await createKysely(resolvedLocalDb, tracing)
       : undefined
-
-    const localContentConfig = resolveLocalContentConfig({
-      appContent: userConfig.content,
-      rootContent: config.content,
-      backendContent: backendForContent(
-        config.backends,
-        config.backend,
-        'pikku dev'
-      ).content,
-      rootDir: config.rootDir,
-      runtimeDir: config.runtimeDir,
-      server: `http://${hostname}:${resolvedPort}`,
-    })
-    const contentSigningJWT = createEphemeralContentSigningJWT()
-    const localContent = new LocalContent(
-      localContentConfig,
-      logger,
-      contentSigningJWT
-    )
-
-    const requiredServices = inspectorState.serviceAggregation.requiredServices
 
     // Deployed agent units get their runner from the bundler; the dev server
     // has no equivalent, so construct one from env or agents 503 with
@@ -618,18 +602,21 @@ export const dev = pikkuSessionlessFunc<
       userConfig,
       {
         kysely: kysely ?? null,
-        otlpSinks: telemetry.otlpSinks,
+        metrics: telemetry.metrics,
+        ...(telemetry.otlpLive && { otlpLive: telemetry.otlpLive }),
         analyticsSinks,
         logger: telemetry.enabled ? telemetry.logger : new ConsoleLogger(),
+        variables,
         ...(telemetry.enabled ? { tracer: telemetry.tracer } : {}),
         ...(vaultSecrets ? { secrets: vaultSecrets } : {}),
         ...(agentRunner ? { agentRunner } : {}),
         ...(test
-          ? { emailService: spy('emailService', new LocalEmailService()) }
+          ? { messaging: { email: spy('email', new LocalEmailService()) } }
           : {}),
         metaService: new LocalMetaService(pikkuDir),
         ...(coverageService ? { coverageService } : {}),
         schedulerService: new InMemorySchedulerService(),
+        sessionStore: new InMemorySessionStore(),
         triggerSourceStore: new InMemoryTriggerSourceStore(),
         credentialService,
         // The dev server runner (node http+ws, or bun-server) is resolved by
@@ -637,7 +624,6 @@ export const dev = pikkuSessionlessFunc<
         // services so function-side broadcasts reach the sockets the
         // transport holds.
         ...eventHubServices,
-        content: localContent,
         getInspectorState,
       },
       {
@@ -661,6 +647,7 @@ export const dev = pikkuSessionlessFunc<
       paths: hostModulePaths,
     } = await loadPlatformServicesOption(platformServices, baseLocalServices, {
       rootDir: config.rootDir,
+      // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
       env: process.env,
       requiredServices: [
         ...new Set([
@@ -670,21 +657,63 @@ export const dev = pikkuSessionlessFunc<
       ],
     })
 
-    const singletonServices = await userCreateSingletonServices(
-      userConfig,
-      localServices
-    )
-    // The runtime's own registries win: the tracer and the analytics fan-out
-    // read these instances, so an app that returned others would lose its sinks,
-    // and the event hub's publisher and registry are the distributor's own.
+    // Built once the platform services have run, as they may hold the secrets.
+    const usesContent =
+      Boolean(config.content || userConfig.content) ||
+      requiredServices.has('content')
+    const ownContent =
+      usesContent && !localServices.content
+        ? await createLocalContent(
+            {
+              appContent: userConfig.content,
+              rootContent: config.content,
+              backendContent: backendForContent(
+                config.backends,
+                config.backend,
+                'pikku dev'
+              ).content,
+              rootDir: config.rootDir,
+              runtimeDir: config.runtimeDir,
+              server: `http://${hostname}:${resolvedPort}`,
+              imageBytes: largestImageBytes(
+                await loadCollectionDeclaration(config.rootDir).catch(
+                  () => null
+                )
+              ),
+            },
+            logger,
+            localServices.secrets ?? new LocalSecretService(variables)
+          )
+        : undefined
+
+    const singletonServices = await userCreateSingletonServices(userConfig, {
+      ...localServices,
+      ...(ownContent ? { content: ownContent.localContent } : {}),
+    })
+    let channelStore =
+      singletonServices.channelStore ?? localServices.channelStore
+    if (
+      !channelStore &&
+      singletonServices.sessionStore &&
+      [...pikkuState(null, 'channel', 'channels').values()].some(
+        (channel) => channel.resume
+      )
+    ) {
+      const { InMemoryChannelStore } = await import('@pikku/core/channel')
+      channelStore = new InMemoryChannelStore()
+    }
     const resolvedServices = {
       ...singletonServices,
-      otlpSinks: telemetry.otlpSinks,
+      tracer: singletonServices.tracer ?? telemetry.tracer,
+      ...(channelStore ? { channelStore } : {}),
+      metrics: telemetry.metrics,
+      ...(telemetry.otlpLive && { otlpLive: telemetry.otlpLive }),
       analyticsSinks,
       ...eventHubServices,
       getInspectorState,
       ...(coverageService ? { coverageService } : {}),
     }
+    await connectClusterRelay(resolvedServices.clusterRelay)
     pikkuState(null, 'package', 'singletonServices', resolvedServices)
     resolvedServices.workflowService?.wireQueueWorkers?.()
     wireAgentScorerQueueWorkers()
@@ -723,11 +752,11 @@ export const dev = pikkuSessionlessFunc<
         ...userConfig,
         hostname: bindHostname,
         port: resolvedPort,
-        content: localContentConfig,
+        content: ownContent?.localContentConfig,
         ...(staticMounts.length > 0 ? { staticMounts } : {}),
       },
       telemetry.enabled ? telemetry.logger : logger,
-      { contentSigningJWT, mcpJson, mcpSurfaces }
+      { localContent: ownContent?.localContent, mcpJson, mcpSurfaces }
     )
 
     const appLifecycle = await loadLifecycle()
@@ -736,6 +765,10 @@ export const dev = pikkuSessionlessFunc<
       : appLifecycle
 
     await pikkuServer.init()
+    // Starts the cron tasks; without it a scheduled task never runs here.
+    await resolvedServices.schedulerService?.start()
+    // Generated local services own subscriptions, just as they own the scheduler.
+    await resolvedServices.triggerService?.start()
     await lifecycle?.beforeStart?.(resolvedServices)
     await pikkuServer.start()
     await lifecycle?.afterStart?.(resolvedServices)
@@ -778,7 +811,8 @@ export const dev = pikkuSessionlessFunc<
       process.once('exit', () => clearDevAddress(resolvedRuntimeDir))
     }
     const environmentBackends =
-      config.environments?.[process.env.PIKKU_ENV ?? '']?.backends ?? {}
+      config.environments?.[String((await variables.get('PIKKU_ENV')) ?? '')]
+        ?.backends ?? {}
     setDevVirtualUserApiUrl(
       `http://${hostname}:${boundPort}`,
       (servedBackend
@@ -855,8 +889,23 @@ export const dev = pikkuSessionlessFunc<
       // inspect the whole project a SECOND time); a backend process did not,
       // so it inspects again.
       if (freshInspection) invalidateInspectorState()
-      const { rpc } = await getInspectorState(freshInspection)
+      const { rpc, functions } = await getInspectorState(freshInspection)
       reconcileAddonRegistry(rpc.wireAddonDeclarations.keys(), logger)
+      // The reloader learns of a change from its own file watcher, which can
+      // miss one (fs.watch under load) or see it only after this pass. Then
+      // codegen lists a new function the process never imported, and every
+      // call answers "Function not found" until a restart. Whatever codegen
+      // registers (pikku-functions.gen.ts) and the process lacks is imported now.
+      const imported = await devReloader?.importMissing(
+        [
+          ...partitionScenarioFunctions(rpc.internalFiles, functions.meta).app,
+        ].filter(([id]) => id in functions.meta)
+      )
+      if (imported?.length) {
+        logger.info(
+          `Loaded functions the reload missed: ${imported.join(', ')}`
+        )
+      }
     }
 
     if (serveOnly) {

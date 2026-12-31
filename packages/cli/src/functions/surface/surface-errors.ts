@@ -9,14 +9,34 @@ import type { SurfaceError } from './surface-doc.types.js'
 const ERROR_EDITORIAL: Partial<
   Record<ErrorCode, Pick<SurfaceError, 'meaning' | 'fix'>>
 > = {
+  [ErrorCode.DYNAMIC_NAMED_SERVICE]: {
+    meaning:
+      'Pikku cannot tell which named graph, time series or messaging provider this function needs at deployment time.',
+    fix: "Read a literal name like `graph.social` or `messaging.alerts` and pass that value to helpers. For runtime selection, declare `dynamicServices: ['messaging']`, `dynamicServices: ['graph']` or `dynamicServices: ['timeSeries']` on this function. Deployments containing it will include every provider in the listed registry.",
+  },
   [ErrorCode.INVALID_DSL_WORKFLOW]: {
     meaning:
       'A `pikkuWorkflowFunc` body is read statically into a step graph, and this one has a shape the reader cannot follow. The diagnostic quotes the rule it broke. "Could not determine input parameter name" means the second parameter is destructured.',
-    fix: 'Take the input as a plain name (`data`), not `{ orderId }`, and read `data.orderId` in the body. Declare `const`/`let` at the top level of the body and assign inside the block. Bind a step result to one name and read its properties, rather than destructuring it. Replace try/catch around steps with `compensate` on the function, and `while`/`for` with `for..of`. Give `workflow.approval` a literal or template string as its reason. Await every workflow call. Do not move to `pikkuWorkflowComplexFunc` to escape this: it gives up the step graph.',
+    fix: 'Take the input as a plain name (`data`), not `{ orderId }`, and read `data.orderId` in the body. Declare `const`/`let` at the top level of the body and assign inside the block. Bind a step result to one name and read its properties, rather than destructuring it. Replace try/catch around steps with `compensate` on the function, and `while`/`for` with `for..of`. Give `workflow.approval` a literal or template string as its reason. Await every workflow call. Move work the graph cannot hold into a pikku function and call it as a step.',
+  },
+  [ErrorCode.SOURCE_REFERENCE_UNRESOLVED]: {
+    meaning:
+      'An import or a type in your source does not resolve, so whatever was generated from it would be `any`. This is not a full type check: only names that cannot be found are reported.',
+    fix: 'Check the spelling of the name and the path of its import, and that the package it comes from is installed.',
+  },
+  [ErrorCode.CONTRACT_TYPE_IS_LOOSE]: {
+    meaning:
+      'The input or output of a function is written as `any` or `unknown`, so nothing can validate it or generate a client for it.',
+    fix: "Describe the shape. If the data really is arbitrary, use `JSONValue` from '@pikku/core/utils', or `z.json()` in a schema.",
+  },
+  [ErrorCode.PROJECT_STRUCTURE_PROBLEM]: {
+    meaning:
+      'The project is missing something codegen or the app relies on, or two parts of it disagree: a config or package that is not there, a layout or scaffold in the wrong place, two copies of one Pikku package, or an import of a subpath a package does not export. The diagnostic starts with the id of the problem.',
+    fix: 'Do what the diagnostic says. `validate.rules` in pikku.config.json sets the severity of the scaffold ids.',
   },
   [ErrorCode.SINGLE_STEP_WORKFLOW]: {
     meaning:
-      'The workflow runs at most one RPC step and never sleeps, suspends, waits at an approval or fans out, so it buys nothing a workflow is for. A complex workflow (`pikkuWorkflowComplexFunc`, such as a harness run) is not reported: its inline steps are not in its graph.',
+      'The workflow runs at most one RPC step and never sleeps, suspends, waits at an approval or fans out, so it buys nothing a workflow is for.',
     fix: 'Call the function directly, or enqueue it on a queue worker if it must survive a restart.',
   },
   [ErrorCode.DISABLED_FUNCTION_REFERENCED]: {

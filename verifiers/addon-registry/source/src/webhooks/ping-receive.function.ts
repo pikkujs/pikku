@@ -1,5 +1,5 @@
-import { pikkuWebhookReceive } from '../../.pikku/addon/trigger/index.js'
-import { parseJson } from '../../.pikku/addon/utils/index.js'
+import { pikkuWebhookReceive } from '#pikku/addon/trigger/index.js'
+import { parseJson } from '#pikku/addon/utils/index.js'
 
 export const pingWebhookReceive = pikkuWebhookReceive({
   description: 'Reads a ping delivery into a trigger event',

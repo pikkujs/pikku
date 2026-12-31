@@ -7,7 +7,7 @@
 - [Full setup](#full-setup)
 
 ```bash
-yarn add @pikku/redis
+bun add @pikku/redis
 ```
 
 Redis-backed implementations of Pikku's core service interfaces, using
@@ -15,17 +15,19 @@ Redis-backed implementations of Pikku's core service interfaces, using
 connection — an ioredis `Redis` instance, `RedisOptions`, or a connection
 string — in its constructor. None of them need an `init()` call.
 
-| Service                   | Interface              | Purpose                                        |
-| ------------------------- | ---------------------- | ---------------------------------------------- |
-| `RedisChannelStore`       | `ChannelStore`         | WebSocket channel state persistence            |
-| `RedisEventHubStore`      | `EventHubStore`        | Event hub state persistence                    |
-| `RedisWorkflowService`    | `PikkuWorkflowService` | Workflow definition storage                    |
-| `RedisWorkflowRunService` | `WorkflowRunService`   | Workflow execution tracking                    |
-| `RedisDeploymentService`  | `DeploymentService`    | Deployment state management                    |
-| `RedisAgentRunService`    | `AgentRunService`      | Agent execution tracking                       |
-| `RedisSecretService`      | `SecretService`        | Encrypted secret storage (envelope encryption) |
-| `RedisSessionStore`       | `SessionStore`         | Persisted user sessions                        |
-| `RedisLeaseService`       | `LeaseService`         | Named leases with fencing tokens               |
+| Service                   | Interface              | Purpose                                               |
+| ------------------------- | ---------------------- | ----------------------------------------------------- |
+| `RedisClusterRelay`       | `ClusterRelay`         | Cross-node room and subscription updates over Pub/Sub |
+| `RedisChannelStore`       | `ChannelStore`         | WebSocket channel state persistence                   |
+| `RedisEventHubStore`      | `EventHubStore`        | Event hub state persistence                           |
+| `RedisWorkflowService`    | `PikkuWorkflowService` | Workflow definition storage                           |
+| `RedisWorkflowRunService` | `WorkflowRunService`   | Workflow execution tracking                           |
+| `RedisDeploymentService`  | `DeploymentService`    | Deployment state management                           |
+| `RedisAgentRunService`    | `AgentRunService`      | Agent execution tracking                              |
+| `RedisSecretService`      | `SecretService`        | Encrypted secret storage (envelope encryption)        |
+| `RedisSessionStore`       | `SessionStore`         | Persisted user sessions                               |
+| `RedisLeaseService`       | `LeaseService`         | Named leases with fencing tokens                      |
+| `RedisCacheService`       | `CacheService`         | Cache entries, each with a TTL in seconds             |
 
 There is no Redis implementation of `AgentStorageService` — AI conversation
 storage is MongoDB-only.
@@ -93,27 +95,37 @@ import {
   RedisWorkflowService,
   RedisSecretService,
 } from '@pikku/redis'
+import { pikkuPlatformServices } from '#pikku/setup'
 
-const createSingletonServices = pikkuServices(async (config) => {
-  const logger = new PinoLogger()
-
-  const channelStore = new RedisChannelStore(config.redisUrl)
-  const leaseService = new RedisLeaseService(config.redisUrl)
-  const workflowService = new RedisWorkflowService(config.redisUrl, {
+// platform-services.ts, named by the host: the core services
+export const createPlatformServices = pikkuPlatformServices(async (env) => {
+  const leaseService = new RedisLeaseService(env.REDIS_URL!)
+  const workflowService = new RedisWorkflowService(env.REDIS_URL!, {
     leaseService,
   })
-
-  const secrets = new RedisSecretService(config.redisUrl, {
-    key: config.kekPassphrase,
-  })
-
   return {
-    config,
-    logger,
-    channelStore,
+    logger: new PinoLogger(),
+    secrets: new RedisSecretService(env.REDIS_URL!, {
+      key: env.KEK_PASSPHRASE!,
+    }),
     leaseService,
     workflowService,
-    secrets,
   }
 })
+
+// services.ts: the app's own stores
+export const createSingletonServices = pikkuServices(
+  async (config, existingServices) => ({
+    config,
+    channelStore: new RedisChannelStore(config.redisUrl),
+  })
+)
 ```
+
+`logger`, `secrets`, `leaseService` and `workflowService` are
+`CoreSingletonServices` keys, so building them in `pikkuServices` is PKU726.
+`channelStore` has no core key.
+
+## `RedisCacheService`
+
+One key per entry (`<keyPrefix>:cache:<key>`) with `EX` set to the TTL in seconds (at least 60). Eviction is Redis's `maxmemory-policy`, which Pikku does not set: use `volatile-lru` (or `volatile-ttl`), so only keys with a TTL, the cache's, are evicted and never workflow, session or lease keys. `allkeys-lru` is safe only on a Redis dedicated to the cache.

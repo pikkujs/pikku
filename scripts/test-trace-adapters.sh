@@ -17,7 +17,7 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 docker run -d --rm --name "${CONTAINERS[0]}" -p "$REDIS_PORT:6379" redis:7-alpine >/dev/null || exit 1
-docker run -d --rm --name "${CONTAINERS[1]}" -p "$PG_PORT:5432" -e POSTGRES_PASSWORD=trace postgres:17-alpine >/dev/null || exit 1
+docker run -d --rm --name "${CONTAINERS[1]}" -p "$PG_PORT:5432" -e POSTGRES_PASSWORD=trace postgres:18-alpine >/dev/null || exit 1
 docker run -d --rm --name "${CONTAINERS[2]}" -p "$NATS_PORT:4222" nats:2.14.7-alpine -js >/dev/null || exit 1
 
 for _ in $(seq 1 60); do

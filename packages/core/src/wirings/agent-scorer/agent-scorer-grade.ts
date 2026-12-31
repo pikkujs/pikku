@@ -3,7 +3,7 @@ import { resolveAgentScorer } from './agent-scorer-registry.js'
 import type { ScoreJob, ScorerOutput } from './agent-scorer.types.js'
 
 /**
- * Grade one run with one scorer.
+ * Grade one run with one scorer. Invalid grades fail before persistence.
  *
  * The single path both callers take — the lane worker on live traffic and the
  * scenario grading RPC — so a scenario's grade is the same computation the
@@ -35,6 +35,12 @@ export const gradeRun = async (
   const result = scorer.score
     ? await scorer.score(input, services)
     : await runJudge(scorer, input, services.agentRunner as never)
+
+  if (!Number.isFinite(result?.score) || result.score < 0 || result.score > 1) {
+    throw new Error(
+      `Scorer '${scorerName}' must return a finite score between 0 and 1`
+    )
+  }
 
   if (options.persist) {
     if (!services.agentRunState) {

@@ -73,10 +73,10 @@ export interface PikkuCLICoreOutputFiles {
   httpMapDeclarationFile: string
   httpTypesFile: string
 
-  // Gateways
-  gatewaysWiringFile: string
-  gatewaysWiringMetaFile: string
-  gatewaysWiringMetaJsonFile: string
+  // Messaging
+  messagingWiringFile: string
+  messagingWiringMetaFile: string
+  messagingWiringMetaJsonFile: string
 
   // Channels
   channelsWiringFile: string
@@ -103,9 +103,9 @@ export interface PikkuCLICoreOutputFiles {
   meshRpcWorkersFile?: string
   meshRpcSchemasFile?: string
 
-  // wireAddon for @pikku/addon-graph (derived from scaffold.pikkuDir when scaffold.graph is enabled).
-  // Optional: left undefined when scaffold.graph is not enabled, so consumers must guard.
-  graphWiringsFile?: string
+  // wireAddon for @pikku/addon-flow (derived from scaffold.pikkuDir when scaffold.flow is enabled).
+  // Optional: left undefined when scaffold.flow is not enabled, so consumers must guard.
+  flowWiringsFile?: string
 
   // Outgoing webhook delivery worker (derived from scaffold.pikkuDir when scaffold.webhook is enabled).
   // Optional: left undefined when scaffold.webhook is not enabled, so consumers must guard.
@@ -130,6 +130,11 @@ export interface PikkuCLICoreOutputFiles {
   // CORS_ORIGINS variable + allowedOrigins helper, beside corsFile. Generated
   // when scaffold.cors or the analytics origin lock needs it.
   corsOriginsFile?: string
+  // getAttention and refreshAttention (derived from scaffold.pikkuDir when
+  // scaffold.attention is enabled).
+  attentionFunctionsFile?: string
+  // Their schemas and the refresh variables, beside attentionFunctionsFile.
+  attentionSchemasFile?: string
   // The read wire a client asks for its own flags on (derived from
   // scaffold.pikkuDir when scaffold.featureFlags is enabled).
   // Optional: left undefined when the feature is off, so consumers must guard.
@@ -138,6 +143,8 @@ export interface PikkuCLICoreOutputFiles {
   // when scaffold.otlpRuns is enabled).
   // Optional: left undefined when the feature is off, so consumers must guard.
   otlpRunsFile?: string
+  incidentsFile?: string
+  messagingFile?: string
   publicAgentFile: string
   publicAgentSchemasFile?: string
   // The admin addon wiring and the workflow-run stream route (derived from
@@ -161,13 +168,15 @@ export interface PikkuCLICoreOutputFiles {
   eventsSchemasFile?: string
 
   // Triggers
-  gatewaysTypesFile: string
+  messagingTypesFile: string
   triggersTypesFile: string
   triggersWiringFile: string
   triggersWiringMetaFile: string
   triggersWiringMetaJsonFile: string
   triggerSourcesMetaFile: string
   triggerSourcesMetaJsonFile: string
+  /** Verbose-only: the disabled triggers and listener sources the runtime meta leaves out. */
+  triggerDeclarationsMetaJsonFile: string
 
   // Schedulers
   schedulersWiringFile: string
@@ -238,6 +247,10 @@ export interface PikkuCLICoreOutputFiles {
   attentionFuncMetaFile: string
   attentionFuncMetaJsonFile: string
   attentionTypesFile: string
+
+  // Checks
+  checkTypesFile: string
+  checksMetaJsonFile: string
 
   // Harness
   harnessMetaJsonFile: string
@@ -362,7 +375,7 @@ export interface PikkuCLICoreOutputFiles {
   // Addon screens (lazy imports of each screen) — what the host imports
   screensFile: string
 
-  // Addon: definePlugin typed against the addon's functions and message keys (#pikku/screens)
+  // definePlugin typed against the package's own functions and message keys (#pikku/screens), for an addon or the main app
   pluginTypesFile: string
 
   // Host: the addons wired with ui: true and their screens (lazy imports)
@@ -385,6 +398,12 @@ export interface PikkuCLICoreOutputFiles {
 
   // Variables metadata JSON
   variablesMetaJsonFile: string
+
+  // Caches (generated CachesMap and TypedCacheService)
+  cachesFile: string
+
+  // Caches metadata JSON
+  cachesMetaJsonFile: string
 
   outgoingWebhooksFile: string
 
@@ -463,17 +482,20 @@ export type PikkuFrontendInput = {
    * share a host and cookies stay first-party. `pikku dev` deliberately
    * ignores it — a frontend dev server owns that job and proxies its API
    * calls back to pikku, which is what makes HMR work. At most one frontend
-   * may set it.
+   * may set it. `true` serves it at the root; an object changes how, and `kind`
+   * already says what is served.
    */
-  serve?: {
-    /** Where the frontend is mounted. Defaults to `/`. */
-    urlPrefix?: string
-    /**
-     * Serve `index.html` for a path under the prefix that no route and no
-     * file claimed, so the client-side router can handle it. Defaults to true.
-     */
-    spaFallback?: boolean
-  }
+  serve?:
+    | boolean
+    | {
+        /** Where the frontend is mounted. Defaults to `/`. */
+        urlPrefix?: string
+        /**
+         * Serve `index.html` for a path under the prefix that no route and no
+         * file claimed, so the client-side router can handle it. Defaults to true.
+         */
+        spaFallback?: boolean
+      }
   native?: PikkuNativeInput
 }
 
@@ -488,7 +510,7 @@ export type PikkuCLIInput = {
   $schema?: string
 
   rootDir: string
-  /** Runtime artifacts directory (dev.db, content, tmp). Resolved relative to rootDir. Defaults to <rootDir>/.pikku-runtime. */
+  /** Runtime artifacts directory (dev.db, content, tmp). Resolved relative to rootDir. Defaults to <rootDir>/.pikku-runtime. The PIKKU_RUNTIME_DIR environment variable overrides it for one run. */
   runtimeDir?: string
   /**
    * Content storage shared by every backend: one directory and one size limit,
@@ -511,10 +533,38 @@ export type PikkuCLIInput = {
    */
   main?: boolean
   ignoreFiles?: string[]
+
+  /**
+   * Fail the build (PKU494) when a function's Zod `input` holds an object other
+   * than `z.strictObject`, so a request carrying keys the schema does not declare is
+   * refused instead of having them dropped. Default false. `pikku update --update`
+   * rewrites `z.object` in the input schemas the inspector found holding one.
+   */
+  strictObjects?: boolean
   packageMappings: Record<string, string>
   addon?:
     | boolean
     | {
+        /**
+         * Where the addon has to run. `embedded`: inside an app, sharing its
+         * database. `sealed`: on its own, never inside an app. Left out,
+         * whoever installs it decides, and `pikku all` records whether it can
+         * run sealed. An addon with tables, agents, workflows, harnesses or
+         * Studio screens has to say (PKU923).
+         */
+        extension?: 'embedded' | 'sealed'
+        /**
+         * What `pikku all` cannot find itself for `sealed/`: all of the addon
+         * in one file, for a host that runs it without a network and never
+         * gives it the key. Servers are found in variables whose default is an
+         * address and in a secret's `allowedHosts`.
+         */
+        sealed?: {
+          /** Servers it may reach besides those, like `https://api.example.com`. */
+          addresses?: string[]
+          /** The one header its key goes in. Default `authorization`. */
+          keyHeader?: string
+        }
         categories?: string[]
         icon?: string
         displayName?: string
@@ -544,12 +594,13 @@ export type PikkuCLIInput = {
    * scenarios, step `template` strings, role and virtual user descriptions.
    * A BCP-47 tag; defaults to `en`.
    *
-   * It exists for the Pikku Console. That meta is the one part of a project
-   * the Console renders back to a human, so a team whose working language is
-   * German should be able to read their own Console in German without anything
-   * else about the project changing. Nothing reads it yet, so setting it does
-   * not change what the Console renders — this is the field the reader will
-   * come to.
+   * It is the language the text in code is written in, and so the base the
+   * `i18n/<locale>.json` override files sit on: the meta service returns the
+   * text in code when no locale (or this one) is asked for, and overlays
+   * `i18n/<locale>.json` per key when another is. A team whose working
+   * language is German sets `metaLocale: "de"`, writes German in code, and
+   * adds `i18n/en.json` to offer English. An `i18n/<metaLocale>.json` file is
+   * refused (PKU382), since there is nothing for it to override.
    *
    * Two things it deliberately does not do:
    *
@@ -647,19 +698,28 @@ export type PikkuCLIInput = {
     resetPasswordPath?: string
   }
 
-  /** Directory containing email templates, locales, partials, and theme.json. */
-  emailTemplatesDir?: string
-
   /** Settings for the i18n checks `pikku validate` runs. */
   i18n?: {
     /** Workspace-relative path prefixes the jsx-literal-text and jsx-literal-prop checks skip, e.g. a developer tool that is not shipped to people. */
     ignore?: string[]
   }
 
+  /** Settings that may change or go in any release. */
+  experimental?: {
+    /**
+     * Every addon wired with `wireRemoteAddon` is reached over the internet,
+     * never on the same computer. The generated `usePikkuQuery` and
+     * `usePikkuInfiniteQuery` then read them with `networkMode: 'online'`, so
+     * those reads wait while offline even when the app's `QueryClient` says
+     * `'always'`. Default false.
+     */
+    remoteAddonAlwaysRemote?: boolean
+  }
+
   /**
    * The registry `pikku all` and `pikku update` resolve versioned `wireRemoteAddon`
    * packages (`package: '@scope/name@^1.4.0'`) against. Defaults to
-   * `https://api.pikkustudio.app`.
+   * `https://api.appi.studio`.
    */
   registry?: string
 
@@ -720,19 +780,8 @@ export type PikkuCLIInput = {
   }
 
   db?: {
-    engine?: 'sqlite' | 'postgres' | 'mysql'
+    engine?: 'sqlite' | 'postgres'
     pgVersion?: number
-
-    /**
-     * A MySQL server `pikku db export` may create and drop a scratch database on.
-     *
-     * Only an addon needs it, and only one that ships `db/mysql` migrations:
-     * MySQL has no embedded engine, so publishing the schema means applying the
-     * SQL to a real server and introspecting what it made. A project consuming
-     * MySQL configures its own server through `createConfig`'s `mysqlUrl`
-     * instead, and never reads this.
-     */
-    mysqlUrl?: string
 
     /**
      * The postgres schema the generated runtime migrations create their tables
@@ -831,11 +880,6 @@ export type PikkuCLIInput = {
     >
   }
 
-  workflows?: {
-    orchestratorQueue?: string
-    workerQueue?: string
-  }
-
   /**
    * The targets a run can point at, by name. Not under `scenarios` — a scenario
    * suite is one thing that runs against an environment, and a virtual user is
@@ -905,16 +949,18 @@ export type PikkuCLIInput = {
    * suppresses the rule, `'warn'` downgrades it, `'error'` is the default for
    * the scaffold-duplicates rules (`scaffold-output-outside-scaffold-dir`,
    * `scaffold-addon-declared-twice`, `scaffold-dir-noncanonical`) and the
-   * oxlint rules (`oxlint-not-installed`, `oxlint-config-missing`,
-   * `oxlint-rule-missing`, `oxlint-type-aware-off`, `oxlint-run-failed`).
-   * Each diagnostic of the oxlint run has the id `oxlint-<plugin>-<rule>`
-   * (`oxlint-typescript-no-misused-promises`), and `oxlint-run: 'off'` skips
+   * lint rules (`lint-not-installed`, `lint-config-missing`,
+   * `lint-rule-missing`, `lint-type-aware-off`, `lint-run-failed`).
+   * Each diagnostic of the lint run has the id `lint-<plugin>-<rule>`
+   * (`lint-typescript-no-misused-promises`), and `lint-run: 'off'` skips
    * the run entirely.
    */
   validate?: {
+    /** Use platform for infrastructure that hosts apps or runs standalone. Hosted app conventions are the default. */
+    profile?: 'app' | 'platform'
     rules?: Record<string, 'off' | 'warn' | 'error'>
-    oxlint?: {
-      /** How long the type-aware oxlint run may take. Defaults to 300. */
+    lint?: {
+      /** How long the type-aware lint run may take. Defaults to 300. */
       timeoutSeconds?: number
     }
   }
@@ -926,8 +972,8 @@ export type PikkuCLIInput = {
     middlewareDir?: string
     permissionDir?: string
     pikkuDir?: string
-    /** Wire the pikku addon-graph package so pikkuWorkflowGraph can reference its native transforms like graph:editFields. */
-    graph?: boolean
+    /** Wire the Pikku addon-flow package so pikkuFlow can reference its native transforms like flow:editFields. */
+    flow?: boolean
     rpc?: PikkuScaffoldFeature
     /**
      * A typed `POST /analytics` ingest, validated against the events the app
@@ -957,6 +1003,15 @@ export type PikkuCLIInput = {
      */
     featureFlags?: PikkuScaffoldFeature
     /**
+     * Runs attention funcs: one timer that refreshes every watched widget, the
+     * `getAttention` and `refreshAttention` functions (exposed, needing a
+     * session) typed to the declared widget ids, and the
+     * `ATTENTION_CHECK_TIMEOUT_MS` and `ATTENTION_REFRESH_CONCURRENCY`
+     * variables. Without it nothing is scheduled. Turn it on in the app,
+     * whether its attention funcs are its own or come from addons.
+     */
+    attention?: PikkuScaffoldFeature
+    /**
      * The live runs of this process: `GET /otlp/runs/snapshot` and the SSE
      * stream `GET /otlp/runs/stream`, both requiring the `pikku:otlp:runs`
      * scope and answering 404 unless the process started the feed. The scaffold
@@ -964,10 +1019,19 @@ export type PikkuCLIInput = {
      * off gains no scope and no routes. Off by default, because it exposes what
      * the process is doing. `pikku dev` and `pikku serve` start the feed for a
      * project that turns it on, and skip it when telemetry is off
-     * (`PIKKU_TELEMETRY` set to `0`, `false` or `off`). The scaffold imports
-     * `@pikku/cli/otlp-runs`, so a deployed bundle should leave it off.
+     * (`PIKKU_TELEMETRY` set to `0`, `false` or `off`). The scaffold uses the injected
+     * `otlpLive` service. Standalone builds can provide it too.
      */
     otlpRuns?: PikkuScaffoldFeature
+    incidents?: PikkuScaffoldFeature<{
+      /** Permit public RPC access to scoped incident functions. Off by default. */
+      expose?: boolean
+      /** Advertise list and get operations to MCP clients. */
+      mcp?: boolean
+      /** Register separate MCP commands backed by human confirmation records. */
+      mcpCommands?: boolean
+    }>
+    messaging?: PikkuScaffoldFeature<{ mcp?: boolean }>
     /**
      * Wire `@pikku/addon-admin` and the `/workflow-run/:runId/stream` route onto
      * `admin:streamWorkflowRun`. The addon's functions are ordinary scoped RPCs,
@@ -1029,26 +1093,26 @@ export type PikkuCLIInput = {
     wiresNotDestructured?: 'off' | 'warn' | 'error'
     functionDynamicImport?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to forbid `fs` /
+     * Whether `pikku validate` requires the app's lint config to forbid `fs` /
      * `node:fs` / `fs/promises` / `fs-extra` / `graceful-fs` imports
      * (`no-restricted-imports`) and `require`
      * (`typescript/no-require-imports`) at this level. Content belongs behind
      * the `content` service: keyed, project-scoped, with signed reads and
-     * writes. A file that needs the disk is exempted in an oxlint `overrides`
+     * writes. A file that needs the disk is exempted in an bunfig.toml `overrides`
      * entry. Defaults to 'error'; set 'off' to opt out.
      */
     enforceContentService?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to forbid
+     * Whether `pikku validate` requires the app's lint config to forbid
      * any use of `process.env` (`no-restricted-properties`, which also catches
      * `{ ...process.env }` and `const { env } = process`) at this level. Use
      * the `variables` service for non-secret values and the `secrets` service
      * for secrets. Bootstrap code that needs the environment is exempted in an
-     * oxlint `overrides` entry. Defaults to 'error'; set 'off' to opt out.
+     * bunfig.toml `overrides` entry. Defaults to 'error'; set 'off' to opt out.
      */
     enforceVariablesService?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to forbid starting
+     * Whether `pikku validate` requires the app's lint config to forbid starting
      * processes: `child_process` / `node:child_process` / `execa` /
      * `cross-spawn` / `shelljs` imports (`no-restricted-imports`, type-only
      * imports allowed), `require` (`typescript/no-require-imports`) and
@@ -1058,7 +1122,7 @@ export type PikkuCLIInput = {
      */
     enforceSupervisor?: 'off' | 'warn' | 'error'
     /**
-     * Whether `pikku validate` requires the app's oxlint to forbid reading the
+     * Whether `pikku validate` requires the app's lint config to forbid reading the
      * command line: `process.argv` / `Bun.argv` / `Deno.args`
      * (`no-restricted-properties`) and `commander` / `yargs` / `minimist` /
      * `parseArgs` from `node:util` (`no-restricted-imports`) at this level.
@@ -1067,16 +1131,67 @@ export type PikkuCLIInput = {
      */
     enforceCliCommands?: 'off' | 'warn' | 'error'
     /**
-     * Opt in to the strict oxlint preset. While true, `pikku validate`
-     * requires the app's oxlint to enforce it: at `error`
+     * Whether `pikku validate` requires the app's lint config to reject
+     * `executeTakeFirst()` followed by `if (!row) throw ...`, in favour of
+     * `executeTakeFirstOrThrow(() => ...)`
+     * (`pikku/prefer-execute-take-first-or-throw`, from the
+     * `@pikku/cli/lint` plugin) at this level.
+     * Defaults to 'error'; set 'off' to opt out.
+     */
+    enforceThrowingQueries?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's lint config to reject a bare
+     * `new Error` thrown from a function, which reaches the caller as a 500
+     * (`pikku/no-plain-error`) at this level. Defaults to 'error'; set 'off'
+     * to opt out.
+     */
+    enforceTypedErrors?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's lint config to reject
+     * `ForbiddenError` thrown in a function body instead of a `permissions`
+     * check (`pikku/no-forbidden-in-function`) at this level. Defaults to
+     * 'error'; set 'off' to opt out.
+     */
+    enforcePermissionGate?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's lint config to reject
+     * `if (!session) throw ...` in a `pikkuFunc`, which always has a session
+     * (`pikku/no-session-guard`) at this level. Defaults to 'error'; set
+     * 'off' to opt out.
+     */
+    enforceNoSessionGuard?: 'off' | 'warn' | 'error'
+    /** Use const arrows for exported functions and blank lines between adjacent functions and callback steps. Defaults to 'error'. */
+    enforceFunctionStyle?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's lint config to reject a control
+     * made by hand (`<button>`, `<input>`, `<select>`, `<table>` and the like)
+     * instead of taken from the component library (`pikku/no-raw-control`),
+     * unless an `own-part: <reason>` comment above it says why, and to reject
+     * such a comment that excuses nothing (`pikku/no-idle-own-part`), at this
+     * level. Defaults to 'error'; set 'off' to opt out.
+     */
+    enforceBlocks?: 'off' | 'warn' | 'error'
+    /**
+     * Whether `pikku validate` requires the app's lint config to reject an element
+     * with a `className` or `style` of its own, and a library component whose
+     * look is changed through one (`pikku/no-own-look`), unless an
+     * `own-part: <reason>` comment above it says why, at this level. Defaults
+     * to 'warn'; set 'off' to opt out.
+     */
+    enforceBlockLook?: 'off' | 'warn' | 'error'
+    /**
+     * Opt in to the strict lint preset. While true, `pikku validate`
+     * requires the app's lint config to enforce it: at `error`
      * `typescript/no-floating-promises`, `no-misused-promises`,
      * `await-thenable`, `only-throw-error`, `eqeqeq`, `no-new-func`,
      * `no-throw-literal`, `prefer-promise-reject-errors`, `ban-ts-comment`,
-     * `consistent-type-imports`, `import/no-cycle` and
+     * `no-explicit-any`, `consistent-type-imports`, `import/no-cycle` and
      * `unicorn/no-process-exit`; at least `warn` `no-await-in-loop`,
-     * `typescript/no-unsafe-type-assertion`, `no-explicit-any`,
-     * `no-non-null-assertion`, `no-console`, `switch-exhaustiveness-check`
-     * and `no-shadow`. `pikku enable oxlint --strict` writes the rules and
+     * `typescript/no-unsafe-type-assertion`, `no-non-null-assertion`,
+     * `no-console`, `switch-exhaustiveness-check` and `no-shadow`. Without it
+     * validate still requires `no-misused-promises`, `no-floating-promises`,
+     * `no-empty`, `ban-ts-comment`, `no-explicit-any` and
+     * `unicorn/no-abusive-eslint-disable` at `error`. `pikku enable lint --strict` writes the rules and
      * sets this key. Defaults to false.
      */
     strict?: boolean
@@ -1097,6 +1212,16 @@ export type PikkuCLIInput = {
      * `pikku validate` rather than by codegen.
      */
     coreImport?: 'off' | 'warn' | 'error'
+    /**
+     * Flag `setTimeout` and `setInterval` (also as `globalThis.`/`window.`
+     * calls, and any `node:timers` or `timers/promises` import) in app source
+     * as PKU731. A serverless function stops after
+     * the event that woke it, so a timer never fires or keeps state alive
+     * across requests. It reads the files the inspector reads (`ignoreFiles`
+     * applies); tests and `.tsx` are skipped. Defaults to 'error'; set 'off' for
+     * a Node-only app. Evaluated by `pikku validate`, not by codegen.
+     */
+    timers?: 'off' | 'warn' | 'error'
   }
 
   /**
@@ -1114,12 +1239,6 @@ export type PikkuCLIInput = {
      * that a function gates its callers in its own body.
      */
     permissionsInBody?: boolean
-    /**
-     * Permits `pikkuWorkflowComplexFunc`, whose inline steps cannot be
-     * serialized into the workflow graph — so they cannot be replayed,
-     * migrated across a definition change, or shown in the console.
-     */
-    complexWorkflows?: boolean
   }
 
   addonMetaJsonFile?: string
@@ -1155,8 +1274,16 @@ export type PikkuCLIInput = {
      */
     mangleIdentifiers?: boolean
     /**
-     * Which bundler builds the deployment units. 'auto' (the default) picks
-     * Bun.build under bun and esbuild otherwise. Pin it to 'esbuild' where a
+     * Keep each lazily imported module (`await import('./x.js')`) in its own
+     * file, so a server only holds in memory the code it has used. Defaults to
+     * false, which bundles everything into one `bundle.js`. The extra files are
+     * named `bundle.chunk-*.js` and must be shipped beside `bundle.js`. Only
+     * the standalone provider splits; the others keep one file.
+     */
+    splitting?: boolean
+    /**
+     * Which bundler builds the deployment units. 'auto' (the default) and
+     * 'bun' use Bun.build. Pin it to 'esbuild' where a
      * Bun.build output misbehaves at runtime.
      */
     bundler?: 'auto' | 'bun' | 'esbuild'
@@ -1302,8 +1429,13 @@ export type PikkuClientSdkFiles = {
  * Everything the loader resolves on top of `PikkuCLIInput`: generated-file
  * paths, CLI flags that leak into the config object, and derived values.
  */
-export type PikkuCLIConfig = Omit<PikkuCLIInput, 'environments'> &
+export type PikkuCLIConfig = Omit<
+  PikkuCLIInput,
+  'environments' | 'frontends' | 'runtimeDir'
+> &
   PikkuCLICoreOutputFiles & {
+    /** The runtime directory, absolute: PIKKU_RUNTIME_DIR, else the config's runtimeDir, else <rootDir>/.pikku-runtime. */
+    runtimeDir: string
     environments?: Record<string, PikkuEnvironment>
     clientFiles?: PikkuClientSdkFiles
     filters: InspectorFilters

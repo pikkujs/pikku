@@ -1,20 +1,20 @@
 ---
 type: decision
 title: An in-memory wire service has its own services subpath, never the services barrel
-description: InMemoryWorkflowService, InMemoryQueueService, InMemoryTriggerService and LocalGatewayService each reach their wire's runtime, so each is a @pikku/core/services/* subpath and the barrel stays at interfaces and light implementations
+description: InMemoryWorkflowService, InMemoryQueueService, InMemoryTriggerService and LocalMessagingService each reach their wire's runtime, so each is a @pikku/core/services/* subpath and the barrel stays at interfaces and light implementations
 tags: core, services
 ---
 
 # An in-memory wire service has its own services subpath
 
 `InMemoryWorkflowService`, `InMemoryQueueService`, `InMemoryTriggerService` and
-`LocalGatewayService` are exported from `@pikku/core/services/in-memory-workflow`,
-`/in-memory-queue`, `/in-memory-trigger` and `/local-gateway`, not from
+`LocalMessagingService` are exported from `@pikku/core/services/in-memory-workflow`,
+`/in-memory-queue`, `/in-memory-trigger` and `/local-messaging`, not from
 `@pikku/core/services`. Their sources live with their wire
 (`src/wirings/<wire>/`), because each one extends or calls that wire's runtime.
 
 Re-exported from the barrel, they made `@pikku/core/services` load 102 modules,
-the workflow, queue, trigger and gateway runtimes among them, for an app that
+the workflow, queue, trigger and messaging runtimes among them, for an app that
 only wanted a logger. An unbundled deploy loads whatever the import graph names.
 
 They are subpaths of `services`, not of the wire (`@pikku/core/queue`), because

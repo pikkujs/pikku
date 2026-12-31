@@ -110,6 +110,34 @@ describe('S3Content visibility', () => {
     )
   })
 
+  test('file info reads size and date from the listing and guesses the type', async () => {
+    const sent: any[] = []
+    ;(s3 as any).s3.send = async (c: any) => {
+      sent.push(c.input)
+      return {
+        Contents: [
+          {
+            Key: 'docs/p/a.png',
+            Size: 12,
+            LastModified: new Date('2026-02-03T04:05:06.000Z'),
+          },
+          { Key: 'docs/p/blob', Size: 3 },
+        ],
+        IsTruncated: false,
+      }
+    }
+    assert.deepEqual(await s3.listFileInfoByPrefix('docs', 'p/'), [
+      {
+        key: 'p/a.png',
+        size: 12,
+        lastModified: '2026-02-03T04:05:06.000Z',
+        contentType: 'image/png',
+      },
+      { key: 'p/blob', size: 3, lastModified: '1970-01-01T00:00:00.000Z' },
+    ])
+    assert.equal(sent[0].Prefix, 'docs/p/')
+  })
+
   test('list and delete by prefix stay inside the logical bucket', async () => {
     const sent: any[] = []
     ;(s3 as any).s3.send = async (c: any) => {

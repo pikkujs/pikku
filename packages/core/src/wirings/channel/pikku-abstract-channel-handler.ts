@@ -4,7 +4,7 @@ import type {
   PikkuChannelHandler,
 } from './channel.types.js'
 import { channelRemote, releaseChannelHostRPC } from './channel-host-rpc.js'
-import { outgoingTraceparent, type TraceContext } from '../../trace.js'
+import type { TraceContext } from '../../trace.js'
 
 /**
  * Base class for a runtime's {@link PikkuChannelHandler}. A runtime implements `send` and `sendBinary`; this builds the {@link PikkuChannel} on top, with in-memory state and `remote`.
@@ -52,7 +52,7 @@ export abstract class PikkuAbstractChannelHandler<
             this.getChannel(),
             funcName,
             data,
-            outgoingTraceparent(this)
+            this.trace
           ),
       }
     }

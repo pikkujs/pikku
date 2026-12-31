@@ -459,3 +459,29 @@ describe('CloudflareProviderAdapter container server lifecycle', () => {
     )
   })
 })
+
+describe('CloudflareProviderAdapter cache', () => {
+  const withCache = {
+    ...(ctx as { unit: object }),
+    unit: {
+      ...(unit as object),
+      services: [{ capability: 'kv', sourceServiceName: 'cache' }],
+    },
+  } as never
+
+  test('a unit using cache builds a KV cache from the binding', () => {
+    const source = new CloudflareProviderAdapter({}).generateEntrySource(
+      withCache
+    )
+    assert.match(source, /import \{ CloudflareKVCacheService \}/)
+    assert.match(
+      source,
+      /if \(env\.KV\) services\.cache = new CloudflareKVCacheService\(env\.KV as KVNamespace\)/
+    )
+  })
+
+  test('a unit with only the browser service does not', () => {
+    const source = new CloudflareProviderAdapter({}).generateEntrySource(ctx)
+    assert.doesNotMatch(source, /CloudflareKVCacheService/)
+  })
+})

@@ -1,12 +1,12 @@
 {
   "name": "@pikku/cli",
-  "version": "0.12.221",
+  "version": "0.12.238",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
     "directory": "packages/cli"
   },
-  "description": "Pikku CLI — code generation, dev server, migrations and deployment",
+  "description": "Pikku CLI \u2014 code generation, dev server, migrations and deployment",
   "author": "yasser.fadl@gmail.com",
   "license": "AGPL-3.0-only",
   "imports": {
@@ -32,85 +32,81 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.96",
-    "@ai-sdk/openai-compatible": "^3.0.71",
-    "@electric-sql/pglite": "0.5.10",
-    "@electric-sql/pglite-pgvector": "0.0.11",
+    "@ai-sdk/openai": "^4.0.138",
+    "@ai-sdk/openai-compatible": "^3.0.107",
+    "@ast-grep/napi": "^0.51.4",
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-pgvector": "0.1.3",
     "@faker-js/faker": "^10.6.0",
-    "@jridgewell/trace-mapping": "^0.3.31",
-    "@pikku/ai-vercel": "^0.12.17",
-    "@pikku/better-auth": "^0.12.67",
-    "@pikku/bun-server": "^0.12.18",
-    "@pikku/code-edit": "^0.12.14",
-    "@pikku/core": "^0.12.166",
-    "@pikku/deploy": "^0.12.25",
-    "@pikku/deploy-cloudflare": "^0.12.25",
-    "@pikku/deploy-standalone": "^0.12.36",
-    "@pikku/fetch": "^0.12.16",
-    "@pikku/harness": "^0.12.1",
-    "@pikku/inspector": "^0.12.126",
-    "@pikku/jose": "^0.12.11",
-    "@pikku/inspector-go": "^0.12.21",
-    "@pikku/knowledge": "^0.12.23",
-    "@pikku/kysely": "^0.13.48",
-    "@pikku/kysely-mysql": "^0.12.31",
-    "@pikku/kysely-postgres": "^0.12.33",
-    "@pikku/kysely-sqlite": "^0.12.20",
-    "@pikku/migrator-sql": "^0.12.13",
-    "@pikku/n8n-import": "^0.0.12",
-    "@pikku/node-http-server": "^0.12.22",
+    "@pikku/ai-vercel": "^0.12.18",
+    "@pikku/better-auth": "^0.12.74",
+    "@pikku/bun-server": "^0.12.21",
+    "@pikku/code-edit": "^0.12.19",
+    "@pikku/core": "^0.12.180",
+    "@pikku/deploy": "^0.12.30",
+    "@pikku/deploy-cloudflare": "^0.12.27",
+    "@pikku/deploy-standalone": "^0.12.41",
+    "@pikku/fetch": "^0.12.18",
+    "@pikku/harness": "^0.12.7",
+    "@pikku/inspector": "^0.12.139",
+    "@pikku/inspector-go": "^0.12.32",
+    "@pikku/inspector-rs": "^0.12.11",
+    "@pikku/jose": "^0.12.13",
+    "@pikku/knowledge": "^0.12.26",
+    "@pikku/kysely": "^0.13.58",
+    "@pikku/kysely-postgres": "^0.12.37",
+    "@pikku/kysely-sqlite": "^0.12.22",
+    "@pikku/migrator-sql": "^0.12.15",
+    "@pikku/n8n-import": "^0.0.15",
     "@pikku/openapi-parser": "^0.12.28",
-    "@pikku/queue-nats": "^0.12.9",
-    "@pikku/schedule": "^0.12.13",
-    "@pikku/skills": "^0.12.82",
-    "@pikku/test": "^0.12.1",
-    "@pikku/websocket": "^0.12.7",
+    "@pikku/queue-nats": "^0.12.12",
+    "@pikku/schedule": "^0.12.17",
+    "@pikku/skills": "^0.12.98",
+    "@pikku/test": "^0.12.10",
+    "@pikku/websocket": "^0.12.10",
     "@stryker-mutator/instrumenter": "10.1.1",
     "@types/cookie": "^1.0.0",
     "@types/json-schema": "^7.0.15",
-    "ai": "^7.0.143",
+    "ai": "^7.1.10",
     "chalk": "^6.0.1",
-    "chokidar": "^5.0.0",
+    "chokidar": "^6.0.1",
     "esbuild": "~0.28.2",
-    "giget": "^3.3.1",
+    "giget": "^3.3.2",
     "istanbul-lib-instrument": "^6.0.3",
     "jpeg-js": "^0.4.4",
     "json-schema-faker": "^0.5.9",
-    "kysely": "^0.29.6",
-    "mysql2": "^3.24.6",
+    "kysely": "^0.29.10",
     "open": "^11.0.4",
     "openapi-types": "^12.1.3",
-    "path-to-regexp": "^8.4.2",
+    "path-to-regexp": "^9.0.1",
     "pg": "^8.23.1",
     "pngjs": "^7.0.0",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
+    "smol-toml": "^1.4.2",
     "sqlite-vec": "0.1.9",
     "tinyglobby": "^0.2.17",
-    "tsx": "^4.23.15",
     "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@pikku/otel": "^0.0.2"
   },
   "peerDependencies": {
-    "@pikku/playwright": "^0.12.91",
-    "@pikku/ws": "^0.12.12",
-    "better-auth": "^1.7.5",
-    "ws": "^8.21.3"
+    "@pikku/playwright": "^0.12.92",
+    "better-auth": "^1.7.29"
   },
   "devDependencies": {
     "@pikku/addon-changes-cli": "workspace:*",
     "@pikku/addon-cloud-cli": "workspace:*",
-    "@pikku/playwright": "^0.12.91",
-    "@pikku/ws": "^0.12.12",
-    "@playwright/test": "^1.64.1",
+    "@pikku/playwright": "^0.12.92",
+    "@playwright/test": "^1.66.0",
     "@standard-schema/spec": "^1.1.0",
     "@types/istanbul-lib-instrument": "^1.7.8",
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/pngjs": "^6.0.5",
     "@types/semver": "^7.8.0",
     "@types/ws": "^8",
-    "ts-json-schema-generator": "2.9.1-next.18",
-    "ws": "^8.22.0"
+    "ts-json-schema-generator": "2.10.0",
+    "ws": "^8.23.3"
   },
   "files": [
     "dist",
@@ -122,14 +118,14 @@
     "!dist/bin/pikku-bin.mjs"
   ],
   "engines": {
-    "node": ">=24"
+    "bun": ">=1.5.0"
   },
   "exports": {
     ".": "./dist/bin/pikku.js",
+    "./check": "./dist/src/checks/index.js",
     "./validate": "./dist/src/functions/validate/validate-registry.js",
     "./server/spawn-dev-server": "./dist/src/server/spawn-dev-server.js",
     "./server/server-ready": "./dist/src/server/server-ready.js",
-    "./otlp-runs": "./dist/src/functions/wirings/otlp/register-otlp-runs.js",
     "./utils/virtual-user-signer": "./dist/src/utils/virtual-user-signer.js",
     "./surface.json": "./surface.json",
     "./addon-support/pages": {
@@ -157,19 +153,19 @@
       "import": "./dist/src/cloud-client.js",
       "default": "./dist/src/cloud-client.js"
     },
+    "./lint": "./dist/src/lint/plugin.js",
+    "./vite": {
+      "types": "./dist/src/own-parts-vite.d.ts",
+      "import": "./dist/src/own-parts-vite.js",
+      "default": "./dist/src/own-parts-vite.js"
+    },
     "./package.json": "./package.json"
   },
   "peerDependenciesMeta": {
     "@pikku/playwright": {
       "optional": true
     },
-    "@pikku/ws": {
-      "optional": true
-    },
     "better-auth": {
-      "optional": true
-    },
-    "ws": {
       "optional": true
     }
   }

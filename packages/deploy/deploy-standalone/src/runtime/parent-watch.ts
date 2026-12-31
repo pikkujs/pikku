@@ -17,7 +17,11 @@ export type ParentWatchOptions = {
   env?: Record<string, string | undefined>
   /** Probe for whether a pid is still running. Defaults to signal 0. */
   isAlive?: (pid: number) => boolean
-  /** Run when the parent is found to be gone. Defaults to exiting cleanly. */
+  /**
+   * Run when the parent is found to be gone. Defaults to
+   * {@link shutDownGracefully}: SIGTERM to ourselves, with a forced exit if
+   * the shutdown hangs.
+   */
   onOrphaned?: () => void
   intervalMs?: number
 }
@@ -53,8 +57,66 @@ const parsePid = (raw: string | undefined): number | undefined => {
   return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined
 }
 
+export type GracefulShutdownOptions = {
+  /**
+   * Raises SIGTERM on this process. Defaults to `process.kill` on POSIX. On
+   * Windows a SIGTERM sent with `process.kill` ends the target abruptly and
+   * no handler runs, so there it calls the SIGTERM listeners directly and
+   * exits when there are none.
+   */
+  raise?: () => void
+  /** Ends the process. Defaults to `process.exit`. */
+  exit?: (code: number) => void
+  /** Schedules the forced exit. Defaults to `setTimeout`. */
+  setTimer?: (run: () => void, ms: number) => unknown
+  /** How long the normal shutdown gets before the process is forced out. */
+  forceExitAfterMs?: number
+}
+
+const raiseSigterm = (exit: (code: number) => void) => {
+  if (process.platform !== 'win32') {
+    process.kill(process.pid, 'SIGTERM')
+    return
+  }
+  if (process.listenerCount('SIGTERM') === 0) {
+    exit(0)
+    return
+  }
+  process.emit('SIGTERM', 'SIGTERM')
+}
+
 /**
- * Exit when the process that spawned us does.
+ * Builds an orphan handler that stops the server the way a signal from the
+ * shell would, so the entry's signal handler runs the lifecycle `beforeStop`
+ * hooks and stops singleton services. Calling `process.exit` directly skips
+ * all of that, and anything the server spawned — a queue, a database, a
+ * child app — is left running after the desktop app is gone.
+ *
+ * If the shutdown hangs, or nothing handles SIGTERM, the process is forced
+ * out once `forceExitAfterMs` has passed. That timer is unref-ed so it never
+ * holds open a process that has already finished stopping.
+ */
+export const shutDownGracefully = (
+  options: GracefulShutdownOptions = {}
+): (() => void) => {
+  const exit = options.exit ?? ((code) => process.exit(code))
+  const raise = options.raise ?? (() => raiseSigterm(exit))
+  const setTimer = options.setTimer ?? setTimeout
+  const forceExitAfterMs = options.forceExitAfterMs ?? 10_000
+
+  return () => {
+    const timer = setTimer(() => exit(0), forceExitAfterMs)
+    ;(timer as { unref?: () => unknown } | undefined)?.unref?.()
+    try {
+      raise()
+    } catch {
+      exit(0)
+    }
+  }
+}
+
+/**
+ * Stop when the process that spawned us does.
  *
  * Tauri kills its sidecar on a clean exit, but a hard crash of the shell never
  * runs that path. An orphaned pikku server keeps the SQLite file open, and the
@@ -71,7 +133,7 @@ export const watchParentProcess = (
 ): ParentWatch => {
   const env = options.env ?? process.env
   const isAlive = options.isAlive ?? defaultIsAlive
-  const onOrphaned = options.onOrphaned ?? (() => process.exit(0))
+  const onOrphaned = options.onOrphaned ?? shutDownGracefully()
   const intervalMs = options.intervalMs ?? 1_000
 
   const parentPid = parsePid(env[PARENT_PID_ENV])

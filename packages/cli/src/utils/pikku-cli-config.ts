@@ -18,6 +18,10 @@ import {
   resolveScaffoldFeature,
 } from './resolve-scaffold-feature.js'
 import type { CLILogger } from '../services/cli-logger.service.js'
+import {
+  LocalVariablesService,
+  type VariablesService,
+} from '@pikku/core/services'
 import { setScaffoldWriteGuard } from './file-writer.js'
 import {
   ROOT_CONFIG_ENV,
@@ -28,10 +32,12 @@ import {
   defaultScaffoldDir,
 } from './project-packages.js'
 import { PikkuCLIConfigError } from './pikku-cli-config-error.js'
+import { assertAddonScaffoldsNothing } from './assert-addon-scaffolds-nothing.js'
 import { assertKnownConfigKeys } from './config-keys.js'
 import { assertContentConfig } from './content-buckets.js'
 import { normalizeEnvironments } from './normalize-environments.js'
 import { DEFAULT_ADDON_REGISTRY } from './remote-addon-sync.js'
+import { byName } from './by-name.js'
 
 // Frontend glue a person still places in the frontend's own source. The
 // clients themselves are SDK outputs and not config keys (REMOVED_CLIENT_FILES).
@@ -45,19 +51,28 @@ const CLIENT_FILE_KEYS = [
   'tanstackStartFile',
 ] as const
 
+export const DEFAULT_IGNORE_FILES = [
+  '**/*.test.ts',
+  '**/*.spec.ts',
+  '**/node_modules/**',
+  '**/dist/**',
+]
+
 export const getPikkuCLIConfig = async (
   logger: CLILogger,
   configFile: string | undefined = undefined,
   requiredFields: Array<keyof PikkuCLIConfig>,
   exitProcess: boolean = false,
-  outDirOverride?: string
+  outDirOverride?: string,
+  variables: VariablesService = new LocalVariablesService()
 ): Promise<PikkuCLIConfig> => {
   const config = await _getPikkuCLIConfig(
     logger,
     configFile,
     requiredFields,
     exitProcess,
-    outDirOverride
+    outDirOverride,
+    variables
   )
   return config
 }
@@ -76,7 +91,8 @@ export const tryGetPikkuCLIConfig = async (
   logger: CLILogger,
   configFile: string | undefined = undefined,
   requiredFields: Array<keyof PikkuCLIConfig>,
-  outDirOverride?: string
+  outDirOverride?: string,
+  variables?: VariablesService
 ): Promise<PikkuCLIConfig | null> => {
   const resolved = configFile ?? (await findConfigFileOrNull())
   if (!resolved) {
@@ -87,7 +103,8 @@ export const tryGetPikkuCLIConfig = async (
     resolved,
     requiredFields,
     false,
-    outDirOverride
+    outDirOverride,
+    variables
   )
 }
 
@@ -95,7 +112,8 @@ export async function findConfigFileOrNull(): Promise<string | null> {
   let dir = process.cwd()
   const { root } = parsePath(dir)
   while (true) {
-    const files = await readdir(dir)
+    // The first match wins, so two config files must not be a coin toss.
+    const files = (await readdir(dir)).sort()
     const match = files.find((f) => /pikku\.config\.(ts|js|json)$/.test(f))
     if (match) return join(dir, match)
     // Stop if we've reached the git repo root or the filesystem root
@@ -125,7 +143,7 @@ export async function findConfigFilesBelow(
   const walk = async (dir: string, level: number): Promise<void> => {
     let entries
     try {
-      entries = await readdir(dir, { withFileTypes: true })
+      entries = (await readdir(dir, { withFileTypes: true })).sort(byName)
     } catch {
       return
     }
@@ -261,15 +279,21 @@ export const resolveFrontends = (
     const { serve, ...rest } = frontend
     let resolvedServe: { urlPrefix: string; spaFallback: boolean } | undefined
     if (serve) {
-      const urlPrefix = serve.urlPrefix ?? '/'
+      const options = serve === true ? {} : serve
+      const urlPrefix = options.urlPrefix ?? '/'
       if (!urlPrefix.startsWith('/')) {
         throw new PikkuCLIConfigError(
           `frontends.${name}.serve.urlPrefix must start with "/" — got "${urlPrefix}"`
         )
       }
+      if (frontend.kind === 'ssr' && urlPrefix !== '/') {
+        throw new PikkuCLIConfigError(
+          `frontends.${name}.serve.urlPrefix must be "/" for a frontend of kind "ssr", which renders every unclaimed path — got "${urlPrefix}"`
+        )
+      }
       resolvedServe = {
         urlPrefix: urlPrefix === '/' ? '/' : urlPrefix.replace(/\/+$/, ''),
-        spaFallback: serve.spaFallback ?? true,
+        spaFallback: options.spaFallback ?? true,
       }
       served.push(name)
     }
@@ -369,6 +393,7 @@ const PROJECT_DEPLOY_KEYS = [
   'target',
   'serverlessIncompatible',
   'mangleIdentifiers',
+  'splitting',
   'bundler',
 ]
 const BACKEND_DEPLOY_KEYS = ['provider', 'target', 'grouping', 'embed']
@@ -513,10 +538,12 @@ const assertBackendsDeclared = (
   assertMetaLocaleNotSpelledLocale(config)
   assertKnownConfigKeys(config, file)
   assertContentConfig(config, file)
+  assertAddonScaffoldsNothing(config, file)
 
   // An addon is a package other projects wire, not a server; it builds no backend.
   // A main or addon package of a root project is run for that root,
   // which builds the backends from what they generate.
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   if (config.addon || process.env.PIKKU_PACKAGE_PASS === '1') {
     return
   }
@@ -579,6 +606,7 @@ type MainPass = { mainDir: string; rootConfigFile: string }
 const resolveMainPass = async (
   configFile: string
 ): Promise<MainPass | undefined> => {
+  // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
   const rootConfigFile = process.env[ROOT_CONFIG_ENV]
   if (!rootConfigFile) return undefined
   const own = JSON.parse(await readFile(configFile, 'utf-8'))
@@ -610,7 +638,8 @@ const _getPikkuCLIConfig = async (
   configFile: string | undefined = undefined,
   requiredFields: Array<keyof PikkuCLIConfig>,
   exitProcess: boolean = false,
-  outDirOverride?: string
+  outDirOverride?: string,
+  variables: VariablesService = new LocalVariablesService()
 ): Promise<PikkuCLIConfig> => {
   configFile = resolve(configFile ?? (await findConfigFile()))
 
@@ -631,6 +660,18 @@ const _getPikkuCLIConfig = async (
     const addonPackages = orderAddonPackages(workspace.addons, configFile)
     const mainPackage = workspace.main
     if (mainPass) assertMainPassIsRootMain(mainPass, mainPackage, configFile)
+    // The runtime directory: the PIKKU_RUNTIME_DIR variable for this run, else
+    // the config's runtimeDir, else .pikku-runtime. A host that keeps one
+    // project's data outside its checkout (a home directory per user, say)
+    // cannot write that path into a committed pikku.config.json. A relative
+    // value is resolved against rootDir with the other *Dir keys below. The
+    // variables service parses JSON-looking values, so a numeric directory
+    // name comes back as a number: hence String().
+    const runtimeDirVariable = await variables.get('PIKKU_RUNTIME_DIR')
+    const runtimeDir =
+      (runtimeDirVariable == null ? '' : String(runtimeDirVariable).trim()) ||
+      config.runtimeDir ||
+      '.pikku-runtime'
     const result: PikkuCLIConfig = {
       ...(config as unknown as PikkuCLIConfig),
       // The main package's pass is the root project read from the main
@@ -642,19 +683,17 @@ const _getPikkuCLIConfig = async (
         config,
         `${configDir}/pikku.config.json`
       ),
-      outDir: join(mainPass?.mainDir ?? configDir, '.pikku'),
+      // One generated tree per project: the main package's when it has one,
+      // for the root run and the main pass alike.
+      outDir: join(mainPackage?.dir ?? configDir, '.pikku'),
       configDir,
       configPath: configFile,
       packageMappings: config.packageMappings || {},
       rootDir,
+      runtimeDir,
       sourceDirs: mainPass ? [mainPackage!.entry] : projectSourceDirs(rootDir),
       registry: config.registry ?? DEFAULT_ADDON_REGISTRY,
-      ignoreFiles: config.ignoreFiles ?? [
-        '**/*.test.ts',
-        '**/*.spec.ts',
-        '**/node_modules/**',
-        '**/dist/**',
-      ],
+      ignoreFiles: config.ignoreFiles ?? DEFAULT_IGNORE_FILES,
       schema: {
         additionalProperties: false,
         supportsImportAttributes: true,
@@ -795,27 +834,31 @@ const _getPikkuCLIConfig = async (
       result.httpTypesFile = join(httpDir, 'pikku-http-types.gen.ts')
     }
 
-    // Gateways
-    const gatewayDir = join(result.outDir, 'gateway')
-    if (!result.gatewaysTypesFile) {
-      result.gatewaysTypesFile = join(gatewayDir, 'pikku-gateway-types.gen.ts')
-    }
-    if (!result.gatewaysWiringFile) {
-      result.gatewaysWiringFile = join(
-        gatewayDir,
-        'pikku-gateway-wirings.gen.ts'
+    // Messaging
+    const messagingDir = join(result.outDir, 'messaging')
+    if (!result.messagingTypesFile) {
+      result.messagingTypesFile = join(
+        result.outDir,
+        'messaging',
+        'pikku-messaging-types.gen.ts'
       )
     }
-    if (!result.gatewaysWiringMetaFile) {
-      result.gatewaysWiringMetaFile = join(
-        gatewayDir,
-        'pikku-gateway-wirings-meta.gen.ts'
+    if (!result.messagingWiringFile) {
+      result.messagingWiringFile = join(
+        messagingDir,
+        'pikku-messaging-wirings.gen.ts'
       )
     }
-    if (!result.gatewaysWiringMetaJsonFile) {
-      result.gatewaysWiringMetaJsonFile = join(
-        gatewayDir,
-        'pikku-gateway-wirings-meta.gen.json'
+    if (!result.messagingWiringMetaFile) {
+      result.messagingWiringMetaFile = join(
+        messagingDir,
+        'pikku-messaging-wirings-meta.gen.ts'
+      )
+    }
+    if (!result.messagingWiringMetaJsonFile) {
+      result.messagingWiringMetaJsonFile = join(
+        messagingDir,
+        'pikku-messaging-wirings-meta.gen.json'
       )
     }
 
@@ -907,13 +950,12 @@ const _getPikkuCLIConfig = async (
     // pointed at one unit's `.pikku`. It needs the `.pikku` artifacts and
     // nothing else — the scaffold is project source, and regenerating it under
     // a redirected outDir rewrites the developer's imports to point inside
-    // `.deploy/`. Read straight from the environment rather than through the
-    // variables service: that service JSON-parses, so `'1'` arrives as the
-    // number 1 and every `=== '1'` check against it silently never matched.
+    // `.deploy/`. The variables service JSON-parses, so `'1'` arrives as the
+    // number 1: compared through String().
+    const deployCodegen =
+      String(await variables.get('PIKKU_DEPLOY_CODEGEN')) === '1'
     setScaffoldWriteGuard(
-      process.env.PIKKU_DEPLOY_CODEGEN === '1'
-        ? resolvedScaffoldDir
-        : undefined,
+      deployCodegen ? resolvedScaffoldDir : undefined,
       result.outDir
     )
 
@@ -929,7 +971,10 @@ const _getPikkuCLIConfig = async (
       analytics: 'analyticsFile',
       cors: 'corsFile',
       featureFlags: 'featureFlagsFile',
+      attention: 'attentionFunctionsFile',
       otlpRuns: 'otlpRunsFile',
+      incidents: 'incidentsFile',
+      messaging: 'messagingFile',
       agent: 'publicAgentFile',
       admin: 'adminFunctionsFile',
       scenarios: 'scenariosFunctionsFile',
@@ -967,11 +1012,11 @@ const _getPikkuCLIConfig = async (
         'rpc-mesh.schemas.gen.ts'
       )
     }
-    if (result.scaffold?.graph && !result.graphWiringsFile) {
-      result.graphWiringsFile = join(
+    if (result.scaffold?.flow && !result.flowWiringsFile) {
+      result.flowWiringsFile = join(
         resolvedScaffoldDir,
-        'graph',
-        'graph.wirings.gen.ts'
+        'flow',
+        'flow.wirings.gen.ts'
       )
     }
     if (result.scaffold?.webhook && !result.webhookWorkersFile) {
@@ -1043,11 +1088,39 @@ const _getPikkuCLIConfig = async (
         'analytics-origin.gen.ts'
       )
     }
+    if (result.scaffold?.attention && !result.attentionFunctionsFile) {
+      result.attentionFunctionsFile = join(
+        resolvedScaffoldDir,
+        'attention',
+        'attention.gen.ts'
+      )
+    }
+    // Beside the functions: the generated import reaches it as a sibling.
+    if (result.scaffold?.attention && result.attentionFunctionsFile) {
+      result.attentionSchemasFile = join(
+        dirname(result.attentionFunctionsFile),
+        'attention.schemas.gen.ts'
+      )
+    }
     if (result.scaffold?.featureFlags && !result.featureFlagsFile) {
       result.featureFlagsFile = join(
         resolvedScaffoldDir,
         'feature-flags',
         'feature-flags.gen.ts'
+      )
+    }
+    if (result.scaffold?.incidents && !result.incidentsFile) {
+      result.incidentsFile = join(
+        resolvedScaffoldDir,
+        'incidents',
+        'incidents.gen.ts'
+      )
+    }
+    if (result.scaffold?.messaging && !result.messagingFile) {
+      result.messagingFile = join(
+        resolvedScaffoldDir,
+        'messaging',
+        'messaging.gen.ts'
       )
     }
     if (result.scaffold?.otlpRuns && !result.otlpRunsFile) {
@@ -1179,6 +1252,12 @@ const _getPikkuCLIConfig = async (
       result.triggerSourcesMetaJsonFile = join(
         triggerDir,
         'pikku-trigger-sources-meta.gen.json'
+      )
+    }
+    if (!result.triggerDeclarationsMetaJsonFile) {
+      result.triggerDeclarationsMetaJsonFile = join(
+        triggerDir,
+        'pikku-trigger-declarations-meta-verbose.gen.json'
       )
     }
 
@@ -1485,6 +1564,15 @@ const _getPikkuCLIConfig = async (
       )
     }
 
+    // Checks
+    const checkDir = join(result.outDir, 'check')
+    if (!result.checkTypesFile) {
+      result.checkTypesFile = join(checkDir, 'pikku-check-types.gen.ts')
+    }
+    if (!result.checksMetaJsonFile) {
+      result.checksMetaJsonFile = join(checkDir, 'pikku-checks-meta.gen.json')
+    }
+
     // Harness — its own directory: nothing in it is part of the app.
     const harnessDir = join(result.outDir, 'harness')
     if (!result.harnessMetaJsonFile) {
@@ -1678,8 +1766,8 @@ const _getPikkuCLIConfig = async (
     if (!result.screensFile) {
       result.screensFile = join(screensDir, 'pikku-screens.gen.ts')
     }
-    // An addon's definePlugin typed against its functions and message keys,
-    // reached as #pikku/screens.
+    // A package's definePlugin, an addon's or the main app's, typed against its
+    // functions and message keys, reached as #pikku/screens.
     if (!result.pluginTypesFile) {
       result.pluginTypesFile = join(screensDir, 'pikku-plugin-types.gen.ts')
     }
@@ -1721,6 +1809,15 @@ const _getPikkuCLIConfig = async (
         variablesDir,
         'pikku-variables-meta.gen.json'
       )
+    }
+
+    // Caches (typed wrapper for CacheService)
+    const cachesDir = join(result.outDir, 'caches')
+    if (!result.cachesFile) {
+      result.cachesFile = join(cachesDir, 'pikku-caches.gen.ts')
+    }
+    if (!result.cachesMetaJsonFile) {
+      result.cachesMetaJsonFile = join(cachesDir, 'pikku-caches-meta.gen.json')
     }
 
     const webhooksDir = join(result.outDir, 'webhooks')
@@ -1810,13 +1907,6 @@ const _getPikkuCLIConfig = async (
 
     if (result.frontends) {
       result.frontends = resolveFrontends(result.frontends, result.configDir)
-    }
-
-    if (result.emailTemplatesDir && !isAbsolute(result.emailTemplatesDir)) {
-      result.emailTemplatesDir = join(
-        result.configDir,
-        result.emailTemplatesDir
-      )
     }
 
     if (result.authFile && !isAbsolute(result.authFile)) {

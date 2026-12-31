@@ -54,7 +54,7 @@ export const pikkuThemeApply = pikkuSessionlessFunc<
 >({
   func: async ({ config }, input) => {
     const workspace = new ThemeWorkspace(findWorkspaceRoot(config.rootDir))
-    const { id, theme, emails, contrast } = await workspace.apply({
+    const { id, theme, contrast } = await workspace.apply({
       preset: input.preset,
       structure: input.structure,
       colors: {
@@ -75,9 +75,6 @@ export const pikkuThemeApply = pikkuSessionlessFunc<
           mode: theme.structure.mode ?? 'light',
           fonts: theme.brand.fonts,
           contrast,
-          emails: emails
-            ? 'emails/theme.json re-branded; set its appName to the app name.'
-            : 'no emails/ to re-brand',
         },
         null,
         2

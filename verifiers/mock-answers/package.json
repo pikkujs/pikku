@@ -9,7 +9,7 @@
   },
   "scripts": {
     "tsc": "tsc --noEmit",
-    "test": "rm -rf .pikku && node ../../packages/cli/dist/bin/pikku.js && tsc --noEmit && npx tsx test-mock-answers.ts",
+    "test": "rm -rf .pikku && mkdir -p .pikku/remote && cp -R remote-sdk/. .pikku/remote/ && node ../../packages/cli/dist/bin/pikku.js && tsc --noEmit && npx tsx test-mock-answers.ts",
     "ncu": "npx npm-check-updates",
     "ncu:pikku": "npx npm-check-updates -f '/@pikku/.*/'"
   },
