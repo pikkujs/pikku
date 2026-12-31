@@ -232,15 +232,6 @@ export interface PikkuPackageState {
   messaging: {
     wirings: Map<string, RegisteredMessagingWiring>
     providers: Map<string, OutboundAdapter>
-    /**
-     * Set by `pikku dev` when its host catches messages: takes a provider's
-     * call in place of the provider. Never set in a deployed app.
-     */
-    intercept?: (
-      sender: object,
-      call: 'send' | 'deliver',
-      args: unknown[]
-    ) => Promise<{ reference?: string; messageId?: string }>
     meta: MessagingMeta
   }
   cli: {

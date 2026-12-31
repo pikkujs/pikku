@@ -12,7 +12,6 @@ import {
   type MessageContent,
 } from './message.js'
 import { beforeSending, MessageNotSentError } from './failure.js'
-import { pikkuState } from '../../pikku-state.js'
 
 /** Routing and credential identifiers for one delivery attempt. */
 export interface DeliveryContext {
@@ -44,14 +43,8 @@ export function defineMessagingProvider<
   Content,
 >(direct: Direct, adapter: MessagingProvider<Destination, Content>) {
   const renderers = new Map<MessageDefinition, (data: any) => Content>()
-  // Asked on each call: a hot reload makes providers `pikku dev` never sees, and
-  // an app may hold `send` alone.
-  const intercept = () => pikkuState(null, 'messaging', 'intercept')
-  const provider = {
-    send: ((...args: never[]) => {
-      const caught = intercept()
-      return caught ? caught(self, 'send', args) : direct.send(...args)
-    }) as Direct['send'],
+  return {
+    send: direct.send.bind(direct) as Direct['send'],
     register<S extends StandardSchemaV1>(
       message: MessageDefinition<S>,
       render: (data: StandardSchemaV1.InferOutput<S>) => Content
@@ -73,14 +66,9 @@ export function defineMessagingProvider<
       const to = await beforeSending('recipient', () =>
         adapter.destination(target)
       )
-      const caught = intercept()
-      return caught
-        ? caught(self, 'deliver', [to, content, context])
-        : adapter.deliver(to, content, context)
+      return adapter.deliver(to, content, context)
     },
   }
-  const self: object = provider
-  return provider
 }
 
 /** What a routed email says; the route supplies who it goes to. */

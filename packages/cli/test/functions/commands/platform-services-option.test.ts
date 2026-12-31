@@ -54,21 +54,6 @@ describe('loadPlatformServicesOption', () => {
     assert.equal(loaded.serverLifecycle, undefined)
   })
 
-  test('the last message catcher of the modules is handed on, and none when they have none', async () => {
-    const catcher = (name: string, on = 'env.WHO') =>
-      `export const createMessageCatcher = (env) => ${on} ? async () => ({ reference: '${name}' }) : undefined\n`
-    write('a.mjs', catcher('a'))
-    write('b.mjs', catcher('b'))
-    write('off.mjs', catcher('off', 'env.NOTHING'))
-    write('plain.mjs', hostModule('plain'))
-    const take = async (...modules: string[]) =>
-      (await load(modules)).catchMessage?.({ provider: 'email', input: {} })
-    assert.deepEqual(await take('./a.mjs', './b.mjs', './off.mjs'), {
-      reference: 'b',
-    })
-    assert.equal(await take('./plain.mjs'), undefined)
-  })
-
   test('a path is read from the project root, and what the module returns replaces the local services', async () => {
     write('host/platform.mjs', hostModule('path'))
     assert.deepEqual((await load('./host/platform.mjs')).services, {

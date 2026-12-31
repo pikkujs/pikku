@@ -90,29 +90,6 @@ export const pikkuPlatformServices = <
   ) => Partial<Services> | Promise<Partial<Services>>
 ) => create
 
-/** A message `pikku dev` caught instead of sending. */
-export type CaughtMessage =
-  /** Sent through a route: rendered for `provider`, to one recipient. */
-  | {
-      provider: string
-      to: unknown
-      content: unknown
-      deliveryId: string
-    }
-  /**
-   * Sent directly, such as `messaging.email.send(input)`. `input` is a list
-   * when the provider's `send` was given more than one argument.
-   */
-  | { provider: string; input: unknown }
-
-/**
- * Takes a message in place of its provider. The `reference` it answers is what
- * the app is told; when it throws, the send fails and nothing goes out.
- */
-export type CatchMessage = (
-  message: CaughtMessage
-) => Promise<{ reference?: string } | void>
-
 /**
  * What a host's platform services module exports: a `createPlatformServices`
  * built with {@link pikkuPlatformServices}, a `serverLifecycle` built with
@@ -125,13 +102,6 @@ export interface PlatformServicesModule {
     context: PlatformServicesContext
   ) => Record<string, any> | Promise<Record<string, any>>
   serverLifecycle?: ServerLifecycle<any>
-  /**
-   * Read by `pikku dev` only: catches what the app sends through any messaging
-   * provider. Return nothing to leave the messages alone.
-   */
-  createMessageCatcher?: (
-    env: Record<string, string | undefined>
-  ) => CatchMessage | undefined
 }
 
 /**
