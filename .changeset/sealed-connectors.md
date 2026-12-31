@@ -2,6 +2,9 @@
 '@pikku/core': patch
 '@pikku/cli': patch
 '@pikku/skills': patch
+'@pikku/inspector': patch
+'@pikku/inspector-go': patch
+'@pikku/inspector-rs': patch
 ---
 
 An addon says where it has to run: `"addon": { "extension": "embedded" }` inside an app, sharing its database, or `"sealed"` on its own, never inside an app. Left out, whoever installs it decides. `"extension": true` is now `"embedded"`.
