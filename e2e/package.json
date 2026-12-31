@@ -37,7 +37,7 @@
     "@pikku/addon-mandrill": "0.2.1",
     "@pikku/addon-oauth-api": "workspace:*",
     "@pikku/addon-todos": "workspace:*",
-    "@pikku/ai-deepinfra": "workspace:*",
+    "@pikku/ai-deepinfra": "^0.12.7",
     "@pikku/ai-vercel": "workspace:*",
     "@pikku/better-auth": "workspace:*",
     "@pikku/core": "workspace:*",

@@ -28,4 +28,4 @@
 | `@pikku/redis`           | Redis client                                  |
 | `@pikku/queue-bullmq`    | Job queues via BullMQ                         |
 | `@pikku/queue-pg-boss`   | Job queues via PgBoss                         |
-| `@pikku/aws-services`    | AWS SDK (SQS, DynamoDB, etc.)                 |
+| `@pikku/addon-aws-s3`    | Files in S3 or an S3-compatible store         |

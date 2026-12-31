@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { AWSSecrets } from '@pikku/aws-services'
+import { AWSSecrets } from '@pikku/lambda/secrets'
 import { createLambdaSecrets } from './secrets.js'
 
 const config = { awsRegion: 'us-east-1' } as any

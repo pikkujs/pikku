@@ -6,7 +6,9 @@ import { createSecretValue } from '@pikku/core/classification'
 import type { SecretService, SecretValues } from '@pikku/core/services'
 import type { SecretValue } from '@pikku/core/classification'
 
-import type { AWSConfig } from './aws-config.js'
+export interface AWSConfig {
+  awsRegion: string
+}
 
 const parseSecretString = <T>(value: string): SecretValue<T> => {
   try {

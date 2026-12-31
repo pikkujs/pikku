@@ -18,6 +18,7 @@ An addon is a reusable function package shared across projects: functions, servi
 - **A screen shows the addon's data as the addon returns it → call the addon function itself.** Name it in `wireAddon({ expose: [...], auth: true })` and the frontend calls `rpc.invoke('todos:listTodos', …)` (over HTTP, `POST /rpc/todos:listTodos` with `{ "data": … }`), still behind the session. Use `ref('todos:listTodos')` on an HTTP or MCP wiring only when the addon needs a route of its own.
 - **The app needs the data narrowed, typed or combined, or adds a permission of its own → write an app function that calls it.** A flag the upstream sends as `"0"`, a total summed from several calls, one field out of fifty. Name it for what the screen means (`getMyProfile`), not the upstream operation (`usersRetrieveInfo`), and give it an `output:` schema of only what the app uses. OpenAPI-generated outputs mirror the upstream's loose, oversized payloads, and the wrapper is where they become the app's own shape.
 - **Never write an app function that calls `rpc.invoke` and only copies the addon's schema.** It is a second name and a second schema for the same thing, and it drifts. A wrapper that enforces ownership or another permission may return the result unchanged; that is how a protected addon function is exposed to a screen without exposing it directly.
+- **A connection to one product behind a Pikku interface (files, cache, email, analytics, messaging) → the product's addon ships it.** See "Implementing a Pikku service".
 - **An agent tool → just another `ref()` in `tools`.** See `pikku-agent`.
 
 ## Working on one
@@ -64,6 +65,18 @@ Test embedding through the host's own registration, service factory, session han
 - `pikkuAddonWireServices` is only for functions that need per-request services.
 - **Translate an addon's text in `i18n/<locale>.json`, never in code.** Titles, descriptions and display names stay in the base language in code; `i18n/de.json` overrides them per key (`{ "function": { "sendMessage": { "title": "Nachricht senden" } } }`), `pikku all` refuses an override of nothing (PKU379) or with different `{placeholders}` (PKU380), and `pikku dist` ships the compiled file. List `i18n` in `files` (PKU383 warns otherwise). An app retitles an installed addon under `addon.<namespace>` in its own catalog. See the `pikku-i18n` skill (its meta reference).
 - There is no `addon()` helper; `ref()` covers local and addon functions (`ref('todos:addTodo')`, `ref('myLocalFunc')`) and proxies the call via RPC at runtime. `refHTTP`, `refChannel` and `refCLI` are for an addon that publishes wiring contracts rather than bare functions: they carry its route and config metadata.
+
+## Implementing a Pikku service
+
+An addon for a product also ships that product's implementation of the matching core interface, as a class that `implements` it. Pikku itself keeps the interfaces, the local defaults, the queues and its own storage on Postgres, SQLite and Redis.
+
+- **It fills a `CoreSingletonServices` key (`content`, `cache`, `messaging`, …) → export `./platform-services`**, a module with `createPlatformServices` built with `pikkuPlatformServices` from `@pikku/core/lifecycle`. The host uses it with `--platform-services @pikku/addon-<name>/platform-services`; the app needs no code and does not have to wire the addon.
+- Read only the `env` it is given. Without its main variable return `{}`, so the app keeps the service it has. Throw on half a configuration, and never put a secret in the error.
+- Modules replace a key whole, so keep what an earlier one set: `{ messaging: { ...services.messaging, email } }`.
+- A module that opens a connection exports a `serverLifecycle` that closes it in `afterStop`.
+- Export the class as well, for a host with its own platform services module. Run the shared tests from `@pikku/test` for the interface when it has them.
+
+`@pikku/addon-valkey`, `@pikku/addon-aws-s3` and `@pikku/addon-mongodb` are examples.
 
 ## Building
 

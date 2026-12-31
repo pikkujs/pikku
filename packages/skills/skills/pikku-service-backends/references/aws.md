@@ -1,4 +1,4 @@
-# AWS (`@pikku/aws-services`)
+# AWS (`@pikku/addon-aws-s3`, `@pikku/lambda`)
 
 ## Contents
 
@@ -6,106 +6,63 @@
 - [`SQSQueueService` — QueueService](#sqsqueueservice-queueservice)
 - [`AWSSecrets` — SecretService](#awssecrets-secretservice)
 
-```bash
-bun add @pikku/aws-services
-```
-
-AWS-backed implementations of the content, queue, and secret interfaces.
-
 ## `S3Content` — ContentService
 
+```bash
+bun add @pikku/addon-aws-s3
+```
+
 ```typescript
-import { S3Content } from '@pikku/aws-services'
+import { S3Content } from '@pikku/addon-aws-s3/content'
 
 const content = new S3Content(
-  config: { bucketName: string; region: string; endpoint?: string },
-  logger: Logger,
-  signConfig: { keyPairId: string; privateKey: string }
+  { bucketName: 'my-app', region: 'eu-west-2' },
+  logger
 )
 ```
 
-`endpoint` is what points the client at LocalStack or an S3-compatible store.
+Without code: `--platform-services @pikku/addon-aws-s3/platform-services`, with
+`S3_BUCKET`, `S3_REGION` (or `AWS_REGION`) and, outside AWS, `S3_ENDPOINT`,
+`S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. Without `S3_BUCKET` it does nothing.
 
-Every method takes a single **args object**, matching the shared `ContentService`
-interface. None of them are positional:
+Built by hand, it goes in the host's platform services module, not `pikkuServices` (building it
+there is PKU726; see the skill's "Where a backend is constructed"). The add-on
+does not have to be wired for this.
 
-- `signURL({ url, dateLessThan, dateGreaterThan? }): Promise<string>` — CloudFront-sign an absolute URL
-- `signContentKey({ bucket, contentKey, dateLessThan, dateGreaterThan? }): Promise<string>`
-- `getUploadURL({ bucket, fileKey, contentType, visibility? }): Promise<{ uploadUrl, fileKey }>` — `visibility` is ignored
-- `readFile({ bucket, key }): Promise<ReadableStream | NodeJS.ReadableStream>`
-- `readFileAsBuffer({ bucket, key }): Promise<Buffer>`
-- `writeFile({ bucket, key, stream }): Promise<boolean>`
-- `copyFile({ bucket, key, fromAbsolutePath }): Promise<boolean>`
-- `deleteFile({ bucket, key }): Promise<boolean>`
-
-`signContentKey` builds `https://<bucketName>/<bucket>/<contentKey>` — it uses
-`bucketName` as the **host**. For signed content that value must therefore be
-your CloudFront domain, not a plain bucket name, which means the same config
-field is doing two jobs.
-
-Presigned upload URLs expire after a fixed **3600s**, not configurable through
-the service.
-
-`content` comes from the host's platform services module, not `pikkuServices`
-(building it there is PKU726; see the skill's "Where a backend is constructed"):
-
-```typescript
-import { pikkuPlatformServices } from '#pikku/setup'
-import { ConsoleLogger } from '@pikku/core/services'
-
-export const createPlatformServices = pikkuPlatformServices(
-  async (env, services) => ({
-    content: new S3Content(
-      { bucketName: env.S3_BUCKET!, region: env.AWS_REGION! },
-      services.logger ?? new ConsoleLogger(),
-      { keyPairId: env.CF_KEY_PAIR_ID!, privateKey: env.CF_PRIVATE_KEY! }
-    ),
-  })
-)
-```
+- `endpoint` points it at another S3-compatible store, with `forcePathStyle` on
+  by default. `credentials` is optional: the SDK's provider chain supplies them.
+- Private links are presigned S3 links, at most 7 days. Set
+  `cloudFront: { keyPairId, privateKey, baseUrl }` for longer ones. `signURL`
+  only works with `cloudFront`.
+- `uploadExpiresInSeconds` sets how long an upload link works, an hour by default.
+- `publicBucketName` and `publicBaseUrl` say where public files live.
 
 ## `SQSQueueService` — QueueService
 
 ```typescript
-import { SQSQueueService } from '@pikku/aws-services'
+import { SQSQueueService } from '@pikku/lambda'
 
 const queue = new SQSQueueService({
-  region: string,
-  queueUrlPrefix: string, // e.g. 'https://sqs.us-east-1.amazonaws.com/123456789/'
-  endpoint?: string,      // LocalStack or a custom SQS endpoint
+  'send-email': 'https://sqs.us-east-1.amazonaws.com/123456789/send-email',
 })
 ```
 
-- `add<T>(queueName: string, data: T, options?: JobOptions): Promise<string>` — returns SQS's `MessageId`
-- `getJob()` — always **throws**
+- A queue missing from the map is read from `SQS_QUEUE_URL_<SCREAMING_SNAKE_NAME>`,
+  which `@pikku/deploy-serverless` sets.
+  With neither, `add` throws.
+- Region, credentials and endpoint come from the SDK's environment variables,
+  `AWS_REGION` and `AWS_ENDPOINT_URL_SQS`.
+- `options.delay` is in **milliseconds**. SQS waits at most 15 minutes, and a
+  longer delay is **shortened to 15 minutes without an error**.
+- Standard queues only: no FIFO, so no ordering guarantee.
+- `getJob()` always **throws**.
 
-The queue URL is `queueUrlPrefix + queueName`, so the name in `wireQueueWorker`
-has to match the SQS queue exactly.
-
-Constraints inherited from SQS, enforced in `add`:
-
-- `options.delay` is in **milliseconds**, floored to whole seconds. Over
-  900_000ms (15 minutes) or negative throws before the message is sent.
-- Standard queues only — no FIFO, so no `MessageGroupId` and no ordering
-  guarantee.
-- `data` is `JSON.stringify`d, which is where a `Date` or a `Map` quietly
-  degrades.
-
-Return it as `queueService` from the host's platform services module:
-
-```typescript
-export const createPlatformServices = pikkuPlatformServices(async (env) => ({
-  queueService: new SQSQueueService({
-    region: env.AWS_REGION!,
-    queueUrlPrefix: env.SQS_URL_PREFIX!,
-  }),
-}))
-```
+Return it as `queueService` from the host's platform services module.
 
 ## `AWSSecrets` — SecretService
 
 ```typescript
-import { AWSSecrets } from '@pikku/aws-services'
+import { AWSSecrets } from '@pikku/lambda/secrets'
 
 const secrets = new AWSSecrets({ awsRegion: 'eu-west-2' })
 ```

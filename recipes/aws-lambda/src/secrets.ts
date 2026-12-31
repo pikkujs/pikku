@@ -1,5 +1,5 @@
-import { AWSSecrets } from '@pikku/aws-services'
-import type { AWSConfig } from '@pikku/aws-services'
+import { AWSSecrets } from '@pikku/lambda/secrets'
+import type { AWSConfig } from '@pikku/lambda/secrets'
 import type { SecretService } from '@pikku/core/services'
 
 /**
