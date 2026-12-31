@@ -9,11 +9,11 @@ import type {
 } from '@pikku/core/services'
 import { ServiceUnavailableError } from '@pikku/core/errors'
 import {
+  clusterSend,
   createValkeyAtomicStore,
   isMissingFunction,
+  type Send,
 } from './valkey-atomic-store.js'
-
-type Send = (command: string, args: string[]) => Promise<unknown>
 
 /** A lost host leaves its connections open, so every command needs a deadline. */
 const COMMAND_TIMEOUT_MS = 5_000
@@ -110,30 +110,6 @@ export async function openCluster(
     throw error
   } finally {
     clearTimeout(deadline)
-  }
-}
-
-/**
- * Functions are stored per primary and are not reachable through a key, so each
- * one gets its own copy: any of them may come to own the gateway's slot.
- */
-function clusterSend(cluster: Cluster): Send {
-  return async (command, args) => {
-    if (command !== 'FUNCTION') return cluster.call(command, ...args)
-    const replies = await Promise.all(
-      cluster.nodes('master').map(async (node) => {
-        try {
-          return await node.call(command, ...args)
-        } catch (error) {
-          if (args[0] === 'LOAD' && /already exists/.test(String(error))) return
-          throw error
-        }
-      })
-    )
-    return args[0] === 'LIST'
-      ? (replies.find((reply) => Array.isArray(reply) && !reply.length) ??
-          replies[0])
-      : replies[0]
   }
 }
 

@@ -57,9 +57,14 @@ export const pikkuConfig = (
   func: (variables?: any, ...args: any[]) => Promise<Config>
 ) => func
 
-/** Whether \`created\` holds \`host\` as one of its own fields: a wrapper of the host's service rather than a replacement. */
-const __wraps = (created: unknown, host: unknown): boolean =>
-  typeof created === 'object' && created !== null && Object.values(created).includes(host)
+/** Whether \`created\` keeps the host's service rather than replacing it: it holds \`host\` as a field, or is a copy of a plain \`host\` with more added. */
+const __wraps = (created: any, host: any): boolean => {
+  if (typeof created !== 'object' || created === null) return false
+  if (Object.values(created).includes(host)) return true
+  if (Object.getPrototypeOf(host) !== Object.prototype) return false
+  const members = Object.keys(host)
+  return members.length > 0 && members.every((name) => created[name] === host[name])
+}
 
 /**
  * Creates a Pikku singleton services factory.

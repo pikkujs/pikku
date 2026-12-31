@@ -311,6 +311,7 @@ impl Context<'_> {
                                 let idx = if wrapper == "pikkuAddonWireServices" { 0 } else { 1 };
                                 let forwarded = tsutil::dedupe(&extract_forwarded_services(f, idx));
                                 self.state.addon_required_parent_services.extend(forwarded.iter().cloned());
+                                self.state.addon_factory_services.extend(forwarded.iter().cloned());
                                 for name in extract_returned_services(f) {
                                     if !forwarded.contains(&name) {
                                         self.state.addon_created_services.push(name);

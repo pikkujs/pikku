@@ -36,14 +36,16 @@ export const createAgentRPC = (
   if (!exposed) return agent
   const params = () => agentParams(wire, options)
   // The external entry: the same calls, each refused as a 404 unless the named
-  // agent is `expose: true`. Checked on the name as given, before addon mapping.
+  // agent is `expose: true`. Checked on the agent the call ends up at.
+  const named = (agentName: string) =>
+    nameOnHost(wire.addonNamespace, agentName)
   const requireExposed = (agentName: string | undefined) => {
     // A resume or approve names the agent it expects the run to belong to. With
     // none there is nothing to check the gate against, so it is refused.
     if (agentName === undefined) {
       throw new NotFoundError('AI agent not found')
     }
-    assertAgentExposed(agentName)
+    assertAgentExposed(named(agentName))
   }
   // A route built for agent A must not resume agent B's run. The run's owner
   // is checked first, so only the owner learns which agent a run belongs to.
@@ -58,19 +60,17 @@ export const createAgentRPC = (
       run.resourceId,
       'run'
     )
-    if (
-      run.agentName !== mapAddonCall(wire.addonNamespace, expectedAgentName)
-    ) {
+    if (run.agentName !== named(expectedAgentName)) {
       throw new ForbiddenError('This run does not belong to this agent')
     }
   }
   return {
     run: async (agentName, input) => {
-      assertAgentExposed(agentName)
+      assertAgentExposed(named(agentName))
       return agent.run(agentName, input)
     },
     stream: async (agentName, input, streamOptions) => {
-      assertAgentExposed(agentName)
+      assertAgentExposed(named(agentName))
       return agent.stream(agentName, input, streamOptions)
     },
     resume: async (runId, input, streamOptions) => {
@@ -96,6 +96,14 @@ const agentParams = (wire: PikkuRawWire, options: AgentRPCOptions) => ({
   getCredential: wire.getCredential?.bind(wire),
   trace: wire.trace,
 })
+
+/** An addon calls its own agents by their bare names, as it does its functions. */
+const nameOnHost = (addon: string | undefined, agentName: string): string => {
+  const own = addon && pikkuState(null, 'addons', 'packages').get(addon)
+  return own && pikkuState(own.package, 'agent', 'agents').has(agentName)
+    ? `${addon}:${agentName}`
+    : mapAddonCall(addon, agentName)
+}
 
 const createAgent = (
   wire: PikkuRawWire,
@@ -124,7 +132,7 @@ const createAgent = (
     run: async (agentName: string, input: AgentInput) =>
       asRunResult(
         await runAgent(
-          mapAddonCall(wire.addonNamespace, agentName),
+          nameOnHost(wire.addonNamespace, agentName),
           input,
           params()
         )
@@ -143,7 +151,7 @@ const createAgent = (
     ) => {
       let currentRunId: string | undefined
       await streamAgent(
-        mapAddonCall(wire.addonNamespace, agentName),
+        nameOnHost(wire.addonNamespace, agentName),
         input,
         wrapChannelWithAGUI(streamingChannel(), {
           threadId: input.threadId,

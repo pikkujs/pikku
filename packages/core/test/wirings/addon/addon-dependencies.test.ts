@@ -173,6 +173,56 @@ describe('an addon calls another by the alias it declared', () => {
     })
   })
 
+  test('an addon runs its own agent by its bare name, whatever the app calls its own', async () => {
+    wireAddon({ name: 'billing', package: '@acme/addon-billing' })
+    // Only the addon's own can be asked without a session.
+    pikkuState('@acme/addon-billing', 'agent', 'agents').set('helper', {
+      name: 'helper',
+      model: 'x/y',
+      auth: false,
+    } as never)
+    pikkuState(null, 'agent', 'agents').set('helper', {
+      name: 'the app’s own',
+      model: 'x/y',
+    } as never)
+    const agent = createAgentRPC(
+      { addonNamespace: 'billing' } as never,
+      {} as never
+    )
+    const input = { message: 'hi', threadId: 't', resourceId: 'r' }
+    const answer = (name: string) =>
+      agent.run(name, input).catch((error: Error) => error.name)
+    assert.equal(await answer('helper'), await answer('billing:helper'))
+    assert.notEqual(await answer('helper'), 'MissingSessionError')
+    const app = createAgentRPC({} as never, {} as never)
+    await assert.rejects(() => app.run('helper', input), {
+      name: 'MissingSessionError',
+    })
+  })
+
+  test('from outside, an addon reaches only an agent that is exposed itself', async () => {
+    wireAddon({ name: 'billing', package: '@acme/addon-billing' })
+    const helper = (expose: boolean) =>
+      ({ name: 'helper', model: 'x/y', expose }) as never
+    pikkuState('@acme/addon-billing', 'agent', 'agents').set(
+      'helper',
+      helper(false)
+    )
+    pikkuState(null, 'agent', 'agents').set('helper', helper(true))
+    const { run, stream, approve } = createAgentRPC(
+      { addonNamespace: 'billing' } as never,
+      {} as never,
+      true
+    )
+    const input = { message: 'hi', threadId: 't', resourceId: 'r' }
+    for (const call of [
+      () => run('helper', input),
+      () => stream('helper', input),
+      () => approve('run', [], 'helper'),
+    ])
+      await assert.rejects(call, { name: 'NotFoundError' })
+  })
+
   test("an agent call is mapped like any other: the alias names the host's instance", () => {
     wireAddon({
       name: 'billing',

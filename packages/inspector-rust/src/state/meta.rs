@@ -921,6 +921,8 @@ pub struct AgentMeta {
     pub tags: Vec<String>,
     pub input_schema: Option<String>,
     pub output_schema: Option<String>,
+    #[serde(default, skip_serializing_if = "Raw::is_empty")]
+    pub memory: Raw,
     pub working_memory_schema: Option<String>,
     #[serde(default, skip_serializing_if = "is_empty_vec")]
     pub middleware: Vec<WireRef>,

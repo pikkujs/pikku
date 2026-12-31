@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { Cluster } from 'ioredis'
 import {
   createAtomicStore,
   type AtomicStoreService,
@@ -113,6 +114,10 @@ function store.get(s,k,f)
   end
   return value
 end
+function store.remaining(s,k)
+  local left=redis.call('PTTL',k)
+  return left>0 and left or 0
+end
 function store.fieldCount(s,k) return redis.call('HLEN',k) end
 function store.streamLength(s,k) return redis.call('XLEN',k) end
 function store.counters(s,k,n)
@@ -157,6 +162,11 @@ function store.increment(s,k,f,v)
   hashWrite(s,k,f,string.format('%.0f',total))
 end
 function store.decrement(s,k,f,v) store.increment(s,k,f,-integer(v)) end
+function store.expire(s,k,ms)
+  assert(k~=s.untrimmed,'cannot expire a protected stream')
+  assert(integer(ms)>0,'expected positive duration')
+  s.pending[#s.pending+1]={'PEXPIRE',k,string.format('%.0f',ms)}
+end
 function store.append(s,k,f,v) stage(s,'stream',k,{'XADD',k,'*',text(f),text(v)}) end
 function store.appendFields(s,k,values,n)
   assert(k~=s.untrimmed,'cannot trim a protected stream')
@@ -172,6 +182,32 @@ function store.appendFields(s,k,values,n)
 end
 `
 
+export type Send = (command: string, args: string[]) => Promise<unknown>
+
+/**
+ * Functions are stored per primary and are not reachable through a key, so each
+ * one gets its own copy: any of them may come to own the keys' slot.
+ */
+export function clusterSend(cluster: Cluster): Send {
+  return async (command, args) => {
+    if (command !== 'FUNCTION') return cluster.call(command, ...args)
+    const replies = await Promise.all(
+      cluster.nodes('master').map(async (node) => {
+        try {
+          return await node.call(command, ...args)
+        } catch (error) {
+          if (args[0] === 'LOAD' && /already exists/.test(String(error))) return
+          throw error
+        }
+      })
+    )
+    return args[0] === 'LIST'
+      ? (replies.find((reply) => Array.isArray(reply) && !reply.length) ??
+          replies[0])
+      : replies[0]
+  }
+}
+
 /** The call never ran: this server has no such function. */
 export const isMissingFunction = (error: unknown) =>
   /Function not found/i.test(String(error))
@@ -180,6 +216,7 @@ const statelessReads = new Set([
   'exists',
   'get',
   'read',
+  'remaining',
   'fieldCount',
   'streamLength',
   'counters',
@@ -215,7 +252,7 @@ end`
 
 /** Use a host-owned connection. Install one immutable library for this set of operations. */
 export async function createValkeyAtomicStore(
-  send: (command: string, args: string[]) => Promise<unknown>,
+  send: Send,
   operations: readonly CompiledAtomicFunction[],
   keyPrefix = 'pikku:atomic',
   /** A logical stream reserved for untrimmed appends until delivery. */

@@ -63,6 +63,8 @@ interface Pikku itself calls. The app's `pikkuServices` does not build one:
   destructured from `existingServices`, or `undefined`.
 - Or wrap the host's own service for that key:
   `cache: new TypedCacheService(existingServices.cache)`.
+- Or, for `messaging` only, add to it:
+  `messaging: { ...existingServices.messaging!, ...registry }`.
 - Add services of the app's own (`todoStore` above) freely.
 
 Anything else is `PKU726`, an error: `new S3Content(...)`, a module-level
@@ -76,7 +78,11 @@ runtime passes all of them (see above). `config` is the factory's first
 parameter, so return that parameter; a different object is `PKU726` too, and
 belongs in `createConfig`.
 
-`jwt` is the one key the app still builds. No runtime has a default for it: the
+`messagingHost` is the app's to build: it serves the app's own messages to the
+people the app lets manage them. Its `messaging` still extends the host's, which
+carries `messaging.email` (see [messaging](./messaging.md)).
+
+`jwt` is the other key the app builds. No runtime has a default for it: the
 signing keys are the app's (which secrets, which key ids, rotation), and an
 invented one would sign tokens no other instance accepts. Build it over the
 host's secrets, `new JoseJWTService(() => keysFrom(existingServices.secrets))`,

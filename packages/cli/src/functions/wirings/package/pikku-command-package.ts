@@ -99,7 +99,8 @@ export const pikkuPackage = pikkuSessionlessFunc<void, boolean | undefined>({
 
     if (!content) {
       logger.info({
-        message: 'Skipping package factories - no service factories found',
+        message:
+          'Skipping package factories - no service factories or declarations found',
         type: 'skip',
       })
       return false

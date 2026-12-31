@@ -18,7 +18,7 @@ interface CoreSingletonServices {
   content?: any
   queueService?: any
   cache?: any
-  emailService?: any
+  emailService?: any; messaging?: any; messagingHost?: any
 }
 export interface SingletonServices extends CoreSingletonServices {
   todoStore: any
@@ -97,6 +97,21 @@ export const createSingletonServices = pikkuServices(async (config) => ({ conten
 		{"a schema", `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
   schema: new S3Content(existingServices.logger),
 }))`, "schema"},
+		{"messaging without the host's", `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { send() {} },
+}))`, "messaging"},
+		{"a class spread", `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  cache: { ...existingServices.cache, get() {} },
+}))`, "cache"},
+		{"messaging over a wrapper of another service", `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { ...(config.on ? existingServices.messaging : new TypedCacheService(existingServices.cache)) },
+}))`, "messaging"},
+		{"messaging over an empty object", `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { ...{}, send() {} },
+}))`, "messaging"},
+		{"messaging spreading another service", `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { ...existingServices.cache, send() {} },
+}))`, "messaging"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -175,6 +190,20 @@ func TestPlatformServicesAllowed(t *testing.T) {
 }))`,
 		"a jwt the app builds": `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
   jwt: new S3Content(existingServices.secrets),
+}))`,
+		"messages added to the host's": `export const createSingletonServices = pikkuServices(async (config, existingServices) => {
+  const registry = { send() {} }
+  const messaging = { ...existingServices.messaging, ...registry }
+  return { config, messaging }
+})`,
+		"messages added to what the host may pass": `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { ...(existingServices.messaging ?? {}), send() {} },
+}))`,
+		"messages added on a condition": `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { ...(config.on ? existingServices.messaging : {}), send() {} },
+}))`,
+		"a messagingHost the app builds": `export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messagingHost: new S3Content(existingServices.kysely),
 }))`,
 		"addon factory": `export const createSingletonServices = pikkuAddonServices(async (config, existingServices) => ({
   content: new S3Content(),

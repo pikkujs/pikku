@@ -46,7 +46,7 @@ const PARTS: Array<[string, State, string[], RegExp]> = [
     'an agent that guards a harness',
     state({ harness: { harnessesMeta: {}, gateAgentsMeta: { judge: {} } } }),
     [],
-    /agents \(judge\)/,
+    /gate agents \(judge\)/,
   ],
   ['a screen', state(studio({ screens: [{}] })), [], /Studio screens/],
   ['a widget', state(studio({ widgets: [{}] })), [], /Studio screens/],
@@ -81,7 +81,7 @@ describe('an addon that ships more than a connection', () => {
         }),
         ['t']
       ),
-      ['tables (t)', 'agents (a, b)', 'workflows (w)']
+      ['tables (t)', 'workflows (w)', 'agents (a, b)']
     )
   })
 
@@ -117,20 +117,22 @@ describe('a connection', () => {
 describe('a sealed addon', () => {
   const sealed = { extension: 'sealed' as const }
 
-  test('may ship a harness, and nothing else that needs an app', () => {
+  test('may ship a harness or an agent, and nothing that needs an app', () => {
     for (const [what, inspected, tables, names] of PARTS) {
       const problem = extensionProblem(sealed, inspected, tables)
-      if (what === 'a harness') assert.equal(problem, undefined)
+      if (['a harness', 'an agent'].includes(what))
+        assert.equal(problem, undefined)
       else assert.match(problem!, names)
     }
   })
 
-  test('a harness that says nothing may choose either', () => {
-    const [, inspected, tables] = PARTS.find(([what]) => what === 'a harness')!
-    assert.match(
-      extensionProblem({}, inspected, tables)!,
-      /"sealed".*"embedded"/
-    )
+  test('a harness or an agent that says nothing may choose either', () => {
+    for (const [what, inspected, tables] of PARTS)
+      if (['a harness', 'an agent'].includes(what))
+        assert.match(
+          extensionProblem({}, inspected, tables)!,
+          /"sealed".*"embedded"/
+        )
   })
 })
 

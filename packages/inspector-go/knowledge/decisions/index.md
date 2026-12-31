@@ -17,7 +17,7 @@ A rule that was chosen, and what it rules out.
 - [A wire* call inside a function is a build error (PKU367)](wirings-are-top-level.md) — One setup-sweep visitor refuses every Pikku wire* call that has an enclosing function, instead of each wire visitor checking for itself
 - [A list function's input schema is generated from ListInput, and generated unknown or never is PKU492](a-list-function-input-schema-is-generated-from-listinput.md) — group_functions reads the real ListInput<F, S> off the pikkuListFunc call and CheckGenerated flags any unknown or never node the source did not declare
 - [An attention func is invoked by name, with a contract the inspector declares](an-attention-func-is-invoked-by-name.md) — pikkuAttentionFunc is an internal RPC, never exposed, whose input and output types the inspector writes itself
-- [An app's pikkuServices does not build an internal service (PKU726)](internal-services-come-from-the-platform.md) — A CoreSingletonServices key the app's factory returns must be the host's value or a wrapper of it; only jwt is exempt, and addon factories are not checked
+- [An app's pikkuServices does not build an internal service (PKU726)](internal-services-come-from-the-platform.md) — A CoreSingletonServices key the app's factory returns must be the host's value or a wrapper of it; only jwt and messagingHost are exempt, and addon factories are not checked
 - [A workflow queue option is read as numeric literals](a-workflow-queue-option-is-numeric-literals.md) — queue: { batchSize: 2 } on pikkuWorkflowFunc lands on the graph meta and the wf-orchestrator-* queue meta config
 
 <!-- /pikku:knowledge-index -->

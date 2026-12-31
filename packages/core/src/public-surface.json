@@ -460,12 +460,6 @@
     "signJws"
   ],
   "./keys/file": ["FileCustody", "FileKeyStore"],
-  "./sealed": [
-    "SEALED_CONTENT_ORIGIN",
-    "SealedInputError",
-    "sealConnector",
-    "serveSealed"
-  ],
   "./secret": [
     "SECRET_GENERATE_MIN_SIZE",
     "defineSecret",
@@ -552,6 +546,7 @@
     "PikkuCredentialWireService",
     "PikkuSessionService",
     "QueueWebhookService",
+    "RATE_LIMIT_REFUSAL_DAYS",
     "REMOTE_JOBS_SECRET_HEADER",
     "REMOTE_JOBS_SECRET_VARIABLE",
     "REMOTE_QUEUE_JOB_PATH",
