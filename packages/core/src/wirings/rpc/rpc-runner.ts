@@ -271,6 +271,16 @@ export const resolveNamespace = (
   }
 }
 
+/** The addon instance a namespaced name belongs to, with all the app lent it. */
+export const resolveNamedInstance = (
+  namespacedFunction: string
+): AddonInstance | undefined => {
+  const resolved = resolveNamespace(namespacedFunction)
+  if (!resolved) return undefined
+  const namespace = namespacedFunction.slice(0, namespacedFunction.indexOf(':'))
+  return addonInstanceForNamespace(namespace, resolved.package)
+}
+
 const resolvePikkuFunction = (
   rpcName: string,
   packageName: string | null = null

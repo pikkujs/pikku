@@ -25,7 +25,7 @@ import {
   runPikkuFunc,
 } from '../../function/function-runner.js'
 import { enforceRateLimit } from '../../rate-limit/rate-limit-runner.js'
-import { resolveNamespace } from '../rpc/rpc-runner.js'
+import { resolveNamedInstance, resolveNamespace } from '../rpc/rpc-runner.js'
 import { BadRequestError, NotFoundError } from '../../errors/errors.js'
 import {
   PikkuSessionService,
@@ -364,6 +364,8 @@ async function runMCPPikkuFunc(
         wire,
         sessionService: mcpSessionService,
         packageName: resolvedPackageName,
+        // The package alone may be wired more than once.
+        addonInstance: resolveNamedInstance(pikkuFuncId),
       }
     )
 

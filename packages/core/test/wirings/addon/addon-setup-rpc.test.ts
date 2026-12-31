@@ -7,6 +7,7 @@ import {
 import { addGlobalMiddleware } from '../../../src/middleware-runner.js'
 import { pikkuState, resetPikkuState } from '../../../src/pikku-state.js'
 import type { CoreSingletonServices } from '../../../src/types/core.types.js'
+import { runMCPTool } from '../../../src/wirings/mcp/mcp-runner.js'
 import { wireAddon } from '../../../src/wirings/addon/wire-addon.js'
 
 const A = '@addon/a'
@@ -144,5 +145,49 @@ describe('the rpc an addon finds on the wire before its function runs', () => {
     ])
     assert.deepEqual(await run(null, 'around'), ['RPCNotFoundError', 'SECRET'])
     assert.deepEqual(found, ['SECRET', 'SECRET', 'SECRET'])
+  })
+
+  test('can be replaced, and is not there for the app when none came', async () => {
+    const found: unknown[] = []
+    addGlobalMiddleware([
+      async (_services: unknown, wire: any, next: any) => {
+        found.push(wire.rpc)
+        wire.rpc = 'MINE'
+        found.push(wire.rpc)
+        await next()
+      },
+    ] as never)
+    define(B, 'plain', (_s, _d, wire) => attempt(wire, 'own'), {
+      middleware: [
+        async (_services: unknown, wire: any, next: any) => {
+          wire.rpc = 'REPLACED'
+          found.push(wire.rpc)
+          await next()
+        },
+      ],
+    })
+    assert.equal(await run(B, 'plain'), 'OWN')
+    assert.deepEqual(found.slice(0, 3), [undefined, 'MINE', 'REPLACED'])
+  })
+
+  test('reaches what the app wired for the instance an MCP tool names', async () => {
+    wireAddon({ name: 'second', package: B, uses: { a: 'a' } })
+    define(B, 'both', async (_s, _d, wire) => [
+      await attempt(wire, 'a:secret'),
+      await attempt(wire, 'second:own'),
+    ])
+    pikkuState(null, 'mcp', 'toolsMeta').tool = {
+      name: 'tool',
+      pikkuFuncId: 'second:both',
+    } as never
+    const answer = await runMCPTool(
+      { id: 1, jsonrpc: '2.0', params: {} } as never,
+      { singletonServices: app } as never,
+      'tool'
+    )
+    assert.deepEqual(JSON.parse((answer as any).result[0].text), [
+      'SECRET OF A',
+      'OWN',
+    ])
   })
 })

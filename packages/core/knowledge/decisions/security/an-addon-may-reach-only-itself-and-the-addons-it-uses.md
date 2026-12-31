@@ -37,7 +37,10 @@ wire services factory get a `wire.rpc` that calls as the addon. The wire of a
 nested call carries the caller's, which reaches everything the caller does.
 The application's own middleware and wire services factory keep that one. A route
 that carries only the package runs as the instance the package's services were
-built for.
+built for. An MCP tool and a workflow run as the instance they name.
+
+It holds while the call runs. When it has ended the runner puts the caller's
+`rpc` back on the wire, so an addon that keeps the wire can still use it.
 
 **HTTP calls tagged with an addon header are checked.** `addonMayReach`
 (`addon-reach.ts:7-13`) returns `true` for the caller's own namespace or a

@@ -280,9 +280,7 @@ export const appViewOfWire = <Wire extends PikkuRawWire>(
     setCredential: { value: app.setCredential, writable: true },
   })
   const { rpc } = wire as PikkuRawWire & Partial<Pick<PikkuWire, 'rpc'>>
-  if (rpc) {
-    Object.defineProperty(accessors, 'rpc', { value: rpc, writable: true })
-  }
+  Object.defineProperty(accessors, 'rpc', { value: rpc, writable: true })
   const own = (key: PropertyKey): key is keyof CredentialWireProps | 'rpc' =>
     Object.hasOwn(accessors, key)
   return new Proxy(wire, {

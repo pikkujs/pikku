@@ -1,3 +1,4 @@
+import { resolveNamedInstance } from '../rpc/rpc-runner.js'
 import { runPikkuFuncWithBody } from '../../function/function-runner.js'
 import { PikkuMissingMetaError } from '../../errors/errors.js'
 import { RUN_ENDED } from './graph/graph-walker.js'
@@ -78,6 +79,7 @@ export const dslPassBody =
         createWireServices: getCreateWireServices(),
         data: () => run.input,
         packageName: pkgName ?? undefined,
+        addonInstance: resolveNamedInstance(run.workflow),
       }
     )
   }

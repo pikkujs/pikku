@@ -545,6 +545,13 @@ export const runPikkuFunc = async <In = any, Out = any>(
         })
         return rpc
       },
+      set(value) {
+        Object.defineProperty(invocationWire, 'rpc', {
+          value,
+          writable: true,
+          configurable: true,
+        })
+      },
       configurable: true,
       enumerable: true,
     })
@@ -925,7 +932,12 @@ export const runPikkuFunc = async <In = any, Out = any>(
                 invocationWire,
                 appWire,
                 // On a route of the app that refers to an addon's function.
-                packageName ? [] : (wireMiddleware ?? [])
+                packageName
+                  ? []
+                  : [
+                      ...(wireMiddleware ?? []),
+                      ...((refTarget && funcConfig.middleware) ?? []),
+                    ]
               )
             : undefined
         )
