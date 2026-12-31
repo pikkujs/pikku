@@ -284,6 +284,33 @@ for (const engine of availableEngines())
         assert.ok(updated.includes('mcp: true'))
       })
 
+      test('sets, changes, switches off and removes a rate limit', async () => {
+        await createTempFile('funcs.ts', FUNCTION_SOURCE)
+        const file = join(tempDir, 'funcs.ts')
+
+        await service.updateFunctionConfig(file, 'listTodos', {
+          rateLimit: {
+            limit: 3,
+            windowMs: 3600000,
+            ipHeader: 'x-forwarded-for',
+          },
+        })
+        assert.match(
+          await readTempFile('funcs.ts'),
+          /rateLimit: \{ limit: 3, windowMs: 3600000, ipHeader: 'x-forwarded-for' \}/
+        )
+
+        await service.updateFunctionConfig(file, 'listTodos', {
+          rateLimit: false,
+        })
+        assert.match(await readTempFile('funcs.ts'), /rateLimit: false/)
+
+        await service.updateFunctionConfig(file, 'listTodos', {
+          rateLimit: null,
+        })
+        assert.doesNotMatch(await readTempFile('funcs.ts'), /rateLimit/)
+      })
+
       test('removes a property by setting null', async () => {
         await createTempFile('funcs.ts', FUNCTION_SOURCE)
 
