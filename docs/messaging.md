@@ -207,7 +207,7 @@ const messagingHost = createMessagingHost({
 
 return {
   ...existingServices,
-  messaging: { ...existingServices.messaging, ...registry },
+  messaging: { ...existingServices.messaging!, ...registry },
   messagingHost,
 }
 ```

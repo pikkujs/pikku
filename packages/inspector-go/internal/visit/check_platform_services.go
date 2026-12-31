@@ -127,10 +127,17 @@ func (s *Context) checkAppServicesFactory(f appServicesFactory, keys map[string]
 			}
 			s.Log.Diagnostic(diag.Error, diag.CoreServiceNotFromPlatform, fmt.Sprintf(
 				"'%s' at %s returns '%s' as `%s`, which the app builds. '%s' is a CoreSingletonServices interface, so it comes from the platform layer (a pikkuPlatformServices module the host passes), never from pikkuServices, and that holds for a fallback (`existingServices.%s ?? new ...`) too. "+
-					"Return the host's own (`%s: existingServices.%s`), or wrap it (`new Wrapper(existingServices.%s)`), and move the construction into a platform services module.",
-				f.variable, s.nodePosition(p), key, snippet(value), key, key, key, key, key))
+					"Return the host's own (`%s: existingServices.%s`), or %s, and move the construction into a platform services module.",
+				f.variable, s.nodePosition(p), key, snippet(value), key, key, key, key, keepHint(key)))
 		}
 	}
+}
+
+func keepHint(key string) string {
+	if key == "messaging" {
+		return "add to it (`{ ...existingServices.messaging, ...registry }`)"
+	}
+	return "wrap it (`new Wrapper(existingServices." + key + ")`)"
 }
 
 func snippet(n *ast.Node) string {
@@ -308,21 +315,50 @@ func (p *provenance) classify(e *ast.Node) origin {
 	return built
 }
 
-// extension: an object literal that spreads the host's own service for a key
-// (`{ ...existingServices.messaging, send }`) adds to that service.
+// extension: an object literal that spreads the host's own messaging
+// (`{ ...existingServices.messaging, ...registry }`) adds to it. Only messaging:
+// it is a plain record of providers, where the other services can be classes,
+// whose methods a spread drops.
 func (p *provenance) extension(e *ast.Node) origin {
-	var keys []string
+	const key = "messaging"
 	for _, prop := range e.Properties() {
-		if ast.IsSpreadAssignment(prop) {
-			if r := p.classify(prop.Expression()); r.ok && !r.root {
-				keys = append(keys, r.keys...)
-			}
+		if !ast.IsSpreadAssignment(prop) {
+			continue
+		}
+		if r := p.classify(withoutEmptyObject(prop.Expression())); r.passThrough(key) && slices.Contains(r.keys, key) {
+			return origin{ok: true, keys: []string{key}, wraps: [][]string{{key}}}
 		}
 	}
-	if len(keys) == 0 {
-		return built
+	return built
+}
+
+// withoutEmptyObject: `x` for `x ?? {}`, `x || {}` and `c ? x : {}`. Spreading
+// an empty object adds nothing.
+func withoutEmptyObject(e *ast.Node) *ast.Node {
+	empty := func(n *ast.Node) bool {
+		n = ast.SkipOuterExpressions(n, ast.OEKAll)
+		return ast.IsObjectLiteralExpression(n) && len(n.Properties()) == 0
 	}
-	return origin{ok: true, keys: keys, wraps: [][]string{keys}}
+	e = ast.SkipOuterExpressions(e, ast.OEKAll)
+	switch {
+	case ast.IsBinaryExpression(e):
+		b := e.AsBinaryExpression()
+		switch b.OperatorToken.Kind {
+		case ast.KindQuestionQuestionToken, ast.KindBarBarToken:
+			if empty(b.Right) {
+				return b.Left
+			}
+		}
+	case ast.IsConditionalExpression(e):
+		c := e.AsConditionalExpression()
+		if empty(c.WhenFalse) {
+			return c.WhenTrue
+		}
+		if empty(c.WhenTrue) {
+			return c.WhenFalse
+		}
+	}
+	return e
 }
 
 // decorator: a call or `new` that takes the host's own service for a key

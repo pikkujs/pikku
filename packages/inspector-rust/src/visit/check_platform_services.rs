@@ -235,10 +235,11 @@ impl Context<'_> {
                     Level::Error,
                     codes::CORE_SERVICE_NOT_FROM_PLATFORM,
                     format!(
-                        "'{}' at {} returns '{key}' as `{}`, which the app builds. '{key}' is a CoreSingletonServices interface, so it comes from the platform layer (a pikkuPlatformServices module the host passes), never from pikkuServices, and that holds for a fallback (`existingServices.{key} ?? new ...`) too. Return the host's own (`{key}: existingServices.{key}`), or wrap it (`new Wrapper(existingServices.{key})`), and move the construction into a platform services module.",
+                        "'{}' at {} returns '{key}' as `{}`, which the app builds. '{key}' is a CoreSingletonServices interface, so it comes from the platform layer (a pikkuPlatformServices module the host passes), never from pikkuServices, and that holds for a fallback (`existingServices.{key} ?? new ...`) too. Return the host's own (`{key}: existingServices.{key}`), or {}, and move the construction into a platform services module.",
                         f.variable,
                         pos,
                         snippet(value),
+                        keep_hint(&key),
                     ),
                 );
             }
@@ -318,23 +319,22 @@ impl Context<'_> {
         Origin::default()
     }
 
-    /// Go `extension`: an object literal that spreads the host's own service
-    /// for a key (`{ ...existingServices.messaging, send }`) adds to that
-    /// service.
+    /// Go `extension`: an object literal that spreads the host's own messaging
+    /// (`{ ...existingServices.messaging, ...registry }`) adds to it. Only
+    /// messaging: it is a plain record of providers, where the other services
+    /// can be classes, whose methods a spread drops.
     fn extension(&mut self, pv: &mut Provenance, e: P<Node>) -> Origin {
-        let mut keys: Vec<String> = Vec::new();
+        let key = "messaging".to_string();
         for prop in e.properties().to_vec() {
-            if ast::is_spread_assignment(prop) {
-                let r = self.classify(pv, prop.expression());
-                if r.ok && !r.root {
-                    keys.extend(r.keys);
-                }
+            if !ast::is_spread_assignment(prop) {
+                continue;
+            }
+            let r = self.classify(pv, prop.expression().map(without_empty_object));
+            if r.pass_through(&key) && r.keys.contains(&key) {
+                return Origin { ok: true, root: false, keys: vec![key.clone()], wraps: vec![vec![key]] };
             }
         }
-        if keys.is_empty() {
-            return Origin::default();
-        }
-        Origin { ok: true, root: false, keys: keys.clone(), wraps: vec![keys] }
+        Origin::default()
     }
 
     /// Go `decorator`: a call or `new` that takes the host's own service for a
@@ -477,6 +477,39 @@ impl Context<'_> {
         }
         out
     }
+}
+
+/// Go `withoutEmptyObject`: `x` for `x ?? {}`, `x || {}` and `c ? x : {}`.
+/// Spreading an empty object adds nothing.
+fn without_empty_object(e: P<Node>) -> P<Node> {
+    let empty = |n: P<Node>| {
+        let n = skip_outer(n);
+        ast::is_object_literal_expression(n) && n.properties().is_empty()
+    };
+    let e = skip_outer(e);
+    if ast::is_binary_expression(e) {
+        let b = e.as_binary_expression();
+        if matches!(b.operator_token().kind(), Kind::QuestionQuestionToken | Kind::BarBarToken) && empty(b.right()) {
+            return b.left();
+        }
+    } else if ast::is_conditional_expression(e) {
+        let c = e.as_conditional_expression();
+        if empty(c.when_false()) {
+            return c.when_true();
+        }
+        if empty(c.when_true()) {
+            return c.when_false();
+        }
+    }
+    e
+}
+
+/// Go `keepHint`.
+fn keep_hint(key: &str) -> String {
+    if key == "messaging" {
+        return "add to it (`{ ...existingServices.messaging, ...registry }`)".to_string();
+    }
+    format!("wrap it (`new Wrapper(existingServices.{key})`)")
 }
 
 fn within(func: P<Node>, n: P<Node>) -> bool {
