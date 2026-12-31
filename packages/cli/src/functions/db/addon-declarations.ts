@@ -10,6 +10,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { TableAnnotations, TablesDeclaration } from '@pikku/core/db'
 import { addonResolutionDirs, createAddonResolver } from '@pikku/inspector'
 import { compileTables } from '@pikku/kysely'
+import type { PikkuCLIInput } from '../../../types/config.js'
+import { checkAddonSql } from './addon-sql.js'
 import { snakeCase } from './snake-case.js'
 import { APP_TABLES_SOURCE } from './migration-provenance.js'
 import {
@@ -70,8 +72,6 @@ const unprefixedTables = (tables: object, name: string): string[] => {
   return Object.keys(tables).filter((t) => !snakeCase(t).startsWith(prefix))
 }
 
-const LEGACY_DIRS = ['sqlite', 'postgres', 'mysql']
-
 /**
  * Publish this package's table declaration so a project consuming it as an addon
  * can create its tables.
@@ -83,17 +83,11 @@ const LEGACY_DIRS = ['sqlite', 'postgres', 'mysql']
  */
 export async function writeAddonDeclaration(
   rootDir: string,
-  outDir: string
+  outDir: string,
+  options: Pick<PikkuCLIInput, 'addon' | 'ignoreFiles'> = { addon: true }
 ): Promise<{ file: string; tables: string[] }> {
+  await checkAddonSql(rootDir, options)
   const declaration = await loadTableDeclaration(rootDir, outDir)
-  if (!declaration) {
-    const legacy = LEGACY_DIRS.filter((d) => existsSync(join(rootDir, 'db', d)))
-    if (legacy.length > 0) {
-      throw new Error(
-        `This addon has SQL in db/${legacy.join(', db/')} but no ${TABLES_FILE}. Addons declare their tables with defineTables in ${TABLES_FILE}; the SQL is no longer published.`
-      )
-    }
-  }
   if (declaration && Object.keys(declaration.declareOnly).length > 0) {
     throw new Error(
       `${TABLES_FILE}: declareOnly is not allowed in an addon (${Object.keys(declaration.declareOnly).join(', ')}): the consumer's migrations would have to create it.`
@@ -177,19 +171,26 @@ export const inRepoAddonRoot = (
  */
 const addonBuildDirs = (
   packageRoot: string
-): { rootDir: string; outDir: string } => {
+): { rootDir: string; outDir: string } & Pick<
+  PikkuCLIInput,
+  'addon' | 'ignoreFiles'
+> => {
   const configFile = join(packageRoot, 'pikku.config.json')
   if (!existsSync(configFile)) {
     return {
       rootDir: packageRoot,
+      addon: true,
       outDir: join(packageRoot, '.pikku', 'addon'),
     }
   }
   const config = JSON.parse(readFileSync(configFile, 'utf8')) as {
     rootDir?: string
-    addon?: unknown
+    addon?: PikkuCLIInput['addon']
+    ignoreFiles?: string[]
   }
   return {
+    addon: config.addon ?? true,
+    ignoreFiles: config.ignoreFiles,
     rootDir: config.rootDir
       ? resolve(packageRoot, config.rootDir)
       : packageRoot,
@@ -218,7 +219,7 @@ export async function ensureInRepoAddonDeclarations(
     if (!packageRoot) continue
     const dirs = addonBuildDirs(packageRoot)
     try {
-      await writeAddonDeclaration(dirs.rootDir, dirs.outDir)
+      await writeAddonDeclaration(dirs.rootDir, dirs.outDir, dirs)
     } catch (error: any) {
       throw new Error(
         `The '${addon.package}' addon (${packageRoot}) has not been built, and its table declaration could not be produced from source: ${error.message}`

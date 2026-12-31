@@ -17,7 +17,8 @@ export const dbExport = pikkuSessionlessFunc<{}, void>({
   func: async ({ logger, config }) => {
     const { file, tables } = await writeAddonDeclaration(
       config.rootDir,
-      config.outDir
+      config.outDir,
+      config
     )
 
     if (tables.length === 0) {

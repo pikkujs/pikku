@@ -161,12 +161,16 @@ describe('an in-repo addon that has not been built', () => {
     )
   })
 
-  test('legacy SQL without db/tables.ts gets the addon publishing error', async () => {
+  test('handwritten SQL without db/tables.ts gets the addon publishing error', async () => {
     const dir = workspaceAddon()
     mkdirSync(join(dir, 'db', 'sqlite'), { recursive: true })
+    writeFileSync(
+      join(dir, 'db', 'sqlite', '0001-labels.sql'),
+      'CREATE TABLE labels_item (id TEXT PRIMARY KEY);\n'
+    )
     await assert.rejects(
       loadMergedDeclaration(root, join(root, '.pikku'), wired),
-      /has SQL in db\/sqlite but no db\/tables\.ts/
+      /0001-labels\.sql: addons cannot ship SQL by default\. .*db\/tables\.ts/
     )
     assert.equal(existsSync(join(dir, ARTIFACT)), false)
   })

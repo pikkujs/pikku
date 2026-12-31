@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 /**
  * Who declared a table, and where the declaration came from.
@@ -33,6 +33,15 @@ export const APP_TABLES_SOURCE = 'app-tables'
 
 /** `0002-pikku-runtime.sql` → `pikku-runtime`. */
 const MIGRATION_LABEL = /^\d+-(.+)\.sql$/
+
+/** Only the numbered files written by db generate in a dialect directory. */
+export function isGeneratedMigration(path: string, sql: string): boolean {
+  return (
+    /(?:^|[/\\])db[/\\](?:postgres|sqlite)[/\\][^/\\]+$/.test(path) &&
+    MIGRATION_LABEL.test(basename(path)) &&
+    GENERATED_HEADER.exec(sql)?.index === 0
+  )
+}
 
 /**
  * Strip `--` line comments so a `CREATE TABLE` quoted inside a REVIEW note is

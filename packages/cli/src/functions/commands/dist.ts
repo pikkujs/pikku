@@ -3,6 +3,7 @@ import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { readTsconfigOutDir } from '../../inspector-helpers.js'
 import { pikkuSessionlessFunc } from '#pikku/function'
+import { checkAddonSql } from '../db/addon-sql.js'
 import { findSourceFiles } from '../../utils/find-source-files.js'
 
 /**
@@ -104,6 +105,16 @@ export const pikkuDist = pikkuSessionlessFunc<{ distDir?: string }, void>({
       ...(await walk(outDir)),
       ...inCodeDirectories(rootDir, projectFiles),
     ])
+
+    // Validate the effective output before writing. A previous build may
+    // have left a SQL asset that this build no longer copies.
+    if (config.addon) {
+      const outputs = new Map(copies.map(({ from, to }) => [to, from]))
+      for (const file of await walk(distDir)) {
+        if (!outputs.has(file) && /\.sql$/i.test(file)) outputs.set(file, file)
+      }
+      await checkAddonSql(rootDir, config, [...outputs.values()])
+    }
 
     // Neither `tsc` nor a copy deletes, so a list of checks that is gone would
     // still be published and its checks run in the apps that install this.
