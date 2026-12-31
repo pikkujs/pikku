@@ -77,6 +77,8 @@ const refused = await rateLimitService.refusals?.({
 
 A total is written only when a call is refused, and never says who was calling. Totals are kept for 31 days. A Valkey set to evict keys when memory runs out may drop them sooner. `InMemoryRateLimitService` and `RedisRateLimitService` keep totals. The Kysely services do not yet, and have no `refusals`.
 
+The admin addon returns them as `admin:getRateLimitRefusals({ since })`, for a caller with `admin:rateLimits:read`. Its `kept` is false when the app's store keeps no totals, so an empty list is not mistaken for no refusals. Its `since` is when counting began, if that is later than the time asked for: `InMemoryRateLimitService` starts again with each process (`refusalsSince`).
+
 `RedisRateLimitService` runs one [atomic function](atomic-functions.md) per call, which decides and totals together. It takes an ioredis `Redis` or `Cluster`. On a cluster, all the keys of one `keyPrefix` live in one hash slot. Every key starts with `<keyPrefix>:`, so its login can be limited to those. The login needs `FUNCTION LIST`, `FUNCTION LOAD` and `FCALL`, besides the commands the function runs: `TYPE`, `HGET`, `HSET`, `PTTL` and `PEXPIRE`, and `HGETALL` for `refusals`.
 
 ## Writing a store

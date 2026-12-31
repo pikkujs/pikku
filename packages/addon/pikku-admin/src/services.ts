@@ -61,5 +61,6 @@ export const createSingletonServices = pikkuAddonServices(
     content,
     timeSeries: ifPresent.timeSeries,
     graph: ifPresent.graph,
+    rateLimitService: ifPresent.rateLimitService,
   })
 )

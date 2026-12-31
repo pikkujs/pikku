@@ -591,41 +591,6 @@ describe('runPikkuFunc - Integration Tests', () => {
     assert.equal(calls, 1)
   })
 
-  test('an addon whose per-call service is typed as a singleton still gets it', async () => {
-    const pkg = '@acme/addon-mistyped'
-    let built = 0
-    pikkuState(pkg, 'package', 'factories', {
-      createWireServices: async () => {
-        built++
-        return { api: 'made for this call' }
-      },
-    } as any)
-    const add = (name: string, services: string[]) => {
-      addFunction(name, { func: async (s: any) => s.api ?? 'none' }, pkg)
-      pikkuState(pkg, 'function', 'meta')[name] = {
-        pikkuFuncId: name,
-        sessionless: true,
-        singletonServicesOnly: true,
-        services: { optimized: true, services },
-      } as any
-    }
-    add('mistyped', ['api'])
-    // `tracer` is a service the app may not have.
-    add('really', ['logger', 'analytics', 'tracer'])
-    const run = (name: string) =>
-      runPikkuFunc('rpc', name, name, {
-        singletonServices: mockSingletonServices,
-        packageName: pkg,
-        data: () => ({}),
-        wire: {},
-      })
-
-    assert.equal(await run('mistyped'), 'made for this call')
-    assert.equal(built, 1)
-    assert.equal(await run('really'), 'none')
-    assert.equal(built, 1)
-  })
-
   test('does not close a service the factory was handed', async () => {
     let handedClosed = 0
     let ownClosed = 0

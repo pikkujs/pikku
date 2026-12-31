@@ -16,6 +16,13 @@ be able to write a reply to the caller it is deciding about. A permission that
 could `send` would be able to leak the very data the gate exists to withhold,
 and it would do so before the function it guards has run.
 
+The session guarantee belongs to the callback. The `pikkuPermission` wrapper
+accepts the runner's wire, which can arrive without a session. It checks for
+a session before calling the predicate with `PickRequired<Wire, 'session'>`.
+This lets a permission group or factory hold the wrapper without requiring
+a session from its caller. The type test in
+`packages/core/test/types/permission-guards.types.test.ts` covers both sides.
+
 `runPikkuFunc` holds an ordinary `PikkuWire`, whose default `Out` is `unknown`.
 `unknown` is not assignable to `never`, and `send` is contravariant in its
 argument, so the narrowing cannot be expressed as a subtype relation — the call

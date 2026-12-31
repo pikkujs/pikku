@@ -31,8 +31,8 @@ const configuration: MessagingConfiguration = {
   routes: [{ id: 'all', message: 'notice', destinations: ['ops'] }],
 }
 
-/** Set while a provider should take a message and never answer. */
-let neverAnswers = false
+/** Set while a provider should take a message and never answer: called when it has it. */
+let neverAnswers: (() => void) | undefined
 
 const setup = async (idempotent: boolean, answers: (Error | undefined)[]) => {
   const rows = new Map<string, MessageRecord & { revision: number }>()
@@ -61,7 +61,10 @@ const setup = async (idempotent: boolean, answers: (Error | undefined)[]) => {
         destination: (value) => value as string,
         render: ({ text }) => text,
         async deliver() {
-          if (neverAnswers) return new Promise<never>(() => {})
+          if (neverAnswers) {
+            neverAnswers()
+            return new Promise<never>(() => {})
+          }
           const error = answers.shift()
           if (error) throw error
           return { reference: 'receipt' }
@@ -177,6 +180,7 @@ test('a delivery keeps the reason, never what the provider wrote', async () => {
   assert.equal(history.at(-1)!.reason, 'credential')
   assert.doesNotMatch(
     JSON.stringify(await router.get('admin', deliveryId)),
+    // Not hex, which the ids in it are made of.
     /example\.com|xyz/
   )
 })
@@ -280,11 +284,12 @@ test('a refused connection is not proof, and a send nobody finished is unsure to
   resetPikkuState()
 
   const hangs = await setup(false, [])
-  neverAnswers = true
-  void hangs.dispatch()
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await new Promise<void>((taken) => {
+    neverAnswers = taken
+    void hangs.dispatch()
+  })
+  neverAnswers = undefined
   await hangs.dispatch()
-  neverAnswers = false
   const { status, reason } = await hangs.target()
   assert.deepEqual([status, reason], ['ambiguous', 'interrupted'])
 })

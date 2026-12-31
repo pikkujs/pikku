@@ -1,4 +1,5 @@
 import { CLIError } from '@pikku/core/cli'
+import type { InspectorState } from '@pikku/inspector'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
   resolveDb,
@@ -54,6 +55,13 @@ export const generateWithApproval = async (
   }
 }
 
+/** The services a project stores something for: those its functions use, and those its own setup takes from the host. */
+export const servicesStoring = ({
+  serviceAggregation,
+  projectServicesRead = [],
+}: Pick<InspectorState, 'serviceAggregation' | 'projectServicesRead'>) =>
+  new Set([...serviceAggregation.requiredServices, ...projectServicesRead])
+
 export const dbGenerate = pikkuSessionlessFunc<
   { allowDestructive?: boolean },
   void
@@ -88,7 +96,7 @@ export const dbGenerate = pikkuSessionlessFunc<
         config.sourceDirs,
         logger,
         addons,
-        state.serviceAggregation.requiredServices,
+        servicesStoring(state),
         { allowDestructive }
       )
     const reportWritten = (list: GeneratedMigration[]) => {
