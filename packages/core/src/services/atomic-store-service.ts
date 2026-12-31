@@ -6,6 +6,8 @@ export interface AtomicStore {
   get(bucket: string, field: string): Promise<number>
   read(bucket: string, field: string): Promise<string | null>
   exists(key: string): Promise<boolean>
+  /** Milliseconds until the key expires, or zero when it is absent or never does. */
+  remaining(key: string): Promise<number>
   /** Null removes the field. */
   set(bucket: string, field: string, value: string | null): Promise<void>
   fieldCount(bucket: string): Promise<number>
@@ -20,6 +22,11 @@ export interface AtomicStore {
   expired(bucket: string, limit: number): Promise<string[]>
   lease(bucket: string, member: string, durationMs: number): Promise<void>
   release(bucket: string, member: string): Promise<void>
+  /**
+   * Delete the whole key after durationMs. Write the key first: a key that does
+   * not exist has nothing to expire.
+   */
+  expire(key: string, durationMs: number): Promise<void>
   streamLength(stream: string): Promise<number>
   /** Append up to 64 fields and approximately trim the stream to maxLength. */
   appendFields(

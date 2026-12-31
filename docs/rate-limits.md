@@ -46,12 +46,12 @@ A comma-separated list such as `x-forwarded-for` is read **from the right**. A p
 
 Add a `rateLimitService` to the singleton services:
 
-| Service                                               | Counts are                                                   |
-| ----------------------------------------------------- | ------------------------------------------------------------ |
-| `InMemoryRateLimitService` (`@pikku/core/services`)   | per process, and gone on restart                             |
-| `KyselyRateLimitService` (`@pikku/kysely`)            | in the `pikku_rate_limit` table, shared and durable          |
-| `PgKyselyRateLimitService` (`@pikku/kysely-postgres`) | as Kysely's, with windows judged on the database clock       |
-| `RedisRateLimitService` (`@pikku/redis`)              | in Redis, shared and durable, with the key TTL as the window |
+| Service                                               | Counts are                                                              |
+| ----------------------------------------------------- | ----------------------------------------------------------------------- |
+| `InMemoryRateLimitService` (`@pikku/core/services`)   | per process, and gone on restart                                        |
+| `KyselyRateLimitService` (`@pikku/kysely`)            | in the `pikku_rate_limit` table, shared and durable                     |
+| `PgKyselyRateLimitService` (`@pikku/kysely-postgres`) | as Kysely's, with windows judged on the database clock                  |
+| `RedisRateLimitService` (`@pikku/redis`)              | in Valkey, or Redis 7 and later: shared, with the key TTL as the window |
 
 A limit with no `rateLimitService` answers every call with a 500, so a missing service is never mistaken for a limit that works. Use a shared store whenever more than one instance serves traffic.
 
@@ -64,13 +64,34 @@ On Cloudflare Workers, use `KyselyRateLimitService` over D1. Workers KV is event
 - A refused call is not counted, so a caller that keeps going cannot hold a full window open.
 - If the store cannot be reached the call is refused with `503`. Set `onStoreError: 'allow'` to let calls through instead, which turns the limit off while the store is down.
 
+## How many calls were refused
+
+A store can total what it refused, per route or tool and per hour:
+
+```typescript
+const refused = await rateLimitService.refusals?.({
+  since: Date.now() - 24 * 60 * 60_000,
+})
+// [{ scope: 'http:post:/contact', hour: 1798711200000, count: 41 }]
+```
+
+A total is written only when a call is refused, and never says who was calling. Totals are kept for 31 days. A Valkey set to evict keys when memory runs out may drop them sooner. `InMemoryRateLimitService` and `RedisRateLimitService` keep totals. The Kysely services do not yet, and have no `refusals`.
+
+`RedisRateLimitService` runs one [atomic function](atomic-functions.md) per call, which decides and totals together. It takes an ioredis `Redis` or `Cluster`. On a cluster, all the keys of one `keyPrefix` live in one hash slot.
+
 ## Writing a store
 
 A store implements one method. It has to count and compare in a single atomic step, so concurrent hits never admit more than the limit:
 
 ```typescript
 interface RateLimitService {
-  hit(key: string, limit: number, windowMs: number): Promise<RateLimitResult>
+  hit(
+    key: string,
+    limit: number,
+    windowMs: number,
+    scope?: string
+  ): Promise<RateLimitResult>
+  refusals?(q: { since: number }): Promise<RateLimitRefusals[]>
 }
 ```
 

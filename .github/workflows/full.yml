@@ -576,6 +576,11 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Run rate-limits verifier
         run: cd verifiers/rate-limits && bun run test
+      # Skipped in the unit jobs, which have no Redis.
+      - name: Run the Redis limiter and atomic function tests
+        run: |
+          (cd packages/services/redis && bun test --timeout 60000 test/redis-rate-limit-service.test.ts test/valkey-atomic-expire.test.ts)
+          (cd packages/cli && bun test --timeout 60000 test/functions/wirings/atomic)
 
   # The macOS run of this verifier is nightly, in macos.yml. Windows is not run:
   # pikku-windows-x64.exe is still cross-compiled and published on each release

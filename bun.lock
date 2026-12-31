@@ -1605,6 +1605,7 @@
       "name": "@pikku/redis",
       "version": "0.12.35",
       "dependencies": {
+        "@standard-schema/spec": "^1.1.0",
         "ioredis": "^6.2.0",
       },
       "devDependencies": {
