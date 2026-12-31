@@ -109,10 +109,10 @@ channels, schedulers and queues are not subcommands; they are the _transport_ co
 of `info functions --verbose`.
 
 ```bash
-yarn pikku info functions --verbose --silent
-yarn pikku info tags --silent
-yarn pikku info middleware --verbose --silent
-yarn pikku info permissions --verbose --silent
+pikku info functions --verbose --silent
+pikku info tags --silent
+pikku info middleware --verbose --silent
+pikku info permissions --verbose --silent
 ```
 
 `--silent` suppresses the banner and inspector diagnostics. It works, but it is not

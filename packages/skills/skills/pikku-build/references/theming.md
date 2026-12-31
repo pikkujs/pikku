@@ -44,10 +44,6 @@ Turning §1's answer into a theme:
 - **`defaultColorScheme` is a real choice**, not a toggle to leave alone. A tool
   people live in all day is often better dark by default.
 
-Then **write the direction into `knowledge/decisions/design/`** — the words the
-user gave you, what you chose, and what it rules out. The JSON records what the
-theme is; only the note records why.
-
 ## The colours the theme has no token for
 
 `brand` is the product's accent. It is not the only colour a screen needs, and

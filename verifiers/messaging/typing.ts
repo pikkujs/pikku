@@ -7,6 +7,7 @@ import {
   type OutboundMessage,
   type PikkuMessagingAdapterFactory,
 } from '#pikku/messaging'
+import type { NamedSingletonServices } from '#pikku/pikku-services.gen.js'
 import { alerts } from './src/outbound.js'
 
 interface ChatInput extends InboundMessage {
@@ -89,3 +90,13 @@ wireMessaging({
   },
   func: echo,
 })
+
+export async function verifyRemoval({ graph }: NamedSingletonServices) {
+  const { membership, infrastructure } = graph
+  // @ts-expect-error an ordinary graph has no history to remove from
+  void infrastructure.anonymise
+  // @ts-expect-error the definition has no such node type
+  await membership.erase('project', { type: 'company', id: 'acme' })
+  const sam = membership.node('person', 'sam')
+  return membership.anonymise('project', sam)
+}

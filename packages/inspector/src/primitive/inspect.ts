@@ -1,3 +1,4 @@
+import { worldInspector } from './worlds.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 import { Lang, parse } from '@ast-grep/napi'
@@ -25,7 +26,8 @@ import {
 
 const CORE = '@pikku/core/primitive'
 type Definitions = PrimitiveMetadata['primitives']
-function loadDefinitions(dirs: string[], pkg: string): Definitions | undefined {
+type Package = Pick<PrimitiveMetadata, 'primitives' | 'worldSystems'>
+function loadDefinitions(dirs: string[], pkg: string): Package | undefined {
   let path: string
   try {
     path = createAddonResolver(dirs).resolve(`${pkg}/.pikku/${PRIMITIVE_FILE}`)
@@ -38,22 +40,24 @@ function loadDefinitions(dirs: string[], pkg: string): Definitions | undefined {
       return
     throw error
   }
-  const { primitives } = manifest.parse(JSON.parse(readFileSync(path, 'utf8')))
-  if (Object.keys(primitives).length) return primitives
+  const parsed = manifest.parse(JSON.parse(readFileSync(path, 'utf8')))
+  if (Object.keys(parsed.primitives).length || parsed.worldSystems)
+    return parsed
 }
 
 export function inspectPrimitives(
   rootDir: string,
   files: string[]
 ): PrimitiveMetadata | undefined {
-  const cache = new Map<string, Definitions | undefined>()
+  const cache = new Map<string, Package | undefined>()
+  const composition = worldInspector()
   const primitives: Definitions = Object.create(null)
   const declarations: PrimitiveMetadata['declarations'] = Object.create(null)
   const worlds: NonNullable<PrimitiveMetadata['worlds']> = Object.create(null)
   for (const file of new Set(files)) {
     if (file.endsWith('.d.ts') || !existsSync(file)) continue
     const source = readFileSync(file, 'utf8')
-    if (!source.includes('export') || !source.includes('import')) continue
+    if (!source.includes('import')) continue
     const local = relative(rootDir, file).replaceAll('\\', '/')
     try {
       const dirs = addonResolutionDirs(rootDir, file)
@@ -68,7 +72,8 @@ export function inspectPrimitives(
         const defs = cache.get(key)
         if (defs)
           return {
-            defs,
+            defs: defs.primitives,
+            worldSystems: defs.worldSystems,
             subpath:
               specifier === pkg ? undefined : '.' + specifier.slice(pkg.length),
           }
@@ -87,16 +92,44 @@ export function inspectPrimitives(
       ).root()
       const names = imports(root)
       const ref = sourceBindings(root, names, dir, file)
+      const world = composition.file(dir, local, lookup)
       const localSystems = new Set<string>()
       for (const statement of children(root)) {
-        if (statement.kind() !== 'export_statement') continue
-        const declaration = statement.field('declaration')
+        if (statement.kind() === 'expression_statement') {
+          const call = children(statement)[0]
+          const origin = names.get(call?.field('function')?.text() ?? '')
+          if (
+            call?.kind() === 'call_expression' &&
+            origin?.module === CORE &&
+            origin.export === 'wireWorld'
+          ) {
+            const args = children(call.field('arguments')!)
+            if (args.length !== 1)
+              throw new Error('Expected one wireWorld configuration')
+            world.wire(read(args[0], ref))
+          }
+          continue
+        }
+        const exported = statement.kind() === 'export_statement'
+        const declaration = exported
+          ? statement.field('declaration')
+          : statement
         if (declaration?.kind() !== 'lexical_declaration') continue
         for (const variable of children(declaration)) {
           const call = variable.field('value')
           if (call?.kind() !== 'call_expression') continue
           const origin = names.get(call.field('function')?.text() ?? '')
           if (!origin) continue
+          if (origin.module === CORE && origin.export === 'wireWorld') {
+            const args = children(call.field('arguments')!)
+            if (args.length !== 1)
+              throw new Error('Expected one wireWorld configuration')
+            world.wire(read(args[0], ref))
+            continue
+          }
+          const isGroup =
+            origin.module === CORE && origin.export === 'defineWorldSystems'
+          if (!exported && !isGroup) continue
           const isFactory =
             origin.module === CORE && origin.export === 'definePrimitive'
           const isSystem =
@@ -112,6 +145,7 @@ export function inspectPrimitives(
             !isFactory &&
             !isSystem &&
             !isWorld &&
+            !isGroup &&
             (!definition || definition.subpath !== addon?.subpath)
           )
             continue
@@ -120,10 +154,11 @@ export function inspectPrimitives(
             !id ||
             variable.field('name')?.kind() !== 'identifier' ||
             id === '__proto__' ||
-            Object.hasOwn(
-              isFactory ? primitives : isWorld ? worlds : declarations,
-              id
-            )
+            (!isGroup &&
+              Object.hasOwn(
+                isFactory ? primitives : isWorld ? worlds : declarations,
+                id
+              ))
           )
             throw new Error(`Invalid or duplicate primitive export ${id}`)
           const args = children(call.field('arguments')!)
@@ -140,6 +175,10 @@ export function inspectPrimitives(
             throw new Error(
               `${id}.schema must reference a named schema. Declare it first with const Config = z.object(...) and use schema: Config`
             )
+          }
+          if (isGroup) {
+            world.group(ref(id), read(args[0], ref))
+            continue
           }
           if (isWorld) {
             worlds[id] = { systems: worldMembers(args[0], id, localSystems) }
@@ -164,7 +203,10 @@ export function inspectPrimitives(
           } else if (definition) {
             declarations[id] = instantiate(origin, definition, config)
           }
-          if (!isFactory) localSystems.add(id)
+          if (!isFactory) {
+            localSystems.add(id)
+            world.system(ref(id), declarations[id].system)
+          }
         }
       }
     } catch (error) {
@@ -174,16 +216,20 @@ export function inspectPrimitives(
       )
     }
   }
+  const composed = composition.finish()
   const hasWorlds = Object.keys(worlds).length > 0
   if (
     Object.keys(primitives).length ||
     Object.keys(declarations).length ||
-    hasWorlds
+    hasWorlds ||
+    composed.worldSystems ||
+    composed.world
   )
     return {
       version: 1,
       primitives,
       declarations,
+      ...composed,
       ...(hasWorlds && { worlds }),
     }
 }

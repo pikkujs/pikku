@@ -266,6 +266,9 @@ impl Context<'_> {
             self.log.critical(codes::FUNCTION_METADATA_NOT_FOUND, format!("No function metadata found for '{func_name}'."));
             return;
         };
+        if !route.sse && !self.check_subscribe_wiring(&func_name, &format!("Route '{} {full_route}'", method.to_uppercase())) {
+            return;
+        }
         let params = match path_params(&full_route) {
             Ok(p) => p,
             Err(e) => {
@@ -286,6 +289,8 @@ impl Context<'_> {
             method: method.clone(),
             auth,
             group_base_path: group.base_path.clone(),
+            // The app mounts the route, so its addHTTPMiddleware patterns apply.
+            middleware: self.route_group_refs(&full_route),
             ..Default::default()
         };
         if !params.is_empty() {

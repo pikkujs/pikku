@@ -8,13 +8,13 @@
     "declarationMap": false
   },
   "files": [
+    "test/wirings/cli/channel/cli-channel-lifecycle.test.ts",
     "test/messaging/message.test.ts",
     "test/incidents/domain.test.ts",
     "test/incidents/host.test.ts",
     "test/analytics/analytics-sink.types.test.ts",
     "test/classification/secret-value.test.ts",
     "test/services/email-service.test.ts",
-    "test/services/template-email-service.test.ts",
     "test/types/typed-credentials.test.ts",
     "test/types/scenario-seams.types.test.ts",
     "test/wirings/keypair/keypair.types.test.ts",

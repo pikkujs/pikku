@@ -1,6 +1,7 @@
 import { bindChannelState } from '../channel-state.js'
 import type {
   CoreUserSession,
+  CoreSingletonServices,
   PikkuRawWire,
   WireServices,
 } from '../../../types/core.types.js'
@@ -16,7 +17,7 @@ import type {
   PikkuChannelHandlerFactory,
 } from '../channel.types.js'
 import { createHTTPWire } from '../../http/http-runner.js'
-import type { ChannelStore } from '../channel-store.js'
+import type { Channel, ChannelStore } from '../channel-store.js'
 import { handleHTTPError } from '../../../handle-error.js'
 import {
   PikkuSessionService,
@@ -27,9 +28,12 @@ import {
   getCreateWireServices,
   pikkuState,
 } from '../../../pikku-state.js'
-import { PikkuFetchHTTPRequest } from '../../http/pikku-fetch-http-request.js'
-import type { PikkuHTTP } from '../../http/http.types.js'
-import { runChannelLifecycleWithMiddleware } from '../channel-common.js'
+import type { Logger } from '../../../services/logger.js'
+import { defaultPikkuUserIdResolver } from '../../../services/pikku-user-id.js'
+import {
+  runChannelLifecycleWithMiddleware,
+  runUpgradeMiddleware,
+} from '../channel-common.js'
 import {
   createTrace,
   formatTraceparent,
@@ -103,7 +107,8 @@ const storedTrace = (traceparent: string | undefined): TraceContext => {
  * The opening data is validated against the channel's input schema. If
  * `onConnect` (or its middleware) established a session, its `pikkuUserId` is
  * stored with the channel, and later messages and the disconnect reload the
- * session from `sessionStore` by that id. On success the response status is 101.
+ * session from `sessionStore` by that id. The provider handles the successful upgrade,
+ * as a Fetch response cannot represent a 101 status.
  *
  * Errors from `onConnect` are written to `response` as an HTTP error unless
  * `bubbleErrors` is set.
@@ -130,12 +135,33 @@ export const runChannelConnect = async ({
   const createWireServices = getCreateWireServices()
   let wireServices: WireServices | undefined
 
-  let http: PikkuHTTP | undefined
-  if (request instanceof Request) {
-    http = createHTTPWire(new PikkuFetchHTTPRequest(request), response)
-  }
-
+  let registered = false
   const userSession = new PikkuSessionService(singletonServices.sessionStore)
+
+  const http = createHTTPWire(request, response)
+  const rejectConnect = (error: unknown) =>
+    handleHTTPError(
+      error,
+      http,
+      channelId,
+      singletonServices.logger,
+      logWarningsForStatusCodes,
+      respondWith404,
+      bubbleErrors
+    )
+  if (request && http) {
+    try {
+      const proceed = await runUpgradeMiddleware(
+        singletonServices,
+        http,
+        userSession,
+        bubbleErrors
+      )
+      if (!proceed) return
+    } catch (error) {
+      return rejectConnect(error)
+    }
+  }
 
   const { channelConfig, openingData, meta } = await openChannel({
     channelId,
@@ -155,8 +181,10 @@ export const runChannelConnect = async ({
       channelObject,
       traceparent: formatTraceparent(trace),
     })
+    registered = true
     const { channel, channelHandler } = getVariablesForChannel({
       channelId,
+      openingData,
       channelHandlerFactory,
       channelName: channelConfig.name,
     })
@@ -193,22 +221,27 @@ export const runChannelConnect = async ({
       })
     }
 
-    const pikkuUserId = userSession.getPikkuUserId()
-    if (pikkuUserId) {
+    // A hookless channel has no function call to resolve the upgrade session.
+    const session = userSession.get()
+    const pikkuUserId =
+      session &&
+      (userSession.getPikkuUserId() ?? defaultPikkuUserIdResolver({ session }))
+    if (
+      pikkuUserId &&
+      (await canReloadSession(pikkuUserId, session!, singletonServices))
+    ) {
       await channelStore.setPikkuUserId(channelId, pikkuUserId)
     }
-
-    http?.response?.status(101)
-  } catch (e: any) {
-    handleHTTPError(
-      e,
-      http,
-      channelId,
-      singletonServices.logger,
-      logWarningsForStatusCodes,
-      respondWith404,
-      bubbleErrors
-    )
+  } catch (e) {
+    // A duplicate add can fail while a different connection still owns the id.
+    if (registered) {
+      await cleanupFailedChannel(
+        channelStore,
+        channelId,
+        singletonServices.logger
+      )
+    }
+    rejectConnect(e)
   } finally {
     if (wireServices) {
       await closeWireServices(singletonServices.logger, wireServices)
@@ -216,39 +249,87 @@ export const runChannelConnect = async ({
   }
 }
 
+/** A session as comparable text. Key order and scope order carry no rights. */
+const sessionFingerprint = (session: CoreUserSession): string =>
+  JSON.stringify(
+    {
+      ...session,
+      scopes: session.scopes && [...session.scopes].sort(),
+      // When the scopes were read differs per request. That they may be
+      // refreshed does not.
+      scopesResolvedAt: session.scopesResolvedAt !== undefined || undefined,
+    },
+    (_key, value) => {
+      // JSON writes every Set and Map as {} and every non-finite number as null.
+      if (value instanceof Set || value instanceof Map) return [...value]
+      if (typeof value === 'number' && !Number.isFinite(value)) {
+        return String(value)
+      }
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return value
+      }
+      return Object.fromEntries(
+        Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))
+      )
+    }
+  )
+
 /**
- * Handles a serverless disconnect event: runs `onDisconnect` with the stored session, then removes the channel from the store.
- *
- * A channel already missing from the store is logged and ignored, and an error
- * from `onDisconnect` is logged rather than thrown, so the channel is always
- * removed.
+ * Later frames run with the session stored for the user, not the one that
+ * opened the socket. Only allow that when the two are the same session. An app
+ * can keep rights in any field, so a partial match proves nothing.
  */
-export const runChannelDisconnect = async ({
-  channelId,
-  channelStore,
-  channelHandlerFactory,
-}: RunServerlessChannelParams<unknown>): Promise<void> => {
-  const singletonServices = getSingletonServices()
-  const createWireServices = getCreateWireServices()
-  let wireServices: WireServices | undefined
-
-  let channelData
-  try {
-    channelData = await channelStore.getChannel(channelId)
-  } catch {
-    singletonServices.logger.info(
-      `Channel ${channelId} not found during disconnect - already cleaned up`
-    )
-    return
+// knowledge: decisions/internals/channel-user-id-is-persisted-after-onconnect-middleware-runs.md
+const canReloadSession = async (
+  pikkuUserId: string,
+  session: CoreUserSession,
+  { sessionStore, logger }: CoreSingletonServices
+): Promise<boolean> => {
+  if (!sessionStore) return true
+  const stored = await sessionStore.get(pikkuUserId)
+  if (stored && sessionFingerprint(stored) === sessionFingerprint(session)) {
+    return true
   }
+  logger.warn(
+    'The session that opened this channel is not the stored one, so its messages run without a session'
+  )
+  return false
+}
 
-  const { openingData, channelName, pikkuUserId, traceparent } = channelData
-  const { channel, channelConfig, meta } = getVariablesForChannel({
+// Keep the original setup failure visible even if the store also fails.
+const cleanupFailedChannel = async (
+  store: ChannelStore,
+  channelId: string,
+  logger: Logger
+) => {
+  try {
+    await store.removeChannels([channelId])
+  } catch (error) {
+    logger.error(
+      `Failed to remove channel ${channelId} after setup failed`,
+      error
+    )
+  }
+}
+
+const restoreChannel = async (
+  {
     channelId,
     channelHandlerFactory,
-    openingData,
-    channelName,
-  })
+    channelStore,
+  }: RunServerlessChannelParams<unknown>,
+  { openingData, channelName, pikkuUserId, traceparent }: Channel,
+  singletonServices: CoreSingletonServices
+) => {
+  const { channel, channelHandler, channelConfig, meta } =
+    getVariablesForChannel({
+      channelId,
+      channelHandlerFactory,
+      openingData,
+      channelName,
+    })
+  const trace = storedTrace(traceparent)
+  channelHandler.trace = trace
   bindChannelState(channel, channelStore)
 
   const userSession = new PikkuSessionService<CoreUserSession>(
@@ -267,17 +348,70 @@ export const runChannelDisconnect = async ({
     ...createMiddlewareSessionWireProps(userSession),
   }
 
-  if (createWireServices) {
-    wireServices = await createWireServices(singletonServices, wire)
-  }
+  const wireServices = await getCreateWireServices()?.(singletonServices, wire)
 
   const services = {
     ...singletonServices,
     ...wireServices,
   }
 
-  if (channelConfig.onDisconnect && meta.disconnect) {
-    try {
+  return {
+    trace,
+    channel,
+    channelHandler,
+    channelConfig,
+    meta,
+    userSession,
+    wireServices,
+    services,
+  }
+}
+
+/**
+ * Handles a serverless disconnect event: runs `onDisconnect` with the stored session, then removes the channel from the store.
+ *
+ * A channel already missing from the store is logged and ignored, and an error
+ * from `onDisconnect` is logged rather than thrown, so the channel is always
+ * removed.
+ */
+export const runChannelDisconnect = async (
+  params: RunServerlessChannelParams<unknown>
+): Promise<void> => {
+  const { channelId, channelStore } = params
+  const singletonServices = getSingletonServices()
+  let channelData
+  try {
+    channelData = await channelStore.getChannel(channelId)
+  } catch {
+    singletonServices.logger.info(
+      `Channel ${channelId} not found during disconnect - already cleaned up`
+    )
+    return
+  }
+
+  let restored
+  try {
+    restored = await restoreChannel(params, channelData, singletonServices)
+  } catch (error) {
+    await cleanupFailedChannel(
+      channelStore,
+      channelId,
+      singletonServices.logger
+    )
+    throw error
+  }
+
+  const {
+    channel,
+    trace,
+    channelConfig,
+    meta,
+    userSession,
+    wireServices,
+    services,
+  } = restored
+  try {
+    if (channelConfig.onDisconnect && meta.disconnect) {
       await runChannelLifecycleWithMiddleware({
         channelConfig,
         meta: meta.disconnect,
@@ -288,17 +422,21 @@ export const runChannelDisconnect = async ({
         channelMiddlewareMeta: meta.channelMiddleware,
         userSession,
         wireServices,
-        trace: storedTrace(traceparent),
+        trace,
       })
-    } catch (e: any) {
-      singletonServices.logger.error(
-        `Error handling onDisconnect: ${e.message || e}`
-      )
     }
-  }
-  await channelStore.removeChannels([channel.channelId])
-  if (wireServices) {
-    await closeWireServices(singletonServices.logger, wireServices)
+  } catch (error) {
+    singletonServices.logger.error(
+      `Error handling onDisconnect: ${error instanceof Error ? error.message : String(error)}`
+    )
+  } finally {
+    try {
+      await channelStore.removeChannels([channelId])
+    } finally {
+      if (wireServices) {
+        await closeWireServices(singletonServices.logger, wireServices)
+      }
+    }
   }
 }
 
@@ -314,53 +452,19 @@ export const runChannelDisconnect = async ({
  * @throws Whatever the store throws for a channel it does not hold.
  */
 export const runChannelMessage = async (
-  {
-    channelId,
-    channelStore,
-    channelHandlerFactory,
-  }: RunServerlessChannelParams<unknown>,
+  params: RunServerlessChannelParams<unknown>,
   data: unknown
 ): Promise<unknown> => {
   const singletonServices = getSingletonServices()
-  const createWireServices = getCreateWireServices()
-  let wireServices: WireServices | undefined
-  const { openingData, channelName, pikkuUserId, traceparent } =
-    await channelStore.getChannel(channelId)
-
-  const { channel, channelHandler, channelConfig } = getVariablesForChannel({
-    channelId,
-    channelHandlerFactory,
-    openingData,
-    channelName,
-  })
-  channelHandler.trace = storedTrace(traceparent)
-  bindChannelState(channel, channelStore)
-
-  const userSession = new PikkuSessionService<CoreUserSession>(
-    singletonServices.sessionStore
-  )
-  if (pikkuUserId) {
-    userSession.setPikkuUserId(pikkuUserId)
-    const session = await singletonServices.sessionStore?.get(pikkuUserId)
-    if (session) {
-      userSession.setInitial(session)
-    }
-  }
-
-  const wire: PikkuRawWire = {
-    channel,
-    ...createMiddlewareSessionWireProps(userSession),
-  }
-
-  if (createWireServices) {
-    wireServices = await createWireServices(singletonServices, wire)
-  }
-
-  const services = {
-    ...singletonServices,
-    ...wireServices,
-  }
-
+  const channelData = await params.channelStore.getChannel(params.channelId)
+  const {
+    trace,
+    channelHandler,
+    channelConfig,
+    userSession,
+    wireServices,
+    services,
+  } = await restoreChannel(params, channelData, singletonServices)
   let response: unknown
   try {
     const { onMessage } = processMessageHandlers(
@@ -372,7 +476,7 @@ export const runChannelMessage = async (
     )
     response = await onMessage(data)
   } catch (e: any) {
-    tracedLogger(singletonServices.logger, channelHandler.trace.traceId).error(
+    tracedLogger(singletonServices.logger, trace.traceId).error(
       `Error processing message: ${e.message || e}`
     )
     const errorResponse = getErrorResponse(e)
@@ -383,7 +487,7 @@ export const runChannelMessage = async (
           ? 'Internal server error'
           : e.message || 'Unknown error'),
       ...(!isProduction() && { errorName: e.constructor?.name }),
-      errorId: channelHandler.trace.traceId,
+      errorId: trace.traceId,
     }
   } finally {
     if (wireServices) {

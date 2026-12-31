@@ -3,6 +3,13 @@ import { refCLI, refChannel, refHTTP } from '#pikku/function'
 import { RPCNotFoundError, rpcService } from '@pikku/core/rpc'
 import { RecordingTracer } from '@pikku/test'
 import { createTrace } from '@pikku/core/trace'
+import { fetch, httpRouter } from '@pikku/core/http'
+import { pikkuState } from '@pikku/core/state'
+import {
+  createEventHubDistributor,
+  createLocalDeliveryBackend,
+  setEventHubDistributor,
+} from '@pikku/core/internal/event-hub'
 import { createConfig, createSingletonServices } from './services.js'
 import { createScriptContent, ingestText } from './script-content.js'
 
@@ -188,6 +195,54 @@ if (addonSpan) {
 } else {
   console.log(
     `✗ ext:goodbye recorded no span of its own — got: ${JSON.stringify(tracer.spans.map((span: any) => span.name))}`
+  )
+  passed = false
+}
+
+// A route the addon subscribes to: the addon names the topic, and the app that
+// mounts the contract gets a live stream without declaring anything itself.
+await import('../.pikku/pikku-bootstrap.gen.js')
+const hub = createEventHubDistributor()
+hub.registerDelivery(createLocalDeliveryBackend())
+setEventHubDistributor(hub)
+pikkuState(null, 'package', 'singletonServices', appServices)
+httpRouter.initialize()
+const events = (headers: Record<string, string> = {}) =>
+  fetch(
+    new Request('http://localhost/api/ext/hello/events?name=Ada', { headers })
+  )
+const refused = await events()
+if (refused.status === 401) {
+  console.log('✓ a route the addon subscribes to needs a session')
+} else {
+  console.log(`✗ the addon's stream opened with no session: ${refused.status}`)
+  passed = false
+}
+const stream = await events({ 'x-user': 'ada' })
+const reader = stream.body?.getReader()
+await hub.publish('hello:Ada', { greeted: true })
+// Keep-alive comments come first; the event is the first line of data.
+const firstEvent = async (): Promise<string | undefined> => {
+  for (;;) {
+    const { value, done } = (await reader?.read()) ?? { done: true }
+    if (done) return undefined
+    const text = new TextDecoder().decode(value)
+    if (text.includes('data:')) return text
+  }
+}
+const frame = await Promise.race([
+  firstEvent(),
+  new Promise<string>((done) => setTimeout(done, 2000, 'nothing in 2 s')),
+])
+await reader?.cancel()
+if (
+  stream.headers.get('content-type') === 'text/event-stream' &&
+  frame?.includes('"greeted":true')
+) {
+  console.log('✓ a route the addon subscribes to streams in the app')
+} else {
+  console.log(
+    `✗ /api/ext/hello/events did not stream — got: ${stream.status} ${frame}`
   )
   passed = false
 }

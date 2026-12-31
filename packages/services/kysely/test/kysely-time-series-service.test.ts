@@ -173,6 +173,11 @@ for (const [name, database] of engines) {
     ])
     await service.record(words, [{ at: 5, id: 'a', value: 'true' }])
 
+    assert.deepEqual(await service.catalog.scopes({ limit: 9 }), [
+      { name: key.name, scope: key.scope },
+    ])
+    assert.deepEqual(await service.catalog.series(key), ['mood', 'pulse'])
+
     const first = { at: 5, id: 'true', value: 10 }
     const last = { at: 6, id: '1', value: 80 }
     assert.deepEqual(await service.latest(key), last)
@@ -283,6 +288,16 @@ const assertIndexed = async (
     (s: KyselyTimeSeriesService) => s.at(key, 500),
   ]) {
     assert.doesNotMatch(await plan(db, sent, explain, read), /TEMP B-TREE|Sort/)
+  }
+  // Listing seeks from one key to the next instead of reading every reading.
+  for (const read of [
+    (s: KyselyTimeSeriesService) =>
+      s.catalog.scopes({ after: { name: 'health', scope: 'ada' }, limit: 1 }),
+    (s: KyselyTimeSeriesService) => s.catalog.series(key),
+  ]) {
+    const explained = await plan(db, sent, explain, read)
+    assert.match(explained, /SEARCH|Index Cond/)
+    assert.doesNotMatch(explained, /TEMP B-TREE|Sort/)
   }
 }
 

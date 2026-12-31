@@ -23,7 +23,7 @@ export const recordPulse = pikkuSessionlessFunc<
 
 export const assignClinician = pikkuSessionlessFunc<
   { patient: string; clinician: string },
-  { patients: string[]; covered: boolean[] }
+  { patients: string[]; covered: boolean[]; removed: boolean[] }
 >({
   expose: true,
   func: async ({ graph }, { patient, clinician }) => {
@@ -36,12 +36,21 @@ export const assignClinician = pikkuSessionlessFunc<
     const { covers } = graph.shifts.scope(patient)
     await covers.connect(who, whom, { at: 1000 })
     const knownAt = Date.now()
+    const covered = [
+      await covers.at(999).has(who, whom),
+      await covers.at(2000, { knownAt }).has(who, whom),
+      await covers.at(2000, { knownAt: 0 }).has(who, whom),
+    ]
+    // @ts-expect-error an ordinary graph has no history to remove from
+    void care.anonymise
     return {
       patients: (await sees.outgoing(who)).map((node) => node.id),
-      covered: [
-        await covers.at(999).has(who, whom),
-        await covers.at(2000, { knownAt }).has(who, whom),
-        await covers.at(2000, { knownAt: 0 }).has(who, whom),
+      covered,
+      removed: [
+        await graph.shifts.anonymise(patient, who),
+        await covers.has(who, whom),
+        await graph.shifts.erase(patient, whom),
+        await graph.shifts.erase(patient, whom),
       ],
     }
   },

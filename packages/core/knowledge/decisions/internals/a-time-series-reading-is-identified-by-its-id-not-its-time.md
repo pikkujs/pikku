@@ -26,7 +26,10 @@ alike.
 Windows are fixed lengths aligned to the epoch, so two queries over different
 ranges agree on where an hour starts. Calendar units would need a time zone and
 daylight saving rules in every provider. A range never truncates unless the
-caller gives a limit.
+caller gives a limit. A window end must be a safe integer in milliseconds.
+Even when the start and width are valid individually, their sum can lose
+precision and collapse two adjacent boundaries. The query then raises a
+`RangeError`.
 
 Writing takes a scope and reading can be handed out alone through `reader`,
 which holds no write method at runtime as well as in its type.

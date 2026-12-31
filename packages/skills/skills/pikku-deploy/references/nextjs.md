@@ -1,7 +1,7 @@
 # Next.js
 
 ```bash
-yarn add @pikku/next
+bun add @pikku/next
 ```
 
 ## API route handler

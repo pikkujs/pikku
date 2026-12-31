@@ -23,6 +23,14 @@ count the rows they changed. Both resume paths run the tool only for the ids the
 claimed, and a caller that claimed nothing gets an error rather than a silent
 re-run.
 
+The in-memory provider checks the suspended state, the pending list and the
+expiry in the same synchronous section that removes the tool call. A lookup
+returns a snapshot, so the caller can inspect a pending list without changing
+what the next claim sees. The run ID, agent, thread, owner and creation time
+are fixed at creation. Only progress, suspension details and usage change on
+an update. Persisted inputs must support `structuredClone`, including the
+arguments inside an approval and metadata on an appended grade.
+
 The claim is per tool call, not per run, so concurrent approvals of _different_
 tool calls on one run all proceed — which is the case that made a run-level
 `claimSuspendedRun` the worse fit.

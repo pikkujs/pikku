@@ -13,6 +13,10 @@ type Handler =
 type System = {
   requires: readonly Component[]
   produces: readonly Component[]
+  /** Its name for people, such as "Plan the baking". */
+  title?: string
+  /** What it does, in a sentence for people who do not read the code. */
+  description?: string
 } & ({ func: Handler; workflow?: never } | { workflow: Handler; func?: never })
 
 /** Describe an execution dependency without running the function or workflow. */
@@ -57,3 +61,5 @@ export function definePrimitive<
     return definition.extends(system as System & typeof system)
   }
 }
+
+export { defineWorldSystems, wireWorld, validateWorld } from './composition.js'

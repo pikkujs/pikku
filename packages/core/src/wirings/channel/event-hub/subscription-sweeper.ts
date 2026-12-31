@@ -68,21 +68,21 @@ export const createSubscriptionSweeper = (
 
   const check = async (
     hub: LocalEventHub,
-    subscription: ActiveSubscription
+    subscription: ActiveSubscription,
+    revoke: () => Promise<void>
   ): Promise<void> => {
     const { channelId, topic } = subscription
     if (
       subscription.expiresAt !== undefined &&
       hub.now() >= subscription.expiresAt
     ) {
-      await hub.dropSubscription(channelId, topic)
+      await revoke()
       return
     }
     if ('lifecycle' in subscription) {
       const { lifecycle } = subscription
       if (hub.channelHandler(channelId) !== lifecycle.owner) return
-      if (!(await lifecycle.recheck().catch(() => false)))
-        await hub.dropSubscription(channelId, topic, lifecycle)
+      if (!(await lifecycle.recheck().catch(() => false))) await revoke()
       return
     }
     try {
@@ -100,7 +100,7 @@ export const createSubscriptionSweeper = (
     } catch (error) {
       options.onError?.(error, subscription)
     }
-    await hub.dropSubscription(channelId, topic)
+    await revoke()
   }
 
   const sweep = (): Promise<void> => {

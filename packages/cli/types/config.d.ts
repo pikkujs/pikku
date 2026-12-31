@@ -546,12 +546,25 @@ export type PikkuCLIInput = {
     | boolean
     | {
         /**
-         * The addon adds something of its own to the app: tables, agents,
-         * workflows, harnesses or Studio screens. Without it an addon is a
-         * connection, which only passes calls to an outside service, and
-         * shipping any of those fails the build (PKU923). Default false.
+         * Where the addon has to run. `embedded`: inside an app, sharing its
+         * database. `sealed`: on its own, never inside an app. Left out,
+         * whoever installs it decides, and `pikku all` records whether it can
+         * run sealed. An addon with tables, agents, workflows, harnesses or
+         * Studio screens has to say (PKU923).
          */
-        extension?: boolean
+        extension?: 'embedded' | 'sealed'
+        /**
+         * What `pikku all` cannot find itself for `sealed/`: all of the addon
+         * in one file, for a host that runs it without a network and never
+         * gives it the key. Servers are found in variables whose default is an
+         * address and in a secret's `allowedHosts`.
+         */
+        sealed?: {
+          /** Servers it may reach besides those, like `https://api.example.com`. */
+          addresses?: string[]
+          /** The one header its key goes in. Default `authorization`. */
+          keyHeader?: string
+        }
         /** Permit reviewed SQL for extensions, views, expression indexes and non-B-tree indexes. Default false. Tables and column indexes belong in db/tables.ts. */
         allowSql?: boolean
         categories?: string[]
@@ -1149,6 +1162,8 @@ export type PikkuCLIInput = {
      * 'off' to opt out.
      */
     enforceNoSessionGuard?: 'off' | 'warn' | 'error'
+    /** Use const arrows for exported functions and blank lines between adjacent functions and callback steps. Defaults to 'error'. */
+    enforceFunctionStyle?: 'off' | 'warn' | 'error'
     /**
      * Whether `pikku validate` requires the app's lint config to reject a control
      * made by hand (`<button>`, `<input>`, `<select>`, `<table>` and the like)

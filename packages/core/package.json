@@ -1,6 +1,6 @@
 {
   "name": "@pikku/core",
-  "version": "0.12.176",
+  "version": "0.12.180",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -81,6 +81,7 @@
     "./keypair": "./dist/wirings/keypair/index.js",
     "./keys": "./dist/keys/index.js",
     "./keys/file": "./dist/keys/file/index.js",
+    "./sealed": "./dist/sealed/index.js",
     "./secret": "./dist/wirings/secret/index.js",
     "./variable": "./dist/wirings/variable/index.js",
     "./webhook": "./dist/wirings/webhook/index.js",

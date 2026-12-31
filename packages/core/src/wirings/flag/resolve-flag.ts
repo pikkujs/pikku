@@ -67,7 +67,7 @@ export const resolveFlag = (
 ): FlagState => {
   const capable =
     anyOf === undefined ? true : hasAnyScope(anyOf, session?.scopes)
-  const row = config[key]
+  const row = Object.hasOwn(config, key) ? config[key] : undefined
 
   if (!row) {
     return { available: true, capable }
@@ -77,7 +77,10 @@ export const resolveFlag = (
     subjectIdOf(subject) ??
     subjectIdOf({ organizationId: session?.orgId, userId: session?.userId })
 
-  const override = id === undefined ? undefined : row.overrides[id]
+  const override =
+    id !== undefined && Object.hasOwn(row.overrides, id)
+      ? row.overrides[id]
+      : undefined
   if (override !== undefined) {
     return { available: override, capable }
   }

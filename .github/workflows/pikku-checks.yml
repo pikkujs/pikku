@@ -3,10 +3,10 @@ name: Pikku checks
 # A reusable workflow any Pikku project can call. It runs the stages of `pikku ci` (packages/cli/src/functions/ci), in the
 # same order, but as parallel jobs:
 #
-#   prepare    install, project pre-step, `pikku bootstrap`, `pikku db migrate --localOnly` (when db/<engine> exists),
-#              `pikku all --failOnError`,
+#   prepare    install, project pre-step, `pikku bootstrap`, `pikku all --failOnError`,
+#              `pikku db migrate --localOnly` (when db/<engine> exists),
 #              the post-codegen command when given, and `pikku app build`. Everything git ignores except node_modules (.pikku, *.gen.*, dist, frontend build
-#              output) is uploaded as one tarball: upload-artifact drops file modes and skips hidden folders such as .pikku.
+#              output) goes to the other jobs as one tarball through the Actions cache, which does not use the account's artifact storage.
 #   validate   `pikku validate`
 #   audit      `pikku audit --failOn high`, with --baseline when one is given or .deploy/audit.json exists
 #   test       `bun run --bun test` (or test-command)
@@ -111,6 +111,12 @@ jobs:
         env:
           CI: '1'
         run: bunx --bun pikku bootstrap
+      - name: All
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CI: '1'
+          FAIL_ON_ERROR: ${{ inputs.fail-on-error && '1' || '' }}
+        run: bunx --bun pikku all ${FAIL_ON_ERROR:+--failOnError}
       - name: DB migrate
         working-directory: ${{ inputs.working-directory }}
         env:
@@ -122,12 +128,6 @@ jobs:
           else
             echo "No db/sqlite or db/postgres: skipping"
           fi
-      - name: All
-        working-directory: ${{ inputs.working-directory }}
-        env:
-          CI: '1'
-          FAIL_ON_ERROR: ${{ inputs.fail-on-error && '1' || '' }}
-        run: bunx --bun pikku all ${FAIL_ON_ERROR:+--failOnError}
       - name: Post-codegen
         if: inputs.post-codegen != ''
         working-directory: ${{ inputs.working-directory }}
@@ -142,16 +142,15 @@ jobs:
       - name: Pack what git does not track
         run: |
           git ls-files --others --ignored --exclude-standard | grep -v '^node_modules/\|/node_modules/' > "$RUNNER_TEMP/prepared.list" || true
+          # Git does not list empty folders, and a local Postgres data folder does not open without its own.
+          find . \( -name node_modules -o -path ./.git \) -prune -o -type d -empty -print >> "$RUNNER_TEMP/prepared.list"
           wc -l "$RUNNER_TEMP/prepared.list"
           tar -czf "$RUNNER_TEMP/prepared.tar.gz" -T "$RUNNER_TEMP/prepared.list"
           ls -lh "$RUNNER_TEMP/prepared.tar.gz"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/cache/save@v6
         with:
-          name: pikku-prepared
           path: ${{ runner.temp }}/prepared.tar.gz
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
+          key: pikku-prepared-${{ github.run_id }}-${{ inputs.working-directory }}-${{ github.run_attempt }}
 
   validate:
     needs: prepare
@@ -168,10 +167,13 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/download-artifact@v8
+      - uses: actions/cache/restore@v6
         with:
-          name: pikku-prepared
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/prepared.tar.gz
+          key: pikku-prepared-${{ github.run_id }}-${{ inputs.working-directory }}-${{ github.run_attempt }}
+          # Re-running only the failed jobs is a new attempt without a new prepare: take the newest one of this run.
+          restore-keys: pikku-prepared-${{ github.run_id }}-${{ inputs.working-directory }}-
+          fail-on-cache-miss: true
       - run: tar -xzf "$RUNNER_TEMP/prepared.tar.gz"
       - name: Install
         working-directory: ${{ inputs.working-directory }}
@@ -205,10 +207,13 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/download-artifact@v8
+      - uses: actions/cache/restore@v6
         with:
-          name: pikku-prepared
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/prepared.tar.gz
+          key: pikku-prepared-${{ github.run_id }}-${{ inputs.working-directory }}-${{ github.run_attempt }}
+          # Re-running only the failed jobs is a new attempt without a new prepare: take the newest one of this run.
+          restore-keys: pikku-prepared-${{ github.run_id }}-${{ inputs.working-directory }}-
+          fail-on-cache-miss: true
       - run: tar -xzf "$RUNNER_TEMP/prepared.tar.gz"
       - name: Install
         working-directory: ${{ inputs.working-directory }}
@@ -239,10 +244,13 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/download-artifact@v8
+      - uses: actions/cache/restore@v6
         with:
-          name: pikku-prepared
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/prepared.tar.gz
+          key: pikku-prepared-${{ github.run_id }}-${{ inputs.working-directory }}-${{ github.run_attempt }}
+          # Re-running only the failed jobs is a new attempt without a new prepare: take the newest one of this run.
+          restore-keys: pikku-prepared-${{ github.run_id }}-${{ inputs.working-directory }}-
+          fail-on-cache-miss: true
       - run: tar -xzf "$RUNNER_TEMP/prepared.tar.gz"
       - name: Install
         working-directory: ${{ inputs.working-directory }}
@@ -274,10 +282,13 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/download-artifact@v8
+      - uses: actions/cache/restore@v6
         with:
-          name: pikku-prepared
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/prepared.tar.gz
+          key: pikku-prepared-${{ github.run_id }}-${{ inputs.working-directory }}-${{ github.run_attempt }}
+          # Re-running only the failed jobs is a new attempt without a new prepare: take the newest one of this run.
+          restore-keys: pikku-prepared-${{ github.run_id }}-${{ inputs.working-directory }}-
+          fail-on-cache-miss: true
       - run: tar -xzf "$RUNNER_TEMP/prepared.tar.gz"
       - name: Install
         working-directory: ${{ inputs.working-directory }}

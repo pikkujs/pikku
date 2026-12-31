@@ -18,5 +18,5 @@ passes only `{ name }`, so a cron run has no session.
 
 **What this rules out:** a scheduled run taking a session from anywhere other than
 its caller, and any default system session being set by this function.
-`questions/does-a-delayed-rpc-run-as-the-session-it-was-scheduled-with.md` records a
-related gap in the delayed-RPC path.
+For a one-off RPC, the [scheduler must carry the caller's session](a-delayed-rpc-runs-under-the-session-it-was-scheduled-with.md)
+through to the RPC runner.

@@ -1060,14 +1060,24 @@ const spotFor = (source: string, target: OptionTarget): ObjectSpot => {
 
 const NOT_LITERAL = Symbol('not-literal')
 
-/** Parses a plain literal (number, boolean, null, quoted string, array of those); anything else is not a literal. */
+const NUMBER = /^-?\d+(_\d+)*(\.\d+)?$/
+/** Whole numbers multiplied, as a length of time is often written: `60 * 1000`. */
+const PRODUCT = /^\d+(_\d+)*(\s*\*\s*\d+(_\d+)*)+$/
+const numberOf = (text: string): number => Number(text.replaceAll('_', ''))
+
+/** Parses a plain literal (number, product of whole numbers, boolean, null, quoted string, array of those); anything else is not a literal. */
 const parseLiteral = (text: string): unknown => {
   const t = text.trim()
   if (t === 'true') return true
   if (t === 'false') return false
   if (t === 'null') return null
   if (t === 'undefined') return undefined
-  if (/^-?\d+(\.\d+)?$/.test(t)) return Number(t)
+  if (NUMBER.test(t)) return numberOf(t)
+  if (PRODUCT.test(t))
+    return t
+      .split('*')
+      .map(numberOf)
+      .reduce((a, b) => a * b)
   const str =
     /^'((?:[^'\\\n]|\\.)*)'$/.exec(t) ?? /^"((?:[^"\\\n]|\\.)*)"$/.exec(t)
   if (str) {

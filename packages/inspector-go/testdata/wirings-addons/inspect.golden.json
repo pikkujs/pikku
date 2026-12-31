@@ -454,6 +454,64 @@
       "metaInputTypes": [],
       "meta": {
         "get": {
+          "/api/shop/stock": {
+            "pikkuFuncId": "shop:stockEvents",
+            "packageName": "@fixture/shop-addon",
+            "route": "/api/shop/stock",
+            "sourceFile": "<fixture>/src/http.ts",
+            "method": "get",
+            "tags": [
+              "app"
+            ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
+            "sse": true,
+            "groupBasePath": "/api/shop",
+            "requiresSession": true
+          },
+          "/api/ext/stock": {
+            "pikkuFuncId": "shop:stockEvents",
+            "packageName": "@fixture/shop-addon",
+            "route": "/api/ext/stock",
+            "sourceFile": "<fixture>/src/http.ts",
+            "method": "get",
+            "tags": [
+              "app"
+            ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "http",
+                "route": "/api/ext/*"
+              }
+            ],
+            "sse": true,
+            "groupBasePath": "/api/ext",
+            "requiresSession": true
+          },
+          "/shop/stock": {
+            "pikkuFuncId": "shop:stockEvents",
+            "packageName": "@fixture/shop-addon",
+            "route": "/shop/stock",
+            "sourceFile": "<fixture>/src/http.ts",
+            "method": "get",
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
+            "sse": true,
+            "groupBasePath": "/shop",
+            "requiresSession": true
+          },
           "/messaging/whatsapp": {
             "pikkuFuncId": "messaging__whatsapp__verify",
             "route": "/messaging/whatsapp",
@@ -471,6 +529,12 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
             "groupBasePath": "/api/shop",
             "requiresSession": true
           },
@@ -482,6 +546,12 @@
             "method": "post",
             "tags": [
               "app"
+            ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
             ],
             "groupBasePath": "/api/shop",
             "requiresSession": false
@@ -495,6 +565,16 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "http",
+                "route": "/api/ext/*"
+              }
+            ],
             "groupBasePath": "/api/ext",
             "requiresSession": true
           },
@@ -507,6 +587,16 @@
             "tags": [
               "app"
             ],
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              },
+              {
+                "type": "http",
+                "route": "/api/ext/*"
+              }
+            ],
             "groupBasePath": "/api/ext",
             "requiresSession": false
           },
@@ -516,6 +606,12 @@
             "route": "/shop/charge",
             "sourceFile": "<fixture>/src/http.ts",
             "method": "post",
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
             "groupBasePath": "/shop",
             "requiresSession": true
           },
@@ -525,6 +621,12 @@
             "route": "/shop/refund",
             "sourceFile": "<fixture>/src/http.ts",
             "method": "post",
+            "middleware": [
+              {
+                "type": "http",
+                "route": "*"
+              }
+            ],
             "groupBasePath": "/shop",
             "requiresSession": false
           },
@@ -545,7 +647,42 @@
         "<fixture>/src/http.ts",
         "<fixture>/src/messaging.ts"
       ],
-      "routeMiddleware": []
+      "routeMiddleware": [
+        [
+          "*",
+          {
+            "exportName": "everyRoute",
+            "sourceFile": "<fixture>/src/http.ts",
+            "position": 222,
+            "services": {
+              "optimized": false,
+              "services": []
+            },
+            "count": 1,
+            "instanceIds": [
+              "http:*:0"
+            ],
+            "isFactory": false
+          }
+        ],
+        [
+          "/api/ext/*",
+          {
+            "exportName": "movedRoutes",
+            "sourceFile": "<fixture>/src/http.ts",
+            "position": 281,
+            "services": {
+              "optimized": false,
+              "services": []
+            },
+            "count": 1,
+            "instanceIds": [
+              "http:/api/ext/*:0"
+            ],
+            "isFactory": false
+          }
+        ]
+      ]
     },
     "channels": {
       "files": [],
@@ -1240,7 +1377,20 @@
     },
     "middleware": {
       "definitions": {},
-      "instances": {},
+      "instances": {
+        "http:*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 222,
+          "isFactoryCall": false
+        },
+        "http:/api/ext/*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 281,
+          "isFactoryCall": false
+        }
+      },
       "globalFiles": [],
       "tagMiddleware": []
     },
@@ -1268,6 +1418,7 @@
         "shop:charge",
         "bare:ping",
         "shop:refund",
+        "shop:stockEvents",
         "chatHandler",
         "messaging:chat-ws",
         "nightly",
@@ -1341,8 +1492,50 @@
     },
     "middlewareGroupsMeta": {
       "definitions": {},
-      "instances": {},
-      "httpGroups": {},
+      "instances": {
+        "http:*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 222,
+          "isFactoryCall": false
+        },
+        "http:/api/ext/*:0": {
+          "definitionId": "guard",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 281,
+          "isFactoryCall": false
+        }
+      },
+      "httpGroups": {
+        "*": {
+          "exportName": "everyRoute",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 222,
+          "services": {
+            "optimized": false,
+            "services": []
+          },
+          "count": 1,
+          "instanceIds": [
+            "http:*:0"
+          ],
+          "isFactory": false
+        },
+        "/api/ext/*": {
+          "exportName": "movedRoutes",
+          "sourceFile": "<fixture>/src/http.ts",
+          "position": 281,
+          "services": {
+            "optimized": false,
+            "services": []
+          },
+          "count": 1,
+          "instanceIds": [
+            "http:/api/ext/*:0"
+          ],
+          "isFactory": false
+        }
+      },
       "tagGroups": {},
       "channelMiddleware": {
         "definitions": {},
@@ -1405,6 +1598,17 @@
           "webhookReceive": true,
           "inputSchemaName": null,
           "outputSchemaName": null
+        },
+        "stockEvents": {
+          "pikkuFuncId": "stockEvents",
+          "functionType": "user",
+          "funcWrapper": "pikkuSubscribeFunc",
+          "sessionless": false,
+          "inputSchemaName": null,
+          "outputSchemaName": null,
+          "subscribe": {
+            "topicPattern": "stock"
+          }
         }
       },
       "bare": {
@@ -1847,6 +2051,23 @@
                     "packageName": "@fixture/shop-addon"
                   }
                 }
+              },
+              "stock": {
+                "method": "get",
+                "route": "/stock",
+                "sse": true,
+                "func": {
+                  "pikkuFuncId": "shop:stockEvents",
+                  "packageName": "@fixture/shop-addon"
+                }
+              },
+              "stockNow": {
+                "method": "get",
+                "route": "/stock-now",
+                "func": {
+                  "pikkuFuncId": "shop:stockEvents",
+                  "packageName": "@fixture/shop-addon"
+                }
               }
             }
           }
@@ -1893,6 +2114,14 @@
       "level": "critical",
       "code": "PKU344",
       "message": "wireAddon's expose must be true, false or an array of string literals, got: someList"
+    },
+    {
+      "level": "warn",
+      "message": "• HTTP middleware group 'everyRoute' for pattern '*' is not wrapped in a factory function. For tree-shaking, use: export const everyRoute = () => addHTTPMiddleware('*', [...])"
+    },
+    {
+      "level": "warn",
+      "message": "• HTTP middleware group 'movedRoutes' for pattern '/api/ext/*' is not wrapped in a factory function. For tree-shaking, use: export const movedRoutes = () => addHTTPMiddleware('/api/ext/*', [...])"
     },
     {
       "level": "critical",
@@ -2038,13 +2267,28 @@
     },
     {
       "level": "critical",
-      "code": "PKU559",
-      "message": "No function metadata found for 'x:listCharges'."
+      "code": "PKU956",
+      "message": "Subscribe function 'shop:stockEvents' is wired as Route 'GET /api/shop/stock-now'. A subscribe function is wired only as an `sse: true` HTTP route or a channel `onMessageWiring` action, because only those streams can be subscribed to a topic."
     },
     {
       "level": "critical",
       "code": "PKU559",
       "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
+      "code": "PKU956",
+      "message": "Subscribe function 'shop:stockEvents' is wired as Route 'GET /api/ext/stock-now'. A subscribe function is wired only as an `sse: true` HTTP route or a channel `onMessageWiring` action, because only those streams can be subscribed to a topic."
+    },
+    {
+      "level": "critical",
+      "code": "PKU559",
+      "message": "No function metadata found for 'x:listCharges'."
+    },
+    {
+      "level": "critical",
+      "code": "PKU956",
+      "message": "Subscribe function 'shop:stockEvents' is wired as Route 'GET /shop/stock-now'. A subscribe function is wired only as an `sse: true` HTTP route or a channel `onMessageWiring` action, because only those streams can be subscribed to a topic."
     },
     {
       "level": "critical",
@@ -2385,7 +2629,7 @@
     }
   ],
   "validationPass": {
-    "start": 78,
-    "end": 105
+    "start": 83,
+    "end": 110
   }
 }

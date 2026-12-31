@@ -561,8 +561,9 @@ export const createRunStitcher = (
     if (!run.closed) expire(run)
   }
 
-  /** The run for a trace, marked seen; undefined when the trace closed and left retention (the span is ignored). */
+  /** Only open traces are refreshed on lookup. A retained run needs a new, accepted non-db frame. */
   const runFor = (traceId: string, nowMs: number): Run | undefined => {
+    if (limits.maxTotalSpans < 1) return undefined
     const existing = open.get(traceId)
     if (existing) {
       existing.lastSeenNow = nowMs
@@ -572,10 +573,7 @@ export const createRunStitcher = (
       return existing
     }
     const retained = closed.get(traceId)
-    if (retained) {
-      retained.lastSeenNow = nowMs
-      return retained
-    }
+    if (retained) return retained
     if (forgotten.has(traceId)) return undefined
     while (open.size >= limits.maxOpenRuns) {
       const oldest = open.values().next().value
@@ -630,7 +628,7 @@ export const createRunStitcher = (
         continue
       }
       const stale = leastRecentlyClosed()
-      if (stale && stale !== current) {
+      if (stale) {
         closed.delete(stale.traceId)
         discard(stale)
         continue
@@ -646,16 +644,35 @@ export const createRunStitcher = (
     }
   }
 
-  /**
-   * Stores the record, or returns false when the run is full: a span past `maxSpansPerRun` is ignored entirely (no
-   * event, no view, no health), so it cannot be reported once and then lost. The root is always stored.
-   */
-  const remember = (run: Run, rec: SpanRec, isRoot: boolean): boolean => {
+  // The trace may fill the global budget before its root arrives. Only a
+  // waiting trace can have a new root, so no child has been announced yet.
+  const makeRoomForRoot = (run: Run): void => {
+    let last: SpanRec | undefined
+    for (const child of run.spans.values()) last = child
+    if (!last) return
+    if (last.open) run.openHops--
+    run.spans.delete(last.spanId)
+    totalSpans--
+  }
+
+  const remember = (
+    run: Run,
+    rec: SpanRec,
+    isRoot: boolean,
+    nowMs: number
+  ): boolean => {
     if (!isRoot && run.spans.size >= limits.maxSpansPerRun) return false
+    if (run.spans.size >= limits.maxTotalSpans) {
+      if (!isRoot) return false
+      makeRoomForRoot(run)
+    }
     run.spans.set(rec.spanId, rec)
     totalSpans++
+    // Refresh before enforcing the budget. A late db record can evict
+    // its own closed run, in which case there is nothing left to emit.
+    if (run.closed && rec.role !== 'db') run.lastSeenNow = nowMs
     enforceTotal(run)
-    return true
+    return !run.closed || closed.has(run.traceId)
   }
 
   const start = (span: SpanFrameStart, nowMs: number): void => {
@@ -669,7 +686,7 @@ export const createRunStitcher = (
     const isRoot =
       run.rootSpanId === undefined &&
       (!span.parentSpanId || run.spans.size === 0)
-    if (!remember(run, rec, isRoot)) return
+    if (!remember(run, rec, isRoot, nowMs)) return
     if (isRoot) run.rootSpanId = span.spanId
     if (rec.role === 'hop') {
       rec.open = true
@@ -681,7 +698,6 @@ export const createRunStitcher = (
   }
 
   const end = (span: SpanFrameEnd, nowMs: number): void => {
-    const priorSeen = closed.get(span.traceId)?.lastSeenNow
     const run = runFor(span.traceId, nowMs)
     if (!run) return
     let rec = run.spans.get(span.spanId)
@@ -689,13 +705,11 @@ export const createRunStitcher = (
     if (!rec) {
       rec = recOf(span, false)
       const isRoot = run.rootSpanId === undefined && !span.parentSpanId
-      if (!remember(run, rec, isRoot)) return
+      if (!remember(run, rec, isRoot, nowMs)) return
       if (isRoot) run.rootSpanId = span.spanId
+    } else if (run.closed && rec.role !== 'db') {
+      run.lastSeenNow = nowMs
     }
-    // A db span after the run closed is folded and counted but does not refresh the run: a flood of them must not keep
-    // a closed run from being evicted.
-    if (run.closed && rec.role === 'db' && priorSeen !== undefined)
-      run.lastSeenNow = priorSeen
     rec.ended = true
     rec.frame = span
     if (rec.open) {

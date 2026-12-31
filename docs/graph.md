@@ -147,10 +147,11 @@ With `at`, a write returns false only when the last record at that exact
 instant already says the same, so it is safe to retry. Without `at` it records
 nothing if the edge is already in that state now. Otherwise it takes effect at
 the provider's current time, or at the start of the state it changes if the
-clock reads earlier than that. Records are never changed. A backdated connect keeps a disconnect that
-was already recorded for a later instant. To correct a mistaken record, write
-the opposite change with the same `at`. Reads with an earlier `knownAt` still
-show the mistake, which is what was known then.
+clock reads earlier than that. A write never changes a record, only
+[`anonymise` and `erase`](#retention-and-erasure) do. A backdated connect keeps
+a disconnect that was already recorded for a later instant. To correct a
+mistaken record, write the opposite change with the same `at`. Reads with an
+earlier `knownAt` still show the mistake, which is what was known then.
 
 A view without `knownAt` includes records added after you created it. Pass
 `knownAt` to keep several reads consistent. A record time is assigned just
@@ -197,10 +198,61 @@ dates.
 
 ### Retention and erasure
 
-`disconnect` does not erase anything: every record stays, and the table only
-grows. There is no operation that removes history. Do not use IDs that are
-personal data in a temporal graph until your retention and erasure duties are
-solved.
+`disconnect` does not erase anything: every record stays. Use it for a link
+that was real and has ended. A single wrong link is corrected by the opposite
+change with the same `at`. To take a node out of history, call one of two
+methods on the bound graph, beside `node` and `scope`:
+
+```ts
+const sam = graph.membership.node('person', 'sam')
+await graph.membership.anonymise(projectId, sam)
+
+const testTeam = graph.membership.node('team', 'test-import')
+await graph.membership.erase(projectId, testTeam)
+```
+
+- `anonymise(scope, node)` is for people. It replaces the node's ID with one new
+  random ID in every record, on both ends. Nothing else changes, so reads of the
+  present and the past, also with `knownAt`, give the same answers apart from
+  the ID. The new ID is not returned.
+- `erase(scope, node)` is for things that pollute the graph, such as test data,
+  bad imports and mistakes. It deletes every record to or from the node.
+
+Both match the graph, scope, node type and ID in every relation, including
+relations since renamed or removed from the definition. A node of another type
+with the same ID is untouched. Both return whether anything was found, and apply
+completely or not at all. Only temporal graphs have them.
+
+What they do not do:
+
+- Anonymising removes the identifier, not the pattern of links, which can still
+  point to someone.
+- Stop writes for the node first. A connect or disconnect running at the same
+  time can leave a record under the old ID. Calling again cleans it up, under a
+  different random ID.
+- One call covers one graph, one scope and one node type. A node type that the
+  definition no longer names is refused.
+- A graph that was ordinary before it became temporal still has its old links in
+  `pikku_graph_edges`. Remove them with `disconnect` through the definition
+  without `temporal`, under the same name.
+- Your own record of the person is yours to delete.
+- Backups keep the old records until they expire.
+
+Nothing expires by itself, so the table otherwise only grows.
+
+## Looking at what is stored
+
+With `@pikku/addon-admin` wired, someone holding `admin:graph:read` can call:
+
+- `admin:graphListRelations({ cursor?, limit? })` for the relations and scopes
+  that hold edges, a page at a time. `temporal` says which keep history.
+- `admin:graphEdges({ graph, scope, relation, from, to, temporal, cursor?, limit? })`
+  for the IDs one relation links. For a temporal graph, `validAt` and `knownAt`
+  choose the moment, and each link says since when it is in effect.
+
+They cross every scope and show who is linked to whom, so grant them with care.
+A graph stores no names for its nodes, only types and IDs. Wiring the addon does
+not create the tables: an app without a graph answers `available: false`.
 
 ## Storage
 
@@ -238,6 +290,9 @@ scope, relation name and endpoint types. Treat each component and ID as
 opaque. Enforce unique directed edges atomically. Resolve a bounded traversal
 in one `related` call. Core passes the direction and depth to the provider.
 Changing a name or endpoint type selects a different namespace.
+
+`catalog` is optional, here and on `temporal`: it lists the relations and edges
+a store holds, for the admin functions above.
 
 A provider that keeps history also supplies `temporal`, a
 `TemporalGraphStore`. Without it, binding a temporal graph throws. Run the

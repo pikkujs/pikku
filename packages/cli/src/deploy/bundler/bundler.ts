@@ -122,7 +122,7 @@ export abstract class BaseBundler implements Bundler {
    * when `input.sourcemap`) and return the external packages + optional
    * metafile JSON.
    */
-  protected abstract compile(input: CompileInput): Promise<CompileResult>
+  abstract compile(input: CompileInput): Promise<CompileResult>
 
   async bundleUnits(
     projectDir: string,

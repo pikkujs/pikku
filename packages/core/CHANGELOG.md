@@ -1,3 +1,51 @@
+## 0.12.180
+
+### Patch Changes
+
+- 6f6d2ca: An administrator can see which relationships an app stores. `admin:graphListRelations` and `admin:graphEdges` are new, read-only and gated by the new `admin:graph:read` scope. For a graph that keeps history they read the links in effect at a moment, each with the time it took effect. Wiring the admin addon still creates no graph tables in an app that uses no graph.
+
+  A `GraphService` and its `temporal` store may now offer `catalog`, which lists the relations and edges they hold. The memory and Kysely providers do. `catalog` can no longer be the name of a graph declared for generated functions.
+
+- c081896: An administrator can see which time series an app holds. `admin:timeSeriesListScopes`, `admin:timeSeriesOverview` and `admin:timeSeriesReadings` are new, read-only and gated by the new `admin:timeSeries:read` scope. An app that records nothing gets no table for it.
+
+  A `TimeSeriesService` may now offer `catalog`, which lists the names, scopes and series that hold readings. The memory and Kysely providers do. `catalog` can no longer be the name of a definition.
+
+- 8a9c4df: `defineSystem` accepts an optional `title` and `description`, written for people. They are kept in the primitive metadata and on each system of the app's world, so tools can show what a system does without reading its code. `definePrimitive` can take them from its own fields with `map`. An older Pikku cannot read the metadata of an addon whose systems have them.
+
+## 0.12.179
+
+### Patch Changes
+
+- d32fbd6: Judge a `ref('ns:fn')` wiring by the addon function's own input schema. It fell back to the generated JSON Schema, which turned top-level `date-time` strings into `Date`s and then refused them.
+- e4a577e: The frames a CLI channel sends type their data as `JSONValue`, so `pikku all --failOnError` no longer reports the generated `cliRaw` and `cliRequireSession` (PKU466).
+- 3ba23a8: A temporal graph can take a node out of its history: `graph.<name>.anonymise(scope, node)` replaces its ID with a random one and keeps every record, and `graph.<name>.erase(scope, node)` deletes every record to or from it. A custom `TemporalGraphStore` must now implement `anonymise` and `erase`.
+
+## 0.12.178
+
+### Patch Changes
+
+- bc6e2df: Compose addon systems with defineWorldSystems and validate their dependencies at wireWorld. validateWorld checks activation changes against the same graph.
+
+## 0.12.177
+
+### Patch Changes
+
+- ce1fd36: Add `pikkuCheck`, for what has to make sense about a whole project. Export one from a `*.check.ts` file, in an app or in an add-on, and `pikku validate` runs it with its own checks. A check is given the generated meta, loaded once and frozen, with `meta.usersOf(id)` to find what uses a function. `projectMeta` and `runCheck` from `@pikku/cli/check` test one. See `docs/checks.md`.
+
+  `pikku validate` now runs as a workflow with one step per check, and `--codegen` runs `pikku all` before it decides which checks apply. Seven of its own checks are written with `pikkuCheck`: collection grants, mocks, placeholder brand, app styling, translations, block packages and add-on packages. For those, `validate.rules` now applies, translation findings have absolute paths, and they are reported after the other checks. Block packages are checked in every project that lists `blocks`, not only at the root. The summary counts checks and folders instead of naming each kind.
+
+- 9f8db8c: Declare a fixed group of systems with `defineWorld`. The inspector records direct systems and ordered world membership alongside addon primitives. Declaring a world never starts work.
+- 5441207: Allow stage monitors to set the same `failureLookbackMs` on `readIncidentFailures` and `IncidentManager` to cover late telemetry between scans. The default remains one minute.
+- 97ca624: Declare typed addon primitives with `definePrimitive` from `@pikku/core/primitive`. The shared inspector reads static system bindings from installed addon metadata. `pikku all` records domain declarations and their mapped systems without starting agents or workflows.
+- 4c6dc68: `pikku all` now reports an import or type that does not resolve (PKU465) instead of generating `any`, and reports an input or output written as `any` or `unknown` (PKU466).
+- ef874cc: Export a named `pikkuCompiler` from `*.compiler.ts` to generate project source before inspection or consume the inspected metadata afterwards. The new `@pikku/core/compiler` entry also exports `defineCollections` and `pikkuCheck`. Existing collections keep their generated paths and existing scaffold settings continue to apply.
+- 27b14b2: Add `defineTimeSeries` and the injected `timeSeries` service: scoped readings of numbers and text with retry ids, range and aggregate queries, in-memory and Kysely (SQLite, PostgreSQL) providers, and support inside addons. `ColumnType` gains `double`.
+
+  Named graphs now work inside addons too, and a `double` collection column reads as a number.
+
+- f299afb: A streaming agent that resumes after an approval names itself to the model proxy, as every other run does.
+- 36550ed: A function can return a `JSONValue`: the secret guard no longer walks plain JSON, which never finished type-checking.
+
 ## 0.12.176
 
 ### Patch Changes

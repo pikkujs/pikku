@@ -60,6 +60,14 @@ instances:
   gets paid: without it, one restart mid-run would block that virtual user's schedule
   permanently.
 
+The claim must advance the deadline past the tick's time. A host writing to
+the store directly can supply a zero interval, even though the generated form
+requires at least a minute. A fractional interval can also round down to zero
+at Date precision. Writing the same timestamp leaves the original claim valid
+for a second worker. One millisecond is the smallest change the store can
+observe. This floor belongs to the claim, so callers calculating an interval
+still get the actual draw.
+
 The interval is a range (`minIntervalMs`, `maxIntervalMs`), drawn per run. A
 user who arrives at exactly 09:00 every day exercises one cache state and one
 cron neighbourhood; a real one does not keep an appointment.

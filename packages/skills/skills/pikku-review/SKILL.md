@@ -6,7 +6,7 @@ description: >-
   when: asked to review, audit, critique or scrutinize a Pikku diff, function, wiring, workflow or
   app, to say whether code is gold standard, or to check code before it merges or ships. DO NOT
   TRIGGER for: writing or fixing the code (review only reports), a non-technical second opinion (use
-  pikku-software-archaeology), or reporting a bug in Pikku itself (use pikku-report).
+  pikku-software-archaeology).
 installGroups: [core]
 ---
 
@@ -84,8 +84,6 @@ A comment is a claim, not evidence. Check it against the code or a run before re
 - Whether a fix changes behaviour, and what would prove it still works
 
 A short honest list beats padding. Say what you could not run and what your run bypassed.
-
-A defect in Pikku rather than the app goes through `pikku-report`. If your review is report-only, list it under its own heading in the report and say what the app should do until it is fixed.
 
 ## Report
 

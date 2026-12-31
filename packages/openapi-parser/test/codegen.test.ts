@@ -297,6 +297,29 @@ describe('function file schema imports', () => {
 // ---------------------------------------------------------------------------
 // Schemas are read by codegen before the addon's #pikku tree exists
 // ---------------------------------------------------------------------------
+describe('what only reads', () => {
+  for (const [method, reads] of [
+    ['get', true],
+    ['head', true],
+    ['post', false],
+    ['put', false],
+    ['patch', false],
+    ['delete', false],
+  ] as const) {
+    test(`a ${method.toUpperCase()} is ${reads ? 'readonly' : 'a write'}`, () => {
+      const files = generateAddonFromOpenAPI(
+        makeSpec({ operations: [makeOp({ method, operationId: 'run' })] }),
+        makeVars(),
+        { oauth: false, secret: false }
+      )
+      assert.equal(
+        files['src/functions/run.function.ts']!.includes('  readonly: true,'),
+        reads
+      )
+    })
+  }
+})
+
 describe('sibling schemas file', () => {
   const spec = makeSpec({
     operations: [
@@ -459,7 +482,7 @@ describe('display name sanitization', () => {
       oauth: false,
       secret: false,
     })
-    const serviceFile = files['src/test-api-api.service.ts']
+    const serviceFile = files['src/services/test-api-api.service.ts']
     assert.ok(serviceFile, 'service file should exist')
 
     // The display name should not break string literals
@@ -663,7 +686,7 @@ describe('service file generation', () => {
       oauth: false,
       secret: false,
     })
-    const serviceFile = files['src/test-api-api.service.ts']
+    const serviceFile = files['src/services/test-api-api.service.ts']
     assert.ok(serviceFile, 'service file should exist')
     assert.ok(serviceFile.includes('NotFoundError'))
     assert.ok(serviceFile.includes('case 404'))
@@ -675,7 +698,7 @@ describe('service file generation', () => {
       makeVars(),
       { oauth: false, secret: false }
     )
-    const serviceFile = files['src/test-api-api.service.ts']!
+    const serviceFile = files['src/services/test-api-api.service.ts']!
     assert.ok(!serviceFile.includes('?? errorText'))
     assert.ok(!serviceFile.includes('${errorText}'))
 
@@ -894,7 +917,7 @@ describe('camelCase flag', () => {
       secret: false,
       camelCase: true,
     })
-    const serviceFile = files['src/test-api-api.service.ts']
+    const serviceFile = files['src/services/test-api-api.service.ts']
     assert.ok(serviceFile, 'service file should exist')
     assert.ok(
       serviceFile.includes('_toSnakeCase'),
@@ -1010,7 +1033,7 @@ describe('camelCase flag', () => {
       secret: false,
       camelCase: true,
     })
-    const serviceFile = files['src/test-api-api.service.ts']
+    const serviceFile = files['src/services/test-api-api.service.ts']
     assert.ok(serviceFile, 'service file should exist')
     // ROUTES should use original names for HTTP path interpolation
     assert.ok(
@@ -1127,7 +1150,7 @@ describe('auth config', () => {
       credential: 'bearer',
       authConfig: delegatedConfig,
     })
-    const service = files['src/test-api-api.service.ts']
+    const service = files['src/services/test-api-api.service.ts']
     assert.ok(
       service.includes('headers["authentication"] = this.creds.token'),
       'custom raw header should carry the bare token'
@@ -1146,7 +1169,7 @@ describe('auth config', () => {
       credential: 'bearer',
       authConfig: { headerName: 'x-auth', headerFormat: 'bearer' as const },
     })
-    const service = files['src/test-api-api.service.ts']
+    const service = files['src/services/test-api-api.service.ts']
     assert.ok(
       service.includes('headers["x-auth"] = `Bearer ${this.creds.token}`'),
       'bearer format should keep the prefix on the custom header'
@@ -1192,7 +1215,7 @@ describe('auth config', () => {
         extraHeaders: { Origin: 'https://tenant.example.com' },
       },
     })
-    const service = files['src/test-api-api.service.ts']
+    const service = files['src/services/test-api-api.service.ts']
     assert.ok(
       service.includes('"Origin": "https://tenant.example.com",'),
       'service headers init should carry the static header'
@@ -1284,7 +1307,7 @@ describe('vague responses, base URL and per-user credentials', () => {
     const connect = generateAddonFromOpenAPI(spec, makeVars(), {
       ...flags,
       credential: 'apikey',
-    })['src/test-api-api.service.ts']
+    })['src/services/test-api-api.service.ts']
     assert.ok(
       connect.includes(
         'case 401: throw new CredentialRejectedError("testApi", "connect")'
@@ -1299,7 +1322,7 @@ describe('vague responses, base URL and per-user credentials', () => {
         headerFormat: 'raw' as const,
         delegated: { loginPath: '/login', tokenPath: 'success.token' } as any,
       },
-    })['src/test-api-api.service.ts']
+    })['src/services/test-api-api.service.ts']
     assert.ok(
       delegated.includes('CredentialRejectedError("testApi", "sign-in")'),
       delegated
@@ -1307,7 +1330,7 @@ describe('vague responses, base URL and per-user credentials', () => {
     const shared = generateAddonFromOpenAPI(spec, makeVars(), {
       ...flags,
       secret: true,
-    })['src/test-api-api.service.ts']
+    })['src/services/test-api-api.service.ts']
     assert.ok(!shared.includes('CredentialRejectedError'), shared)
     assert.ok(shared.includes('private creds: TestApiSecrets'), shared)
   })
@@ -1317,7 +1340,7 @@ describe('vague responses, base URL and per-user credentials', () => {
     const service = generateAddonFromOpenAPI(spec, makeVars(), {
       ...flags,
       credential: 'basic',
-    })['src/test-api-api.service.ts']
+    })['src/services/test-api-api.service.ts']
     assert.ok(
       service.includes('{ username: string; password: string }'),
       service
@@ -1359,7 +1382,7 @@ describe('vague responses, base URL and per-user credentials', () => {
       ],
     })
     const service = generateAddonFromOpenAPI(spec, makeVars(), flags)[
-      'src/test-api-api.service.ts'
+      'src/services/test-api-api.service.ts'
     ]
     assert.ok(service.includes('"body": "form"'), service)
     assert.ok(service.includes('"body": "multipart"'), service)
@@ -1674,7 +1697,7 @@ describe('non-object request bodies reach the upstream as themselves', () => {
       makeVars(),
       { oauth: false, secret: false }
     )
-    const source = files['src/test-api-api.service.ts']!.replace(
+    const source = files['src/services/test-api-api.service.ts']!.replace(
       /^import .*$/gm,
       ''
     ).replace('export class', 'class')
@@ -1835,5 +1858,86 @@ describe('malformed composition keywords', () => {
       secret: false,
     })
     assert.ok(Object.keys(files).length > 0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Large and shared shapes
+// ---------------------------------------------------------------------------
+describe('large and shared schemas', () => {
+  const fields = (count: number) => ({
+    type: 'object' as const,
+    properties: Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        `field${i}`,
+        { type: 'string' as const },
+      ])
+    ),
+  })
+  const generate = (componentSchemas: any, responseSchema: any) =>
+    generateAddonFromOpenAPI(
+      makeSpec({
+        componentSchemas,
+        // A schema is shared once two operations use it.
+        operations: ['/board', '/archive'].map((path) =>
+          makeOp({ path, responseSchema })
+        ),
+      }),
+      makeVars(),
+      { oauth: false, secret: false }
+    )
+  const typesFile = (files: Record<string, string>) =>
+    files['src/test-api.types.ts']!
+
+  test('a large shared schema has an id, a small one does not', () => {
+    const small = fields(3)
+    const large = fields(100)
+    const types = typesFile(
+      generate(
+        { Small: small, Large: large },
+        {
+          type: 'object',
+          properties: { small, large },
+        }
+      )
+    )
+    assert.match(types, /\.meta\(\{ id: 'Large' \}\)/)
+    assert.doesNotMatch(types, /id: 'Small'/)
+  })
+
+  test('a schema too large for TypeScript keeps its shape', () => {
+    const huge = fields(1200)
+    const types = typesFile(generate({ Huge: huge }, huge))
+    assert.match(types, /const _HugeSchema = z\.object\(/)
+    assert.match(
+      types,
+      /export const HugeSchema: z\.ZodType<any> = _HugeSchema/
+    )
+    assert.match(types, /field1199: z\.string\(\)/)
+    assert.doesNotMatch(types, /= z\.any\(\)/)
+  })
+
+  test('a function imports a shared schema used only inside a list', () => {
+    const card = fields(5)
+    const files = generate(
+      { Card: card },
+      { type: 'object', properties: { cards: { type: 'array', items: card } } }
+    )
+    const users = Object.entries(files).filter(
+      ([name, code]) =>
+        !name.endsWith('test-api.types.ts') && /\bCardSchema\b/.test(code)
+    )
+    assert.ok(users.length > 0)
+    for (const [name, code] of users) {
+      assert.match(code, /import \{[^}]*\bCardSchema\b[^}]*\} from/, name)
+    }
+  })
+
+  test('a schema named after a reserved word still parses', () => {
+    const schema = fields(5)
+    const files = generate({ package: schema }, schema)
+    const types = typesFile(files)
+    const parsed = ts.transpileModule(types, { reportDiagnostics: true })
+    assert.deepEqual(parsed.diagnostics, [])
   })
 })

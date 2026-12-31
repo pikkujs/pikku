@@ -42,8 +42,8 @@ import {
   type RegistryInvoke,
 } from '../../utils/remote-addon-sync.js'
 import { writeAddonDeclaration } from '../db/addon-declarations.js'
-import { undeclaredExtension } from '../wirings/package/addon-extension.js'
-import { buildEmails } from '../wirings/emails/build-emails.js'
+import { extensionProblem } from '../wirings/package/addon-extension.js'
+import { embeddedSealedAddons } from '../wirings/package/embedded-sealed-addons.js'
 import { writeAddonCollection } from '../wirings/collections/collection-addon.js'
 import { ensureDbTypes } from '../db/ensure-db-types.js'
 import { COLLECTIONS_FILE } from '../wirings/collections/load-collection-declaration.js'
@@ -336,22 +336,6 @@ export const pikkuAllDbTypes = pikkuSessionlessFunc<void, void>({
   },
 })
 
-// The project's emails package, built with its own `build` script and rendered
-// with its samples; what it says about itself goes to .pikku/email.
-export const pikkuAllEmails = pikkuSessionlessFunc<void, void>({
-  func: async ({ logger, config }) => {
-    const meta = await buildEmails({
-      rootDir: config.rootDir,
-      outDir: config.outDir,
-    })
-    if (meta) {
-      logger.debug(
-        `• ${Object.keys(meta.templates).length} emails built from ${meta.package}`
-      )
-    }
-  },
-})
-
 /**
  * An inspection run for its effect on the cached state, which it never
  * returns. A step's return value is stored as the step result and stays
@@ -468,6 +452,12 @@ export const pikkuAllAddonDependencyVersions = pikkuSessionlessFunc<void, void>(
       )) {
         logger.critical(problem.code, problem.message)
       }
+      for (const message of embeddedSealedAddons(
+        config.rootDir,
+        rpcState.wireAddonDeclarations
+      )) {
+        logger.critical(ErrorCode.ADDON_EXTENSION_NOT_DECLARED, message)
+      }
     },
   }
 )
@@ -483,13 +473,13 @@ export const pikkuAllAddonDeclarations = pikkuSessionlessFunc<void, void>({
       config
     )
     await writeAddonCollection(config.rootDir, config.outDir)
-    const undeclared = undeclaredExtension(
+    const problem = extensionProblem(
       config.addon,
       await getInspectorState(),
       tables
     )
-    if (undeclared) {
-      logger.critical(ErrorCode.ADDON_EXTENSION_NOT_DECLARED, undeclared)
+    if (problem) {
+      logger.critical(ErrorCode.ADDON_EXTENSION_NOT_DECLARED, problem)
     }
   },
 })

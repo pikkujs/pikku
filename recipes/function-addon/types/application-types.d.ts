@@ -4,7 +4,7 @@ import type {
   CoreSingletonServices,
   CoreUserSession,
 } from '@pikku/core/types'
-import type { NoopService } from '../src/services/noop-service.js'
+import type { NoopService } from '../src/services/noop.service.js'
 
 export interface Config extends CoreConfig {}
 

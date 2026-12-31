@@ -81,45 +81,38 @@ export class PikkuCredentialWireService {
 
   private lazyLoad(): Promise<void> {
     if (this.loadPromise) return this.loadPromise
-    this.loadPromise = this.doLoad()
+    this.loadPromise = this.doLoad().catch((error: unknown) => {
+      // Current readers share this rejection. A later read can try again.
+      this.loadPromise = undefined
+      throw error
+    })
     return this.loadPromise
   }
 
   /**
-   * `loaded` means "the credentials are in hand", never "a load has started".
-   *
-   * The distinction matters because `get`, `getAll` and `getScoped` all answer
-   * SYNCHRONOUSLY once it is set. Setting it before the await let every caller
-   * that arrived while the fetch was still in flight take that synchronous path
-   * over an empty map and receive `null` for a credential that exists — the
-   * first of N concurrent readers got the value and the rest silently did not.
-   * `loadPromise` is what guards against loading twice; this flag is only ever
-   * about whether the fast path is safe to take.
-   *
-   * `finally` rather than a trailing assignment: the two early returns (no
-   * service or wire, no resolvable user) are settled states as well — there is
-   * nothing to fetch — so they should reach the fast path too.
+   * Once loaded, get, getAll and getScoped answer synchronously. Publish
+   * only a complete snapshot, including the empty one when there is no
+   * provider. Manual assignments can arrive during any provider await.
    */
   private async doLoad(): Promise<void> {
-    try {
-      if (!this.credentialService && !this.resolution) return
+    if (this.credentialService) {
+      const fetched = new Map<string, unknown>()
       const userId = this.wire
         ? defaultPikkuUserIdResolver(this.wire)
         : undefined
-      if (this.credentialService && this.wire && userId) {
+      if (this.wire && userId) {
         this.wire.pikkuUserId = userId
         const allCreds = await this.credentialService.getAll(userId)
         for (const [name, value] of Object.entries(allCreds)) {
-          if (this.isSingleton(name)) continue
-          if (!(name in this.credentials)) {
-            this.credentials[name] = value
-          }
+          if (!this.isSingleton(name)) fetched.set(name, value)
         }
       }
-      await this.loadDeploymentCredentials()
-    } finally {
-      this.loaded = true
+      await this.loadDeploymentCredentials(fetched)
+      for (const [name, value] of fetched) {
+        if (!(name in this.credentials)) this.credentials[name] = value
+      }
     }
+    this.loaded = true
   }
 
   /**
@@ -138,7 +131,9 @@ export class PikkuCredentialWireService {
    * those values arrive with `getAll(userId)` above, so a wire credential can
    * never pick up a platform value that happens to exist.
    */
-  private async loadDeploymentCredentials(): Promise<void> {
+  private async loadDeploymentCredentials(
+    fetched: Map<string, unknown>
+  ): Promise<void> {
     const resolutions = this.resolution?.resolutions
     if (!resolutions) return
     if (!this.credentialService) return
@@ -148,7 +143,7 @@ export class PikkuCredentialWireService {
 
       const value = await this.credentialService.get(name)
       if (value !== null) {
-        this.credentials[name] = value
+        fetched.set(name, value)
       }
     }
   }

@@ -67,6 +67,17 @@ export const collectionStoredValue = (
   }
 }
 
+/** Stored text as a row carries it: a time is a \`Date\`, unless the text is no time. */
+const collectionRowValue = (
+  value: unknown,
+  kind: CollectionValueKind
+): unknown => {
+  const stored = collectionStoredValue(value, kind)
+  if (kind !== 'datetime' || typeof stored !== 'string') return stored
+  const time = new Date(stored)
+  return Number.isNaN(time.getTime()) ? stored : time
+}
+
 /** A database row as a response carries it: the same on every engine. */
 export const toCollectionRow = <Row>(
   row: object,
@@ -81,7 +92,7 @@ export const toCollectionRow = <Row>(
             : column
         return [
           column,
-          collectionStoredValue((row as Record<string, unknown>)[selected], kind),
+          collectionRowValue((row as Record<string, unknown>)[selected], kind),
         ]
       }
     )
@@ -111,7 +122,7 @@ export const collectionRecord = <Row>(
       const value = values[column]
       return [
         column,
-        collectionStoredValue(
+        collectionRowValue(
           value instanceof Date ? value.toISOString() : value,
           kind
         ),

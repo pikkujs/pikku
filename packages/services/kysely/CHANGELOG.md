@@ -1,3 +1,49 @@
+## 0.13.58
+
+### Patch Changes
+
+- 6f6d2ca: An administrator can see which relationships an app stores. `admin:graphListRelations` and `admin:graphEdges` are new, read-only and gated by the new `admin:graph:read` scope. For a graph that keeps history they read the links in effect at a moment, each with the time it took effect. Wiring the admin addon still creates no graph tables in an app that uses no graph.
+
+  A `GraphService` and its `temporal` store may now offer `catalog`, which lists the relations and edges they hold. The memory and Kysely providers do. `catalog` can no longer be the name of a graph declared for generated functions.
+
+- c081896: An administrator can see which time series an app holds. `admin:timeSeriesListScopes`, `admin:timeSeriesOverview` and `admin:timeSeriesReadings` are new, read-only and gated by the new `admin:timeSeries:read` scope. An app that records nothing gets no table for it.
+
+  A `TimeSeriesService` may now offer `catalog`, which lists the names, scopes and series that hold readings. The memory and Kysely providers do. `catalog` can no longer be the name of a definition.
+
+- Updated dependencies [6f6d2ca]
+- Updated dependencies [c081896]
+- Updated dependencies [8a9c4df]
+  - @pikku/core@0.12.180
+
+## 0.13.57
+
+### Patch Changes
+
+- 3ba23a8: A temporal graph can take a node out of its history: `graph.<name>.anonymise(scope, node)` replaces its ID with a random one and keeps every record, and `graph.<name>.erase(scope, node)` deletes every record to or from it. A custom `TemporalGraphStore` must now implement `anonymise` and `erase`.
+- Updated dependencies [d32fbd6]
+- Updated dependencies [e4a577e]
+- Updated dependencies [3ba23a8]
+  - @pikku/core@0.12.179
+
+## 0.13.56
+
+### Patch Changes
+
+- 27b14b2: Add `defineTimeSeries` and the injected `timeSeries` service: scoped readings of numbers and text with retry ids, range and aggregate queries, in-memory and Kysely (SQLite, PostgreSQL) providers, and support inside addons. `ColumnType` gains `double`.
+
+  Named graphs now work inside addons too, and a `double` collection column reads as a number.
+
+- Updated dependencies [ce1fd36]
+- Updated dependencies [9f8db8c]
+- Updated dependencies [5441207]
+- Updated dependencies [97ca624]
+- Updated dependencies [4c6dc68]
+- Updated dependencies [ef874cc]
+- Updated dependencies [27b14b2]
+- Updated dependencies [f299afb]
+- Updated dependencies [36550ed]
+  - @pikku/core@0.12.177
+
 ## 0.13.55
 
 ### Patch Changes

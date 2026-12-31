@@ -17,15 +17,16 @@ fallback "would let a user who has not connected read the deployment's own token
 The resolution type is `{ mode: 'wire' } | { mode: 'singleton' }`
 (`credential-wire-service.ts:12`).
 
-In `doLoad`, the user's store is read with `getAll(userId)`, and any name the
-resolution marks `singleton` is skipped (`credential-wire-service.ts:103-104`).
-The comment says this stops a user "in charge of a slot the deployment owns"
-(`credential-wire-service.ts:116-121`).
+In `doLoad`, the user lookup skips every name marked `singleton`.
+`loadDeploymentCredentials` reads only `singleton` names. It skips a name
+already set explicitly on the wire (`credential-wire-service.ts:97-115`
+and `credential-wire-service.ts:134-150`).
 
-`loadDeploymentCredentials` fetches only `singleton` names from the deployment
-service (`credential-wire-service.ts:137-143`). A `wire` name is skipped there
-(`credential-wire-service.ts:138`), and the comment says a wire credential "can
-never pick up a platform value" (`credential-wire-service.ts:127-130`).
+An incomplete read cannot establish that a credential is absent. The wire
+stages both sets of results until all providers succeed. Explicit assignments
+made during a read win at publication. If the read fails, all waiting callers
+receive the error. A later call can load a fresh snapshot. The regression
+tests live in `packages/core/test/services/credential-wire-load.test.ts`.
 
 **What this rules out:** a `wire` credential falling back to the deployment's
 value when the user has none, and a user's stored value being imported under a

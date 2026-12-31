@@ -7,7 +7,7 @@ import type {
 
 const assertSampleRate = (name: string, sampleRate: number | undefined) => {
   if (sampleRate === undefined) return 1
-  if (sampleRate < 0 || sampleRate > 1) {
+  if (!Number.isFinite(sampleRate) || sampleRate < 0 || sampleRate > 1) {
     throw new Error(
       `Scorer '${name}' has a sampleRate of ${sampleRate} — it is a fraction of live runs to grade, so it must be between 0 and 1`
     )
@@ -34,7 +34,7 @@ export const pikkuAgentScorer = <Services = any>(config: {
    */
   requiresReference?: boolean
   /**
-   * The grade itself: read the finished run and return `{ score, reason }`.
+   * Return `{ score, reason }` with a finite score between 0 and 1 inclusive.
    * Runs in-process, so it may use your own services.
    */
   score: (

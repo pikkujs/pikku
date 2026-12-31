@@ -26,6 +26,15 @@ import {
 
 const execFileAsync = promisify(execFile)
 
+const TIMEOUT_ENV = 'PIKKU_CODEGEN_TIMEOUT_MS'
+
+/** How long a filtered pass may take: 60 seconds, unless PIKKU_CODEGEN_TIMEOUT_MS says otherwise (a slow computer). */
+const codegenTimeoutMs = (): number => {
+  // eslint-disable-next-line node/no-process-env -- a limit for the machine the CLI runs on, not project config
+  const ms = Number(process.env[TIMEOUT_ENV])
+  return Number.isInteger(ms) && ms > 0 ? ms : 60_000
+}
+
 function fetchRoutes(unit: DeploymentUnit) {
   return unit.handlers.flatMap((handler) =>
     handler.type === 'fetch' ? handler.routes : []
@@ -103,21 +112,33 @@ export async function runPikkuAllChild(
   const {
     command = 'all',
     deployCodegen = true,
-    timeoutMs = 60_000,
+    timeoutMs = codegenTimeoutMs(),
     env = {},
   } = options
-  await execFileAsync(pikku.command, [...pikku.args, command, ...args], {
-    cwd: projectDir,
-    timeout: timeoutMs,
-    maxBuffer: 64 * 1024 * 1024,
-    env: {
-      // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
-      ...process.env,
-      ...env,
-      // Prevent recursive deploy or watch behavior
-      ...(deployCodegen && { PIKKU_DEPLOY_CODEGEN: '1' }),
-    },
-  })
+  try {
+    await execFileAsync(pikku.command, [...pikku.args, command, ...args], {
+      cwd: projectDir,
+      timeout: timeoutMs,
+      maxBuffer: 64 * 1024 * 1024,
+      env: {
+        // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
+        ...process.env,
+        ...env,
+        // Prevent recursive deploy or watch behavior
+        ...(deployCodegen && { PIKKU_DEPLOY_CODEGEN: '1' }),
+      },
+    })
+  } catch (error) {
+    // Only the time limit kills the child without a code of its own.
+    const { killed, code } = error as { killed?: boolean; code?: unknown }
+    if (timeoutMs > 0 && killed && code === null) {
+      throw new Error(
+        `pikku ${command} did not finish within ${timeoutMs / 1000}s. Set ${TIMEOUT_ENV} to allow longer.`,
+        { cause: error }
+      )
+    }
+    throw error
+  }
 }
 
 export interface BackendCodegenOptions {

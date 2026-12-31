@@ -414,6 +414,44 @@ describe('cors', () => {
   })
 
   describe('credentials', () => {
+    test('reflecting with credentials never sends a wildcard', async () => {
+      for (const origin of [undefined, '*', 'https://app.example']) {
+        const response = createMockResponse()
+        const request = createMockRequest('options', origin)
+        await cors({ origin: true, credentials: true })(
+          createMockServices() as any,
+          { http: { request, response } } as any,
+          async () => assert.fail('preflight should stop here')
+        )
+        const allowed = origin === 'https://app.example'
+        assert.strictEqual(
+          response._headers['Access-Control-Allow-Origin'],
+          allowed ? origin : undefined
+        )
+        assert.strictEqual(
+          response._headers['Access-Control-Allow-Credentials'],
+          allowed ? 'true' : undefined
+        )
+        assert.strictEqual(response._headers.Vary, 'Origin')
+        assert.strictEqual(response._getStatus(), 204)
+      }
+    })
+
+    test('reflecting without credentials keeps the default when Origin is absent', async () => {
+      const response = createMockResponse()
+      const request = createMockRequest()
+      await cors({ origin: true })(
+        createMockServices() as any,
+        { http: { request, response } } as any,
+        async () => {}
+      )
+      assert.strictEqual(response._headers['Access-Control-Allow-Origin'], '*')
+      assert.strictEqual(
+        response._headers['Access-Control-Allow-Credentials'],
+        undefined
+      )
+    })
+
     test('should set Access-Control-Allow-Credentials when enabled', async () => {
       const middleware = cors({
         origin: 'https://example.com',

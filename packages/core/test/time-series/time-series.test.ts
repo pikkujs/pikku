@@ -67,6 +67,23 @@ describe('defineTimeSeries', () => {
     }
   })
 
+  test('only populated windows require a representable end timestamp', async () => {
+    const { heartRate } = health.use(new InMemoryTimeSeriesService(), 'ada')
+    const range = {
+      from: Number.MAX_SAFE_INTEGER - 1,
+      to: Number.MAX_SAFE_INTEGER,
+      aggregation: 'count' as const,
+    }
+    assert.deepEqual(await heartRate.aggregate({ ...range, interval: 3 }), [])
+    await heartRate.recordMany([{ at: range.from, value: 76 }])
+    const [window] = await heartRate.aggregate({ ...range, interval: 1 })
+    assert.equal(window!.end, range.to)
+    await assert.rejects(
+      heartRate.aggregate({ ...range, interval: 3 }),
+      RangeError
+    )
+  })
+
   test('refuses to return a total no number holds', async () => {
     const { heartRate } = health.use(new InMemoryTimeSeriesService(), 'ada')
     await heartRate.recordMany(

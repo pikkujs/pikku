@@ -37,7 +37,7 @@ delay and a scheduled task for an interval, or declare the function
 - WebSocket (Durable Objects)
 
 ```bash
-yarn add @pikku/cloudflare
+bun add @pikku/cloudflare
 ```
 
 ## Worker entry

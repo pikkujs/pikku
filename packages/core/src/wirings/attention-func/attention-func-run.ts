@@ -267,7 +267,6 @@ const checkDue = async (
   releaseClaim: () => Promise<void>
 ) => {
   const controller = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
   let abandoned: Promise<unknown> | undefined
   const release = async () => {
     inFlight.delete(key)
@@ -282,6 +281,7 @@ const checkDue = async (
       attention,
       projectKey,
       (check) => {
+        let timer: ReturnType<typeof setTimeout> | undefined
         return Promise.race([
           check,
           new Promise<never>((_, reject) => {
@@ -294,11 +294,10 @@ const checkDue = async (
               controller.abort(error)
             }, timeoutMs)
           }),
-        ])
+        ]).finally(() => clearTimeout(timer))
       }
     )
   } finally {
-    clearTimeout(timer)
     // Only once the result is stored, and for an abandoned check once it
     // settles: released earlier, a later tick would start a second copy.
     if (abandoned) void abandoned.then(release, release)

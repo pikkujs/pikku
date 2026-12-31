@@ -37,9 +37,9 @@ const registeredHandler = (handler: unknown): HandlerConfig => {
  * `onConnect` runs once when a client connects, `onDisconnect` once when it
  * leaves, and each message goes to the `onMessageWiring` handler its routing key
  * selects, or to `onMessage` when none matches. A channel requires a session
- * unless it sets `auth: false`. The session is established on connect, by the
- * `middleware` on the channel and the HTTP middleware registered for `'*'`
- * (which runs on the upgrade), and every handler then sees it.
+ * unless it sets `auth: false`. HTTP middleware registered for `'*'` runs on
+ * upgrade and can establish the session before `onConnect`. Channel `middleware`
+ * runs on incoming messages. Use `channelMiddleware` for outgoing sends and replies.
  *
  * Registration needs the metadata `pikku` generates for the channel. When none is
  * found the wiring is skipped with a warning rather than throwing.

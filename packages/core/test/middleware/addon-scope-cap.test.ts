@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { addonScopeCap } from '../../src/middleware/addon-scope-cap.js'
-import { intersectScopes } from '../../src/scopes.js'
+import { intersectScopes, withLiveScopes } from '../../src/scopes.js'
 import { ForbiddenError } from '../../src/errors/errors.js'
 import type { CoreUserSession } from '../../src/types/core.types.js'
 import {
@@ -94,6 +94,83 @@ describe('addonScopeCap', () => {
         roles
       ),
       ForbiddenError
+    )
+  })
+})
+
+describe('addon roles across scope refresh', () => {
+  const view = async (session: CoreUserSession | undefined, role: string[]) =>
+    (await run({ 'x-pikku-addon': 'catalogue' }, session, { catalogue: role }))
+      .session
+  const viewer = () => ({
+    userId: 'reader',
+    orgId: 'library',
+    scopes: ['books:*', 'music:read'],
+    scopesResolvedAt: 0,
+  })
+  const refresh = (session: CoreUserSession | undefined, scopes: string[]) =>
+    withLiveScopes(session, {
+      resolveScopes: async (userId) => {
+        assert.equal(userId, 'reader')
+        return scopes
+      },
+    })
+
+  test('keeps the role through successive reads and honors revocations', async () => {
+    const current = await view(viewer(), ['books:read'])
+    const first = await refresh(current, ['books:*', 'music:read'])
+    assert.deepEqual(first?.scopes, ['books:read'])
+    assert.equal(first?.orgId, 'library')
+    const second = await refresh(first, ['*'])
+    assert.deepEqual(second?.scopes, ['books:read'])
+    assert.deepEqual((await refresh(second, ['music:read']))?.scopes, [])
+    assert.deepEqual(current?.scopes, ['books:read'])
+  })
+
+  test('uses the role itself so members can receive new grants within it', async () => {
+    const session = { ...viewer(), scopes: ['music:read'] }
+    const current = await view(session, ['books:*'])
+    assert.deepEqual(current?.scopes, [])
+    assert.deepEqual(
+      (await refresh(current, ['books:read', 'music:read']))?.scopes,
+      ['books:read']
+    )
+    const empty = await view(session, [])
+    assert.deepEqual((await refresh(empty, ['*']))?.scopes, [])
+  })
+
+  test('keeps independent views of the same original session', async () => {
+    const session = viewer()
+    const role = ['books:read']
+    const books = await view(session, role)
+    const music = await view(session, ['music:read'])
+    role.push('music:read')
+    const grants = ['books:*', 'music:read']
+    const [a, b, original] = await Promise.all(
+      [books, music, session].map((s) => refresh(s, grants))
+    )
+    assert.deepEqual(a?.scopes, ['books:read'])
+    assert.deepEqual(b?.scopes, ['music:read'])
+    assert.deepEqual(original?.scopes, grants)
+    assert.deepEqual(session, viewer())
+    assert.deepEqual(
+      Object.keys(books ?? {}).sort(),
+      Object.keys(session).sort()
+    )
+  })
+
+  test('composes successive role limits and leaves unstamped grants authoritative', async () => {
+    const first = await view(viewer(), ['books:*'])
+    const second = await view(first, ['books:read', 'music:read'])
+    assert.deepEqual((await refresh(second, ['*']))?.scopes, ['books:read'])
+    const fixed = await view({ userId: 'reader', scopes: ['books:*'] }, [
+      'books:read',
+    ])
+    assert.equal(
+      await withLiveScopes(fixed, {
+        resolveScopes: async () => assert.fail('fixed scopes'),
+      }),
+      fixed
     )
   })
 })

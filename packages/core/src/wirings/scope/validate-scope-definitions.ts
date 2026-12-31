@@ -1,5 +1,6 @@
 import type {
   FlatScope,
+  ScopeDefinitionMeta,
   ScopeDefinitions,
   ScopeDefinitionsMeta,
   ScopeNodeMeta,
@@ -72,29 +73,32 @@ export const flattenScopeDefinitions = (
 export function validateAndBuildScopeDefinitionsMeta(
   definitions: ScopeDefinitions
 ): ScopeDefinitionsMeta {
-  const meta: ScopeDefinitionsMeta = {}
+  const meta = new Map<string, ScopeDefinitionMeta>()
 
   for (const def of definitions) {
     assertSegment(def.name, def.name)
     assertNodesValid(def.scopes, def.name)
 
-    const existing = meta[def.name]
+    const existing = meta.get(def.name)
     if (existing) {
       const sameShape =
         JSON.stringify(existing.scopes ?? {}) ===
         JSON.stringify(def.scopes ?? {})
-      if (!sameShape) {
+      const sameLive = (existing.live ?? false) === (def.live ?? false)
+      if (!sameShape || !sameLive) {
+        const conflict = sameShape ? 'live settings' : 'nested scopes'
+        const rule = sameShape ? 'agree on live' : 'declare the same tree'
         throw new Error(
-          `Scope '${def.name}' is declared with different nested scopes.\n` +
+          `Scope '${def.name}' is declared with different ${conflict}.\n` +
             `  First declaration: ${existing.sourceFile ?? 'unknown'}\n` +
             `  Second declaration: ${def.sourceFile ?? 'unknown'}\n` +
-            `Scopes sharing a name must declare the same tree.`
+            `Scopes sharing a name must ${rule}.`
         )
       }
       continue
     }
 
-    meta[def.name] = {
+    meta.set(def.name, {
       name: def.name,
       displayName: def.displayName,
       description: def.description,
@@ -102,10 +106,10 @@ export function validateAndBuildScopeDefinitionsMeta(
       scopes: def.scopes,
       sourceFile: def.sourceFile,
       origin: def.origin,
-    }
+    })
   }
 
-  return meta
+  return Object.fromEntries(meta)
 }
 
 const collectLive = (

@@ -25,7 +25,7 @@ factory returns (and the literals spread into them), it traces the value:
   bound to any of those (every later assignment to a `let` too), and a call or
   `new` that takes the host's own service for the same key, directly or as a
   property of an object argument (`new TypedCacheService(existingServices.cache)`,
-  `new TemplateEmailService({ delegate: existingServices.emailService })`);
+  `new WrappedEmailService({ delegate: existingServices.emailService })`);
 - `a ?? b`, `a || b`, `c ? a : b` pass only when both sides do;
 - anything else is built by the app: a constructor, an import, a module-level
   value, a wrapper around a different key's service.

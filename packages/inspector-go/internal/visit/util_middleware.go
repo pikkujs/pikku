@@ -102,13 +102,18 @@ func (s *Context) resolveMiddleware(obj *ast.Node, tags []string) []WireRef {
 // resolveHTTPMiddleware ports resolveHTTPMiddlewareFromObject: matching
 // addHTTPMiddleware patterns first, then resolveMiddleware.
 func (s *Context) resolveHTTPMiddleware(route string, obj *ast.Node, tags []string) []WireRef {
+	return append(s.routeGroupRefs(route), s.resolveMiddleware(obj, tags)...)
+}
+
+// routeGroupRefs are the addHTTPMiddleware patterns that match a route.
+func (s *Context) routeGroupRefs(route string) []WireRef {
 	var out []WireRef
 	for _, pattern := range s.State.HTTP.RouteMiddleware.Keys() {
 		if tsutil.RouteMatchesPattern(route, pattern) {
 			out = append(out, WireRef{Type: "http", Route: pattern})
 		}
 	}
-	return append(out, s.resolveMiddleware(obj, tags)...)
+	return out
 }
 
 // resolveChannelMiddleware ports resolveChannelMiddleware.

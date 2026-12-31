@@ -17,6 +17,7 @@ import {
   ForbiddenError,
   MissingScopeError,
 } from '../../../src/errors/errors.js'
+import { InMemoryAgentRunStateService } from '../../../src/services/in-memory-agent-run-state-service.js'
 import type { CoreAgent } from '../../../src/wirings/agent/agent.types.js'
 import type { CoreUserSession } from '../../../src/types/core.types.js'
 
@@ -239,6 +240,47 @@ describe('approveAgent', () => {
     })
   })
 
+  test('a denied tool call cannot be approved afterwards', async () => {
+    registerAgent('assistant')
+    const agentRunState = new InMemoryAgentRunStateService()
+    const runId = await agentRunState.createRun({
+      agentName: 'assistant',
+      threadId: 'thread-1',
+      resourceId: 'resource-1',
+      status: 'suspended',
+      suspendReason: 'approval',
+      pendingApprovals: [
+        {
+          type: 'tool-call',
+          toolCallId: 'call-1',
+          toolName: 'refund',
+          args: {},
+          expiresAt: LIVE,
+        },
+      ],
+      usage: { inputTokens: 0, outputTokens: 0, model: 'test/test-model' },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+
+    await approveAgent(
+      agentRunState,
+      runId,
+      [{ toolCallId: 'call-1', approved: false }],
+      ownerParams
+    )
+
+    assert.deepEqual((await agentRunState.getRun(runId))?.pendingApprovals, [])
+    assert.equal(
+      await agentRunState.resolveApproval({
+        runId,
+        toolCallId: 'call-1',
+        status: 'approved',
+      }),
+      false
+    )
+  })
+
   test('keeps run suspended when nothing is approved', async () => {
     registerAgent('assistant')
     const updates: any[] = []
@@ -275,7 +317,7 @@ describe('approveAgent', () => {
     assert.deepEqual(updates, [
       {
         status: 'suspended',
-        pendingApprovals: undefined,
+        pendingApprovals: [],
       },
     ])
     assert.deepEqual(result, {
@@ -417,9 +459,7 @@ describe('approveAgent authorization', () => {
     )
 
     assert.equal(result.status, 'resumed')
-    assert.deepEqual(updates, [
-      { status: 'running', pendingApprovals: undefined },
-    ])
+    assert.deepEqual(updates, [{ status: 'running', pendingApprovals: [] }])
   })
 })
 

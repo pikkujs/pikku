@@ -7,7 +7,7 @@
  */
 
 import { wireHTTPRoutes } from '@pikku/core/http'
-import { wireChannel } from '@pikku/core/channel'
+import { wireChannel } from '#pikku/channel'
 import { wireCLI } from '@pikku/core/cli'
 import { ref, refCLI, refChannel, refHTTP } from '#pikku/function'
 import { defineHTTPRoutes } from '#pikku/http/pikku-http-types.gen.js'

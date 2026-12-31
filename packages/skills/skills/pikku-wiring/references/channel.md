@@ -169,7 +169,7 @@ wireChannel({
 
 ### Generated WebSocket Client
 
-After `npx pikku all`:
+After `pikku all`:
 
 ```typescript
 import { PikkuWebSocket } from '@sdk/api/pikku-websocket.gen.js'

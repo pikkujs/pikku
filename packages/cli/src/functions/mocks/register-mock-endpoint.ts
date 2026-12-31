@@ -243,7 +243,8 @@ const frameMiddleware = (
           scenario: scenario ?? 'healthy',
           delay: delay === undefined ? undefined : String(delay),
           input,
-          sample: samples.get(funcId),
+          sample:
+            situation?.samples === false ? undefined : samples.get(funcId),
         },
         project
       )

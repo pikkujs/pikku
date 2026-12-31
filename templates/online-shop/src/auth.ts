@@ -69,12 +69,17 @@ export const auth = pikkuBetterAuth(
           user: { email: string }
           url: string
         }) => {
+          if (!messaging?.email) {
+            throw new Error(
+              'No email provider: the host passes messaging.email'
+            )
+          }
           await messaging.email.send({
             to: user.email,
-            template: {
-              name: 'reset-password',
-              data: { email: user.email, resetUrl: url },
-            },
+            subject: 'Reset your password',
+            text: `Choose a new password: ${url}
+
+The link expires in 1 hour. If you did not ask for it, ignore this email.`,
           })
         },
       },

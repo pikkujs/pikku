@@ -215,7 +215,7 @@ export const LEAF_EDITORIAL: Record<string, LeafEditorial> = {
     step: 'wire it up',
     skill: null,
     summary:
-      'Sends mail through the `messaging.email` service. Templated emails are React components in a `packages/emails` package built with `@pikku/react-email`, rendered by the service when it sends.',
+      'Sends mail through the `messaging.email` service. It takes a text or an HTML email that is already rendered: spread what your renderer returns, `{ subject, html, text }`, into the send.',
   },
   eventhub: {
     step: 'wire it up',

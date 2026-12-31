@@ -4,7 +4,6 @@ import { resetPikkuState } from '../../src/pikku-state.js'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
 import { createSecretValue } from '../../src/classification/secret-value.js'
-import { TemplateEmailService } from '../../src/services/template-email-service.js'
 import {
   createMessaging,
   createTextProvider,
@@ -14,7 +13,12 @@ import {
   renderText,
 } from '../../src/wirings/messaging/index.js'
 
-type Ref = { name: 'incident'; data: { count: number } }
+/** What a project's own renderer returns: it is spread into the send. */
+const rendered = ({ count }: { count: number }) => ({
+  subject: 'Incident',
+  html: '<p>Failure</p>',
+  text: String(count),
+})
 const incident = defineMessage({
   name: 'Incident declared',
   description: 'An operation failed',
@@ -27,21 +31,12 @@ const incident = defineMessage({
   }),
 })
 const sent: unknown[] = []
-const provider = createEmailProvider(
-  new TemplateEmailService<Ref>({
-    render: ({ data }) => ({
-      subject: 'Incident',
-      html: '<p>Failure</p>',
-      text: String(data.count),
-    }),
-    delegate: {
-      async send(input) {
-        sent.push(input)
-        return { messageId: 'ref' }
-      },
-    },
-  })
-)
+const provider = createEmailProvider({
+  async send(input) {
+    sent.push(input)
+    return { messageId: 'ref' }
+  },
+})
 const messaging = createMessaging({
   messages: { incident },
   enqueue: async ({ providers }, id) => {
@@ -50,23 +45,19 @@ const messaging = createMessaging({
   },
 })
 
-test('native templates retain type safety, managed messages validate and isolate addressing', async (t) => {
+test('rendered emails keep their types, managed messages validate and isolate addressing', async (t) => {
   t.after(() => resetPikkuState())
   const email = wireMessaging({ name: 'email', adapter: provider })
   assert.equal(messaging.catalog().providers.get('email'), email)
   if (false) {
     // @ts-expect-error registration belongs to wireMessaging
     messaging.add('email', provider)
-    await email.send({
-      to: 'x',
-      // @ts-expect-error missing template
-      template: { name: 'bad', data: { count: 1 } },
-    })
-    await email.send({
-      to: 'x',
-      // @ts-expect-error wrong template field type
-      template: { name: 'incident', data: { count: 'a' } },
-    })
+    // @ts-expect-error an email needs a body
+    await email.send({ to: 'x', subject: 'Empty' })
+    // @ts-expect-error a template is rendered before it is sent
+    await email.send({ to: 'x', template: { name: 'incident' } })
+    // @ts-expect-error wrong field type for the renderer
+    await email.send({ to: 'x', ...rendered({ count: 'a' }) })
     // @ts-expect-error missing message field
     await messaging.send(incident, { count: 3 })
     const unsafe = {
@@ -78,16 +69,17 @@ test('native templates retain type safety, managed messages validate and isolate
     await messaging.send(incident, unsafe)
     // @ts-expect-error unknown provider
     await messaging.sms.send({})
+    // @ts-expect-error a renderer returns content, not a template
     email.register(incident, () => ({
-      // @ts-expect-error invalid renderer template
-      template: { name: 'bad', data: { count: 1 } },
+      template: { name: 'incident' },
     }))
   }
   const result = await email.send({
     to: 'a@b.test',
-    template: { name: 'incident', data: { count: 1 } },
+    ...rendered({ count: 1 }),
   })
   assert.equal(result.messageId, 'ref')
+  assert.deepEqual(sent[0], { to: 'a@b.test', ...rendered({ count: 1 }) })
   const input = { count: 2, error: 'Unavailable' }
   assert.equal((await messaging.send(incident, input)).deliveryId, 'incident')
   await assert.rejects(
@@ -122,15 +114,16 @@ test('native templates retain type safety, managed messages validate and isolate
     subject: 'Attention',
     text: body.text,
   })
-  email.register(incident, ({ count }) => ({
-    template: { name: 'incident', data: { count } },
-  }))
+  email.register(incident, rendered)
   await provider.deliver(
     'ops@example.org',
     provider.content(incident, input),
     ctx
   )
-  assert.equal((sent[2] as { text: string }).text, '2')
+  assert.deepEqual(sent[2], {
+    to: 'ops@example.org',
+    ...rendered({ count: 2 }),
+  })
   assert.throws(() =>
     renderText({
       text: 'bad',

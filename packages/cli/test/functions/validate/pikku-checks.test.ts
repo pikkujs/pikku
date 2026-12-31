@@ -52,6 +52,24 @@ describe("Pikku's own checks, in projects of several packages", () => {
     'apps/shop/package.json': '{"name":"shop"}',
   }
 
+  test('the CLI checks workflow placement in a workspace addon before generation', async () => {
+    const workflow =
+      "import { pikkuWorkflowFunc as create } from '#pikku/addon/workflow'; export const load = create({})"
+    assert.deepEqual(
+      await found(
+        {
+          ...workspace,
+          'packages/load/package.json': '{"name":"load"}',
+          'packages/load/pikku.config.json': '{"addon":true}',
+          'packages/load/src/functions/load.function.ts': workflow,
+          'packages/load/src/wirings/save.workflow.ts': workflow,
+        },
+        'declaration-layout'
+      ),
+      ['packages/load/src/functions/load.function.ts']
+    )
+  })
+
   test('styling covers a frontend that has its own config', async () => {
     assert.deepEqual(
       await found(

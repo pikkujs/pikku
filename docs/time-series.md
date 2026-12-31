@@ -103,6 +103,8 @@ is for development and tests only. It loses all its data when the process
 exits, so do not use it in production.
 
 **Your own.** Implement `TimeSeriesService` and run the shared suite against it.
+`catalog` is optional: it lists the names, scopes and series that hold readings,
+for the admin functions below.
 
 ```ts
 import { defineServiceTests } from '@pikku/test'
@@ -115,6 +117,21 @@ defineServiceTests({
 
 PostgreSQL limits the size of an index entry, about 2700 bytes, so keep scopes
 and ids short.
+
+## Looking at what is recorded
+
+With `@pikku/addon-admin` wired, someone holding `admin:timeSeries:read` can call:
+
+- `admin:timeSeriesListScopes({ name?, cursor?, limit? })` for the definitions
+  and scopes that hold readings, a page at a time.
+- `admin:timeSeriesOverview({ name, scope, from, to, points? })` for every series
+  in one scope with its last reading and one value per window.
+- `admin:timeSeriesReadings({ name, scope, series, from, to, limit? })` for the
+  readings themselves.
+
+They cross every scope and show the values, so grant them with care. Wiring the
+addon does not create the table: an app that records nothing answers
+`available: false`.
 
 ## Totals of fractions
 

@@ -5,10 +5,9 @@
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.107",
     "@pikku/ai-vercel": "workspace:*",
-    "@pikku/better-auth": "^0.12.73",
-    "@pikku/core": "^0.12.176",
-    "@pikku/example-field-service-emails": "workspace:*",
-    "@pikku/fetch": "^0.12.17",
+    "@pikku/better-auth": "^0.12.74",
+    "@pikku/core": "^0.12.180",
+    "@pikku/fetch": "^0.12.18",
     "@pikku/jose": "^0.12.13",
     "@pikku/kysely": "workspace:^",
     "@pikku/kysely-sqlite": "workspace:^",
@@ -25,8 +24,8 @@
     "zod": "^4"
   },
   "devDependencies": {
-    "@pikku/cli": "^0.12.234",
-    "@pikku/test": "^0.12.7",
+    "@pikku/cli": "^0.12.238",
+    "@pikku/test": "^0.12.10",
     "@types/node": "^26",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19",
@@ -39,8 +38,7 @@
     "build": "pikku all && pikku db migrate && tsc --noEmit && tsc --noEmit -p apps/app/tsconfig.json",
     "tsc": "tsc --noEmit",
     "pikku": "pikku all && pikku db migrate",
-    "test": "bun test test",
-    "emails:build": "bun run --cwd packages/emails build"
+    "test": "bun test test"
   },
   "imports": {
     "#pikku/*.gen.js": "./.pikku/*.gen.ts",

@@ -1,26 +1,6 @@
-# Phase 1 — What the app is (§0, §1, §1a, §2)
+# Phase 1 — What the app is (§1, §1a)
 
-Part of the app workflow (`app.md` is the index and the rules that hold throughout). Work through §0 to §2 in order, before any code.
-
-## 0. Bootstrap for backend work
-
-For a frontend-only project, go straight to §1. Bootstrap when adding the
-first backend.
-
-```sh
-bunx --bun pikku bootstrap
-```
-
-One command, run once, now — not later when you start building. It wires the
-`#pikku` import alias the generated code depends on. On a fresh scaffold `.pikku/`
-is empty, so **every command that touches codegen fails until this has run** —
-including ones you would reasonably reach for while still planning, like
-`pikku virtual-user list`. Those failures look alarming (`Cannot find module
-'#pikku/workflow/pikku-workflow-types.gen.js'`, `Schema generation failed for 16
-schemas`) and they are nothing but this missing step.
-
-`pikku knowledge index` and `knowledge validate` work without it — which is why
-the planning phases below are safe either way.
+Part of the app workflow (`app.md` is the index and the rules that hold throughout). Work through it before any code.
 
 ## 1. One more round of questions — then stop asking
 
@@ -113,58 +93,5 @@ A German medical portal, correctly:
 { "metaLocale": "de" }
 ```
 
-Record the two non-obvious answers as a `decisions/` note in §2 — neither is
-discoverable from code, and the next agent will otherwise re-derive them wrong.
-
----
-
-## 2. Write the knowledge graph — before any code
-
-`knowledge/` is not documentation you write at the end. It is the record of what
-the app IS, in the words its users use, and it is the one part of the project
-another agent picks up and continues from. **Nothing gets built until there is a
-note saying what it is.**
-
-Read `knowledge/index.md` and the `pikku-knowledge` skill, then write the notes
-for what the user just told you. A project whose `knowledge/` is still only the
-shipped index is a project nobody can resume.
-
-Four sections, each answering exactly one question:
-
-- `entities/` — what a thing IS, in the words users use for it
-- `decisions/` — what was chosen and what that rules out.
-  `decisions/security/` for who may reach what, `decisions/design/` for how it
-  looks and behaves
-- `questions/` — what you asked and never got an answer to
-- `wishlist/` — what someone wants that nobody has asked you to build
-
-Rules that make it a graph rather than a pile of files:
-
-- **A note's path is its identity.** Markdown, YAML frontmatter, `type` required.
-  Cross-link notes with plain markdown links — that is what makes it a graph.
-- **Create a section the turn you have a note for it**, with its own `index.md`
-  written in the same turn. Never scaffold empty directories, and never leave
-  notes flat at the root: a `product.md` and a `glossary.md` at `knowledge/` is
-  not a knowledge base, and it leaves the project unbuildable.
-- **A note says what the app is, never what is left to do.** No status, no
-  todo list: the work is filed as changes in §5, and `pikku knowledge gaps`
-  says which notes no change builds yet.
-- **Record only what pikku cannot tell you.** Tables, columns, function
-  signatures, routes, wirings, permissions and roles are all discoverable with
-  `pikku info` / `pikku meta`. Copying them into a note gives you a second copy
-  that goes stale. Knowledge is the why: decisions, constraints, what a thing
-  means.
-
-Three decisions belong here on day one, because every later choice leans on them
-and none is discoverable from code:
-
-- **How the product is split into apps**, and why (§4) — `decisions/`
-- **What each kind of person may reach**, in domain language — `decisions/security/`
-- **What the app should look like** — the direction from §1 (§8) — `decisions/design/`
-
-Then keep it honest — both must pass, and `validate` is a real gate:
-
-```sh
-bunx --bun pikku knowledge index
-bunx --bun pikku knowledge validate
-```
+Say the two non-obvious answers back to the person — neither is
+discoverable from code.

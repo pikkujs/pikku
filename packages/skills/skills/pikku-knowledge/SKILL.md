@@ -109,6 +109,22 @@ Each section answers exactly one question, which is what lets a reader find a no
 
 **Create a section the turn you have a note for it** — never a scaffold of empty directories, and never a section without its own `index.md`. A section index says in one line what belongs in it; that sentence is the reason the file exists, so `pikku knowledge index` writes only the note listing and leaves your prose alone.
 
+## Starting a new app from notes
+
+When the person wants the app planned before it is built, write the notes before any code, from what
+they just told you: an entity note for each core object, and a `questions/` note for whatever they
+did not answer. Three decisions belong here on day one, because every later choice leans on them and
+none is discoverable from code:
+
+- **How the product is split into apps**, and why: `decisions/`
+- **What each kind of person may reach**, in domain language: `decisions/security/`
+- **What the app should look like**, in the words they gave you, and what that rules out: `decisions/design/`.
+  The theme records what the look is; only the note records why. A picture of the screens they approved
+  is kept beside it.
+
+Then file the work as changes, as below. An app that was built first gets the same notes afterwards:
+`entities/` for what exists, `decisions/` for what was chosen silently, `questions/` for what was guessed.
+
 ## Work is changes, not notes
 
 The base says what the app IS. What still has to be built is not written here: it is filed as
@@ -248,7 +264,7 @@ pikku knowledge plan progress <changeset>          # what it still owes, read fr
 pikku knowledge plan defer <changeset> <item> -r "<why>"
 ```
 
-`progress` reconciles the plan against pikku's generated meta — set membership, never anyone's status — and exits non-zero while the first pass is short, or while anything already built contradicts the plan. Unbuilt work in a later pass is reported, not blocked; a function that shipped wide open against a planned permission rule blocks from any pass, because that is a hole rather than a backlog. How a plan is written is `pikku-architect`; building against one is `pikku-changes`, whose `done` refuses the last change of a planned changeset until `progress` is clean.
+`progress` reconciles the plan against pikku's generated meta — set membership, never anyone's status — and exits non-zero while the first pass is short, or while anything already built contradicts the plan. Unbuilt work in a later pass is reported, not blocked; a function that shipped wide open against a planned permission rule blocks from any pass, because that is a hole rather than a backlog. A plan may defer two items; past that the plan was wrong and the changeset is two changesets. How a plan is written is `pikku-architect`; building against one is `pikku-changes`, whose `done` refuses the last change of a planned changeset until `progress` is clean.
 
 ### A merged plan is a tombstone
 

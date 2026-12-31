@@ -16,9 +16,9 @@ export const runProcess = (
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let output = ''
-    const keep = (chunk: Buffer) => (output = (output + chunk).slice(-KEEP))
-    child.stdout.on('data', keep)
-    child.stderr.on('data', keep)
+    const keep = (chunk: string) => (output = (output + chunk).slice(-KEEP))
+    child.stdout.setEncoding('utf8').on('data', keep)
+    child.stderr.setEncoding('utf8').on('data', keep)
     const timer = options.seconds
       ? setTimeout(() => child.kill('SIGTERM'), options.seconds * 1000)
       : undefined

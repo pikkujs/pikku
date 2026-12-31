@@ -19,7 +19,11 @@ import {
   MissingScopeError,
   ReadonlySessionError,
 } from '../../src/errors/errors.js'
-import { createInvocationAudit } from '../../src/services/audit-service.js'
+import {
+  createInvocationAudit,
+  type AuditLog,
+} from '../../src/services/audit-service.js'
+import { rpcService } from '../../src/wirings/rpc/rpc-runner.js'
 import { SecretAccessDeniedError } from '../../src/services/secretless.js'
 
 beforeEach(() => {
@@ -1056,6 +1060,69 @@ describe('runPikkuFunc - Integration Tests', () => {
     ])
   })
 
+  test("a ref to an addon function is judged by the addon's own input schema", async () => {
+    pikkuState(null, 'addons', 'packages').set('feeds', {
+      package: '@addon/feeds',
+    } as any)
+    addSchema(
+      'ReceiveInput',
+      {
+        type: 'object',
+        properties: { at: { type: 'string', format: 'date-time' } },
+      },
+      '@addon/feeds'
+    )
+    addFunction(
+      'receive',
+      {
+        func: async () => 'unused',
+        input: z.object({
+          at: z.iso.datetime().transform((at) => at.slice(0, 10)),
+        }),
+      } as any,
+      '@addon/feeds'
+    )
+    pikkuState('@addon/feeds', 'function', 'meta').receive = {
+      pikkuFuncId: 'receive',
+      inputSchemaName: 'ReceiveInput',
+      outputSchemaName: null,
+      sessionless: true,
+    } as any
+    // What `ref('feeds:receive')` leaves in the app: a proxy without a schema.
+    const forwarded: unknown[] = []
+    const judged: unknown[] = []
+    addFunction('feeds:receive', {
+      func: async (_services: any, data: any) => {
+        forwarded.push(data)
+        return 'ok'
+      },
+      permissions: {
+        any: async (_services: any, data: any) => {
+          judged.push(data)
+          return true
+        },
+      },
+    } as any)
+    const call = (data: unknown) =>
+      runPikkuFunc('http', Math.random().toString(), 'feeds:receive', {
+        singletonServices: mockSingletonServices,
+        data: () => data,
+        auth: false,
+        wire: {},
+        coerceDataFromSchema: true,
+      })
+
+    const at = '2026-12-26T10:00:00.000Z'
+    assert.equal(await call({ at }), 'ok')
+    // The addon parses what arrived itself, so it must not get parsed data.
+    assert.deepEqual(forwarded, [{ at }])
+    assert.deepEqual(judged, [{ at: '2026-12-26' }])
+    await assert.rejects(call({ at: 'yesterday' }), {
+      name: 'UnprocessableContentError',
+    })
+    assert.equal(forwarded.length, 1)
+  })
+
   test('should reuse cached addon singleton services on subsequent calls', async () => {
     let singletonFactoryCalls = 0
     pikkuState('@addon/cache', 'package', 'factories', {
@@ -1478,6 +1545,55 @@ describe('runPikkuFunc - Integration Tests', () => {
     const byType = Object.fromEntries(events.map((e) => [e.type, e.functionId]))
     assert.equal(byType['parent.event'], 'auditedParentWriter')
     assert.equal(byType['child.event'], 'auditedChildWriter')
+  })
+
+  test('an unaudited handler cannot write to an enabled audit log on a reused wire', async () => {
+    const written: string[] = []
+    const warnings: string[] = []
+    const singletonServices = {
+      ...mockSingletonServices,
+      logger: {
+        ...mockSingletonServices.logger,
+        warn: (message: string) => {
+          warnings.push(message)
+        },
+      },
+      audit: {
+        audit: async (event: { type: string }) => {
+          written.push(event.type)
+        },
+      },
+    }
+    const auditLog = createInvocationAudit(singletonServices.audit, {
+      rpc: rpcService.getContextRPCService(singletonServices, {}),
+      getCredential: () => null,
+      getCredentials: () => ({}),
+      functionId: 'connection',
+      audit: { durability: 'best-effort' },
+    })
+    await auditLog.write({ type: 'opened', source: 'explicit' })
+    addTestFunction('unauditedMessage', {
+      func: async (services: { auditLog: AuditLog }) => {
+        await services.auditLog.write({ type: 'ignored', source: 'explicit' })
+        await services.auditLog.write({
+          type: 'also.ignored',
+          source: 'explicit',
+        })
+      },
+    })
+    await runPikkuFunc('channel', 'message', 'unauditedMessage', {
+      singletonServices,
+      wireServices: { auditLog },
+      data: () => ({}),
+      auth: false,
+      wire: {},
+    })
+    assert.deepEqual(written, [])
+    await auditLog.write({ type: 'finished', source: 'explicit' })
+    await auditLog.close()
+    assert.deepEqual(written, ['opened', 'finished'])
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0]!, /unauditedMessage/)
   })
 
   test('should warn via the singleton logger when audit writes are dropped', async () => {

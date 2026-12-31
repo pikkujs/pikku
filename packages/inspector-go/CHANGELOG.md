@@ -1,5 +1,25 @@
 # @pikku/inspector-go
 
+## 0.12.32
+
+### Patch Changes
+
+- b8e6383: `import css from './styles.css?inline'` no longer stops `pikku all` with PKU465 when the stylesheet is there. The check for imports that resolve to nothing now ignores a bundler's `?query` when it looks for the file.
+- 42716b6: An import of a file that codegen has yet to write, or of a file another tsconfig reads, is no longer reported as unresolved. A contract that names `JSONValue` without importing it gets its schema.
+- 4c6dc68: `pikku all` now reports an import or type that does not resolve (PKU465) instead of generating `any`, and reports an input or output written as `any` or `unknown` (PKU466).
+- 27b14b2: Add `defineTimeSeries` and the injected `timeSeries` service: scoped readings of numbers and text with retry ids, range and aggregate queries, in-memory and Kysely (SQLite, PostgreSQL) providers, and support inside addons. `ColumnType` gains `double`.
+
+  Named graphs now work inside addons too, and a `double` collection column reads as a number.
+
+- 9c95d8c: `pikku all` now fails on what `pikku validate` used to report about a project's structure (PKU467): missing `@pikku/core` or zod, misplaced scaffolds, split package identities and unexported workspace subpaths. It warns about the layout.
+- Updated dependencies [9f8db8c]
+- Updated dependencies [97ca624]
+- Updated dependencies [c9b4d01]
+- Updated dependencies [4c6dc68]
+- Updated dependencies [27b14b2]
+- Updated dependencies [9c95d8c]
+  - @pikku/inspector@0.12.137
+
 ## 0.12.31
 
 ### Patch Changes

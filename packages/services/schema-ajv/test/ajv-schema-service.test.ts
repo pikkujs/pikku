@@ -72,7 +72,7 @@ describe('AjvSchemaService', () => {
 
     assert.throws(
       () => service.validateSchema('NonExistentSchema', {}),
-      /Missing validator for NonExistentSchema/,
+      { name: 'Error', message: 'Missing validator for NonExistentSchema' },
       'Expected error when validating against a missing schema'
     )
   })

@@ -8,7 +8,7 @@
   },
   "description": "Harnesses for Pikku: the gate, gate agent and harness declarations the inspector reads, the engine that runs them as a workflow, and a Pi-based builder agent",
   "author": "yasser.fadl@gmail.com",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "module": "dist/index.js",
   "main": "dist/index.js",
@@ -62,7 +62,7 @@
     "!dist/**/*.tsbuildinfo"
   ],
   "peerDependencies": {
-    "@pikku/core": "^0.12.176",
+    "@pikku/core": "^0.12.180",
     "zod": "^4"
   },
   "peerDependenciesMeta": {

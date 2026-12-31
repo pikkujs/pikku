@@ -33,7 +33,7 @@ Typed events: `pikku doc defineOutgoingWebhook TypedWebhookService`. Declaring o
    `wireQueueWorker` — with no `queueService`, `send()` throws.
 5. Call `webhookService.send(...)` from a function body. Never call `fetch`
    directly for an outgoing event.
-6. Validate with `pikku all` and the project's typecheck.
+6. Validate with `pikku check`.
 
 ## Config
 

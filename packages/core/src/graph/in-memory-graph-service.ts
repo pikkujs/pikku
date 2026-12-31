@@ -1,7 +1,12 @@
 import type {
+  GraphCatalog,
+  GraphEdge,
   GraphMoment,
+  GraphNodeKey,
+  GraphPage,
   GraphRelationKey,
   GraphService,
+  TemporalGraphCatalog,
   TemporalGraphStore,
 } from './graph-service.js'
 
@@ -10,6 +15,43 @@ type Edges = { outgoing: Index; incoming: Index }
 
 const namespace = ({ graph, scope, relation, from, to }: GraphRelationKey) =>
   JSON.stringify([graph, scope, relation, from, to])
+
+/** The page's items, ordered part by part. Every item has distinct parts. */
+const paged = <Key, Item extends Key>(
+  items: Item[],
+  parts: (key: Key) => string[],
+  { after, limit }: GraphPage<Key>
+) => {
+  const compare = (a: string[], b: string[]) => {
+    const i = a.findIndex((part, at) => part !== b[at])
+    return i < 0 ? 0 : a[i]! < b[i]! ? -1 : 1
+  }
+  const start = after && parts(after)
+  return items
+    .map((item) => ({ item, at: parts(item) }))
+    .filter(({ at }) => !start || compare(at, start) > 0)
+    .sort((a, b) => compare(a.at, b.at))
+    .slice(0, limit)
+    .map(({ item }) => item)
+}
+
+const pagedRelations = (
+  names: Iterable<string>,
+  page: GraphPage<GraphRelationKey>
+) =>
+  paged(
+    [...names].map((name): GraphRelationKey => {
+      const [graph, scope, relation, from, to] = JSON.parse(name)
+      return { graph, scope, relation, from, to }
+    }),
+    (key) => [key.graph, key.scope, key.relation, key.from, key.to],
+    page
+  )
+
+const pagedEdges = <Edge extends GraphEdge>(
+  edges: Edge[],
+  page: GraphPage<GraphEdge>
+) => paged(edges, (edge: GraphEdge) => [edge.from, edge.to], page)
 
 const add = (index: Index, source: string, target: string) => {
   const targets = index.get(source)
@@ -75,6 +117,17 @@ const inEffect = (
   return latest
 }
 
+const link = (
+  index: History,
+  source: string,
+  target: string,
+  changes: Change[]
+) => {
+  const targets = index.get(source)
+  if (targets) targets.set(target, changes)
+  else index.set(source, new Map([[target, changes]]))
+}
+
 const changesOf = (index: History, source: string, target: string) => {
   let targets = index.get(source)
   if (!targets) index.set(source, (targets = new Map()))
@@ -88,6 +141,27 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
     string,
     { outgoing: History; incoming: History }
   >()
+
+  readonly catalog: TemporalGraphCatalog = {
+    relations: async (page) =>
+      pagedRelations(
+        [...this.relations]
+          .filter(([, edges]) => edges.outgoing.size)
+          .map(([name]) => name),
+        page
+      ),
+    edges: async (key, page, moment) => {
+      const now = this.now()
+      const index = this.relations.get(namespace(key))?.outgoing ?? new Map()
+      const edges = [...(index as History)].flatMap(([from, targets]) =>
+        [...targets].flatMap(([to, changes]) => {
+          const change = inEffect(changes, now, moment)
+          return change?.connected ? [{ from, to, since: change.validAt }] : []
+        })
+      )
+      return pagedEdges(edges, page)
+    },
+  }
 
   constructor(private readonly now: () => number) {}
 
@@ -139,6 +213,44 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
     )
   }
 
+  async anonymise(key: GraphNodeKey, id: string) {
+    return this.rewrite(key, id, globalThis.crypto.randomUUID())
+  }
+
+  async erase(key: GraphNodeKey, id: string) {
+    return this.rewrite(key, id)
+  }
+
+  /** Rename the node in every edge of it, or drop those edges. */
+  private rewrite(
+    { graph, scope, type }: GraphNodeKey,
+    id: string,
+    replacement?: string
+  ) {
+    let found = false
+    for (const [name, edges] of this.relations) {
+      const [edgeGraph, edgeScope, , fromType, toType] = JSON.parse(name)
+      if (edgeGraph !== graph || edgeScope !== scope) continue
+      const next = { outgoing: new Map(), incoming: new Map() }
+      for (const [from, targets] of edges.outgoing) {
+        for (const [to, changes] of targets) {
+          const isFrom = fromType === type && from === id
+          const isTo = toType === type && to === id
+          if (isFrom || isTo) {
+            found = true
+            if (replacement === undefined) continue
+          }
+          const source = isFrom ? replacement! : from
+          const target = isTo ? replacement! : to
+          link(next.outgoing, source, target, changes)
+          link(next.incoming, target, source, changes)
+        }
+      }
+      this.relations.set(name, next)
+    }
+    return found
+  }
+
   private record(
     key: GraphRelationKey,
     from: string,
@@ -156,23 +268,25 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
         ? (current?.connected ?? false)
         : changes.findLast((change) => change.validAt === at)?.connected
     if (stated === connected) return false
+    const last = changes.at(-1)
+    const recordedAt = last ? Math.max(now, last.recordedAt + 1) : now
+    if (!Number.isSafeInteger(recordedAt)) {
+      throw new RangeError('Graph record time is outside the safe integers')
+    }
     if (!edges) {
       edges = { outgoing: new Map(), incoming: new Map() }
       this.relations.set(id, edges)
     }
     const outgoing = changesOf(edges.outgoing, from, to)
-    const last = outgoing[outgoing.length - 1]
     outgoing.push({
       // Never before the change it replaces, which a clock behind could be.
       validAt: at ?? Math.max(now, current?.validAt ?? now),
       due: at === undefined || at <= now,
-      recordedAt: last ? Math.max(now, last.recordedAt + 1) : now,
+      recordedAt,
       connected,
     })
     // Both directions share one list, so they cannot disagree.
-    let sources = edges.incoming.get(to)
-    if (!sources) edges.incoming.set(to, (sources = new Map()))
-    sources.set(from, outgoing)
+    link(edges.incoming, to, from, outgoing)
     return true
   }
 }
@@ -181,6 +295,17 @@ class InMemoryTemporalGraphStore implements TemporalGraphStore {
 export class InMemoryGraphService implements GraphService {
   private readonly relations = new Map<string, Edges>()
   readonly temporal: TemporalGraphStore
+
+  readonly catalog: GraphCatalog = {
+    relations: async (page) => pagedRelations(this.relations.keys(), page),
+    edges: async (key, page) => {
+      const index = this.relations.get(namespace(key))?.outgoing ?? new Map()
+      const edges = [...(index as Index)].flatMap(([from, targets]) =>
+        [...targets].map((to) => ({ from, to }))
+      )
+      return pagedEdges(edges, page)
+    },
+  }
 
   constructor({ now = Date.now }: { now?: () => number } = {}) {
     this.temporal = new InMemoryTemporalGraphStore(now)

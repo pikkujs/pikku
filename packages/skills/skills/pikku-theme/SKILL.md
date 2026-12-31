@@ -176,15 +176,10 @@ once and use it; do not restyle one button inline.
 
 The starter templates ship with placeholder names. Replace them before anything else ships.
 `pikku validate` reports each place still using a template's name (the `placeholder-brand` checks):
-`app__name` in the app's `messages/en.json` (the wordmark in the shell and auth screens), the
-`title` / `og:title` / `og:site_name` meta in `src/app-meta.ts` or `__root.tsx`, and `appName` in
-`packages/emails/src/brand.ts`. Update other app-identity strings (tagline, description) at the same time.
-
-**Emails.** The `packages/emails` package takes its colours and fonts from the theme's `theme.css`
-when it is built, so rebuild it after applying a theme. It cannot know the app's name: set `appName`
-in `packages/emails/src/brand.ts` right after the first apply, because confirm-address and
-reset-password emails send from the first signup. Then read `packages/emails/messages/en.json` and
-fix any line that names the template. See pikku-emails.
+`app__name` in the app's `messages/en.json` (the wordmark in the shell and auth screens) and the
+`title` / `og:title` / `og:site_name` meta in `src/app-meta.ts` or `__root.tsx`. Update other app-identity strings
+(tagline, description) at the same time, and the app's name in the emails it sends: confirm-address and reset-password
+emails go out from the first signup (pikku-emails).
 
 ## Matching an existing design
 

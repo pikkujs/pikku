@@ -1,3 +1,99 @@
+## 0.12.238
+
+### Patch Changes
+
+- 6f6d2ca: An administrator can see which relationships an app stores. `admin:graphListRelations` and `admin:graphEdges` are new, read-only and gated by the new `admin:graph:read` scope. For a graph that keeps history they read the links in effect at a moment, each with the time it took effect. Wiring the admin addon still creates no graph tables in an app that uses no graph.
+
+  A `GraphService` and its `temporal` store may now offer `catalog`, which lists the relations and edges they hold. The memory and Kysely providers do. `catalog` can no longer be the name of a graph declared for generated functions.
+
+- c081896: An administrator can see which time series an app holds. `admin:timeSeriesListScopes`, `admin:timeSeriesOverview` and `admin:timeSeriesReadings` are new, read-only and gated by the new `admin:timeSeries:read` scope. An app that records nothing gets no table for it.
+
+  A `TimeSeriesService` may now offer `catalog`, which lists the names, scopes and series that hold readings. The memory and Kysely providers do. `catalog` can no longer be the name of a definition.
+
+- 3982e3c: Generated types import a type from a workspace package through the entry that is its file (`@acme/lib/library`), instead of a relative path into that package's `dist`, which stopped resolving once the generated files were copied and silently turned the type into `any`.
+- Updated dependencies [6f6d2ca]
+- Updated dependencies [c081896]
+- Updated dependencies [8a9c4df]
+- Updated dependencies [3ae19c3]
+  - @pikku/better-auth@0.12.74
+  - @pikku/core@0.12.180
+  - @pikku/kysely@0.13.58
+  - @pikku/test@0.12.10
+  - @pikku/inspector@0.12.139
+  - @pikku/skills@0.12.98
+
+## 0.12.237
+
+### Patch Changes
+
+- 3ba23a8: A temporal graph can take a node out of its history: `graph.<name>.anonymise(scope, node)` replaces its ID with a random one and keeps every record, and `graph.<name>.erase(scope, node)` deletes every record to or from it. A custom `TemporalGraphStore` must now implement `anonymise` and `erase`.
+- Updated dependencies [d32fbd6]
+- Updated dependencies [e4a577e]
+- Updated dependencies [3ba23a8]
+  - @pikku/core@0.12.179
+  - @pikku/kysely@0.13.57
+  - @pikku/test@0.12.9
+  - @pikku/skills@0.12.97
+
+## 0.12.236
+
+### Patch Changes
+
+- 0da0932: Report misplaced functions, systems, agents, permissions, workflows and transport bindings in `pikku validate`. Match their imported factories to the expected directory and file suffix. Move plain helpers out of `src/functions/` before enabling this version in CI.
+- Updated dependencies [bc6e2df]
+- Updated dependencies [a4e53ed]
+  - @pikku/core@0.12.178
+  - @pikku/inspector@0.12.138
+  - @pikku/skills@0.12.96
+  - @pikku/fetch@0.12.18
+
+## 0.12.235
+
+### Patch Changes
+
+- 22e2667: `pikku addons add` refuses an add-on when it, or a `@pikku/*` package it brings in, needs a newer Pikku package than the project has. It used to report success and leave an app that failed at its next start with a missing export. The add-on is taken out again, and the message names both versions and what to do first. An add-on made for an older Pikku gets a warning. An add-on that `package.json` already lists is now only wired: its version stays, and backing out no longer removes it.
+
+  `pikku addons add <package> --name <name>` wires a published add-on under a name you choose, also a second time next to the first. Adding one that is already wired without `--name` now fails and says so, where it used to do nothing and exit 0.
+
+- 7aa3d48: Lint is `bun lint`, configured in the `[lint]` section of `bunfig.toml`; oxlint and its Node fallback are gone. Run `pikku enable lint` and delete `.oxlintrc.json`, ESLint configs and the `oxlint` dependencies, which would otherwise override `bunfig.toml`. Renamed with no alias: `enable oxlint` → `enable lint`, `@pikku/cli/oxlint` → `@pikku/cli/lint`, `oxlint-*` finding ids → `lint-*`.
+- ce1fd36: Add `pikkuCheck`, for what has to make sense about a whole project. Export one from a `*.check.ts` file, in an app or in an add-on, and `pikku validate` runs it with its own checks. A check is given the generated meta, loaded once and frozen, with `meta.usersOf(id)` to find what uses a function. `projectMeta` and `runCheck` from `@pikku/cli/check` test one. See `docs/checks.md`.
+
+  `pikku validate` now runs as a workflow with one step per check, and `--codegen` runs `pikku all` before it decides which checks apply. Seven of its own checks are written with `pikkuCheck`: collection grants, mocks, placeholder brand, app styling, translations, block packages and add-on packages. For those, `validate.rules` now applies, translation findings have absolute paths, and they are reported after the other checks. Block packages are checked in every project that lists `blocks`, not only at the root. The summary counts checks and folders instead of naming each kind.
+
+- aa34b51: `PIKKU_CODEGEN_TIMEOUT_MS` sets how long `pikku ci` and `pikku deploy` wait for each backend's or unit's codegen, for slow computers such as a Raspberry Pi. The default stays 60 seconds, and running out of time now says so instead of only "Command failed".
+- 7e77179: Enable two Bun lint rules for exported const arrows and blank lines between adjacent functions and callback steps. Run `pikku enable lint` on existing projects and `bun lint --fix` to insert missing blank lines.
+- e14c095: Allow addons to import the public incident and telemetry store contracts. App and private subpath checks remain unchanged.
+- 97ca624: Declare typed addon primitives with `definePrimitive` from `@pikku/core/primitive`. The shared inspector reads static system bindings from installed addon metadata. `pikku all` records domain declarations and their mapped systems without starting agents or workflows.
+- 4c6dc68: `pikku all` now reports an import or type that does not resolve (PKU465) instead of generating `any`, and reports an input or output written as `any` or `unknown` (PKU466).
+- a979c73: Add `pikku lint` and a lint stage to `pikku ci`. `pikku validate` now lints only with `--strict` or `--deployTarget`.
+- ef874cc: Export a named `pikkuCompiler` from `*.compiler.ts` to generate project source before inspection or consume the inspected metadata afterwards. The new `@pikku/core/compiler` entry also exports `defineCollections` and `pikkuCheck`. Existing collections keep their generated paths and existing scaffold settings continue to apply.
+- 27b14b2: Add `defineTimeSeries` and the injected `timeSeries` service: scoped readings of numbers and text with retry ids, range and aggregate queries, in-memory and Kysely (SQLite, PostgreSQL) providers, and support inside addons. `ColumnType` gains `double`.
+
+  Named graphs now work inside addons too, and a `double` collection column reads as a number.
+
+- 9c95d8c: `pikku all` now fails on what `pikku validate` used to report about a project's structure (PKU467): missing `@pikku/core` or zod, misplaced scaffolds, split package identities and unexported workspace subpaths. It warns about the layout.
+- Updated dependencies [22e2667]
+- Updated dependencies [b8e6383]
+- Updated dependencies [ce1fd36]
+- Updated dependencies [9f8db8c]
+- Updated dependencies [5441207]
+- Updated dependencies [97ca624]
+- Updated dependencies [42716b6]
+- Updated dependencies [c9b4d01]
+- Updated dependencies [4c6dc68]
+- Updated dependencies [ef874cc]
+- Updated dependencies [27b14b2]
+- Updated dependencies [f299afb]
+- Updated dependencies [36550ed]
+- Updated dependencies [9c95d8c]
+  - @pikku/skills@0.12.95
+  - @pikku/inspector-go@0.12.32
+  - @pikku/inspector-rs@0.12.11
+  - @pikku/core@0.12.177
+  - @pikku/inspector@0.12.137
+  - @pikku/kysely@0.13.56
+  - @pikku/test@0.12.8
+
 ## 0.12.234
 
 ### Patch Changes

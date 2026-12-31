@@ -33,6 +33,9 @@ export const createSingletonServices = pikkuAddonServices(
       virtualUserScheduleStore,
       agentRunner,
       content,
+      // Naming a service here makes every app that wires this addon supply it.
+      // knowledge: decisions/time-series-are-read-only-if-the-app-has-a-store.md
+      ...ifPresent
     }
   ) => ({
     secretAdminService: new SecretAdminService(secrets),
@@ -56,5 +59,7 @@ export const createSingletonServices = pikkuAddonServices(
     // What a virtual user thinks with, for runVirtualUser.
     agentRunner,
     content,
+    timeSeries: ifPresent.timeSeries,
+    graph: ifPresent.graph,
   })
 )

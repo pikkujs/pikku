@@ -286,9 +286,11 @@ const CORE_DOORS: Array<{ name: string; subpath: string; only: string[] }> = [
       'GraphNode',
       'GraphRelation',
       'TemporalGraphRelation',
+      'GraphNodeRemoval',
       'GraphService',
       'TemporalGraphStore',
       'GraphRelationKey',
+      'GraphNodeKey',
     ],
   },
   {

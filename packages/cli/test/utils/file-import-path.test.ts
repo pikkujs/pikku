@@ -312,6 +312,30 @@ describe('getFileImportRelativePath', () => {
     )
   })
 
+  test('imports a declaration that is an entry of its own through that entry', () => {
+    const root = mkdtempSync(join(tmpdir(), 'pikku-exports-'))
+    const lib = join(root, 'packages', 'lib')
+    mkdirSync(join(lib, 'dist'), { recursive: true })
+    writeFileSync(
+      join(lib, 'package.json'),
+      JSON.stringify({
+        name: '@acme/lib',
+        exports: {
+          '.': './dist/index.js',
+          './library': './dist/library.js',
+          './paths': { types: './dist/paths.d.ts', import: './dist/paths.js' },
+        },
+      })
+    )
+    const from = join(root, 'app', '.pikku', 'rpc.gen.d.ts')
+    const imported = (file: string) =>
+      getFileImportRelativePath(from, join(lib, 'dist', file), {})
+
+    assert.strictEqual(imported('library.d.ts'), '@acme/lib/library')
+    assert.strictEqual(imported('paths.d.ts'), '@acme/lib/paths')
+    assert.strictEqual(imported('other.d.ts'), '@acme/lib')
+  })
+
   test('reads top-level condition keys as the package root', () => {
     const root = mkdtempSync(join(tmpdir(), 'pikku-exports-'))
     const pkg = join(root, 'packages', 'lib')

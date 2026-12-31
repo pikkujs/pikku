@@ -34,7 +34,7 @@ The only acceptable auth implementation in a Pikku app is the one described in t
 ## Installation
 
 ```bash
-yarn add @pikku/better-auth better-auth
+bun add @pikku/better-auth better-auth
 ```
 
 ## Core Concepts

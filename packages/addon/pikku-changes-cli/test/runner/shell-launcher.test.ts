@@ -59,6 +59,24 @@ describe('shellLauncher', () => {
     expect(readFileSync(join(logDir, log!), 'utf8')).toBe('7 x\n')
   })
 
+  test('an agent whose log cannot be written still runs to its end', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'pikku-agent-'))
+    dirs.push(cwd)
+    const run = await shellLauncher('sleep 0.2; echo done > done.txt', {
+      logDir: join(cwd, 'logs'),
+    }).start({
+      cwd,
+      env: {},
+      prompt: '',
+      // A folder that does not exist, so opening the log fails.
+      change: { ...change(cwd), id: 'missing/7' },
+      kind: 'build',
+    })
+    const exit = await new Promise<AgentExit>((done) => run.onExit(done))
+    expect(exit.code).toBe(0)
+    expect(existsSync(join(cwd, 'done.txt'))).toBe(true)
+  })
+
   test('a stop takes the processes the agent started with it', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'pikku-agent-'))
     dirs.push(cwd)

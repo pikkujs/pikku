@@ -3,7 +3,7 @@ name: pikku-meta
 description: >-
   Inspect or evolve an existing project: `pikku meta`/`info` (functions, schemas, wires), `pikku versions`/`release` (breaking changes, semver), `pikku audit`/`update` (vulnerabilities, upgrades).
 installGroups: [core]
-allowed-tools: Bash(yarn pikku meta *), Bash(yarn pikku info *)
+allowed-tools: Bash(pikku meta *), Bash(pikku info *), Bash(bunx --bun pikku meta *), Bash(bunx --bun pikku info *)
 argument-hint: '[context|functions|schemas|workflows|middleware|permissions|wires|apply|versions|release|audit|update]'
 ---
 
@@ -26,8 +26,8 @@ and change it through the write path rather than by hand.
 
 Then ask the narrower question instead of opening files:
 
-- `pikku meta grep <terms>`: everything the project knows, grouped by kind (functions, workflows, wires, tables and columns, screens, services, translations in every locale (the emails package’s included), model aliases). Word-aware and any term may match: `invit` finds `invitation`, `'a|b'` means either.
-- `pikku meta db <table>`: column types. `pikku meta screens`, `services`: routes with the RPCs each page reaches, session fields and services. Emails are code: read `packages/emails/src/types.ts` for the templates and their data (pikku-emails skill); `pikku all` also writes `.pikku/email/pikku-emails-meta.gen.json` (each email, its variables and its subject per language).
+- `pikku meta grep <terms>`: everything the project knows, grouped by kind (functions, workflows, wires, tables and columns, screens, services, translations in every locale, model aliases). Word-aware and any term may match: `invit` finds `invitation`, `'a|b'` means either.
+- `pikku meta db <table>`: column types. `pikku meta screens`, `services`: routes with the RPCs each page reaches, session fields and services. Pikku does not list emails (pikku-emails skill).
 - `pikku meta context --json` is the full planner document (about 75 KB for the same app). Filter it with `jq` (`pikku meta context --json | jq '.functions[] | select(.id | test("cancel"; "i")) | {id, description, sourceFile}'`), never `head`. `pikku meta functions get <id>` has one function's schemas.
 
 Reach for `pikku meta` when you are going to act on the output and `pikku info` when a person will read it; they are the same ground in two shapes.

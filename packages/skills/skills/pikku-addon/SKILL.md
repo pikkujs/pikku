@@ -104,7 +104,7 @@ An addon may **ship** tables. It must never **create** them: it runs inside the 
 
 ## Consuming an addon
 
-- **When the CLI cannot tell you, report it; do not dig for it.** `pikku doc`, `pikku meta` and `pikku addons search` are the source of truth for how Pikku is called and what this project has. If one fails, or lacks a fact you need, run `pikku report "<the exact command and what was missing>"` once, then carry on from what you do know. Do not read `node_modules`, `dist` or `.pikku` to work around it: the report is how the gap gets fixed.
+- **When the CLI cannot tell you, do not dig for it.** `pikku doc`, `pikku meta` and `pikku addons search` are the source of truth for how Pikku is called and what this project has. If one fails, or lacks a fact you need, carry on from what you do know. Do not read `node_modules`, `dist` or `.pikku` to work around it.
 - **Which addon? Search the registry first: `pikku addons search <terms>`.** Run it from the app's package, with the vendor name (`slack`) or what the user wants to do (`send a text message`, `spreadsheet`). It lists matching addons, marks each `wired` or `installed` when this project already has it, and ends in a verdict:
   - `wired` or `installed`: use that one; do not add a second addon for the same job. Say which you used.
   - `exact`: one clear match; `pikku addons add <name>` installs and wires it. To pin a published version on first install, use `pikku addons add <name>@<version>`. Keep the bare package name in `wireAddon`. To wire the same addon twice, give the second one a name: `pikku addons add <name> --name <other>`. If it refuses because a package needs a `@pikku/*` package that is missing or newer than the project's, nothing was added: do what the message says, then add it again. Do not install the package by hand to get past it.
@@ -167,3 +167,11 @@ For a fixed set of systems, import `defineWorld` from `@pikku/core/primitive` an
 ## SQL assets
 
 Use `defineTables` in `db/tables.ts` for tables, constraints and column indexes, including partial indexes. The CLI skips numbered migrations with the `pikku db generate` header under `db/postgres/` and `db/sqlite/`. It rejects handwritten addon SQL files by default. For extensions, views, expression indexes and non-B-tree indexes, set `"allowSql": true` inside the `addon` object. Each statement must qualify. Exclude test fixtures from source discovery and the published package. The opt-in permits shipping an asset and does not execute it or change how the host migrates.
+
+## Composing systems across addons
+
+Export a named group with `defineWorldSystems({ score, report })` from `@pikku/core/primitive`. A group can contain named systems, other groups and nested literal maps. Expose a group's module directly through a public package subpath pointing at the compiled module under `dist`. Give it exactly one subpath, not a wildcard: the inspector identifies the group and its components by that path. Export the systems in the group too. Use direct named imports for systems and components. Declare one application root.
+
+In the application, import the group and its components by name, then declare `export const world = wireWorld({ inputs: [text], systems: { writing } })`. Before turning a system or a whole group off, call `validateWorld(world.graph, ['writing.report'])` with the disabled paths. It throws if something still enabled needs their output.
+
+Include only components the host actually supplies in `inputs`. The shared inspector emits `world` in the primitives metadata, including dependency levels and qualified component references. A missing producer, an unseeded cycle, duplicate membership or a second root fails inspection. The host can validate disabled paths against the emitted graph or the live graph before storing a change. The return value groups available systems by dependency depth. The host still owns permissions, dispatch and persistence.

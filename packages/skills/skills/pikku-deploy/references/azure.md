@@ -1,7 +1,7 @@
 # Azure Functions
 
 ```bash
-yarn add @pikku/azure-functions @azure/functions
+bun add @pikku/azure-functions @azure/functions
 ```
 
 `createAzureHandler(factories, handlerTypes)` is the entry point, returning

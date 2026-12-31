@@ -70,5 +70,14 @@ export async function verifyTemporalGraph({
   await then.outgoing(api, { depth: 2 })
   // @ts-expect-error a dependency starts at an API
   await then.has(database, api)
-  return { databases, apis }
+  const bound = deployments.bind(graph)
+  const removed: boolean[] = [
+    await bound.anonymise('project', api),
+    await bound.erase('project', database),
+  ]
+  // @ts-expect-error the definition has no such node type
+  await bound.erase('project', { type: 'person', id: 'sam' })
+  // @ts-expect-error an ordinary graph has no history to remove from
+  void infrastructure.bind(graph).erase
+  return { databases, apis, removed }
 }

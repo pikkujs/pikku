@@ -9,7 +9,7 @@
 - WebSocket (API Gateway v2)
 
 ```bash
-yarn add @pikku/lambda
+bun add @pikku/lambda
 ```
 
 ## Cold start pattern

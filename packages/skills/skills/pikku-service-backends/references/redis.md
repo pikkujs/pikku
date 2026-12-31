@@ -7,7 +7,7 @@
 - [Full setup](#full-setup)
 
 ```bash
-yarn add @pikku/redis
+bun add @pikku/redis
 ```
 
 Redis-backed implementations of Pikku's core service interfaces, using

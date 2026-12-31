@@ -150,6 +150,7 @@ export type PolicyKey =
   | 'enforceTypedErrors'
   | 'enforcePermissionGate'
   | 'enforceNoSessionGuard'
+  | 'enforceFunctionStyle'
   | 'enforceBlocks'
   | 'enforceBlockLook'
 export type PolicyLevel = 'off' | 'warn' | 'error'
@@ -285,6 +286,13 @@ export const LINT_POLICY_RULES: Record<
     use: 'the session the runner already requires',
     rules: {
       'pikku/no-session-guard': 'error',
+    },
+  },
+  enforceFunctionStyle: {
+    use: 'exported const arrows and a blank line between functions and callback steps',
+    rules: {
+      'pikku/export-const-arrow': 'error',
+      'pikku/function-spacing': 'error',
     },
   },
   enforceBlocks: {
@@ -424,6 +432,7 @@ export const policyLevels = (lint: unknown): PolicyLevels => {
     enforceTypedErrors: levelOfKey('enforceTypedErrors'),
     enforcePermissionGate: levelOfKey('enforcePermissionGate'),
     enforceNoSessionGuard: levelOfKey('enforceNoSessionGuard'),
+    enforceFunctionStyle: levelOfKey('enforceFunctionStyle'),
     enforceBlocks: levelOfKey('enforceBlocks'),
     // the design panel edits the classes on an element, so apps still have them
     enforceBlockLook: levelOfKey('enforceBlockLook', 'warn'),

@@ -1,3 +1,9 @@
+## 0.12.18
+
+### Patch Changes
+
+- a4e53ed: Expose an optional fourth callback on `subscribeToSSE` to refresh state as soon as the stream opens, before the first event.
+
 ## 0.12.17
 
 ### Patch Changes
