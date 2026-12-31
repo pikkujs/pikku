@@ -193,16 +193,23 @@ Only ambiguous sends on non-idempotent transports are eligible. Provider accepta
 
 ## Enable the management API
 
-Set `"scaffold": { "messaging": { "mcp": true } }` in `pikku.config.json` and regenerate. Use `"messaging": true` to leave MCP off. Supply `messagingHost` in the singleton services.
+Set `"scaffold": { "messaging": { "mcp": true } }` in `pikku.config.json` and regenerate. Use `"messaging": true` to leave MCP off. Build both in `pikkuServices`: `messagingHost`, and `messaging` on top of the host's. The host's carries `messaging.email`, so returning the registry alone loses it and is `PKU726`.
 
 ```ts
-import { createMessagingHost } from '@pikku/core/messaging'
+import { createMessaging, createMessagingHost } from '@pikku/core/messaging'
 
+const registry = createMessaging({ messages: { incidentDeclared }, enqueue })
 const messagingHost = createMessagingHost({
-  catalog: messaging.catalog(),
+  catalog: registry.catalog(),
   resolve: (session) => resolveAuthorizedRouter(session),
   partitions: () => listWorkerRouters(),
 })
+
+return {
+  ...existingServices,
+  messaging: { ...existingServices.messaging!, ...registry },
+  messagingHost,
+}
 ```
 
 Under `pikku dev`, Studio calls these functions as the principal `studio`, with the scopes to read, configure and retry. `resolve` must return a router for that session and `authorize` must accept that principal, or Studio's messaging screen is refused. Accept it only in development, and only for `read`, `configure` and `retry`: it never sends or reconciles. Studio gets those scopes only when the app has the functions this scaffold generates, recognized by name. It can then call any function that requires one of them. Another function that requires a `messaging` scope, yours or an addon's, does not give Studio that scope.

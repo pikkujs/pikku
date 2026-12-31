@@ -70,6 +70,8 @@ export {
 export { InMemoryLeaseService } from './in-memory-lease-service.js'
 export {
   assertRateLimitArgs,
+  RATE_LIMIT_REFUSAL_DAYS,
+  type RateLimitRefusals,
   type RateLimitResult,
   type RateLimitService,
 } from './rate-limit-service.js'

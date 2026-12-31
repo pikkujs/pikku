@@ -1,27 +1,19 @@
 import {
   assertRateLimitArgs,
+  RATE_LIMIT_REFUSAL_DAYS,
+  type AtomicStoreService,
+  type RateLimitRefusals,
   type RateLimitResult,
   type RateLimitService,
 } from '@pikku/core/services'
-import { Redis, type RedisOptions } from 'ioredis'
+import { Cluster, Redis, type RedisOptions } from 'ioredis'
+import { hitRateLimit } from './rate-limit.atomic.js'
+import { atomicFunctions } from './rate-limit.atomic.compiled.js'
+import { clusterSend, createValkeyAtomicStore } from './valkey-atomic-store.js'
 
-/**
- * One script counts and compares, so concurrent hits never admit more than the
- * limit. A refused hit is taken back out, which is what keeps it uncounted, and
- * the window is the key's own TTL, so Redis ends it with no sweeping.
- */
-const HIT = `
-local count = redis.call('INCR', KEYS[1])
-if count == 1 or redis.call('PTTL', KEYS[1]) < 0 then
-  redis.call('PEXPIRE', KEYS[1], ARGV[2])
-end
-local allowed = 1
-if count > tonumber(ARGV[1]) then
-  count = redis.call('DECR', KEYS[1])
-  allowed = 0
-end
-return {allowed, count, redis.call('PTTL', KEYS[1])}
-`
+const HOUR_MS = 60 * 60_000
+const DAY_MS = 24 * HOUR_MS
+const KEEP_MS = RATE_LIMIT_REFUSAL_DAYS * DAY_MS
 
 export interface RedisRateLimitServiceConfig {
   /** Redis key prefix (default: 'pikku') */
@@ -29,8 +21,13 @@ export interface RedisRateLimitServiceConfig {
 }
 
 /**
- * `RateLimitService` on Redis. Counts are shared by every process using the
- * same Redis and survive their restarts.
+ * `RateLimitService` on Valkey, or Redis 7 and later. One atomic function
+ * counts, compares and totals a refusal, so concurrent hits never admit more
+ * than the limit. Counts are shared by every process using the same server and
+ * survive their restarts.
+ *
+ * On a cluster every key of one `keyPrefix` shares a hash slot, which the
+ * atomic function requires.
  *
  * @example
  * ```typescript
@@ -39,46 +36,102 @@ export interface RedisRateLimitServiceConfig {
  * ```
  */
 export class RedisRateLimitService implements RateLimitService {
-  private redis: Redis
-  private keyPrefix: string
+  private redis: Redis | Cluster
+  private prefix: string
+  private store?: Promise<AtomicStoreService>
 
   /**
-   * @param connectionOrConfig - ioredis Redis instance, RedisOptions config, or connection string
+   * @param connectionOrConfig - ioredis Redis or Cluster instance, RedisOptions config, or connection string
    */
   constructor(
-    connectionOrConfig: Redis | RedisOptions | string | undefined,
+    connectionOrConfig: Redis | Cluster | RedisOptions | string | undefined,
     config: RedisRateLimitServiceConfig = {}
   ) {
-    if (connectionOrConfig instanceof Redis) {
+    if (
+      connectionOrConfig instanceof Redis ||
+      connectionOrConfig instanceof Cluster
+    ) {
       this.redis = connectionOrConfig
     } else if (typeof connectionOrConfig === 'string') {
       this.redis = new Redis(connectionOrConfig)
     } else {
       this.redis = new Redis(connectionOrConfig ?? {})
     }
-    this.keyPrefix = config.keyPrefix ?? 'pikku'
+    const keyPrefix = config.keyPrefix ?? 'pikku'
+    // First as it is, for a login limited to it, then as the cluster's hash tag.
+    this.prefix = `${keyPrefix}:{${keyPrefix}:rate-limit}`
   }
 
   async hit(
     key: string,
     limit: number,
-    windowMs: number
+    windowMs: number,
+    scope = ''
   ): Promise<RateLimitResult> {
     assertRateLimitArgs(limit, windowMs)
-    const [allowed, count, left] = (await this.redis.eval(
-      HIT,
-      1,
-      `${this.keyPrefix}:rate-limit:${key}`,
-      String(limit),
-      String(windowMs)
-    )) as [number, number, number]
-    const retryAfterMs = Math.min(windowMs, Math.max(0, left))
+    const now = Date.now()
+    const store = await this.open()
+    const { allowed, count, retryAfterMs } = await store.run(hitRateLimit, {
+      // Valkey's JSON reader refuses half a surrogate pair.
+      window: `window:${key}`.toWellFormed(),
+      refused: `refused:${Math.floor(now / DAY_MS)}`,
+      total: `${Math.floor((now % DAY_MS) / HOUR_MS)}:${scope}`.toWellFormed(),
+      limit,
+      windowMs,
+      keepMs: KEEP_MS,
+    })
     return {
-      allowed: allowed === 1,
+      allowed,
       count,
       limit,
       resetAt: new Date(Date.now() + retryAfterMs),
       retryAfterMs,
     }
+  }
+
+  async refusals({ since }: { since: number }): Promise<RateLimitRefusals[]> {
+    const now = Date.now()
+    const today = Math.floor(now / DAY_MS)
+    const first = Math.max(
+      Math.floor(since / DAY_MS),
+      today - RATE_LIMIT_REFUSAL_DAYS
+    )
+    const days = Array.from(
+      { length: Math.max(0, today - first + 1) },
+      (_, i) => first + i
+    )
+    const totals = await Promise.all(
+      days.map(async (day) => {
+        const fields = await this.redis.hgetall(`${this.prefix}:refused:${day}`)
+        return Object.entries(fields).map(([field, count]) => {
+          const split = field.indexOf(':')
+          return {
+            scope: field.slice(split + 1),
+            hour: day * DAY_MS + Number(field.slice(0, split)) * HOUR_MS,
+            count: Number(count),
+          }
+        })
+      })
+    )
+    return totals
+      .flat()
+      .filter(({ scope, hour }) => scope && hour + HOUR_MS > since)
+      .sort((a, b) => a.hour - b.hour)
+  }
+
+  /** Installs the function on first use, and tries again after a failure. */
+  private open(): Promise<AtomicStoreService> {
+    const { redis } = this
+    this.store ??= createValkeyAtomicStore(
+      redis instanceof Cluster
+        ? clusterSend(redis)
+        : (command, args) => redis.call(command, ...args),
+      atomicFunctions,
+      this.prefix
+    ).catch((error: unknown) => {
+      this.store = undefined
+      throw error
+    })
+    return this.store
   }
 }

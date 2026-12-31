@@ -26,6 +26,7 @@ const reads = new Map(
     get: 2,
     read: 2,
     exists: 1,
+    remaining: 1,
     active: 1,
     expired: 2,
     fieldCount: 1,
@@ -41,6 +42,7 @@ const writes = new Map(
     decrement: 3,
     lease: 3,
     release: 2,
+    expire: 2,
     append: 3,
     appendFields: 3,
   } satisfies Partial<Record<keyof AtomicStore, number>>)
@@ -228,10 +230,17 @@ export function compileAtomic({
       case 'IfStatement': {
         if (writing) fail('All guard returns must precede writes')
         const [check, branch] = parts(n, n.kind, 2)
-        const ret =
-          branch.kind === 'Block' ? parts(branch, 'Block', 1)[0] : branch
-        parts(ret, 'ReturnStatement', 1)
-        return `if boolean(${expr(check)}) then ${statement(ret)} end`
+        const when = `boolean(${expr(check)})`
+        const body = branch.kind === 'Block' ? parts(branch, 'Block') : [branch]
+        const ret = body.at(-1)
+        if (ret?.kind !== 'ReturnStatement') fail('End a guard with a return')
+        const lines = body.map((child) => {
+          if (child !== ret) parts(child, 'ExpressionStatement', 1)
+          return statement(child)
+        })
+        // The branch returned, so nothing it wrote is pending after it.
+        writing = false
+        return `if ${when} then ${lines.join('\n')} end`
       }
       case 'ForOfStatement': {
         if (inLoop) fail('Nested loops are unsupported')
@@ -250,6 +259,12 @@ export function compileAtomic({
             fail('Use a guard return inside a loop')
           return statement(child, true)
         })
+        // The next item's guard would run after this item's writes.
+        if (
+          writing &&
+          parts(block, 'Block').some((c) => c.kind === 'IfStatement')
+        )
+          fail('Check every item in one loop, then write in a second')
         locals.clear()
         for (const [k, v] of scope) locals.set(k, v)
         return `for _, ${item} in ipairs(list(${expr(source)})) do\n${loop.join('\n')}\nend`

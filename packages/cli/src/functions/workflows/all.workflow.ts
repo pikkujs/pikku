@@ -703,7 +703,6 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     // package.json version. `pikku versions check` gates a contract change.
     if (plan.addon) {
       await workflow.do('Addon SDK', 'pikkuAddonSdk', null)
-      await workflow.do('Sealed connector', 'pikkuSealedConnector', null)
     }
 
     if (plan.backendSdk) {
@@ -741,6 +740,10 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     await workflow.do('Bootstrap', 'pikkuBootstrap', {
       allImports: allImports,
     })
+    if (plan.addon) {
+      // It is bundled from the bootstrap, as an app would load the addon.
+      await workflow.do('Sealed connector', 'pikkuSealedConnector', null)
+    }
     await workflow.do(
       'Compile from metadata',
       'pikkuCompilers',

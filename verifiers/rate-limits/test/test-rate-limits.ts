@@ -178,6 +178,25 @@ async function verifyBackend(backend: Backend): Promise<void> {
     }
   })
 
+  if (service.refusals) {
+    await runTest(
+      'refusals are totalled per route, not per caller',
+      async () => {
+        const totals = await service.refusals!({ since: Date.now() - HOUR })
+        assertEqual(
+          [...new Set(totals.map(({ scope }) => scope))],
+          ['http:get:/items'],
+          'scopes'
+        )
+        assertEqual(
+          totals.reduce((sum, { count }) => sum + count, 0),
+          2,
+          'refused calls'
+        )
+      }
+    )
+  }
+
   await runTest(
     'callers are counted apart by the configured header',
     async () => {

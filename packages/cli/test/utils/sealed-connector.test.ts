@@ -3,7 +3,6 @@ import { describe, test } from 'node:test'
 import {
   importableFrom,
   planSealedConnector,
-  serializeSealedEntry,
   serversNamedIn,
   silentSources,
 } from '../../src/utils/sealed-connector.js'
@@ -18,11 +17,35 @@ const connector = (changes: {
   variables?: object[]
   webhooks?: object
   needs?: string[]
+  factory?: string[]
+  hasFactory?: boolean
+  agents?: object
+  models?: object
 }): State => {
   const meta = changes.meta ?? { list: { functionType: 'user' } }
   return {
     schemas: changes.schemas ?? {},
     addonRequiredParentServices: changes.needs ?? [],
+    addonFactoryServices: changes.factory,
+    filesAndMethods: changes.hasFactory
+      ? {
+          singletonServicesFactory: {
+            file: '/src/services.ts',
+            variable: 'createSingletonServices',
+            type: 'CreateSingletonServices',
+          },
+        }
+      : {},
+    agents: {
+      agentsMeta: changes.agents ?? {},
+      models: changes.models,
+      files: new Map(
+        Object.keys(changes.agents ?? {}).map((name) => [
+          name,
+          { path: `/src/${name}.agent.ts`, exportedName: name },
+        ])
+      ),
+    },
     functions: {
       meta,
       files: new Map(
@@ -83,12 +106,13 @@ describe('planSealedConnector', () => {
       settings: [],
       takesKey: false,
       services: [],
+      models: [],
       actions: [
         { name: 'add', effect: 'write', description: 'newer' },
         { name: 'list', effect: 'read', description: 'List' },
       ],
     })
-    assert.equal(actions.add!.exportedName, 'add_v2')
+    assert.deepEqual(actions, { add: { id: 'add@v2' }, list: { id: 'list' } })
   })
 
   test('takes its servers from what it declares', () => {
@@ -163,9 +187,11 @@ describe('planSealedConnector', () => {
     assert.deepEqual(planned(credential(object)).key, {
       name: 'api',
       field: 'apiKey',
+      isCredential: true,
     })
     assert.deepEqual(planned(credential({ type: 'string' })).key, {
       name: 'api',
+      isCredential: true,
     })
     const secret = connector({ secrets: [{ name: 'k', secretId: 'API_KEY' }] })
     assert.deepEqual(planned(secret).key, { name: 'API_KEY' })
@@ -195,7 +221,7 @@ describe('planSealedConnector', () => {
       manifest.actions.map((a) => a.name),
       ['list']
     )
-    assert.deepEqual(key, { name: 'api' })
+    assert.deepEqual(key, { name: 'api', isCredential: true })
   })
 
   test('says everything that stands in the way', () => {
@@ -245,27 +271,107 @@ describe('planSealedConnector', () => {
     )
   })
 
-  test('one that needs no key and names no server reaches nothing', () => {
-    assert.deepEqual(planned(connector({}), {}).manifest.addresses, [])
+  test('without a factory, needs what its functions read', () => {
+    const reads = (...services: string[]) => ({
+      list: {
+        functionType: 'user',
+        services: { optimized: true, services },
+      },
+    })
+    assert.deepEqual(
+      planned(connector({ meta: reads('content', 'config', 'rpc') })).manifest
+        .services,
+      ['content']
+    )
+    assert.match(problems(connector({ meta: reads('kysely') })), /uses kysely/)
+    // Its factory made the client, so the app is not asked for one.
+    planned(connector({ meta: reads('client'), hasFactory: true }))
   })
 
-  test('the entry imports each function and factory from its source', () => {
-    const plan = planned(connector({}))
-    const entry = serializeSealedEntry(
-      plan,
-      { singleton: { path: '/src/services.ts', variable: 'make' } },
-      (file) => `..${file}`
+  // What the inspector asks for as soon as an addon has an agent.
+  const agentNeeds = [
+    'agentStorage',
+    'agentRunState',
+    'agentRunService',
+    'agentRunner',
+    'agentModelResolver',
+  ]
+  const writer = { model: 'quick', outputSchema: 'Title' }
+  const quick = {
+    name: 'Quick',
+    description: 'Short answers',
+    capabilities: ['json_schema'],
+  }
+
+  test('an agent asks its host for the model it declares', () => {
+    const plan = planned(
+      connector({
+        needs: agentNeeds,
+        agents: { writer },
+        models: { quick, unused: { name: 'Unused', description: '' } },
+        schemas: { Title: { type: 'object' } },
+      }),
+      {}
+    )
+    assert.deepEqual(plan.manifest.services, ['agentRunner'])
+    assert.deepEqual(plan.manifest.models, [
+      {
+        name: 'quick',
+        title: 'Quick',
+        description: 'Short answers',
+        capabilities: ['json_schema'],
+      },
+    ])
+  })
+
+  test('says what an agent cannot do sealed', () => {
+    const said = problems(
+      connector({
+        needs: agentNeeds,
+        agents: {
+          helper: { model: 'openai/gpt-5', tools: ['list'], memory: {} },
+          timed: { model: 'openai/gpt-5', agentMiddleware: [{ type: 'wire' }] },
+        },
+      })
+    )
+    assert.match(said, /'helper' uses tools, memory, which/)
+    assert.match(said, /'timed' uses middleware, which/)
+    assert.match(said, /names the model 'openai\/gpt-5'\. Declare it/)
+    assert.doesNotMatch(said, /of the app it is in/)
+  })
+
+  test('a function or factory that wants the runner itself is not sealed', () => {
+    assert.match(
+      problems(
+        connector({
+          needs: agentNeeds,
+          factory: ['agentRunner'],
+          agents: { writer },
+          models: { quick },
+        })
+      ),
+      /uses agentRunner of the app/
     )
     assert.match(
-      entry,
-      /import \{ list as action0 \} from "\.\.\/src\/list\.ts"/
+      problems(
+        connector({
+          needs: agentNeeds,
+          agents: { writer },
+          models: { quick },
+          meta: {
+            list: {
+              functionType: 'user',
+              services: { optimized: true, services: ['agentRunner'] },
+            },
+          },
+        })
+      ),
+      /uses agentRunner of the app/
     )
-    assert.match(
-      entry,
-      /import \{ make as createSingletonServices \} from "\.\.\/src\/services\.ts"/
-    )
-    assert.match(entry, /context: new AsyncLocalStorage\(\)/)
-    assert.doesNotMatch(entry, /createWireServices/)
+  })
+
+  test('one that needs no key and names no server reaches nothing', () => {
+    assert.deepEqual(planned(connector({}), {}).manifest.addresses, [])
   })
 })
 

@@ -175,4 +175,23 @@ describe('serializeSetupTypes', () => {
     )
     assert.match(content, /Object\.values\(created\)\.includes\(host\)/)
   })
+
+  test('does not warn about a copy that keeps what the host passed', () => {
+    const source = /const __wraps = [\s\S]*?\n}\n/.exec(emit('Config'))![0]
+    const wraps = new Function(
+      `${new Bun.Transpiler({ loader: 'ts' }).transformSync(source)}; return __wraps`
+    )()
+    const email = { send() {} }
+    const host = { email }
+    assert.equal(wraps({ ...host, send() {} }, host), true)
+    assert.equal(wraps({ email: { send() {} } }, host), false)
+    assert.equal(wraps({ send() {} }, host), false)
+    assert.equal(wraps({ send() {} }, {}), false)
+    class Cache {
+      level = 1
+    }
+    const cache = new Cache()
+    assert.equal(wraps({ ...cache }, cache), false)
+    assert.equal(wraps({ backend: cache }, cache), true)
+  })
 })

@@ -20,8 +20,32 @@ export type RateLimitResult = {
  * step, so concurrent hits never admit more than `limit`.
  */
 export interface RateLimitService {
-  hit(key: string, limit: number, windowMs: number): Promise<RateLimitResult>
+  /**
+   * @param scope - What was called, such as the route. A refused hit is added
+   *   to this scope's total for the hour, so it must not name the caller.
+   */
+  hit(
+    key: string,
+    limit: number,
+    windowMs: number,
+    scope?: string
+  ): Promise<RateLimitResult>
+  /**
+   * Refused hits per scope and hour, oldest hour first. Totals are kept for
+   * {@link RATE_LIMIT_REFUSAL_DAYS} days. A store without it keeps none.
+   */
+  refusals?(q: { since: number }): Promise<RateLimitRefusals[]>
 }
+
+export type RateLimitRefusals = {
+  scope: string
+  /** The start of the hour, in epoch milliseconds. */
+  hour: number
+  count: number
+}
+
+/** How long a store keeps its refusal totals. */
+export const RATE_LIMIT_REFUSAL_DAYS = 31
 
 /**
  * Rejects a limit or window no store can count against.
