@@ -452,6 +452,9 @@ const CONTENT_ORIGIN = 'https://content.invalid'
  * reads. The host decides which folder that is, and how much fits in it.
  */
 const SEALED_CONTENT = `
+declare const Buffer: {
+  from(bytes: ArrayBuffer): Awaited<ReturnType<ContentService['readFileAsBuffer']>>
+}
 const askHost = async (method: 'GET' | 'POST', name: string, args: object, body?: ArrayBuffer) => {
   const url = new URL(name, ${JSON.stringify(CONTENT_ORIGIN)})
   url.searchParams.set('args', JSON.stringify(args))
@@ -544,8 +547,10 @@ import { wireAddon } from '@pikku/core/addon'
 import { runPikkuFunc } from '@pikku/core/function'
 import { ${classes.join(', ')} } from '@pikku/core/services'
 ${hasContent ? "import type { ContentService } from '@pikku/core/services'\n" : ''}import { pikkuState } from '@pikku/core/state'
-import type { CoreSingletonServices } from '@pikku/core'
+import type { CoreSingletonServices } from '@pikku/core/types'
 ${ai ? ai.imports.join('\n') + '\n' : ''}
+// The addon it is compiled with may have no types for these.
+declare const process: { env: Record<string, string | undefined> }
 const actions = new Map(${JSON.stringify(Object.entries(actions).map(([name, { id }]) => [name, `sealed:${id}`]))})
 const idOf = (name: string): string | undefined => {
   try {
