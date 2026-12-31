@@ -518,6 +518,19 @@ export class ContextAwareRPCService {
     return tracedLogger(this.services.logger, this.wire.traceId)
   }
 
+  /**
+   * What a call into an addon is made with. From inside another addon that is
+   * the app's services too: the caller's own are limited to what it may read,
+   * and the addon called would keep them.
+   * knowledge: decisions/internals/an-addon-calls-another-with-the-apps-services.md
+   */
+  private get addonCallServices(): CoreServices {
+    const app = this.packageName
+      ? pikkuState(null, 'package', 'singletonServices')
+      : undefined
+    return app ?? this.services
+  }
+
   private mapUsedAddon(funcName: string): string {
     return mapAddonCall(this.wire.addonNamespace, funcName)
   }
@@ -640,7 +653,7 @@ export class ContextAwareRPCService {
       addonCall.pikkuFuncId,
       {
         auth: addonCall.auth,
-        singletonServices: this.services,
+        singletonServices: this.addonCallServices,
         data: () => data,
         wire,
         packageName: addonCall.packageName,
@@ -659,7 +672,7 @@ export class ContextAwareRPCService {
   ): Promise<Out> {
     const serverUrl =
       typeof cfg.serverUrl === 'function'
-        ? await cfg.serverUrl(this.services)
+        ? await cfg.serverUrl(this.addonCallServices)
         : cfg.serverUrl
     if (!serverUrl) {
       throw new RemoteAddonConfigError(namespace, 'serverUrl resolved empty')
@@ -680,7 +693,7 @@ export class ContextAwareRPCService {
       : versionedFn
     const token = await resolveRemoteAddonToken(
       cfg.remoteAuth,
-      this.services,
+      this.addonCallServices,
       this.wire,
       namespace
     )
@@ -691,7 +704,7 @@ export class ContextAwareRPCService {
     }
     if (cfg.remoteHeaders) {
       for (const [name, value] of Object.entries(
-        await cfg.remoteHeaders(this.services, this.wire)
+        await cfg.remoteHeaders(this.addonCallServices, this.wire)
       )) {
         // Matched case-insensitively: `Authorization` next to `authorization`
         // would reach the host as one combined value.
