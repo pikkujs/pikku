@@ -1,5 +1,23 @@
 # @pikku/skills
 
+## 0.12.99
+
+### Patch Changes
+
+- 7447dd8: Use Unicode letters to select the voice and check the scripts an agent can speak. Punctuation, numbers and symbols leave the fallback voice alone. Letters outside the old block ranges, including supplementary Han characters, now reach the configured voice.
+- 7d8808a: An app may build its `messagingHost`, and add its messages to the host's: `messaging: { ...existingServices.messaging!, ...registry }`. Both were `PKU726`, so an app that set up messaging as documented could not be published. Starting such an app no longer warns that it discards what the host passed in.
+- c10a8b2: Rate limits on Valkey run as one atomic function, and total the calls they refuse per route or tool and hour. Read the totals with `rateLimitService.refusals({ since })`. `RedisRateLimitService` also takes an ioredis `Cluster`, needs Valkey or Redis 7 with a login that may use `FUNCTION` and `FCALL`, and starts new windows once after the upgrade.
+
+  Atomic functions can write before a refusal returns, expire a key with `store.expire` and read what is left with `store.remaining`. A loop that both checks and writes items no longer compiles, because a later item's refusal kept the earlier items' writes: check in one loop and write in a second.
+
+- ec347c3: A mock frame can ask for answers made up from the output schema alone (`"samples": false`), so two running versions of an app show the same data.
+- fb96fd7: Streamed agent reasoning reaches the client with its text; it arrived empty. A remote addon credential that is an object is refused instead of being sent as `[object Object]`. Binary data sent on an event stream is written as its text on every server. The Cloudflare workflow client rejects an unsupported call instead of throwing at once. The flow `groupBy` function accepts values such as `constructor` and tells objects apart. A missing schema validator is reported as an error with a stack. Every line of a text sent on an event stream stays in its one event on Express, Fastify and uws. Output read from a child process keeps letters that arrive in two pieces.
+- 18d38f9: A message that did not reach a recipient keeps the reason, as a fixed code in `reason` and in its history, never the provider's own text. A provider that knows nothing was sent throws `MessageNotSentError`: the delivery is then `failed` and can be retried, also where the provider cannot deduplicate.
+- b049039: **Breaking:** an email is rendered before it is sent. `messaging.email.send` takes a text or an HTML email; spread what your renderer returns into it: `send({ to, ...renderEmail({ name, data }) })`. Removed: `template` sends, `TemplateEmailService`, `TypedEmailService` and their types, the emails build of `pikku all` and its `.pikku/email` file, the emails watch and re-render of `pikku dev`, and `@pikku/react-email/dev`. The sign-in recipes of `@pikku/code-edit` and the CLI's email examples send plain text and need no emails package. A project that keeps a `packages/emails` builds it with its own script before `pikku all` and `pikku dev`. See "Emails are rendered before they are sent" in `docs/MIGRATION.md`.
+- 216799c: An addon says where it has to run: `"addon": { "extension": "embedded" }` inside an app, sharing its database, or `"sealed"` on its own, never inside an app. Left out, whoever installs it decides. `"extension": true` is now `"embedded"`.
+
+  `pikku all` also writes `sealed/` for every addon that is not embedded: all of its code in one file, and what it does and which servers it needs. A host can then run it without a network and without giving it the key. When that is not possible, `pikku-addon-sealed.gen.json` says why. That file is an ordinary request handler, `POST /rpc/<function>`, so the addon behaves as in an app. `content` keeps files at its host, and `rpc.agent.run` works for agents that name a `defineModel`: the host picks the model and pays.
+
 ## 0.12.98
 
 ### Patch Changes

@@ -1,3 +1,50 @@
+## 0.12.36
+
+### Patch Changes
+
+- c10a8b2: Rate limits on Valkey run as one atomic function, and total the calls they refuse per route or tool and hour. Read the totals with `rateLimitService.refusals({ since })`. `RedisRateLimitService` also takes an ioredis `Cluster`, needs Valkey or Redis 7 with a login that may use `FUNCTION` and `FCALL`, and starts new windows once after the upgrade.
+
+  Atomic functions can write before a refusal returns, expire a key with `store.expire` and read what is left with `store.remaining`. A loop that both checks and writes items no longer compiles, because a later item's refusal kept the earlier items' writes: check in one loop and write in a second.
+
+- Updated dependencies [7f2ddba]
+- Updated dependencies [e310c57]
+- Updated dependencies [cd65d07]
+- Updated dependencies [aa1eebd]
+- Updated dependencies [ff9b06d]
+- Updated dependencies [a467492]
+- Updated dependencies [7447dd8]
+- Updated dependencies [c10a8b2]
+- Updated dependencies [4e73fb7]
+- Updated dependencies [2ebaed0]
+- Updated dependencies [ec06d46]
+- Updated dependencies [7d9a689]
+- Updated dependencies [2c9a150]
+- Updated dependencies [6b12a2d]
+- Updated dependencies [cb3441c]
+- Updated dependencies [10137ee]
+- Updated dependencies [3deb655]
+- Updated dependencies [e8fc9d3]
+- Updated dependencies [6df5720]
+- Updated dependencies [61bdf54]
+- Updated dependencies [4c9120e]
+- Updated dependencies [fb96fd7]
+- Updated dependencies [992857b]
+- Updated dependencies [18d38f9]
+- Updated dependencies [f21ded5]
+- Updated dependencies [8bdea52]
+- Updated dependencies [d7a3367]
+- Updated dependencies [2b5753b]
+- Updated dependencies [23b118b]
+- Updated dependencies [b049039]
+- Updated dependencies [386cbbc]
+- Updated dependencies [216799c]
+- Updated dependencies [6b3af55]
+- Updated dependencies [0e1dd70]
+- Updated dependencies [fb245ca]
+- Updated dependencies [a6a12fd]
+- Updated dependencies [9eeb796]
+  - @pikku/core@0.12.181
+
 ## 0.12.35
 
 ### Patch Changes

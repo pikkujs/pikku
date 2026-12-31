@@ -1,3 +1,47 @@
+## 0.12.18
+
+### Patch Changes
+
+- f3bc279: Preserve the caller's session and trace when a delayed in-memory RPC runs. Inputs and sessions must support the Node serialization API. Binary views are copied when scheduled and Node buffers retain their type. Inspecting a task or editing the original input leaves its pending call unchanged.
+- Updated dependencies [7f2ddba]
+- Updated dependencies [e310c57]
+- Updated dependencies [cd65d07]
+- Updated dependencies [aa1eebd]
+- Updated dependencies [ff9b06d]
+- Updated dependencies [a467492]
+- Updated dependencies [7447dd8]
+- Updated dependencies [c10a8b2]
+- Updated dependencies [4e73fb7]
+- Updated dependencies [2ebaed0]
+- Updated dependencies [ec06d46]
+- Updated dependencies [7d9a689]
+- Updated dependencies [2c9a150]
+- Updated dependencies [6b12a2d]
+- Updated dependencies [cb3441c]
+- Updated dependencies [10137ee]
+- Updated dependencies [3deb655]
+- Updated dependencies [e8fc9d3]
+- Updated dependencies [6df5720]
+- Updated dependencies [61bdf54]
+- Updated dependencies [4c9120e]
+- Updated dependencies [fb96fd7]
+- Updated dependencies [992857b]
+- Updated dependencies [18d38f9]
+- Updated dependencies [f21ded5]
+- Updated dependencies [8bdea52]
+- Updated dependencies [d7a3367]
+- Updated dependencies [2b5753b]
+- Updated dependencies [23b118b]
+- Updated dependencies [b049039]
+- Updated dependencies [386cbbc]
+- Updated dependencies [216799c]
+- Updated dependencies [6b3af55]
+- Updated dependencies [0e1dd70]
+- Updated dependencies [fb245ca]
+- Updated dependencies [a6a12fd]
+- Updated dependencies [9eeb796]
+  - @pikku/core@0.12.181
+
 ## 0.12.17
 
 ### Patch Changes
