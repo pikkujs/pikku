@@ -39,6 +39,23 @@ const collectionScopeRoots = () =>
     ? ['collections']
     : []
 
+/** What Studio's messaging screen does: not sending a message, nor settling an unsure one. */
+const MESSAGING_SCOPES = [
+  'messaging:read',
+  'messaging:configure',
+  'messaging:retry',
+]
+
+/** Those of `MESSAGING_SCOPES` the project's own functions require. */
+const messagingScopes = () => {
+  const required = new Set(
+    Object.values(pikkuState(null, 'function', 'meta')).flatMap(
+      ({ scopes }) => scopes ?? []
+    )
+  )
+  return MESSAGING_SCOPES.filter((scope) => required.has(scope))
+}
+
 const matches = (presented: string, token: string) => {
   const a = Buffer.from(presented)
   const b = Buffer.from(token)
@@ -62,6 +79,7 @@ export const studioSession = (token: string) =>
               ...STUDIO_SESSION.scopes,
               ...wiredAddonScopeRoots(),
               ...collectionScopeRoots(),
+              ...messagingScopes(),
             ]),
           ],
         })

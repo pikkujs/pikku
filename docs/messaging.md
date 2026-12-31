@@ -205,6 +205,8 @@ const messagingHost = createMessagingHost({
 })
 ```
 
+Under `pikku dev`, Studio calls these functions as the principal `studio`, with the scopes to read, configure and retry. `resolve` must return a router for that session and `authorize` must accept that principal, or Studio's messaging screen is refused.
+
 The resolver must check current membership and return one router for the authenticated session or undefined. The worker enumerates trusted partitions independently of requests. The scheduler calls `flush()` once per minute. For urgent delivery also invoke it from a worker on enqueue. Keep the scheduler for recovery. Each pass attempts up to 100 recipients per partition, rotating through due deliveries and processing up to eight jobs concurrently.
 
 | System role            | Scopes                                               | Functions                                                                              |

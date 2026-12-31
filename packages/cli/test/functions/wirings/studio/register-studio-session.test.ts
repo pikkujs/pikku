@@ -118,4 +118,26 @@ describe('studio session with wired addons', () => {
       'collections',
     ])
   })
+
+  test('reads, configures and retries messages when the app has those functions, and does no more', async () => {
+    declareScopes(null, ['messagingReport:read'], ['messaging:send'])
+    assert.deepEqual(await scopes(), ['admin', 'pikku:otlp:runs'])
+
+    resetPikkuState()
+    declareScopes(
+      null,
+      ['messaging:read'],
+      ['messaging:send'],
+      ['messaging:configure'],
+      ['messaging:retry'],
+      ['messaging:reconcile']
+    )
+    assert.deepEqual(await scopes(), [
+      'admin',
+      'pikku:otlp:runs',
+      'messaging:read',
+      'messaging:configure',
+      'messaging:retry',
+    ])
+  })
 })

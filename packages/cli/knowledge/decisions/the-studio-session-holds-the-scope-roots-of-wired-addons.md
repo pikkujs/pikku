@@ -26,7 +26,14 @@ scope under `collections`. Only the functions `pikku all` generates from `db/col
 the CLI refuses any other `collections` root. Studio's collection screens need it, and `admin`
 does not include it.
 
-**What this rules out:** granting `*`; taking any other root from the app's own
+**messaging.** The session also holds `messaging:read`, `messaging:configure` and
+`messaging:retry`, each only when a function of the app requires it, as the functions of
+`scaffold.messaging` do. Studio's messaging screen needs them: who gets which message, what did
+not arrive, and trying that again. It does not hold `messaging:send` or `messaging:reconcile`, nor
+the root. The app's `MessageRouter` still asks its own `authorize` about the principal `studio`, so
+an app decides whether Studio gets in.
+
+**What this rules out:** granting `*`; taking anything else from the app's own
 functions, taking roots from a `wireRemoteAddon` addon, or from the `scopes` an app adds on
 `wireAddon`, so those stay a 403 for the studio session unless a root above
 already covers them; and this session anywhere but `pikku dev`.
