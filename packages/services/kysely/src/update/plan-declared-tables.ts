@@ -8,6 +8,7 @@ import {
   tableDefinitions,
   tablesInSourceOrder,
 } from '@pikku/migrator-sql'
+import { tableRequirements } from '../schema/compile-tables.js'
 import { postgresVirtualColumnProblem } from '../schema/server-capabilities.js'
 import {
   applyRenames,
@@ -60,6 +61,7 @@ import {
   type SchemaMap,
   type SchemaSource,
 } from './schema-map.js'
+import { snakeCase } from './snake-case.js'
 import { storedName } from './table-rename.js'
 
 /**
@@ -71,6 +73,39 @@ export type Materialize = (
   covered: SchemaMap,
   schemaName: string | undefined
 ) => Promise<{ desired?: DesiredSchema; refusals: string[]; notes: string[] }>
+
+/** What a declaration counts on somebody else having created, and nobody has. */
+export const unmetNeeds: (...args: Parameters<Materialize>) => string[] = (
+  { schema, owners },
+  covered,
+  schemaName
+) => {
+  const existing = (table: string, column: string) =>
+    coveredTable(covered, table, schemaName)?.get(column)
+  const refusals: string[] = []
+  for (const [logical, { columns, declareOnly }] of Object.entries(
+    schema.tables
+  )) {
+    if (declareOnly) continue
+    for (const [name, { computed }] of Object.entries(columns)) {
+      if (computed !== true) continue
+      const table = snakeCase(logical)
+      const column = snakeCase(name)
+      const found = existing(table, column)
+      if (found?.generated) continue
+      refusals.push(
+        `${table}.${column} declares computed: true but ${found ? 'the column is writable' : 'no migration creates it'}. Create a generated column in a migration or provide a computed expression.`
+      )
+    }
+  }
+  for (const { table, column } of tableRequirements(schema.tables)) {
+    if (existing(table, column)) continue
+    refusals.push(
+      `${owners?.[table] ?? TABLES_FILE} references ${table}.${column}, which neither it nor any migration creates.`
+    )
+  }
+  return refusals
+}
 
 /** What `db generate` would write for a declaration, or why it won't. */
 export interface DeclaredTablesPlan {

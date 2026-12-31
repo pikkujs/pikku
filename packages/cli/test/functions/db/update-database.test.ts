@@ -291,6 +291,19 @@ for (const [name, { project, query }] of Object.entries(engines)) {
       )
     })
 
+    test('a reference to a table the database does not have is refused', async () => {
+      const resolved = project()
+      handWritten(resolved, 'CREATE TABLE hand (id TEXT PRIMARY KEY);')
+      declare(item(`handId: { references: 'hand.id' }`))
+      const { refusals } = await update(resolved)
+      assert.equal(refusals.length, 1)
+      assert.match(refusals[0]!, /references hand\.id/)
+      assert.equal(await columnsOf(resolved, 'item'), undefined)
+
+      await run(resolved, 'CREATE TABLE hand (id TEXT PRIMARY KEY)')
+      assert.deepEqual((await update(resolved)).refusals, [])
+    })
+
     test('a later db migrate does not look for a file', async () => {
       const resolved = project()
       declare(item())
@@ -853,6 +866,30 @@ describe('db update on postgres, with another schema around', () => {
     assert.ok(rows.some((row) => String(row.name).endsWith('-app-tables')))
     declare(item().replace('item:', 'other:'))
     assert.match((await update(own)).destructive[0]!.what, /DROP TABLE item/)
+  })
+
+  test('apps with a schema each do not read what the other declared', async () => {
+    const resolved = engines.postgres.project()
+    const { query } = engines.postgres
+    const app = (schema: string) => ({ ...resolved, schema }) as ResolvedDb
+    await run(resolved, 'CREATE SCHEMA a')
+    await run(resolved, 'CREATE SCHEMA b')
+    declare(item())
+    await update(app('b'))
+    await run(resolved, `INSERT INTO b.item (id, name) VALUES ('1', 'kept')`)
+    declare(item().replace('item:', 'other:'))
+    await update(app('a'))
+
+    declare(item('', `renamedFrom: ['item']`).replace('item:', 'thing:'))
+    assert.deepEqual((await update(app('b'))).refusals, [])
+    assert.deepEqual(await query(resolved, 'SELECT * FROM b.thing'), [
+      { id: '1', name: 'kept' },
+    ])
+    declare(item())
+    assert.deepEqual(
+      (await update(app('b'))).destructive.map(({ table }) => table),
+      ['thing']
+    )
   })
 
   test('a table, an index of the same name elsewhere is not ours', async () => {

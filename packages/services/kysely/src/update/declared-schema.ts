@@ -6,6 +6,7 @@ import {
   type GenerateResult,
   type UpdateApproval,
 } from './generate.js'
+import { unmetNeeds } from './plan-declared-tables.js'
 import { liveTarget } from './plan-target.js'
 import {
   quoteIdentifier,
@@ -101,11 +102,12 @@ export async function updateFromDeclaredSchema(
             schema: target.schema,
           })),
           declaration: declared.declaration,
-          materialize: async () => ({
-            desired: read(declared.declared),
-            refusals: [],
-            notes: [],
-          }),
+          materialize: async (declaration, covered, schemaName) => {
+            const refusals = unmetNeeds(declaration, covered, schemaName)
+            return refusals.length > 0
+              ? { refusals, notes: [] }
+              : { desired: read(declared.declared), refusals, notes: [] }
+          },
         },
         options
       )

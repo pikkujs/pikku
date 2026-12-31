@@ -25,7 +25,7 @@ export interface PostgresQueryClient {
  * Nothing is kept unless the whole run is: see {@link withLiveDatabase}.
  */
 export type LiveDatabase = {
-  /** The SQL earlier runs applied, oldest first: no file holds it. */
+  /** The SQL earlier runs applied to this schema, oldest first: no file holds it. */
   history: string[]
   /** The migration files this database has applied. One it has not says nothing about it. */
   files: ReadonlySet<string>
@@ -123,11 +123,13 @@ type OpenHistory = () => Promise<{
   probe?: (name: string, sql: string) => Promise<void>
 }>
 
-const selectHistory = (table: string) =>
-  `SELECT name, sql FROM ${table} ORDER BY name`
+type HistoryRow = { name: string; sql: string | null; schema_name?: string }
 
-const splitHistory = (rows: { name: string; sql: string | null }[]) => ({
-  history: rows.flatMap((row) => (row.sql === null ? [] : [row.sql])),
+/** Apps with a `db.schema` each can share a database, and what one declared says nothing about another's tables. */
+const splitHistory = (rows: HistoryRow[], schema?: string) => ({
+  history: rows.flatMap((row) =>
+    row.sql === null || (schema && row.schema_name !== schema) ? [] : [row.sql]
+  ),
   files: new Set(rows.flatMap((row) => (row.sql === null ? [row.name] : []))),
   hasApplied: (source: string) =>
     rows.some((row) => row.name.replace(/\.sql$/, '').endsWith(`-${source}`)),
@@ -143,10 +145,11 @@ const openSqliteHistory =
     if (!columns.some(({ name }) => name === 'sql')) {
       db.exec(`ALTER TABLE ${MIGRATION_TRACKING_TABLE} ADD COLUMN sql TEXT`)
     }
-    const rows = db.prepare(selectHistory(MIGRATION_TRACKING_TABLE)).all() as {
-      name: string
-      sql: string | null
-    }[]
+    const rows = db
+      .prepare(
+        `SELECT name, sql FROM ${MIGRATION_TRACKING_TABLE} ORDER BY name`
+      )
+      .all() as HistoryRow[]
     return {
       ...splitHistory(rows),
       elsewhere: new Map(),
@@ -173,14 +176,17 @@ const openPostgresHistory =
        WHERE c.oid = to_regclass('${MIGRATION_TRACKING_TABLE}')`
     )
     const table = found.rows[0]!.name
-    await client.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS sql TEXT`)
-    const { rows } = await client.query<{ name: string; sql: string | null }>(
-      selectHistory(table)
+    await client.query(
+      `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS sql TEXT, ADD COLUMN IF NOT EXISTS schema_name TEXT`
+    )
+    const { rows } = await client.query<HistoryRow>(
+      `SELECT name, sql, schema_name FROM ${table} ORDER BY name`
     )
     const currentSchema = async () =>
       (await client.query<{ name: string }>('SELECT current_schema() AS name'))
         .rows[0]!.name
     const connectedTo = await currentSchema()
+    const ownSchema = schema ?? connectedTo
     if (schema) {
       // What names no schema, Better Auth's tables above all, belongs beside the
       // rest.
@@ -196,14 +202,14 @@ const openPostgresHistory =
          AND n.nspname = ANY(current_schemas(false)) AND n.nspname <> current_schema()`
     )
     return {
-      ...splitHistory(rows),
+      ...splitHistory(rows, ownSchema),
       currentSchema: await currentSchema(),
       connectedTo,
       elsewhere: new Map(seen.rows.map((row) => [row.name, row.schema])),
       insert: async (name, hash, sql) => {
         await client.query(
-          `INSERT INTO ${table} (name, hash, sql) VALUES ($1, $2, $3)`,
-          [name, hash, sql]
+          `INSERT INTO ${table} (name, hash, sql, schema_name) VALUES ($1, $2, $3, $4)`,
+          [name, hash, sql, ownSchema]
         )
       },
       probe: checkProbeHook(

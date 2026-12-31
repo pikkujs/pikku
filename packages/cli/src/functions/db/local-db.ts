@@ -1,6 +1,7 @@
 import {
   migrationRecords,
   SCHEMA_PLACEHOLDER,
+  unmetNeeds,
   writeSchema,
   qualifiedTableKey,
   type DeclaredSchema,
@@ -1866,12 +1867,14 @@ export const materializeWith =
 
 async function materializeDeclaration(
   resolved: ResolvedDb,
-  { schema: source, owners }: LoadedDeclaration,
+  declared: LoadedDeclaration,
   covered: SchemaMap,
   schemaName: string | undefined
 ): ReturnType<Materialize> {
-  const refusals: string[] = []
+  const { schema: source } = declared
+  const refusals = unmetNeeds(declared, covered, schemaName)
   const notes: string[] = []
+  if (refusals.length > 0) return { refusals, notes }
   const standIns = new Map<string, ColumnInfo[]>()
 
   // The scratch schema needs a typed placeholder for a migration-owned formula.
@@ -1885,13 +1888,7 @@ async function materializeDeclaration(
     for (const [name, field] of Object.entries(declaration.columns)) {
       if (field.computed !== true) continue
       const column = snakeCase(name)
-      const existing = coveredTable(covered, table, schemaName)?.get(column)
-      if (!existing?.generated) {
-        refusals.push(
-          `${table}.${column} declares computed: true but ${existing ? 'the column is writable' : 'no migration creates it'}. Create a generated column in a migration or provide a computed expression.`
-        )
-        continue
-      }
+      const existing = coveredTable(covered, table, schemaName)!.get(column)!
       manual.push({ table, column, existing })
       columns[name] = { ...field, computed: undefined, stored: undefined }
       schema.tables[logical] = { ...declaration, columns }
@@ -1899,16 +1896,9 @@ async function materializeDeclaration(
   }
 
   for (const { table, column } of tableRequirements(schema.tables)) {
-    const info = coveredTable(covered, table, schemaName)?.get(column)
-    if (!info) {
-      refusals.push(
-        `${owners?.[table] ?? TABLES_FILE} references ${table}.${column}, which neither it nor any migration creates.`
-      )
-      continue
-    }
+    const info = coveredTable(covered, table, schemaName)!.get(column)!
     standIns.set(table, [...(standIns.get(table) ?? []), info])
   }
-  if (refusals.length > 0) return { refusals, notes }
 
   return withThrowawayKysely(resolved, async (db, introspect) => {
     const physical = db.withoutPlugins()
