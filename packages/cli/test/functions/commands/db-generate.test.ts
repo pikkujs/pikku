@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import {
   confirmDestructive,
   generateWithApproval,
+  servicesStoring,
 } from '../../../src/functions/commands/db-generate.js'
+import { requiredPikkuSchemas } from '@pikku/kysely'
 
 const drop = {
   kind: 'dropColumn' as const,
@@ -115,5 +117,20 @@ describe('generateWithApproval', () => {
     assert.equal(asked, false)
     assert.equal(declined, false)
     assert.deepEqual(out.refusals, ['type changed'])
+  })
+})
+
+describe('servicesStoring', () => {
+  const schemas = (projectServicesRead?: string[]) =>
+    requiredPikkuSchemas(
+      servicesStoring({
+        serviceAggregation: { requiredServices: new Set(['kysely']) },
+        projectServicesRead,
+      } as Parameters<typeof servicesStoring>[0])
+    ).map(({ name }) => name)
+
+  test('what only the project’s own setup uses is stored too', () => {
+    assert.ok(!schemas().includes('lease'))
+    assert.ok(schemas(['kysely', 'leaseService']).includes('lease'))
   })
 })

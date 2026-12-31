@@ -18,6 +18,7 @@ import {
 import { parseCLIFilters } from '../../utils/parse-cli-filters.js'
 import { selectBackends } from '../../utils/select-backends.js'
 import { servedFrontend } from '../../utils/frontend.js'
+import { servicesStoring } from './db-generate.js'
 import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
 import {
   largestImageBytes,
@@ -379,7 +380,7 @@ export const buildBackend = async (args: {
             sourceDirs,
             args.logger,
             wiredAddons(args.projectState),
-            args.projectState.serviceAggregation.requiredServices
+            servicesStoring(args.projectState)
           )
         : undefined
     },

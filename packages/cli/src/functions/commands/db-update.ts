@@ -7,7 +7,11 @@ import {
   updateDatabase,
 } from '../db/local-db.js'
 import { wiredAddons } from '../db/addon-declarations.js'
-import { confirmDestructive, generateWithApproval } from './db-generate.js'
+import {
+  confirmDestructive,
+  generateWithApproval,
+  servicesStoring,
+} from './db-generate.js'
 import { loadUserConfigForDb } from './db-shared.js'
 import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
@@ -50,7 +54,7 @@ export const dbUpdate = pikkuSessionlessFunc<
           config.sourceDirs,
           logger,
           wiredAddons(state),
-          state.serviceAggregation.requiredServices,
+          servicesStoring(state),
           { allowDestructive, approved }
         ),
       data?.allowDestructive,
