@@ -344,6 +344,7 @@
   ],
   "./check": ["pikkuCheck"],
   "./messaging": [
+    "MessageNotSentError",
     "MessageRouter",
     "createEmailProvider",
     "createMessaging",
@@ -651,6 +652,7 @@
     "LocalContent",
     "PUBLIC_URL_SEGMENT",
     "UploadTooLargeError",
+    "asContentRequestResponder",
     "asSignedContentVerifier",
     "parseContentSizeLimit",
     "parseContentUrlPath",
@@ -660,7 +662,8 @@
     "streamUploadToFile"
   ],
   "./services/local-content-request-handler": [
-    "createLocalContentRequestHandler"
+    "createLocalContentRequestHandler",
+    "publicContentType"
   ],
   "./services/temporary-file-service": [
     "TemporaryFileInstance",

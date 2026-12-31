@@ -547,7 +547,8 @@ export const pikkuVoidFunc = (
  *
  * @template Name - The function name (must be a key in FlattenedRPCMap)
  * @param rpcName - The name of the function to reference
- * @returns A Pikku function config that proxies calls via RPC
+ * @returns A Pikku function config that proxies calls via RPC. Its \`rpcName\`
+ * is the name it was given, for code that stores which function to call later.
  *
  * @example
  * \`\`\`typescript
@@ -564,8 +565,9 @@ export const ref = <Name extends keyof FlattenedRPCMap>(
   FlattenedRPCMap[Name]['input'],
   FlattenedRPCMap[Name]['output'],
   'session' | 'rpc'
-> => {
+> & { readonly rpcName: Name } => {
   return {
+    rpcName,
     func: async (_services: any, data: FlattenedRPCMap[Name]['input'], { rpc }: any) => {
       return rpc.invoke(rpcName, data)
     }
@@ -573,7 +575,7 @@ export const ref = <Name extends keyof FlattenedRPCMap>(
     FlattenedRPCMap[Name]['input'],
     FlattenedRPCMap[Name]['output'],
     'session' | 'rpc'
-  >
+  > & { readonly rpcName: Name }
 }
 
 /**

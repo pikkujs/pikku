@@ -16,8 +16,12 @@ export const gitIn =
       })
       let stdout = ''
       let stderr = ''
-      child.stdout!.on('data', (chunk: Buffer) => (stdout += chunk))
-      child.stderr!.on('data', (chunk: Buffer) => (stderr += chunk))
+      child
+        .stdout!.setEncoding('utf8')
+        .on('data', (chunk: string) => (stdout += chunk))
+      child
+        .stderr!.setEncoding('utf8')
+        .on('data', (chunk: string) => (stderr += chunk))
       if (input !== undefined) {
         // Git may exit without reading its input (a refused option, a lock): the write then fails with EPIPE, which says nothing
         // of why. The exit below reports what git said, so the stream's error is dropped.

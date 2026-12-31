@@ -3,6 +3,12 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { afterEach, describe, test } from 'node:test'
 import { z } from 'zod'
 import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../src/errors/index.js'
+import {
   SEALED_CONTENT_ORIGIN,
   sealConnector,
   type SealedConnector,
@@ -216,5 +222,27 @@ describe('sealConnector', () => {
     assert.deepEqual(await call('get', { n: 'x' }), { failed: 'input' })
     assert.deepEqual(await call('toString'), { failed: 'input' })
     assert.deepEqual(await call('get', { n: -1 }), { failed: 'other' })
+  })
+
+  test('an addon that says no is not one that broke', async () => {
+    class Gone extends NotFoundError {}
+    const refuse = (error: Error) => ({
+      func: async () => {
+        throw error
+      },
+    })
+    const { call } = host({
+      actions: {
+        bad: refuse(new BadRequestError('its own words')),
+        gone: refuse(new Gone('its own words')),
+        clash: refuse(new ConflictError('its own words')),
+        forbidden: refuse(new ForbiddenError('its own words')),
+        broken: refuse(new TypeError('its own words')),
+      },
+    })
+    for (const action of ['bad', 'gone', 'clash'])
+      assert.deepEqual(await call(action), { failed: 'input' }, action)
+    for (const action of ['forbidden', 'broken'])
+      assert.deepEqual(await call(action), { failed: 'other' }, action)
   })
 })

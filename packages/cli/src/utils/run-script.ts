@@ -40,11 +40,11 @@ export const runScript = (
       detached: !WINDOWS,
     })
     let output = ''
-    const keep = (chunk: Buffer) => {
+    const keep = (chunk: string) => {
       output = (output + chunk).slice(-2000)
     }
-    child.stdout.on('data', keep)
-    child.stderr.on('data', keep)
+    child.stdout.setEncoding('utf8').on('data', keep)
+    child.stderr.setEncoding('utf8').on('data', keep)
     const kill = () => {
       if (WINDOWS) {
         spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {

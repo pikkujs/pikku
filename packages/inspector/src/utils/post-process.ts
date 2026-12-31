@@ -311,9 +311,10 @@ export function aggregateRequiredServices(state: InspectorState): void {
   // incomingWebhookService and the worker records attempts through it.
   const hasWebhookSources = Object.values(
     state.triggers?.webhookSourceMeta ?? {}
-  ).some(
-    ({ method, route }) =>
-      state.functions.meta[`http:${method}:${route}`] !== undefined
+  ).some(({ method, route }) =>
+    [method]
+      .flat()
+      .some((m) => state.functions.meta[`http:${m}:${route}`] !== undefined)
   )
   const wiresIncomingWebhooks =
     hasWebhookSources ||

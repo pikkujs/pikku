@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
+import { toText } from '../../text.js'
 
 const SortFieldSchema = z.object({
   field: z
@@ -51,7 +52,7 @@ const compare = (a: unknown, b: unknown, order: 'asc' | 'desc'): number => {
   } else if (a instanceof Date && b instanceof Date) {
     result = a.getTime() - b.getTime()
   } else {
-    result = String(a).localeCompare(String(b))
+    result = toText(a).localeCompare(toText(b))
   }
 
   return order === 'desc' ? -result : result

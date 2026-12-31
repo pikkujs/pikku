@@ -51,3 +51,14 @@ test('every function allWorkflow calls is exported by the CLI', () => {
   )
   assert.deepEqual(missing, [])
 })
+
+test('scopes and roles are written again once the scaffolds of the same run were inspected', () => {
+  const names = steps.map((s) => s.name)
+  const inspected = names.indexOf('Re-inspect after agents')
+  assert.ok(names.indexOf('Admin functions') < inspected)
+  for (const rpc of ['pikkuScopes', 'pikkuRoles'])
+    assert.ok(
+      steps.slice(inspected).some((s) => s.rpc === rpc),
+      `${rpc} never sees what a first build scaffolds, such as the admin addon's scopes`
+    )
+})

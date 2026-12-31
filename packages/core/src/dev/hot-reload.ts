@@ -12,6 +12,7 @@ import {
   createModuleRunner,
   isTopLevelAwaitLimitation,
 } from './module-runner.js'
+import { registeringImporters } from './importers.js'
 
 export { reloadGeneratedMeta, reconcileAddonRegistry } from './reload-meta.js'
 
@@ -44,11 +45,13 @@ const isWatchedTsFile = (filename: string): boolean => {
     filename.endsWith('.ts') &&
     !filename.endsWith('.test.ts') &&
     !filename.endsWith('.d.ts') &&
-    !filename.endsWith('.gen.ts') &&
     // Hidden files: editor/sed atomic-write temps must never trigger a reload.
     !basename(filename).startsWith('.')
   )
 }
+
+/** Codegen wires these itself. Only what imports one is run again. */
+const isGenerated = (filename: string): boolean => filename.endsWith('.gen.ts')
 
 /** Not every reload failure is a mistake in the file: pikku's reloader emits
  *  `cjs`, which has no way to express top-level `await`, so a perfectly valid
@@ -89,7 +92,8 @@ export interface PikkuDevReloaderHandle {
  * Watches the source directories and hot-swaps changed function exports into the
  * running process, for `pikku dev`.
  *
- * Each changed `.ts` file (not tests, `.d.ts`, `.gen.ts` or hidden files) is
+ * Each changed `.ts` file (not tests, `.d.ts`, `.gen.ts` or hidden files), and
+ * each file with functions or wirings that imports a changed one, is
  * re-imported after a 50ms debounce; every export that looks like a function
  * config replaces the registered one, and the HTTP router and middleware,
  * permission and channel-middleware caches are reset so re-run wirings take
@@ -179,8 +183,14 @@ export async function pikkuDevReloader(
     pendingChanges.add(filePath)
     if (debounceTimer) clearTimeout(debounceTimer)
     const flush = async () => {
-      const files = [...pendingChanges]
+      const changed = [...pendingChanges]
       pendingChanges.clear()
+      const files = [
+        ...changed.filter((file) => !isGenerated(file)),
+        ...registeringImporters(absSrcDirs, changed, (name) =>
+          SKIPPED_DIRECTORIES.has(name)
+        ),
+      ]
       for (const file of files) {
         postCodegenQueue.add(file)
         await safeHandleFileChange(file)
@@ -234,7 +244,12 @@ export async function pikkuDevReloader(
         if (functionsMap.has(id) || functionsMap.has(exportedName)) continue
         const file = resolve(path)
         const srcDir = absSrcDirs.find((d) => file.startsWith(d))
-        if (!srcDir || !isWatchedTsFile(relative(srcDir, file))) continue
+        if (
+          !srcDir ||
+          isGenerated(file) ||
+          !isWatchedTsFile(relative(srcDir, file))
+        )
+          continue
         missing.set(file, [...(missing.get(file) ?? []), id])
       }
       const imported: string[] = []
