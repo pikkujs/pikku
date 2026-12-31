@@ -159,8 +159,10 @@ export class UWSPikkuHTTPResponse implements PikkuHTTPResponse {
 
   #sendStreamChunk(data: string | ArrayBuffer | Buffer): void {
     if (this.#ended || this.isAborted()) return
-    const chunk = typeof data === 'string' ? data : data.toString()
-    this.#pendingChunks.push(`data: ${chunk}\n\n`)
+    const chunk =
+      typeof data === 'string' ? data : new TextDecoder().decode(data)
+    const framed = chunk.replace(/\r\n|[\r\n]/g, '\ndata: ')
+    this.#pendingChunks.push(`data: ${framed}\n\n`)
     this.#drainChunks()
   }
 

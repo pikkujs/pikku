@@ -7,20 +7,27 @@ tags: core, middleware, scopes, addons
 
 # An addon header can only narrow the session, and an unknown addon is refused
 
-`packages/core/src/middleware/addon-scope-cap.ts` reads the `x-pikku-addon`
-header (`addon-scope-cap.ts:8`, `31`). When a session is present, it resolves
-the addon's role and replaces the session's scopes with
-`intersectScopes(session.scopes, role)` (`addon-scope-cap.ts:37-45`).
+`addonScopeCap` in `src/middleware/addon-scope-cap.ts` reads the
+`x-pikku-addon` header after the session middleware. A request without a
+session or a selector continues unchanged. A selector the host cannot
+resolve raises `ForbiddenError`. An installed addon with an empty role has
+no scopes.
 
-The doc comment says the header "is a selector, not a credential: naming an
-addon can only reduce a session" (`addon-scope-cap.ts:16-17`). An addon the host
-does not know throws `ForbiddenError` (`addon-scope-cap.ts:38-40`), because the
-comment says ignoring it "would let a misspelt name run uncapped"
-(`addon-scope-cap.ts:18-19`).
+The addon role limits the request for the lifetime of its local session
+view. `withScopeCap` in `src/scopes.ts` takes a snapshot of the role and
+intersects it with the viewer's grants. A second restriction intersects
+both roles. `setInitialSession` installs that view without asking the
+session store or cookie middleware to persist it.
 
-With no header, or no session, the middleware calls `next()` and changes
-nothing (`addon-scope-cap.ts:33-34`). The comment says to register it after the
-session middleware (`addon-scope-cap.ts:21-22`).
+`withLiveScopes` applies the same limit to each new set of grants. This
+lets the viewer gain and lose access within the role while a local
+subscription stays open. Keeping only the original intersection would
+exclude later grants. Clearing `scopesResolvedAt` would hide revocations.
 
-**What this rules out:** using the header to gain scopes, and treating an
-unrecognised addon name as "no cap".
+A weak map associates the role with the local view and each refreshed
+successor. The original session remains available to other requests.
+The limit is absent from serialized sessions. A receiving process must
+establish its own restriction when it constructs a new view.
+
+`test/middleware/addon-scope-cap.test.ts` covers repeated refreshes, new
+grants, revocation, independent requests and intersecting roles.

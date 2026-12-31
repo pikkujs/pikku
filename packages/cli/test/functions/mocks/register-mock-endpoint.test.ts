@@ -1002,6 +1002,24 @@ describe('registerMockEndpoint', () => {
         assert.strictEqual(ran(), 2)
       })
 
+      test('a frame that wants no samples gets the answer made up from the schema', async () => {
+        registerMockEndpoint(frameProject)
+        realRoute()
+        const scenarios = { getProject: 'healthy' }
+        await put('sm4', { scenarios, samples: false })
+        const before = await (await rpc('getProject', 'sm4')).json()
+        await rpc('getProject')
+        assert.deepStrictEqual(
+          await (await rpc('getProject', 'sm4')).json(),
+          before
+        )
+        assert.notDeepStrictEqual(before, { real: true })
+        await put('sm5', { scenarios })
+        assert.deepStrictEqual(await (await rpc('getProject', 'sm5')).json(), {
+          real: true,
+        })
+      })
+
       test('a mock: true answer is never remembered', async () => {
         registerMockEndpoint(frameProject)
         realRoute()

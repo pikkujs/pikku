@@ -151,7 +151,7 @@ export class CFWorkerSchemaService implements SchemaService {
   public validateSchema(schemaName: string, json: any) {
     const validator = this.validators.get(schemaName)
     if (!validator) {
-      throw `Missing validator for ${schemaName}`
+      throw new Error(`Missing validator for ${schemaName}`)
     }
     const result = validator.validate(json)
     if (!result.valid) {

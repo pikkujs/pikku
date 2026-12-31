@@ -42,7 +42,8 @@ import {
   type RegistryInvoke,
 } from '../../utils/remote-addon-sync.js'
 import { writeAddonDeclaration } from '../db/addon-declarations.js'
-import { undeclaredExtension } from '../wirings/package/addon-extension.js'
+import { extensionProblem } from '../wirings/package/addon-extension.js'
+import { embeddedSealedAddons } from '../wirings/package/embedded-sealed-addons.js'
 import { writeAddonCollection } from '../wirings/collections/collection-addon.js'
 import { ensureDbTypes } from '../db/ensure-db-types.js'
 import { COLLECTIONS_FILE } from '../wirings/collections/load-collection-declaration.js'
@@ -451,6 +452,12 @@ export const pikkuAllAddonDependencyVersions = pikkuSessionlessFunc<void, void>(
       )) {
         logger.critical(problem.code, problem.message)
       }
+      for (const message of embeddedSealedAddons(
+        config.rootDir,
+        rpcState.wireAddonDeclarations
+      )) {
+        logger.critical(ErrorCode.ADDON_EXTENSION_NOT_DECLARED, message)
+      }
     },
   }
 )
@@ -465,13 +472,13 @@ export const pikkuAllAddonDeclarations = pikkuSessionlessFunc<void, void>({
       config.outDir
     )
     await writeAddonCollection(config.rootDir, config.outDir)
-    const undeclared = undeclaredExtension(
+    const problem = extensionProblem(
       config.addon,
       await getInspectorState(),
       tables
     )
-    if (undeclared) {
-      logger.critical(ErrorCode.ADDON_EXTENSION_NOT_DECLARED, undeclared)
+    if (problem) {
+      logger.critical(ErrorCode.ADDON_EXTENSION_NOT_DECLARED, problem)
     }
   },
 })

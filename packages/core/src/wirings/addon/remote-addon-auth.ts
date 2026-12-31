@@ -83,5 +83,12 @@ export async function resolveRemoteAddonToken(
     throw new RemoteAddonAuthError(namespace, 'resolved token was empty')
   }
 
+  if (typeof resolved === 'object') {
+    throw new RemoteAddonAuthError(
+      namespace,
+      `the token must be text, not an object. Use \`resolve\` to pick it out of a credential with several fields`
+    )
+  }
+
   return String(resolved)
 }

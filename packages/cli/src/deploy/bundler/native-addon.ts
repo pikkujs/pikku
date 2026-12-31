@@ -18,7 +18,7 @@
  */
 
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 /** Platform-triple suffix used by the per-platform packages a prebuilt addon
  *  ships its binary in (`@img/sharp-linux-x64`, `@rollup/rollup-darwin-arm64`). */
@@ -118,6 +118,33 @@ export const findNativeAddons = async (
     if (evidence) hits.push({ packageName, evidence })
   }
   return hits
+}
+
+/** The packages with a native binary among the files a bundle was made of, from its metafile. */
+export const nativePackagesIn = async (
+  projectDir: string,
+  metafileJson: string | undefined
+): Promise<string[]> => {
+  const { inputs = {} } = JSON.parse(metafileJson ?? '{}') as {
+    inputs?: Record<string, unknown>
+  }
+  const roots = new Map<string, string>()
+  for (const file of Object.keys(inputs)) {
+    const [root, name] =
+      /^.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(resolve(projectDir, file)) ??
+      []
+    if (root && name) roots.set(name, root)
+  }
+  const found = await Promise.all(
+    [...roots].map(async ([name, root]) => {
+      const manifest = await readFile(join(root, 'package.json'), 'utf-8').then(
+        (text) => JSON.parse(text) as PackageManifest,
+        () => ({})
+      )
+      return nativeEvidence(manifest) ? [name] : []
+    })
+  )
+  return found.flat().sort()
 }
 
 /**

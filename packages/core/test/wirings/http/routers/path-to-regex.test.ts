@@ -1,6 +1,7 @@
 import { test, describe, beforeEach } from 'node:test'
 import * as assert from 'node:assert/strict'
 import { PathToRegexRouter } from '../../../../src/wirings/http/routers/path-to-regex.js'
+import { BadRequestError } from '../../../../src/errors/errors.js'
 import { resetPikkuState, pikkuState } from '../../../../src/pikku-state.js'
 import type { HTTPMethod } from '../../../../src/wirings/http/http.types.js'
 
@@ -285,6 +286,20 @@ describe('PathToRegexRouter', () => {
       const result = router.match('post', '/test')
       assert.strictEqual(result, null)
     })
+  })
+
+  test('a path parameter with a broken escape is a bad request', () => {
+    pikkuState(null, 'http', 'routes').set(
+      'get',
+      new Map([['/users/:id', mockRoute('/users/:id')]])
+    )
+
+    assert.throws(() => router.match('get', '/users/%'), BadRequestError)
+    assert.deepEqual(
+      { ...router.match('get', '/users/%25')?.params },
+      { id: '%' }
+    )
+    assert.equal(router.match('get', '/other/%'), null)
   })
 
   describe('Lazy Initialization', () => {

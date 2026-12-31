@@ -819,6 +819,9 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
       'bun:*',
       'bun:sqlite',
       'bun:ffi',
+      // Native code, which @pikku/inspector loads: esbuild has no loader for its
+      // .node file, `bun build --compile` embeds it.
+      '@ast-grep/napi',
       STANDALONE_FRONTEND_MANIFEST,
       STANDALONE_SQLITE_EXTENSIONS_MANIFEST,
       STANDALONE_EMBEDDED_MANIFEST,

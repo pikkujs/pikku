@@ -1,6 +1,7 @@
 import type { CoreUserSession } from '../../types/core.types.js'
 import { BadRequestError, ForbiddenError } from '../../errors/index.js'
 import type { MessageReceipt } from './message.js'
+import type { MessageFailureReason } from './failure.js'
 import type { MessageCatalog } from './registry.js'
 import type {
   MessageRouter,
@@ -27,7 +28,14 @@ export interface MessageDelivery {
     status: string
     attempts: number
     reference?: string
-    history: { at: number; status: string; principalId?: string }[]
+    /** Why the last attempt did not arrive. */
+    reason?: MessageFailureReason
+    history: {
+      at: number
+      status: string
+      principalId?: string
+      reason?: MessageFailureReason
+    }[]
   }[]
 }
 

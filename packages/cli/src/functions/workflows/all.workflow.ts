@@ -373,6 +373,13 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       await workflow.do('Re-inspect after agents', 'pikkuAllInspect', {
         refresh: true,
       })
+      // A scaffold written in this very run can declare scopes, or install an
+      // addon that does (admin). Without this a first build leaves them out, and
+      // granting one then breaks on a scope the app never synced.
+      await Promise.all([
+        workflow.do('Scopes (post-scaffold)', 'pikkuScopes', {}),
+        workflow.do('Roles (post-scaffold)', 'pikkuRoles', {}),
+      ])
     }
 
     // pikkuAuth generates auth-secrets.gen.ts (full of defineSecret calls) inside
@@ -696,6 +703,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     // package.json version. `pikku versions check` gates a contract change.
     if (plan.addon) {
       await workflow.do('Addon SDK', 'pikkuAddonSdk', null)
+      await workflow.do('Sealed connector', 'pikkuSealedConnector', null)
     }
 
     if (plan.backendSdk) {

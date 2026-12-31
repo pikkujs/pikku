@@ -183,9 +183,13 @@ An incident sink can call `createIncidentMessageSink({ id, messaging, message, d
 
 Content is rendered before enqueue. Recipients are bound to a fingerprint of their configuration. A changed binding or revoked permission blocks delivery. Successful, ambiguous and blocked sends discard stored content. Pending and failed content must be protected by the database's access and retention policy. Idempotent transports get a stable delivery ID per recipient and up to five automatic attempts. Failed jobs allow bounded manual retries. A lease that expires while checking permissions can be reclaimed without consuming a send attempt. An uncertain non-idempotent send is marked ambiguous for operator reconciliation, including a worker loss after sending. Never automatically resend such a message.
 
+A recipient that was not reached has a `reason`, also in its history: `credential`, `recipient`, `rate-limited`, `refused`, `unavailable`, `unreachable` or `unknown` from the provider, and `destination-changed`, `route-removed`, `message-removed`, `provider-changed`, `not-allowed` or `interrupted` from the router. It is one of these codes, never the provider's own text, which may quote an address, the message or a key.
+
+A provider that is certain nothing was sent throws `new MessageNotSentError(reason)` from `@pikku/core/messaging`. The delivery is then `failed`, keeps its content and can be retried by hand, also on a non-idempotent transport. Throw it only when no attempt inside that call can have got through: a refused connection after an earlier attempt that timed out is not certain. Any other error, a refused connection included, leaves a non-idempotent send ambiguous. The built-in email and text providers throw it when the recipient is not valid or the connection's credentials can't be resolved.
+
 After checking the provider's records, a reviewer can call `reconcileMessageDelivery({ deliveryId, targetId, outcome, evidenceId })`. Use an opaque evidence ID from your audit system. The router checks the reviewer's grant on the specific message and destination. It stores a digest of the decision and records who reviewed it and when. Keep the underlying evidence separately.
 
-Only ambiguous single attempts on non-idempotent transports are eligible. Provider acceptance records `delivered`, and confirmed refusal records `rejected`. Both outcomes are final. An identical review by the same reviewer is safe to repeat. Conflicting decisions fail. Reconciliation never sends anything, acknowledges an incident or proves that a person read the message. Leave uncertain outcomes ambiguous.
+Only ambiguous sends on non-idempotent transports are eligible. Provider acceptance records `delivered`, and confirmed refusal records `rejected`. Both outcomes are final. An identical review by the same reviewer is safe to repeat. Conflicting decisions fail. Reconciliation never sends anything, acknowledges an incident or proves that a person read the message. Leave uncertain outcomes ambiguous.
 
 ## Enable the management API
 
@@ -200,6 +204,8 @@ const messagingHost = createMessagingHost({
   partitions: () => listWorkerRouters(),
 })
 ```
+
+Under `pikku dev`, Studio calls these functions as the principal `studio`, with the scopes to read, configure and retry. `resolve` must return a router for that session and `authorize` must accept that principal, or Studio's messaging screen is refused. Accept it only in development, and only for `read`, `configure` and `retry`: it never sends or reconciles. Studio gets those scopes only when the app has the functions this scaffold generates, recognized by name. It can then call any function that requires one of them. Another function that requires a `messaging` scope, yours or an addon's, does not give Studio that scope.
 
 The resolver must check current membership and return one router for the authenticated session or undefined. The worker enumerates trusted partitions independently of requests. The scheduler calls `flush()` once per minute. For urgent delivery also invoke it from a worker on enqueue. Keep the scheduler for recovery. Each pass attempts up to 100 recipients per partition, rotating through due deliveries and processing up to eight jobs concurrently.
 

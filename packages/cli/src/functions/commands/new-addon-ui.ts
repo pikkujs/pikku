@@ -62,7 +62,7 @@ export const addonUiFiles = (name: string): Record<string, string> => {
           'https://raw.githubusercontent.com/pikkujs/pikku/refs/heads/main/packages/cli/cli.schema.json',
         tsconfig: './tsconfig.json',
         addon: {
-          extension: true,
+          extension: 'embedded',
           displayName: title,
           description: `${title} for Pikku Studio`,
         },

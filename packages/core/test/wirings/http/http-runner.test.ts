@@ -307,6 +307,14 @@ describe('setSession from middleware', () => {
     )
   })
 
+  test('a broken escape in a path parameter is answered with 400', async () => {
+    wireWith('users/:id', [])
+
+    const result = await fetch(new Request('http://localhost/users/%'))
+
+    assert.strictEqual(result.status, 400)
+  })
+
   test('setInitialSession reaches the function body without persisting or re-issuing', async () => {
     const seen = wireWith('restore', [COOKIE])
 
@@ -649,6 +657,31 @@ describe('http-runner helpers', () => {
     assert.equal(response.headersMap.get('Cache-Control'), 'no-cache')
     assert.equal(response.closed, true)
     assert.equal(response.bufferBody, JSON.stringify({ hello: 'world' }))
+  })
+
+  test('binary data sent on a stream reaches the response as its text', async () => {
+    setRouteMeta('/sse-binary', 'get', { sse: true })
+    const bytes = new TextEncoder().encode('é')
+    wireHTTP({
+      route: '/sse-binary',
+      method: 'get',
+      sse: true,
+      auth: false,
+      func: {
+        func: async (_services, _data, wire) => {
+          await wire.channel.sendBinary(bytes)
+          await wire.channel.sendBinary(bytes.slice().buffer)
+          await wire.channel.send(bytes)
+          await wire.channel.close()
+        },
+      },
+    })
+    httpRouter.initialize()
+
+    const response = new TestResponse()
+    await fetchData(new TestRequest('/sse-binary', 'get'), response)
+
+    assert.deepEqual(response.frames, ['é', 'é', 'é'])
   })
 
   test('a failed pikku-protocol stream ends with error and done frames', async () => {

@@ -1,5 +1,5 @@
 import { ForbiddenError } from '../errors/errors.js'
-import { intersectScopes } from '../scopes.js'
+import { withScopeCap } from '../scopes.js'
 import {
   pikkuMiddleware,
   pikkuMiddlewareFactory,
@@ -44,10 +44,7 @@ export const addonScopeCap = pikkuMiddlewareFactory<{
         throw new ForbiddenError(`Unknown addon '${name}'`)
       }
 
-      setInitialSession({
-        ...session,
-        scopes: intersectScopes(session.scopes, role),
-      })
+      setInitialSession(withScopeCap(session, role))
       return next()
     }
   )

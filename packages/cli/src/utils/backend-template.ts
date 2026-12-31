@@ -52,9 +52,9 @@ export const backendTemplate = (port: number) => {
           '#pikku/*': ['./.pikku/*/index.ts'],
         },
       },
-      include: ['src', 'test'],
+      include: ['src', 'test', 'types'],
     },
-    'src/application-types.d.ts': `import type { CoreConfig, CoreServices, CoreSingletonServices, CoreUserSession } from '@pikku/core/types'
+    'types/application-types.d.ts': `import type { CoreConfig, CoreServices, CoreSingletonServices, CoreUserSession } from '@pikku/core/types'
 import type { Kysely } from 'kysely'
 import type { DB } from '#pikku/db/schema.gen.js'
 import type { TypedSecretService } from '#pikku/secrets/pikku-secrets.gen.js'
