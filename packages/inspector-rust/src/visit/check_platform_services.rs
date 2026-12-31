@@ -20,7 +20,9 @@ use crate::tsutil::{self, first_decl, node_text, param_at};
 /// schema package installed) a schema service, filled in by the generated
 /// pikkuServices wrapper when the host passed none, and config is the factory's
 /// own first parameter. jwt has no default: its signing keys are the app's.
-const APP_BUILT_CORE_SERVICES: [&str; 1] = ["jwt"];
+/// messagingHost serves the app's own messages to whoever the app lets manage
+/// them, so no host has one to pass.
+const APP_BUILT_CORE_SERVICES: [&str; 2] = ["jwt", "messagingHost"];
 
 /// Go `appServicesFactory`.
 #[derive(Clone)]
@@ -310,7 +312,29 @@ impl Context<'_> {
         if ast::is_await_expression(e) {
             return self.classify(pv, e.expression());
         }
+        if ast::is_object_literal_expression(e) {
+            return self.extension(pv, e);
+        }
         Origin::default()
+    }
+
+    /// Go `extension`: an object literal that spreads the host's own service
+    /// for a key (`{ ...existingServices.messaging, send }`) adds to that
+    /// service.
+    fn extension(&mut self, pv: &mut Provenance, e: P<Node>) -> Origin {
+        let mut keys: Vec<String> = Vec::new();
+        for prop in e.properties().to_vec() {
+            if ast::is_spread_assignment(prop) {
+                let r = self.classify(pv, prop.expression());
+                if r.ok && !r.root {
+                    keys.extend(r.keys);
+                }
+            }
+        }
+        if keys.is_empty() {
+            return Origin::default();
+        }
+        Origin { ok: true, root: false, keys: keys.clone(), wraps: vec![keys] }
     }
 
     /// Go `decorator`: a call or `new` that takes the host's own service for a

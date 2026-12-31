@@ -1,7 +1,7 @@
 ---
 type: decision
 title: An app's pikkuServices does not build an internal service (PKU726)
-description: A CoreSingletonServices key the app's factory returns must be the host's value or a wrapper of it; only jwt is exempt, and addon factories are not checked
+description: A CoreSingletonServices key the app's factory returns must be the host's value or a wrapper of it; only jwt and messagingHost are exempt, and addon factories are not checked
 tags: [inspector-go, inspector-rust, services, platform-services, diagnostics]
 ---
 
@@ -26,6 +26,8 @@ factory returns (and the literals spread into them), it traces the value:
   `new` that takes the host's own service for the same key, directly or as a
   property of an object argument (`new TypedCacheService(existingServices.cache)`,
   `new WrappedEmailService({ delegate: existingServices.emailService })`);
+- an object literal that spreads the host's own service for the same key
+  (`{ ...existingServices.messaging, ...registry }`);
 - `a ?? b`, `a || b`, `c ? a : b` pass only when both sides do;
 - anything else is built by the app: a constructor, an import, a module-level
   value, a wrapper around a different key's service.
@@ -40,7 +42,7 @@ because: The fallback is the app choosing a backend, only for the hosts that
 ```
 
 ```decision
-chosen: Exempt jwt only.
+chosen: Exempt jwt, and no other service every runtime fills in.
 rules-out:
   - Exempting config, logger, variables, secrets and schema (the first cut, 2026-12-10)
   - A default jwt with an invented or ephemeral signing key
@@ -55,6 +57,20 @@ because: The generated pikkuServices wrapper now builds logger, variables,
   other instance or restart accepts. A host that wants to own it returns jwt
   from a platform services module.
 ```
+
+```decision
+chosen: Exempt messagingHost, and let `messaging` extend the host's (2026-12-31).
+rules-out:
+  - Exempting messaging too
+  - Moving an app's messages into a platform services module
+because: docs/messaging.md had the app build both, so an app that followed it
+  could not be published. messagingHost holds the app's message catalog and
+  decides who may manage it, which no host can supply. The host's messaging
+  carries `messaging.email`, and an app that returns only its registry loses it.
+```
+
+As with a wrapper, only the spread is checked: a literal can still replace
+`email` beside it.
 
 The first cut exempted all six because, measured on 2026-12-10, `pikku dev`
 and `pikku serve` passed only a logger (and secrets with Vault), the Cloudflare
