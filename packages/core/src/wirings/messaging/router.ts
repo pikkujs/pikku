@@ -17,6 +17,7 @@ import {
   type EnqueueMessage,
   type MessageCatalog,
 } from './registry.js'
+import { deliveryFailure, type MessageFailureReason } from './failure.js'
 
 export interface MessagingConnection {
   id: string
@@ -98,10 +99,16 @@ interface Target {
   attempts: number
   dueAt: number
   reference?: string
+  reason?: MessageFailureReason
   reviewDigest?: string
   lease?: string
   idempotent: boolean
-  history: { at: number; status: Status; principalId?: string }[]
+  history: {
+    at: number
+    status: Status
+    principalId?: string
+    reason?: MessageFailureReason
+  }[]
 }
 interface Job {
   principalId: string
@@ -181,10 +188,11 @@ function transition(
   target: Target,
   status: Status,
   at: number,
-  principalId?: string
+  by: { principalId?: string; reason?: MessageFailureReason } = {}
 ) {
   target.status = status
-  target.history.push({ at, status, principalId })
+  target.reason = by.reason
+  target.history.push({ at, status, ...by })
   if (
     status === 'delivered' ||
     status === 'blocked' ||
@@ -458,12 +466,21 @@ export class MessageRouter {
       message: job.message,
       principalId: job.principalId,
       targets: job.targets.map(
-        ({ id, destination, status, attempts, reference, history }) => ({
+        ({
           id,
           destination,
           status,
           attempts,
           reference,
+          reason,
+          history,
+        }) => ({
+          id,
+          destination,
+          status,
+          attempts,
+          reference,
+          reason,
           history,
         })
       ),
@@ -478,15 +495,10 @@ export class MessageRouter {
     await this.require(principalId, 'retry')
     await this.update(id, (job) => {
       const target = job.targets.find((t) => t.id === targetId)
-      if (
-        !target ||
-        target.status !== 'failed' ||
-        !target.idempotent ||
-        target.attempts >= 10
-      )
+      if (!target || target.status !== 'failed' || target.attempts >= 10)
         throw new ConflictError('Delivery cannot be retried')
       target.dueAt = this.now()
-      transition(target, 'pending', target.dueAt, principalId)
+      transition(target, 'pending', target.dueAt, { principalId })
       return true
     })
   }
@@ -527,11 +539,7 @@ export class MessageRouter {
         if (target.reviewDigest === reviewDigest) return
         throw new ConflictError('Delivery review conflict')
       }
-      if (
-        target.status !== 'ambiguous' ||
-        target.idempotent ||
-        target.attempts !== 1
-      )
+      if (target.status !== 'ambiguous' || target.idempotent)
         throw new ConflictError('No ambiguous delivery')
       delete target.lease
       target.reviewDigest = reviewDigest
@@ -539,7 +547,7 @@ export class MessageRouter {
         target,
         outcome === 'accepted' ? 'delivered' : 'rejected',
         this.now(),
-        principalId
+        { principalId }
       )
       return true
     })
@@ -560,11 +568,11 @@ export class MessageRouter {
       )
       if (!target) return
       if (target.status === 'sending' && !target.idempotent) {
-        transition(target, 'ambiguous', now)
+        transition(target, 'ambiguous', now, { reason: 'interrupted' })
         return null
       }
       if (target.attempts >= 10) {
-        transition(target, 'failed', now)
+        transition(target, 'failed', now, { reason: 'interrupted' })
         return null
       }
       target.dueAt = now + 60000
@@ -574,7 +582,13 @@ export class MessageRouter {
     })
     if (!claim) return
     const { principalId, message, target } = claim
-    const finish = (status: Status, reference?: string) =>
+    const finish = (
+      status: Status,
+      {
+        reference,
+        reason,
+      }: { reference?: string; reason?: MessageFailureReason }
+    ) =>
       this.update(id, (job) => {
         const current = job.targets.find((t) => t.id === target.id)
         if (
@@ -584,7 +598,7 @@ export class MessageRouter {
         )
           return
         delete current.lease
-        transition(current, status, this.now())
+        transition(current, status, this.now(), { reason })
         if (reference) current.reference = reference.slice(0, 512)
         if (status === 'pending')
           current.dueAt = this.now() + 1000 * 2 ** current.attempts
@@ -592,12 +606,10 @@ export class MessageRouter {
       })
     const { configuration } = await this.settings()
     const binding = targetBinding(configuration, target.destination)
-    if (
-      !binding ||
-      (await digest(binding)) !== target.binding ||
-      !catalog.definitions.has(message)
-    )
-      return finish('blocked')
+    if (!catalog.definitions.has(message))
+      return finish('blocked', { reason: 'message-removed' })
+    if (!binding || (await digest(binding)) !== target.binding)
+      return finish('blocked', { reason: 'destination-changed' })
     if (target.routes.length) {
       const hashes = await Promise.all(
         configuration.routes
@@ -609,12 +621,12 @@ export class MessageRouter {
           .map(digest)
       )
       if (!hashes.some((h) => target.routes.includes(h)))
-        return finish('blocked')
+        return finish('blocked', { reason: 'route-removed' })
     }
     const c = binding.connection
     const provider = catalog.providers.get(c.provider)
     if (!provider || target.idempotent !== provider.idempotent)
-      return finish('blocked')
+      return finish('blocked', { reason: 'provider-changed' })
     const grant = {
       scope: this.scope,
       principalId,
@@ -635,7 +647,7 @@ export class MessageRouter {
       (!target.routes.length &&
         !(await this.authorize({ ...grant, access: 'target' })))
     )
-      return finish('blocked')
+      return finish('blocked', { reason: 'not-allowed' })
     const attempt = await this.update(id, (job) => {
       const current = job.targets.find((t) => t.id === target.id)
       const now = this.now()
@@ -664,11 +676,17 @@ export class MessageRouter {
           deliveryId: target.id,
         }
       )
-    } catch {
-      return finish(
-        !target.idempotent ? 'ambiguous' : attempt >= 5 ? 'failed' : 'pending'
-      )
+    } catch (error) {
+      const { reason, notSent } = deliveryFailure(error)
+      const status = target.idempotent
+        ? attempt >= 5
+          ? 'failed'
+          : 'pending'
+        : notSent
+          ? 'failed'
+          : 'ambiguous'
+      return finish(status, { reason })
     }
-    return finish('delivered', receipt.reference)
+    return finish('delivered', { reference: receipt.reference })
   }
 }

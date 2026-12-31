@@ -11,6 +11,7 @@ import {
   type MessageDefinition,
   type MessageContent,
 } from './message.js'
+import { beforeSending, MessageNotSentError } from './failure.js'
 
 /** Routing and credential identifiers for one delivery attempt. */
 export interface DeliveryContext {
@@ -28,6 +29,7 @@ export interface MessagingProvider<Destination, Content> {
   readonly idempotent: boolean
   destination(input: unknown): Destination
   render(message: MessageContent): Content
+  /** Throw a `MessageNotSentError` when it is certain that nothing was sent. */
   deliver(
     destination: Destination,
     content: Content,
@@ -60,8 +62,12 @@ export function defineMessagingProvider<
       assertPlain(content)
       return content
     },
-    deliver: (target: unknown, content: Content, context: DeliveryContext) =>
-      adapter.deliver(adapter.destination(target), content, context),
+    async deliver(target: unknown, content: Content, context: DeliveryContext) {
+      const to = await beforeSending('recipient', () =>
+        adapter.destination(target)
+      )
+      return adapter.deliver(to, content, context)
+    },
   }
 }
 
@@ -90,12 +96,15 @@ export function createEmailProvider(
     },
     async deliver(to, body, context) {
       if (!resolve && context.credentialId !== 'default')
-        throw new Error('Unknown email connection')
-      const transport = resolve ? await resolve(context) : service
+        throw new MessageNotSentError('credential', 'Unknown email connection')
+      const transport = resolve
+        ? await beforeSending('credential', () => resolve(context))
+        : service
       const { subject } = body
       if (body.html === undefined && body.text === undefined)
-        throw new Error('Missing email body')
-      if (subject && /[\r\n]/.test(subject)) throw new Error('Invalid subject')
+        throw new MessageNotSentError('refused', 'Missing email body')
+      if (subject && /[\r\n]/.test(subject))
+        throw new MessageNotSentError('refused', 'Invalid subject')
       // Reconstruct each variant. Never spread a renderer into the transport envelope.
       const result =
         body.html !== undefined
@@ -131,8 +140,13 @@ export function createTextProvider<Destination>(
     render: (message) => ({ text: renderText(message) }),
     async deliver(to, { text }, context) {
       if (!resolve && context.credentialId !== 'default')
-        throw new Error('Missing messaging credential resolver')
-      const client = resolve ? await resolve(context) : connector
+        throw new MessageNotSentError(
+          'credential',
+          'Missing messaging credential resolver'
+        )
+      const client = resolve
+        ? await beforeSending('credential', () => resolve(context))
+        : connector
       return client.send({ to, text })
     },
   })

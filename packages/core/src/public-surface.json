@@ -344,6 +344,7 @@
   ],
   "./check": ["pikkuCheck"],
   "./messaging": [
+    "MessageNotSentError",
     "MessageRouter",
     "createEmailProvider",
     "createMessaging",
