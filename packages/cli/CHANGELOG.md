@@ -1,3 +1,106 @@
+## 0.12.239
+
+### Patch Changes
+
+- 7f2ddba: An addon's function can run the addon's own agent by its name: `rpc.agent.run('helper')` was "AI agent not found" unless the app had one of that name.
+
+  An addon without a service factory can read the variables and credentials it declares. They were refused with "Access denied".
+
+- 38cbeff: `wireTriggerSource` accepts a trigger that an addon ships. It runs with the addon's own services, but the generated types asked for the app's, so wiring one was a type error.
+- 7d8808a: An app may build its `messagingHost`, and add its messages to the host's: `messaging: { ...existingServices.messaging!, ...registry }`. Both were `PKU726`, so an app that set up messaging as documented could not be published. Starting such an app no longer warns that it discards what the host passed in.
+- c10a8b2: Rate limits on Valkey run as one atomic function, and total the calls they refuse per route or tool and hour. Read the totals with `rateLimitService.refusals({ since })`. `RedisRateLimitService` also takes an ioredis `Cluster`, needs Valkey or Redis 7 with a login that may use `FUNCTION` and `FCALL`, and starts new windows once after the upgrade.
+
+  Atomic functions can write before a refusal returns, expire a key with `store.expire` and read what is left with `store.remaining`. A loop that both checks and writes items no longer compiles, because a later item's refusal kept the earlier items' writes: check in one loop and write in a second.
+
+- 2ebaed0: A project compiler can name the other files it reads, with `reads: ['catalogue.json']`. `pikku dev` and `pikku watch` generate again when one changes. The dev server also reloads functions when a file they import changes, including compiler output.
+- fb27d4a: `pikku db generate` also creates the storage of services that only a project's own `pikkuServices` setup uses, such as leases. `pikku dev` and `pikku serve` already provided those services, so such an app started and then failed on its first lease.
+- ec347c3: A mock frame can ask for answers made up from the output schema alone (`"samples": false`), so two running versions of an app show the same data.
+- fb96fd7: Streamed agent reasoning reaches the client with its text; it arrived empty. A remote addon credential that is an object is refused instead of being sent as `[object Object]`. Binary data sent on an event stream is written as its text on every server. The Cloudflare workflow client rejects an unsupported call instead of throwing at once. The flow `groupBy` function accepts values such as `constructor` and tells objects apart. A missing schema validator is reported as an error with a stack. Every line of a text sent on an event stream stays in its one event on Express, Fastify and uws. Output read from a child process keeps letters that arrive in two pieces.
+- 8bdea52: Changing who else gets a message no longer blocks deliveries still waiting for the other destinations of that route, for messages queued after this update. Studio gets the messaging scopes to read, configure and retry only when the app has the functions the messaging scaffold generates. An addon function that requires a `messaging` scope no longer gives Studio that scope, so calling it from Studio can now be a 403.
+- d7bd88b: `ref('name')` also carries the name it was given, as `rpcName`. Code that stores which function to call later, such as a button in a notification, can read it back, and its type says which function it is.
+- 57f781f: An addon can publish a route or channel action whose function is a `pikkuSubscribeFunc`, and an app mounts it with `refHTTP` or `refChannel` like any other. The generated types no longer name it as an RPC, which it is not. A contract with `tags` now type-checks as well, and mounting such a route without `sse: true` is reported as PKU956.
+- b049039: **Breaking:** an email is rendered before it is sent. `messaging.email.send` takes a text or an HTML email; spread what your renderer returns into it: `send({ to, ...renderEmail({ name, data }) })`. Removed: `template` sends, `TemplateEmailService`, `TypedEmailService` and their types, the emails build of `pikku all` and its `.pikku/email` file, the emails watch and re-render of `pikku dev`, and `@pikku/react-email/dev`. The sign-in recipes of `@pikku/code-edit` and the CLI's email examples send plain text and need no emails package. A project that keeps a `packages/emails` builds it with its own script before `pikku all` and `pikku dev`. See "Emails are rendered before they are sent" in `docs/MIGRATION.md`.
+- 386cbbc: A request path with a broken escape, such as `/users/%`, is answered with 400 instead of 500. The same list in the query and the body is no longer a conflict. A dev server that cannot start no longer ends the process that started it.
+- e4ef68a: A role or a user can be granted a wildcard such as `collections:*`. The types offered it, but the database refused it, so an app with such a system role stopped while starting. It is stored as the scope it covers, `collections`, which grants the same.
+
+  A collection's times are typed as what the app gets. A generated client turns a time into a `Date`, while `listCollection<Table>`, `getCollection<Table>` and the writes typed it as a `string`, so `row.createdAt.slice(0, 10)` passed the type check and crashed the page. The rows now say `Date`. The response itself is unchanged. Where you treat such a field as text, use `row.createdAt.toISOString()`.
+
+- ac90b04: `pikku all` writes scopes and roles again after its scaffolds, so the first build of a fresh checkout includes those of a scaffolded addon such as admin. They were left out until a second build, and granting one failed.
+- 2ac2039: A backend's generated SDK stays readable while it is generated again. `pikku all` and `pikku dev` used to delete `.pikku/sdk/<backend>/` and write it anew, so a frontend or a scenario run that read it at that moment failed with "No such file or directory". Files are now replaced one by one, and only when they changed.
+- 216799c: An addon says where it has to run: `"addon": { "extension": "embedded" }` inside an app, sharing its database, or `"sealed"` on its own, never inside an app. Left out, whoever installs it decides. `"extension": true` is now `"embedded"`.
+
+  `pikku all` also writes `sealed/` for every addon that is not embedded: all of its code in one file, and what it does and which servers it needs. A host can then run it without a network and without giving it the key. When that is not possible, `pikku-addon-sealed.gen.json` says why. That file is an ordinary request handler, `POST /rpc/<function>`, so the addon behaves as in an app. `content` keeps files at its host, and `rpc.agent.run` works for agents that name a `defineModel`: the host picks the model and pays.
+
+- df532e7: `pikku validate` reports a class outside `src/services/<name>.service.ts`, the way it already does for functions, agents and permissions. Error classes and React components are left alone. `pikku new addon` writes its API service there.
+- cf33402: Under `pikku dev`, the Studio session may read an app's messages, change who gets them and retry one that failed, when the app has the messaging functions. It may not send a message.
+- eac0d52: `pikku validate` reports a `.d.ts` file in `src` that is outside a `types` folder. Generated ones are left alone. A new backend gets its `application-types.d.ts` in `types`.
+- eb96de9: `pikku dev` and `pikku watch` no longer rebuild because of files a pass wrote itself. `versions.pikku.json` and the plugin cache in an emails package's `project.inlang/cache` counted as source changes, so each pass started the next one and the app kept reloading.
+- Updated dependencies [7f2ddba]
+- Updated dependencies [e310c57]
+- Updated dependencies [cd65d07]
+- Updated dependencies [aa1eebd]
+- Updated dependencies [ff9b06d]
+- Updated dependencies [a467492]
+- Updated dependencies [7447dd8]
+- Updated dependencies [7d8808a]
+- Updated dependencies [c10a8b2]
+- Updated dependencies [4e73fb7]
+- Updated dependencies [dff78e4]
+- Updated dependencies [4c1a533]
+- Updated dependencies [2ebaed0]
+- Updated dependencies [ec06d46]
+- Updated dependencies [7d9a689]
+- Updated dependencies [2c9a150]
+- Updated dependencies [6b12a2d]
+- Updated dependencies [cb3441c]
+- Updated dependencies [10137ee]
+- Updated dependencies [3deb655]
+- Updated dependencies [e8fc9d3]
+- Updated dependencies [6df5720]
+- Updated dependencies [61bdf54]
+- Updated dependencies [ec347c3]
+- Updated dependencies [26cf5d0]
+- Updated dependencies [4c9120e]
+- Updated dependencies [c801cd6]
+- Updated dependencies [fb96fd7]
+- Updated dependencies [992857b]
+- Updated dependencies [18d38f9]
+- Updated dependencies [f21ded5]
+- Updated dependencies [8bdea52]
+- Updated dependencies [d7a3367]
+- Updated dependencies [c801cd6]
+- Updated dependencies [51d4029]
+- Updated dependencies [2b5753b]
+- Updated dependencies [23b118b]
+- Updated dependencies [57f781f]
+- Updated dependencies [b049039]
+- Updated dependencies [386cbbc]
+- Updated dependencies [e4ef68a]
+- Updated dependencies [f3bc279]
+- Updated dependencies [216799c]
+- Updated dependencies [df532e7]
+- Updated dependencies [f300c6e]
+- Updated dependencies [6b3af55]
+- Updated dependencies [0e1dd70]
+- Updated dependencies [fb245ca]
+- Updated dependencies [a6a12fd]
+- Updated dependencies [9eeb796]
+  - @pikku/core@0.12.181
+  - @pikku/better-auth@0.12.75
+  - @pikku/skills@0.12.99
+  - @pikku/inspector-go@0.12.33
+  - @pikku/inspector-rs@0.12.12
+  - @pikku/test@0.12.11
+  - @pikku/code-edit@0.12.20
+  - @pikku/harness@0.12.8
+  - @pikku/bun-server@0.12.22
+  - @pikku/inspector@0.12.140
+  - @pikku/ai-vercel@0.12.19
+  - @pikku/openapi-parser@0.12.29
+  - @pikku/kysely@0.13.59
+  - @pikku/schedule@0.12.18
+  - @pikku/deploy-standalone@0.12.42
+
 ## 0.12.238
 
 ### Patch Changes

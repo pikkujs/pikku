@@ -1,5 +1,17 @@
 # @pikku/code-edit
 
+## 0.12.20
+
+### Patch Changes
+
+- dff78e4: An auth option written as whole numbers multiplied (`60 * 1000`) or with separators (`60_000`) is read as its value, so it can be shown and changed like any other number.
+- 4c1a533: `updateFunctionConfig` takes `rateLimit`: a limit, `false` to exempt the function, or `null` to return it to the global limit.
+- b049039: **Breaking:** an email is rendered before it is sent. `messaging.email.send` takes a text or an HTML email; spread what your renderer returns into it: `send({ to, ...renderEmail({ name, data }) })`. Removed: `template` sends, `TemplateEmailService`, `TypedEmailService` and their types, the emails build of `pikku all` and its `.pikku/email` file, the emails watch and re-render of `pikku dev`, and `@pikku/react-email/dev`. The sign-in recipes of `@pikku/code-edit` and the CLI's email examples send plain text and need no emails package. A project that keeps a `packages/emails` builds it with its own script before `pikku all` and `pikku dev`. See "Emails are rendered before they are sent" in `docs/MIGRATION.md`.
+- Updated dependencies [c801cd6]
+- Updated dependencies [23b118b]
+- Updated dependencies [216799c]
+  - @pikku/inspector@0.12.140
+
 ## 0.12.19
 
 ### Patch Changes

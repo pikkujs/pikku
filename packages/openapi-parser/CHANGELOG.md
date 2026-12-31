@@ -1,5 +1,16 @@
 # @pikku/openapi-parser
 
+## 0.12.29
+
+### Patch Changes
+
+- c801cd6: Keep the shape of every schema in an OpenAPI spec. Null inside lists and unions, `allOf`, several types at once and very large schemas used to become `z.any()` or `z.unknown()`; they are now written out, and data the spec really leaves open is `z.json()`.
+
+  A large shared schema has an id, so its JSON Schema holds the shape once instead of a copy wherever it is used.
+
+- 51d4029: A function generated from an OpenAPI `GET` or `HEAD` is now `readonly`. Every other method stays a write. A read-only session can call them, and an agent does not have to ask first.
+- df532e7: `pikku validate` reports a class outside `src/services/<name>.service.ts`, the way it already does for functions, agents and permissions. Error classes and React components are left alone. `pikku new addon` writes its API service there.
+
 ## 0.12.28
 
 ### Patch Changes

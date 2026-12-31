@@ -1,6 +1,6 @@
 {
   "name": "@pikku/redis",
-  "version": "0.12.35",
+  "version": "0.12.36",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -24,14 +24,14 @@
     "clean": "rm -rf dist tsconfig.tsbuildinfo"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.176"
+    "@pikku/core": "^0.12.181"
   },
   "dependencies": {
     "@standard-schema/spec": "^1.1.0",
     "ioredis": "^6.2.0"
   },
   "devDependencies": {
-    "@pikku/test": "^0.12.7",
+    "@pikku/test": "^0.12.11",
     "@types/ioredis-mock": "^8.2.9",
     "ioredis-mock": "^9.0.0"
   },
