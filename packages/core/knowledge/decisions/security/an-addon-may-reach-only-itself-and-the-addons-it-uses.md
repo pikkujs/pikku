@@ -32,6 +32,13 @@ its `package.json` (see the inspector note
 reaches. The transport is the target instance's business: a `wireRemoteAddon`
 target is called over HTTP by the same rewritten name.
 
+**This holds before the body runs too.** An addon's middleware, permissions and
+wire services factory get a `wire.rpc` that calls as the addon. The wire of a
+nested call carries the caller's, which reaches everything the caller does.
+The application's own middleware and wire services factory keep that one. A route
+that carries only the package runs as the instance the package's services were
+built for.
+
 **HTTP calls tagged with an addon header are checked.** `addonMayReach`
 (`addon-reach.ts:7-13`) returns `true` for the caller's own namespace or a
 target among the values of its `uses`. `addonCallerOf` refuses an addon header

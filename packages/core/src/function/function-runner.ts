@@ -518,9 +518,41 @@ export const runPikkuFunc = async <In = any, Out = any>(
   invocationWire.audit = resolvedAuditConfig
   // Track which addon instance is executing so intra-addon sibling calls
   // resolve the same per-instance singleton services and overrides.
-  if (addonInstance) {
-    invocationWire.addonNamespace = addonInstance.namespace
+  // A route that carries the package names no instance: it is the one whose
+  // services the package was built with.
+  const addonNamespace =
+    addonInstance?.namespace ??
+    (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
+  if (addonNamespace) {
+    invocationWire.addonNamespace = addonNamespace
   }
+
+  // Resolves names in the package of the function, not in that of its caller.
+  const installRpc = () => {
+    Object.defineProperty(invocationWire, 'rpc', {
+      get() {
+        const rpc = rpcService.getContextRPCService(
+          resolvedSingletonServices,
+          invocationWire,
+          { sessionService },
+          0,
+          funcPackageName
+        )
+        Object.defineProperty(invocationWire, 'rpc', {
+          value: rpc,
+          writable: true,
+          configurable: true,
+        })
+        return rpc
+      },
+      configurable: true,
+      enumerable: true,
+    })
+  }
+  // An addon's middleware, permissions and wire services run before its body.
+  // The rpc that came with the wire calls as whoever called the addon.
+  // knowledge: decisions/security/an-addon-may-reach-only-itself-and-the-addons-it-uses.md
+  if (funcPackageName) installRpc()
 
   let functionDurationMs: number | undefined
 
@@ -771,26 +803,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
           enumerable: true,
         })
       }
-      const callerPackageName = funcPackageName
-      Object.defineProperty(invocationWire, 'rpc', {
-        get() {
-          const rpc = rpcService.getContextRPCService(
-            resolvedSingletonServices,
-            invocationWire,
-            { sessionService },
-            0,
-            callerPackageName
-          )
-          Object.defineProperty(invocationWire, 'rpc', {
-            value: rpc,
-            writable: true,
-            configurable: true,
-          })
-          return rpc
-        },
-        configurable: true,
-        enumerable: true,
-      })
+      installRpc()
       if (openSpan) recordFunctionSpanIdentity(openSpan)
       const functionStartedAt = performance.now()
       try {
@@ -857,11 +870,6 @@ export const runPikkuFunc = async <In = any, Out = any>(
   // The span wraps the middleware chain, so its duration is the whole
   // invocation; the function body alone is `pikku.function.duration_ms`.
   const functionVersion = parseVersionedId(resolvedFunctionId).version
-  // Contract routes (HTTP, channel, CLI) carry the package directly.
-  // Use the namespace chosen by the package service factory for those too.
-  const spanNamespace =
-    addonInstance?.namespace ??
-    (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
   const openSpan = openFunctionSpan(
     resolvedSingletonServices.tracer,
     resolvedSingletonServices.logger,
@@ -883,7 +891,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
         ? { 'pikku.function.version': functionVersion }
         : {}),
       ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
-      ...(spanNamespace ? { 'pikku.addon.namespace': spanNamespace } : {}),
+      ...(addonNamespace ? { 'pikku.addon.namespace': addonNamespace } : {}),
       'pikku.trace.root':
         rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
       ...(forcedUnderParent

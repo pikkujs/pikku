@@ -1,5 +1,5 @@
 import type { CredentialService } from '../services/credential-service.js'
-import type { PikkuRawWire } from '../types/core.types.js'
+import type { PikkuRawWire, PikkuWire } from '../types/core.types.js'
 import {
   createLazyCredentialWireProps,
   credentialOriginOf,
@@ -261,7 +261,8 @@ export const setCredentialWireProps = (
 
 /**
  * `wire` as the app's own code sees it while an addon's function runs: with the
- * app's credentials, and every other field read from and written to `wire`.
+ * app's credentials and the `rpc` the call came with, and every other field read
+ * from and written to `wire`.
  * Accessors the app replaces are the app's too, so the addon gets its own names
  * from them and no more.
  */
@@ -278,18 +279,29 @@ export const appViewOfWire = <Wire extends PikkuRawWire>(
     getCredentials: { value: app.getCredentials, writable: true },
     setCredential: { value: app.setCredential, writable: true },
   })
-  const own = (key: PropertyKey): key is keyof CredentialWireProps =>
+  const { rpc } = wire as PikkuRawWire & Partial<Pick<PikkuWire, 'rpc'>>
+  if (rpc) {
+    Object.defineProperty(accessors, 'rpc', { value: rpc, writable: true })
+  }
+  const own = (key: PropertyKey): key is keyof CredentialWireProps | 'rpc' =>
     Object.hasOwn(accessors, key)
   return new Proxy(wire, {
     get: (target, key) =>
       own(key) ? accessors[key] : Reflect.get(target, key),
     getOwnPropertyDescriptor: (target, key) => {
       const found = Reflect.getOwnPropertyDescriptor(target, key)
-      return found && own(key) ? { ...found, value: accessors[key] } : found
+      if (!found || !own(key)) return found
+      return {
+        value: accessors[key],
+        writable: true,
+        enumerable: found.enumerable,
+        configurable: true,
+      }
     },
     set: (target, key, value) => {
       if (!own(key)) return Reflect.set(target, key, value)
-      accessors[key] = value
+      Reflect.set(accessors, key, value)
+      if (key === 'rpc') return true
       putOn(
         target,
         packageName,
