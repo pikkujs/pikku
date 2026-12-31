@@ -89,6 +89,9 @@ impl Reads {
 
 impl Context<'_> {
     fn add_named_services(&mut self, node: P<Node>) {
+        if self.options.setup_only {
+            self.add_setup_messaging(node);
+        }
         if !ast::is_variable_declaration(node) {
             return;
         }
@@ -130,6 +133,23 @@ impl Context<'_> {
             variable,
             ..Default::default()
         });
+    }
+
+    /// Names the messaging providers for a setup only pass, which writes the
+    /// function and setup types and never gets to `add_messaging`.
+    fn add_setup_messaging(&mut self, node: P<Node>) {
+        let Some(obj) = super::util_shared::wiring_call(node, "wireMessaging") else {
+            return;
+        };
+        if self.get_common_wire_meta_data(obj).disabled {
+            return;
+        }
+        let mut has = |name: &str| self.get_property_assignment_initializer(obj, name, true).is_some();
+        let sends = has("provider") || has("adapter") && !has("func");
+        let name = tsutil::get_property_value(obj, "name").as_string();
+        if sends && !name.is_empty() {
+            self.named_messaging(node, &name);
+        }
     }
 
     pub(super) fn named_messaging(&mut self, node: P<Node>, name: &str) -> bool {

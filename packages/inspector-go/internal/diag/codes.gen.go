@@ -149,4 +149,5 @@ const (
 	SubscribeWiringNotStreaming       Code = "PKU956"
 	EventHubInternalAccess            Code = "PKU957"
 	DynamicNamedService               Code = "PKU958"
+	SentWithoutMessaging              Code = "PKU959"
 )

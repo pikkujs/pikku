@@ -18,6 +18,8 @@ import type {
   PlatformServicesModule,
 } from './lifecycle.js'
 
+export { deliverMessagesThrough } from './deliver-messages-through.js'
+
 /**
  * The core services every runtime hands an app's `pikkuServices` factory,
  * filled in by the generated wrapper when the host passed none. `schema` is

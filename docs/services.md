@@ -125,6 +125,33 @@ bindings.
 - Teardown is each service's `stop()`.
 - It is host code and reads the whole `env`. An addon's services never do.
 
+A host that wants the messages of an app, such as a Studio showing what an app
+sends while it is being built, returns a `messageDeliveryService`:
+
+```ts
+import type { MessageDeliveryService } from '@pikku/core/services'
+
+class InboxDeliveryService implements MessageDeliveryService {
+  constructor(private readonly url: string) {}
+
+  async deliver(message) {
+    const { id } = await keep(this.url, message)
+    return { reference: id }
+  }
+}
+```
+
+Everything the app sends with `messaging` then goes to it in place of the
+provider: `{ provider, input }` for a direct send (`messaging.slack.send`), and
+`{ provider, to, content, deliveryId }` for one a route sent. The app is told
+its `reference`, also as `messageId`. When it throws the send fails, and the
+message never goes to the provider instead. Without one each provider sends.
+
+It does not get a reply in an inbound conversation, another method of a provider
+(`sendBatch`), or what an app sends without `messaging`. A send on what
+`wireMessaging` returned, imported from its file, is reported as `PKU959`. Under
+`pikku dev --test` the service is not used, so a test can read the emails.
+
 A module may also export a `serverLifecycle`, built with `pikkuServerLifecycle`.
 A built entry, `pikku dev` and `pikku serve` run it around the app's own
 lifecycle: its `beforeStart` and `afterStart` run before the app's, its

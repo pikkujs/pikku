@@ -176,11 +176,13 @@ export type NamedSingletonServices = RequiredSingletonServices & {
 ${types.join('\n')}
 }
 
-export async function wireNamedServices(services: RequiredSingletonServices) {
+export async function wireNamedServices(
+  services: RequiredSingletonServices
+): Promise<NamedSingletonServices> {
 ${checks.join('\n')}
   return Object.assign(services, {
 ${assignments.join('\n')}
-  })
+  }) as unknown as NamedSingletonServices
 }
 `
 }

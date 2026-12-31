@@ -291,32 +291,30 @@ assert.equal(
   "dev: kept the failed frontend's exit code"
 )
 
-console.log('--- pikku dev: a host catches every message the app sends ---')
-const catching = (env: Record<string, string>, command: 'dev' | 'serve') =>
-  run(command, {
-    platformServices: ['./host/catching-host.ts'],
-    env: { PIKKU_APP_SENDS: '1', ...env },
+console.log("--- a host's messageDeliveryService gets what the app sends ---")
+const sending = async (command: 'dev' | 'serve', keeps: boolean) => {
+  const { lines, output } = await run(command, {
+    platformServices: ['./host/keeping-host.ts'],
+    env: { PIKKU_APP_SENDS: '1', ...(keeps ? { PIKKU_HOST_KEEPS: '1' } : {}) },
   })
-const caught = await catching({ PIKKU_HOST_CATCH: '1' }, 'dev')
-assert.deepEqual(
-  caught.lines.filter((line) => /caught|really|told/.test(line)),
-  [
-    'caught {"provider":"chat","input":{"to":"C1","text":"direct"}}',
-    'caught {"provider":"chat","to":"C2","content":{"text":"routed"},"deliveryId":"d1"}',
-    'caught {"provider":"email","input":{"to":"a@example.com","subject":"Hi","text":"email"}}',
-    'app told kept kept kept',
-  ],
-  caught.output.slice(-2000)
-)
-for (const [command, env] of [
-  ['dev', {}],
-  ['serve', { PIKKU_HOST_CATCH: '1' }],
-] as const) {
-  const sent = await catching(env, command)
+  return { output, sent: lines.filter((line) => /kept|really|told/.test(line)) }
+}
+for (const command of ['dev', 'serve'] as const) {
+  const kept = await sending(command, true)
   assert.deepEqual(
-    sent.lines.filter((line) => /caught|really/.test(line)),
-    ['really sent to C1: direct', 'really sent to C2: routed'],
-    `${command}: nothing is caught. Output:\n${sent.output.slice(-2000)}`
+    kept.sent,
+    [
+      'kept {"provider":"chat","input":{"to":"C1","text":"chat"}}',
+      'kept {"provider":"email","input":{"to":"a@example.com","subject":"Hi","text":"email"}}',
+      'app told kept kept',
+    ],
+    `${command}: ${kept.output.slice(-2000)}`
+  )
+  const sent = await sending(command, false)
+  assert.deepEqual(
+    sent.sent,
+    ['really sent to C1: chat', 'app told real undefined'],
+    `${command}: ${sent.output.slice(-2000)}`
   )
 }
 

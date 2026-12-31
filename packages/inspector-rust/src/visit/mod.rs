@@ -34,6 +34,7 @@ pub mod group_agent;
 pub mod group_harness;
 pub mod check_classification;
 pub mod check_disabled;
+pub mod check_messaging_sends;
 pub mod check_platform_services;
 pub mod check_references;
 pub mod check_mock;
@@ -268,6 +269,7 @@ pub fn register_groups(r: &mut Registry) {
     check_indirect::register(r);
     group_addon_bans::register(r);
     group_subscribe::register(r);
+    check_messaging_sends::register(r);
     group_wire_addon::register(r);
     group_wire_remote_addon::register(r);
     group_setup_core::register(r);

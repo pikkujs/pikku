@@ -27,6 +27,10 @@ export { InMemoryCacheService } from '../cache/in-memory-cache-service.js'
 export type { CacheService } from '../cache/cache-service.js'
 export { LocalSecretService } from './local-secrets.js'
 export { LocalEmailService } from './local-email-service.js'
+export type {
+  MessageDeliveryService,
+  OutgoingMessage,
+} from './message-delivery-service.js'
 export { LocalCredentialService } from './local-credential-service.js'
 export { LocalVariablesService } from './local-variables.js'
 export { ConsoleLogger, JsonConsoleLogger } from './logger-console.js'

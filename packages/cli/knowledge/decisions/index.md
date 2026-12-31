@@ -156,5 +156,6 @@ A rule that was chosen, and what it rules out.
 - [A hosted app does not inherit the CLI's workflows](a-hosted-app-does-not-inherit-the-cli-workflows.md) — pikku dev, serve and scenario evict the CLI's allWorkflow and ciWorkflow from the shared workflow state before the app bootstrap loads
 
 - [setTimeout and setInterval in app code fail validate as PKU731, read by a token scan rather than the inspector](timers-in-app-code-fail-validate-as-pku731.md) — lint.timers defaults to error; the check scans project sources for timer calls and node:timers imports with a small lexer, skips tests, tsx, frontends and Node-only entrypoints, and a pikku-allow-timer comment keeps one awaited delay
+- [A host delivers an app's messages as an injected service](a-host-delivers-an-apps-messages-as-a-service.md) — messageDeliveryService replaces the providers behind the messaging service and the router; a failed delivery never falls back to a provider, and a send around the service is PKU959
 
 <!-- /pikku:knowledge-index -->

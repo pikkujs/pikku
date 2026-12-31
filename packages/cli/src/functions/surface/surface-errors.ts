@@ -14,6 +14,11 @@ const ERROR_EDITORIAL: Partial<
       'Pikku cannot tell which named graph, time series or messaging provider this function needs at deployment time.',
     fix: "Read a literal name like `graph.social` or `messaging.alerts` and pass that value to helpers. For runtime selection, declare `dynamicServices: ['messaging']`, `dynamicServices: ['graph']` or `dynamicServices: ['timeSeries']` on this function. Deployments containing it will include every provider in the listed registry.",
   },
+  [ErrorCode.SENT_WITHOUT_MESSAGING]: {
+    meaning:
+      'The code imports what `wireMessaging` returned and sends with it directly. The message goes around the `messaging` service, so a host that keeps the messages of an app that is being built cannot stop it: it really goes out.',
+    fix: 'Take `messaging` from the function services and send with it: `await messaging.slack.send(input)`.',
+  },
   [ErrorCode.INVALID_DSL_WORKFLOW]: {
     meaning:
       'A `pikkuWorkflowFunc` body is read statically into a step graph, and this one has a shape the reader cannot follow. The diagnostic quotes the rule it broke. "Could not determine input parameter name" means the second parameter is destructured.',

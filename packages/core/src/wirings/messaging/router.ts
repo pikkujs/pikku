@@ -17,6 +17,7 @@ import {
   type EnqueueMessage,
   type MessageCatalog,
 } from './registry.js'
+import { deliverRouted } from './delivery.js'
 import { deliveryFailure, type MessageFailureReason } from './failure.js'
 
 export interface MessagingConnection {
@@ -677,7 +678,9 @@ export class MessageRouter {
     if (!attempt) return
     let receipt
     try {
-      receipt = await provider.deliver(
+      receipt = await deliverRouted(
+        c.provider,
+        provider,
         binding.destination.target,
         target.content,
         {
