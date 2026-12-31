@@ -168,6 +168,27 @@ export const createSingletonServices = pikkuServices(async (config) => ({ conten
             "messaging",
         ),
         (
+            "a_class_spread",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  cache: { ...existingServices.cache, get() {} },
+}))",
+            "cache",
+        ),
+        (
+            "messaging_over_a_wrapper_of_another_service",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { ...(config.on ? existingServices.messaging : new TypedCacheService(existingServices.cache)) },
+}))",
+            "messaging",
+        ),
+        (
+            "messaging_over_an_empty_object",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { ...{}, send() {} },
+}))",
+            "messaging",
+        ),
+        (
             "messaging_spreading_another_service",
             "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
   messaging: { ...existingServices.cache, send() {} },
@@ -289,6 +310,18 @@ fn platform_services_allowed() {
   const messaging = { ...existingServices.messaging, ...registry }
   return { config, messaging }
 })",
+        ),
+        (
+            "messages_added_to_what_the_host_may_pass",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { ...(existingServices.messaging ?? {}), send() {} },
+}))",
+        ),
+        (
+            "messages_added_on_a_condition",
+            "export const createSingletonServices = pikkuServices(async (config, existingServices) => ({
+  messaging: { ...(config.on ? existingServices.messaging : {}), send() {} },
+}))",
         ),
         (
             "a_messaging_host_the_app_builds",

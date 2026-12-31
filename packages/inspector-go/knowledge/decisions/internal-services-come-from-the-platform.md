@@ -26,7 +26,7 @@ factory returns (and the literals spread into them), it traces the value:
   `new` that takes the host's own service for the same key, directly or as a
   property of an object argument (`new TypedCacheService(existingServices.cache)`,
   `new WrappedEmailService({ delegate: existingServices.emailService })`);
-- an object literal that spreads the host's own service for the same key
+- for `messaging` only, an object literal that spreads the host's own
   (`{ ...existingServices.messaging, ...registry }`);
 - `a ?? b`, `a || b`, `c ? a : b` pass only when both sides do;
 - anything else is built by the app: a constructor, an import, a module-level
@@ -62,6 +62,7 @@ because: The generated pikkuServices wrapper now builds logger, variables,
 chosen: Exempt messagingHost, and let `messaging` extend the host's (2026-12-31).
 rules-out:
   - Exempting messaging too
+  - Letting any service be spread; most are classes, and a spread drops their methods
   - Moving an app's messages into a platform services module
 because: docs/messaging.md had the app build both, so an app that followed it
   could not be published. messagingHost holds the app's message catalog and

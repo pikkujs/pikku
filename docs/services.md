@@ -62,8 +62,9 @@ interface Pikku itself calls. The app's `pikkuServices` does not build one:
 - Hand on the host's: `queueService: existingServices?.queueService`, a name
   destructured from `existingServices`, or `undefined`.
 - Or wrap the host's own service for that key:
-  `cache: new TypedCacheService(existingServices.cache)`. Adding to it counts:
-  `messaging: { ...existingServices.messaging, ...registry }`.
+  `cache: new TypedCacheService(existingServices.cache)`.
+- Or, for `messaging` only, add to it:
+  `messaging: { ...existingServices.messaging!, ...registry }`.
 - Add services of the app's own (`todoStore` above) freely.
 
 Anything else is `PKU726`, an error: `new S3Content(...)`, a module-level
