@@ -1,3 +1,45 @@
+## 0.12.13
+
+### Patch Changes
+
+- fb96fd7: Streamed agent reasoning reaches the client with its text; it arrived empty. A remote addon credential that is an object is refused instead of being sent as `[object Object]`. Binary data sent on an event stream is written as its text on every server. The Cloudflare workflow client rejects an unsupported call instead of throwing at once. The flow `groupBy` function accepts values such as `constructor` and tells objects apart. A missing schema validator is reported as an error with a stack. Every line of a text sent on an event stream stays in its one event on Express, Fastify and uws. Output read from a child process keeps letters that arrive in two pieces.
+- Updated dependencies [7f2ddba]
+- Updated dependencies [e310c57]
+- Updated dependencies [cd65d07]
+- Updated dependencies [ff9b06d]
+- Updated dependencies [a467492]
+- Updated dependencies [7447dd8]
+- Updated dependencies [c10a8b2]
+- Updated dependencies [4e73fb7]
+- Updated dependencies [2ebaed0]
+- Updated dependencies [ec06d46]
+- Updated dependencies [7d9a689]
+- Updated dependencies [2c9a150]
+- Updated dependencies [6b12a2d]
+- Updated dependencies [cb3441c]
+- Updated dependencies [10137ee]
+- Updated dependencies [3deb655]
+- Updated dependencies [e8fc9d3]
+- Updated dependencies [6df5720]
+- Updated dependencies [61bdf54]
+- Updated dependencies [4c9120e]
+- Updated dependencies [fb96fd7]
+- Updated dependencies [992857b]
+- Updated dependencies [18d38f9]
+- Updated dependencies [f21ded5]
+- Updated dependencies [8bdea52]
+- Updated dependencies [d7a3367]
+- Updated dependencies [23b118b]
+- Updated dependencies [b049039]
+- Updated dependencies [386cbbc]
+- Updated dependencies [216799c]
+- Updated dependencies [6b3af55]
+- Updated dependencies [0e1dd70]
+- Updated dependencies [fb245ca]
+- Updated dependencies [a6a12fd]
+- Updated dependencies [9eeb796]
+  - @pikku/core@0.12.181
+
 ## 0.12.12
 
 ### Patch Changes

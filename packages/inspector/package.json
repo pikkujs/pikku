@@ -1,6 +1,6 @@
 {
   "name": "@pikku/inspector",
-  "version": "0.12.139",
+  "version": "0.12.140",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pikkujs/pikku.git",
@@ -56,15 +56,15 @@
   "dependencies": {
     "@ast-grep/napi": "^0.51.4",
     "@openapi-contrib/json-schema-to-openapi-schema": "^4.3.4",
-    "@pikku/harness": "^0.12.7",
+    "@pikku/harness": "^0.12.8",
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "@pikku/core": "^0.12.180"
+    "@pikku/core": "^0.12.181"
   },
   "devDependencies": {
-    "@pikku/core": "^0.12.180",
+    "@pikku/core": "^0.12.181",
     "@types/node": "^26.6.12",
     "ajv": "^8.20.0",
     "tinyglobby": "^0.2.17"

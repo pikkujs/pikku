@@ -1,5 +1,22 @@
 # @pikku/inspector-go
 
+## 0.12.33
+
+### Patch Changes
+
+- 7d8808a: An app may build its `messagingHost`, and add its messages to the host's: `messaging: { ...existingServices.messaging!, ...registry }`. Both were `PKU726`, so an app that set up messaging as documented could not be published. Starting such an app no longer warns that it discards what the host passed in.
+- c801cd6: Generate the types file quickly when a project has very large types. Each name in a type is looked up once instead of at every use.
+- d7a3367: Middleware an app registers with `addHTTPMiddleware` now runs on the routes it mounts from an addon with `refHTTP`, with the app's own services. It was silently skipped before, so a gate on `'*'` did not cover those routes. Run `pikku all` again for it to take effect.
+- 57f781f: An addon can publish a route or channel action whose function is a `pikkuSubscribeFunc`, and an app mounts it with `refHTTP` or `refChannel` like any other. The generated types no longer name it as an RPC, which it is not. A contract with `tags` now type-checks as well, and mounting such a route without `sse: true` is reported as PKU956.
+- 216799c: An addon says where it has to run: `"addon": { "extension": "embedded" }` inside an app, sharing its database, or `"sealed"` on its own, never inside an app. Left out, whoever installs it decides. `"extension": true` is now `"embedded"`.
+
+  `pikku all` also writes `sealed/` for every addon that is not embedded: all of its code in one file, and what it does and which servers it needs. A host can then run it without a network and without giving it the key. When that is not possible, `pikku-addon-sealed.gen.json` says why. That file is an ordinary request handler, `POST /rpc/<function>`, so the addon behaves as in an app. `content` keeps files at its host, and `rpc.agent.run` works for agents that name a `defineModel`: the host picks the model and pays.
+
+- Updated dependencies [c801cd6]
+- Updated dependencies [23b118b]
+- Updated dependencies [216799c]
+  - @pikku/inspector@0.12.140
+
 ## 0.12.32
 
 ### Patch Changes
