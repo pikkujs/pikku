@@ -187,9 +187,13 @@ backend only, pass `--backend <name>`.
   the package to the project's dependencies.
 - The build refuses a module named twice (the same path twice, or a package and
   its own file): it would run, and connect, twice.
-- The build refuses a module whose imports reach a second copy of
-  `@pikku/core`, and a project whose `@pikku/core` is too old to run host
-  modules.
+- A module from the host's own files may bring everything it needs. When its
+  imports reach another `@pikku/core` than the project's, it is bundled into the
+  project's `node_modules/.cache/pikku/host-modules` and runs on the project's.
+  So a host can inject an add-on that the project does not list.
+- The build refuses a module whose `peerDependencies` ask for a newer
+  `@pikku/core` than the project has, and a project whose `@pikku/core` is too
+  old to run host modules.
 - The build loads each module once, and refuses one that exports neither
   `createPlatformServices` nor `serverLifecycle`. Loading runs the module's
   top-level code, so keep a module's work inside its exports.

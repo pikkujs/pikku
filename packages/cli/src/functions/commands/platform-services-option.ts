@@ -1,7 +1,15 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { buildSync } from 'esbuild'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
+import semver from 'semver'
 import { PikkuError } from '@pikku/core/errors'
 import type { PlatformServicesModule } from '@pikku/core/lifecycle'
 import {
@@ -72,50 +80,110 @@ const coreSeenFrom = (
   }
 }
 
+/** The package a file belongs to: its folder and manifest. */
+const packageOf = (file: string) => {
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const manifest = join(dir, 'package.json')
+    if (existsSync(manifest)) {
+      const { name, peerDependencies } = JSON.parse(
+        readFileSync(manifest, 'utf-8')
+      )
+      // A folder may carry a package.json that only says `type`.
+      if (name) return { dir, name, needs: peerDependencies?.['@pikku/core'] }
+    }
+    if (dir === dirname(dir)) return undefined
+  }
+}
+
 /**
- * Whether a bundle of `file` takes code from `dir`. A module that imports
- * `@pikku/core` for its types alone (Studio's inbox module) can sit where a
- * different copy resolves and still bundle none of it: what counts is what the
- * bundler pulls in, not what could be resolved. A module that does not bundle
- * is taken to (the refusal stands).
+ * A host's module as the project can run it. One whose imports reach another
+ * copy of `@pikku/core` than the project's, or none, is bundled into the
+ * project's `node_modules/.cache` without core, so that it finds the project's:
+ * registries survive a second copy on `globalThis`, class identity and
+ * `instanceof` do not. One that imports core for its types alone (Studio's
+ * inbox module) runs from where it is.
  */
-// knowledge: decisions/a-host-module-is-refused-for-the-core-it-bundles-not-the-core-it-could-resolve.md
-const bundlesFrom = (file: string, dir: string): boolean => {
+// knowledge: decisions/a-host-module-runs-on-the-projects-core.md
+const onProjectCore = (
+  { specifier, path }: { specifier: string; path: string },
+  projectCore: { dir: string; version: string },
+  rootDir: string
+): string => {
+  if (coreSeenFrom(path)?.dir === projectCore.dir) return path
+  let code: string
   try {
-    const absWorkingDir = dirname(file)
-    const { metafile } = buildSync({
-      entryPoints: [file],
-      absWorkingDir,
+    const { outputFiles, metafile } = buildSync({
+      entryPoints: [path],
+      absWorkingDir: dirname(path),
       bundle: true,
       write: false,
       metafile: true,
       platform: 'node',
       format: 'esm',
+      outfile: 'module.mjs',
+      external: ['@pikku/core'],
+      // What a CommonJS dependency expects. Not under Node's names: the build
+      // bundles this file again, into one that declares those itself.
+      define: { __dirname: '__hostDirname', __filename: '__hostFilename' },
+      banner: {
+        js: `import { createRequire as __hostRequire } from 'node:module'
+import { dirname as __hostDirnameOf } from 'node:path'
+import { fileURLToPath as __hostPathOf } from 'node:url'
+const require = __hostRequire(import.meta.url)
+const __hostFilename = __hostPathOf(import.meta.url)
+const __hostDirname = __hostDirnameOf(__hostFilename)`,
+      },
       logLevel: 'silent',
     })
-    return Object.keys(metafile!.inputs).some((input) => {
-      const path = realFile(resolve(absWorkingDir, input))
-      return path === dir || path.startsWith(`${dir}/`)
-    })
-  } catch {
-    return true
+    const [output] = Object.values(metafile.outputs)
+    if (!output!.imports.some(({ path }) => /^@pikku\/core(\/|$)/.test(path))) {
+      return path
+    }
+    code = outputFiles[0]!.text
+  } catch (error) {
+    throw new PikkuPlatformServicesOptionError(
+      `--platformServices '${specifier}' could not be bundled to run on this project's @pikku/core: ${error instanceof Error ? error.message : error}`
+    )
   }
+  const owner = packageOf(path)
+  // A linked package's range may be `workspace:*`, which says nothing here.
+  if (
+    semver.validRange(owner?.needs) &&
+    !semver.satisfies(projectCore.version, owner!.needs, {
+      includePrerelease: true,
+    })
+  ) {
+    throw new PikkuPlatformServicesOptionError(
+      `--platformServices '${specifier}' needs @pikku/core ${owner!.needs}, and this project has ${projectCore.version}. Upgrade the project's @pikku/core.`
+    )
+  }
+  const file = join(
+    rootDir,
+    'node_modules/.cache/pikku/host-modules',
+    owner?.name ?? 'module',
+    relative(owner?.dir ?? parse(path).root, path).replace(/\.[^.]+$/, '.mjs')
+  )
+  mkdirSync(dirname(file), { recursive: true })
+  // Renamed into place: another process of the project may be reading it.
+  const written = `${file}.${process.pid}`
+  writeFileSync(written, code)
+  renameSync(written, file)
+  return file
 }
 
 /**
- * Refuses what would build a broken bundle: a project whose `@pikku/core`
- * predates the runtime the generated entry imports, and a module whose own
- * imports reach a second copy of `@pikku/core` (registries survive on
- * `globalThis`, class identity and `instanceof` do not).
+ * Every module on the project's own `@pikku/core`. Refuses a project whose core
+ * predates the runtime the generated entry imports.
  */
-const assertOneUsableCore = (
+const onOneCore = (
   modules: ReadonlyArray<{ specifier: string; path: string }>,
   rootDir: string
-) => {
-  if (modules.length === 0) return
+): string[] => {
+  const paths = modules.map(({ path }) => path)
+  if (modules.length === 0) return paths
   const projectFile = join(rootDir, 'package.json')
   const projectCore = coreSeenFrom(projectFile)
-  if (!projectCore) return
+  if (!projectCore) return paths
   if (
     !resolveFrom(
       createRequire(projectFile),
@@ -126,18 +194,7 @@ const assertOneUsableCore = (
       `--platformServices needs a newer @pikku/core: this project has @pikku/core ${projectCore.version}, which has no @pikku/core/internal/platform-services for the build to run host modules with. Upgrade @pikku/core to the version this CLI ships with.`
     )
   }
-  for (const { specifier, path } of modules) {
-    const moduleCore = coreSeenFrom(path)
-    if (
-      moduleCore &&
-      moduleCore.dir !== projectCore.dir &&
-      bundlesFrom(path, moduleCore.dir)
-    ) {
-      throw new PikkuPlatformServicesOptionError(
-        `--platformServices '${specifier}' would bundle a second copy of @pikku/core (${moduleCore.version} at ${moduleCore.dir}) beside the project's (${projectCore.version} at ${projectCore.dir}). Add the package to the project's own dependencies so it resolves the project's copy.`
-      )
-    }
-  }
+  return modules.map((module) => onProjectCore(module, projectCore, rootDir))
 }
 
 /**
@@ -177,8 +234,7 @@ const resolvePlatformServices = (
     seen.set(identity, specifier)
     return { specifier, path }
   })
-  assertOneUsableCore(modules, rootDir)
-  return modules.map(({ path }) => path)
+  return onOneCore(modules, rootDir)
 }
 
 /** Each `--platformServices` module of a build, resolved to a file. */

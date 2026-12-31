@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import {
   assertPlatformServicesExports,
   loadPlatformServicesOption,
@@ -138,14 +138,19 @@ describe('loadPlatformServicesOption', () => {
 
 describe('resolveBuildPlatformServices', () => {
   let root: string
+  let host: string
 
   beforeEach(() => {
     // Outside any node_modules ancestry, so the project-only lookup cannot see
     // the workspace's packages and a CLI-install fallback is really exercised.
     root = mkdtempSync(join(realpathSync(tmpdir()), 'platform-build-'))
     writeFileSync(join(root, 'package.json'), '{"name":"app","type":"module"}')
+    host = mkdtempSync(join(realpathSync(tmpdir()), 'platform-host-'))
   })
-  afterEach(() => rmSync(root, { recursive: true, force: true }))
+  afterEach(() => {
+    for (const dir of [root, host])
+      rmSync(dir, { recursive: true, force: true })
+  })
 
   const pkg = (
     dir: string,
@@ -242,25 +247,104 @@ describe('resolveBuildPlatformServices', () => {
     )
   })
 
-  test("a module that would bundle its own @pikku/core beside the project's is refused", () => {
-    fakeCore(join(root, 'node_modules', '@pikku', 'core'), '0.12.200')
-    const host = join(root, 'node_modules', '@host', 'b')
+  /** An add-on in the host's own tree, with a core of its own beside it. */
+  const hostAddon = (
+    core: string | undefined,
+    files: Record<string, string> = {}
+  ) => {
+    const project = join(root, 'node_modules', '@pikku', 'core')
+    fakeCore(project, '0.12.200')
+    writeFileSync(join(project, 'lifecycle.js'), "export const of = 'project'")
+    const addon = join(host, 'addon')
     pkg(
-      host,
-      { name: '@host/b', type: 'module', exports: { '.': './b.js' } },
+      addon,
       {
-        'b.js':
-          "import { lifecycle } from '@pikku/core/lifecycle'\nexport const createPlatformServices = () => lifecycle\n",
+        name: '@host/addon',
+        type: 'module',
+        peerDependencies: { '@pikku/core': '^0.12.150' },
+      },
+      {
+        'dist/platform.js': `import { of } from '@pikku/core/lifecycle'
+import old from 'old'
+export const createPlatformServices = () => ({ of, old })\n`,
       }
     )
-    fakeCore(join(host, 'node_modules', '@pikku', 'core'), '0.12.100')
-    writeFileSync(
-      join(host, 'node_modules', '@pikku', 'core', 'lifecycle.js'),
-      'export const lifecycle = {}\n'
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(join(addon, name), content)
+    }
+    pkg(
+      join(addon, 'node_modules', 'old'),
+      { name: 'old', main: 'index.js' },
+      {
+        'index.js':
+          "module.exports = [require('path').sep, typeof __dirname, typeof __filename]",
+      }
     )
+    if (core) {
+      const own = join(addon, 'node_modules', '@pikku', 'core')
+      fakeCore(own, core)
+      writeFileSync(join(own, 'lifecycle.js'), "export const of = 'host'")
+    }
+    return join(addon, 'dist', 'platform.js')
+  }
+
+  for (const [name, core] of [
+    ['with another @pikku/core', '0.12.100'],
+    ['with no @pikku/core', undefined],
+  ] as const) {
+    test(`a module from a host ${name} runs on the project's`, async () => {
+      const [path] = resolveBuildPlatformServices([hostAddon(core)], root)
+      assert.equal(
+        path,
+        join(
+          root,
+          'node_modules/.cache/pikku/host-modules/@host/addon/dist/platform.mjs'
+        )
+      )
+      const { createPlatformServices } = await import(path!)
+      assert.deepEqual(createPlatformServices(), {
+        of: 'project',
+        old: [sep, 'string', 'string'],
+      })
+    })
+  }
+
+  test("a module that needs a newer @pikku/core than the project's is refused", () => {
+    const path = hostAddon('0.13.0', {
+      'package.json': JSON.stringify({
+        name: '@host/addon',
+        type: 'module',
+        peerDependencies: { '@pikku/core': '^0.12.201' },
+      }),
+    })
     assert.throws(
-      () => resolveBuildPlatformServices(['@host/b'], root),
-      /second copy of @pikku\/core/
+      () => resolveBuildPlatformServices([path], root),
+      /needs @pikku\/core \^0\.12\.201, and this project has 0\.12\.200/
+    )
+  })
+
+  test('a module linked from a workspace is not held to a workspace range', () => {
+    const path = hostAddon('0.13.0', {
+      'package.json': JSON.stringify({
+        name: '@host/addon',
+        type: 'module',
+        peerDependencies: { '@pikku/core': 'workspace:*' },
+      }),
+    })
+    assert.match(
+      resolveBuildPlatformServices([path], root)[0]!,
+      /host-modules\/@host\/addon\/dist\/platform\.mjs$/
+    )
+  })
+
+  test('a module that cannot be bundled is refused, saying why', () => {
+    const path = hostAddon('0.12.100', {
+      'dist/platform.js':
+        "import 'missing'\nexport { of } from '@pikku/core/lifecycle'\n",
+    })
+    assert.throws(
+      () => resolveBuildPlatformServices([path], root),
+      /could not be bundled .*Could not resolve "missing"/s
     )
   })
 
