@@ -48,6 +48,30 @@ describe('field paths stay inside the item', () => {
     assert.equal(shared.leaked, undefined)
   })
 
+  test('a refused rename leaves the source where it was', async () => {
+    const item = { a: { b: 1 } }
+    await assert.rejects(
+      run(editFields, {
+        item,
+        operations: [
+          { operation: 'rename', field: 'a.b', newName: '__proto__.x' },
+        ],
+      }),
+      refused
+    )
+    assert.deepEqual(item, { a: { b: 1 } })
+  })
+
+  test('reads follow only own fields and refuse __proto__', async () => {
+    assert.deepEqual(await run(pick, { item: {}, fields: ['toString'] }), {
+      item: {},
+    })
+    for (const field of ['__proto__', '__proto__.missing']) {
+      await assert.rejects(run(splitOut, { item: {}, field }), refused)
+      await assert.rejects(run(pick, { item: {}, fields: [field] }), refused)
+    }
+  })
+
   test('constructor.prototype is an ordinary path in the item', async () => {
     const path = 'constructor.prototype.leaked'
     const item = JSON.parse('{"constructor":{"prototype":{"leaked":1}}}')

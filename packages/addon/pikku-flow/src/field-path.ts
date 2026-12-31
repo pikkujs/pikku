@@ -17,6 +17,23 @@ const splitPath = (path: string): { parents: string[]; last: string } => {
   return { parents: keys.slice(0, -1), last: keys[keys.length - 1]! }
 }
 
+/** Throws when a dotted path leads outside the item. */
+export const assertFieldPath = (path: string): void => {
+  splitPath(path)
+}
+
+/** Reads the field at a dotted path, or undefined when it is not there. */
+export const getNestedValue = (item: Item, path: string): unknown => {
+  const { parents, last } = splitPath(path)
+  let current = item
+  for (const key of parents) {
+    const next = ownValue(current, key)
+    if (!isObject(next)) return undefined
+    current = next
+  }
+  return ownValue(current, last)
+}
+
 /** Sets the field at a dotted path, creating the objects on the way to it. */
 export const setNestedValue = (
   item: Item,

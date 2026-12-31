@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
-import { setNestedValue } from '../../field-path.js'
+import { getNestedValue, setNestedValue } from '../../field-path.js'
 
 export const PickInput = z.object({
   item: z.record(z.string(), z.unknown()).describe('The input object'),
@@ -16,19 +16,6 @@ export const PickOutput = z.object({
 })
 
 type Output = z.infer<typeof PickOutput>
-
-const getNestedValue = (
-  obj: Record<string, unknown>,
-  path: string
-): unknown => {
-  const keys = path.split('.')
-  let current: unknown = obj
-  for (const key of keys) {
-    if (current === null || typeof current !== 'object') return undefined
-    current = (current as Record<string, unknown>)[key]
-  }
-  return current
-}
 
 export const pick = pikkuSessionlessFunc({
   description: 'Keep only specified fields from an object',

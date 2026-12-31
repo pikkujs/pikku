@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { pikkuSessionlessFunc } from '#pikku/addon/function'
-import { deleteNestedValue } from '../../field-path.js'
+import { deleteNestedValue, getNestedValue } from '../../field-path.js'
 
 export const SplitOutInput = z.object({
   item: z
@@ -24,19 +24,6 @@ export const SplitOutOutput = z.object({
 })
 
 type Output = z.infer<typeof SplitOutOutput>
-
-const getNestedValue = (
-  obj: Record<string, unknown>,
-  path: string
-): unknown => {
-  const keys = path.split('.')
-  let current: unknown = obj
-  for (const key of keys) {
-    if (current === null || typeof current !== 'object') return undefined
-    current = (current as Record<string, unknown>)[key]
-  }
-  return current
-}
 
 export const splitOut = pikkuSessionlessFunc({
   description: 'Turn a list inside item(s) into separate items',
