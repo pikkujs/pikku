@@ -339,9 +339,12 @@ describe('bundled skills corpus', () => {
       const docs = [skill.body]
       const readme = join(skill.dir, 'README.md')
       if (existsSync(readme)) docs.push(await readFile(readme, 'utf-8'))
+      const ownAssets = existsSync(join(skill.dir, 'assets'))
 
       for (const doc of docs) {
         for (const path of referencedPaths(doc)) {
+          // A project has an `assets/` too: it is the skill's when it ships one.
+          if (path.startsWith('assets/') && !ownAssets) continue
           assert.ok(
             existsSync(join(skill.dir, path)),
             `${skill.name}: references "${path}" which does not exist`
