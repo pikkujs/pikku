@@ -191,9 +191,13 @@ backend only, pass `--backend <name>`.
   imports reach another `@pikku/core` than the project's, it is bundled into the
   project's `node_modules/.cache/pikku/host-modules` and runs on the project's.
   So a host can inject an add-on that the project does not list.
-- The build refuses a module whose `peerDependencies` ask for a newer
-  `@pikku/core` than the project has, and a project whose `@pikku/core` is too
-  old to run host modules.
+- The build refuses a module that has to be bundled and whose
+  `peerDependencies` do not allow the project's `@pikku/core`, older or newer,
+  and a project whose `@pikku/core` is too old to run host modules.
+- A bundled module is one file in the project's cache. It cannot read files
+  beside itself (`import.meta.url`, `__dirname`), and two entry files of one
+  package share no state: export `createPlatformServices` and the
+  `serverLifecycle` that goes with it from the same file.
 - The build loads each module once, and refuses one that exports neither
   `createPlatformServices` nor `serverLifecycle`. Loading runs the module's
   top-level code, so keep a module's work inside its exports.

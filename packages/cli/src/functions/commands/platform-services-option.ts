@@ -6,6 +6,7 @@ import {
   renameSync,
   writeFileSync,
 } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { buildSync } from 'esbuild'
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
@@ -109,7 +110,9 @@ const onProjectCore = (
   projectCore: { dir: string; version: string },
   rootDir: string
 ): string => {
-  if (coreSeenFrom(path)?.dir === projectCore.dir) return path
+  // Node loads a linked module from its real folder, so look for core from there.
+  const real = realFile(path)
+  if (coreSeenFrom(real)?.dir === projectCore.dir) return path
   let code: string
   try {
     const { outputFiles, metafile } = buildSync({
@@ -121,7 +124,7 @@ const onProjectCore = (
       platform: 'node',
       format: 'esm',
       outfile: 'module.mjs',
-      external: ['@pikku/core'],
+      external: ['@pikku/core', 'bun', 'bun:*'],
       // What a CommonJS dependency expects. Not under Node's names: the build
       // bundles this file again, into one that declares those itself.
       define: { __dirname: '__hostDirname', __filename: '__hostFilename' },
@@ -153,14 +156,21 @@ const __hostDirname = __hostDirnameOf(__hostFilename)`,
       includePrerelease: true,
     })
   ) {
+    const fix = semver.gtr(projectCore.version, owner!.needs, {
+      includePrerelease: true,
+    })
+      ? `Update '${owner!.name}' to a version made for this core.`
+      : "Upgrade the project's @pikku/core."
     throw new PikkuPlatformServicesOptionError(
-      `--platformServices '${specifier}' needs @pikku/core ${owner!.needs}, and this project has ${projectCore.version}. Upgrade the project's @pikku/core.`
+      `--platformServices '${specifier}' needs @pikku/core ${owner!.needs}, and this project has ${projectCore.version}. ${fix}`
     )
   }
   const file = join(
     rootDir,
     'node_modules/.cache/pikku/host-modules',
     owner?.name ?? 'module',
+    // Two installations of one package must not share a file.
+    createHash('sha256').update(real).digest('hex').slice(0, 8),
     relative(owner?.dir ?? parse(path).root, path).replace(/\.[^.]+$/, '.mjs')
   )
   mkdirSync(dirname(file), { recursive: true })

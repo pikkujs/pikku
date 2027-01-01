@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -247,6 +248,8 @@ describe('resolveBuildPlatformServices', () => {
     )
   })
 
+  const cached = /host-modules\/@host\/addon\/[0-9a-f]{8}\/dist\/platform\.mjs$/
+
   /** An add-on in the host's own tree, with a core of its own beside it. */
   const hostAddon = (
     core: string | undefined,
@@ -294,13 +297,8 @@ export const createPlatformServices = () => ({ of, old })\n`,
   ] as const) {
     test(`a module from a host ${name} runs on the project's`, async () => {
       const [path] = resolveBuildPlatformServices([hostAddon(core)], root)
-      assert.equal(
-        path,
-        join(
-          root,
-          'node_modules/.cache/pikku/host-modules/@host/addon/dist/platform.mjs'
-        )
-      )
+      assert.ok(path!.startsWith(join(root, 'node_modules/.cache/pikku')))
+      assert.match(path!, cached)
       const { createPlatformServices } = await import(path!)
       assert.deepEqual(createPlatformServices(), {
         of: 'project',
@@ -331,9 +329,85 @@ export const createPlatformServices = () => ({ of, old })\n`,
         peerDependencies: { '@pikku/core': 'workspace:*' },
       }),
     })
-    assert.match(
-      resolveBuildPlatformServices([path], root)[0]!,
-      /host-modules\/@host\/addon\/dist\/platform\.mjs$/
+    assert.match(resolveBuildPlatformServices([path], root)[0]!, cached)
+  })
+
+  test('a linked add-on is judged by the core beside its real files', async () => {
+    fakeCore(join(root, 'node_modules', '@pikku', 'core'), '0.12.200')
+    writeFileSync(
+      join(root, 'node_modules', '@pikku', 'core', 'lifecycle.js'),
+      "export const of = 'project'"
+    )
+    const own = join(host, 'node_modules', '@pikku', 'core')
+    fakeCore(own, '0.12.100')
+    writeFileSync(join(own, 'lifecycle.js'), "export const of = 'host'")
+    const addon = join(host, 'addon')
+    pkg(
+      addon,
+      {
+        name: '@host/linked',
+        type: 'module',
+        exports: { '.': { import: './platform.js' } },
+      },
+      {
+        'platform.js':
+          "import { of } from '@pikku/core/lifecycle'\nexport const createPlatformServices = () => ({ of })\n",
+      }
+    )
+    mkdirSync(join(root, 'node_modules', '@host'), { recursive: true })
+    symlinkSync(addon, join(root, 'node_modules', '@host', 'linked'), 'dir')
+    const [path] = resolveBuildPlatformServices(['@host/linked'], root)
+    const { createPlatformServices } = await import(path!)
+    assert.deepEqual(createPlatformServices(), { of: 'project' })
+  })
+
+  test('two installations of one package do not overwrite each other', async () => {
+    fakeCore(join(root, 'node_modules', '@pikku', 'core'), '0.12.200')
+    const install = (name: string) => {
+      const dir = join(host, name)
+      pkg(
+        dir,
+        { name: '@host/addon', type: 'module' },
+        {
+          'platform.js': `import '@pikku/core/lifecycle'\nexport const from = '${name}'\n`,
+        }
+      )
+      return join(dir, 'platform.js')
+    }
+    const paths = resolveBuildPlatformServices(
+      [install('one'), install('two')],
+      root
+    )
+    const loaded = await Promise.all(paths.map((path) => import(path)))
+    assert.deepEqual(
+      loaded.map(({ from }) => from),
+      ['one', 'two']
+    )
+  })
+
+  test("a module built for an older @pikku/core than the project's says to update it", () => {
+    const path = hostAddon('0.12.100', {
+      'package.json': JSON.stringify({
+        name: '@host/addon',
+        type: 'module',
+        peerDependencies: { '@pikku/core': '<0.12.150' },
+      }),
+    })
+    assert.throws(
+      () => resolveBuildPlatformServices([path], root),
+      /needs @pikku\/core <0\.12\.150, and this project has 0\.12\.200\. Update '/
+    )
+  })
+
+  test("a module's Bun imports do not stop it being inspected", () => {
+    fakeCore(join(root, 'node_modules', '@pikku', 'core'), '0.12.200')
+    writeFileSync(
+      join(host, 'sqlite.mjs'),
+      "import { Database } from 'bun:sqlite'\nexport const createPlatformServices = () => ({ Database })\n"
+    )
+    assert.deepEqual(
+      resolveBuildPlatformServices([join(host, 'sqlite.mjs')], root),
+      [join(host, 'sqlite.mjs')]
     )
   })
 
