@@ -12,6 +12,7 @@ import {
   addonCallerOf,
   addonMayReach,
   mapAddonCall,
+  mapStepCall,
 } from '../addon/addon-reach.js'
 import type {
   CoreServices,
@@ -799,7 +800,7 @@ export class ContextAwareRPCService {
     }
 
     if (rpcName.includes(':')) {
-      rpcName = this.mapUsedAddon(rpcName)
+      rpcName = mapStepCall(this.wire.addonNamespace, rpcName, wire)
       const addonCall = this.resolveAddonFunction(rpcName)
       if (addonCall !== NOT_RESOLVED) {
         return await this.executeAddonFunction<In, Out>(

@@ -179,6 +179,11 @@ async function importOne(
     logger.info(
       `  start wiring: ${start.wiring} (${join(baseDir, dir, parsed.slug + '.start.ts')})`
     )
+  const lent = fanoutChildren(files)
+  if (lent.length)
+    logger.info(
+      `  flow:fanout runs ${lent.join(', ')}: lend them in pikku.config.json with scaffold.flow: ${JSON.stringify({ functionGrants: lent })}, or with functionGrants in your own wireAddon`
+    )
   if (unpublished.size)
     logger.info(
       `  no published addon for ${[...unpublished].join(', ')}: its nodes stay stubs and must be reported as missing integrations, not invented`
@@ -196,6 +201,20 @@ async function importOne(
     )
   return true
 }
+
+/** What the imported graphs run per item with `flow:fanout`, besides functions of that addon. */
+export const fanoutChildren = (files: Record<string, string>): string[] => [
+  ...new Set(
+    Object.entries(files)
+      .filter(([file]) => file.endsWith('.flow.ts'))
+      .flatMap(([, code]) =>
+        [...code.matchAll(/^\s+child: (["'])(.+?)\1,$/gm)].map(
+          ([, , name]) => name!
+        )
+      )
+      .filter((name) => !name.startsWith('flow:'))
+  ),
+]
 
 export const pikkuImportN8n = pikkuSessionlessFunc<
   {

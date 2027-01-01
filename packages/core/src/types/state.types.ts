@@ -127,6 +127,8 @@ export interface PikkuPackageState {
         /** Per-instance name-aliases: logical name the addon reads -> actual project variable name */
         variableOverrides?: Record<string, string>
         variableGrants?: string[]
+        /** Functions this instance may run as steps of a workflow that calls it */
+        functionGrants?: string[]
         globalVariables?: string
         /** Per-instance name-aliases: logical name the addon reads -> actual project credential name */
         credentialOverrides?: CredentialOverrides

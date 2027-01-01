@@ -39,7 +39,8 @@ const ALLOWED: Record<string, string[]> = {
   mcp: ['rpc'],
   trigger: ['rpc'],
   // A workflow step is dispatched to a queue, invoked over rpc, or slept on.
-  workflow: ['queue', 'rpc'],
+  // An addon's function gets a limited workflow, and its body the whole one.
+  workflow: ['queue', 'rpc', 'addon'],
   // A virtual user resolves the scopes its roles grant.
   'virtual-user': ['role'],
 }

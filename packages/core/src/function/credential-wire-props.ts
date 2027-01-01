@@ -19,6 +19,12 @@ import {
   findAddonNamespaceForPackage,
   type AddonInstance,
 } from '../wirings/addon/addon-runner.js'
+import {
+  type WireWorkflows,
+  WORKFLOW_FIELDS,
+  workflowForAddon,
+  workflowForApp,
+} from '../wirings/addon/addon-workflow.js'
 import { defaultPikkuUserIdResolver } from '../services/pikku-user-id.js'
 import { pikkuState } from '../pikku-state.js'
 
@@ -261,7 +267,7 @@ export const setCredentialWireProps = (
 
 /**
  * `wire` as the app's own code sees it while an addon's function runs: with the
- * app's credentials and the `rpc` the call came with, and every other field read
+ * app's credentials, the `rpc` the call came with and the whole workflow, and every other field read
  * from and written to `wire`.
  * Accessors the app replaces are the app's too, so the addon gets its own names
  * from them and no more.
@@ -281,7 +287,20 @@ export const appViewOfWire = <Wire extends PikkuRawWire>(
   })
   const { rpc } = wire as PikkuRawWire & Partial<Pick<PikkuWire, 'rpc'>>
   Object.defineProperty(accessors, 'rpc', { value: rpc, writable: true })
-  const own = (key: PropertyKey): key is keyof CredentialWireProps | 'rpc' =>
+  const workflows: WireWorkflows = wire
+  for (const field of WORKFLOW_FIELDS) {
+    const workflow = workflows[field]
+    if (!workflow) continue
+    Object.defineProperty(accessors, field, {
+      value: workflowForApp(workflow),
+      writable: true,
+      configurable: true,
+    })
+  }
+  const own = (
+    key: PropertyKey
+  ): key is
+    keyof CredentialWireProps | 'rpc' | (typeof WORKFLOW_FIELDS)[number] =>
     Object.hasOwn(accessors, key)
   return new Proxy(wire, {
     get: (target, key) =>
@@ -297,6 +316,24 @@ export const appViewOfWire = <Wire extends PikkuRawWire>(
       }
     },
     set: (target, key, value) => {
+      if (WORKFLOW_FIELDS.some((field) => field === key)) {
+        Object.defineProperty(accessors, key, {
+          value,
+          writable: true,
+          configurable: true,
+        })
+        return Reflect.set(
+          target,
+          key,
+          value && packageName
+            ? workflowForAddon(
+                value,
+                packageName,
+                addonInstance?.namespace ?? wire.addonNamespace
+              )
+            : value
+        )
+      }
       if (!own(key)) return Reflect.set(target, key, value)
       Reflect.set(accessors, key, value)
       if (key === 'rpc') return true

@@ -1,3 +1,4 @@
+import { markStepWire } from '../addon/addon-reach.js'
 import type { CoreUserSession, PikkuRawWire } from '../../types/core.types.js'
 import { createUserCredentialWireProps } from '../../function/credential-wire-props.js'
 import { PikkuSessionService } from '../../services/user-session-service.js'
@@ -118,57 +119,61 @@ export const invokeStepRpc = async (
   const nodeWire = graphNode
     ? await buildGraphNodeWire(service, runId, graphNode)
     : undefined
-  const result = await rpcService.rpcWithWire(rpcName, data, {
-    ...runTraceWire(run?.wire?.traceparent, {
-      runId,
-      workflowName: run?.workflow,
-      stepId: stepState.stepId,
-    }),
-    ...(session || owned ? { session } : {}),
-    ...(owned
-      ? {
-          // The wire an inline step is built from is the starter's, and so are
-          // its session accessors. An owned step reads the session resolved for
-          // this execution (a service account's) or its owner's from the store,
-          // never the starter's. The function runner replaces `getSession` when
-          // it refreshes live scopes.
-          getSession: (() =>
-            session ??
-            getSingletonServices()?.sessionStore?.get(
-              ownerId
-            )) as unknown as PikkuRawWire['getSession'],
-          setSession: undefined,
-          setInitialSession: undefined,
-          clearSession: undefined,
-          hasSessionChanged: undefined,
-        }
-      : {}),
-    ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
-    ...(compensatingFor
-      ? {
-          workflow: {
-            ...service.createWorkflowWire(
-              run?.workflow ?? '',
+  const result = await rpcService.rpcWithWire(
+    rpcName,
+    data,
+    markStepWire({
+      ...runTraceWire(run?.wire?.traceparent, {
+        runId,
+        workflowName: run?.workflow,
+        stepId: stepState.stepId,
+      }),
+      ...(session || owned ? { session } : {}),
+      ...(owned
+        ? {
+            // The wire an inline step is built from is the starter's, and so are
+            // its session accessors. An owned step reads the session resolved for
+            // this execution (a service account's) or its owner's from the store,
+            // never the starter's. The function runner replaces `getSession` when
+            // it refreshes live scopes.
+            getSession: (() =>
+              session ??
+              getSingletonServices()?.sessionStore?.get(
+                ownerId
+              )) as unknown as PikkuRawWire['getSession'],
+            setSession: undefined,
+            setInitialSession: undefined,
+            clearSession: undefined,
+            hasSessionChanged: undefined,
+          }
+        : {}),
+      ...(run?.wire?.pikkuUserId ? { pikkuUserId: run.wire.pikkuUserId } : {}),
+      ...(compensatingFor
+        ? {
+            workflow: {
+              ...service.createWorkflowWire(
+                run?.workflow ?? '',
+                runId,
+                rpcService
+              ),
+              compensatingFor,
+            },
+          }
+        : {}),
+      ...(nodeWire
+        ? {
+            flow: nodeWire.flow,
+            workflow: service.createWorkflowWire(
+              graphNode!.graphName,
               runId,
               rpcService
             ),
-            compensatingFor,
-          },
-        }
-      : {}),
-    ...(nodeWire
-      ? {
-          flow: nodeWire.flow,
-          workflow: service.createWorkflowWire(
-            graphNode!.graphName,
-            runId,
-            rpcService
-          ),
-        }
-      : {
-          workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
-        }),
-  })
+          }
+        : {
+            workflowStep: buildWorkflowStepWire(runId, stepName, stepState),
+          }),
+    })
+  )
   await nodeWire?.recordBranch(stepState.stepId)
   return result
 }

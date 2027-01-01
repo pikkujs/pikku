@@ -83,6 +83,13 @@ export type WireAddonConfig = {
   credentialGrants?: string[]
   /** Variables this instance may read on top of the ones it declared. */
   variableGrants?: string[]
+  /**
+   * Functions this instance may run as steps of a workflow that calls it, on top
+   * of its own and those of the addons in `uses`: `'chargeCustomer'` for one of
+   * the app, `'mail:send'` for one of an addon as it is wired here.
+   * `flow:fanout` needs the function it runs for every item.
+   */
+  functionGrants?: string[]
   /** Hands over the whole `VariablesService` unscoped. The value is the reason, recorded in the deploy manifest. */
   globalVariables?: string
   /** Hands over the whole `SecretService` unscoped. The value is the reason, recorded in the deploy manifest. */
@@ -141,9 +148,8 @@ export const wireAddon = (config: WireAddonConfig): void => {
     ...(config.credentialGrants
       ? { credentialGrants: config.credentialGrants }
       : {}),
-    ...(config.variableGrants
-      ? { variableGrants: config.variableGrants }
-      : {}),
+    ...(config.variableGrants ? { variableGrants: config.variableGrants } : {}),
+    ...(config.functionGrants ? { functionGrants: config.functionGrants } : {}),
     ...(config.globalVariables
       ? { globalVariables: config.globalVariables }
       : {}),

@@ -27,6 +27,11 @@ theLoop: {
 }
 ```
 
+The addon may only run functions the app lends it. Unless `child` is a `flow:` function,
+add it to `scaffold.flow` in `pikku.config.json`:
+`{ "functionGrants": ["<childRpc-or-subGraph>"] }`. If the project wires the addon itself,
+add `functionGrants` to that `wireAddon` instead. Without it the step fails with a 403.
+
 Inside `childInput`, references rebind to the current element: the body's `$json` /
 predecessor and any `$('<loop node>')` become `$item`.
 

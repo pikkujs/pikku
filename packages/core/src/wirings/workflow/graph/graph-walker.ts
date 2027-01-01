@@ -107,6 +107,11 @@ export const walkGraph = async (
   const entryNodeIds = startNode ? [startNode] : (meta.entryNodeIds ?? [])
   validateGraphReferences(graphName, nodes, entryNodeIds)
 
+  // A bare name in an addon's graph is the addon's own, as in its DSL workflows.
+  const addon = graphName.slice(0, Math.max(graphName.indexOf(':'), 0))
+  const stepName = <Name extends string | undefined>(name: Name) =>
+    addon && name && !name.includes(':') ? `${addon}:${name}` : name
+
   const instances: Instance[] = []
   const results = new Map<string, unknown>()
   const failures = new Map<string, unknown>()
@@ -201,7 +206,7 @@ export const walkGraph = async (
       await prepareFire(service, runId, fire, node)
       return service.graphStep(runId, rpcService, {
         stepName: fire.instanceKey,
-        rpcName: node.rpcName,
+        rpcName: stepName(node.rpcName),
         data,
         options: {
           retries: node.retries,

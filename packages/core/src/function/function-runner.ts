@@ -1,3 +1,4 @@
+import { limitWorkflowOnWire } from '../wirings/addon/addon-workflow.js'
 import {
   appViewOfWire,
   setCredentialWireProps,
@@ -560,6 +561,18 @@ export const runPikkuFunc = async <In = any, Out = any>(
   // The rpc that came with the wire calls as whoever called the addon.
   // knowledge: decisions/security/an-addon-may-reach-only-itself-and-the-addons-it-uses.md
   if (funcPackageName) installRpc()
+  // Not put back after the call: an addon that kept the wire would have all of it.
+  // A scenario's step is a test and drives the scenario it is part of.
+  if (
+    funcPackageName &&
+    !(wireType === 'workflow' && 'scenarioStep' in invocationWire)
+  ) {
+    limitWorkflowOnWire(
+      invocationWire,
+      funcPackageName,
+      addonNamespace ?? undefined
+    )
+  }
 
   let functionDurationMs: number | undefined
 
