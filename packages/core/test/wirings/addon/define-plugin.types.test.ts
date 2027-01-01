@@ -941,3 +941,4 @@ const _both: StudioAction = { run: 'save', state: {}, label: 'save' }
 const _neither: StudioAction = { label: 'nothing' }
 // @ts-expect-error a state runs nothing, so there is nothing to confirm
 const _destroy: StudioAction = { state: {}, label: 'x', destructive: true }
+void [_stateAction, _both, _neither, _destroy]
