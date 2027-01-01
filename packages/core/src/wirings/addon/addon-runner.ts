@@ -58,6 +58,17 @@ const allowedNames = (
     ...Object.keys(overrides ?? {}),
   ])
 
+/** The credentials an addon may read, as it names them. */
+export const allowedCredentials = (
+  packageName: string,
+  addonInstance: AddonInstance | undefined
+): Set<string> =>
+  allowedNames(
+    Object.keys(pikkuState(packageName, 'package', 'credentialsMeta') ?? {}),
+    addonInstance?.credentialGrants,
+    addonInstance?.credentialOverrides
+  )
+
 const aliasSecretService = (
   secrets: SecretService,
   overrides: Record<string, string>
@@ -307,13 +318,7 @@ export const getOrCreatePackageSingletonServices = async (
       ...existingServices,
       credentialService: new ScopedCredentialService(
         existingServices.credentialService,
-        allowedNames(
-          Object.keys(
-            pikkuState(packageName, 'package', 'credentialsMeta') ?? {}
-          ),
-          addonInstance?.credentialGrants,
-          addonInstance?.credentialOverrides
-        )
+        allowedCredentials(packageName, addonInstance)
       ),
     }
   }

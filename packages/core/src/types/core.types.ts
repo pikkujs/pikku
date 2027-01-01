@@ -437,9 +437,9 @@ export type PikkuWire<
 > = {
   /** Always present — lazily initialised on first access for every function invocation */
   rpc: TypedRPC
-  /** Get a single credential by name — lazy-loads from CredentialService on first call, sync thereafter */
+  /** Get a single credential by name — lazy-loads from CredentialService on first call. An addon finds only those it declares or is granted */
   getCredential: GetCredential<TypedCredentials>
-  /** Get all resolved credentials — lazy-loads from CredentialService on first call, sync thereafter */
+  /** Get all credentials this function may read — lazy-loads from CredentialService on first call */
   getCredentials: () =>
     Record<string, unknown> | Promise<Record<string, unknown>>
 } & Partial<{

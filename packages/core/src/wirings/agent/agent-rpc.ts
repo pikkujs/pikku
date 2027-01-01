@@ -13,7 +13,7 @@ import {
 } from './agent-prepare.js'
 import { ForbiddenError, NotFoundError } from '../../errors/errors.js'
 import { getSingletonServices, pikkuState } from '../../pikku-state.js'
-import { mapAddonCall } from '../addon/addon-reach.js'
+import { appWireOf, mapAddonCall } from '../addon/addon-reach.js'
 import { runAgent, resumeAgentSync } from './agent-runner.js'
 import { streamAgent, resumeAgent, interruptAgent } from './agent-stream.js'
 import { wrapChannelWithAGUI } from './agent-agui.js'
@@ -93,7 +93,8 @@ export const createAgentRPC = (
 
 const agentParams = (wire: PikkuRawWire, options: AgentRPCOptions) => ({
   sessionService: options.sessionService,
-  getCredential: wire.getCredential?.bind(wire),
+  // The key the run is billed to is the user's, also when an addon starts it.
+  getCredential: appWireOf(wire).getCredential?.bind(appWireOf(wire)),
   trace: wire.trace,
 })
 

@@ -36,7 +36,8 @@ const ALLOWED: Record<string, string[]> = {
   // value import here pins the agent runtime into every deployment unit.
   rpc: ['addon'],
   messaging: ['http'],
-  mcp: ['rpc'],
+  // A tool may name one instance of an addon.
+  mcp: ['rpc', 'addon'],
   trigger: ['rpc'],
   // A workflow step is dispatched to a queue, invoked over rpc, or slept on.
   workflow: ['queue', 'rpc'],

@@ -34,8 +34,24 @@ export class PikkuCredentialWireService {
     private credentialService?: CredentialService,
     private wire?: PikkuRawWire,
     private aliases?: Record<string, string>,
-    private resolution?: CredentialResolutionConfig
+    private resolution?: CredentialResolutionConfig,
+    /** What `set` wrote. Shared by the services of one call. */
+    private assigned: Record<string, unknown> = {}
   ) {}
+
+  /** The same user's credentials under other names and rules, with what was set during the call. */
+  as(
+    aliases: Record<string, string>,
+    resolution: CredentialResolutionConfig
+  ): PikkuCredentialWireService {
+    return new PikkuCredentialWireService(
+      this.credentialService,
+      this.wire,
+      aliases,
+      resolution,
+      this.assigned
+    )
+  }
 
   private resolveName(name: string): string {
     return this.aliases?.[name] ?? name
@@ -47,20 +63,25 @@ export class PikkuCredentialWireService {
    * raw material, and storing the wrapper would make that a lie.
    */
   set(name: string, value: unknown): void {
-    this.credentials[this.resolveName(name)] = isSecretValue(value)
+    this.assigned[this.resolveName(name)] = isSecretValue(value)
       ? value.reveal()
       : value
   }
 
   get<T = unknown>(name: string): T | null | Promise<T | null> {
     const key = this.resolveName(name)
-    if (this.loaded) return (this.credentials[key] as T) ?? null
-    return this.lazyLoad().then(() => (this.credentials[key] as T) ?? null)
+    const read = () => (this.current()[key] as T) ?? null
+    return this.loaded ? read() : this.lazyLoad().then(read)
   }
 
   getAll(): Record<string, unknown> | Promise<Record<string, unknown>> {
-    if (this.loaded) return this.credentials
-    return this.lazyLoad().then(() => this.credentials)
+    if (this.loaded) return this.current()
+    return this.lazyLoad().then(() => this.current())
+  }
+
+  /** What `set` wrote goes before what was loaded, also when it came later. */
+  private current(): Record<string, unknown> {
+    return Object.assign(this.credentials, this.assigned)
   }
 
   getScoped(
@@ -68,6 +89,7 @@ export class PikkuCredentialWireService {
   ): Record<string, unknown> | Promise<Record<string, unknown>> {
     const buildScoped = () => {
       const scoped: Record<string, unknown> = {}
+      this.current()
       for (const name of allowedNames) {
         if (name in this.credentials) {
           scoped[name] = this.credentials[name]
@@ -108,9 +130,7 @@ export class PikkuCredentialWireService {
         }
       }
       await this.loadDeploymentCredentials(fetched)
-      for (const [name, value] of fetched) {
-        if (!(name in this.credentials)) this.credentials[name] = value
-      }
+      for (const [name, value] of fetched) this.credentials[name] = value
     }
     this.loaded = true
   }
@@ -139,7 +159,7 @@ export class PikkuCredentialWireService {
     if (!this.credentialService) return
 
     for (const [name, resolution] of Object.entries(resolutions)) {
-      if (resolution.mode === 'wire' || name in this.credentials) continue
+      if (resolution.mode === 'wire' || name in this.assigned) continue
 
       const value = await this.credentialService.get(name)
       if (value !== null) {
@@ -173,15 +193,31 @@ export function createWireServicesCredentialWireProps(
   }
 }
 
+/** Registered, so every copy of core finds it. */
+const SERVICE = Symbol.for('pikku.credentialWireService')
+
+/** The service behind a `getCredential` that core made. The app or a host may put its own on the wire. */
+export const credentialServiceOf = (wire: {
+  getCredential?: PikkuRawWire['getCredential'] & {
+    [SERVICE]?: () => PikkuCredentialWireService
+  }
+}): PikkuCredentialWireService | undefined => wire.getCredential?.[SERVICE]?.()
+
 /** {@link createWireServicesCredentialWireProps} over a service built the first time one of its accessors is used. */
 export function createLazyCredentialWireProps(
   create: () => PikkuCredentialWireService
 ) {
   let service: PikkuCredentialWireService | undefined
   const resolve = () => (service ??= create())
+  const getCredential: <T = unknown>(
+    name: string
+  ) => T | null | Promise<T | null> = Object.assign(
+    <T = unknown>(name: string) => resolve().get<T>(name),
+    { [SERVICE]: resolve }
+  )
   return {
     setCredential: (name: string, value: unknown) => resolve().set(name, value),
-    getCredential: <T = unknown>(name: string) => resolve().get<T>(name),
+    getCredential,
     getCredentials: () => resolve().getAll(),
   }
 }

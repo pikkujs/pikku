@@ -21,6 +21,14 @@ export const addonCallerOf = (wire: PikkuRawWire): string | undefined => {
   return name
 }
 
+/** Where an addon's wire keeps the app's. Registered, so every copy of core finds it. */
+export const APP_WIRE = Symbol.for('pikku.appWire')
+
+/** The app's wire behind the one an addon got, or the wire itself. */
+export const appWireOf = (
+  wire: PikkuRawWire & { [APP_WIRE]?: PikkuRawWire }
+): PikkuRawWire => wire[APP_WIRE] ?? wire
+
 export class AddonNotUsedError extends PikkuError {
   constructor(caller: string, target: string) {
     super(

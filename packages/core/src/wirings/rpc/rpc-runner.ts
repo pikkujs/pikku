@@ -1,3 +1,4 @@
+import { defaultPikkuUserIdResolver } from '../../services/pikku-user-id.js'
 import {
   startBoundarySpan,
   endBoundaryWhenSettled,
@@ -12,6 +13,7 @@ import {
   addonCallerOf,
   addonMayReach,
   mapAddonCall,
+  appWireOf,
 } from '../addon/addon-reach.js'
 import type {
   CoreServices,
@@ -458,7 +460,7 @@ export class ContextAwareRPCService {
   ): Promise<Out> {
     // A local function is a span of its own. Across a boundary the callee's
     // parent must be a span that exists, so that is the caller's.
-    const updatedWire: PikkuRawWire = { ...this.wire }
+    const updatedWire: PikkuRawWire = { ...appWireOf(this.wire) }
     const localWire: PikkuRawWire = { ...updatedWire, ...this.callSpan() }
 
     if (funcName.includes(':')) {
@@ -694,7 +696,7 @@ export class ContextAwareRPCService {
     const token = await resolveRemoteAddonToken(
       cfg.remoteAuth,
       this.addonCallServices,
-      this.wire,
+      appWireOf(this.wire),
       namespace
     )
 
@@ -704,7 +706,7 @@ export class ContextAwareRPCService {
     }
     if (cfg.remoteHeaders) {
       for (const [name, value] of Object.entries(
-        await cfg.remoteHeaders(this.addonCallServices, this.wire)
+        await cfg.remoteHeaders(this.addonCallServices, appWireOf(this.wire))
       )) {
         // Matched case-insensitively: `Authorization` next to `authorization`
         // would reach the host as one combined value.
@@ -774,9 +776,16 @@ export class ContextAwareRPCService {
     data: In,
     wire: PikkuRawWire
   ): Promise<Out> {
-    const mergedWire: PikkuRawWire = {
-      ...this.wire,
-      ...wire,
+    const mergedWire: PikkuRawWire = { ...appWireOf(this.wire), ...wire }
+    // Accessors made for one user do not answer for another.
+    const user = defaultPikkuUserIdResolver(mergedWire)
+    if (user && user !== defaultPikkuUserIdResolver(this.wire)) {
+      const { getCredential, getCredentials, setCredential } = wire
+      Object.assign(mergedWire, {
+        getCredential,
+        getCredentials,
+        setCredential,
+      })
     }
 
     if (rpcName.includes(':')) {

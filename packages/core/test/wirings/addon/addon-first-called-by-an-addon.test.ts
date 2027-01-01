@@ -54,7 +54,11 @@ describe('an addon called by another addon', () => {
       ),
     } as never
     pikkuState(null, 'package', 'singletonServices', app)
-    wireAddon({ name: 'caller', package: CALLER })
+    wireAddon({
+      name: 'caller',
+      package: CALLER,
+      uses: { called: 'called', keyed: 'keyed', far: 'far' },
+    })
     wireAddon({ name: 'called', package: CALLED })
     pikkuState(CALLER, 'package', 'declaredSecrets', ['CALLER_KEY'] as never)
     pikkuState(CALLED, 'package', 'declaredSecrets', ['CALLED_KEY'] as never)

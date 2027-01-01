@@ -40,6 +40,14 @@ export type PikkuAnalyticsScaffoldOptions = {
   originLock?: boolean
 }
 
+export type PikkuFlowScaffoldOptions = {
+  /**
+   * The functions `flow:fanout` may run for an item, as `wireAddon`'s
+   * `functionGrants` takes them. Defaults to none.
+   */
+  functionGrants?: string[]
+}
+
 export type PikkuCorsScaffoldOptions = {
   /**
    * The dev server port used for the localhost fallbacks when `CORS_ORIGINS`
@@ -975,7 +983,7 @@ export type PikkuCLIInput = {
     permissionDir?: string
     pikkuDir?: string
     /** Wire the Pikku addon-flow package so pikkuFlow can reference its native transforms like flow:editFields. */
-    flow?: boolean
+    flow?: boolean | PikkuFlowScaffoldOptions
     rpc?: PikkuScaffoldFeature
     /**
      * A typed `POST /analytics` ingest, validated against the events the app
