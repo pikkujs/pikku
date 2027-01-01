@@ -154,15 +154,15 @@ describe('merging a changeset that committed scratch output', () => {
   test('a compare report the branch committed does not stop the merge when the checkout holds one untracked', async () => {
     const dir = await repo()
     const tree = await addChangesetWorktree('Clone home', { cwd: dir })
-    const report = join('artifacts', 'compare', 'app', 'report.json')
-    await mkdir(join(tree, 'artifacts', 'compare', 'app'), {
+    const report = join('assets', 'compare', 'app', 'report.json')
+    await mkdir(join(tree, 'assets', 'compare', 'app'), {
       recursive: true,
     })
     await writeFile(join(tree, report), '{"branch":true}')
     await writeFile(join(tree, 'home.tsx'), 'export const home = 1\n')
     await git(['add', '.'], tree)
     await git([...ID, 'commit', '-q', '-m', '#1 Clone home'], tree)
-    await mkdir(join(dir, 'artifacts', 'compare', 'app'), {
+    await mkdir(join(dir, 'assets', 'compare', 'app'), {
       recursive: true,
     })
     await writeFile(join(dir, report), '{"main":true}')
@@ -213,7 +213,7 @@ describe('merging a changeset that committed scratch output', () => {
     await writeFile(join(dir, 'pikku.config.json'), '{}\n')
     await git(['add', '.'], dir)
     await git([...ID, 'commit', '-q', '-m', 'config'], dir)
-    const site = join('artifacts', 'references', 'example.com')
+    const site = join('assets', 'references', 'example.com')
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 255, 254, 10])
     const write = async (root: string, name: string, body: Buffer | string) => {
       await mkdir(join(root, site), { recursive: true })

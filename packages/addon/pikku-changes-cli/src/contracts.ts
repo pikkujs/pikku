@@ -186,7 +186,7 @@ export const changesCommands = defineCLICommands({
       locale: { description: 'Locale it was seen in, e.g. de' },
       specialist: {
         description:
-          'The one specialist that builds this: build, frontend, artifacts, knowledge or emails. Left out, it is inferred from the words, falling back to build',
+          'The one specialist that builds this: build, frontend, assets, knowledge or emails. Left out, it is inferred from the words, falling back to build',
       },
       dependsOn: {
         description:

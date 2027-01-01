@@ -63,7 +63,8 @@ export const serializeAddonsMeta = (
  * leaving the resolver to fall back to Node's per-package `imports`.
  */
 export const serializeAddonInstallTypes = (
-  addonFunctionNames: Record<string, string[]> = {}
+  addonFunctionNames: Record<string, string[]> = {},
+  registrations: Record<string, Record<string, string[]>> = {}
 ) => {
   const packages = Object.entries(addonFunctionNames).filter(
     ([, names]) => names.length > 0
@@ -71,7 +72,8 @@ export const serializeAddonInstallTypes = (
 
   // Nothing installed yet — the bootstrap run writes this before any addon's
   // metadata has been read, and a project with no addons never gets more.
-  if (packages.length === 0) {
+  const targets = Object.entries(registrations)
+  if (packages.length === 0 && !targets.length) {
     return `/**
  * Installing an addon into this application
  */
@@ -79,6 +81,17 @@ export const serializeAddonInstallTypes = (
 export { wireAddon, wireRemoteAddon } from '@pikku/core/addon'
 `
   }
+
+  const providers = targets
+    .map(([owner, factories]) => {
+      const fields = Object.entries(factories).map(([factory, names]) => {
+        const allowed =
+          names.map((name) => JSON.stringify(name)).join(' | ') || 'never'
+        return `    ${JSON.stringify(factory)}?: readonly (${allowed})[]`
+      })
+      return `  ${JSON.stringify(owner)}: {\n${fields.join('\n')}\n  }`
+    })
+    .join('\n')
 
   const entries = packages
     .map(
@@ -103,6 +116,10 @@ type AddonFunctions = {
 ${entries}
 }
 
+type AddonRegistrations = {
+${providers}
+}
+
 type AddonFunctionName<Package extends string> =
   Package extends keyof AddonFunctions ? AddonFunctions[Package] : string
 
@@ -117,8 +134,9 @@ type AddonFunctionName<Package extends string> =
  * @example snippet: addonWiring
  */
 export const wireAddon = <Package extends string>(
-  config: Omit<WireAddonConfig, 'package' | 'mcp' | 'expose'> & {
+  config: Omit<WireAddonConfig, 'package' | 'mcp' | 'expose' | 'registrations'> & {
     package: Package
+    registrations?: Package extends keyof AddonRegistrations ? AddonRegistrations[Package] : never
     mcp?: boolean | AddonFunctionName<Package>[]
     expose?: boolean | AddonFunctionName<Package>[]
   }

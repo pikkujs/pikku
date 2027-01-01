@@ -7,7 +7,7 @@ description: >-
 # Working a changes queue
 
 **If the request is a brief to plan (an app or feature to build), your whole job is one
-`pikku changes file --plan artifacts/plan.json`, then one closing message listing what you filed. A brief that names an
+`pikku changes file --plan assets/plan.json`, then one closing message listing what you filed. A brief that names an
 existing site comes with the site study first: its capture and notes (`pikku-site-archaeology`) are part of this turn,
 and when the study finds the site's own sub-domains or sibling apps, or payments the site takes, its one question about
 them comes before the file.
@@ -35,7 +35,7 @@ changeset needs to know goes in a commit or a `reply`.
 its notes, as that skill's planning reference says. For any other brief, file from the brief alone.
 Do not read the project, other skills or the knowledge notes first: the plan
 says what each piece does for the person, and the agent that builds it reads the code. Write the whole
-plan as one JSON file and file it in one call: `pikku changes file --plan artifacts/plan.json` (`--plan -` reads stdin).
+plan as one JSON file and file it in one call: `pikku changes file --plan assets/plan.json` (`--plan -` reads stdin).
 
 Each change is one a person could check, and its body says what they see or do when it is done
 ("Done when you can ..."). Plan in verticals: the first change is the data, and declares the

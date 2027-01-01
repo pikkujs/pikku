@@ -1,3 +1,4 @@
+import { defaultPikkuUserIdResolver } from '../../services/pikku-user-id.js'
 import {
   startBoundarySpan,
   endBoundaryWhenSettled,
@@ -12,6 +13,7 @@ import {
   addonCallerOf,
   addonMayReach,
   mapAddonCall,
+  appWireOf,
 } from '../addon/addon-reach.js'
 import type {
   CoreServices,
@@ -458,7 +460,7 @@ export class ContextAwareRPCService {
   ): Promise<Out> {
     // A local function is a span of its own. Across a boundary the callee's
     // parent must be a span that exists, so that is the caller's.
-    const updatedWire: PikkuRawWire = { ...this.wire }
+    const updatedWire: PikkuRawWire = { ...appWireOf(this.wire) }
     const localWire: PikkuRawWire = { ...updatedWire, ...this.callSpan() }
 
     if (funcName.includes(':')) {
@@ -516,6 +518,19 @@ export class ContextAwareRPCService {
   /** The services' logger, on the trace of the wire this service belongs to. */
   private get logger() {
     return tracedLogger(this.services.logger, this.wire.traceId)
+  }
+
+  /**
+   * What a call into an addon is made with. From inside another addon that is
+   * the app's services too: the caller's own are limited to what it may read,
+   * and the addon called would keep them.
+   * knowledge: decisions/internals/an-addon-calls-another-with-the-apps-services.md
+   */
+  private get addonCallServices(): CoreServices {
+    const app = this.packageName
+      ? pikkuState(null, 'package', 'singletonServices')
+      : undefined
+    return app ?? this.services
   }
 
   private mapUsedAddon(funcName: string): string {
@@ -640,7 +655,7 @@ export class ContextAwareRPCService {
       addonCall.pikkuFuncId,
       {
         auth: addonCall.auth,
-        singletonServices: this.services,
+        singletonServices: this.addonCallServices,
         data: () => data,
         wire,
         packageName: addonCall.packageName,
@@ -659,7 +674,7 @@ export class ContextAwareRPCService {
   ): Promise<Out> {
     const serverUrl =
       typeof cfg.serverUrl === 'function'
-        ? await cfg.serverUrl(this.services)
+        ? await cfg.serverUrl(this.addonCallServices)
         : cfg.serverUrl
     if (!serverUrl) {
       throw new RemoteAddonConfigError(namespace, 'serverUrl resolved empty')
@@ -680,8 +695,8 @@ export class ContextAwareRPCService {
       : versionedFn
     const token = await resolveRemoteAddonToken(
       cfg.remoteAuth,
-      this.services,
-      this.wire,
+      this.addonCallServices,
+      appWireOf(this.wire),
       namespace
     )
 
@@ -691,7 +706,7 @@ export class ContextAwareRPCService {
     }
     if (cfg.remoteHeaders) {
       for (const [name, value] of Object.entries(
-        await cfg.remoteHeaders(this.services, this.wire)
+        await cfg.remoteHeaders(this.addonCallServices, appWireOf(this.wire))
       )) {
         // Matched case-insensitively: `Authorization` next to `authorization`
         // would reach the host as one combined value.
@@ -761,9 +776,16 @@ export class ContextAwareRPCService {
     data: In,
     wire: PikkuRawWire
   ): Promise<Out> {
-    const mergedWire: PikkuRawWire = {
-      ...this.wire,
-      ...wire,
+    const mergedWire: PikkuRawWire = { ...appWireOf(this.wire), ...wire }
+    // Accessors made for one user do not answer for another.
+    const user = defaultPikkuUserIdResolver(mergedWire)
+    if (user && user !== defaultPikkuUserIdResolver(this.wire)) {
+      const { getCredential, getCredentials, setCredential } = wire
+      Object.assign(mergedWire, {
+        getCredential,
+        getCredentials,
+        setCredential,
+      })
     }
 
     if (rpcName.includes(':')) {

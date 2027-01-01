@@ -127,6 +127,9 @@ export interface PikkuPackageState {
         /** Per-instance name-aliases: logical name the addon reads -> actual project variable name */
         variableOverrides?: Record<string, string>
         variableGrants?: string[]
+        /** Functions this instance may run as steps of a workflow that calls it */
+        functionGrants?: string[]
+        registrations?: Record<string, readonly string[]>
         globalVariables?: string
         /** Per-instance name-aliases: logical name the addon reads -> actual project credential name */
         credentialOverrides?: CredentialOverrides
@@ -288,6 +291,17 @@ export interface PikkuPackageState {
     /** Adds the named services an addon declares to the services its functions
      *  get, over the providers the app supplies. Emitted by the CLI. */
     bindNamedServices: NamedServiceBinders | null
+    /** Published by the addon's generated package bootstrap. Only the
+     * definition's owner chooses the destination service. */
+    primitives: {
+      targets: Record<string, { module: string; service: string }>
+      registrations: readonly {
+        module: string
+        export: string
+        name: string
+        load: () => Promise<{ name: string }>
+      }[]
+    } | null
     /** The secret keys this package is allowed to read, emitted by the CLI from
      *  what the package declares and is seen to read. `null` when the package
      *  was never analysed, which scopes it to nothing. */

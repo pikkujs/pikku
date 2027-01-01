@@ -1,3 +1,4 @@
+import { assertSessionIdentity } from '../services/user-session-service.js'
 import {
   InvalidSessionError,
   ServiceUnavailableError,
@@ -104,6 +105,7 @@ export const authBearer = pikkuMiddlewareFactory<{
         }
 
         if (userSession) {
+          assertSessionIdentity(userSession)
           setInitialSession?.(userSession)
         }
       }

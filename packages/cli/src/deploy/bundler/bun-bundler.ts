@@ -13,6 +13,7 @@ import { basename, dirname, join } from 'node:path'
 
 import { BaseBundler } from './bundler.js'
 import type { CompileInput, CompileResult } from './bundler.interface.js'
+import { compileInOwnProcess } from './compile-in-own-process.js'
 
 /**
  * Minimal typing for the subset of Bun's bundler API used here. The CLI does not
@@ -69,6 +70,7 @@ interface BunBuildApi {
     metafile?: boolean
     splitting?: boolean
     conditions?: string[]
+    tsconfig?: string
     naming?: { entry?: string; chunk?: string }
     plugins?: BunPlugin[]
   }): Promise<BunBuildResult>
@@ -147,7 +149,7 @@ function createBunResolvePlugin(opts: {
           return
         }
         // Builtin alias (e.g. crypto → node:crypto).
-        if (aliases && aliases[path]) path = aliases[path]
+        if (aliases?.[path]) path = aliases[path]
         // Dead/stubbed modules → empty module.
         if (stubPatterns.some((re) => re.test(path))) {
           return { path, namespace: 'pikku-stub' }
@@ -198,6 +200,7 @@ export const nameEntryOutput = (
 
 export class BunBundler extends BaseBundler {
   async compile(input: CompileInput): Promise<CompileResult> {
+    if (input.ownProcess) return compileInOwnProcess(input)
     const captured = new Set<string>()
     const result = await getBun().build({
       entrypoints: [input.entryPath],
@@ -220,6 +223,7 @@ export class BunBundler extends BaseBundler {
       banner: input.bannerJs,
       external: input.externals,
       conditions: input.conditions,
+      ...(input.tsconfig ? { tsconfig: input.tsconfig } : {}),
       metafile: input.emitMetafile,
       ...(input.splitting
         ? {

@@ -5,7 +5,7 @@ import {
 } from './services.js'
 import '../.pikku/pikku-bootstrap.gen.js'
 
-import { testHTTPWiring } from './functions/http.assert.js'
+import { testHTTPWiring, testSessionIdentity } from './functions/http.assert.js'
 import {
   testMCPToolWiring,
   testMCPResourceWiring,
@@ -66,6 +66,7 @@ async function main(): Promise<void> {
     const priorityPassed = await testPriorityWiring(singletonServices)
 
     // Test HTTP endpoints
+    await testSessionIdentity()
     const httpTest1Passed = await testHTTPWiring(
       '/api/test',
       [

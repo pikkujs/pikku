@@ -359,3 +359,45 @@ test('a system keeps its words in the world, also through an addon', () => {
     f.close()
   }
 })
+
+test('service values keep their export and owner without becoming systems', () => {
+  const f = fixture()
+  try {
+    const definition = `
+      import {definePrimitive} from '@pikku/core/primitive'
+      export const defineDetector = definePrimitive({
+        kind:'detector', schema:Config, subpath:'./detectors',
+        register:{service:'detectors'}
+      })
+    `
+    f.install(f.inspect(definition))
+    const source = `
+      import {defineDetector as declare} from '@test/knowledge/detectors'
+      import {defineDetector as wrong} from '@test/knowledge'
+      export const ignored = wrong({name:'iban'})
+      export const bank = declare({name:'iban', detect:scan})
+    `
+    const meta = f.inspect(source)!
+    assert.deepEqual(Object.keys(meta.declarations), [])
+    assert.deepEqual(Object.keys(meta.registrations!), ['bank'])
+    assert.equal(meta.registrations!.bank.file, 'src.ts')
+    assert.deepEqual(meta.registrations!.bank.origin, {
+      module: '@test/knowledge/detectors',
+      export: 'defineDetector',
+    })
+    assert.equal(meta.worldSystems, undefined)
+    assert.throws(
+      () => f.inspect(source + "export const next = declare({name:'iban'})"),
+      /Duplicate registration/
+    )
+    assert.throws(
+      () => f.inspect(source.replace("name:'iban',", 'name:dynamic,')),
+      /literal name/
+    )
+    assert.throws(() =>
+      f.inspect(definition.replace('register:', 'map:{}, register:'))
+    )
+  } finally {
+    f.close()
+  }
+})

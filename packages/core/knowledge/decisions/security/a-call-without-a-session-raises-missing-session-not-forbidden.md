@@ -7,14 +7,17 @@ tags: core, errors, sessions, scopes
 
 # A call without a session raises MissingSessionError, and a missing scope raises MissingScopeError
 
-`resolveSession` in `packages/core/src/function/function-runner.ts` (line 64) loads a stored session when there is a user id. It throws nothing.
+A caller may have no session. Once a provider supplies one, the caller needs a stable identity before the runner can evaluate grants, load user data or attribute an action. A session with scopes alone leaves those operations without an owner. A service account supplies its own user ID. A tenant, login ID or account name cannot substitute for it.
 
-The refusal is in `executeFunction`. A sessionless function requires a session only when its wiring, its own config, or the addon says `auth: true` (`function-runner.ts:385-395`). That refusal throws `MissingSessionError` (`function-runner.ts:392`). A `pikkuFunc` with no session throws the same error unconditionally (`function-runner.ts:402`). The class is at `packages/core/src/errors/errors.ts:36`.
+A missing required session raises `MissingSessionError`. A malformed session raises `InvalidSessionError` even on a sessionless function. Both answer 401. Authentication middleware can leave a request anonymous when it finds no usable login cookie. A sessionless function may then run anonymously.
 
-Scope checks use a different error. `verifyScopes` throws `MissingScopeError` (`packages/core/src/scopes.ts:84-86`, class at `packages/core/src/errors/errors.ts:118`).
+Scope checks raise `MissingScopeError`. Permission checks raise `ForbiddenError`. Both decisions depend on the operation being requested. Neither should have to establish the caller's identity.
 
-Permission checks use `ForbiddenError` with the message `Permission denied` (`packages/core/src/permissions.ts:155`, `:166`, class at `packages/core/src/errors/errors.ts:57`).
-
-So the three refusals are distinct: no login, a missing scope, and a failed permission function.
-
-**What this rules out:** reporting a call with no session as a `ForbiddenError`, and reading a `ForbiddenError` from the runner as proof that a session exists but lacks a grant.
+```decision
+chosen: Every supplied session identifies its caller with a non-blank string userId.
+rules-out:
+  - Treating a role or a scope as a complete session
+  - Inferring human identity or organization membership from a user ID
+  - Reporting missing authentication as a failed permission
+because: A stable identity lets handlers and audit records agree on who acted, including scheduled callers.
+```

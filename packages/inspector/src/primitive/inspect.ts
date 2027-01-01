@@ -2,14 +2,10 @@ import { worldInspector } from './worlds.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 import { Lang, parse } from '@ast-grep/napi'
-import {
-  addonResolutionDirs,
-  createAddonResolver,
-} from '../utils/addon-resolution.js'
-import { PRIMITIVE_FILE } from './path.js'
+import { addonResolutionDirs } from '../utils/addon-resolution.js'
+import { loadDefinitions, type PrimitivePackage } from './load.js'
 import {
   instantiate,
-  manifest,
   primitive,
   system,
   type PrimitiveMetadata,
@@ -26,33 +22,16 @@ import {
 
 const CORE = '@pikku/core/primitive'
 type Definitions = PrimitiveMetadata['primitives']
-type Package = Pick<PrimitiveMetadata, 'primitives' | 'worldSystems'>
-function loadDefinitions(dirs: string[], pkg: string): Package | undefined {
-  let path: string
-  try {
-    path = createAddonResolver(dirs).resolve(`${pkg}/.pikku/${PRIMITIVE_FILE}`)
-  } catch (error) {
-    if (
-      ['MODULE_NOT_FOUND', 'ERR_PACKAGE_PATH_NOT_EXPORTED'].includes(
-        (error as NodeJS.ErrnoException).code ?? ''
-      )
-    )
-      return
-    throw error
-  }
-  const parsed = manifest.parse(JSON.parse(readFileSync(path, 'utf8')))
-  if (Object.keys(parsed.primitives).length || parsed.worldSystems)
-    return parsed
-}
-
 export function inspectPrimitives(
   rootDir: string,
   files: string[]
 ): PrimitiveMetadata | undefined {
-  const cache = new Map<string, Package | undefined>()
+  const cache = new Map<string, PrimitivePackage | undefined>()
   const composition = worldInspector()
   const primitives: Definitions = Object.create(null)
   const declarations: PrimitiveMetadata['declarations'] = Object.create(null)
+  const registrations: NonNullable<PrimitiveMetadata['registrations']> =
+    Object.create(null)
   const worlds: NonNullable<PrimitiveMetadata['worlds']> = Object.create(null)
   for (const file of new Set(files)) {
     if (file.endsWith('.d.ts') || !existsSync(file)) continue
@@ -154,6 +133,7 @@ export function inspectPrimitives(
             !id ||
             variable.field('name')?.kind() !== 'identifier' ||
             id === '__proto__' ||
+            Object.hasOwn(registrations, id) ||
             (!isGroup &&
               Object.hasOwn(
                 isFactory ? primitives : isWorld ? worlds : declarations,
@@ -186,6 +166,10 @@ export function inspectPrimitives(
           }
           const config = read(args[0], ref) as Record<string, unknown>
           if (isFactory) {
+            if (Object.hasOwn(config, 'register')) {
+              primitives[id] = primitive.parse(config)
+              continue
+            }
             const target = config.extends as Ref | undefined
             if (target?.module !== CORE || target.export !== 'defineSystem')
               throw new Error('Expected defineSystem from ' + CORE)
@@ -201,6 +185,29 @@ export function inspectPrimitives(
               system: system.parse(config),
             }
           } else if (definition) {
+            if ('register' in definition) {
+              const name = config.name
+              if (typeof name !== 'string' || !name.trim())
+                throw new Error(`Expected a literal name for ${id}`)
+              if (
+                Object.values(registrations).some(
+                  (r) =>
+                    r.origin.module === origin.module &&
+                    r.origin.export === origin.export &&
+                    r.config.name === name
+                )
+              )
+                throw new Error(
+                  `Duplicate registration ${origin.export}: ${name}`
+                )
+              registrations[id] = {
+                kind: definition.kind,
+                origin,
+                file: local,
+                config: { ...config, name },
+              }
+              continue
+            }
             declarations[id] = instantiate(origin, definition, config)
           }
           if (!isFactory) {
@@ -221,6 +228,7 @@ export function inspectPrimitives(
   if (
     Object.keys(primitives).length ||
     Object.keys(declarations).length ||
+    Object.keys(registrations).length ||
     hasWorlds ||
     composed.worldSystems ||
     composed.world
@@ -229,6 +237,7 @@ export function inspectPrimitives(
       version: 1,
       primitives,
       declarations,
+      ...(Object.keys(registrations).length && { registrations }),
       ...composed,
       ...(hasWorlds && { worlds }),
     }

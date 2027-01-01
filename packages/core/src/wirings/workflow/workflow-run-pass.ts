@@ -67,8 +67,8 @@ export const dslPassBody =
       )
     }
     return runPikkuFuncWithBody(
-      (_services, data, funcWire) =>
-        runCompiledWorkflow(workflowMeta, data, funcWire.workflow, pkgName),
+      (_services, data) =>
+        runCompiledWorkflow(workflowMeta, data, wire.workflow!, pkgName),
       'workflow',
       workflowMeta.name,
       workflowMeta.pikkuFuncId,

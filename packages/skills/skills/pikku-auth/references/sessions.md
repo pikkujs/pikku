@@ -8,6 +8,12 @@
 
 ## Session Management
 
+Every Pikku session needs a non-blank string `userId` from the verified caller.
+Keep `orgId` optional. A service account uses its own ID and can also carry its
+logical `serviceAccount` name. A user ID alone does not prove a human login.
+For anonymous calls leave the session absent. When mapping a key, token or
+stored session, reject an unresolved identity before calling a session setter.
+
 `session`, `setSession` and `clearSession` live on the **wire** — the function's
 third argument — not on services. `setSession`/`clearSession` may be async
 (cookie and session-store backends write on the way out), so await them.

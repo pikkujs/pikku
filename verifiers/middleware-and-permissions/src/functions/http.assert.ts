@@ -1,6 +1,18 @@
+import assert from 'node:assert/strict'
 import { fetch } from '@pikku/core/http'
 import { assertMiddlewareAndPermissions } from '../assert-combined.js'
 import type { ExpectedEvent } from '../assert-combined.js'
+
+export async function testSessionIdentity(): Promise<void> {
+  const request = (userId: string) =>
+    fetch(
+      new Request('http://localhost/api/test', {
+        headers: { 'x-test-user-id': userId },
+      })
+    )
+  assert.equal((await request('')).status, 401)
+  assert.equal((await request('test-user-123')).status, 200)
+}
 
 /**
  * Test HTTP endpoint middleware and permission execution

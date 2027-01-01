@@ -27,7 +27,7 @@ import { HarnessInfraError, runCli } from '@pikku/harness/engine'
 
 /**
  * The page gate on `pikku changes done`. A project rebuilt from a captured
- * original keeps its reference in `artifacts/references/<site>/`; a change
+ * original keeps its reference in `assets/references/<site>/`; a change
  * that touched one of the frontend's pages is not done until
  * `pikku ui pages compare` has photographed those pages at HEAD and each is
  * within the threshold of the original. Prompt text asking a model to compare
@@ -168,7 +168,7 @@ interface Report {
   rows?: CompareRow[]
 }
 
-/** Each `artifacts/references/<site>/` holding at least one `<id>-<width>` screenshot. */
+/** Each `assets/references/<site>/` holding at least one `<id>-<width>` screenshot. */
 export function referenceSites(top: string): Site[] {
   return readSites(top, readReference)
 }
@@ -296,7 +296,7 @@ export async function checkPageGate({
         `${label} is refused: the app shows the original's screenshots as its pages.`,
         ...cheats.slice(0, 10).map((line) => `  ${line}`),
         cheats.length > 10 ? `  … and ${cheats.length - 10} more` : '',
-        "The screenshots are the answer key, not material. Build each page from the original's text (as i18n messages), its pictures (artifacts/references/<site>/pictures/), its colours, fonts and layout (the .style.json and .layout.json files). Delete these files and build the page.",
+        "The screenshots are the answer key, not material. Build each page from the original's text (as i18n messages), its pictures (assets/references/<site>/pictures/), its colours, fonts and layout (the .style.json and .layout.json files). Delete these files and build the page.",
       ]
         .filter(Boolean)
         .join('\n'),
@@ -377,7 +377,7 @@ export async function checkPageGate({
       message: `${label} touched pages of a site rebuilt from an original (${touched.map((p) => p.path).join(', ')}), and it is done only when they are compared with a capture of the original.\n${problem}\nThen build the pages from that capture: its <page>.json, its style.json colours and fonts, and its pictures. Compare, commit, and run done again.`,
     }
 
-  // where pages compare writes (artifacts/compare/<app>), and where it
+  // where pages compare writes (assets/compare/<app>), and where it
   // wrote before (.pikku/pages/compare/<app>); the newest report wins
   const reportPaths = (app: string) => [
     ...new Set([

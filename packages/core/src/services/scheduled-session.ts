@@ -3,6 +3,7 @@ import type {
   CoreUserSession,
 } from '../types/core.types.js'
 import { MissingSessionError } from '../errors/errors.js'
+import { hasSessionIdentity } from './user-session-service.js'
 import { pikkuState } from '../pikku-state.js'
 
 /** A schedule selects a name once. Durable work resolves the same stage user by id. */
@@ -25,7 +26,7 @@ export async function scheduledSession(
   const name = typeof schedule === 'string' ? schedule : await schedule()
   const meta = schedules[name]
   if (
-    !identity.userId ||
+    !hasSessionIdentity(identity) ||
     (typeof owner === 'string'
       ? identity.name !== owner
       : identity.userId !== owner.userId) ||

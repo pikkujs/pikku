@@ -40,7 +40,7 @@ const sortByPriority = (
  * within a priority), and returns `main`'s result. A middleware that does not
  * call `next` stops the chain: `main` is never run and the result is
  * `undefined`. `servicesFor` picks the services one middleware is handed;
- * without it every middleware gets `services`.
+ * without it every middleware gets `services`. `wireFor` does so for the wire.
  * @internal
  */
 export const runMiddleware = async <
@@ -50,7 +50,8 @@ export const runMiddleware = async <
   wire: Parameters<Middleware>[1],
   middlewares: readonly Middleware[],
   main?: () => Promise<unknown>,
-  servicesFor?: (middleware: Middleware) => Parameters<Middleware>[0]
+  servicesFor?: (middleware: Middleware) => Parameters<Middleware>[0],
+  wireFor?: (middleware: Middleware) => Parameters<Middleware>[1]
 ): Promise<unknown> => {
   const sorted = isSortedByPriority(middlewares)
     ? middlewares
@@ -63,7 +64,7 @@ export const runMiddleware = async <
       const middleware = sorted[index]!
       return await middleware(
         servicesFor ? servicesFor(middleware) : services,
-        wire,
+        wireFor ? wireFor(middleware) : wire,
         () => dispatch(index + 1)
       )
     } else if (main) {
@@ -124,6 +125,28 @@ export const addGlobalMiddleware = <
     ...(middleware as CorePikkuMiddleware[])
   )
   return middleware
+}
+
+/**
+ * The wire each middleware around an addon's function is handed: the addon's for
+ * `own` and what its package registered, and the application's for the rest.
+ * @internal
+ */
+export const wireForAddonMiddleware = <Wire>(
+  packageName: string,
+  own: readonly CorePikkuMiddleware[] | undefined,
+  addonWire: Wire,
+  appWire: Wire
+): ((middleware: CorePikkuMiddleware) => Wire) => {
+  const group = (name: 'httpGroup' | 'tagGroup') =>
+    Object.values(pikkuState(packageName, 'middleware', name)).flat()
+  const addons = new Set<unknown>([
+    ...(own ?? []),
+    ...pikkuState(packageName, 'middleware', 'global'),
+    ...group('httpGroup'),
+    ...group('tagGroup'),
+  ])
+  return (middleware) => (addons.has(middleware) ? addonWire : appWire)
 }
 
 /**

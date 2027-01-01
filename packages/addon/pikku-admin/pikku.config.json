@@ -8,6 +8,7 @@
   },
   "addon": {
     "displayName": "Pikku Admin",
+    "extension": "embedded",
     "description": "Users, roles and scopes, credentials, and the audit trail",
     "categories": ["General"],
     "icon": "./pikku-admin.svg"

@@ -425,7 +425,7 @@ describe('changes file', () => {
     const dir = await mkdtemp(join(tmpdir(), 'pikku-file-clone-'))
     execFileSync('git', ['init', '-q'], { cwd: dir })
     await writeFile(join(dir, 'pikku.config.json'), '{}')
-    await mkdir(join(dir, 'artifacts', 'references', 'example.com'), {
+    await mkdir(join(dir, 'assets', 'references', 'example.com'), {
       recursive: true,
     })
     const home = process.cwd()

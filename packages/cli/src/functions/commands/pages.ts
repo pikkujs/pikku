@@ -370,7 +370,7 @@ export const pagesCapture = pikkuSessionlessFunc({
       out ??
         join(
           findWorkspaceRoot(config.rootDir),
-          'artifacts',
+          'assets',
           'references',
           origin.host
         )

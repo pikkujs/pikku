@@ -293,6 +293,11 @@ export interface PikkuHTTPRequest<In = unknown> {
   params(): Partial<Record<string, string | string[]>>
   setParams(params: Record<string, string | string[] | undefined>): void
   query(): PikkuQuery
+  /**
+   * The address at the other end of the connection, on runtimes that can see it. Behind a proxy this is the proxy's:
+   * no header a client can write is read here.
+   */
+  remoteAddress?(): string | null
 }
 
 /** The response interface every runtime adapter implements. Methods return `this` so calls can be chained; the optional members exist only on adapters that support streaming. */

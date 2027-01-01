@@ -100,7 +100,7 @@ describe('intakeHarness', () => {
 
   test('the capture is outside what the agent may write', () => {
     const { writes } = build({})
-    assert.deepEqual(writes, ['knowledge/**', 'artifacts/plan.json'])
+    assert.deepEqual(writes, ['knowledge/**', 'assets/plan.json'])
   })
 
   test('a gate named twice is refused', () => {
@@ -119,9 +119,9 @@ describe('intakeHarness', () => {
     assert.throws(
       () =>
         build({
-          gates: [gate('fixer', { writes: ['artifacts/references/**'] })],
+          gates: [gate('fixer', { writes: ['assets/references/**'] })],
         }),
-      /Gate fixer of harness intake declares writes to artifacts\/references\/\*\*/
+      /Gate fixer of harness intake declares writes to assets\/references\/\*\*/
     )
     assert.doesNotThrow(() =>
       build({ gates: [gate('notes', { writes: ['knowledge/**'] })] })
@@ -222,9 +222,7 @@ describe('planReviewGate', () => {
       [review],
       (repo) =>
         async ({ attempt }) => {
-          await commitFile(repo, () => ({ 'artifacts/plan.json': '{}' }))(
-            attempt
-          )
+          await commitFile(repo, () => ({ 'assets/plan.json': '{}' }))(attempt)
           return { outcome: 'done' }
         },
       { planReview: async () => parsePlanReview('I am not sure') }
@@ -251,7 +249,7 @@ describe('planReviewGate', () => {
       ],
       (repo) =>
         async ({ attempt }) => {
-          await commitFile(repo, (n) => ({ 'artifacts/plan.json': `${n}` }))(
+          await commitFile(repo, (n) => ({ 'assets/plan.json': `${n}` }))(
             attempt
           )
           return { outcome: 'done' }
@@ -277,7 +275,7 @@ describe('writes', () => {
     files: (attempt: number) => Record<string, string>
   ) => {
     const repo = await throwawayRepo({
-      'artifacts/references/site/reference.json': '{}',
+      'assets/references/site/reference.json': '{}',
     })
     await gitIn(repo)(['checkout', '-q', '-b', 'changeset/test'])
     const result = await harnessRun({
@@ -309,13 +307,13 @@ describe('writes', () => {
     return result
   }
 
-  test('an agent that edits artifacts/references/** is sent back and cannot finish', async () => {
+  test('an agent that edits assets/references/** is sent back and cannot finish', async () => {
     const result = await run([], (attempt) =>
       attempt === 1
-        ? { 'artifacts/references/site/reference.json': '{"edited":true}' }
+        ? { 'assets/references/site/reference.json': '{"edited":true}' }
         : {
-            'artifacts/references/site/reference.json': '{}',
-            'artifacts/plan.json': '{}',
+            'assets/references/site/reference.json': '{}',
+            'assets/plan.json': '{}',
           }
     )
     assert.equal(result.status, 'done')
@@ -323,21 +321,21 @@ describe('writes', () => {
     assert.match(result.feedbackHistory[0]!, /writes \(1\):/)
     assert.match(
       result.feedbackHistory[0]!,
-      /artifacts\/references\/site\/reference\.json/
+      /assets\/references\/site\/reference\.json/
     )
   })
 
-  test('a gate that edits artifacts/references/** fails the write guard', async () => {
+  test('a gate that edits assets/references/** fails the write guard', async () => {
     const editing = gate('editor', {
       func: async (_services, _data, { gate: wire }) => {
         await writeFile(
-          join(wire.worktree, 'artifacts/references/site/reference.json'),
+          join(wire.worktree, 'assets/references/site/reference.json'),
           '{"edited":true}'
         )
         return []
       },
     })
-    const result = await run([editing], () => ({ 'artifacts/plan.json': '{}' }))
+    const result = await run([editing], () => ({ 'assets/plan.json': '{}' }))
     assert.equal(result.status, 'infra')
     assert.equal(result.infra?.gate, 'editor')
     assert.equal(result.infra?.kind, 'write-outside-allowlist')

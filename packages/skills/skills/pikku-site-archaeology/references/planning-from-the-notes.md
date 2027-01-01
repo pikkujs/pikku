@@ -16,8 +16,8 @@ rules of the `pikku-changes` skill, and these on top:
   listings of different kinds side by side (the same event at two venues, a festival beside regular dates), say in the
   change whether they are separate records and which field tells them apart, so the seed never merges them.
 - **Content is seeded from the capture, never typed and never seeded for development only.** The capture writes
-  `artifacts/references/<site>/seed/` (`site_page.json`, `site_block.json`, `pictures/`; the columns are in the
-  pikku-site-clone skill), and `pikku db seed --from artifacts/references/<site>/seed --tables site_page,site_block` loads it (a record whose `slug`
+  `assets/references/<site>/seed/` (`site_page.json`, `site_block.json`, `pictures/`; the columns are in the
+  pikku-site-clone skill), and `pikku db seed --from assets/references/<site>/seed --tables site_page,site_block` loads it (a record whose `slug`
   exists is skipped, never updated, so a rerun changes nothing and never overwrites an edit). No script, no app code
   and no config names it. No change writes page text into
   `db/<engine>-dev-seed.sql`, messages or components (`pikku changes done` refuses it), and no change's job is to publish
@@ -25,7 +25,7 @@ rules of the `pikku-changes` skill, and these on top:
 - **The data of a clone is more than one change.** Two, side by side, neither depending on the other:
   1. **The site's content**: the `sitePage` and `siteBlock` tables, their owner collections and the `mock: true`
      signature of the function that gives a page its content (`getPublicSitePage`). "Done when"
-     `pikku db seed --from artifacts/references/<site>/seed --tables site_page,site_block` fills an empty database with
+     `pikku db seed --from assets/references/<site>/seed --tables site_page,site_block` fills an empty database with
      every page of `content/index.json`, and running it again changes nothing.
   2. **What visitors send**: one table per form, its read-only owner collections (separate scopes for sensitive
      answers) and the `mock: true` signature of each `submit...` function.
@@ -143,7 +143,7 @@ rules of the `pikku-changes` skill, and these on top:
     plugin, never the commerce addon.
 - Moving the domain (DNS, registrar, mail records, the old host's shutdown) is the owner's operation, not app code: it is an
   "Open question: ..." in the data change, never a change of its own.
-- A clone needs its look first. The capture is already in `artifacts/references/<site>/` (with `behaviour.json`): file no
+- A clone needs its look first. The capture is already in `assets/references/<site>/` (with `behaviour.json`): file no
   capture or "complete the reference" change. A step or page the capture could not reach is an "Open question: ..." in the
   change that needs it. Then a frame change
   (`frontend`: header, footer, theme). Every page change depends on the frame change, so no page is built before the frame exists.

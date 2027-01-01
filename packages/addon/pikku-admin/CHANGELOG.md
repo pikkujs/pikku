@@ -1,5 +1,18 @@
 # @pikku/addon-admin
 
+## 0.12.31
+
+### Patch Changes
+
+- 5288b1f: Say that the admin addon only runs inside an app (`"extension": "embedded"`). It works on the secrets, credentials and files of the app around it, which an addon that runs on its own is not given.
+- Updated dependencies [efefffc]
+- Updated dependencies [a4496a7]
+- Updated dependencies [553f2ed]
+- Updated dependencies [811772b]
+- Updated dependencies [cb7c9d7]
+- Updated dependencies [f578edf]
+  - @pikku/core@0.12.182
+
 ## 0.12.30
 
 ### Patch Changes

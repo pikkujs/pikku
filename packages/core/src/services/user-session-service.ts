@@ -1,5 +1,25 @@
+import { InvalidSessionError } from '../errors/errors.js'
 import type { CoreUserSession } from '../types/core.types.js'
 import type { SessionStore } from './session-store.js'
+
+export function hasSessionIdentity(
+  session: unknown
+): session is { userId: string } {
+  return (
+    typeof session === 'object' &&
+    session !== null &&
+    !Array.isArray(session) &&
+    'userId' in session &&
+    typeof session.userId === 'string' &&
+    session.userId.trim().length > 0
+  )
+}
+
+export function assertSessionIdentity(
+  session: unknown
+): asserts session is { userId: string } {
+  if (!hasSessionIdentity(session)) throw new InvalidSessionError()
+}
 
 /**
  * Tracks the session during one invocation. Middleware sets the initial
@@ -40,6 +60,7 @@ export class PikkuSessionService<
   }
 
   public setInitial(session: UserSession) {
+    assertSessionIdentity(session)
     this.session = session
   }
 
@@ -59,15 +80,13 @@ export class PikkuSessionService<
       const { impersonated: _marker, ...rest } = session
       session = rest as UserSession
     }
+    assertSessionIdentity(session)
     this.sessionChanged = true
     this.session = session
     // A session set before anyone was resolved — the usual case for
     // middleware or a login function signing someone in — is stored under its
     // own user rather than not at all.
-    const userId = (session as { userId?: unknown } | undefined)?.userId
-    if (this.pikkuUserId === undefined && typeof userId === 'string') {
-      this.pikkuUserId = userId
-    }
+    this.pikkuUserId ??= session.userId
     if (this.sessionStore && this.pikkuUserId) {
       await this.sessionStore.set(this.pikkuUserId, session)
     }
