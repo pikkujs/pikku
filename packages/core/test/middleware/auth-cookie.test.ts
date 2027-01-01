@@ -43,6 +43,40 @@ const createMockLogger = () => {
 }
 
 describe('authCookie middleware', () => {
+  test('an identity-less cookie leaves the request anonymous', async () => {
+    const middleware = authCookie({
+      name: 'session',
+      expiresIn: '7d',
+      options: {},
+    })
+    for (const claims of [
+      { iat: 1, exp: 2 },
+      { role: 'admin' },
+      { userId: '  ' },
+    ]) {
+      const session = new PikkuSessionService()
+      let continued = false
+      await middleware(
+        {
+          jwt: { decode: async () => claims },
+          logger: createMockLogger(),
+        } as any,
+        {
+          ...createMiddlewareSessionWireProps(session),
+          http: {
+            request: createMockHTTPRequest({ session: 'token' }),
+            response: createMockHTTPResponse(),
+          },
+        } as any,
+        async () => {
+          continued = true
+        }
+      )
+      assert.equal(continued, true)
+      assert.equal(session.get(), undefined)
+    }
+  })
+
   test('should decode session from cookie on request', async () => {
     const mockUserSession: CoreUserSession = { userId: 'user123' }
     const SessionService = new PikkuSessionService<CoreUserSession>()
@@ -135,8 +169,8 @@ describe('authCookie middleware', () => {
     const SessionService = new PikkuSessionService<CoreUserSession>()
     let encodeCalled = false
     const jwtService = {
-      // A JWT of an absent session still decodes to a truthy {iat,exp} the
-      // runner accepts — so encode must never be called on logout.
+      // A JWT of an absent session still decodes to a truthy {iat,exp}.
+      // Never encode that envelope on logout.
       encode: async () => {
         encodeCalled = true
         return 'reminted-jwt'

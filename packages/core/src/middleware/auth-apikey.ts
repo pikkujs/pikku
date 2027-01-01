@@ -1,3 +1,4 @@
+import { assertSessionIdentity } from '../services/user-session-service.js'
 import {
   pikkuMiddleware,
   pikkuMiddlewareFactory,
@@ -29,6 +30,7 @@ export const authAPIKey = pikkuMiddlewareFactory<{
       if (apiKey && jwtService) {
         const userSession = await jwtService.decode(apiKey)
         if (userSession) {
+          assertSessionIdentity(userSession)
           setInitialSession?.(userSession)
         }
       }

@@ -25,6 +25,22 @@ const createMockHTTPResponse = () => ({
 })
 
 describe('authAPIKey middleware', () => {
+  test('rejects a decoded key with scopes but no identity before setting the session', async () => {
+    const middleware = authAPIKey({ source: 'header' })
+    await assert.rejects(
+      async () =>
+        middleware(
+          { jwt: { decode: async () => ({ scopes: ['read'] }) } } as any,
+          {
+            http: { request: createMockHTTPRequest({ 'x-api-key': 'test' }) },
+            setInitialSession: () => assert.fail('accepted invalid identity'),
+          } as any,
+          async () => assert.fail('continued with invalid identity')
+        ),
+      { name: 'InvalidSessionError' }
+    )
+  })
+
   test('should extract API key from x-api-key header when source is "header"', async () => {
     const mockUserSession: CoreUserSession = { userId: 'user123' }
     const SessionService = new PikkuSessionService<CoreUserSession>()

@@ -7,6 +7,14 @@ import {
   type CorePikkuPermission,
 } from '../../src/function/index.js'
 
+export const machine: CoreUserSession = {
+  userId: 'sync-id',
+  serviceAccount: 'sync',
+}
+export const callerId: string = machine.userId
+// @ts-expect-error A service account name alone cannot identify the caller.
+export const missingIdentity: CoreUserSession = { serviceAccount: 'sync' }
+
 // A factory receives a configuration object. Its guarded result can be
 // called by the runner before a session exists.
 const atMost = pikkuPermissionFactory<number>((max) =>

@@ -1,3 +1,4 @@
+import { assertSessionIdentity } from '../services/user-session-service.js'
 import { UnauthorizedError } from '../errors/errors.js'
 import { pikkuMiddleware } from './middleware-factories.js'
 import { adoptTraceparent } from '../trace.js'
@@ -101,6 +102,7 @@ export const pikkuMeshAuthMiddleware = pikkuMiddleware(
           payload.session
         )
         if (decrypted?.session && setInitialSession) {
+          assertSessionIdentity(decrypted.session)
           setInitialSession(decrypted.session)
         }
       } catch {
