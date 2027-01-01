@@ -50,10 +50,9 @@ describe('composePlatformServices', () => {
       tag: 'first',
       other: 'x:queueService',
     })
-    assert.deepStrictEqual(seen[0], {
-      logger: 'runtime',
-      queueService: 'memory',
-    })
+    const { secrets, ...first } = seen[0]!
+    assert.deepStrictEqual(first, { logger: 'runtime', queueService: 'memory' })
+    assert.ok(secrets instanceof LocalSecretService)
     assert.strictEqual(seen[1]!.queueService, 'nats')
     assert.deepStrictEqual(warnings, [])
   })
@@ -74,6 +73,53 @@ describe('composePlatformServices', () => {
     assert.deepStrictEqual(warnings, [
       "Platform services module 'b' replaces the k that 'a' returned.",
     ])
+  })
+
+  test('a module gets the secrets of the app, and one that leaves them adds none', async () => {
+    const { logger } = quiet()
+    const read: unknown[] = []
+    const look = {
+      createPlatformServices: async (_env: unknown, { secrets }: any) => {
+        read.push((await secrets.getSecret('KEY')).reveal())
+        return {}
+      },
+    }
+    const compose = (
+      modules: Parameters<typeof composePlatformServices>[0],
+      runtime = {}
+    ) =>
+      composePlatformServices(
+        modules,
+        { KEY: 'env' },
+        runtime,
+        { requiredServices: [] },
+        logger
+      )
+    assert.deepStrictEqual(await compose([{ name: 'look', module: look }]), {})
+
+    const variables = new LocalVariablesService({ KEY: 'variables' })
+    await compose([
+      {
+        name: 'variables',
+        module: { createPlatformServices: () => ({ variables }) },
+      },
+      { name: 'look', module: look },
+    ])
+
+    const secrets = new LocalSecretService(
+      new LocalVariablesService({ KEY: 'vault' })
+    )
+    const services = await compose([
+      {
+        name: 'vault',
+        module: { createPlatformServices: () => ({ secrets }) },
+      },
+      { name: 'look', module: look },
+    ])
+    assert.strictEqual(services.secrets, secrets)
+
+    await compose([{ name: 'look', module: look }], { secrets })
+    assert.deepStrictEqual(read, ['env', 'variables', 'vault', 'vault'])
   })
 
   test('a module returning nothing keeps what the runtime built', async () => {
