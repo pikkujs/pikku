@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
@@ -105,6 +106,10 @@ export const pikkuPackage = pikkuSessionlessFunc<void, boolean | undefined>({
     )
 
     if (!content) {
+      // An incremental build can retain the previous JS even if the source
+      // disappears. Overwrite both on the next compile without a clean.
+      if (existsSync(packageFile))
+        await writeFileInDir(logger, packageFile, 'export {}\n')
       logger.info({
         message:
           'Skipping package factories - no service factories or declarations found',

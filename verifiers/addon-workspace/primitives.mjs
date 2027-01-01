@@ -280,6 +280,15 @@ try {
     registrations: { defineDetector: ['private'] },
   })
   await assert.rejects(instance('wrong'), /declares no/)
+  // The last provider can disappear between two builds without a clean.
+  write(finance, 'src/index.ts', 'export const empty = true')
+  run(finance, 'all')
+  execFileSync(tsc, [], { cwd: finance })
+  run(finance, 'dist')
+  const output = join(finance, 'dist/.pikku/addon/pikku-package.gen.js')
+  if (existsSync(output)) {
+    assert.doesNotMatch(readFileSync(output, 'utf8'), /iban/)
+  }
   write(app, 'src/index.ts', 'export const empty = true')
   run(app, 'all')
   assert.equal(existsSync(join(app, '.pikku', manifest)), false)
