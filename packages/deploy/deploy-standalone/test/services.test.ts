@@ -41,7 +41,7 @@ describe(`StandaloneProviderAdapter services`, () => {
     )
     assert.match(
       source,
-      /const platformServices = await createPlatformServices\(process\.env as Record<string, string \| undefined>, \{ logger, schedulerService, queueService, workflowService, triggerService, triggerSourceStore, eventHub \}\)/
+      /const platformServices = await createPlatformServices\(process\.env as Record<string, string \| undefined>, \{ logger, schedulerService, queueService, workflowService, triggerService, triggerSourceStore, eventHub, secrets: __pikkuSecrets \}\)/
     )
     assert.match(
       source,
@@ -49,6 +49,34 @@ describe(`StandaloneProviderAdapter services`, () => {
       'provided services must be spread last so they override the defaults'
     )
     assert.doesNotMatch(source, /const createPlatformServices = async/)
+  })
+
+  test('a module gets the secrets of the release, and one that leaves them changes nothing', () => {
+    const generate = (extra: object) =>
+      new StandaloneProviderAdapter({}).generateEntrySource({
+        ...(ctx as object),
+        platformServices: { importPath: './platform-services.gen.js' },
+        ...extra,
+      } as never)
+    const content = { uploadUrlPrefix: '/upload', assetUrlPrefix: '/assets' }
+    for (const source of [generate({}), generate({ content })]) {
+      assert.equal(
+        source.split(
+          `import { LocalSecretService } from '@pikku/core/services'`
+        ).length,
+        2,
+        'imported once'
+      )
+      const made = source.indexOf(
+        'const __pikkuSecrets = new LocalSecretService()'
+      )
+      const call = source.indexOf('await createPlatformServices(')
+      const left = source.indexOf(
+        'if (platformServices.secrets === __pikkuSecrets) delete platformServices.secrets'
+      )
+      assert.ok(made !== -1 && made < call && call < left)
+      assert.ok(left < source.indexOf('    ...platformServices,'))
+    }
   })
 
   test('services run after the database is opened and see it as runtime.kysely', () => {
