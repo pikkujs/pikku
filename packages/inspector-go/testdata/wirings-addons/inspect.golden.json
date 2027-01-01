@@ -1851,6 +1851,15 @@
           ],
           "actions": [
             {
+              "id": "close",
+              "state": {
+                "adding": false,
+                "step": 1,
+                "why": ""
+              },
+              "label": "admin_forget__label"
+            },
+            {
               "id": "forget",
               "run": "admin:triggerSourceForget",
               "label": "admin_forget__label",

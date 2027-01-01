@@ -147,6 +147,7 @@ export type PolicyKey =
   | 'enforceSupervisor'
   | 'enforceCliCommands'
   | 'enforceThrowingQueries'
+  | 'enforceCardState'
   | 'enforceTypedErrors'
   | 'enforcePermissionGate'
   | 'enforceNoSessionGuard'
@@ -286,6 +287,12 @@ export const LINT_POLICY_RULES: Record<
     use: 'the session the runner already requires',
     rules: {
       'pikku/no-session-guard': 'error',
+    },
+  },
+  enforceCardState: {
+    use: '`state` on the action, which changes the card without a request',
+    rules: {
+      'pikku/no-card-only-function': 'error',
     },
   },
   enforceFunctionStyle: {
@@ -429,6 +436,7 @@ export const policyLevels = (lint: unknown): PolicyLevels => {
     enforceSupervisor: levelOfKey('enforceSupervisor'),
     enforceCliCommands: levelOfKey('enforceCliCommands'),
     enforceThrowingQueries: levelOfKey('enforceThrowingQueries'),
+    enforceCardState: levelOfKey('enforceCardState'),
     enforceTypedErrors: levelOfKey('enforceTypedErrors'),
     enforcePermissionGate: levelOfKey('enforcePermissionGate'),
     enforceNoSessionGuard: levelOfKey('enforceNoSessionGuard'),

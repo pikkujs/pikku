@@ -690,7 +690,33 @@ func readStudioPoll(n *ast.Node) (any, bool) {
 	return o.raw(), true
 }
 
-// readStudioActions is `{ [id]: { run, label, confirm?, destructive? } }`,
+const studioCardStateExpected = "an object of fixed text, numbers and true or false"
+
+// readStudioCardState is what an action leaves a card in without running
+// anything: literals only, since no code runs to work them out.
+func readStudioCardState(n *ast.Node) (state.Raw, bool) {
+	if !ast.IsObjectLiteralExpression(n) {
+		return nil, false
+	}
+	var o jsObject
+	for _, f := range studioProps(n) {
+		if !f.ok || f.key == "" {
+			return nil, false
+		}
+		if ast.IsStringLiteral(f.init) {
+			o.set(f.key, f.init.Text())
+		} else if b, ok := studioBool(f.init); ok {
+			o.set(f.key, b)
+		} else if num, ok := studioNumber(f.init); ok {
+			o.set(f.key, num)
+		} else {
+			return nil, false
+		}
+	}
+	return o.raw(), true
+}
+
+// readStudioActions is `{ [id]: { run | state, label, confirm?, destructive? } }`,
 // as an array of actions with their id first.
 func readStudioActions(n *ast.Node, fail func(string)) ([]state.Raw, bool) {
 	if !ast.IsObjectLiteralExpression(n) {
@@ -709,6 +735,7 @@ func readStudioActions(n *ast.Node, fail func(string)) ([]state.Raw, bool) {
 		}
 		var run, label, confirm string
 		var destructive *bool
+		var cardState state.Raw
 		actionOK := true
 		for _, f := range studioProps(v) {
 			key, isField := f.key, f.ok
@@ -724,6 +751,9 @@ func readStudioActions(n *ast.Node, fail func(string)) ([]state.Raw, bool) {
 			case "run":
 				run, read = studioActionRun(fv)
 				expected = studioActionRunExpected
+			case "state":
+				cardState, read = readStudioCardState(fv)
+				expected = studioCardStateExpected
 			case "label":
 				if read = ast.IsStringLiteral(fv); read {
 					label = fv.Text()
@@ -745,8 +775,8 @@ func readStudioActions(n *ast.Node, fail func(string)) ([]state.Raw, bool) {
 				actionOK = false
 			}
 		}
-		if actionOK && (run == "" || label == "") {
-			fail(fmt.Sprintf("Action '%s' needs a literal run and label", id))
+		if actionOK && ((run == "") == (cardState == nil) || label == "") {
+			fail(fmt.Sprintf("Action '%s' needs a literal label and either run or state", id))
 			actionOK = false
 		}
 		if actionOK && destructive != nil && *destructive && confirm == "" {
@@ -759,7 +789,11 @@ func readStudioActions(n *ast.Node, fail func(string)) ([]state.Raw, bool) {
 		}
 		var o jsObject
 		o.set("id", id)
-		o.set("run", run)
+		if cardState != nil {
+			o.set("state", cardState)
+		} else {
+			o.set("run", run)
+		}
 		o.set("label", label)
 		if confirm != "" {
 			o.set("confirm", confirm)

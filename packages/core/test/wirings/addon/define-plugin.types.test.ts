@@ -7,6 +7,7 @@ import type {
   DefinePlugin,
   StudioCardHead,
   StudioFigure,
+  StudioAction,
   StudioManifest,
   StudioSourceInput,
   StudioVariantData,
@@ -931,3 +932,12 @@ wiredDefinePlugin({
     },
   },
 })
+
+// An action says either what to run or what to leave the card in.
+const _stateAction: StudioAction = { state: { adding: true }, label: 'open' }
+// @ts-expect-error both run and state
+const _both: StudioAction = { run: 'save', state: {}, label: 'save' }
+// @ts-expect-error neither run nor state
+const _neither: StudioAction = { label: 'nothing' }
+// @ts-expect-error a state runs nothing, so there is nothing to confirm
+const _destroy: StudioAction = { state: {}, label: 'x', destructive: true }

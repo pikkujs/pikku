@@ -227,22 +227,36 @@ export type StudioRpcRef = `${string}:${string}`
  */
 export type StudioGoRef = `go:/${string}`
 
+/** What a card is left in: fixed values the host keeps and hands back to its source as params. */
+export type StudioCardState = {
+  readonly [key: string]: string | number | boolean
+}
+
 /**
- * Something a person can do from a thing's card or an arranged screen: `run`
+ * Something a person can do from a thing's card or an arranged screen. `run`
  * calls a function of the addon or a project RPC, or `go:/<path>` opens
- * another screen or thing. A destructive action needs a
- * `confirm`, a message key whose `{placeholders}` the host fills from the
- * data's `values`; the host asks before it runs.
+ * another screen or thing. `state` runs nothing: the host leaves the card in
+ * it, so opening or closing a form needs no function. A destructive action
+ * needs a `confirm`, a message key whose `{placeholders}` the host fills from
+ * the data's `values`; the host asks before it runs.
  */
 export type StudioAction<
   Fn extends string = string,
   Key extends string = string,
 > = {
-  run: Fn | StudioRpcRef | StudioGoRef
   /** A message key in the addon's catalog. */
   label: Key
 } & (
-  { destructive: true; confirm: Key } | { destructive?: false; confirm?: Key }
+  | ({ run: Fn | StudioRpcRef | StudioGoRef; state?: never } & (
+      | { destructive: true; confirm: Key }
+      | { destructive?: false; confirm?: Key }
+    ))
+  | {
+      state: StudioCardState
+      run?: never
+      destructive?: never
+      confirm?: never
+    }
 )
 
 /**
