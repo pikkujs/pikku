@@ -50,3 +50,50 @@ The first file lands in `src/scaffold/compilers/catalogue.functions.gen.ts` by d
 - Use `defineCollections` for `db/collections.ts` and `pikkuCheck` in a `*.check.ts` for validation. Both are available from `@pikku/core/compiler`. Checks report findings during validation. Atomic functions still run in the application.
 
 Run the authenticated example in `verifiers/scenario-mutate` after building the CLI with `pikku all && pikku db migrate && pikku scenario run local --spawn --features compilerFeature`.
+
+## Let addons contribute named values to a service
+
+Use a registration primitive when one service needs implementations from other addons. A document addon, for instance, can accept several text detectors and run them inside a single scrub step.
+
+The receiving addon exports a factory from its public `./detectors` entry. It also returns a fresh `detectors` service with a `register(value)` method from its singleton service factory.
+
+```ts
+import { definePrimitive } from '@pikku/core/primitive'
+import { z } from 'zod'
+
+const DetectorConfig = z.strictObject({
+  name: z.string().min(1),
+  detect: z.custom<(text: string) => boolean>((fn) => typeof fn === 'function'),
+})
+
+export const defineDetector = definePrimitive({
+  kind: 'detector',
+  schema: DetectorConfig,
+  subpath: './detectors',
+  register: { service: 'detectors' },
+})
+```
+
+A provider addon imports the factory by name and exports its declaration. Use a literal name and a named reference to the handler. Keep secrets out of the config because inspection records it in the addon manifest.
+
+```ts
+import { defineDetector } from '@example/documents/detectors'
+
+const scan = (text: string) => text.includes('BANK-')
+export const reference = defineDetector({ name: 'bank-reference', detect: scan })
+```
+
+Build the receiving addon first, then the provider with `pikku all`, `tsc` and `pikku dist`. Both packages must expose `./.pikku/*` from `./dist/.pikku/addon/*`. The host chooses the provider namespaces per receiving instance.
+
+```ts
+import { wireAddon } from '#pikku/addon'
+
+wireAddon({ name: 'finance', package: '@example/finance' })
+wireAddon({
+  name: 'documents',
+  package: '@example/documents',
+  registrations: { defineDetector: ['finance'] },
+})
+```
+
+Regenerate the host with `pikku all` for typed provider choices. The key is the exported factory name. Each selected namespace supplies every declaration matching that package, subpath and export. Use only trusted local providers because handlers run in the host process. Duplicate names for one service stop initialization. Omitting `registrations` keeps the instance free of contributions.

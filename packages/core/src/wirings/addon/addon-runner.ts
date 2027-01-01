@@ -1,3 +1,7 @@
+import {
+  bindRegistrations,
+  withRegistrationLock,
+} from './addon-registrations.js'
 import { pikkuState } from '../../pikku-state.js'
 import type {
   CoreConfig,
@@ -251,6 +255,29 @@ export const getOrCreatePackageSingletonServices = async (
     return withoutRelayAccess(cachedServices)
   }
 
+  const wiring = pikkuState(null, 'addons', 'packages').get(cacheKey)
+  const registrations =
+    wiring?.package === packageName ? wiring.registrations : undefined
+  const build = () =>
+    createPackageServices(
+      packageName,
+      parentServices,
+      addonInstance,
+      cacheKey,
+      registrations
+    )
+  return registrations
+    ? withRegistrationLock(registrations, cacheKey, build)
+    : build()
+}
+
+const createPackageServices = async (
+  packageName: string,
+  parentServices: CoreSingletonServices,
+  addonInstance: AddonInstance | undefined,
+  cacheKey: string,
+  registrations?: Record<string, readonly string[]>
+): Promise<CoreSingletonServices> => {
   const factories = pikkuState(packageName, 'package', 'factories')
   const bindNamedServices = pikkuState(
     packageName,
@@ -360,6 +387,10 @@ export const getOrCreatePackageSingletonServices = async (
   }
 
   const factory = factories?.createSingletonServices
+  if (registrations && !factory)
+    throw new Error(
+      `Addon '${cacheKey}' needs a service factory for registrations`
+    )
   if (!factory && !bindNamedServices) return existingServices
 
   let built = factories && awaitingProvider.get(factories)?.get(cacheKey)
@@ -373,6 +404,9 @@ export const getOrCreatePackageSingletonServices = async (
       await factory(config, existingServices),
       parentServices
     )
+
+    if (registrations)
+      await bindRegistrations(packageName, registrations, built)
 
     if (built.workflowService && typeof built.workflowService === 'object') {
       built.workflowService = wrapWorkflowServiceForPackage(

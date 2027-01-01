@@ -176,3 +176,11 @@ Export a named group with `defineWorldSystems({ score, report })` from `@pikku/c
 In the application, import the group and its components by name, then declare `export const world = wireWorld({ inputs: [text], systems: { writing } })`. Before turning a system or a whole group off, call `validateWorld(world.graph, ['writing.report'])` with the disabled paths. It throws if something still enabled needs their output.
 
 Include only components the host actually supplies in `inputs`. The shared inspector emits `world` in the primitives metadata, including dependency levels and qualified component references. A missing producer, an unseeded cycle, duplicate membership or a second root fails inspection. The host can validate disabled paths against the emitted graph or the live graph before storing a change. The return value groups available systems by dependency depth. The host still owns permissions, dispatch and persistence.
+
+## Registering values with another addon's service
+
+For many implementations consumed by one service, the owning addon exports a factory such as `defineDetector = definePrimitive({ kind: 'detector', schema: DetectorConfig, subpath: './detectors', register: { service: 'detectors' } })`. Publish the named factory at that subpath and return a fresh `detectors` singleton with a `register(value)` method from `pikkuAddonServices`. The schema validates the full declaration, including a literal string `name`. This form is independent of systems, so omit `extends`, `defaults` and `map`.
+
+In a provider addon, import that factory by name and export a top-level declaration such as `export const bank = defineDetector({ name: 'iban', detect: scan })`. Build both addons. The compiler emits a lazy import of the declaration in the provider's package bootstrap.
+
+The host wires the local provider as usual, then opts in on the receiving instance with `wireAddon({ name: 'personal', package: '@example/knowledge', registrations: { defineDetector: ['finance'] } })`. The key is the owner's factory export. List only trusted local addon namespaces. The handler runs in the same process and can see its inputs. An instance without this grant receives no contributions. Duplicate names, missing providers and incompatible exports fail setup. Changes to package declarations require a rebuild and restart.

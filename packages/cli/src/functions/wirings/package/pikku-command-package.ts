@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
+import { serializeRegistrations } from './serialize-registrations.js'
 import { serializePackageFactories } from './serialize-package.js'
 import { serializeAddonNamedServices } from '../functions/named-services.js'
 
@@ -94,10 +96,20 @@ export const pikkuPackage = pikkuSessionlessFunc<void, boolean | undefined>({
       state.addonRequiredParentServices,
       [...declaredSecrets].sort(),
       [...new Set(state.variables.definitions.map((d) => d.variableId))].sort(),
-      serializeAddonNamedServices(state, packageFile, packageMappings)
+      serializeAddonNamedServices(state, packageFile, packageMappings),
+      serializeRegistrations(
+        state.primitives,
+        addonName,
+        state.rootDir,
+        packageFile
+      )
     )
 
     if (!content) {
+      // An incremental build can retain the previous JS even if the source
+      // disappears. Overwrite both on the next compile without a clean.
+      if (existsSync(packageFile))
+        await writeFileInDir(logger, packageFile, 'export {}\n')
       logger.info({
         message:
           'Skipping package factories - no service factories or declarations found',
