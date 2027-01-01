@@ -178,6 +178,16 @@ describe('the credentials an addon finds on the wire', () => {
     delete DEPLOYMENT.held
   })
 
+  test('leave no trace of the app on a copy of the wire', async () => {
+    let copied: unknown
+    define(B, 'copy', async (_services: unknown, _data: unknown, wire: any) => {
+      const copy = { ...wire }
+      copied = appWireOf(copy) === copy && appWireOf(wire) !== wire
+    })
+    await run(B, 'copy')
+    assert.equal(copied, true)
+  })
+
   test('are read under the name the app gave them', async () => {
     wireAddon({
       name: 'b',

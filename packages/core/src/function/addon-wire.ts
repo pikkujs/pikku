@@ -4,7 +4,7 @@ import {
   credentialServiceOf,
   type PikkuCredentialWireService,
 } from '../services/credential-wire-service.js'
-import { rememberAppWire } from '../wirings/addon/addon-reach.js'
+import { APP_WIRE } from '../wirings/addon/addon-reach.js'
 import {
   allowedCredentials,
   type AddonInstance,
@@ -103,6 +103,5 @@ export const createAddonWire = <Wire extends PikkuRawWire>(
       workflowForAddon(appWire.workflow, packageName, instance?.namespace),
     enumerable: true,
   })
-  rememberAppWire(wire, appWire)
-  return wire
+  return Object.defineProperty(wire, APP_WIRE, { value: appWire })
 }

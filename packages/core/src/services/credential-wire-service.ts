@@ -193,13 +193,15 @@ export function createWireServicesCredentialWireProps(
   }
 }
 
-/** The service behind a `getCredential` that core made. The app or a host may put its own on the wire. */
-const services = new WeakMap<object, () => PikkuCredentialWireService>()
+/** Registered, so every copy of core finds it. */
+const SERVICE = Symbol.for('pikku.credentialWireService')
 
-export const credentialServiceOf = (
-  wire: PikkuRawWire
-): PikkuCredentialWireService | undefined =>
-  wire.getCredential && services.get(wire.getCredential)?.()
+/** The service behind a `getCredential` that core made. The app or a host may put its own on the wire. */
+export const credentialServiceOf = (wire: {
+  getCredential?: PikkuRawWire['getCredential'] & {
+    [SERVICE]?: () => PikkuCredentialWireService
+  }
+}): PikkuCredentialWireService | undefined => wire.getCredential?.[SERVICE]?.()
 
 /** {@link createWireServicesCredentialWireProps} over a service built the first time one of its accessors is used. */
 export function createLazyCredentialWireProps(
@@ -207,8 +209,12 @@ export function createLazyCredentialWireProps(
 ) {
   let service: PikkuCredentialWireService | undefined
   const resolve = () => (service ??= create())
-  const getCredential = <T = unknown>(name: string) => resolve().get<T>(name)
-  services.set(getCredential, resolve)
+  const getCredential: <T = unknown>(
+    name: string
+  ) => T | null | Promise<T | null> = Object.assign(
+    <T = unknown>(name: string) => resolve().get<T>(name),
+    { [SERVICE]: resolve }
+  )
   return {
     setCredential: (name: string, value: unknown) => resolve().set(name, value),
     getCredential,
