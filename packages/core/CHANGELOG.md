@@ -1,3 +1,31 @@
+## 0.12.182
+
+### Patch Changes
+
+- efefffc: Run the addon's own function for a bare name in an addon's workflow graph, as in its DSL workflows. It ran the application's function with that name, or failed when there was none. Start a run again if it was suspended on such a node before the update.
+- a4496a7: Limit what an addon's function can run through the workflow that calls it. `workflow.do` and `workflow.waitFor` ran any function of the application. They now run the addon's own functions, those of the addons in its `uses`, and those named in the new `wireAddon({ functionGrants: ['chargeCustomer'] })`. Anything else throws `AddonStepNotGrantedError`.
+
+  `flow:fanout` needs a grant for the function it runs for every item. Set `scaffold.flow` to `{ "functionGrants": ["chargeCustomer"] }` in `pikku.config.json`, or pass `functionGrants` where you wire the addon yourself. `pikku import-n8n` lists the grants an imported workflow needs.
+
+- 553f2ed: Make a call from one addon into another with the application's services. An addon first called by another addon was built from that addon's services, and could miss the database or its own secrets until the server restarted. The credentials and remote tokens the application configured for it are now found too.
+
+  If such an addon stored files while the calling addon passed on its content service, they are under `<caller>/<addon>/files`. They are now read from `<addon>/files`, as when the application calls it.
+
+- 811772b: Give an addon a wire of its own. Its function, middleware, permissions and `createWireServices` ran on the app's wire.
+
+  - **Credentials**: `wire.getCredential`, `getCredentials` and `setCredential` cover what the addon declares, what `credentialGrants` lends it and what `credentialOverrides` names. Any other name is refused with an error, as the addon's `credentialService` already did. They gave it every credential of the user. Declare or grant what an addon reads, or turn the limit off with `globalCredentials: '<reason>'`.
+  - **Calls**: `wire.rpc` calls as the addon before its function runs too. An addon's function that a route reaches directly is held to `uses`.
+  - **Types**: a credential is read as the app declares it. A shared one is found when other code calls the addon.
+
+  The app's own middleware and wire services keep the app's wire. Middleware that sets a credential the wiring renames with `credentialOverrides` has to use the new name.
+
+  In an addon, pass `wire` on instead of spreading it, and sign a user in with `setInitialSession`: what an addon assigns to its wire stays there. `wire.workflow` is read-only for it. `wire.addonNamespace` is set on the addon's wire only.
+
+  An MCP tool that names one instance of a package wired more than once runs as that instance. A workflow step that runs for another user than the one who started the run reads that user's credentials. `mintCookie` mints once per HTTP response instead of once per wire.
+
+- cb7c9d7: Allow an addon to define a named primitive backed by its own registration service. The compiler discovers exported values and emits lazy imports. Hosts choose trusted provider namespaces per addon instance using wireAddon registrations.
+- f578edf: Breaking change. Every session now requires a non-blank string `userId`, including service accounts. `orgId` remains optional. Update session mappers, middleware, stored sessions and fixtures. Anonymous callers can still use sessionless functions without a session.
+
 ## 0.12.181
 
 ### Patch Changes

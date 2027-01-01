@@ -1,3 +1,30 @@
+## 0.12.240
+
+### Patch Changes
+
+- a4496a7: Limit what an addon's function can run through the workflow that calls it. `workflow.do` and `workflow.waitFor` ran any function of the application. They now run the addon's own functions, those of the addons in its `uses`, and those named in the new `wireAddon({ functionGrants: ['chargeCustomer'] })`. Anything else throws `AddonStepNotGrantedError`.
+
+  `flow:fanout` needs a grant for the function it runs for every item. Set `scaffold.flow` to `{ "functionGrants": ["chargeCustomer"] }` in `pikku.config.json`, or pass `functionGrants` where you wire the addon yourself. `pikku import-n8n` lists the grants an imported workflow needs.
+
+- 97f3cd0: The folder a project keeps its references, plan and page compares in is now `assets/` (was `artifacts/`), and the `artifacts` specialist is now `assets`.
+- 5bf7e3b: `pikku all` seals an addon the first time too. In a folder where nothing had been generated yet, such as a fresh checkout or CI, it stopped with "Its code does not fit in one file", and only a second run worked. What really went wrong while sealing is now shown.
+- c384782: Reject raw SQL assets in addons by default. Allow an explicit opt-in for database features outside defineTables and check each statement before export and distribution.
+- ceac942: The generated messaging functions (`sendMessage`, `configureMessaging`, `getMessagingConfiguration`) declare the data of a message and the target of a destination as `JSONValue` instead of `unknown`. An app with `scaffold.messaging` passes `pikku all --fail-on-error` again (PKU466). Their contracts change: record them again with `pikku versions update`.
+- cb7c9d7: Allow an addon to define a named primitive backed by its own registration service. The compiler discovers exported values and emits lazy imports. Hosts choose trusted provider namespaces per addon instance using wireAddon registrations.
+- Updated dependencies [efefffc]
+- Updated dependencies [a4496a7]
+- Updated dependencies [553f2ed]
+- Updated dependencies [811772b]
+- Updated dependencies [97f3cd0]
+- Updated dependencies [c384782]
+- Updated dependencies [cb7c9d7]
+- Updated dependencies [c384782]
+- Updated dependencies [f578edf]
+  - @pikku/core@0.12.182
+  - @pikku/skills@0.12.100
+  - @pikku/harness@0.12.9
+  - @pikku/inspector@0.12.141
+
 ## 0.12.239
 
 ### Patch Changes

@@ -1,5 +1,19 @@
 # @pikku/skills
 
+## 0.12.100
+
+### Patch Changes
+
+- a4496a7: Limit what an addon's function can run through the workflow that calls it. `workflow.do` and `workflow.waitFor` ran any function of the application. They now run the addon's own functions, those of the addons in its `uses`, and those named in the new `wireAddon({ functionGrants: ['chargeCustomer'] })`. Anything else throws `AddonStepNotGrantedError`.
+
+  `flow:fanout` needs a grant for the function it runs for every item. Set `scaffold.flow` to `{ "functionGrants": ["chargeCustomer"] }` in `pikku.config.json`, or pass `functionGrants` where you wire the addon yourself. `pikku import-n8n` lists the grants an imported workflow needs.
+
+- 97f3cd0: The folder a project keeps its references, plan and page compares in is now `assets/` (was `artifacts/`), and the `artifacts` specialist is now `assets`.
+- c384782: Reject raw SQL assets in addons by default. Allow an explicit opt-in for database features outside defineTables and check each statement before export and distribution.
+- cb7c9d7: Allow an addon to define a named primitive backed by its own registration service. The compiler discovers exported values and emits lazy imports. Hosts choose trusted provider namespaces per addon instance using wireAddon registrations.
+- c384782: Check addon scope, declaration discovery, service construction, database scenarios and lint and format coverage during Pikku reviews.
+- f578edf: Breaking change. Every session now requires a non-blank string `userId`, including service accounts. `orgId` remains optional. Update session mappers, middleware, stored sessions and fixtures. Anonymous callers can still use sessionless functions without a session.
+
 ## 0.12.99
 
 ### Patch Changes
