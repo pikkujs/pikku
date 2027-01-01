@@ -22,6 +22,8 @@ export const mail = wireMessaging({
 
 In a Pikku function, use `await messaging.email.send({ to, subject, text })`
 for direct delivery. The inspector uses that literal key to include the provider.
+Always send with the service: `mail.send()` on the exported provider goes around
+the host's `messageDeliveryService` and is an error (`PKU959`).
 Replace any `createMessaging().add(...)` calls with exported `wireMessaging`
 declarations. Only `wireMessaging` registers providers.
 

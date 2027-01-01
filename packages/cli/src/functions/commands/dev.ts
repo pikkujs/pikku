@@ -696,6 +696,8 @@ export const dev = pikkuSessionlessFunc<
 
     const singletonServices = await userCreateSingletonServices(userConfig, {
       ...localServices,
+      // A test run reads the calls its own email spy recorded.
+      ...(test ? { messageDeliveryService: undefined } : {}),
       ...(ownContent ? { content: ownContent.localContent } : {}),
     })
     let channelStore =

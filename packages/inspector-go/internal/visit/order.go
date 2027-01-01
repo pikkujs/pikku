@@ -39,6 +39,7 @@ const (
 const (
 	OrderCheckAddonBans       = 0
 	OrderCheckEventHubImports = 5
+	OrderCheckMessagingSends  = 6
 	OrderAddAuth              = 10
 	OrderAddSecret            = 20
 	OrderAddCredential        = 30

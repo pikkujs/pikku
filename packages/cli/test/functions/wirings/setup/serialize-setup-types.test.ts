@@ -28,6 +28,13 @@ describe('serializeSetupTypes', () => {
     }
   })
 
+  test("an app's messages go to the service the host injects, an addon's are the app's", () => {
+    const line =
+      '__deliverMessagesThrough((resolved as any).messageDeliveryService'
+    assert.ok(emit('Config').includes(line))
+    assert.ok(!emit('Config', [], { addon: true }).includes('deliverMessages'))
+  })
+
   // These three are declared once, by bootstrap, and never touched again —
   // unlike everything on `#pikku/function`, which a feature imports daily.
   // Keeping them together is what lets the function leaf read as "how do I

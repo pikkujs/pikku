@@ -32,7 +32,7 @@ export const serializeSetupTypes = (
  */
 
 import { pikkuState as __pikkuState } from '@pikku/core/state'
-import { withCoreServiceDefaults as __withCoreServiceDefaults } from '@pikku/core/internal/platform-services'
+import { withCoreServiceDefaults as __withCoreServiceDefaults${addon ? '' : ', deliverMessagesThrough as __deliverMessagesThrough'} } from '@pikku/core/internal/platform-services'
 import type { CoreServiceDefaults } from '@pikku/core/internal/platform-services'
 ${schemaService ? `import { ${schemaService.name} as __DefaultSchemaService } from '${schemaService.from}'\n` : ''}import { CreateWireServices${addon ? '' : ', ServerLifecycle'} } from '@pikku/core/types'
 import type { SingletonServices } from '${functionTypesImportPath}'
@@ -121,7 +121,12 @@ export const pikkuServices = (
       }
     }
     const resolved = ${namedServicesPath ? 'await wireNamedServices(services as RequiredSingletonServices)' : 'services as RequiredSingletonServices'}
-    __pikkuState(null, 'package', 'singletonServices', resolved as any)
+${
+  addon
+    ? ''
+    : `    ;(resolved as any).messaging = __deliverMessagesThrough((resolved as any).messageDeliveryService, (resolved as any).messaging)
+`
+}    __pikkuState(null, 'package', 'singletonServices', resolved as any)
     return resolved
   }
 }

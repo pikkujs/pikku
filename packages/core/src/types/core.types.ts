@@ -66,6 +66,7 @@ import type { VirtualUserScheduleStore } from '../wirings/virtual-user/virtual-u
 import type { WorkflowRunService } from '../wirings/workflow/workflow.types.js'
 import type { CredentialService } from '../services/credential-service.js'
 import type { EmailService } from '../services/email-service.js'
+import type { MessageDeliveryService } from '../services/message-delivery-service.js'
 import type {
   WebhookService,
   WebhookServiceConfig,
@@ -282,6 +283,8 @@ export interface CoreSingletonServices<Config extends CoreConfig = CoreConfig> {
   messaging?: Partial<MessageSender> & {
     email?: EmailService
   }
+  /** Delivers what `messaging` sends in place of its providers, when the host injects one. */
+  messageDeliveryService?: MessageDeliveryService
   /**
    * Queue-backed outgoing webhook delivery. The queue-only default throws on
    * the delivery-read methods; a store-backed implementation records history.

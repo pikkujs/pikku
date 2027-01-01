@@ -342,3 +342,37 @@ fn named_services_fixture() {
     errors.sort();
     assert_eq!(errors, ["computed", "escaped", "rest", "series"]);
 }
+
+/// PKU959: only a send on the imported provider goes around the service.
+#[test]
+fn messaging_sends() {
+    let root = std::fs::canonicalize("../inspector-go/testdata/messaging-sends").unwrap();
+    let file = |name: &str| root.join("src").join(name).to_string_lossy().to_string();
+    let req = Request {
+        route_files: vec![file("functions.ts"), file("slack.messaging.ts")],
+        options: Options {
+            root_dir: root.to_string_lossy().to_string(),
+            tsconfig: root.join("tsconfig.json").to_string_lossy().to_string(),
+            ..Default::default()
+        },
+        changed_files: vec![],
+    };
+    let res = analyze::run(&req, None).unwrap();
+    let found: Vec<_> = res.diagnostics.iter().filter(|d| d.code.as_deref() == Some("PKU959")).collect();
+    assert_eq!(found.len(), 1);
+    assert!(found[0].message.contains("src/functions.ts:5") && found[0].message.contains("messaging.slack.send"));
+}
+
+/// The setup pass writes the types, so it has to know messaging.slack too.
+#[test]
+fn messaging_named_in_setup() {
+    let root = std::fs::canonicalize("../inspector-go/testdata/messaging-sends").unwrap();
+    let req = Request {
+        route_files: vec![root.join("src/slack.messaging.ts").to_string_lossy().to_string()],
+        options: Options { root_dir: root.to_string_lossy().to_string(), setup_only: true, ..Default::default() },
+        changed_files: vec![],
+    };
+    let res = analyze::run(&req, None).unwrap();
+    let named: Vec<_> = res.state.as_ref().unwrap().named_services.iter().map(|n| format!("{}.{}", n.service, n.name)).collect();
+    assert_eq!(named, ["messaging.slack"]);
+}

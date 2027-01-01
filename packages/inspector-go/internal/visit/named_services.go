@@ -16,6 +16,9 @@ func init() {
 }
 
 func (s *Context) addNamedServices(node *ast.Node) {
+	if s.Options.SetupOnly {
+		s.addSetupMessaging(node)
+	}
 	if !ast.IsVariableDeclaration(node) {
 		return
 	}
@@ -42,6 +45,20 @@ func (s *Context) addNamedServices(node *ast.Node) {
 		return
 	}
 	s.State.NamedServices = append(s.State.NamedServices, state.NamedService{Service: service, Name: name, File: ast.GetSourceFileOfNode(node).FileName(), Variable: variable})
+}
+
+// addSetupMessaging names the messaging providers for a setup only pass, which
+// writes the function and setup types and never gets to addMessaging.
+func (s *Context) addSetupMessaging(node *ast.Node) {
+	obj := wiringCall(node, "wireMessaging")
+	if obj == nil || s.getCommonWireMetaData(obj).disabled {
+		return
+	}
+	has := func(name string) bool { return s.getPropertyAssignmentInitializer(obj, name, true) != nil }
+	name := tsutil.GetPropertyValue(obj, "name").AsString()
+	if name != "" && (has("provider") || has("adapter") && !has("func")) {
+		s.namedMessaging(node, name)
+	}
 }
 
 func (s *Context) namedMessaging(node *ast.Node, name string) bool {

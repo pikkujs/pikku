@@ -143,6 +143,8 @@ export const createPlatformServices = pikkuPlatformServices(
   would bundle a second `@pikku/core`, and a package it cannot find. A compiled
   `pikku` binary cannot fall back to its own install: add the package to the
   project.
+- A `messageDeliveryService` it returns gets every message the app sends with
+  `messaging`, in place of the provider.
 - The module may also export a `serverLifecycle` (`pikkuServerLifecycle`).
   Built entries, `pikku dev` and `pikku serve` run it around the app's: it starts
   before the app's hooks and stops after them. Start queue workers in its

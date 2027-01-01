@@ -291,6 +291,33 @@ assert.equal(
   "dev: kept the failed frontend's exit code"
 )
 
+console.log("--- a host's messageDeliveryService gets what the app sends ---")
+const sending = async (command: 'dev' | 'serve', keeps: boolean) => {
+  const { lines, output } = await run(command, {
+    platformServices: ['./host/keeping-host.ts'],
+    env: { PIKKU_APP_SENDS: '1', ...(keeps ? { PIKKU_HOST_KEEPS: '1' } : {}) },
+  })
+  return { output, sent: lines.filter((line) => /kept|really|told/.test(line)) }
+}
+for (const command of ['dev', 'serve'] as const) {
+  const kept = await sending(command, true)
+  assert.deepEqual(
+    kept.sent,
+    [
+      'kept {"provider":"chat","input":{"to":"C1","text":"chat"}}',
+      'kept {"provider":"email","input":{"to":"a@example.com","subject":"Hi","text":"email"}}',
+      'app told kept kept',
+    ],
+    `${command}: ${kept.output.slice(-2000)}`
+  )
+  const sent = await sending(command, false)
+  assert.deepEqual(
+    sent.sent,
+    ['really sent to C1: chat', 'app told real undefined'],
+    `${command}: ${sent.output.slice(-2000)}`
+  )
+}
+
 for (const command of ['dev', 'serve'] as const) {
   console.log(
     `--- pikku ${command}: an app with no server lifecycle starts ---`

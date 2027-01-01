@@ -69,7 +69,7 @@ fn skip_outer(n: P<Node>) -> P<Node> {
     ast::skip_outer_expressions(n, OuterExpressionKinds::All)
 }
 
-fn snippet(n: P<Node>) -> String {
+pub(super) fn snippet(n: P<Node>) -> String {
     let text = tsutil::collapse_whitespace(node_text(n));
     if text.chars().count() > 100 {
         let cut: String = text.chars().take(97).collect();

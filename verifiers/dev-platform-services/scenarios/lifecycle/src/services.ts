@@ -17,6 +17,7 @@ export const createSingletonServices = pikkuServices(
       logger,
       variables,
       schema,
+      messaging: existingServices.messaging,
       ...(hostTag ? { hostTag } : {}),
     } as RequiredSingletonServices
   }
