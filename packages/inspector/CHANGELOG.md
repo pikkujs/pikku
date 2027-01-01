@@ -1,3 +1,18 @@
+## 0.12.141
+
+### Patch Changes
+
+- cb7c9d7: Allow an addon to define a named primitive backed by its own registration service. The compiler discovers exported values and emits lazy imports. Hosts choose trusted provider namespaces per addon instance using wireAddon registrations.
+- Updated dependencies [efefffc]
+- Updated dependencies [a4496a7]
+- Updated dependencies [553f2ed]
+- Updated dependencies [811772b]
+- Updated dependencies [97f3cd0]
+- Updated dependencies [cb7c9d7]
+- Updated dependencies [f578edf]
+  - @pikku/core@0.12.182
+  - @pikku/harness@0.12.9
+
 ## 0.12.140
 
 ### Patch Changes
