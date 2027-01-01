@@ -1,5 +1,13 @@
 # @pikku/skills
 
+## 0.12.100
+
+### Patch Changes
+
+- 97f3cd0: The folder a project keeps its references, plan and page compares in is now `assets/` (was `artifacts/`), and the `artifacts` specialist is now `assets`.
+- c384782: Reject raw SQL assets in addons by default. Allow an explicit opt-in for database features outside defineTables and check each statement before export and distribution.
+- c384782: Check addon scope, declaration discovery, service construction, database scenarios and lint and format coverage during Pikku reviews.
+
 ## 0.12.99
 
 ### Patch Changes

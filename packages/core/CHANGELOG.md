@@ -1,3 +1,12 @@
+## 0.12.182
+
+### Patch Changes
+
+- efefffc: Run the addon's own function for a bare name in an addon's workflow graph, as in its DSL workflows. It ran the application's function with that name, or failed when there was none. Start a run again if it was suspended on such a node before the update.
+- 553f2ed: Make a call from one addon into another with the application's services. An addon first called by another addon was built from that addon's services, and could miss the database or its own secrets until the server restarted. The credentials and remote tokens the application configured for it are now found too.
+
+  If such an addon stored files while the calling addon passed on its content service, they are under `<caller>/<addon>/files`. They are now read from `<addon>/files`, as when the application calls it.
+
 ## 0.12.181
 
 ### Patch Changes

@@ -17,7 +17,7 @@
     "@ai-sdk/anthropic": "^4.0.123",
     "@ai-sdk/openai": "^4.0.138",
     "@pikku/ai-vercel": "^0.12.19",
-    "@pikku/core": "^0.12.181",
+    "@pikku/core": "^0.12.182",
     "@pikku/express": "^0.12.21",
     "@pikku/kysely-postgres": "^0.12.37",
     "@pikku/schema-cfworker": "^0.12.13",
@@ -29,7 +29,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@pikku/cli": "^0.12.239",
+    "@pikku/cli": "^0.12.240",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26"
   },

@@ -1,3 +1,20 @@
+## 0.12.240
+
+### Patch Changes
+
+- 97f3cd0: The folder a project keeps its references, plan and page compares in is now `assets/` (was `artifacts/`), and the `artifacts` specialist is now `assets`.
+- 5bf7e3b: `pikku all` seals an addon the first time too. In a folder where nothing had been generated yet, such as a fresh checkout or CI, it stopped with "Its code does not fit in one file", and only a second run worked. What really went wrong while sealing is now shown.
+- c384782: Reject raw SQL assets in addons by default. Allow an explicit opt-in for database features outside defineTables and check each statement before export and distribution.
+- ceac942: The generated messaging functions (`sendMessage`, `configureMessaging`, `getMessagingConfiguration`) declare the data of a message and the target of a destination as `JSONValue` instead of `unknown`. An app with `scaffold.messaging` passes `pikku all --fail-on-error` again (PKU466). Their contracts change: record them again with `pikku versions update`.
+- Updated dependencies [efefffc]
+- Updated dependencies [553f2ed]
+- Updated dependencies [97f3cd0]
+- Updated dependencies [c384782]
+- Updated dependencies [c384782]
+  - @pikku/core@0.12.182
+  - @pikku/harness@0.12.9
+  - @pikku/skills@0.12.100
+
 ## 0.12.239
 
 ### Patch Changes

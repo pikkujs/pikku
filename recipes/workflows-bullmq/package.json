@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@pikku/better-auth": "^0.12.75",
-    "@pikku/core": "^0.12.181",
+    "@pikku/core": "^0.12.182",
     "@pikku/express": "^0.12.21",
     "@pikku/queue-bullmq": "^0.12.15",
     "@pikku/redis": "^0.12.36",
@@ -25,7 +25,7 @@
     "typescript": "^7.0.2"
   },
   "devDependencies": {
-    "@pikku/cli": "^0.12.239",
+    "@pikku/cli": "^0.12.240",
     "@pikku/inspector": "^0.12.140",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^26"
