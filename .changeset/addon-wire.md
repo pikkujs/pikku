@@ -1,5 +1,5 @@
 ---
-'@pikku/core': minor
+'@pikku/core': patch
 ---
 
 Give an addon a wire of its own. Its function, middleware, permissions and `createWireServices` ran on the app's wire.
