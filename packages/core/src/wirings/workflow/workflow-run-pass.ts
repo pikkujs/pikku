@@ -1,12 +1,6 @@
-import { resolveNamedInstance } from '../rpc/rpc-runner.js'
 import { runPikkuFuncWithBody } from '../../function/function-runner.js'
 import { PikkuMissingMetaError } from '../../errors/errors.js'
 import { RUN_ENDED } from './graph/graph-walker.js'
-import {
-  type WireWorkflows,
-  WORKFLOW_FIELDS,
-  workflowForApp,
-} from '../addon/addon-workflow.js'
 import { runCompiledWorkflow } from './graph/workflow-interpreter.js'
 import { runTraceWire } from './workflow-run-trace.js'
 import { resolveRunSession } from './workflow-graph-session.js'
@@ -73,13 +67,8 @@ export const dslPassBody =
       )
     }
     return runPikkuFuncWithBody(
-      (_services, data, funcWire) =>
-        runCompiledWorkflow(
-          workflowMeta,
-          data,
-          workflowForApp(funcWire.workflow),
-          pkgName
-        ),
+      (_services, data) =>
+        runCompiledWorkflow(workflowMeta, data, wire.workflow!, pkgName),
       'workflow',
       workflowMeta.name,
       workflowMeta.pikkuFuncId,
@@ -89,7 +78,6 @@ export const dslPassBody =
         createWireServices: getCreateWireServices(),
         data: () => run.input,
         packageName: pkgName ?? undefined,
-        addonInstance: resolveNamedInstance(run.workflow),
       }
     )
   }
@@ -197,20 +185,7 @@ export const runWorkflowPass = async (
     throw error
   } finally {
     if (extension && lifecycle) {
-      // The body may have left an addon's limited workflow on the run's wire.
-      const hookWire: PikkuRawWire & WireWorkflows = Object.defineProperties(
-        {},
-        Object.getOwnPropertyDescriptors(wire)
-      )
-      for (const field of WORKFLOW_FIELDS) {
-        const limited = hookWire[field]
-        if (limited) hookWire[field] = workflowForApp(limited)
-      }
-      await extension.onAfterRunFunc(
-        { ...lifecycle, wire: hookWire },
-        outcome,
-        failure
-      )
+      await extension.onAfterRunFunc(lifecycle, outcome, failure)
     }
   }
 }

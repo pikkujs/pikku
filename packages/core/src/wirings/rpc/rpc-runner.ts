@@ -1,3 +1,4 @@
+import { defaultPikkuUserIdResolver } from '../../services/pikku-user-id.js'
 import {
   startBoundarySpan,
   endBoundaryWhenSettled,
@@ -12,7 +13,7 @@ import {
   addonCallerOf,
   addonMayReach,
   mapAddonCall,
-  mapStepCall,
+  appWireOf,
 } from '../addon/addon-reach.js'
 import type {
   CoreServices,
@@ -26,10 +27,6 @@ import {
 import type { SessionService } from '../../services/user-session-service.js'
 import type { CoreUserSession } from '../../types/core.types.js'
 import type { runPikkuFunc as RunPikkuFunc } from '../../function/function-runner.js'
-import {
-  passedOnCredentials,
-  withAppCredentials,
-} from '../../services/credential-wire-service.js'
 import type { AddonInstance } from '../addon/addon-runner.js'
 import { addonInstanceForNamespace } from '../addon/addon-runner.js'
 import { isAddonFunctionExposed } from '../addon/wire-addon.js'
@@ -272,16 +269,6 @@ export const resolveNamespace = (
   }
 }
 
-/** The addon instance a namespaced name belongs to, with all the app lent it. */
-export const resolveNamedInstance = (
-  namespacedFunction: string
-): AddonInstance | undefined => {
-  const resolved = resolveNamespace(namespacedFunction)
-  if (!resolved) return undefined
-  const namespace = namespacedFunction.slice(0, namespacedFunction.indexOf(':'))
-  return addonInstanceForNamespace(namespace, resolved.package)
-}
-
 const resolvePikkuFunction = (
   rpcName: string,
   packageName: string | null = null
@@ -473,10 +460,7 @@ export class ContextAwareRPCService {
   ): Promise<Out> {
     // A local function is a span of its own. Across a boundary the callee's
     // parent must be a span that exists, so that is the caller's.
-    const updatedWire: PikkuRawWire = {
-      ...this.wire,
-      ...passedOnCredentials(this.wire),
-    }
+    const updatedWire: PikkuRawWire = { ...appWireOf(this.wire) }
     const localWire: PikkuRawWire = { ...updatedWire, ...this.callSpan() }
 
     if (funcName.includes(':')) {
@@ -709,11 +693,10 @@ export class ContextAwareRPCService {
     const remoteFn = cfg.remoteName
       ? `${cfg.remoteName(baseName)}${version !== null ? `@v${version}` : ''}`
       : versionedFn
-    const appWire = withAppCredentials(this.wire)
     const token = await resolveRemoteAddonToken(
       cfg.remoteAuth,
       this.addonCallServices,
-      appWire,
+      appWireOf(this.wire),
       namespace
     )
 
@@ -723,7 +706,7 @@ export class ContextAwareRPCService {
     }
     if (cfg.remoteHeaders) {
       for (const [name, value] of Object.entries(
-        await cfg.remoteHeaders(this.addonCallServices, appWire)
+        await cfg.remoteHeaders(this.addonCallServices, appWireOf(this.wire))
       )) {
         // Matched case-insensitively: `Authorization` next to `authorization`
         // would reach the host as one combined value.
@@ -793,14 +776,20 @@ export class ContextAwareRPCService {
     data: In,
     wire: PikkuRawWire
   ): Promise<Out> {
-    const mergedWire: PikkuRawWire = {
-      ...this.wire,
-      ...wire,
-      ...passedOnCredentials(this.wire),
+    const mergedWire: PikkuRawWire = { ...appWireOf(this.wire), ...wire }
+    // Accessors made for one user do not answer for another.
+    const user = defaultPikkuUserIdResolver(mergedWire)
+    if (user && user !== defaultPikkuUserIdResolver(this.wire)) {
+      const { getCredential, getCredentials, setCredential } = wire
+      Object.assign(mergedWire, {
+        getCredential,
+        getCredentials,
+        setCredential,
+      })
     }
 
     if (rpcName.includes(':')) {
-      rpcName = mapStepCall(this.wire.addonNamespace, rpcName, wire)
+      rpcName = this.mapUsedAddon(rpcName)
       const addonCall = this.resolveAddonFunction(rpcName)
       if (addonCall !== NOT_RESOLVED) {
         return await this.executeAddonFunction<In, Out>(

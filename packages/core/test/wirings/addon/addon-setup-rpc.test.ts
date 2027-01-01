@@ -147,27 +147,18 @@ describe('the rpc an addon finds on the wire before its function runs', () => {
     assert.deepEqual(found, ['SECRET', 'SECRET', 'SECRET'])
   })
 
-  test('can be replaced, and is not there for the app when none came', async () => {
+  test('is there for the app around a route that goes straight to the addon', async () => {
     const found: unknown[] = []
     addGlobalMiddleware([
       async (_services: unknown, wire: any, next: any) => {
-        found.push(wire.rpc)
-        wire.rpc = 'MINE'
-        found.push(wire.rpc)
         await next()
+        if (wire.functionId === 'plain')
+          found.push(await wire.rpc.invoke('secret', {}))
       },
     ] as never)
-    define(B, 'plain', (_s, _d, wire) => attempt(wire, 'own'), {
-      middleware: [
-        async (_services: unknown, wire: any, next: any) => {
-          wire.rpc = 'REPLACED'
-          found.push(wire.rpc)
-          await next()
-        },
-      ],
-    })
-    assert.equal(await run(B, 'plain'), 'OWN')
-    assert.deepEqual(found.slice(0, 3), [undefined, 'MINE', 'REPLACED'])
+    define(B, 'plain', () => 'PLAIN')
+    await run(B, 'plain')
+    assert.deepEqual(found, ['SECRET'])
   })
 
   test('reaches what the app wired for the instance an MCP tool names', async () => {

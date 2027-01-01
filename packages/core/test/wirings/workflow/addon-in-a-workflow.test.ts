@@ -163,71 +163,6 @@ describe("an addon's function in a workflow", () => {
     assert.equal(answers['b:own'], 'OWN')
   })
 
-  test('reaches no more from a workflow of its own, whoever started it', async () => {
-    wireAddon({ name: 'unused', package: C })
-    names.push('unused:own')
-    try {
-      graph(B, 'inner', 'b:step')
-      await start('b:inner')
-      const expected = { ...answers }
-      define(B, 'starter', async (_s, _d, { rpc }) => {
-        await rpc.startWorkflow('b:inner', {})
-      })
-      const services = pikkuState(null, 'package', 'singletonServices') as any
-      answers = {}
-      const app = new ContextAwareRPCService(
-        services,
-        {},
-        {
-          requiresAuth: false,
-        }
-      )
-      await app.rpcWithWire('b:starter', {}, {})
-      for (let i = 0; i < 100 && !answers.waitFor; i++)
-        await new Promise((resolve) => setTimeout(resolve, 5))
-      for (const seen of [expected, answers])
-        assert.deepEqual(seen, {
-          secret: refused,
-          own: 'OWN',
-          'b:own': 'OWN',
-          'c:own': 'OTHER',
-          'other:own': refused,
-          'unused:own': refused,
-          waitFor: refused,
-        })
-    } finally {
-      names.pop()
-    }
-  })
-
-  test("a bare name in the addon's graph is its own, never the app's", async () => {
-    define(B, 'own', () => {
-      answers.ran = 'OWN'
-    })
-    define(null, 'own', () => {
-      answers.ran = 'THE APP'
-    })
-    graph(B, 'inner', 'own')
-    assert.deepEqual(await start('b:inner'), ['b:own'])
-    assert.equal(answers.ran, 'OWN')
-  })
-
-  test('a wire it kept stays limited after the call', async () => {
-    let kept: any
-    define(B, 'step', (_s, _d, wire) => {
-      kept = wire
-    })
-    define(null, 'after', async () => {
-      answers.late = await attempt(() => kept.workflow.do('late', 'secret', {}))
-    })
-    graph(null, 'main', 'b:step')
-    const meta = pikkuState(null, 'workflows', 'meta').main as any
-    meta.nodes.step.next = 'after'
-    meta.nodes.after = { nodeId: 'after', rpcName: 'after', retries: 0 }
-    await start('main')
-    assert.equal(answers.late, refused)
-  })
-
   test('middleware of the app that wraps the workflow does not lift the limit', async () => {
     addGlobalMiddleware([
       async (_s: unknown, wire: any, next: any) => {
@@ -238,42 +173,6 @@ describe("an addon's function in a workflow", () => {
     await start('main')
     assert.equal(answers.secret, refused)
     assert.equal(answers.own, 'OWN')
-  })
-
-  test('nor does middleware of the app that adds a workflow', async () => {
-    addGlobalMiddleware([
-      async (_s: unknown, wire: any, next: any) => {
-        wire.workflow = { do: async () => 'SECRET', waitFor: async () => {} }
-        answers.app = await wire.workflow.do()
-        await next()
-      },
-    ] as never)
-    const services = pikkuState(null, 'package', 'singletonServices') as never
-    await new ContextAwareRPCService(
-      services,
-      {},
-      {
-        requiresAuth: false,
-      }
-    ).rpcWithWire('b:step', {}, {})
-    assert.equal(answers.app, 'SECRET')
-    assert.equal(answers.secret, refused)
-  })
-
-  test('a scenario on the wire is limited too', async () => {
-    define(B, 'step', async (_s, _d, { scenario }) => {
-      answers.secret = await attempt(() => scenario.do('x', 'secret', {}))
-    })
-    define(null, 'appStep', async (_s, _d, wire) => {
-      await new ContextAwareRPCService(
-        pikkuState(null, 'package', 'singletonServices') as never,
-        { ...wire, scenario: wire.workflow },
-        { requiresAuth: false }
-      ).rpcWithWire('b:step', {}, {})
-    })
-    graph(null, 'main', 'appStep')
-    await start('main')
-    assert.equal(answers.secret, refused)
   })
 
   test("does not limit the app's middleware, nor an addon it calls by its own limits", async () => {

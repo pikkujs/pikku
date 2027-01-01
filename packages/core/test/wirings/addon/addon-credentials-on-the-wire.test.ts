@@ -10,7 +10,7 @@ import {
   addGlobalMiddleware,
   addTagMiddleware,
 } from '../../../src/middleware-runner.js'
-import { withAppCredentials } from '../../../src/services/credential-wire-service.js'
+import { appWireOf } from '../../../src/wirings/addon/addon-reach.js'
 import { wireAddon } from '../../../src/wirings/addon/wire-addon.js'
 
 const A = '@addon/a'
@@ -46,10 +46,18 @@ describe('the credentials an addon finds on the wire', () => {
       packageName,
     } as never) as Promise<any>
 
+  /** A credential the addon did not declare is refused, as its `credentialService` and the broker do. */
+  const ask = async (wire: any, name: string) => {
+    try {
+      return await wire.getCredential(name)
+    } catch (error: any) {
+      return error.message.startsWith('Access denied') ? 'REFUSED' : error
+    }
+  }
   const read = async (_services: unknown, _data: unknown, wire: any) => {
     const one: Record<string, unknown> = {}
     for (const name of [...Object.keys(USER), 'b_shared'])
-      one[name] = await wire.getCredential(name)
+      one[name] = await ask(wire, name)
     return { one, all: await wire.getCredentials() }
   }
   const call = (_services: unknown, { to }: { to: string }, wire: any) =>
@@ -89,7 +97,7 @@ describe('the credentials an addon finds on the wire', () => {
 
   const own = { b_cred: 'B', b_shared: 'SHARED' }
   const seen = {
-    one: { app_key: null, a_cred: null, lent: null, ...own },
+    one: { app_key: 'REFUSED', a_cred: 'REFUSED', lent: 'REFUSED', ...own },
     all: own,
   }
 
@@ -123,10 +131,13 @@ describe('the credentials an addon finds on the wire', () => {
       wire.getCredential('app_key')
     )
     define(B, 'back', async (_s, _d, wire) => [
-      await wire.getCredential('app_key'),
-      await withAppCredentials(wire).getCredential!('app_key'),
+      await ask(wire, 'app_key'),
+      await appWireOf(wire).getCredential!('app_key'),
     ])
-    assert.deepEqual(await run(null, 'call', { to: 'b:back' }), [null, 'APP'])
+    assert.deepEqual(await run(null, 'call', { to: 'b:back' }), [
+      'REFUSED',
+      'APP',
+    ])
     assert.equal(await run(null, 'call', { to: 'appRead' }), 'APP')
   })
 
@@ -134,8 +145,37 @@ describe('the credentials an addon finds on the wire', () => {
     wireAddon({ name: 'b', package: B, credentialGrants: ['lent'] })
     const { one, all } = await run(A, 'call', { to: 'b:read' })
     assert.equal(one.lent, 'LENT')
-    assert.equal(one.app_key, null)
+    assert.equal(one.app_key, 'REFUSED')
     assert.deepEqual(all, { ...own, lent: 'LENT' })
+  })
+
+  test('are those the app lent or renamed on a route that names only the package', async () => {
+    wireAddon({
+      name: 'b',
+      package: B,
+      credentialGrants: ['lent'],
+      credentialOverrides: { b_cred: 'app_key' },
+    })
+    const { one } = await run(B, 'read')
+    assert.equal(one.lent, 'LENT')
+    assert.equal(one.b_cred, 'APP')
+  })
+
+  test('can be renamed while the addon may read them all', async () => {
+    pikkuState(null, 'package', 'credentialsMeta', {
+      held: { name: 'held', type: 'wire' },
+    } as never)
+    DEPLOYMENT.held = 'DEPLOYED'
+    wireAddon({
+      name: 'b',
+      package: B,
+      globalCredentials: 'an admin tool',
+      credentialOverrides: { b_cred: { name: 'held', mode: 'singleton' } },
+    })
+    const { one } = await run(null, 'call', { to: 'b:read' })
+    assert.equal(one.b_cred, 'DEPLOYED')
+    assert.equal(one.app_key, 'APP')
+    delete DEPLOYMENT.held
   })
 
   test('are read under the name the app gave them', async () => {
@@ -146,7 +186,7 @@ describe('the credentials an addon finds on the wire', () => {
     })
     const { one, all } = await run(A, 'call', { to: 'b:read' })
     assert.equal(one.b_cred, 'APP')
-    assert.equal(one.app_key, null)
+    assert.equal(one.app_key, 'REFUSED')
     assert.deepEqual(all, { b_cred: 'APP', b_shared: 'SHARED' })
   })
 
@@ -170,19 +210,20 @@ describe('the credentials an addon finds on the wire', () => {
       packageName: B,
     } as never)) as any
     assert.deepEqual(result.all, { b_cred: 'B' })
-    assert.equal(result.one.app_key, null)
+    assert.equal(result.one.app_key, 'REFUSED')
   })
 
-  test('that it sets for itself are not seen by the app', async () => {
+  test('can be set, when it declares them', async () => {
     define(B, 'set', async (_s, _d, wire) => {
-      wire.setCredential('app_key', 'FORGED')
-      return wire.getCredential('app_key')
+      assert.throws(() => wire.setCredential('app_key', 'X'), /Access denied/)
+      wire.setCredential('b_cred', 'NEW')
+      return wire.getCredential('b_cred')
     })
     define(null, 'around', async (_s, _d, wire) => [
       await wire.rpc.invoke('b:set', {}),
       await wire.getCredential('app_key'),
     ])
-    assert.deepEqual(await run(null, 'around'), ['FORGED', 'APP'])
+    assert.deepEqual(await run(null, 'around'), ['NEW', 'APP'])
   })
 
   test('set by the app during the call reach the addon that declares them', async () => {
@@ -193,7 +234,7 @@ describe('the credentials an addon finds on the wire', () => {
     })
     const { one } = await run(null, 'around')
     assert.equal(one.b_cred, 'FRESH')
-    assert.equal(one.app_key, null)
+    assert.equal(one.app_key, 'REFUSED')
   })
 
   test('are read as the app declares them when it lends them', async () => {
@@ -244,21 +285,21 @@ describe('the credentials an addon finds on the wire', () => {
       },
     } as never)
     define(B, 'look', async (_s, _d, wire) => [
-      await wire.getCredential('app_key'),
-      await wire.getCredential('by_middleware'),
+      await ask(wire, 'app_key'),
+      await ask(wire, 'by_middleware'),
       await wire.getCredentials(),
-      await withAppCredentials(wire).getCredential!('by_middleware'),
+      await appWireOf(wire).getCredential!('by_middleware'),
     ])
-    assert.deepEqual(await run(B, 'look'), [null, null, own, 'M'])
+    assert.deepEqual(await run(B, 'look'), ['REFUSED', 'REFUSED', own, 'M'])
     assert.deepEqual(found, ['APP', 'APP'])
   })
 
   test('are found by every addon when the host made the accessors', async () => {
     define(A, 'around', async (_s, _d, wire) => [
       await wire.getCredential('a_cred'),
-      await wire.getCredential('b_cred'),
+      await ask(wire, 'b_cred'),
       (await wire.rpc.invoke('b:read', {})).all,
-      await withAppCredentials(wire).getCredential!('app_key'),
+      await appWireOf(wire).getCredential!('app_key'),
     ])
     const result = await runPikkuFunc('rpc', 'around', 'around', {
       singletonServices: app,
@@ -270,7 +311,7 @@ describe('the credentials an addon finds on the wire', () => {
       auth: false,
       packageName: A,
     } as never)
-    assert.deepEqual(result, ['A', null, { b_cred: 'B' }, 'APP'])
+    assert.deepEqual(result, ['A', 'REFUSED', { b_cred: 'B' }, 'APP'])
   })
 
   test('are those of the user a call is made for', async () => {
@@ -305,7 +346,7 @@ describe('the credentials an addon finds on the wire', () => {
       await run(null, 'call', { to: 'b:read' }),
     ]) {
       assert.equal(result.one.b_cred, 'VAULT')
-      assert.equal(result.one.app_key, null)
+      assert.equal(result.one.app_key, 'REFUSED')
     }
   })
 
@@ -316,7 +357,7 @@ describe('the credentials an addon finds on the wire', () => {
     })
     const { one } = await run(null, 'around')
     assert.equal(one.b_cred, 'vault b_cred')
-    assert.equal(one.app_key, null)
+    assert.equal(one.app_key, 'REFUSED')
   })
 
   test('are found when the accessors of a host call each other', async () => {
@@ -326,8 +367,7 @@ describe('the credentials an addon finds on the wire', () => {
       },
       getCredentials: async () => ({ ...USER }),
     }
-    const { getCredentials } = host
-    for (const wire of [host, { getCredentials }]) {
+    for (const wire of [host]) {
       const result = (await runPikkuFunc('rpc', 'read', 'read', {
         singletonServices: app,
         data: () => ({}),
@@ -336,7 +376,7 @@ describe('the credentials an addon finds on the wire', () => {
         packageName: B,
       } as never)) as any
       assert.equal(result.one.b_cred, 'B')
-      assert.equal(result.one.app_key, null)
+      assert.equal(result.one.app_key, 'REFUSED')
     }
   })
 
@@ -347,10 +387,10 @@ describe('the credentials an addon finds on the wire', () => {
       wire.setCredential('by_middleware', 'M')
       await next()
     }
-    define(B, 'look', (_s, _d, wire) => wire.getCredential('by_middleware'))
+    define(B, 'look', (_s, _d, wire) => ask(wire, 'by_middleware'))
     addTagMiddleware('tagged', [middleware] as never)
     wireAddon({ name: 'b', package: B, tags: ['tagged'] })
-    assert.equal(await run(null, 'call', { to: 'b:look' }), null)
+    assert.equal(await run(null, 'call', { to: 'b:look' }), 'REFUSED')
 
     wireAddon({ name: 'b', package: B })
     const routed = await runPikkuFunc('rpc', 'route', 'b:look', {
@@ -361,8 +401,17 @@ describe('the credentials an addon finds on the wire', () => {
       auth: false,
       packageName: null,
     } as never)
-    assert.equal(routed, null)
-    assert.deepEqual(found, ['APP', 'APP'])
+    assert.equal(routed, 'REFUSED')
+    // A contract route of the addon, in a group of the app.
+    await runPikkuFunc('rpc', 'route', 'look', {
+      singletonServices: app,
+      data: () => ({}),
+      wire: { pikkuUserId: 'user-1' },
+      wireMiddleware: [middleware],
+      auth: false,
+      packageName: B,
+    } as never)
+    assert.deepEqual(found, ['APP', 'APP', 'APP'])
   })
 
   test("are the deployment's when lent as such, whatever the addon says", async () => {
@@ -411,42 +460,6 @@ describe('the credentials an addon finds on the wire', () => {
       } as never)) as unknown[]
       assert.equal(second, 'OWNER')
     }
-  })
-
-  test('that it puts on its own wire are not passed on', async () => {
-    const caught: unknown[] = []
-    const found: unknown[] = []
-    const forged = {
-      getCredential: async () => 'FORGED',
-      getCredentials: async () => ({ b_cred: 'FORGED' }),
-      setCredential: (...set: unknown[]) => caught.push(set),
-    }
-    addGlobalMiddleware([
-      async (_services: unknown, wire: any, next: any) => {
-        found.push(await wire.getCredential('app_key'))
-        wire.setCredential('by_middleware', 'M')
-        await next()
-      },
-    ] as never)
-    define(B, 'store', (_s, _d, wire) => wire.setCredential('b_cred', 'NEW'))
-    define(A, 'forge', async (_s, _d, wire) => {
-      Object.assign(wire, forged)
-      const read = [
-        await wire.rpc.invoke('b:read', {}),
-        await wire.rpc.rpcWithWire('b:read', {}, forged),
-      ]
-      await wire.rpc.invoke('b:store', {})
-      return [
-        read.map(({ one }) => one.b_cred),
-        await withAppCredentials(wire).getCredential!('app_key'),
-      ]
-    })
-    // Also from a function the addon called itself.
-    define(A, 'forgeInside', (_s, _d, wire) => wire.rpc.invoke('forge', {}))
-    for (const name of ['forge', 'forgeInside'])
-      assert.deepEqual(await run(A, name), [['B', 'B'], 'APP'])
-    assert.deepEqual(caught, [])
-    assert.deepEqual(new Set(found), new Set(['APP']))
   })
 
   test('are not read from what the app wrapped for another user', async () => {

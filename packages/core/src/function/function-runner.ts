@@ -1,8 +1,5 @@
-import { limitWorkflowOnWire } from '../wirings/addon/addon-workflow.js'
-import {
-  appViewOfWire,
-  setCredentialWireProps,
-} from './credential-wire-props.js'
+import { createAddonWire } from './addon-wire.js'
+import { createUserCredentialWireProps } from './credential-wire-props.js'
 import { traceCacheService } from './trace-cache-service.js'
 import { beginChanges } from './abort-scope.js'
 import {
@@ -78,6 +75,7 @@ import { LoggerAnalyticsService } from '../analytics/logger-analytics-service.js
 import type { AnalyticsLog } from '../analytics/analytics.types.js'
 import { rpcService } from '../wirings/rpc/rpc-runner.js'
 import {
+  addonInstanceForNamespace,
   findAddonNamespaceForPackage,
   getOrCreatePackageSingletonServices,
   withoutRelayAccess,
@@ -446,27 +444,21 @@ export const runPikkuFunc = async <In = any, Out = any>(
       : wire
 
   // Set up early so middleware can use setCredential.
-  if (credentialWireService && !resolvedWire.getCredentials) {
+  if (!resolvedWire.getCredentials) {
     Object.assign(
       resolvedWire,
-      createWireServicesCredentialWireProps(credentialWireService)
+      credentialWireService
+        ? createWireServicesCredentialWireProps(credentialWireService)
+        : createUserCredentialWireProps(
+            singletonServices.credentialService ??
+              resolvedSingletonServices.credentialService,
+            resolvedWire
+          )
     )
   }
-  setCredentialWireProps(
-    resolvedWire,
-    singletonServices.credentialService ??
-      resolvedSingletonServices.credentialService,
-    funcPackageName ?? null,
-    addonInstance
-  )
 
   const resolvedAuditConfig = resolveAuditConfig(funcConfig.audit)
   const invocationWire = resolvedWire as PikkuWire
-  const appWire = appViewOfWire(
-    invocationWire,
-    funcPackageName ?? null,
-    addonInstance
-  )
   // A wire no runner gave a trace is the root of one.
   const rootTrace = !invocationWire.trace
   if (rootTrace) {
@@ -485,7 +477,6 @@ export const runPikkuFunc = async <In = any, Out = any>(
   }
   const previousFunctionId = invocationWire.functionId
   const previousAudit = invocationWire.audit
-  const previousAddonNamespace = invocationWire.addonNamespace
   const previousRpcDescriptor = Object.getOwnPropertyDescriptor(
     invocationWire,
     'rpc'
@@ -498,13 +489,12 @@ export const runPikkuFunc = async <In = any, Out = any>(
     }
     restoreField('functionId', previousFunctionId)
     restoreField('audit', previousAudit)
-    restoreField('addonNamespace', previousAddonNamespace)
     if (invocationWire.trace !== callerTrace) {
       invocationWire.trace = callerTrace
     }
   }
 
-  function restoreField<K extends 'functionId' | 'audit' | 'addonNamespace'>(
+  function restoreField<K extends 'functionId' | 'audit'>(
     key: K,
     previous: PikkuWire[K]
   ) {
@@ -517,61 +507,50 @@ export const runPikkuFunc = async <In = any, Out = any>(
 
   invocationWire.functionId = resolvedFunctionId
   invocationWire.audit = resolvedAuditConfig
-  // Track which addon instance is executing so intra-addon sibling calls
-  // resolve the same per-instance singleton services and overrides.
-  // A route that carries the package names no instance: it is the one whose
-  // services the package was built with.
-  const addonNamespace =
-    addonInstance?.namespace ??
-    (funcPackageName ? findAddonNamespaceForPackage(funcPackageName) : null)
-  if (addonNamespace) {
-    invocationWire.addonNamespace = addonNamespace
-  }
 
-  // Resolves names in the package of the function, not in that of its caller.
-  const installRpc = () => {
-    Object.defineProperty(invocationWire, 'rpc', {
-      get() {
-        const rpc = rpcService.getContextRPCService(
-          resolvedSingletonServices,
-          invocationWire,
-          { sessionService },
-          0,
+  // Contract routes (HTTP, channel, CLI) carry the package directly.
+  // Use the namespace chosen by the package service factory for those too.
+  const instance =
+    addonInstance ??
+    (funcPackageName
+      ? addonInstanceForNamespace(
+          findAddonNamespaceForPackage(funcPackageName) ?? undefined,
           funcPackageName
         )
-        Object.defineProperty(invocationWire, 'rpc', {
+      : undefined)
+  // The app's own code around the call keeps `invocationWire`.
+  const functionWire = funcPackageName
+    ? createAddonWire(invocationWire, funcPackageName, instance)
+    : invocationWire
+  const installRpc = (
+    on: PikkuWire,
+    services: CoreSingletonServices,
+    callerPackageName: string | null
+  ) =>
+    Object.defineProperty(on, 'rpc', {
+      get() {
+        const rpc = rpcService.getContextRPCService(
+          services,
+          on,
+          { sessionService },
+          0,
+          callerPackageName
+        )
+        Object.defineProperty(on, 'rpc', {
           value: rpc,
           writable: true,
           configurable: true,
         })
         return rpc
       },
-      set(value) {
-        Object.defineProperty(invocationWire, 'rpc', {
-          value,
-          writable: true,
-          configurable: true,
-        })
-      },
       configurable: true,
       enumerable: true,
     })
-  }
-  // An addon's middleware, permissions and wire services run before its body.
-  // The rpc that came with the wire calls as whoever called the addon.
-  // knowledge: decisions/security/an-addon-may-reach-only-itself-and-the-addons-it-uses.md
-  if (funcPackageName) installRpc()
-  // Not put back after the call: an addon that kept the wire would have all of it.
-  // A scenario's step is a test and drives the scenario it is part of.
-  if (
-    funcPackageName &&
-    !(wireType === 'workflow' && 'scenarioStep' in invocationWire)
-  ) {
-    limitWorkflowOnWire(
-      invocationWire,
-      funcPackageName,
-      addonNamespace ?? undefined
-    )
+  // An addon's middleware, permissions and wire services call as the addon too.
+  if (funcPackageName) {
+    if (!previousRpcDescriptor)
+      installRpc(invocationWire, singletonServices, null)
+    installRpc(functionWire, resolvedSingletonServices, funcPackageName)
   }
 
   let functionDurationMs: number | undefined
@@ -716,7 +695,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
         'a permission'
       ) as CoreSingletonServices,
       // knowledge: decisions/security/a-permission-gets-a-wire-it-cannot-reply-on.md
-      wire: invocationWire as PermissionWire,
+      wire: functionWire as PermissionWire,
       data: actualData,
       packageName: funcPackageName,
     })
@@ -734,8 +713,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
       if (!funcMeta.singletonServicesOnly && !reusedWireServices) {
         wireServices = (await resolvedCreateWireServices?.(
           resolvedSingletonServices,
-          // The app's own factory, when the addon brings none.
-          packageCreateWireServices ? invocationWire : appWire
+          // Without one of its own, an addon gets what the app's factory makes.
+          packageCreateWireServices ? functionWire : invocationWire
         )) as Record<string, unknown> | undefined
       }
       const invocationWireServices = funcMeta.singletonServicesOnly
@@ -823,7 +802,8 @@ export const runPikkuFunc = async <In = any, Out = any>(
           enumerable: true,
         })
       }
-      installRpc()
+      if (!funcPackageName)
+        installRpc(invocationWire, resolvedSingletonServices, null)
       if (openSpan) recordFunctionSpanIdentity(openSpan)
       const functionStartedAt = performance.now()
       try {
@@ -832,7 +812,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
           // The proxied function parses its own input, and a schema that
           // transforms cannot be run on what it already returned.
           refTarget?.input ? received : actualData,
-          invocationWire
+          functionWire
         )
         // HTTP middleware records the outcome as next() unwinds, before the
         // HTTP runner copies the web response headers and body.
@@ -911,7 +891,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
         ? { 'pikku.function.version': functionVersion }
         : {}),
       ...(funcPackageName ? { 'pikku.package': funcPackageName } : {}),
-      ...(addonNamespace ? { 'pikku.addon.namespace': addonNamespace } : {}),
+      ...(instance ? { 'pikku.addon.namespace': instance.namespace } : {}),
       'pikku.trace.root':
         rootTrace || (wireType === 'http' && !callerTrace.parentSpanId),
       ...(forcedUnderParent
@@ -942,15 +922,11 @@ export const runPikkuFunc = async <In = any, Out = any>(
             : undefined,
           funcPackageName
             ? wireForAddonMiddleware(
-                invocationWire,
-                appWire,
-                // On a route of the app that refers to an addon's function.
-                packageName
-                  ? []
-                  : [
-                      ...(wireMiddleware ?? []),
-                      ...((refTarget && funcConfig.middleware) ?? []),
-                    ]
+                funcPackageName,
+                // A `ref()` and its middleware are the app's.
+                refTarget ? undefined : funcConfig.middleware,
+                functionWire,
+                invocationWire
               )
             : undefined
         )

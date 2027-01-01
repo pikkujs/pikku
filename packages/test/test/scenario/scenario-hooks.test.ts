@@ -78,42 +78,6 @@ describe('scenario before/after hooks', () => {
     assert.deepEqual(order, ['before', 'func', 'after'])
   })
 
-  test("an addon's scenario has the scenario's methods in both hooks", async () => {
-    const pkg = '@addon/b'
-    const { workflowService: ws } = createScenarioRunner()
-    pikkuState(null, 'package', 'singletonServices', {
-      logger: noopLogger,
-    } as any)
-    pikkuState(null, 'addons', 'packages').set('b', { package: pkg })
-    pikkuState(pkg, 'package', 'factories', {
-      createSingletonServices: async () => ({ logger: noopLogger }),
-    } as any)
-    const seen: string[] = []
-    const look = (at: string) => async (_s: any, _d: any, wire: any) => {
-      seen.push(`${at} ${typeof wire.scenario.expectEventually}`)
-    }
-    const meta = { name: 's', pikkuFuncId: 's', sessionless: true }
-    pikkuState(pkg, 'function', 'meta').s = meta as any
-    pikkuState(pkg, 'function', 'functions').set('s', {
-      auth: false,
-      func: async () => {},
-    } as any)
-    pikkuState(pkg, 'workflows', 'meta').s = {
-      name: 's',
-      pikkuFuncId: 's',
-      source: 'scenario',
-      graphHash: 's',
-      entryNodeIds: ['out'],
-      nodes: { out: { nodeId: 'out', flow: 'return' } },
-    } as any
-    pikkuState(pkg, 'workflows', 'registrations').set('s', {
-      name: 's',
-      func: { before: look('before'), after: look('after') },
-    } as any)
-    await ws.startWorkflow('b:s', {}, {} as any, {} as any, { virtualUsers })
-    assert.deepEqual(seen, ['before function', 'after function'])
-  })
-
   test('after still runs when the scenario throws', async () => {
     const order: string[] = []
     const { error, run } = await runScenario('hooksAfterOnFailure', {

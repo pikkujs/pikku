@@ -21,26 +21,18 @@ export const addonCallerOf = (wire: PikkuRawWire): string | undefined => {
   return name
 }
 
-/** The wires the workflow engine runs steps with. Only it marks them: an addon can pass a wire of its own. */
-const stepWires = new WeakSet<object>()
+const appWires = new WeakMap<object, PikkuRawWire>()
 
-export const markStepWire = <Wire extends object>(wire: Wire): Wire => {
-  stepWires.add(wire)
-  return wire
+export const rememberAppWire = (
+  addonWire: PikkuRawWire,
+  appWire: PikkuRawWire
+): void => {
+  appWires.set(addonWire, appWire)
 }
 
-/**
- * The name a step runs. The engine may hold a name already resolved through
- * the addon's `uses`, which must not go through it twice.
- */
-export const mapStepCall = (
-  caller: string | undefined,
-  funcName: string,
-  wire: object
-): string =>
-  caller && stepWires.has(wire) && addonMayReach(caller, funcName)
-    ? funcName
-    : mapAddonCall(caller, funcName)
+/** The app's wire behind the one an addon got, or the wire itself. */
+export const appWireOf = (wire: PikkuRawWire): PikkuRawWire =>
+  appWires.get(wire) ?? wire
 
 export class AddonNotUsedError extends PikkuError {
   constructor(caller: string, target: string) {
