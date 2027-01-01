@@ -10,6 +10,7 @@ import {
   fillMissing,
   frontendEnv,
   missingRequiredSecrets,
+  secretsNotIn,
   parseEnv,
 } from '../../../src/functions/commands/dev-env.js'
 
@@ -139,5 +140,19 @@ describe('missingRequiredSecrets', () => {
       [fixed('BETTER_AUTH_SECRET')]
     )
     assert.deepEqual(missing, ['API_KEY'])
+  })
+})
+
+describe('secretsNotIn', () => {
+  test('keeps what the host does not have, and not what it could not look up', async () => {
+    const secrets = {
+      hasSecret: async (name: string) => {
+        if (name === 'UNREACHABLE') throw new Error('away')
+        return name === 'IN_VAULT'
+      },
+    }
+    const names = ['IN_VAULT', 'UNREACHABLE', 'NOWHERE']
+    assert.deepStrictEqual(await secretsNotIn(secrets, names), ['NOWHERE'])
+    assert.deepStrictEqual(await secretsNotIn(undefined, names), names)
   })
 })
