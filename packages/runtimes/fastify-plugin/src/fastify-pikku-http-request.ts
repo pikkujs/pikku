@@ -54,6 +54,10 @@ export class FastifyPikkuHTTPRequest<
     )
   }
 
+  public remoteAddress(): string | null {
+    return this.req.raw.socket?.remoteAddress ?? null
+  }
+
   public method(): HTTPMethod {
     return this.req.method.toLowerCase() as HTTPMethod
   }
