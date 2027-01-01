@@ -641,7 +641,10 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
   private platformServicesCallLines(ctx: EntryGenerationContext): string[] {
     if (!ctx.platformServices) return []
     return [
-      `  const platformServices = await createPlatformServices(process.env as Record<string, string | undefined>, { ${runtimeServiceNames(ctx).join(', ')} })`,
+      `  const __pikkuSecrets = new LocalSecretService()`,
+      `  const platformServices = await createPlatformServices(process.env as Record<string, string | undefined>, { ${runtimeServiceNames(ctx).join(', ')}, secrets: __pikkuSecrets })`,
+      `  // Left as it was, the app's are made from the variables it ends up with.`,
+      `  if (platformServices.secrets === __pikkuSecrets) delete platformServices.secrets`,
     ]
   }
 
@@ -689,11 +692,11 @@ export class StandaloneProviderAdapter implements ProviderAdapter {
             `import { dirname as __pikkuDirname, join as __pikkuJoin } from 'node:path'`,
           ]
         : []),
+      ...(ctx.content || ctx.platformServices
+        ? [`import { LocalSecretService } from '@pikku/core/services'`]
+        : []),
       ...(ctx.content
-        ? [
-            `import { LocalSecretService } from '@pikku/core/services'`,
-            `import { LocalContent } from '@pikku/core/services/local-content'`,
-          ]
+        ? [`import { LocalContent } from '@pikku/core/services/local-content'`]
         : []),
       ...(ctx.db ? dbImportLines(ctx.db) : []),
       ...(ctx.lifecycle ? lifecycleImportLines(ctx.lifecycle) : []),

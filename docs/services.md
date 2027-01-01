@@ -121,6 +121,9 @@ bindings.
   service for one of those keys, the app's wins and `pikkuServices` logs a
   warning. For an internal service, building one is `PKU726` at codegen (see
   above).
+- `services.secrets` is there under `pikku dev`, `pikku serve` and in a
+  standalone build, so a module can put a vault before the app's own secrets and
+  return the result as `secrets`.
 - `requiredServices` says what to construct.
 - Teardown is each service's `stop()`.
 - It is host code and reads the whole `env`. An addon's services never do.
