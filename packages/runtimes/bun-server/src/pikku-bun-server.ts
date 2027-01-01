@@ -387,6 +387,7 @@ export class PikkuBunServer {
           const pikkuReq = new PikkuFetchHTTPRequest(backendRequest, {
             trustedFraming: true,
             maxBodySize: options.maxBodySize,
+            remoteAddress: server.requestIP(req)?.address,
           })
           const pikkuRes = new PikkuFetchHTTPResponse()
           const channelHandler = await runLocalChannel({
@@ -454,6 +455,7 @@ export class PikkuBunServer {
         const pikkuReq = new PikkuFetchHTTPRequest(backendRequest, {
           trustedFraming: true,
           maxBodySize: options.maxBodySize,
+          remoteAddress: server.requestIP(req)?.address,
         })
         const pikkuRes = new PikkuFetchHTTPResponse()
         await fetchData(pikkuReq, pikkuRes, {
