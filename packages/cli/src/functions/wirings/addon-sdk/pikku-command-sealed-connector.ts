@@ -27,6 +27,7 @@ import {
   serversNamedIn,
   silentSources,
 } from '../../../utils/sealed-connector.js'
+import { formatBundleError } from '../../../deploy/bundler/format-bundle-error.js'
 import { nativePackagesIn } from '../../../deploy/bundler/native-addon.js'
 import { extensionOf } from '../package/addon-extension.js'
 
@@ -137,7 +138,9 @@ export const pikkuSealedConnector = pikkuSessionlessFunc<void, boolean>({
 
     const { plan } = planned
     const problem = await bundle(plan).catch((error: unknown) => {
-      logger.debug(`• Sealing failed: ${error}`)
+      const said = `• Sealing failed: ${formatBundleError(error)}`
+      if (extension === 'sealed') logger.error(said)
+      else logger.debug(said)
       return 'Its code does not fit in one file, for example because a library needs files of its own.'
     })
     if (problem) return refuse([problem])
@@ -184,6 +187,9 @@ export const pikkuSealedConnector = pikkuSessionlessFunc<void, boolean>({
           splitting: false,
           // Its only way out is `fetch`, so a library has to bring the build that uses it.
           conditions: ['worker'],
+          tsconfig: config.tsconfig,
+          // The entry and all it loads were generated just now.
+          ownProcess: true,
         })
         .catch((error: unknown) => {
           rmSync(outDir, { recursive: true })

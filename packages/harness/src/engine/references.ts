@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { ReferenceManifest } from '../reference.types.js'
 
 /** Where a project's reference snapshots are, from its root. */
-export const REFERENCES_DIR = 'artifacts/references'
+export const REFERENCES_DIR = 'assets/references'
 
 export const REFERENCE_MANIFEST = 'reference.json'
 
@@ -55,7 +55,7 @@ export const parseReferenceManifest = (
 
 /**
  * Every reference gathered into a project, by id. A folder with no manifest is
- * not a reference: what else lies under `artifacts/references/` says nothing.
+ * not a reference: what else lies under `assets/references/` says nothing.
  */
 export const readReferences = async (
   project: string

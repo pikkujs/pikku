@@ -39,7 +39,7 @@ test("a capture's seed folder is what pikku db seed --from accepts, pictures inc
   root = mkdtempSync(join(tmpdir(), 'site-seed-'))
   mkdirSync(join(root, 'db', 'sqlite'), { recursive: true })
   writeFileSync(join(root, 'db', 'sqlite', '0001-init.sql'), TABLES)
-  const ref = join(root, 'artifacts', 'references', 'www.the-site.example')
+  const ref = join(root, 'assets', 'references', 'www.the-site.example')
   mkdirSync(join(ref, 'content', 'pages'), { recursive: true })
   mkdirSync(join(ref, 'pictures'), { recursive: true })
   writeFileSync(join(ref, 'pictures', 'hero.jpg'), 'jpg')

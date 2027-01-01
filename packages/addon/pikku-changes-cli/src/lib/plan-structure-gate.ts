@@ -5,7 +5,7 @@ import { parsePlanText, validatePlan } from './change-plan.js'
 import { isCloneProject } from './page-reference.js'
 
 /** Where the intake agent writes its plan; the gate reads it from the checkout it runs in. */
-const PLAN_FILE = 'artifacts/plan.json'
+const PLAN_FILE = 'assets/plan.json'
 const MAX_PLAN_BYTES = 500_000
 
 const structureFinding = (message: string): HarnessFinding => ({

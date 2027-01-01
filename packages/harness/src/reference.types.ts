@@ -6,7 +6,7 @@ import type {
 
 /**
  * What a gather leaves behind, as `reference.json` in the reference's folder
- * (`artifacts/references/<id>/`). Everything downstream reads this, never the
+ * (`assets/references/<id>/`). Everything downstream reads this, never the
  * folder's name or what else is in it.
  */
 export type ReferenceManifest = {

@@ -25,10 +25,7 @@ describe('specialist inference', () => {
       inferSpecialist('Make the booking button green'),
       'frontend'
     )
-    assert.strictEqual(
-      inferSpecialist('Sketch a mockup of the rota'),
-      'artifacts'
-    )
+    assert.strictEqual(inferSpecialist('Sketch a mockup of the rota'), 'assets')
     assert.strictEqual(inferSpecialist('Fix the thing'), 'build')
   })
 

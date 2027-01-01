@@ -84,7 +84,7 @@ export const ChangesFile = pikkuSessionlessFunc({
   func: async (_services, input) => {
     if (process.env.PIKKU_CHANGES_NO_FILE === '1')
       throw new CloudPreconditionError(
-        'Filing is done for you here: write the plan to artifacts/plan.json and stop. Do not run `pikku changes file`.'
+        'Filing is done for you here: write the plan to assets/plan.json and stop. Do not run `pikku changes file`.'
       )
     if (input.plan !== undefined) return await filePlan(input)
     if (input.checked !== undefined || input.planId !== undefined)
