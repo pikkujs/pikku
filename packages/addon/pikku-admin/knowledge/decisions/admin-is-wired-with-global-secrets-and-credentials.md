@@ -24,3 +24,7 @@ The same holds for content. `addon-runner.ts` narrows an addon's `content` to a
 and the `admin:content*` functions act on the project's declared buckets, not a folder of
 the addon's own. The generated `wireAddon` sets `globalContent` with a reason; without it
 every bucket lists as empty, because the addon would be reading `admin/<bucket>`.
+
+Only an app can give these: `wireRemoteAddon` has no such settings, and a host that runs an
+addon sealed gives it no more than it declares. So `pikku.config.json` says
+`"extension": "embedded"`, and admin is neither sealed nor offered as an addon that can be.
