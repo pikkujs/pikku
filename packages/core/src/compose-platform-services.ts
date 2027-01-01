@@ -72,7 +72,8 @@ export interface NamedPlatformServicesModule {
 /**
  * Runs a host's platform services modules in order over the services the
  * runtime built. Each module's `createPlatformServices` receives what the
- * runtime and the modules before it returned. A module's service replaces the
+ * runtime and the modules before it returned, and always `secrets`: the app's
+ * own, unless one of them has others. A module's service replaces the
  * runtime's silently; one that replaces an earlier module's is kept, with a
  * warning naming both modules.
  */
@@ -96,7 +97,15 @@ export const composePlatformServices = async (
     const hosted = {
       ...(await create(
         env,
-        { ...services },
+        {
+          ...services,
+          // Only handed over: the app makes its own from the variables it ends up with.
+          secrets:
+            services.secrets ??
+            new LocalSecretService(
+              services.variables ?? new LocalVariablesService(env)
+            ),
+        },
         {
           requiredServices: [...context.requiredServices],
         }
