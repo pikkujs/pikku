@@ -23,7 +23,8 @@ export const serializePackageFactories = (
   requiredParentServices?: string[],
   declaredSecrets?: string[],
   declaredVariables?: string[],
-  bindNamedServices?: string
+  bindNamedServices?: string,
+  registrations?: string
 ) => {
   const imports: string[] = [`import { pikkuState } from '@pikku/core/state'`]
 
@@ -70,6 +71,7 @@ export const serializePackageFactories = (
   if (
     factoryEntries.length === 0 &&
     !bindNamedServices &&
+    !registrations &&
     !declaredSecrets?.length &&
     !declaredVariables?.length &&
     !Object.keys(credentialsMeta ?? {}).length
@@ -87,6 +89,10 @@ ${factoryEntries.join('\n')}
 
   const bindNamedServicesLine = bindNamedServices
     ? `\npikkuState('${packageName}', 'package', 'bindNamedServices', ${bindNamedServices})\n`
+    : ''
+
+  const registrationLine = registrations
+    ? `\npikkuState('${packageName}', 'package', 'primitives', ${registrations})\n`
     : ''
 
   const credentialsLine =
@@ -108,5 +114,5 @@ ${factoryEntries.join('\n')}
     : ''
 
   return `${imports.join('\n')}
-${factoriesLine}${bindNamedServicesLine}${credentialsLine}${requiredParentServicesLine}${declaredSecretsLine}${declaredVariablesLine}`
+${factoriesLine}${bindNamedServicesLine}${registrationLine}${credentialsLine}${requiredParentServicesLine}${declaredSecretsLine}${declaredVariablesLine}`
 }

@@ -1,6 +1,7 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
+import { serializeRegistrations } from './serialize-registrations.js'
 import { serializePackageFactories } from './serialize-package.js'
 import { serializeAddonNamedServices } from '../functions/named-services.js'
 
@@ -94,7 +95,13 @@ export const pikkuPackage = pikkuSessionlessFunc<void, boolean | undefined>({
       state.addonRequiredParentServices,
       [...declaredSecrets].sort(),
       [...new Set(state.variables.definitions.map((d) => d.variableId))].sort(),
-      serializeAddonNamedServices(state, packageFile, packageMappings)
+      serializeAddonNamedServices(state, packageFile, packageMappings),
+      serializeRegistrations(
+        state.primitives,
+        addonName,
+        state.rootDir,
+        packageFile
+      )
     )
 
     if (!content) {

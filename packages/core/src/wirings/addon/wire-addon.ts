@@ -90,6 +90,9 @@ export type WireAddonConfig = {
    * `flow:fanout` needs the function it runs for every item.
    */
   functionGrants?: string[]
+  /** Primitive export → local addon namespaces trusted to register values
+   * with this instance. For example { defineDetector: ['finance'] }. */
+  registrations?: Record<string, readonly string[]>
   /** Hands over the whole `VariablesService` unscoped. The value is the reason, recorded in the deploy manifest. */
   globalVariables?: string
   /** Hands over the whole `SecretService` unscoped. The value is the reason, recorded in the deploy manifest. */
@@ -149,6 +152,7 @@ export const wireAddon = (config: WireAddonConfig): void => {
       ? { credentialGrants: config.credentialGrants }
       : {}),
     ...(config.variableGrants ? { variableGrants: config.variableGrants } : {}),
+    ...(config.registrations ? { registrations: config.registrations } : {}),
     ...(config.functionGrants ? { functionGrants: config.functionGrants } : {}),
     ...(config.globalVariables
       ? { globalVariables: config.globalVariables }

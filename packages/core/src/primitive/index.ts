@@ -33,6 +33,22 @@ export function defineWorld<const S extends readonly System[]>(definition: {
   return Object.freeze({ systems: Object.freeze([...systems]) as Readonly<S> })
 }
 
+type Registration<C> = {
+  kind: string
+  schema: { parse: (input: unknown) => C }
+  subpath?: `./${string}`
+  register: { service: string }
+  extends?: never
+  defaults?: never
+  map?: never
+}
+
+/** Declare named values for a service owned by this addon. Choose providers
+ * on each wireAddon instance. No system or world is created. */
+export function definePrimitive<C extends { name: string }>(
+  definition: Registration<C>
+): (config: C) => C
+
 /**
  * Publish a typed domain declaration backed by a system. Mapping is data so
  * inspection never has to import the addon or execute its validation schema.
@@ -45,20 +61,33 @@ export function definePrimitive<
   kind: string
   /** Validation only. Mapped values are taken from the declaration itself. */
   schema: { parse: (input: unknown) => C }
+  register?: never
   extends: typeof defineSystem
   defaults?: D
   map: M & (D & Projected<C, M> extends System ? unknown : never)
   /** Public package export path when the function is shipped below the root. */
   subpath?: `./${string}`
-}) {
-  return (config: C) => {
-    definition.schema.parse(config)
-    const system = projectSystem<C, D, M>(
+}): (config: C) => System & D & Projected<C, M>
+export function definePrimitive(
+  definition:
+    | Registration<object>
+    | {
+        schema: { parse: (input: unknown) => object }
+        extends: typeof defineSystem
+        defaults?: Partial<System>
+        map: Record<string, Field<string>>
+        register?: never
+      }
+) {
+  return (config: Record<string, unknown>) => {
+    const parsed = definition.schema.parse(config)
+    if (definition.register) return parsed
+    const system = projectSystem(
       config,
-      definition.defaults ?? ({} as D),
+      definition.defaults ?? {},
       definition.map
     )
-    return definition.extends(system as System & typeof system)
+    return definition.extends(system as System)
   }
 }
 

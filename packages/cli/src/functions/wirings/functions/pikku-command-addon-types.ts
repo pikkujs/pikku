@@ -1,5 +1,6 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
 import type { InspectorState } from '@pikku/inspector'
+import { addonResolutionDirs, loadPrimitiveDefinitions } from '@pikku/inspector'
 import { rm } from 'fs/promises'
 import { getFileImportRelativePath } from '../../../utils/file-import-path.js'
 import { checkRequiredTypes } from '../../../utils/check-required-types.js'
@@ -39,6 +40,34 @@ const addonFunctionNames = (
   return names
 }
 
+// A service accepts declarations from its exact package, subpath and
+// factory export. A matching kind in another package does not qualify.
+const registrationProviders = (state: InspectorState) => {
+  const local = [...state.rpc.wireAddonDeclarations].flatMap(
+    ([name, addon]) => {
+      if (addon.remote) return []
+      const dirs = addonResolutionDirs(state.rootDir, addon.file)
+      const meta = loadPrimitiveDefinitions(dirs, addon.package)
+      return meta ? [{ name, pkg: addon.package, meta }] : []
+    }
+  )
+  const result: Record<string, Record<string, string[]>> = Object.create(null)
+  for (const { pkg, meta } of local) {
+    for (const [factory, definition] of Object.entries(meta.primitives)) {
+      if (!('register' in definition)) continue
+      const module = pkg + (definition.subpath?.slice(1) ?? '')
+      const providers = local.filter((provider) =>
+        Object.values(provider.meta.registrations ?? {}).some(
+          ({ origin }) => origin.module === module && origin.export === factory
+        )
+      )
+      const choices = (result[pkg] ??= Object.create(null))
+      choices[factory] = providers.map((p) => p.name)
+    }
+  }
+  return result
+}
+
 export const pikkuAddonTypes = pikkuSessionlessFunc<
   AddonTypesCommandInput,
   void
@@ -74,7 +103,10 @@ export const pikkuAddonTypes = pikkuSessionlessFunc<
       await writeFileInDir(
         logger,
         addonTypesFile,
-        serializeAddonInstallTypes(state ? addonFunctionNames(state) : {})
+        serializeAddonInstallTypes(
+          state ? addonFunctionNames(state) : {},
+          state ? registrationProviders(state) : {}
+        )
       )
       if (state) {
         await writeFileInDir(

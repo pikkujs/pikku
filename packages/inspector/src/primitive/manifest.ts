@@ -33,7 +33,7 @@ export const system = bindings.refine(
 )
 const taken = z.strictObject({ from: field })
 const binding = z.union([taken, z.strictObject({ wrap: field })])
-export const primitive = z
+const systemPrimitive = z
   .strictObject({
     kind: z.string().min(1),
     schema: reference,
@@ -70,6 +70,18 @@ export const primitive = z
     }
   })
 
+const registration = z.strictObject({
+  kind: z.string().min(1),
+  schema: reference,
+  subpath: z
+    .string()
+    .regex(/^\.\/[\w./-]+$/)
+    .optional(),
+  register: z.strictObject({ service: field }),
+})
+
+export const primitive = z.union([systemPrimitive, registration])
+
 const worldMembers = z
   .record(
     z.string().regex(/^(?:[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*)?$/),
@@ -84,6 +96,17 @@ const worldMembers = z
 export const manifest = z.object({
   version: z.literal(1),
   primitives: z.record(field, primitive),
+  registrations: z
+    .record(
+      field,
+      z.object({
+        kind: z.string().min(1),
+        origin,
+        file: z.string().min(1),
+        config: z.object({ name: z.string().min(1) }).catchall(z.unknown()),
+      })
+    )
+    .optional(),
   worldSystems: z.record(z.string(), worldMembers).optional(),
 })
 export type Declaration = {
@@ -104,7 +127,7 @@ export type PrimitiveMetadata = z.infer<typeof manifest> & {
 
 export function instantiate(
   origin: Declaration['origin'],
-  definition: z.infer<typeof primitive>,
+  definition: z.infer<typeof systemPrimitive>,
   config: Declaration['config']
 ): Declaration {
   const { kind, defaults, map } = definition
