@@ -55,6 +55,10 @@ export class ExpressPikkuHTTPRequest<
     )
   }
 
+  public remoteAddress(): string | null {
+    return this.req.socket?.remoteAddress ?? null
+  }
+
   public method(): HTTPMethod {
     return this.req.method.toLowerCase() as HTTPMethod
   }

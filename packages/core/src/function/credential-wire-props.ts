@@ -9,18 +9,17 @@ import { pikkuState } from '../pikku-state.js'
 
 /**
  * `getCredential` and friends for the user `wire` belongs to, resolved by the
- * credential types `packageName` declares. Nothing is loaded until one is used.
+ * credential types the app declares. Nothing is loaded until one is used.
  */
 export const createUserCredentialWireProps = (
   credentialService: CredentialService | undefined,
-  wire: PikkuRawWire,
-  packageName: string | null
+  wire: PikkuRawWire
 ) =>
   createLazyCredentialWireProps(
     () =>
       new PikkuCredentialWireService(credentialService, wire, undefined, {
         resolutions: buildCredentialResolutions(
-          pikkuState(packageName, 'package', 'credentialsMeta'),
+          pikkuState(null, 'package', 'credentialsMeta'),
           undefined
         ),
       })

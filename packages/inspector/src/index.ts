@@ -1,3 +1,4 @@
+export { loadDefinitions as loadPrimitiveDefinitions } from './primitive/load.js'
 export { PRIMITIVE_FILE } from './primitive/path.js'
 export type { PrimitiveMetadata } from './primitive/manifest.js'
 export { getInitialInspectorState } from './initial-state.js'

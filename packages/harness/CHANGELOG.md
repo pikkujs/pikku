@@ -1,5 +1,18 @@
 # @pikku/harness
 
+## 0.12.9
+
+### Patch Changes
+
+- 97f3cd0: The folder a project keeps its references, plan and page compares in is now `assets/` (was `artifacts/`), and the `artifacts` specialist is now `assets`.
+- Updated dependencies [efefffc]
+- Updated dependencies [a4496a7]
+- Updated dependencies [553f2ed]
+- Updated dependencies [811772b]
+- Updated dependencies [cb7c9d7]
+- Updated dependencies [f578edf]
+  - @pikku/core@0.12.182
+
 ## 0.12.8
 
 ### Patch Changes

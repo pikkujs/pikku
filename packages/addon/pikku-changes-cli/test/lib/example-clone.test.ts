@@ -11,7 +11,7 @@ describe('the example clone project', () => {
   test('is a clone project and its plan is a valid clone plan', async () => {
     const top = await cloneProject()
     assert.ok(isCloneProject(top))
-    const text = readFileSync(join(top, 'artifacts/plan.json'), 'utf8')
+    const text = readFileSync(join(top, 'assets/plan.json'), 'utf8')
     assert.strictEqual(
       validatePlan(parsePlanText(text, 'plan'), { clone: true }).length,
       3

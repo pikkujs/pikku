@@ -11,6 +11,13 @@ import {
 } from './cross-site-cookies.js'
 
 /**
+ * The header the auth handler writes the connection's address in, replacing whatever the caller sent. Name it in
+ * better-auth's `advanced.ipAddress.ipAddressHeaders` and its rate limit counts by an address no client can choose.
+ * Behind a proxy every caller has the proxy's address.
+ */
+export const REMOTE_ADDRESS_HEADER = 'x-pikku-remote-address'
+
+/**
  * Rewrite every Set-Cookie on the auth handler's response for cross-site use,
  * and echo the rewritten cookies in a JS-readable header so a client whose
  * browser refuses third-party cookies outright (any WebKit one, i.e. every
@@ -69,6 +76,12 @@ export const createAuthHandler = (): {
     }
     const auth: BetterAuthInstance = await services.auth()
     const webRequest = toWebRequest(request)
+    const address = request.remoteAddress?.()
+    if (address) {
+      webRequest.headers.set(REMOTE_ADDRESS_HEADER, address)
+    } else {
+      webRequest.headers.delete(REMOTE_ADDRESS_HEADER)
+    }
     // /get-session, sign-out and /update-user all read the session off Cookie.
     mergeRelayedCookies(webRequest.headers)
     const response = await auth.handler(webRequest)

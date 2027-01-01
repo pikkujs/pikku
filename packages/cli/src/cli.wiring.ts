@@ -1719,12 +1719,12 @@ wireCLI({
               func: pagesCapture,
               render: renderPagesCapture,
               description:
-                'Capture the original site of a clone into artifacts/references/<site>: every page at 1440, 390 and 1920 px (screenshot, layout, style), its text, colours, fonts and pictures, and the pictures downloaded. Run it once before building a clone; pages compare and pikku changes done read it',
+                'Capture the original site of a clone into assets/references/<site>: every page at 1440, 390 and 1920 px (screenshot, layout, style), its text, colours, fonts and pictures, and the pictures downloaded. Run it once before building a clone; pages compare and pikku changes done read it',
               parameters: '<url>',
               options: {
                 out: {
                   description:
-                    'Reference folder. Defaults to artifacts/references/<host of the url> in the workspace',
+                    'Reference folder. Defaults to assets/references/<host of the url> in the workspace',
                   type: 'string',
                 },
                 viewports: {
@@ -1755,7 +1755,7 @@ wireCLI({
               options: {
                 reference: {
                   description:
-                    'Folder of reference screenshots named <id>-<width>.jpg or .png (a pikku-site-clone capture, e.g. artifacts/references/<site>)',
+                    'Folder of reference screenshots named <id>-<width>.jpg or .png (a pikku-site-clone capture, e.g. assets/references/<site>)',
                   type: 'string',
                 },
                 baseUrl: {
@@ -1769,7 +1769,7 @@ wireCLI({
                 },
                 out: {
                   description:
-                    'Directory for the diff images and report.json. Defaults to artifacts/compare/<app> in the workspace',
+                    'Directory for the diff images and report.json. Defaults to assets/compare/<app> in the workspace',
                   type: 'string',
                 },
                 widths: {

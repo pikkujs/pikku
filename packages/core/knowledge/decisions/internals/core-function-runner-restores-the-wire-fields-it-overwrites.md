@@ -1,7 +1,7 @@
 ---
 type: decision
 title: The function runner restores the wire fields it overwrites
-description: One wire object is reused across nested calls, so functionId, audit, addonNamespace and rpc are saved and put back in a finally
+description: One wire object is reused across nested calls, so functionId, audit and rpc are saved and put back in a finally
 tags: core
 ---
 
@@ -10,8 +10,8 @@ tags: core
 `runPikkuFunc` in `packages/core/src/function/function-runner.ts` does not build a
 fresh wire per call. Nested invocations — an RPC from inside a function, an addon
 sibling call, a workflow step — reuse the _same_ wire object the outer transport
-created. So before it runs, the runner captures `functionId`, `audit`,
-`addonNamespace` and the property descriptor for `rpc`, overwrites them for the
+created. So before it runs, the runner captures `functionId`, `audit`
+and the property descriptor for `rpc`, overwrites them for the
 duration of this function, and restores or `delete`s them in a `finally`. Both
 the middleware path and the direct path carry that restore block. Without it, an
 inner call would leave its identity on the wire and every subsequent outer step

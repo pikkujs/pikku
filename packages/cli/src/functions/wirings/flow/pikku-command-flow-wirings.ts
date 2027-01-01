@@ -3,7 +3,10 @@ import { getLeafImportPath } from '../../../utils/leaf-import-path.js'
 import { writeFileInDir } from '../../../utils/file-writer.js'
 import { logCommandInfoAndTime } from '../../../middleware/log-command-info-and-time.js'
 import { removeLegacyScaffoldFile } from '../../../utils/remove-legacy-scaffold-file.js'
-import { serializeFlowWirings } from './serialize-flow-wirings.js'
+import {
+  flowFunctionGrants,
+  serializeFlowWirings,
+} from './serialize-flow-wirings.js'
 
 export const pikkuFlowWirings = pikkuSessionlessFunc<void, boolean>({
   func: async ({ logger, config }) => {
@@ -11,8 +14,9 @@ export const pikkuFlowWirings = pikkuSessionlessFunc<void, boolean>({
       await writeFileInDir(
         logger,
         config.flowWiringsFile,
-        serializeFlowWirings((leaf) =>
-          getLeafImportPath(config.flowWiringsFile!, leaf, config)
+        serializeFlowWirings(
+          (leaf) => getLeafImportPath(config.flowWiringsFile!, leaf, config),
+          flowFunctionGrants(config.scaffold.flow)
         )
       )
       await removeLegacyScaffoldFile(config.flowWiringsFile)

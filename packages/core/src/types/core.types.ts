@@ -160,14 +160,14 @@ export type CoreConfig<Config extends Record<string, unknown> = {}> = {
 
 /**
  * The fields Pikku itself reads from a session. Extend it with your own
- * `UserSession`; the runner only enforces `readonly` and `scopes`, the rest is
- * carried for you.
+ * `UserSession`. Every session identifies a caller, including service accounts.
+ * Anonymous calls have no session. The runner also enforces `readonly` and `scopes`.
  */
 export interface CoreUserSession {
   /** Stable identifier of this login. Required to resume a WebSocket channel. */
   sessionId?: string
-  /** Who the session belongs to, as your own system identifies them. Pikku only carries it. */
-  userId?: string
+  /** Stable, non-blank ID of the caller in your system. */
+  userId: string
   /** The tenant the session is acting inside, when the project has more than one. */
   orgId?: string
   /** True when the session belongs to a synthetic scenario virtual user — lets audits/analytics address synthetic traffic */
@@ -440,9 +440,9 @@ export type PikkuWire<
 > = {
   /** Always present — lazily initialised on first access for every function invocation */
   rpc: TypedRPC
-  /** Get a single credential by name — lazy-loads from CredentialService on first call, sync thereafter */
+  /** Get a single credential by name — lazy-loads from CredentialService on first call. An addon finds only those it declares or is granted */
   getCredential: GetCredential<TypedCredentials>
-  /** Get all resolved credentials — lazy-loads from CredentialService on first call, sync thereafter */
+  /** Get all credentials this function may read — lazy-loads from CredentialService on first call */
   getCredentials: () =>
     Record<string, unknown> | Promise<Record<string, unknown>>
 } & Partial<{

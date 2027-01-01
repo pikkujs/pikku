@@ -13,7 +13,7 @@ import {
 const project = async (seeded: boolean) => {
   const top = await mkdtemp(join(tmpdir(), 'pikku-plan-shape-'))
   execFileSync('git', ['init', '-q'], { cwd: top })
-  const site = join(top, 'artifacts', 'references', 'example.com')
+  const site = join(top, 'assets', 'references', 'example.com')
   await mkdir(join(site, 'seed'), { recursive: true })
   if (seeded) await writeFile(join(site, 'seed', 'site_page.json'), '[]')
   return top
@@ -33,7 +33,7 @@ const change = (
 })
 
 const SEED =
-  'Done when pikku db seed --from artifacts/references/example.com/seed --tables site_page,site_block loads every page and a second run changes nothing.'
+  'Done when pikku db seed --from assets/references/example.com/seed --tables site_page,site_block loads every page and a second run changes nothing.'
 const content = change(
   'Content',
   `Declare sitePage and siteBlock. Declare getPublicSitePage with mock: true. ${SEED}`

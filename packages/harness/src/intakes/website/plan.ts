@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Where the intake agent writes its plan; the gates read it from the checkout they run in. */
-export const PLAN_FILE = 'artifacts/plan.json'
+export const PLAN_FILE = 'assets/plan.json'
 const MAX_PLAN_BYTES = 500_000
 
 /** The part of a planned change the website gates read. A plan holds more; this is all they need. */

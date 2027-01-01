@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { z } from 'zod'
 import assert from 'node:assert/strict'
 import {
   defineComponent,
@@ -44,9 +45,29 @@ test('fixed bindings retain identity and the schema validates without starting t
     map: { requires: { wrap: 'unknown' } },
   })
   assert.throws(
-    () => invalid({ input: document }),
+    () => Reflect.apply(invalid, undefined, [{ input: document }]),
     /Missing primitive field: unknown/
   )
+})
+
+test('a service primitive returns the validated handler without running it', () => {
+  const defineDetector = definePrimitive({
+    kind: 'detector',
+    schema: z.strictObject({
+      name: z.string().min(1),
+      detect: z.custom<(text: string) => boolean>(
+        (fn) => typeof fn === 'function'
+      ),
+    }),
+    register: { service: 'detectors' },
+  })
+  const detect = () => assert.fail('unexpected dispatch')
+  const value = defineDetector({ name: 'sample', detect })
+  assert.deepEqual(value, { name: 'sample', detect })
+  assert.throws(() => {
+    // @ts-expect-error a registration must include the handler
+    defineDetector({ name: 'missing' })
+  }, z.ZodError)
 })
 
 test('a mapped title or description may be left out of a declaration', () => {

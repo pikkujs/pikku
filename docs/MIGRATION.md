@@ -1304,6 +1304,22 @@ pikkuUserFlow|FABRIC_|pikkuFabric|pikku (fabric|persona|userflow|tests|console)\
 
 ## `@pikku/core`
 
+### Sessions require a user ID
+
+Every `CoreUserSession` now requires a non-blank string `userId`. Keep `orgId` optional. For service accounts, use the account's own ID and keep its logical name in `serviceAccount`. A user ID alone does not establish that the caller is a person.
+
+Update custom `mapSession`, `mapKey`, token verifiers, middleware, session stores and test fixtures. Map the verified identity to its stable ID. A session ID, role or scope alone cannot identify the caller. Reissue old cookies and migrate or expire stored sessions that lack a user ID. Leave anonymous requests without a session and use `clearSession()` to sign out.
+
+```ts
+const session: CoreUserSession = { userId: user.id }
+const worker: CoreUserSession = {
+  userId: account.id,
+  serviceAccount: account.name,
+}
+```
+
+A malformed session passed to the function runner raises `InvalidSessionError` (401), even for a sessionless function. A missing required session still raises `MissingSessionError` (401). Cookie authentication ignores a decoded cookie without a valid identity. A failed permission still answers 403.
+
 ### Collection SQL helpers moved to `@pikku/kysely/collections`
 
 Apps using SQL collections need `@pikku/kysely` as a direct dependency.

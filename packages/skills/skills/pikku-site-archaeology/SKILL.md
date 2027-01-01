@@ -12,8 +12,8 @@ read it and say "yes, that is the site". You build nothing: the plan is filed af
 
 ## 1. The page list
 
-**When `artifacts/references/<site>/reference.json` already exists, the capture was made for you before you started.**
-Read it and never run the capture, `site_capture.mjs` or anything else that writes into `artifacts/references/`: those
+**When `assets/references/<site>/reference.json` already exists, the capture was made for you before you started.**
+Read it and never run the capture, `site_capture.mjs` or anything else that writes into `assets/references/`: those
 files are checked and not yours to change. Go to the page list below and read from it; the rest of this section is for a
 project with no capture.
 
@@ -21,10 +21,10 @@ Capture the original with this command, in the background exactly as written (th
 outlasts the tool's timeout and is stopped. Do not write your own capture script.
 
 ```bash
-mkdir -p artifacts/references/<site> && pikku ui pages capture https://the-site.example/ --out artifacts/references/<site> > artifacts/references/<site>/capture.log 2>&1 &
+mkdir -p assets/references/<site> && pikku ui pages capture https://the-site.example/ --out assets/references/<site> > assets/references/<site>/capture.log 2>&1 &
 ```
 
-It writes the page list to `artifacts/references/<site>/pages.txt` at once (every page; a template of many alike pages,
+It writes the page list to `assets/references/<site>/pages.txt` at once (every page; a template of many alike pages,
 such as hundreds of event pages, is captured through three of them and listed in `templates.json`). Within a few minutes it writes
 `behaviour.json`: what every page relies on and does, read in a browser (outside hosts and what each loads, redirects,
 cookies by name, fonts, media, every form with its fields and what an empty submit does, sent nowhere, each embedded
@@ -59,9 +59,9 @@ there is no browser, fetch each page with `curl -sL` and read the text.
 - What the owner changes over time: events and their dates, prices and offers, testimonials, articles, sections they
   update. That is content the rebuilt site keeps in its database, not text fixed in a page.
 
-The capture writes what each page says to `artifacts/references/<site>/content/` (`index.json` lists the pages). When
+The capture writes what each page says to `assets/references/<site>/content/` (`index.json` lists the pages). When
 that folder is missing and no capture was made for you (see section 1), make it before you read: `node <the pikku-site-clone skill's folder>/scripts/site_capture.mjs
-content artifacts/references/<site>`. It is the content the rebuilt site is seeded with: you need only enough of it to see which
+content assets/references/<site>`. It is the content the rebuilt site is seeded with: you need only enough of it to see which
 blocks are lists the owner changes.
 
 ## 3. Write it down
@@ -106,7 +106,7 @@ plan handles the payment answer is in `references/planning-from-the-notes.md`.
 
 ## 5. Then plan from it
 
-Do not build. When the capture was made for you, write the plan to `artifacts/plan.json` (a JSON array, the shape the
+Do not build. When the capture was made for you, write the plan to `assets/plan.json` (a JSON array, the shape the
 pikku-changes skill gives) and stop there: it is checked and filed for you, and you do not run `pikku changes file`.
 Otherwise go back to the pikku-changes skill and file the plan from your notes, following
 `references/planning-from-the-notes.md` (what a plan for a site holds: the capture and frame changes, pages, new pages, templates, the starter's defaults). Finish with

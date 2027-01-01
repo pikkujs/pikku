@@ -1,5 +1,21 @@
 # @pikku/addon-graph
 
+## 0.12.22
+
+### Patch Changes
+
+- a4496a7: Limit what an addon's function can run through the workflow that calls it. `workflow.do` and `workflow.waitFor` ran any function of the application. They now run the addon's own functions, those of the addons in its `uses`, and those named in the new `wireAddon({ functionGrants: ['chargeCustomer'] })`. Anything else throws `AddonStepNotGrantedError`.
+
+  `flow:fanout` needs a grant for the function it runs for every item. Set `scaffold.flow` to `{ "functionGrants": ["chargeCustomer"] }` in `pikku.config.json`, or pass `functionGrants` where you wire the addon yourself. `pikku import-n8n` lists the grants an imported workflow needs.
+
+- Updated dependencies [efefffc]
+- Updated dependencies [a4496a7]
+- Updated dependencies [553f2ed]
+- Updated dependencies [811772b]
+- Updated dependencies [cb7c9d7]
+- Updated dependencies [f578edf]
+  - @pikku/core@0.12.182
+
 ## 0.12.21
 
 ### Patch Changes

@@ -51,7 +51,11 @@ const project = (name, source, addon = false) => {
       outDir: 'dist',
       declaration: true,
     },
-    include: ['src/**/*.ts', 'types/**/*.ts'],
+    include: [
+      'src/**/*.ts',
+      'types/**/*.ts',
+      '.pikku/addon/pikku-package.gen.ts',
+    ],
   })
   mkdirSync(join(dir, 'types'))
   write(
@@ -73,6 +77,10 @@ try {
     `
     import {definePrimitive, defineSystem} from '@pikku/core/primitive'
     import {z} from 'zod'
+    const DetectorConfig = z.object({name:z.string(),detect:z.custom<(text:string)=>boolean>()})
+    export const defineDetector = definePrimitive({
+      kind:'detector', schema: DetectorConfig, register:{service:'detectors'}
+    })
     const ExtractorConfig = z.object({
       input: z.custom<{name:string}>(),
       produces: z.array(z.custom<{name:string}>()),
@@ -163,6 +171,124 @@ try {
   assert.equal(sources.requires[0], decisions.produces[0])
   assert.equal(sources.produces[0].name, 'provenance')
   assert.equal(await sources.workflow(), 'source')
+  const finance = project(
+    'finance',
+    `
+    import {defineDetector as declare} from 'knowledge'
+    const detect = (text:string) => text.includes('synthetic')
+    export const iban = declare({name:'iban',detect:detect})
+  `,
+    true
+  )
+  mkdirSync(join(finance, 'node_modules'))
+  symlinkSync(addon, join(finance, 'node_modules/knowledge'), 'junction')
+  run(finance, 'all')
+  const metaFile = join(finance, '.pikku/addon', manifest)
+  const { registrations, declarations } = JSON.parse(
+    readFileSync(metaFile, 'utf8')
+  )
+  assert.equal(registrations.iban.config.name, 'iban')
+  assert.deepEqual(declarations, {})
+  execFileSync(tsc, [], { cwd: finance })
+  run(finance, 'dist')
+  symlinkSync(finance, join(app, 'node_modules/finance'), 'junction')
+  write(
+    app,
+    'src/index.ts',
+    `
+    import {wireAddon} from '#pikku/addon'
+    wireAddon({name:'tools',package:'finance'})
+    wireAddon({name:'team',package:'knowledge',registrations:{defineDetector:['tools']}})
+  `
+  )
+  run(app, 'all')
+  const install = readFileSync(
+    join(app, '.pikku/addon/pikku-addon-types.gen.ts'),
+    'utf8'
+  )
+  assert.match(install, /"defineDetector"\?: readonly \("tools"\)\[\]/)
+  write(
+    app,
+    'src/index.ts',
+    `
+    import { wireAddon } from '../.pikku/addon/pikku-addon-types.gen.js'
+    wireAddon({name:'team',package:'knowledge',registrations:{defineDetector:['tools']}})
+    // @ts-expect-error a namespace that does not publish this primitive
+    wireAddon({name:'team',package:'knowledge',registrations:{defineDetector:['team']}})
+  `
+  )
+  execFileSync(tsc, [], { cwd: app })
+  for (const dir of [addon, finance]) {
+    await import(
+      pathToFileURL(join(dir, 'dist/.pikku/addon/pikku-package.gen.js')).href
+    )
+  }
+  const { pikkuState } = await import('@pikku/core/state')
+  const { wireAddon } = await import('@pikku/core/addon')
+  const {
+    getOrCreatePackageSingletonServices: load,
+    addonInstanceForNamespace,
+  } = await import('../../packages/core/dist/wirings/addon/addon-runner.js')
+  const instance = (name) =>
+    load(
+      'knowledge',
+      { config: {} },
+      addonInstanceForNamespace(name, 'knowledge')
+    )
+  let attempts = 0
+  pikkuState('knowledge', 'package', 'factories', {
+    createSingletonServices: async () => {
+      attempts++
+      const entries = []
+      return { detectors: { entries, register: (d) => entries.push(d) } }
+    },
+  })
+  wireAddon({ name: 'tools', package: 'finance' })
+  wireAddon({ name: 'private', package: 'knowledge' })
+  wireAddon({
+    name: 'team',
+    package: 'knowledge',
+    registrations: { defineDetector: ['tools'] },
+  })
+  const [a, b] = await Promise.all([instance('team'), instance('team')])
+  assert.equal(a, b)
+  assert.equal(attempts, 1)
+  assert.equal(a.detectors.entries.length, 1)
+  assert.equal(a.detectors.entries[0].detect('synthetic'), true)
+  assert.deepEqual((await instance('private')).detectors.entries, [])
+  wireAddon({
+    name: 'bad',
+    package: 'knowledge',
+    registrations: { defineDetector: ['tools', 'tools'] },
+  })
+  await assert.rejects(instance('bad'), /Duplicate registration/)
+  wireAddon({
+    name: 'bad',
+    package: 'knowledge',
+    registrations: { defineDetector: ['tools'] },
+  })
+  assert.equal((await instance('bad')).detectors.entries.length, 1)
+  wireAddon({
+    name: 'missing',
+    package: 'knowledge',
+    registrations: { defineDetector: ['unknown'] },
+  })
+  await assert.rejects(instance('missing'), /Expected local addon/)
+  wireAddon({
+    name: 'wrong',
+    package: 'knowledge',
+    registrations: { defineDetector: ['private'] },
+  })
+  await assert.rejects(instance('wrong'), /declares no/)
+  // The last provider can disappear between two builds without a clean.
+  write(finance, 'src/index.ts', 'export const empty = true')
+  run(finance, 'all')
+  execFileSync(tsc, [], { cwd: finance })
+  run(finance, 'dist')
+  const output = join(finance, 'dist/.pikku/addon/pikku-package.gen.js')
+  if (existsSync(output)) {
+    assert.doesNotMatch(readFileSync(output, 'utf8'), /iban/)
+  }
   write(app, 'src/index.ts', 'export const empty = true')
   run(app, 'all')
   assert.equal(existsSync(join(app, '.pikku', manifest)), false)

@@ -49,6 +49,14 @@ export interface CompileInput {
   splitting: boolean
   /** Which builds of a package to take first, by its `exports` conditions. */
   conditions?: string[]
+  /** Where import paths are mapped. Bun finds it by itself, except in a compiled pikku. */
+  tsconfig?: string
+  /**
+   * Compile in a new process. Bun remembers for as long as it runs which
+   * folders were not there, so code generated a moment ago may not find its
+   * packages in the process that generated it.
+   */
+  ownProcess?: boolean
 }
 
 export interface CompileResult {

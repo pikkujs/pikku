@@ -63,6 +63,19 @@ describe('assertAgentAuthorized', () => {
     )
   })
 
+  test('refuses a session without identity from a custom session service', async () => {
+    const agent = addAgent('missing-id', { auth: true })
+    await assert.rejects(
+      () =>
+        assertAgentAuthorized(
+          agent,
+          { sessionService: sessionService({ userId: ' ' }) },
+          null
+        ),
+      { name: 'InvalidSessionError' }
+    )
+  })
+
   test('auth unset requires a session, like any function', async () => {
     const agent = addAgent('default')
     await assert.rejects(

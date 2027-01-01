@@ -22,6 +22,8 @@ export type PikkuFetchHTTPRequestOptions = Partial<{
    * false; only set it for a server that is known to do that (Bun's).
    */
   trustedFraming: boolean
+  /** The address at the other end of the connection. A web `Request` does not carry it, so the runtime passes it. */
+  remoteAddress: string
 }>
 
 /**
@@ -38,17 +40,24 @@ export class PikkuFetchHTTPRequest<
   #rawBufferPromise: Promise<ArrayBuffer> | undefined
   #maxBodySize: number
   #trustedFraming: boolean
+  #remoteAddress: string | null
 
   constructor(
     private request: Request,
     {
       maxBodySize = DEFAULT_MAX_BODY_SIZE,
       trustedFraming = false,
+      remoteAddress,
     }: PikkuFetchHTTPRequestOptions = {}
   ) {
     this.#trustedFraming = trustedFraming
+    this.#remoteAddress = remoteAddress ?? null
     this.#url = new URL(request.url)
     this.#maxBodySize = maxBodySize
+  }
+
+  public remoteAddress(): string | null {
+    return this.#remoteAddress
   }
 
   public method(): HTTPMethod {

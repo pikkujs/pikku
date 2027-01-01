@@ -31,3 +31,17 @@ pick up another instance's overrides.
 **What this rules out:** simplifying the cache key to `packageName`, resolving
 overrides at the call site instead of aliasing the resolver services, and
 assuming two `wireAddon` entries for one package share a service instance.
+
+## Service registrations
+
+Each receiving namespace chooses trusted providers with `wireAddon.registrations`.
+The compiler records declarations by package, subpath and factory export.
+Discovery alone grants no access to the receiving service or its inputs.
+For example, one instance can pass text to a finance detector while another
+instance of the same package keeps its text private.
+
+The receiver creates a fresh service. The runner binds the selected local
+declarations before caching its services. Concurrent first calls share that
+work. A failed registration leaves the instance uncached so the next call
+can retry with a new service. Registration handlers should only populate
+that instance, since retrying cannot undo external side effects.

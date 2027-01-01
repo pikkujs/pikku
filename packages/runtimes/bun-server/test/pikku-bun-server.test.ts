@@ -194,3 +194,55 @@ describe('PikkuBunServer request body read path', () => {
     }
   })
 })
+
+describe('PikkuBunServer remote address', () => {
+  let server: PikkuBunServer
+
+  before(async () => {
+    resetPikkuState()
+    setSingletonServices({
+      logger: noopLogger,
+      schema: {
+        compileSchema: () => {},
+        getSchemaNames: () => new Set<string>(),
+      },
+    } as any)
+    const func = async (_services: any, _input: any, { http }: any) => ({
+      address: http.request.remoteAddress(),
+    })
+    pikkuState(null, 'function', 'meta').whereFrom = {
+      pikkuFuncId: 'whereFrom',
+      inputSchemaName: null,
+      outputSchemaName: null,
+      sessionless: true,
+    } as any
+    pikkuState(null, 'http', 'meta').get['/where-from'] = {
+      pikkuFuncId: 'whereFrom',
+      route: '/where-from',
+      method: 'get',
+    } as any
+    addFunction('whereFrom', { func, auth: false } as any)
+    wireHTTP({
+      method: 'get',
+      route: '/where-from',
+      func: { func, auth: false },
+      auth: false,
+    } as any)
+    httpRouter.initialize()
+    server = new PikkuBunServer({ port: 0, hostname: '127.0.0.1' }, noopLogger)
+    await server.init()
+    await server.start()
+  })
+
+  after(async () => {
+    await server.stop()
+    resetPikkuState()
+  })
+
+  test('a function reads the address of the connection, not a header', async () => {
+    const res = await fetch(`http://127.0.0.1:${server.port}/where-from`, {
+      headers: { 'x-forwarded-for': '203.0.113.9' },
+    })
+    assert.deepEqual(await res.json(), { address: '127.0.0.1' })
+  })
+})

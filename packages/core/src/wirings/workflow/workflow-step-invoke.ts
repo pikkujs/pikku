@@ -83,7 +83,7 @@ const ownedAgentRpc = async (
   const ownedWire: PikkuRawWire = { ...wire, session, pikkuUserId: ownerId }
   Object.assign(
     ownedWire,
-    createUserCredentialWireProps(services.credentialService, ownedWire, null)
+    createUserCredentialWireProps(services.credentialService, ownedWire)
   )
   return rpcFactory.getContextRPCService(services, ownedWire, {
     sessionService,

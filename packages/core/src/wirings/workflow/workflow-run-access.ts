@@ -1,3 +1,4 @@
+import { assertSessionIdentity } from '../../services/user-session-service.js'
 import { MissingSessionError } from '../../errors/errors.js'
 import type { CoreUserSession, PikkuRawWire } from '../../types/core.types.js'
 import { WorkflowNotFoundError } from './workflow-errors.js'
@@ -53,6 +54,7 @@ export const checkWorkflowRunAccess = async (
     throw new WorkflowNotFoundError(workflowName)
   }
   const session = await callerSession(wire)
+  if (session != null) assertSessionIdentity(session)
   if (action === 'approve') {
     if (!session) throw new MissingSessionError('Authentication required')
     return

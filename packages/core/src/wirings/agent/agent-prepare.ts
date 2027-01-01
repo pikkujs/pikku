@@ -32,7 +32,10 @@ import {
 } from '../../errors/errors.js'
 import { verifyScopes } from '../../scopes.js'
 import { pikkuState, getSingletonServices } from '../../pikku-state.js'
-import { createMiddlewareSessionWireProps } from '../../services/user-session-service.js'
+import {
+  assertSessionIdentity,
+  createMiddlewareSessionWireProps,
+} from '../../services/user-session-service.js'
 import type { SessionService } from '../../services/user-session-service.js'
 import { randomUUID } from './agent-utils.js'
 import { awaitPendingInterruptNote } from './agent-interrupt.js'
@@ -406,6 +409,7 @@ export async function assertAgentAuthorized(
     ? await params.sessionService.get()
     : undefined
 
+  if (session != null) assertSessionIdentity(session)
   if (agent.auth !== false && !session) {
     throw new MissingSessionError('Authentication required')
   }
