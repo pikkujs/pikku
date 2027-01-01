@@ -30,6 +30,8 @@ const REMOVED_CLOUD_SKILLS = [
   'pikku-cloud',
 ]
 const SUBDIRS = ['references', 'scripts', 'example', 'assets']
+/** `assets/` is also a project's own folder: these paths are not the skill's. */
+const PROJECT_ASSETS = /^assets\/(references|compare|plan\.json)(\/|$)/
 
 /**
  * TypeScript fences in the corpus that are not `snippet:`-backed. This number
@@ -131,7 +133,7 @@ function referencedPaths(text: string): string[] {
   for (const [, path] of inlined) {
     found.add(path!)
   }
-  return [...found]
+  return [...found].filter((path) => !PROJECT_ASSETS.test(path))
 }
 
 async function everySkillFile(): Promise<string[]> {
