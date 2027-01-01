@@ -220,6 +220,7 @@ export const screens = definePlugin(({
       ],
       related: ['problem'],
       actions: {
+        close: { state: { adding: false, step: 1, why: '' }, label: 'admin_forget__label' },
         forget: {
           run: 'admin:triggerSourceForget',
           label: 'admin_forget__label',

@@ -279,6 +279,59 @@ const noSessionGuard = {
   },
 }
 
+/** Fixed text, numbers, booleans, and objects and arrays of them: nothing worked out. */
+const isFixed = (node: Node): boolean => {
+  if (node.type === 'Literal') return true
+  if (node.type === 'ArrayExpression') {
+    return node.elements.every((e: Node) => e && isFixed(e))
+  }
+  return (
+    node.type === 'ObjectExpression' &&
+    node.properties.every(
+      (p: Node) => p.type === 'Property' && isFixed(p.value)
+    )
+  )
+}
+
+/** The single value a handler gives back, when returning it is all it does. */
+const onlyReturns = (fn: Node): Node | undefined => {
+  if (fn.body.type !== 'BlockStatement') return fn.body
+  const [only, ...rest] = fn.body.body
+  return rest.length === 0 && only?.type === 'ReturnStatement'
+    ? only.argument
+    : undefined
+}
+
+const noCardOnlyFunction = {
+  meta: {
+    type: 'problem' as const,
+    docs: {
+      description:
+        'Disallow a function that only sets the state of the card it was pressed on.',
+    },
+  },
+  create(context: any) {
+    const check = (fn: Node) => {
+      if (fn.params.length > 0 || !CALLED_WRAPPERS.has(wrapperOf(fn) ?? '')) {
+        return
+      }
+      const result = onlyReturns(fn)
+      if (
+        result?.type === 'ObjectExpression' &&
+        result.properties.some((p: Node) => p.key?.name === '$state') &&
+        isFixed(result)
+      ) {
+        context.report({
+          node: fn,
+          message:
+            'This function only sets the state of a card, so it costs a request for nothing. Delete it and put `state` on the action in `definePlugin`: `{ state: {}, label }`.',
+        })
+      }
+    }
+    return { ArrowFunctionExpression: check, FunctionExpression: check }
+  },
+}
+
 export default {
   meta: { name: 'pikku' },
   rules: {
@@ -286,6 +339,7 @@ export default {
     'no-plain-error': noPlainError,
     'no-forbidden-in-function': noForbiddenInFunction,
     'no-session-guard': noSessionGuard,
+    'no-card-only-function': noCardOnlyFunction,
     'export-const-arrow': exportConstArrow,
     'function-spacing': functionSpacing,
     'no-raw-control': noRawControl,

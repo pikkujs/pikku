@@ -706,8 +706,10 @@ export type StudioSlotMeta = {
 /** An action of a thing or an arranged screen, read statically. */
 export type StudioActionMeta = {
   id: string
-  /** A function of the addon, a project RPC `<namespace>:<function>`, or `go:/<path>`. */
-  run: string
+  /** A function of the addon, a project RPC `<namespace>:<function>`, or `go:/<path>`. Absent with `state`. */
+  run?: string
+  /** What the card is left in, running nothing. Absent with `run`. */
+  state?: Record<string, string | number | boolean>
   label: string
   confirm?: string
   destructive?: boolean

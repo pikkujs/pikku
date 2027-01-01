@@ -532,7 +532,31 @@ fn read_studio_poll(n: P<Node>) -> Option<Value> {
     Some(Value::Object(o))
 }
 
-/// `{ [id]: { run, label, confirm?, destructive? } }`, as an array of actions
+const STUDIO_CARD_STATE_EXPECTED: &str = "an object of fixed text, numbers and true or false";
+
+/// What an action leaves a card in without running anything: literals only,
+/// since no code runs to work them out.
+fn read_studio_card_state(n: P<Node>) -> Option<Value> {
+    if !ast::is_object_literal_expression(n) {
+        return None;
+    }
+    let mut o = Map::new();
+    for f in studio_props(n) {
+        let key = f.key.clone().filter(|k| !k.is_empty())?;
+        let v = f.init?;
+        let value = if ast::is_string_literal(v) {
+            Value::from(v.text().to_string())
+        } else if let Some(b) = studio_bool(v) {
+            Value::Bool(b)
+        } else {
+            num_value(studio_number(v)?)
+        };
+        o.insert(key, value);
+    }
+    Some(Value::Object(o))
+}
+
+/// `{ [id]: { run | state, label, confirm?, destructive? } }`, as an array of actions
 /// with their id first; `None` when any action failed.
 fn read_studio_actions(n: P<Node>, fails: &mut Vec<String>) -> Option<Vec<Value>> {
     if !ast::is_object_literal_expression(n) {
@@ -551,6 +575,7 @@ fn read_studio_actions(n: P<Node>, fails: &mut Vec<String>) -> Option<Vec<Value>
         };
         let (mut run, mut label, mut confirm) = (String::new(), String::new(), String::new());
         let mut destructive: Option<bool> = None;
+        let mut card_state: Option<Value> = None;
         let mut action_ok = true;
         for f in studio_props(v) {
             let key = match f.key.clone() {
@@ -566,6 +591,10 @@ fn read_studio_actions(n: P<Node>, fails: &mut Vec<String>) -> Option<Vec<Value>
                 "run" => {
                     run = studio_action_run(fv).unwrap_or_default();
                     (!run.is_empty(), STUDIO_ACTION_RUN_EXPECTED)
+                }
+                "state" => {
+                    card_state = read_studio_card_state(fv);
+                    (card_state.is_some(), STUDIO_CARD_STATE_EXPECTED)
                 }
                 "label" => {
                     let r = ast::is_string_literal(fv);
@@ -592,8 +621,8 @@ fn read_studio_actions(n: P<Node>, fails: &mut Vec<String>) -> Option<Vec<Value>
                 action_ok = false;
             }
         }
-        if action_ok && (run.is_empty() || label.is_empty()) {
-            fails.push(format!("Action '{id}' needs a literal run and label"));
+        if action_ok && (run.is_empty() == card_state.is_none() || label.is_empty()) {
+            fails.push(format!("Action '{id}' needs a literal label and either run or state"));
             action_ok = false;
         }
         if action_ok && destructive == Some(true) && confirm.is_empty() {
@@ -606,7 +635,10 @@ fn read_studio_actions(n: P<Node>, fails: &mut Vec<String>) -> Option<Vec<Value>
         }
         let mut o = Map::new();
         o.insert("id".into(), Value::from(id));
-        o.insert("run".into(), Value::from(run));
+        match card_state {
+            Some(state) => o.insert("state".into(), state),
+            None => o.insert("run".into(), Value::from(run)),
+        };
         o.insert("label".into(), Value::from(label));
         if !confirm.is_empty() {
             o.insert("confirm".into(), Value::from(confirm));

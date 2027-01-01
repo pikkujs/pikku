@@ -292,3 +292,22 @@ test('function-spacing fixes blank lines once, preserving comments and CRLF', as
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('a function that only sets a card state is reported', async () => {
+  for (const code of [
+    'export const f = pikkuFunc({ func: async () => ({ $state: {} }) })\n',
+    'export const f = pikkuSessionlessFunc({ func: async () => {\n  return { $state: { adding: true } }\n} })\n',
+  ]) {
+    assert.equal((await lint(code, 'no-card-only-function')).length, 1)
+  }
+})
+
+test('a function that does work before setting a card state is left alone', async () => {
+  for (const code of [
+    'export const f = pikkuFunc({ func: async ({ keys }: any) => {\n  await keys.clear()\n  return { $state: {} }\n} })\n',
+    'export const f = pikkuFunc({ func: async (_s: any, input: any) => ({ $state: { id: input.id } }) })\n',
+    'export const f = pikkuFunc({ func: async () => ({ ok: true }) })\n',
+  ]) {
+    assert.deepEqual(await lint(code, 'no-card-only-function'), [])
+  }
+})
