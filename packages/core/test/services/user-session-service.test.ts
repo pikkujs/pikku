@@ -7,6 +7,35 @@ import {
 } from '../../src/services/user-session-service.js'
 
 describe('PikkuSessionService', () => {
+  test('rejects malformed initial and persisted sessions without changing the current identity', async () => {
+    let writes = 0
+    const service = new PikkuSessionService({
+      get: async () => undefined,
+      set: async () => {
+        writes++
+      },
+      clear: async () => {},
+    })
+    service.setInitial({ userId: 'current' })
+    service.setPikkuUserId('current')
+    for (const session of [
+      {},
+      { userId: '' },
+      { userId: '  ' },
+      { userId: 42 },
+    ]) {
+      assert.throws(() => service.setInitial(session), {
+        name: 'InvalidSessionError',
+      })
+      await assert.rejects(service.set(session), {
+        name: 'InvalidSessionError',
+      })
+    }
+    assert.equal(writes, 0)
+    assert.equal(service.sessionChanged, false)
+    assert.deepEqual(service.get(), { userId: 'current' })
+  })
+
   test('should set and get session', () => {
     const service = new PikkuSessionService()
     service.setInitial({ userId: 'user-1' })
@@ -93,7 +122,9 @@ describe('PikkuSessionService', () => {
       clear: async () => {},
     }
     const service = new PikkuSessionService(store as any)
-    await service.set({ scopes: ['a'] } as any)
+    await assert.rejects(service.set({ scopes: ['a'] } as any), {
+      name: 'InvalidSessionError',
+    })
     assert.strictEqual(setCalled, false)
   })
 

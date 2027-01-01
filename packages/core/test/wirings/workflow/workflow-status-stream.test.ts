@@ -89,6 +89,13 @@ describe('streamWorkflowRunStatus refuses anyone but the owner of this workflow'
       harness([{ run: run({ workflow: 'other' }), steps: [] }]).stream(),
       WorkflowNotFoundError
     ))
+  test('refuses a session with no identity before reading the workflow as its owner', () =>
+    assert.rejects(
+      harness([{ run: run(), steps: [] }], {
+        session: { scopes: ['read'] },
+      }).stream(),
+      { name: 'InvalidSessionError' }
+    ))
   test('no session', () =>
     assert.rejects(
       harness([{ run: run(), steps: [] }], { session: null }).stream(),

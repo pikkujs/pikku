@@ -732,6 +732,61 @@ describe('runPikkuFunc - Integration Tests', () => {
     )
   })
 
+  test('rejects malformed identities before permissions, including on an optional session', async () => {
+    let calls = 0
+    addTestFunction('identity', {
+      permissions: {
+        signed: async () => {
+          calls++
+          return true
+        },
+      },
+      func: async () => {
+        calls++
+        return 'ok'
+      },
+    })
+    for (const sessionless of [false, true]) {
+      pikkuState(null, 'function', 'meta').identity.sessionless = sessionless
+      for (const session of [
+        {},
+        { serviceAccount: 'worker' },
+        { userId: 7 },
+        { userId: '' },
+        { userId: '  ' },
+      ]) {
+        await assert.rejects(
+          () =>
+            runPikkuFunc('rpc', 'bad-session', 'identity', {
+              singletonServices: mockSingletonServices,
+              data: () => ({}),
+              wire: { session },
+            }),
+          { name: 'InvalidSessionError' }
+        )
+      }
+    }
+    assert.equal(calls, 0)
+  })
+
+  test('accepts a user or service account without an organization', async () => {
+    addTestFunction('identity', {
+      func: async (_, __, { session }) => session.userId,
+    })
+    pikkuState(null, 'function', 'meta').identity.sessionless = false
+    for (const session of [
+      { userId: 'person' },
+      { userId: 'machine', serviceAccount: 'worker' },
+    ]) {
+      const result = await runPikkuFunc('rpc', 'valid-session', 'identity', {
+        singletonServices: mockSingletonServices,
+        data: () => ({}),
+        wire: { session },
+      })
+      assert.equal(result, session.userId)
+    }
+  })
+
   test('should require a session when sessionless metadata is false', async () => {
     addTestFunction('sessionRequired', {
       func: async () => 'ok',
@@ -823,7 +878,7 @@ describe('runPikkuFunc - Integration Tests', () => {
           singletonServices: mockSingletonServices,
           data: () => ({}),
           auth: false,
-          wire: { session: { readonly: true } },
+          wire: { session: { userId: 'reader', readonly: true } },
         }),
       ReadonlySessionError
     )

@@ -625,6 +625,14 @@ describe('authBearer custom verifier', () => {
     assert.equal(nextCalled, false)
   })
 
+  test('a verifier must identify the caller even when it supplies scopes', async () => {
+    await assert.rejects(
+      () =>
+        run({ verify: async () => ({ scopes: ['read'] }) as CoreUserSession }),
+      InvalidSessionError
+    )
+  })
+
   test('a throwing verifier answers 401 and the error does not leak the token', async () => {
     await assert.rejects(
       () =>

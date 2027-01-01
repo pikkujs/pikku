@@ -1,3 +1,4 @@
+import { assertSessionIdentity } from '../../services/user-session-service.js'
 import { MissingSessionError } from '../../errors/errors.js'
 import { getSingletonServices } from '../../pikku-state.js'
 import { scheduledSession } from '../../services/scheduled-session.js'
@@ -46,7 +47,9 @@ export async function resolveRunSession(
     throw new MissingSessionError(
       'workflows that need a session require a sessionStore (for example KyselySessionStore from @pikku/kysely, RedisSessionStore from @pikku/redis or MongoDBSessionStore from @pikku/mongodb; InMemorySessionStore from @pikku/core/services is for local, single-process use only)'
     )
-  return services.sessionStore.get(userId)
+  const session = await services.sessionStore.get(userId)
+  if (session != null) assertSessionIdentity(session)
+  return session
 }
 
 export const assertGraphSession = async (

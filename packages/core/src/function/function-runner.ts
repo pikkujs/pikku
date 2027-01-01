@@ -49,6 +49,7 @@ import { parseVersionedId } from '../version.js'
 import type { SessionService } from '../services/user-session-service.js'
 import {
   PikkuSessionService,
+  assertSessionIdentity,
   createFunctionSessionWireProps,
 } from '../services/user-session-service.js'
 import {
@@ -252,6 +253,7 @@ export const runPikkuFuncWithBody = async <In = any, Out = any>(
  * @param funcName - The registered function id.
  * @returns Whatever the function returns.
  * @throws {MissingSessionError} A session is required and none resolved.
+ * @throws {InvalidSessionError} The supplied session has no valid user ID.
  * @throws {ReadonlySessionError} A readonly session called a mutating function.
  * @throws {MissingScopeError} The session lacks a required scope.
  * @throws {FeatureUnavailableError} The function's feature flag is off.
@@ -570,6 +572,7 @@ export const runPikkuFunc = async <In = any, Out = any>(
     }
 
     const session = invocationWire.session
+    if (session != null) assertSessionIdentity(session)
 
     if (funcMeta.sessionless) {
       if (
