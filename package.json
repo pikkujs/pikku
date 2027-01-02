@@ -53,7 +53,7 @@
     "tsc": "node scripts/tsc-all.mjs",
     "build:packages": "bun run --filter '@pikku/core' build && bun run --filter './packages/**' --filter '!@pikku/core' --filter '!@pikku/addon-*' build",
     "build:addons": "bun run --filter './packages/addon/**' build",
-    "build:recipes": "bun run --filter './recipes/**' --filter '!@project/root' build",
+    "build:recipes": "bun run --filter './recipes/**' --filter '!@project/root' --filter '!@pikku/templates-tanstack' build && bun run --filter '@pikku/templates-tanstack' build",
     "build:examples": "bun run --filter './templates/**' build",
     "build:verifiers": "bun run --filter './verifiers/**' build",
     "build": "bun run build:packages && bun install && bun run build:addons && bun run pikku && bun run build:recipes",
