@@ -1,3 +1,17 @@
+## 0.12.183
+
+### Patch Changes
+
+- b43140b: A request now says where it came from: `request.remoteAddress()` is the other end of the connection, on the Bun server,
+  Express and Fastify. The better-auth handler writes it in `x-pikku-remote-address` (`REMOTE_ADDRESS_HEADER`), replacing
+  anything the caller sent, so a sign-in rate limit can count by an address no client can forge.
+- bb2c5d0: A host can inject a `messageDeliveryService`. What the app sends with `messaging`, directly or through a route, then goes to it in place of the provider, so a Studio can show the messages of an app that is being built. Sending with what `wireMessaging` returned instead of with the `messaging` service is reported as `PKU959`.
+
+  `messaging.<name>` is now typed and wired in an app that has no graph or time series too: the pass that writes the types did not look for `wireMessaging`.
+
+- dcdb8de: A platform services module always gets `services.secrets`: what an earlier module returned, or else the app's own. This
+  holds for `pikku dev`, `pikku serve` and every deploy provider, so a host can put a vault before them.
+
 ## 0.12.182
 
 ### Patch Changes
