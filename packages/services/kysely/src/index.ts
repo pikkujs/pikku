@@ -111,6 +111,7 @@ export {
   resolveRequirements,
   withUserTable,
   checkName,
+  onUpdateTriggerName,
   compileTables,
   tableRequirements,
   type PikkuSchema,

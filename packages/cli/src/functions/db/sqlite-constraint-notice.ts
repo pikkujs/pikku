@@ -1,7 +1,9 @@
+import {
+  checkFingerprint,
+  snakeCase as snake,
+  type ColumnCheck,
+} from '@pikku/kysely/update'
 import type { TablesDeclaration } from '@pikku/core/db'
-import type { ColumnCheck } from './db-introspector.js'
-import { checkFingerprint } from './check-enums.js'
-import { snakeCase as snake } from './snake-case.js'
 
 /** The `validate.rules` id that silences the notice, the one place Pikku already lets a project turn a rule off. */
 export const SQLITE_UNENFORCED_RULE = 'db-sqlite-unenforced-constraints'

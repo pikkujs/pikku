@@ -47,6 +47,7 @@ import { virtualUserScheduleSchema } from './virtual-user-schedule.schema.js'
 
 export {
   checkName,
+  onUpdateTriggerName,
   compileTables,
   tableRequirements,
 } from './compile-tables.js'

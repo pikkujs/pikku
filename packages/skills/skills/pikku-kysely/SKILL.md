@@ -303,8 +303,8 @@ pikku db migrate    # applies it and regenerates the types
   default.
 - **Rename a column with `renamedFrom`.** `caption: { type: 'text', renamedFrom:
 'label' }` writes `RENAME COLUMN` and keeps the rows. Delete `renamedFrom` once
-  the migration is applied. It is refused on a column in a key, an index or a
-  reference.
+  the migration is applied. A column in a key, an index or a reference can be
+  renamed too: they stay on it, and the names built from it follow.
 - **Rename a table with `renamedFrom`.** `dashboard: { renamedFrom: 'desk',
 columns: {...} }` writes `ALTER TABLE ... RENAME TO ...` and keeps the rows,
   renames the indexes, keys and triggers the engine named after the table, and a
@@ -396,6 +396,16 @@ check` reports it, a check with a name of your own is left alone. **SQLite gets 
   not have. `security` is `public`, `private`, `pii` or `secret`.
 - **`db check` and `db migrate` stop** when `db/tables.ts` is ahead of the
   migrations, and tell you to run `generate`.
+- **`pikku db update` needs no migration files.** It compares the declarations
+  with the configured database and applies the difference in one transaction, for
+  an app that updates the database of whoever runs it. Drops need the same
+  approval (`--allowDestructive`). Use it instead of `generate` + `migrate`, not
+  beside them: `db check` replays files and does not see what it applied. There,
+  keep `renamedFrom` and list every name a table or column has had
+  (`renamedFrom: ['thing', 'item']`), so a database that missed versions keeps its rows.
+- **A standalone build answers `<bundle> db update`** the same way: it carries what
+  the project declares, so the machine that runs it needs no project and no files.
+  A change that loses data is refused unless `--allow-destructive` is given.
 
 ## Installation
 

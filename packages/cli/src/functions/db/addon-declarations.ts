@@ -1,4 +1,10 @@
 import {
+  APP_TABLES_SOURCE,
+  TABLES_FILE,
+  snakeCase,
+  type LoadedDeclaration,
+} from '@pikku/kysely/update'
+import {
   existsSync,
   mkdirSync,
   readFileSync,
@@ -12,14 +18,7 @@ import { addonResolutionDirs, createAddonResolver } from '@pikku/inspector'
 import { compileTables } from '@pikku/kysely'
 import type { PikkuCLIInput } from '../../../types/config.js'
 import { checkAddonSql } from './addon-sql.js'
-import { snakeCase } from './snake-case.js'
-import { APP_TABLES_SOURCE } from './migration-provenance.js'
-import {
-  loadTableDeclaration,
-  parseDeclaration,
-  TABLES_FILE,
-  type LoadedDeclaration,
-} from './table-declaration.js'
+import { loadTableDeclaration, parseDeclaration } from './table-declaration.js'
 
 /**
  * Where an addon publishes its table declaration, relative to its package root.
@@ -383,6 +382,19 @@ export function mergeDeclarations(
     Object.assign(annotations, declaration.annotations)
     renames.push(...declaration.renames)
     renamedTables.push(...declaration.renamedTables)
+  }
+  // An old name another owner has now would move that owner's rows here.
+  const claimed = new Map<string, string>()
+  for (const { from, to, names } of renamedTables) {
+    for (const name of names ?? [from]) {
+      const other = owners.get(name) ?? claimed.get(name)
+      if (other) {
+        throw new Error(
+          `${to} is renamed from '${name}', which ${other} has too. A table can only be renamed by the one that owns it.`
+        )
+      }
+      claimed.set(name, to)
+    }
   }
   const declareOnly = app?.declareOnly ?? {}
   try {

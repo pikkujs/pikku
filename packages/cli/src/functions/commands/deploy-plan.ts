@@ -156,6 +156,7 @@ export const deployPlan = pikkuSessionlessFunc<
         provider,
         projectId,
         inspectorState: backendState(config, unfilteredState, backend, logger),
+        projectState: unfilteredState,
         getEntryContext,
         debugArtifacts: data?.debugArtifacts ?? false,
         logger,

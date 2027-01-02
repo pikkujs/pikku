@@ -1,17 +1,13 @@
-import { isRowCheck } from '../check-migration.js'
-import { Pool } from 'pg'
+import { isRowCheck } from './check-migration.js'
 import type {
   DbIntrospector,
   ColumnCheck,
   ColumnInfo,
   ForeignKeyInfo,
   EnumInfo,
-} from '../db-introspector.js'
+} from './db-introspector.js'
 import { MIGRATION_TRACKING_TABLE } from '@pikku/migrator-sql'
-import {
-  parseCheckEnumValues,
-  postgresCheckExpression,
-} from '../check-enums.js'
+import { parseCheckEnumValues, postgresCheckExpression } from './check-enums.js'
 
 interface PgColumnRow {
   column_name: string
@@ -72,7 +68,6 @@ function isMigrationTracking(table: string): boolean {
 
 export interface QueryClient {
   query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>
-  end(): Promise<void>
 }
 
 /**
@@ -91,25 +86,7 @@ function resolveColumnType(dataType: string, udtName: string): string {
 }
 
 export class PostgresIntrospector implements DbIntrospector {
-  private client: QueryClient
-  private ownsClient: boolean
-
-  constructor(clientOrConnectionString: QueryClient | string) {
-    if (typeof clientOrConnectionString === 'string') {
-      this.client = new Pool({
-        connectionString: clientOrConnectionString,
-        max: 10,
-      })
-      this.ownsClient = true
-    } else {
-      this.client = clientOrConnectionString
-      this.ownsClient = false
-    }
-  }
-
-  async connect(): Promise<void> {
-    // Pool connects lazily; nothing to do here.
-  }
+  constructor(private client: QueryClient) {}
 
   async listTables(): Promise<string[]> {
     const result = await this.client.query<{
@@ -423,9 +400,6 @@ export class PostgresIntrospector implements DbIntrospector {
     }))
   }
 
-  async close(): Promise<void> {
-    if (this.ownsClient) {
-      await this.client.end()
-    }
-  }
+  /** The connection is the caller's. */
+  async close(): Promise<void> {}
 }

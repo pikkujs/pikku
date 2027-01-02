@@ -104,6 +104,12 @@ export interface EntryGenerationContext {
      */
     coercionImportPath?: string
     /**
+     * Import specifier for the JSON of everything the project declares, which
+     * `db update` compares the database with. Absent unless the provider sets
+     * `bundlesDeclaredSchema`.
+     */
+    declaredSchemaImportPath?: string
+    /**
      * File names of the loadable SQLite extensions the build staged into
      * `<unitDir>/sqlite-extensions/`, from `db.sqliteExtensions` (sqlite-vec's
      * `vec0` by default). SQLite only; absent when there are none.
@@ -253,6 +259,13 @@ export interface ProviderAdapter {
    * fails the deploy. Defaults to `false`.
    */
   readonly lazyAddonRegistration?: boolean
+
+  /**
+   * Whether the artifact answers `db update`, so the build has to work out what
+   * the project declares and hand it to the entry as
+   * `EntryGenerationContext.db.declaredSchemaImportPath`.
+   */
+  readonly bundlesDeclaredSchema?: boolean
 
   /**
    * Whether the artifact opens SQLite through a libsqlite3 it has to carry

@@ -1,3 +1,13 @@
+import {
+  addCheckStatements,
+  checkChangeStatements,
+  checkProbeSql,
+  inlineCheckExpression,
+  planConstraints,
+  singleSpaced,
+  type CheckTable,
+  type ColumnInfo,
+} from '@pikku/kysely/update'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PGlite } from '@electric-sql/pglite'
@@ -17,16 +27,6 @@ import {
 } from '@pikku/migrator-sql'
 import { PostgresMigrationExecutor } from '@pikku/migrator-sql/postgres'
 import { checkName } from '@pikku/kysely'
-import {
-  addCheckStatements,
-  checkChangeStatements,
-  checkProbeSql,
-  inlineCheckExpression,
-  planConstraints,
-  singleSpaced,
-  type CheckTable,
-} from '../../../src/functions/db/check-migration.js'
-import type { ColumnInfo } from '../../../src/functions/db/db-introspector.js'
 
 const q = (n: string) => `"${n}"`
 const col = (checks: { name: string; expression: string }[]): ColumnInfo =>

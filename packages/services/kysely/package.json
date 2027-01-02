@@ -32,6 +32,7 @@
     "@pikku/loro": "^0.1.1"
   },
   "dependencies": {
+    "@pikku/migrator-sql": "^0.12.15",
     "kysely": "^0.29.10"
   },
   "devDependencies": {
@@ -49,6 +50,7 @@
     ".": "./dist/src/index.js",
     "./package.json": "./package.json",
     "./collections": "./dist/src/collections.js",
+    "./update": "./dist/src/update/index.js",
     "./loro": "./dist/src/kysely-loro-service.js"
   },
   "files": [

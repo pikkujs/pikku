@@ -340,6 +340,30 @@ const withSqliteNoCoercion = {
   db: { engine: 'sqlite' as const },
 } as never
 
+describe('what `db update` compares with', () => {
+  test('the entry carries the declared schema and hands it to the command', () => {
+    const source = new StandaloneProviderAdapter({}).generateEntrySource({
+      ...(baseContext as object),
+      db: {
+        engine: 'postgres',
+        declaredSchemaImportPath: './declared-schema.gen.json',
+      },
+    } as never)
+    assert.match(
+      source,
+      /import __pikkuDeclaredSchema from '\.\/declared-schema\.gen\.json'/
+    )
+    assert.match(source, /declaredSchema: __pikkuDeclaredSchema,/)
+  })
+
+  test('nothing is imported when the build has none', () => {
+    const source = new StandaloneProviderAdapter({}).generateEntrySource(
+      withPostgres
+    )
+    assert.doesNotMatch(source, /__pikkuDeclaredSchema/)
+  })
+})
+
 describe(`StandaloneProviderAdapter postgres wiring`, () => {
   test('the connection is opened from DATABASE_URL', () => {
     const source = new StandaloneProviderAdapter({}).generateEntrySource(

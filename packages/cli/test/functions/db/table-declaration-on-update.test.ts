@@ -1,3 +1,7 @@
+import {
+  declareOnlyOnUpdateProblems,
+  declaresOnUpdate,
+} from '@pikku/kysely/update'
 import { test, describe, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -16,10 +20,6 @@ import {
   resolveDb,
   type ResolvedDb,
 } from '../../../src/functions/db/local-db.js'
-import {
-  declareOnlyOnUpdateProblems,
-  declaresOnUpdate,
-} from '../../../src/functions/db/table-declaration.js'
 
 let root: string
 let version = 0

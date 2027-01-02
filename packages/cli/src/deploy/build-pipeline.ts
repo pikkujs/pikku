@@ -5,6 +5,7 @@
  * Outputs everything to .deploy/<provider>/ without deploying.
  */
 
+import type { DeclaredSchema } from '@pikku/kysely/update'
 import { join, relative } from 'node:path'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { cp, mkdir, rm, writeFile, copyFile } from 'node:fs/promises'
@@ -56,6 +57,7 @@ import {
 
 export interface BuildLogger {
   info(msg: string): void
+  warn(msg: string): void
   error(msg: string): void
   debug(msg: string): void
 }
@@ -158,6 +160,9 @@ export function describeBuildFailure(
 export const describeUnservedMessaging = (messaging: UnservedMessaging) =>
   `${messaging.name} (${messaging.type}${messaging.route ? ` ${messaging.route}` : ''})`
 
+/** What `db update` in the artifact compares the database with. */
+const DECLARED_SCHEMA_FILE = 'declared-schema.gen.json'
+
 const MERGED_SERVER_UNIT_NAME = 'pikku-server-container'
 const UNITS_DIR_NAME = 'units'
 const CONTAINER_DIR_NAME = 'container'
@@ -248,11 +253,17 @@ export async function resolveStandaloneDb(
   {
     withSqliteLibrary = false,
     compileTarget,
-  }: { withSqliteLibrary?: boolean; compileTarget?: SqliteBuildTarget } = {}
+    declareSchema,
+  }: {
+    withSqliteLibrary?: boolean
+    compileTarget?: SqliteBuildTarget
+    declareSchema?: () => Promise<DeclaredSchema | undefined>
+  } = {}
 ): Promise<
   | {
       engine: 'sqlite' | 'postgres'
       coercionImportPath?: string
+      declaredSchemaImportPath?: string
       sqliteExtensions?: string[]
       sqliteLibrary?: string
     }
@@ -286,7 +297,22 @@ export async function resolveStandaloneDb(
     logger.info(`SQLite extensions: ${extensions.join(', ')}`)
   }
   if (library) logger.info(`SQLite library: ${library}`)
+  const declaredSchema = await declareSchema?.()
+  if (declaredSchema) {
+    await writeFile(
+      join(unitDir, DECLARED_SCHEMA_FILE),
+      JSON.stringify(declaredSchema)
+    )
+    if ('problems' in declaredSchema) {
+      logger.warn(
+        `This build cannot answer \`db update\`: ${declaredSchema.problems.join(' ')}`
+      )
+    }
+  }
   const staged = {
+    ...(declaredSchema
+      ? { declaredSchemaImportPath: `./${DECLARED_SCHEMA_FILE}` }
+      : {}),
     ...(extensions.length > 0 ? { sqliteExtensions: extensions } : {}),
     ...(library ? { sqliteLibrary: library } : {}),
   }
@@ -356,6 +382,8 @@ export async function runBuildPipeline(options: {
    * standalone entry builds the `content` service from it.
    */
   content?: EntryGenerationContext['content']
+  /** Works out what the project declares, for a provider whose artifact answers `db update`. */
+  declareSchema?: () => Promise<DeclaredSchema | undefined>
   /** `deploy.embed` from pikku.config.json: files a standalone binary carries. */
   embed?: Record<string, string>
   /** Emit sourcemaps + per-unit `metafile.json` (debug-only). Default false. */
@@ -497,6 +525,9 @@ export async function runBuildPipeline(options: {
           compileTarget: provider.bundlesSqliteLibrary
             ? // eslint-disable-next-line node/no-process-env -- read at a spot with no VariablesService in reach; follow-up to thread one through
               parseBunCompileTarget(process.env.PIKKU_COMPILE_TARGET)
+            : undefined,
+          declareSchema: provider.bundlesDeclaredSchema
+            ? options.declareSchema
             : undefined,
         }
       ),

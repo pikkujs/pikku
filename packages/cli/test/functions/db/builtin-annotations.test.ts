@@ -1,3 +1,4 @@
+import type { ColumnInfo, DbIntrospector } from '@pikku/kysely/update'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
@@ -5,10 +6,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ErrorCode } from '@pikku/inspector'
 import { generateSchemaTypes } from '../../../src/functions/db/db-codegen.js'
-import type {
-  ColumnInfo,
-  DbIntrospector,
-} from '../../../src/functions/db/db-introspector.js'
 import {
   BETTER_AUTH_ANNOTATIONS,
   withBuiltinAnnotations,

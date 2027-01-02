@@ -1,3 +1,8 @@
+import {
+  TABLES_FILE,
+  planDeclaredTables,
+  recordedDeclaredTables,
+} from '@pikku/kysely/update'
 import { test, describe, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -14,11 +19,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+  planTarget,
+  materializeWith,
   computeDeclaredTablesDrift,
   declaredSqliteConstraintNotice,
   generateMigrations,
   migrateAndCodegen,
-  planDeclaredTables,
   resolveDb,
   type ResolvedDb,
 } from '../../../src/functions/db/local-db.js'
@@ -32,9 +38,7 @@ import { readMigrationProvenance } from '../../../src/functions/db/migration-pro
 import {
   loadTableDeclaration,
   parseDeclaration,
-  recordedDeclaredTables,
   tableRenames,
-  TABLES_FILE,
 } from '../../../src/functions/db/table-declaration.js'
 import { databaseContext } from '../../../src/functions/db/db-context.js'
 
@@ -1405,10 +1409,10 @@ test('virtual columns require PostgreSQL 18 on the target even with a newer scra
     join(root, '.pikku')
   )!
   const plan = await planDeclaredTables(
-    resolved,
+    { ...planTarget(resolved), serverVersion: async () => '170000' },
     await loadTableDeclaration(root, join(root, '.pikku')),
     [],
-    { serverVersion: async () => '170000' }
+    { materialize: materializeWith(resolved) }
   )
   assert.deepEqual(plan!.bodies, [])
   assert.match(plan!.refusals[0]!, /PostgreSQL 18/)
@@ -1452,20 +1456,19 @@ describe('renamedFrom', () => {
     assert.match(problems(''), /must be the column's old name/)
     assert.match(problems('title'), /the column's own name/)
     assert.match(problems('other'), /still declares a column of that name/)
-    assert.match(
-      problems('old', { index: true }),
-      /part of a key, an index or a reference/
-    )
-    assert.match(problems('old', { unique: true }), /part of a key/)
-    assert.match(
-      problems('old', {}, { indexes: [{ columns: ['title'] }] }),
-      /part of a key/
-    )
-    assert.match(
-      problems('old', {}, { unique: [['id', 'title']] }),
-      /part of a key/
-    )
     assert.equal(problems('old'), '')
+  })
+
+  test('two spellings of one old name are one', () => {
+    assert.deepEqual(
+      tableRenames(
+        'note',
+        columns({
+          a: { type: 'text', renamedFrom: ['userName', 'user_name', 'name'] },
+        })
+      ).renames[0]!.names,
+      ['user_name', 'name']
+    )
   })
 
   test('two columns cannot both come from the same one', () => {

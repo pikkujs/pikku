@@ -397,6 +397,9 @@ data is only lost when both are said.
   table in one run and the table it pointed at in the next, or write that
   migration by hand.
 - On sqlite the indexes of a dropped column are dropped first.
+- On sqlite a table that a remaining column has a foreign key to is refused by Pikku:
+  the engine would empty it first, and `ON DELETE CASCADE` would take the other
+  table's rows along.
 - A column or table that has moved is not a drop: see `renamedFrom` below.
 
 ### Renaming a column
@@ -410,9 +413,11 @@ caption: { type: 'text', renamedFrom: 'label' },
 
 Delete `renamedFrom` once the migration is applied; until then `generate` says
 `already renamed from 'label': delete renamedFrom`, and writes nothing more.
-It is refused where the old name could still be in play: on a column that is
-part of a key, an index or a reference, when another column still has the old
-name, and on a `declareOnly` table. If the migrations hold both names, `generate`
+It is refused where the old name could still be in play: when another column
+still has the old name, and on a `declareOnly` table. Keys, indexes and
+references stay on the renamed column, in other tables too, and the names built
+from it (`<table>_<columns>_idx`, `_key`, `_fkey`, the `onUpdate` trigger) follow,
+so the schema is the one a fresh create writes. A name you gave yourself stays. If the migrations hold both names, `generate`
 cannot tell which to keep and refuses. A name that matches no column is treated
 as a new column, and the note says so. A renamed column's generated checks
 (Postgres) are dropped before the rename, in the same file, and added under the new
@@ -588,6 +593,73 @@ which the generated types, the anonymizer and the console read. A project that
 still has the old `db/annotations.ts` is refused until its entries move onto the
 columns. See [DB column annotations](./db-column-annotations.md) and
 [MIGRATION.md](./MIGRATION.md#dbannotationsts-is-removed).
+
+## Updating a database without migration files
+
+`pikku db update` is `db generate` and `db migrate` in one step, for a project whose
+database belongs to whoever runs it (a desktop app, a self-hosted install). It
+compares the declaration, Better Auth's tables, the Pikku runtime's and each
+addon's with the configured database itself, applies the difference to it, and
+writes no file. A database built by migration files can move to it: the applied
+files stay recorded and only what is missing is added.
+
+- Everything runs in one transaction. A refusal, a failed statement or a drop
+  nobody approved leaves the database as it was, and the command exits non-zero.
+- Drops need the same approval as in `generate`: the prompt on a terminal, or
+  `--allowDestructive`. Back the database up first; no file is left to review.
+- The SQL it ran is kept in `sql_migrations`, in the `sql` column, under a name
+  made of the time and the source (`20261229T091500123Z-01-app-tables`). That is
+  how a later run knows which tables it declared before.
+- `--localOnly` refuses a database that is not this machine's.
+- The pending files of a migrations folder are not applied. Use one way or the
+  other for new changes: `db check` and `db migrate` replay files and do not see
+  what `db update` applied.
+- What a person approved is what is applied. If the database changed while the
+  question was open and more would be lost, nothing is applied.
+- Only a table the last update declared is ever offered for dropping. One made by
+  hand later, under a name that was let go of, is left alone.
+- However many versions a database missed, one run makes the whole difference. Only
+  a rename cannot be seen by comparing, so keep `renamedFrom` and list every name
+  the table or column has had: `renamedFrom: ['thing', 'item']`. A database is
+  renamed from the one it holds, and where it holds none of them the table or
+  column is new. With a single name nobody can tell whether there was an older one,
+  so a run that would also drop something is refused.
+- An old name stays taken while it is listed: a new table or column cannot use it.
+- On Postgres, tables belong in `db.schema`, or else the first schema of the
+  connection. A table the connection finds in a later one is refused, not created
+  again in front of it.
+- With `db.schema` set, Better Auth's tables are created there too, beside the
+  tables that refer to them. `generate` and `migrate` leave them in the
+  connection's first schema. The app's own connection has to look in that schema.
+- What `generate` refuses or does not detect is otherwise the same here.
+- Run `pikku all` first in a fresh checkout. The runtime's tables follow from the
+  services the code reaches, scaffolded addons included, so an unfinished
+  generation leaves some out until the next run.
+
+### In a shipped build
+
+`pikku deploy apply -p standalone` works out what the project declares and puts it
+in the binary, so `<bundle> db update` brings the database of whoever runs it to
+that version, with no project, no CLI and no migration files on the machine.
+
+- It is the same planner as `pikku db update`, so the rules above hold: one
+  transaction, and the same refusals.
+- A change that loses data is refused and listed, and the command exits non-zero.
+  `--allow-destructive` applies it. A bundle never asks, since a program usually
+  starts it.
+- Run it before every start: it takes a second or so when there is nothing to do,
+  and a second copy starting at the same time waits for the first.
+- A declaration that only a migration file completes (`computed: true`) cannot be
+  carried by the build when that file is gone. The build says so, and `db update`
+  repeats the reason instead of guessing.
+- The build also carries what the project's migration files say was declared, so a
+  database they made keeps its record. Once a project deletes those files, a
+  database whose last change came from one has no record: a table that left the
+  declaration stays in it, and a `renamedFrom` with a single name is refused where
+  neither table is there. List every old name before deleting the files.
+- With several backends, each build declares the tables of the whole project,
+  because they share the database.
+- `db migrate` is still there for a project that ships migration files.
 
 ## What it does not detect
 

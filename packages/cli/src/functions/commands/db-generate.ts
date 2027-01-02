@@ -1,3 +1,8 @@
+import type {
+  DestructiveChange,
+  GenerateResult,
+  GeneratedMigration,
+} from '@pikku/kysely/update'
 import { CLIError } from '@pikku/core/cli'
 import type { InspectorState } from '@pikku/inspector'
 import { pikkuSessionlessFunc } from '#pikku/function'
@@ -5,10 +10,7 @@ import {
   resolveDb,
   generateMigrations,
   declaredSqliteConstraintNotice,
-  type GeneratedMigration,
-  type GenerateResult,
 } from '../db/local-db.js'
-import type { DestructiveChange } from '../db/table-declaration.js'
 import { SQLITE_UNENFORCED_RULE } from '../db/sqlite-constraint-notice.js'
 import { askYesNo } from './addon-grants.js'
 import { wiredAddons } from '../db/addon-declarations.js'
@@ -23,9 +25,12 @@ import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 export const confirmDestructive = async (options: {
   interactive: boolean
   ask?: (question: string) => Promise<boolean>
+  question?: string
 }): Promise<boolean> =>
   options.interactive &&
-  (await (options.ask ?? askYesNo)('Write these migrations? [y/N] '))
+  (await (options.ask ?? askYesNo)(
+    options.question ?? 'Write these migrations? [y/N] '
+  ))
 
 /**
  * Generate, and when the only thing in the way is a change that loses data, ask
@@ -33,7 +38,10 @@ export const confirmDestructive = async (options: {
  * something a yes can fix, so it is not asked about.
  */
 export const generateWithApproval = async (
-  generate: (allowDestructive?: boolean) => Promise<GenerateResult>,
+  generate: (
+    allowDestructive?: boolean,
+    approved?: string[]
+  ) => Promise<GenerateResult>,
   allowDestructive: boolean | undefined,
   confirm: (changes: DestructiveChange[]) => Promise<boolean>
 ): Promise<{ result: GenerateResult; declined: boolean }> => {
@@ -44,7 +52,10 @@ export const generateWithApproval = async (
   if (!(await confirm(first.destructive))) {
     return { result: first, declined: true }
   }
-  const approved = await generate(true)
+  const approved = await generate(
+    true,
+    first.destructive.map(({ what }) => what)
+  )
   return {
     result: {
       ...approved,

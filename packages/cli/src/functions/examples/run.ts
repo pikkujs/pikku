@@ -1,3 +1,4 @@
+import { snakeCase as snakeTable } from '@pikku/kysely/update'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { EXAMPLES, type PikkuExample } from '../../examples.gen.js'
@@ -28,7 +29,6 @@ import type {
   ExamplesListResult,
   ExamplesShowResult,
 } from './schemas.js'
-import { snakeCase as snakeTable } from '../db/snake-case.js'
 
 export interface ExampleProject {
   rootDir: string

@@ -532,7 +532,7 @@ export const deployApply = pikkuSessionlessFunc<
       }
 
       // Full build + deploy pipeline
-      if (!inspectorState) return
+      if (!inspectorState || !unfiltered) return
       const projectId = await resolveProjectId(projectDir)
 
       const buildResult = await buildBackend({
@@ -541,6 +541,7 @@ export const deployApply = pikkuSessionlessFunc<
         provider,
         projectId,
         inspectorState,
+        projectState: unfiltered,
         getEntryContext,
         debugArtifacts: data?.debugArtifacts ?? false,
         logger,

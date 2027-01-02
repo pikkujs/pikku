@@ -1,7 +1,7 @@
+import { snakeCase } from '@pikku/kysely/update'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import type { AnnotationMap, ColAnnotation } from '../db/annotation-parser.js'
-import { snakeCase } from '../db/snake-case.js'
 
 /**
  * One thing `pikku meta` knows, in the shape every short listing shares:

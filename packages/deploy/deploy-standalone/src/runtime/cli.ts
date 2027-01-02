@@ -19,13 +19,22 @@
  */
 import type { MigrationExecutor } from '@pikku/migrator-sql'
 import type { PostgresMigrationClient } from '@pikku/migrator-sql/postgres'
+import type {
+  DeclaredSchema,
+  updateFromDeclaredSchema as UpdateFromDeclaredSchema,
+} from '@pikku/kysely/update'
 
 /** Where the migrations live, when the operator has moved them. */
 export const MIGRATIONS_DIR_ENV = 'PIKKU_MIGRATIONS_DIR'
 
-export interface StandaloneSqliteDb {
-  engine: 'sqlite'
+interface StandaloneDbBase {
   migrationsDir: string
+  /** What the build declares, for `db update`. The build puts it in the entry. */
+  declaredSchema?: unknown
+}
+
+export interface StandaloneSqliteDb extends StandaloneDbBase {
+  engine: 'sqlite'
   /** The file the app itself opens, so a migration cannot target another one. */
   databaseFile: string
   /**
@@ -50,22 +59,28 @@ export interface PostgresSql {
     simple(): Promise<any>
   }
   begin<T>(handler: (sql: PostgresSql) => Promise<T>): Promise<T>
+  /** One connection of the pool, for a transaction that spans calls. */
+  reserve(): Promise<PostgresSql & { release(): void }>
 }
 
-export interface StandalonePostgresDb {
+export interface StandalonePostgresDb extends StandaloneDbBase {
   engine: 'postgres'
-  migrationsDir: string
   sql: PostgresSql
 }
 
 export type StandaloneDb = StandaloneSqliteDb | StandalonePostgresDb
 
+const DB_ACTIONS = ['update', 'migrate', 'status'] as const
+type DbAction = (typeof DB_ACTIONS)[number]
+const isDbAction = (action: string | undefined): action is DbAction =>
+  DB_ACTIONS.some((known) => known === action)
+
 export type StandaloneCommand =
   | { kind: 'serve' }
   | {
       kind: 'db'
-      action: 'migrate' | 'status'
-      /** Apply migrations marked `-- pikku:destructive`. */
+      action: DbAction
+      /** Apply changes that lose data. */
       allowDestructive?: boolean
     }
   | { kind: 'backup'; destination: string }
@@ -89,6 +104,8 @@ const usage = (hasDb: boolean, engine?: 'sqlite' | 'postgres'): string =>
     ...(hasDb
       ? [
           '',
+          '  db update        Compare the database with the tables this version declares, and apply what differs.',
+          '                   A change that loses data is refused unless --allow-destructive is given.',
           '  db migrate       Apply pending migrations to the database this build opens.',
           '                   A migration marked destructive is refused unless --allow-destructive is given.',
           '  db status        List applied and pending migrations.',
@@ -131,7 +148,7 @@ export function parseStandaloneCommand(
 
   if (command === 'db') {
     const action = rest[0]
-    if (action === 'migrate' || action === 'status') {
+    if (isDbAction(action)) {
       const flags = rest.slice(1)
       const unknown = flags.filter((flag) => flag !== '--allow-destructive')
       if (unknown.length > 0 || (action === 'status' && flags.length > 0)) {
@@ -144,8 +161,8 @@ export function parseStandaloneCommand(
     }
     write(
       action === undefined
-        ? 'db needs an action: migrate or status.'
-        : `Unknown db action: ${action}. Expected migrate or status.`
+        ? 'db needs an action: update, migrate or status.'
+        : `Unknown db action: ${action}. Expected update, migrate or status.`
     )
     return { kind: 'exit', code: 1 }
   }
@@ -256,6 +273,83 @@ export interface CommandOutput {
 
 const stdout: CommandOutput = { write: (line) => console.log(line) }
 
+/** Run `work` on one connection, which is what a transaction needs. */
+const withUpdateDatabase = async <T>(
+  db: StandaloneDb,
+  work: (database: Parameters<typeof UpdateFromDeclaredSchema>[0]) => Promise<T>
+): Promise<T> => {
+  if (db.engine === 'sqlite') {
+    const { loadSqliteRuntime } = await import('@pikku/migrator-sql/sqlite')
+    const runtime = await loadSqliteRuntime()
+    const handle = runtime.open(db.databaseFile, { extensions: db.extensions })
+    try {
+      return await work({ dialect: 'sqlite', db: handle })
+    } finally {
+      handle.close()
+    }
+  }
+  const connection = await db.sql.reserve()
+  try {
+    return await work({
+      dialect: 'postgres',
+      client: postgresClient(connection),
+    })
+  } finally {
+    connection.release()
+  }
+}
+
+/**
+ * Bring the database to the tables this build declares, from whatever version
+ * it is at. All of it or nothing: when anything is refused, or would lose data
+ * without a yes, the database stays as it was and the command fails with why.
+ */
+export async function runUpdateCommand(
+  db: StandaloneDb,
+  out: CommandOutput = stdout,
+  options: { allowDestructive?: boolean } = {}
+): Promise<void> {
+  if (!db.declaredSchema) {
+    throw new Error(
+      'This build does not say which tables it needs. Build it again with this version of pikku.'
+    )
+  }
+  const { aboutDatabase, updateFromDeclaredSchema } =
+    await import('@pikku/kysely/update')
+  const result = await withUpdateDatabase(db, (database) =>
+    updateFromDeclaredSchema(
+      database,
+      db.declaredSchema as DeclaredSchema,
+      db.migrationsDir,
+      options
+    )
+  )
+  for (const note of result.notes) out.write(`note     ${aboutDatabase(note)}`)
+  if (result.refusals.length > 0) {
+    throw new Error(
+      [
+        'The database was not changed:',
+        ...result.refusals.map((refusal) => `  ${aboutDatabase(refusal)}`),
+      ].join('\n')
+    )
+  }
+  if (result.destructive.length > 0) {
+    throw new Error(
+      [
+        'The database was not changed, because this version removes data:',
+        ...result.destructive.map(({ what }) => `  ${what}`),
+        'Back the database up, then run again with --allow-destructive.',
+      ].join('\n')
+    )
+  }
+  for (const { file } of result.written) out.write(`applied  ${file}`)
+  out.write(
+    result.written.length === 0
+      ? 'Already up to date.'
+      : `Applied ${result.written.length} change(s).`
+  )
+}
+
 export async function runDbCommand(
   action: 'migrate' | 'status',
   db: StandaloneDb,
@@ -350,9 +444,10 @@ export async function runStandaloneCommand(
   }
 
   if (command.kind === 'db') {
-    await runDbCommand(command.action, db, out, {
-      allowDestructive: command.allowDestructive,
-    })
+    const { action, allowDestructive } = command
+    if (action === 'update')
+      await runUpdateCommand(db, out, { allowDestructive })
+    else await runDbCommand(action, db, out, { allowDestructive })
     return 'done'
   }
 

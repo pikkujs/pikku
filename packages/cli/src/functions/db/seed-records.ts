@@ -1,3 +1,4 @@
+import type { ColumnInfo } from '@pikku/kysely/update'
 import {
   existsSync,
   readdirSync,
@@ -6,7 +7,6 @@ import {
   statSync,
 } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { ColumnInfo } from './db-introspector.js'
 
 const MAX_FILE_BYTES = 50_000_000
 

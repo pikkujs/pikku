@@ -1,10 +1,10 @@
-import { test, describe } from 'node:test'
-import assert from 'node:assert/strict'
-import type { TablesDeclaration } from '@pikku/core/db'
 import {
   tableRenameStatements,
   type ExistingObjects,
-} from '../../../src/functions/db/table-rename.js'
+} from '@pikku/kysely/update'
+import { test, describe } from 'node:test'
+import assert from 'node:assert/strict'
+import type { TablesDeclaration } from '@pikku/core/db'
 
 const declaration = {
   columns: {

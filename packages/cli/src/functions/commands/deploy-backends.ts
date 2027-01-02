@@ -1,3 +1,6 @@
+import { declareSchema, resolveDb } from '../db/local-db.js'
+import { wiredAddons } from '../db/addon-declarations.js'
+import { loadConfiguredDb } from '../../utils/database-dialect.js'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -15,6 +18,7 @@ import {
 import { parseCLIFilters } from '../../utils/parse-cli-filters.js'
 import { selectBackends } from '../../utils/select-backends.js'
 import { servedFrontend } from '../../utils/frontend.js'
+import { servicesStoring } from './db-generate.js'
 import { loadCollectionDeclaration } from '../wirings/collections/load-collection-declaration.js'
 import {
   largestImageBytes,
@@ -281,7 +285,8 @@ export const buildBackend = async (args: {
   config: DeployConfig & {
     globalHTTPPrefix?: string
     sourceDirs?: string[]
-    db?: { sqliteExtensions?: string[] }
+    runtimeDir?: string
+    db?: Exclude<Parameters<typeof resolveDb>[4], string>
     content?: Parameters<typeof resolveStandaloneContent>[0]['rootContent']
     backends?: Record<
       string,
@@ -293,6 +298,8 @@ export const buildBackend = async (args: {
   provider: ProviderAdapter
   projectId: string
   inspectorState: InspectorState
+  /** The state no backend's filter was applied to: the database holds every backend's tables. */
+  projectState: InspectorState
   getEntryContext: Parameters<typeof runBuildPipeline>[0]['getEntryContext']
   debugArtifacts: boolean
   logger: Logger
@@ -352,6 +359,31 @@ export const buildBackend = async (args: {
     backendDir: backend.backendDir,
     sourceDirs: config.sourceDirs,
     sqliteExtensions: config.db?.sqliteExtensions,
+    declareSchema: async () => {
+      const sourceDirs = config.sourceDirs ?? ['src']
+      const userConfig = await loadConfiguredDb(
+        config.rootDir,
+        sourceDirs,
+        args.logger
+      )
+      const database = resolveDb(
+        userConfig ?? {},
+        config.rootDir,
+        config.outDir,
+        config.runtimeDir,
+        config.db
+      )
+      return database
+        ? declareSchema(
+            database,
+            config.rootDir,
+            sourceDirs,
+            args.logger,
+            wiredAddons(args.projectState),
+            servicesStoring(args.projectState)
+          )
+        : undefined
+    },
     content,
     embed: resolved.embed,
     debugArtifacts: args.debugArtifacts,

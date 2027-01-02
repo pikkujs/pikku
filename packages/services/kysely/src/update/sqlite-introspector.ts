@@ -3,14 +3,14 @@ import type {
   ColumnInfo,
   ForeignKeyInfo,
   EnumInfo,
-} from '../db-introspector.js'
+} from './db-introspector.js'
 import { MIGRATION_TRACKING_TABLE } from '@pikku/migrator-sql'
 import type { SyncSqliteDatabase } from '@pikku/migrator-sql/sqlite'
 import {
   sqliteGeneratedExpressions,
   parseCheckEnumsFromDdl,
   parseSqliteChecks,
-} from '../check-enums.js'
+} from './check-enums.js'
 
 const SKIP_TABLES = new Set(['sqlite_sequence', MIGRATION_TRACKING_TABLE])
 
