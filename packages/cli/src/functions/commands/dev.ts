@@ -115,6 +115,7 @@ import {
   missingRequiredSecrets,
   secretsNotIn,
   readEnvFile,
+  usesEnvFiles,
 } from './dev-env.js'
 import {
   parseFrontendNames,
@@ -347,7 +348,9 @@ export const dev = pikkuSessionlessFunc<
         : []),
       ...declaredGeneratedSecrets(inspectorState.secrets.definitions),
     ]
-    const generatedNames = ensureDevSecrets(rootEnvPath, generatedSecrets)
+    const generatedNames = usesEnvFiles()
+      ? ensureDevSecrets(rootEnvPath, generatedSecrets)
+      : []
     if (generatedNames.length > 0) {
       logger.info(`dev: generated ${generatedNames.join(', ')} in .env`)
     }
@@ -361,12 +364,15 @@ export const dev = pikkuSessionlessFunc<
           inspectorState.secrets.definitions,
           // eslint-disable-next-line node/no-process-env -- the process environment is handed on as-is (child process or injectable env default)
           process.env,
-          generatedSecrets
+          // Without a `.env` to write them to, nobody makes these here.
+          usesEnvFiles() ? generatedSecrets : []
         )
     const warnOfMissing = (names: readonly string[]) => {
       for (const name of names) {
         logger.warn(
-          `dev: required secret ${name} is not set — add ${name}=... to .env or export it before running pikku dev`
+          usesEnvFiles()
+            ? `dev: required secret ${name} is not set — add ${name}=... to .env or export it before running pikku dev`
+            : `dev: required secret ${name} is not set`
         )
       }
     }

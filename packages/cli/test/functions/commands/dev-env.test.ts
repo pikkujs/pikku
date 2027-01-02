@@ -1,6 +1,12 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -11,7 +17,9 @@ import {
   frontendEnv,
   missingRequiredSecrets,
   secretsNotIn,
+  usesEnvFiles,
   parseEnv,
+  readEnvFile,
 } from '../../../src/functions/commands/dev-env.js'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'dev-env-'))
@@ -154,5 +162,41 @@ describe('secretsNotIn', () => {
     const names = ['IN_VAULT', 'UNREACHABLE', 'NOWHERE']
     assert.deepStrictEqual(await secretsNotIn(secrets, names), ['NOWHERE'])
     assert.deepStrictEqual(await secretsNotIn(undefined, names), names)
+  })
+})
+
+describe('PIKKU_ENV_FILE=0', () => {
+  test('a secret Pikku would make is missing when the host did not give it', () => {
+    const definitions = [{ secretId: 'GEN', generate: { size: 16 } }]
+    assert.deepEqual(
+      missingRequiredSecrets(definitions, { PIKKU_ENV_FILE: '0' }, []),
+      ['GEN']
+    )
+  })
+
+  test('a .env file is neither read nor counted on', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pikku-no-env-'))
+    writeFileSync(join(dir, '.env'), 'FROM_FILE=1\n')
+    const before = process.env.PIKKU_ENV_FILE
+    try {
+      assert.deepStrictEqual(readEnvFile(join(dir, '.env')), { FROM_FILE: '1' })
+      process.env.PIKKU_ENV_FILE = '0'
+      assert.equal(usesEnvFiles(), false)
+      assert.deepStrictEqual(readEnvFile(join(dir, '.env')), {})
+      assert.equal(frontendEnv({}, {}, dir).FROM_FILE, undefined)
+    } finally {
+      if (before === undefined) delete process.env.PIKKU_ENV_FILE
+      else process.env.PIKKU_ENV_FILE = before
+    }
+  })
+
+  test('no file is made when every secret has a value already', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pikku-no-env-'))
+    const secret = { name: 'KEY', generate: () => 'made' }
+    assert.deepStrictEqual(
+      ensureDevSecrets(join(dir, '.env'), [secret], { KEY: 'given' }),
+      []
+    )
+    assert.equal(existsSync(join(dir, '.env')), false)
   })
 })

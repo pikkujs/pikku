@@ -21,7 +21,16 @@ export const parseEnv = (text: string): Record<string, string> => {
   return out
 }
 
-export const readEnvFile = (path: string): Record<string, string> =>
+/**
+ * False when a host keeps every value itself (`PIKKU_ENV_FILE=0`): then the
+ * CLI neither reads nor writes a `.env` file, nor tells anyone to use one.
+ */
+export const usesEnvFiles = (
+  // eslint-disable-next-line node/no-process-env -- the host says so to the process it starts
+  env: Env = process.env
+): boolean => env.PIKKU_ENV_FILE !== '0'
+
+const readIfThere = (path: string): Record<string, string> =>
   existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {}
 
 /** Copy `values` into `target`, never replacing a value that is already set. */
@@ -72,6 +81,10 @@ export const betterAuthGeneratedSecrets = (
     generate: () => randomBytes(32).toString('base64'),
   }))
 
+/** The values of a `.env` file: none when it is not there, or when the host keeps them (`usesEnvFiles`). */
+export const readEnvFile = (path: string): Record<string, string> =>
+  usesEnvFiles() ? readIfThere(path) : {}
+
 /** A declared secret the platform would generate in a deployment, generated here instead. */
 export const declaredGeneratedSecrets = (
   definitions: ReadonlyArray<{
@@ -103,8 +116,7 @@ export const ensureDevSecrets = (
   env: Env = process.env
 ): string[] => {
   if (secrets.length === 0) return []
-  if (!existsSync(envPath)) writeFileSync(envPath, ENV_HEADER)
-  let text = readFileSync(envPath, 'utf8')
+  let text = existsSync(envPath) ? readFileSync(envPath, 'utf8') : ENV_HEADER
   if (text.length > 0 && !text.endsWith('\n')) text += '\n'
   const missing = secrets.filter(
     (secret) =>
@@ -133,7 +145,9 @@ export const missingRequiredSecrets = (
   const known = new Set(generated.map((secret) => secret.name))
   const names = new Set<string>()
   for (const definition of definitions) {
-    if (definition.optional || definition.generate) continue
+    if (definition.optional) continue
+    // Made here and kept in `.env`; without one the host makes it.
+    if (definition.generate && usesEnvFiles(env)) continue
     if (known.has(definition.secretId)) continue
     if (env[definition.secretId] !== undefined) continue
     names.add(definition.secretId)
