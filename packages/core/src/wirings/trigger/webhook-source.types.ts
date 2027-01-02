@@ -14,6 +14,8 @@ export type TriggerEvent<Name extends string = string, Data = unknown> = {
   name: Name
   /** The provider's event id, which de-duplicates redeliveries. */
   id?: string
+  /** The user the event belongs to, which the source has established itself. The trigger runs as them. */
+  pikkuUserId?: string
   data: Data
 }
 
