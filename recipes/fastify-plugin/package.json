@@ -12,8 +12,8 @@
     "dev": "tsx --watch src/start.ts"
   },
   "dependencies": {
-    "@pikku/core": "^0.12.182",
-    "@pikku/fastify-plugin": "^0.12.15",
+    "@pikku/core": "^0.12.183",
+    "@pikku/fastify-plugin": "^0.12.16",
     "@pikku/schedule": "^0.12.18",
     "fastify": "^5.12.10",
     "fastify-plugin": "^6.0.1",

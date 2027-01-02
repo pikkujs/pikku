@@ -1,3 +1,31 @@
+## 0.12.241
+
+### Patch Changes
+
+- bb2c5d0: A host can inject a `messageDeliveryService`. What the app sends with `messaging`, directly or through a route, then goes to it in place of the provider, so a Studio can show the messages of an app that is being built. Sending with what `wireMessaging` returned instead of with the `messaging` service is reported as `PKU959`.
+
+  `messaging.<name>` is now typed and wired in an app that has no graph or time series too: the pass that writes the types did not look for `wireMessaging`.
+
+- ac6533d: `pikku dev` no longer says that a required secret is not set, and to put it in `.env`, when a host's platform services
+  module has it.
+- a54d827: A host can inject an add-on the project does not list. A `--platform-services` module that would bring a second `@pikku/core` is now bundled to run on the project's, instead of refused.
+- eb627bb: `PIKKU_ENV_FILE=0` is for a host that keeps every secret and setting itself: the CLI then neither reads nor writes `.env`
+  files, and no longer says to put a value there. `pikku dev` also stops making an empty `.env` when every generated secret
+  already has a value.
+
+  A host that starts `pikku` with `bun` itself also passes bun's `--no-env-file`, as bun reads the files before the CLI runs.
+
+- Updated dependencies [b43140b]
+- Updated dependencies [bb2c5d0]
+- Updated dependencies [dcdb8de]
+  - @pikku/core@0.12.183
+  - @pikku/bun-server@0.12.23
+  - @pikku/better-auth@0.12.76
+  - @pikku/inspector@0.12.142
+  - @pikku/inspector-go@0.12.34
+  - @pikku/inspector-rs@0.12.13
+  - @pikku/skills@0.12.101
+
 ## 0.12.240
 
 ### Patch Changes
