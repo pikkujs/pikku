@@ -38,7 +38,7 @@ const appParts = (state: ExtensionState, tables: string[]): string[] => {
     ...(studio?.screens.length ||
     studio?.arrangedScreens?.length ||
     studio?.widgets?.length ||
-    studio?.things?.length
+    studio?.panels?.length
       ? ['Studio screens']
       : []),
   ]

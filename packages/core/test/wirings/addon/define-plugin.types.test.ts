@@ -5,7 +5,7 @@
 import { definePlugin } from '../../../src/wirings/addon/define-plugin.js'
 import type {
   DefinePlugin,
-  StudioCardHead,
+  StudioPanelHead,
   StudioFigure,
   StudioAction,
   StudioManifest,
@@ -107,7 +107,7 @@ definePlugin({
 definePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     problem: {
       label: 'problem__label',
       source: 'problemCard',
@@ -137,7 +137,7 @@ definePlugin({
 definePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     problem: {
       label: 'problem__label',
       source: 'problemCard',
@@ -152,7 +152,7 @@ definePlugin({
 definePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     problem: {
       label: 'problem__label',
       source: 'problemCard',
@@ -189,13 +189,13 @@ type Fns = {
   readonly problemCard: {
     input: StudioSourceInput
     output: {
-      head: StudioCardHead<'failed' | 'slow'>
+      head: StudioPanelHead<'failed' | 'slow'>
       trend: { points: number[] }
     }
   }
   readonly partCard: {
     input: StudioSourceInput
-    output: { head: StudioCardHead<'fine', 'fig_asked' | 'fig_asked_none'> }
+    output: { head: StudioPanelHead<'fine', 'fig_asked' | 'fig_asked_none'> }
   }
   readonly homeScreen: {
     input: StudioSourceInput
@@ -237,7 +237,7 @@ const slow = {
 typedDefinePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     problem: {
       label: 'problem__label',
       source: 'problemCard',
@@ -299,7 +299,7 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     problem: {
       label: 'problem__label',
       source: 'problemCard',
@@ -313,7 +313,7 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     problem: {
       label: 'problem__label',
       source: 'problemCard',
@@ -372,7 +372,7 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     problem: {
       // @ts-expect-error a label is a message key of the catalog
       label: 'Problem',
@@ -387,7 +387,7 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     agent: {
       label: 'problem__label',
       source: 'console:getAgent',
@@ -429,7 +429,7 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     agent: {
       label: 'problem__label',
       source: 'problemCard',
@@ -450,7 +450,7 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     agent: {
       label: 'problem__label',
       source: 'problemCard',
@@ -556,7 +556,7 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     part: {
       label: 'problem__label',
       source: 'partCard',
@@ -591,7 +591,7 @@ typedDefinePlugin({
 typedDefinePlugin({
   title: 't',
   screens: [],
-  things: {
+  panels: {
     part: {
       label: 'problem__label',
       source: 'partCard',
@@ -627,7 +627,7 @@ typedDefinePlugin({
 })
 
 // A source returns a variant and raw values, never words.
-const _head: StudioCardHead<'failed'> = {
+const _head: StudioPanelHead<'failed'> = {
   variant: 'failed',
   values: {
     count: 23,
@@ -640,26 +640,26 @@ const _head: StudioCardHead<'failed'> = {
 }
 void _head
 
-const _badHead: StudioCardHead<'failed'> = {
-  // @ts-expect-error a variant the thing does not declare
+const _badHead: StudioPanelHead<'failed'> = {
+  // @ts-expect-error a variant the panel does not declare
   variant: 'exploded',
 }
 void _badHead
 
-const _badValue: StudioCardHead<'failed'> = {
+const _badValue: StudioPanelHead<'failed'> = {
   variant: 'failed',
   // @ts-expect-error values are raw strings or numbers, formatted by the host
   values: { at: new Date() },
 }
 void _badValue
 
-const _figures: StudioCardHead<'fine', 'fig_asked'> = {
+const _figures: StudioPanelHead<'fine', 'fig_asked'> = {
   variant: 'fine',
   figures: [{ variant: 'fig_asked', value: { n: 120, unit: 'count' } }],
 }
 void _figures
 
-const _badFigure: StudioCardHead<'fine', 'fig_asked'> = {
+const _badFigure: StudioPanelHead<'fine', 'fig_asked'> = {
   variant: 'fine',
   // @ts-expect-error a figure's value is a raw amount, never words
   figures: [{ variant: 'fig_asked', value: '120 calls' }],

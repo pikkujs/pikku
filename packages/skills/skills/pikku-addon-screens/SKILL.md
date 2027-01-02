@@ -164,7 +164,7 @@ Then build the host and check that the route and nav entry exist. Mechanics are 
 | Code   | Meaning                                                                                     |
 | ------ | ------------------------------------------------------------------------------------------- |
 | PKU345 | a `definePlugin` field is not a literal; `component` must be `() => import('<literal>')`    |
-| PKU346 | `wireAddon({ ui: true })` but the package declares no screens, things, widgets or messaging |
+| PKU346 | `wireAddon({ ui: true })` but the package declares no screens, panels, widgets or messaging |
 | PKU357 | two screens of the addon share a path                                                       |
 | PKU358 | a title key is missing from `messages/en.json`                                              |
 | PKU359 | `nav.badge` names no function of the addon                                                  |

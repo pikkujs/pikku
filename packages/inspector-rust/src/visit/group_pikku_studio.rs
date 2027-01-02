@@ -258,7 +258,7 @@ fn read_studio_nav(n: P<Node>, fails: &mut Vec<String>) -> Option<Map<String, Va
     Some(o)
 }
 
-/// A slot of an arranged screen or a thing's parts; `own` is set once every
+/// A slot of an arranged screen or a panel's parts; `own` is set once every
 /// widget the addon declares is known.
 struct StudioSlot {
     widget: String,
@@ -287,7 +287,7 @@ impl StudioSlot {
     }
 }
 
-/// One widget, thing or arranged screen: its fields in output order, with its
+/// One widget, panel or arranged screen: its fields in output order, with its
 /// slots kept apart until `own` can be decided.
 #[derive(Default)]
 struct StudioEntry {
@@ -459,7 +459,7 @@ fn read_studio_slot(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioSlot> {
     Some(sl)
 }
 
-/// The slots of an arranged screen or a thing's parts; `None` when any slot
+/// The slots of an arranged screen or a panel's parts; `None` when any slot
 /// failed (each failure is already in `fails`).
 fn read_studio_slots(n: P<Node>, field: &str, fails: &mut Vec<String>) -> Option<Vec<StudioSlot>> {
     if !ast::is_array_literal_expression(n) {
@@ -496,7 +496,7 @@ fn studio_function_ref(n: P<Node>) -> Option<String> {
 const STUDIO_ACTION_RUN_EXPECTED: &str = "a function of the addon, a project RPC '<namespace>:<function>' or 'go:/<path>'";
 
 /// What an action runs: a function reference, or `go:/<path>`, which opens
-/// another screen or thing by its path.
+/// another screen or panel by its path.
 fn studio_action_run(n: P<Node>) -> Option<String> {
     if ast::is_string_literal(n) && Regex::new(r"^go:/\S*$").unwrap().is_match(n.text()) {
         return Some(n.text().to_string());
@@ -534,7 +534,7 @@ fn read_studio_poll(n: P<Node>) -> Option<Value> {
 
 const STUDIO_CARD_STATE_EXPECTED: &str = "an object of fixed text, numbers and true or false";
 
-/// What an action leaves a card in without running anything: literals only,
+/// What an action leaves a panel in without running anything: literals only,
 /// since no code runs to work them out.
 fn read_studio_card_state(n: P<Node>) -> Option<Value> {
     if !ast::is_object_literal_expression(n) {
@@ -736,9 +736,9 @@ fn read_studio_widget(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry
     Some(e)
 }
 
-fn read_studio_thing(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
+fn read_studio_panel(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry> {
     if !ast::is_object_literal_expression(n) {
-        fails.push(format!("A definePlugin thing must be an object literal, got: {}", node_text(n)));
+        fails.push(format!("A definePlugin panel must be an object literal, got: {}", node_text(n)));
         return None;
     }
     let (mut label, mut source, mut measure) = (String::new(), String::new(), String::new());
@@ -754,7 +754,7 @@ fn read_studio_thing(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry>
         let key = match f.key.clone() {
             Some(k) if !k.is_empty() => k,
             _ => {
-                fails.push(format!("A thing's field must be a literal, got: {}", node_text(f.node)));
+                fails.push(format!("A panel's field must be a literal, got: {}", node_text(f.node)));
                 ok = false;
                 continue;
             }
@@ -783,7 +783,7 @@ fn read_studio_thing(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry>
                 (copy.is_some(), STUDIO_COPY_EXPECTED.to_string())
             }
             "parts" => {
-                parts = read_studio_slots(v, "thing's parts", fails);
+                parts = read_studio_slots(v, "panel's parts", fails);
                 has_parts = true;
                 ok = ok && parts.is_some();
                 continue;
@@ -803,7 +803,7 @@ fn read_studio_thing(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry>
             _ => continue,
         };
         if !read {
-            fails.push(format!("A thing's {key} must be {expected}, got: {}", node_text(v)));
+            fails.push(format!("A panel's {key} must be {expected}, got: {}", node_text(v)));
             ok = false;
         }
     }
@@ -811,7 +811,7 @@ fn read_studio_thing(n: P<Node>, fails: &mut Vec<String>) -> Option<StudioEntry>
         return None;
     }
     let Some(copy) = copy.filter(|_| !label.is_empty() && !source.is_empty() && has_parts) else {
-        fails.push(format!("A definePlugin thing needs a literal label, source, copy and parts: {}", node_text(n)));
+        fails.push(format!("A definePlugin panel needs a literal label, source, copy and parts: {}", node_text(n)));
         return None;
     };
     let mut e = StudioEntry::default();
@@ -1153,7 +1153,7 @@ impl Context<'_> {
         let mut title = String::new();
         let mut screens: Vec<Value> = Vec::new();
         let mut paths: Vec<String> = Vec::new();
-        let (mut widgets, mut things, mut arranged, mut messaging, mut trigger_sources): (
+        let (mut widgets, mut panels, mut arranged, mut messaging, mut trigger_sources): (
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
             Option<Vec<StudioEntry>>,
@@ -1190,7 +1190,7 @@ impl Context<'_> {
                     }
                 }
                 "widgets" => widgets = Some(studio_read_map(init, "widgets", "id", &mut fails, read_studio_widget)),
-                "things" => things = Some(studio_read_map(init, "things", "kind", &mut fails, read_studio_thing)),
+                "panels" => panels = Some(studio_read_map(init, "panels", "kind", &mut fails, read_studio_panel)),
                 "arrangedScreens" => {
                     let list = studio_read_map(init, "arrangedScreens", "id", &mut fails, read_studio_arranged_screen);
                     paths.extend(list.iter().map(|e| e.path.clone()));
@@ -1215,7 +1215,7 @@ impl Context<'_> {
             self.log.critical(
                 codes::STUDIO_PLUGIN_DUPLICATE,
                 format!(
-                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, things, messaging and trigger sources in one definePlugin call; merge the second into the first"
+                    "definePlugin is called twice in this package: in {first_file} and in {file}. A package declares its Studio screens, widgets, panels, messaging and trigger sources in one definePlugin call; merge the second into the first"
                 ),
             );
             return;
@@ -1242,7 +1242,7 @@ impl Context<'_> {
         o.insert("title".into(), Value::from(title));
         o.insert("file".into(), Value::from(file_name_of(node)));
         o.insert("screens".into(), Value::Array(screens));
-        for (key, list) in [("widgets", widgets), ("things", things), ("arrangedScreens", arranged), ("messaging", messaging), ("triggerSources", trigger_sources)] {
+        for (key, list) in [("widgets", widgets), ("panels", panels), ("arrangedScreens", arranged), ("messaging", messaging), ("triggerSources", trigger_sources)] {
             if let Some(list) = list {
                 o.insert(key.into(), Value::Array(list.iter().map(|e| e.value(&own)).collect()));
             }
@@ -1483,7 +1483,7 @@ fn studio_copy_keys(copy: &Value, out: &mut Vec<String>) {
 }
 
 /// Every message key the declaration uses: the title, each screen's, then the
-/// widgets', the things' and the arranged screens'.
+/// widgets', the panels' and the arranged screens'.
 fn studio_message_keys(studio: &Map<String, Value>) -> Vec<String> {
     let list = |key: &str| studio.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
     let mut keys = vec![studio.get("title").and_then(Value::as_str).unwrap_or("").to_string()];
@@ -1494,7 +1494,7 @@ fn studio_message_keys(studio: &Map<String, Value>) -> Vec<String> {
         keys.push(str_at(&w, "title").unwrap_or("").to_string());
         keys.push(str_at(&w, "description").unwrap_or("").to_string());
     }
-    for t in list("things") {
+    for t in list("panels") {
         keys.push(str_at(&t, "label").unwrap_or("").to_string());
         if let Some(copy) = t.get("copy") {
             studio_copy_keys(copy, &mut keys);
@@ -1802,12 +1802,12 @@ mod tests {
 
     /// Go: the golden of testdata/wirings-addons lists these keys in this order.
     #[test]
-    fn message_keys_cover_widgets_things_and_arranged_screens() {
+    fn message_keys_cover_widgets_panels_and_arranged_screens() {
         let studio: Map<String, Value> = serde_json::from_str(
             r#"{
               "title": "t", "file": "f", "screens": [{"title": "s"}],
               "widgets": [{"id": "w", "title": "w_t", "description": "w_d"}],
-              "things": [{"kind": "k", "label": "k_l",
+              "panels": [{"kind": "k", "label": "k_l",
                 "copy": {"failed": {"name": "k_n", "lead": "k_lead", "compact": "k_c", "primary": {"label": "k_p", "draft": "k_dr"}}},
                 "parts": [{"widget": "x", "from": "y", "copy": {"a": {"headline": "p_a", "status": {"text": "p_s"}, "tags": {"0": "p_t"}}, "why": {"$": "p_why"}}, "own": false}],
                 "actions": [{"id": "f", "run": "admin:f", "label": "a_l", "confirm": "a_c", "destructive": true}]}],

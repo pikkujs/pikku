@@ -1787,7 +1787,7 @@
           "component": "./widgets/release-chart.js"
         }
       ],
-      "things": [
+      "panels": [
         {
           "kind": "problem",
           "label": "admin_problem__label",
@@ -2250,7 +2250,7 @@
     {
       "level": "critical",
       "code": "PKU346",
-      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, things, widgets, messaging or trigger sources. Add a definePlugin call to the package, or drop ui."
+      "message": "wireAddon('bare') sets ui: true, but @fixture/bare-addon declares no screens, arranged screens, panels, widgets, messaging or trigger sources. Add a definePlugin call to the package, or drop ui."
     },
     {
       "level": "warn",

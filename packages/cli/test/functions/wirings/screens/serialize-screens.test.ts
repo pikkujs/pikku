@@ -152,7 +152,7 @@ describe('host emit', () => {
   })
 })
 
-describe('widgets, things and arranged screens', () => {
+describe('widgets, panels and arranged screens', () => {
   const declared = {
     ...manifest,
     file: 'src/screens.ts',
@@ -166,7 +166,7 @@ describe('widgets, things and arranged screens', () => {
         component: './widgets/Mini.js',
       },
     ],
-    things: [
+    panels: [
       {
         kind: 'invoice',
         label: 'invoice__label',
@@ -197,10 +197,10 @@ describe('widgets, things and arranged screens', () => {
   test('the published meta keeps them as declared', () => {
     const meta = JSON.parse(serializeScreensMeta(declared as any, '/', []))
     assert.deepEqual(meta.arrangedScreens, declared.arrangedScreens)
-    assert.deepEqual(meta.things, declared.things)
+    assert.deepEqual(meta.panels, declared.panels)
   })
 
-  test('the host gets widgets, things and arranged screens as records keyed by id, widgets loaded through the package widgets export', () => {
+  test('the host gets widgets, panels and arranged screens as records keyed by id, widgets loaded through the package widgets export', () => {
     const out = serializeInstalledAddons([
       { name: 'invoices', package: '@acme/addon-invoices', manifest: declared },
     ] as any)
@@ -225,11 +225,11 @@ describe('widgets, things and arranged screens', () => {
       '@acme/addon-invoices/widgets/Mini'
     )
     assert.equal(addon.widgets.mini.id, undefined)
-    assert.deepEqual(addon.things, {
+    assert.deepEqual(addon.panels, {
       invoice: {
         label: 'invoice__label',
         source: 'invoiceCard',
-        copy: declared.things[0]!.copy,
+        copy: declared.panels[0]!.copy,
         parts: [],
         actions: { open: { run: 'go:/invoices-next', label: 'open__label' } },
       },
@@ -242,7 +242,7 @@ describe('widgets, things and arranged screens', () => {
     const out = serializeInstalledAddons([
       { name: 'invoices', package: '@acme/addon-invoices', manifest },
     ] as any)
-    assert.doesNotMatch(out, /widgets:|things:|arrangedScreens:/)
+    assert.doesNotMatch(out, /widgets:|panels:|arrangedScreens:/)
   })
 })
 
