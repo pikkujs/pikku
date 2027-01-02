@@ -56,11 +56,11 @@ func TestValidateStudioAgentKeepsTheFieldWhoseKeyExists(t *testing.T) {
 	}
 }
 
-func TestStudioMessageKeysCoverWidgetsThingsAndArrangedScreens(t *testing.T) {
+func TestStudioMessageKeysCoverWidgetsPanelsAndArrangedScreens(t *testing.T) {
 	raw := `{
 	  "title": "t", "file": "f", "screens": [{"title": "s"}],
 	  "widgets": [{"id": "w", "title": "w_t", "description": "w_d"}],
-	  "things": [{"kind": "k", "label": "k_l",
+	  "panels": [{"kind": "k", "label": "k_l",
 	    "copy": {"failed": {"name": "k_n", "lead": "k_lead", "compact": "k_c", "primary": {"label": "k_p", "draft": "k_dr"}}},
 	    "parts": [{"widget": "x", "from": "y", "copy": {"a": {"headline": "p_a", "status": {"text": "p_s"}, "tags": {"0": "p_t"}}, "why": {"$": "p_why"}}, "own": false}],
 	    "actions": [{"id": "f", "run": "admin:f", "label": "a_l", "confirm": "a_c", "destructive": true}]}],
@@ -85,7 +85,7 @@ func TestStudioManifestDeclaresUI(t *testing.T) {
 		`{"screens": [], "widgets": []}`:                       false,
 		`{"screens": [{"path": "/a"}]}`:                        true,
 		`{"screens": [], "arrangedScreens": [{"id": "h"}]}`:    true,
-		`{"things": [{"kind": "k"}]}`:                          true,
+		`{"panels": [{"kind": "k"}]}`:                          true,
 		`{"widgets": [{"id": "w"}]}`:                           true,
 		`{"screens": [], "messaging": []}`:                     false,
 		`{"screens": [], "messaging": [{"platform": "x"}]}`:    true,

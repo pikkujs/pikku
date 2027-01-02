@@ -50,7 +50,7 @@ const PARTS: Array<[string, State, string[], RegExp]> = [
   ],
   ['a screen', state(studio({ screens: [{}] })), [], /Studio screens/],
   ['a widget', state(studio({ widgets: [{}] })), [], /Studio screens/],
-  ['a thing', state(studio({ things: [{}] })), [], /Studio screens/],
+  ['a panel', state(studio({ panels: [{}] })), [], /Studio screens/],
   [
     'an arranged screen',
     state(studio({ arrangedScreens: [{}] })),

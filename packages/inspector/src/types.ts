@@ -691,7 +691,7 @@ export type StudioCopyEntryMeta = {
 /** Every variant's wording, by variant. */
 export type StudioCopyMeta = Record<string, StudioCopyEntryMeta>
 
-/** A slot of an arranged screen or a part of a thing, read statically. */
+/** A slot of an arranged screen or a part of a panel, read statically. */
 export type StudioSlotMeta = {
   widget: string
   from: string
@@ -703,12 +703,12 @@ export type StudioSlotMeta = {
   own: boolean
 }
 
-/** An action of a thing or an arranged screen, read statically. */
+/** An action of a panel or an arranged screen, read statically. */
 export type StudioActionMeta = {
   id: string
   /** A function of the addon, a project RPC `<namespace>:<function>`, or `go:/<path>`. Absent with `state`. */
   run?: string
-  /** What the card is left in, running nothing. Absent with `run`. */
+  /** What the panel is left in, running nothing. Absent with `run`. */
   state?: Record<string, string | number | boolean>
   label: string
   confirm?: string
@@ -727,8 +727,8 @@ export type StudioWidgetMeta = {
   component: string
 }
 
-/** A thing an addon can open as a card, read statically. */
-export type StudioThingMeta = {
+/** A panel an addon can open beside a screen, read statically. */
+export type StudioPanelMeta = {
   kind: string
   label: string
   /** A function of the addon, or a project RPC `<namespace>:<function>`. */
@@ -805,7 +805,7 @@ export type StudioMeta = {
   screens: StudioScreenMeta[]
   /** In declaration order; absent when `definePlugin` declares none. */
   widgets?: StudioWidgetMeta[]
-  things?: StudioThingMeta[]
+  panels?: StudioPanelMeta[]
   arrangedScreens?: StudioArrangedScreenMeta[]
   /** The messaging setups, in declaration order; absent when `definePlugin` declares none. */
   messaging?: StudioMessagingMeta[]

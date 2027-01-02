@@ -1,13 +1,13 @@
 ---
 type: decision
-title: An addon's widgets, things and arranged screens are checked by types, not by the inspector
+title: An addon's widgets, panels and arranged screens are checked by types, not by the inspector
 description: definePlugin is typed against the addon's functions, message keys and a WidgetRegistry Studio fills; the inspector only reads the fields statically and checks keys, paths and literal shapes; text is always a declared message key or an explicitly marked dynamic value
 tags: [inspector, screens, studio, addon, i18n]
 ---
 
-# An addon's widgets, things and arranged screens are checked by types, not by the inspector
+# An addon's widgets, panels and arranged screens are checked by types, not by the inspector
 
-`definePlugin` takes optional `widgets`, `things` and `arrangedScreens`. What
+`definePlugin` takes optional `widgets`, `panels` and `arrangedScreens`. What
 must be true of them is split between tsc and the build.
 
 **Types** (`DefinePlugin<Fns, Key>` in `@pikku/core/addon`, bound by the

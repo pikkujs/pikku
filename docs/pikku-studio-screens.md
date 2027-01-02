@@ -160,13 +160,13 @@ pattern.
 `pikku new addon <name> --ui` scaffolds both the `files` list and the `studio`
 block, with `addon` set to `<name>`.
 
-## Widgets, things and arranged screens
+## Widgets, panels and arranged screens
 
 Beside its own screens, an addon can declare three things Studio draws for it,
 all optional:
 
 - `widgets`: components the addon ships, by id. Studio draws them from data.
-- `things`: something the addon can open as a card beside a screen, by kind.
+- `panels`: one item Studio opens beside a screen, with its details and actions, by kind.
 - `arrangedScreens`: screens Studio lays out from widgets, by id. The addon
   writes no component for them: a `source` returns data, and each slot hands one
   key of it to a widget.
@@ -186,7 +186,7 @@ export default definePlugin({
       component: () => import('./widgets/AgingChart.js'),
     },
   },
-  things: {
+  panels: {
     invoice: {
       label: 'invoices_invoice__label',
       source: 'invoiceCard',
@@ -239,19 +239,19 @@ export default definePlugin({
 ```
 
 A slot's `widget` is one of the addon's own `widgets` or a core widget Studio
-ships, never another addon's. `related` (on a thing) and `shows` (on an arranged
-screen) name the addon's own thing kinds. Arranged screens take `path`, `title`,
+ships, never another addon's. `related` (on a panel) and `shows` (on an arranged
+screen) name the addon's own panel kinds. Arranged screens take `path`, `title`,
 `scope`, `scopes` and `needsApp` like any screen, but no `component`, `app` or
 `nav`; in this release Studio mounts them at their path only.
 
 ### Sources
 
 `source` names the function Studio calls for the data, with
-`{ projectKey, stage, range?, subject? }` (`subject` is set for a thing:
+`{ projectKey, stage, range?, subject? }` (`subject` is set for a panel:
 `{ kind, id }`). It is either:
 
 - a function of the addon, by name. Its output has one key per slot's `from`;
-  a thing's also has `head`, a `StudioCardHead`.
+  a panel's also has `head`, a `StudioPanelHead`.
 - a project RPC, `<namespace>:<function>`, such as `'console:listAgents'` or
   `'admin:listUsers'`. Studio calls it from the browser with the same client its
   own screens use. Its output is not typed, so `from` and variants are any string.
@@ -261,7 +261,7 @@ Studio then takes the viewer to that path instead of calling anything.
 
 ### Actions, redirect and poll
 
-- `actions` (on a thing or an arranged screen), by id: `run`, `label` (a message
+- `actions` (on a panel or an arranged screen), by id: `run`, `label` (a message
   key), and `confirm` (a message key whose `{placeholders}` Studio fills from
   the data's `values`). `destructive: true` requires `confirm`; Studio asks
   before it runs.
@@ -280,7 +280,7 @@ No words cross the wire. A source returns data: a `variant`, and raw `values`
 
 - a slot's `copy`: for each variant the data at its `from` can name, the texts
   the widget shows, by the widget's own names (`headline`, ...), each a key.
-- a thing's `copy`: for each variant its `head` can name, `name`, `compact`,
+- a panel's `copy`: for each variant its `head` can name, `name`, `compact`,
   `lead?` and `primary?: { label, draft? }`.
 
 A copy entry nests for deeper texts (`status: { text: 'key' }`), and numeric
@@ -505,9 +505,9 @@ host's own project client.
 
 ### What the host receives
 
-The generated `installedAddons` carries each addon's `widgets`, `things`,
+The generated `installedAddons` carries each addon's `widgets`, `panels`,
 `arrangedScreens`, `messaging` (by platform) and
-`triggerSources` (by source name) as records keyed by id (a thing's by its
+`triggerSources` (by source name) as records keyed by id (a panel's by its
 kind), and their `actions` the same way, as `definePlugin` declares them. A widget's
 `component` is a lazy import through the package's `./widgets/*` export.
 
@@ -520,7 +520,7 @@ addon's `studio` metadata. It fails the build on:
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PKU345           | a field is not a literal: a call, an import, a variable that is not a top-level `const` of the same file, or a value outside its set; a `source` that is neither a name nor `<namespace>:<function>`, or a `run` that is none of those nor `go:/<path>`; a destructive action without `confirm`; `lanes` outside 1-6; a `poll` that is not a positive whole number of milliseconds |
 | PKU357           | two screens or arranged screens of the addon use the same path                                                                                                                                                                                                                                                                                                                     |
-| PKU358           | a title key, an agent's `title` / `description` key, or a key of a widget (`title`, `description`), thing (`label`, `copy`, nested and `$` keys included), arranged screen (`title`, `about`), slot `copy` or action (`label`, `confirm`) is missing from `messages/en.json`                                                                                                       |
+| PKU358           | a title key, an agent's `title` / `description` key, or a key of a widget (`title`, `description`), panel (`label`, `copy`, nested and `$` keys included), arranged screen (`title`, `about`), slot `copy` or action (`label`, `confirm`) is missing from `messages/en.json`                                                                                                       |
 | PKU359           | a `nav.badge` names no function of the addon                                                                                                                                                                                                                                                                                                                                       |
 | PKU365           | an `agent` is neither a name `/^[a-z][a-z0-9-]*$/` nor `studio:<name>`; or a name has no non-empty `agents/<name>.md`, or that file lacks frontmatter with a `title` and `description`                                                                                                                                                                                             |
 | PKU366           | `package.json` has a `files` list that leaves out `agents/` while a screen names a valid agent the addon ships (not `studio:<name>`, and not already PKU365), or leaves out `skills/` while the addon has a `skills/<name>/SKILL.md`                                                                                                                                               |

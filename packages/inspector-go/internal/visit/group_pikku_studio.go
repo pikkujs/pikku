@@ -196,7 +196,7 @@ func pluginManifest(node *ast.Node) *ast.Node {
 	return arg
 }
 
-// studioSlot is a slot read from an arranged screen or a thing's parts; own is
+// studioSlot is a slot read from an arranged screen or a panel's parts; own is
 // set once every widget the addon declares is known.
 type studioSlot struct {
 	widget, from, span, compact string
@@ -220,7 +220,7 @@ func (sl studioSlot) raw(own map[string]bool) state.Raw {
 	return o.raw()
 }
 
-// studioEntry is one widget, thing or arranged screen: its fields in output
+// studioEntry is one widget, panel or arranged screen: its fields in output
 // order, with its slots kept apart until `own` can be decided.
 type studioEntry struct {
 	head     jsObject
@@ -259,8 +259,8 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	var title string
 	screens := []jsObject{}
 	paths := []string{}
-	var widgets, things, arranged, messaging, triggerSources []studioEntry
-	var hasWidgets, hasThings, hasArranged, hasMessaging, hasTriggerSources bool
+	var widgets, panels, arranged, messaging, triggerSources []studioEntry
+	var hasWidgets, hasPanels, hasArranged, hasMessaging, hasTriggerSources bool
 	for _, p := range studioProps(obj) {
 		key, ok := p.key, p.ok
 		if !ok || key == "" {
@@ -289,9 +289,9 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 		case "widgets":
 			hasWidgets = true
 			widgets = studioReadMap(init, "widgets", "id", fail, readStudioWidget)
-		case "things":
-			hasThings = true
-			things = studioReadMap(init, "things", "kind", fail, readStudioThing)
+		case "panels":
+			hasPanels = true
+			panels = studioReadMap(init, "panels", "kind", fail, readStudioPanel)
 		case "arrangedScreens":
 			hasArranged = true
 			arranged = studioReadMap(init, "arrangedScreens", "id", fail, func(n *ast.Node, fail func(string)) (studioEntry, bool) {
@@ -321,7 +321,7 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 		}
 		_ = json.Unmarshal(s.State.Studio, &first)
 		s.Log.Critical(diag.StudioPluginDuplicate, fmt.Sprintf(
-			"definePlugin is called twice in this package: in %s and in %s. A package declares its Studio screens, widgets, things, messaging and trigger sources in one definePlugin call; merge the second into the first",
+			"definePlugin is called twice in this package: in %s and in %s. A package declares its Studio screens, widgets, panels, messaging and trigger sources in one definePlugin call; merge the second into the first",
 			first.File, file))
 		return
 	}
@@ -363,8 +363,8 @@ func (s *Context) addPikkuStudio(node *ast.Node) {
 	if hasWidgets {
 		o.set("widgets", entries(widgets))
 	}
-	if hasThings {
-		o.set("things", entries(things))
+	if hasPanels {
+		o.set("panels", entries(panels))
 	}
 	if hasArranged {
 		o.set("arrangedScreens", entries(arranged))
@@ -630,7 +630,7 @@ func studioFunctionRef(n *ast.Node) (string, bool) {
 
 const studioFunctionRefExpected = "a function of the addon or a project RPC '<namespace>:<function>'"
 
-// studioGoRef is the shape of an action that opens another screen or thing
+// studioGoRef is the shape of an action that opens another screen or panel
 // by its path, `go:/<path>`, instead of running a function.
 var studioGoRef = regexp.MustCompile(`^go:/\S*$`)
 
@@ -692,7 +692,7 @@ func readStudioPoll(n *ast.Node) (any, bool) {
 
 const studioCardStateExpected = "an object of fixed text, numbers and true or false"
 
-// readStudioCardState is what an action leaves a card in without running
+// readStudioCardState is what an action leaves a panel in without running
 // anything: literals only, since no code runs to work them out.
 func readStudioCardState(n *ast.Node) (state.Raw, bool) {
 	if !ast.IsObjectLiteralExpression(n) {
@@ -1006,10 +1006,10 @@ func readStudioSlot(n *ast.Node, fail func(string)) (studioSlot, bool) {
 	return sl, true
 }
 
-func readStudioThing(n *ast.Node, fail func(string)) (studioEntry, bool) {
+func readStudioPanel(n *ast.Node, fail func(string)) (studioEntry, bool) {
 	var e studioEntry
 	if !ast.IsObjectLiteralExpression(n) {
-		fail("A definePlugin thing must be an object literal, got: " + tsutil.NodeText(n))
+		fail("A definePlugin panel must be an object literal, got: " + tsutil.NodeText(n))
 		return e, false
 	}
 	var label, source, measure string
@@ -1023,7 +1023,7 @@ func readStudioThing(n *ast.Node, fail func(string)) (studioEntry, bool) {
 	for _, f := range studioProps(n) {
 		key, isProp := f.key, f.ok
 		if !isProp || key == "" {
-			fail("A thing's field must be a literal, got: " + tsutil.NodeText(f.node))
+			fail("A panel's field must be a literal, got: " + tsutil.NodeText(f.node))
 			ok = false
 			continue
 		}
@@ -1048,7 +1048,7 @@ func readStudioThing(n *ast.Node, fail func(string)) (studioEntry, bool) {
 			expected = studioCopyExpected
 		case "parts":
 			var slotsOK bool
-			parts, slotsOK = readStudioSlots(v, "thing's parts", fail)
+			parts, slotsOK = readStudioSlots(v, "panel's parts", fail)
 			hasParts = true
 			ok = ok && slotsOK
 			continue
@@ -1067,7 +1067,7 @@ func readStudioThing(n *ast.Node, fail func(string)) (studioEntry, bool) {
 			continue
 		}
 		if !read {
-			fail(fmt.Sprintf("A thing's %s must be %s, got: %s", key, expected, tsutil.NodeText(v)))
+			fail(fmt.Sprintf("A panel's %s must be %s, got: %s", key, expected, tsutil.NodeText(v)))
 			ok = false
 		}
 	}
@@ -1075,7 +1075,7 @@ func readStudioThing(n *ast.Node, fail func(string)) (studioEntry, bool) {
 		return e, false
 	}
 	if label == "" || source == "" || copy == nil || !hasParts {
-		fail("A definePlugin thing needs a literal label, source, copy and parts: " + tsutil.NodeText(n))
+		fail("A definePlugin panel needs a literal label, source, copy and parts: " + tsutil.NodeText(n))
 		return e, false
 	}
 	e.head.set("label", label)
@@ -1472,12 +1472,12 @@ type studioView struct {
 		Title       string `json:"title"`
 		Description string `json:"description"`
 	} `json:"widgets"`
-	Things []struct {
+	Panels []struct {
 		Label   string             `json:"label"`
 		Copy    json.RawMessage    `json:"copy"`
 		Parts   []studioSlotView   `json:"parts"`
 		Actions []studioActionView `json:"actions"`
-	} `json:"things"`
+	} `json:"panels"`
 	ArrangedScreens []studioScreenView `json:"arrangedScreens"`
 	Messaging       []struct {
 		Title string `json:"title"`
@@ -1505,7 +1505,7 @@ func studioSlotKeys(slots []studioSlotView) []string {
 }
 
 // messageKeys is every message key the declaration uses: the title, each
-// screen's, then the widgets', the things' and the arranged screens'.
+// screen's, then the widgets', the panels' and the arranged screens'.
 func (studio studioView) messageKeys() []string {
 	keys := []string{studio.Title}
 	for _, screen := range studio.Screens {
@@ -1514,7 +1514,7 @@ func (studio studioView) messageKeys() []string {
 	for _, w := range studio.Widgets {
 		keys = append(keys, w.Title, w.Description)
 	}
-	for _, t := range studio.Things {
+	for _, t := range studio.Panels {
 		keys = append(keys, t.Label)
 		if t.Copy != nil {
 			keys = append(keys, studioCopyKeys(t.Copy)...)

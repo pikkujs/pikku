@@ -13,7 +13,7 @@ export type {
   StudioSlotMeta,
   StudioActionMeta,
   StudioWidgetMeta,
-  StudioThingMeta,
+  StudioPanelMeta,
   StudioArrangedScreenMeta,
   StudioMessagingMeta,
   StudioMessagingStepMeta,

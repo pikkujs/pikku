@@ -208,7 +208,7 @@ export const screens = definePlugin(({
     'not-an-object' as any,
   ],
   widgets: WIDGETS,
-  things: {
+  panels: {
     problem: {
       label: 'admin_problem__label',
       source: 'nightly',

@@ -307,7 +307,7 @@ const noCardOnlyFunction = {
     type: 'problem' as const,
     docs: {
       description:
-        'Disallow a function that only sets the state of the card it was pressed on.',
+        'Disallow a function that only sets the state of the panel it was pressed on.',
     },
   },
   create(context: any) {
@@ -324,7 +324,7 @@ const noCardOnlyFunction = {
         context.report({
           node: fn,
           message:
-            'This function only sets the state of a card, so it costs a request for nothing. Delete it and put `state` on the action in `definePlugin`: `{ state: {}, label }`.',
+            'This function only sets the state of a panel, so it costs a request for nothing. Delete it and put `state` on the action in `definePlugin`: `{ state: {}, label }`.',
         })
       }
     }

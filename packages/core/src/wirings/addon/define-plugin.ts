@@ -125,7 +125,7 @@ export type StudioVariantData<Variant extends string = string> = {
 export type StudioAmount = { n: number; unit: 'count' | 'ms' | 'percent' }
 
 /**
- * One figure of a head (a verdict's or a thing card's): data, never words.
+ * One figure of a head (a verdict's or a panel's): data, never words.
  * Its `variant` picks the wording in the same `copy`, `{ label, note?,
  * value? }`; `value` is a raw amount, or worded by the copy's `value` when
  * there is no number to show.
@@ -159,7 +159,7 @@ export type StudioCopy<
   readonly [variant: string]: Entry | StudioSlotCopy<Key>
 }
 
-/** One widget placed on an arranged screen or a thing's card. */
+/** One widget placed on an arranged screen or a panel. */
 export type StudioSlot<
   WidgetId extends string = string,
   From extends string = string,
@@ -177,11 +177,11 @@ export type StudioSlot<
 }
 
 /**
- * The head of a thing's card, which the thing's source returns as `head`:
- * data, never words. Its `variant` picks the wording the thing declares in
+ * The head of a panel, which the panel's source returns as `head`:
+ * data, never words. Its `variant` picks the wording the panel declares in
  * `copy`.
  */
-export type StudioCardHead<
+export type StudioPanelHead<
   Variant extends string = string,
   FigureVariant extends string = string,
 > = StudioVariantData<Variant> & {
@@ -189,7 +189,7 @@ export type StudioCardHead<
   tone?: 'bad' | 'warn' | 'good' | 'idle'
   /**
    * The one obvious next step, worded by the variant's `copy.primary`.
-   * `action` names one of the thing's `actions`, or is `go:/<path>`.
+   * `action` names one of the panel's `actions`, or is `go:/<path>`.
    */
   primary?: { action?: string }
   /** Up to three figures, the strip under the lead, each worded by its own variant in `copy`. */
@@ -197,11 +197,11 @@ export type StudioCardHead<
 }
 
 /**
- * The wording of one variant of a thing's card head: message keys in the
+ * The wording of one variant of a panel's head: message keys in the
  * addon's catalog, whose `{placeholders}` the host fills from the head's
  * `values`.
  */
-export type StudioThingCopy<Key extends string = string> =
+export type StudioPanelCopy<Key extends string = string> =
   StudioSlotCopy<Key> & {
     name: Key
     lead?: Key
@@ -221,21 +221,21 @@ export type StudioThingCopy<Key extends string = string> =
 export type StudioRpcRef = `${string}:${string}`
 
 /**
- * An action that opens another screen or thing by its path instead of
+ * An action that opens another screen or panel by its path instead of
  * running a function, such as `'go:/health-next'`. A widget's button or a
  * head's `primary.action` may name one too.
  */
 export type StudioGoRef = `go:/${string}`
 
-/** What a card is left in: fixed values the host keeps and hands back to its source as params. */
+/** What a panel is left in: fixed values the host keeps and hands back to its source as params. */
 export type StudioCardState = {
   readonly [key: string]: string | number | boolean
 }
 
 /**
- * Something a person can do from a thing's card or an arranged screen. `run`
+ * Something a person can do from a panel or an arranged screen. `run`
  * calls a function of the addon or a project RPC, or `go:/<path>` opens
- * another screen or thing. `state` runs nothing: the host leaves the card in
+ * another screen or panel. `state` runs nothing: the host leaves the panel in
  * it, so opening or closing a form needs no function. A destructive action
  * needs a `confirm`, a message key whose `{placeholders}` the host fills from
  * the data's `values`; the host asks before it runs.
@@ -271,17 +271,17 @@ export type StudioSourceInput = {
   projectKey: string
   stage: string | null
   range?: string
-  /** Set for a thing's source: which thing. */
+  /** Set for a panel's source: which panel. */
   subject?: { kind: string; id: string }
 }
 
 /**
- * Something an addon can open as a card beside a screen. Its key in `things`
+ * Something an addon can open beside a screen. Its key in `panels`
  * is its kind. `source` names a function of the addon, called with
- * `StudioSourceInput` and its `subject`, that returns `{ head: StudioCardHead }`
+ * `StudioSourceInput` and its `subject`, that returns `{ head: StudioPanelHead }`
  * and one key per part. `copy` words each variant the head can name.
  */
-export type StudioThing<
+export type StudioPanel<
   WidgetId extends string = string,
   Kind extends string = string,
   From extends string = string,
@@ -298,13 +298,13 @@ export type StudioThing<
    * The head's wording by variant; the same copy words the head's figures
    * (`{ label, note?, value? }`) and the values that name a variant (`$`).
    */
-  copy: StudioCopy<Variant, StudioThingCopy<Key>, Key> &
+  copy: StudioCopy<Variant, StudioPanelCopy<Key>, Key> &
     StudioCopy<FigureVariant, StudioSlotCopy<Key>, Key>
-  /** The card's body under its head, in reading order. */
+  /** The panel's body under its head, in reading order. */
   parts: Parts
-  /** The addon's own kinds this card can open beside itself. */
+  /** The addon's own kinds this panel can open beside itself. */
   related?: readonly Kind[]
-  /** What a person can do from the card, by id. */
+  /** What a person can do from the panel, by id. */
   actions?: { readonly [id: string]: StudioAction<Fn, Key> }
   alwaysFull?: boolean
   measure?: 'narrow' | 'normal' | 'fill'
@@ -331,7 +331,7 @@ export type StudioArrangedScreen<
   about?: Key
   source: Fn | StudioRpcRef
   slots: Slots
-  /** The addon's own thing kinds this screen shows. */
+  /** The addon's own panel kinds this screen shows. */
   shows?: readonly Kind[]
   /** The most lanes the screen pours into. Defaults to 4. */
   lanes?: 1 | 2 | 3 | 4 | 5 | 6
@@ -429,14 +429,14 @@ export type StudioTriggerSource<
 
 /**
  * The manifest passed to `definePlugin`: the addon's title, a message key, its
- * screens, and optionally the widgets, things, arranged screens, messaging
+ * screens, and optionally the widgets, panels, arranged screens, messaging
  * setups and webhook trigger source setups it ships.
  */
 export type StudioManifest = {
   title: string
   screens: StudioScreen[]
   widgets?: Record<string, StudioWidget>
-  things?: Record<string, StudioThing>
+  panels?: Record<string, StudioPanel>
   arrangedScreens?: Record<string, StudioArrangedScreen>
   messaging?: Record<string, StudioMessaging>
   triggerSources?: Record<string, StudioTriggerSource>
@@ -483,8 +483,8 @@ type SlotsOf<T> = T extends { slots: infer S } ? S : never
 type CheckedWidgets<W, Key extends string> = {
   [K in keyof W]: K extends CoreWidgetId ? never : StudioWidget<Key>
 }
-type CheckedThings<Fns extends StudioFunctionMap, W, T, Key extends string> = {
-  [K in keyof T]: StudioThing<
+type CheckedPanels<Fns extends StudioFunctionMap, W, T, Key extends string> = {
+  [K in keyof T]: StudioPanel<
     WidgetIdOf<W>,
     Extract<keyof T, string>,
     OutputKey<Fns, SourceOf<T[K]>>,
@@ -535,15 +535,15 @@ type CheckedArrangedScreens<
 /**
  * `definePlugin`, checked against the addon's functions and message keys. A
  * slot's `widget` must be one of the addon's own `widgets` or a core widget in
- * `WidgetRegistry`; `related` and `shows` name the addon's own thing kinds;
+ * `WidgetRegistry`; `related` and `shows` name the addon's own panel kinds;
  * `source` names one of `Fns`, and `from` a key of that function's output, or
  * a project RPC (`StudioRpcRef`), whose output is not checked; a messaging registration's
  * `title` and every step's `text` are `Key`s, and a `keys` step's `secret` is a
  * `SecretName`; a trigger source's `title` and steps are `Key`s, keyed
  * by a wired `WebhookSourceName`, and its `keys` step names a
  * `CredentialName`;
- * the `copy` of a slot or a thing words every `variant` its data can name; and
- * the message keys of widgets, things and arranged screens are `Key`s. With
+ * the `copy` of a slot or a panel words every `variant` its data can name; and
+ * the message keys of widgets, panels and arranged screens are `Key`s. With
  * the defaults, `source`, `from`, variants and keys are any string.
  */
 export type DefinePlugin<
@@ -554,13 +554,13 @@ export type DefinePlugin<
   CredentialName extends string = string,
 > = <
   const W extends CheckedWidgets<W, Key> = {},
-  const T extends CheckedThings<Fns, W, T, Key> = {},
+  const T extends CheckedPanels<Fns, W, T, Key> = {},
   const A extends CheckedArrangedScreens<Fns, W, T, A, Key> = {},
 >(manifest: {
   title: string
   screens: StudioScreen[]
   widgets?: W
-  things?: T
+  panels?: T
   arrangedScreens?: A
   messaging?: Record<string, StudioMessaging<Key, SecretName>>
   triggerSources?: {

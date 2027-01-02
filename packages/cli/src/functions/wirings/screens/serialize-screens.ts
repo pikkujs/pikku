@@ -136,8 +136,8 @@ export const serializeInstalledAddons = (
       return `      { ${fields.join(', ')} },`
     })
     // Widgets load through the package's own `./widgets/*` export, like
-    // screens through `./screens/*`. Things and arranged screens are data.
-    // Each is a record keyed by its id (a thing's by its kind), as are their
+    // screens through `./screens/*`. Panels and arranged screens are data.
+    // Each is a record keyed by its id (a panel's by its kind), as are their
     // actions, the way `definePlugin` declares them.
     const widgets = (manifest.widgets ?? []).map(
       ({ id, component, ...widget }) => {
@@ -150,10 +150,10 @@ export const serializeInstalledAddons = (
         return `      ${JSON.stringify(id)}: { ${fields.join(', ')} },`
       }
     )
-    const things = manifest.things
+    const panels = manifest.panels
       ? keyedBy(
-          manifest.things.map(({ actions, ...thing }) => ({
-            ...thing,
+          manifest.panels.map(({ actions, ...panel }) => ({
+            ...panel,
             ...(actions ? { actions: keyedBy(actions, 'id') } : {}),
           })),
           'kind'
@@ -183,7 +183,7 @@ export const serializeInstalledAddons = (
       ...screens,
       '    ],',
       ...(manifest.widgets ? ['    widgets: {', ...widgets, '    },'] : []),
-      ...(things ? [`    things: ${JSON.stringify(things)},`] : []),
+      ...(panels ? [`    panels: ${JSON.stringify(panels)},`] : []),
       ...(arranged
         ? [`    arrangedScreens: ${JSON.stringify(arranged)},`]
         : []),
@@ -213,7 +213,7 @@ export const serializeAddonRoles = (
 /**
  * `#pikku/screens` for a package, an addon or the main app: `definePlugin`
  * typed against the package's own functions and the message keys of its
- * `messages/en.json`, so a slot's `from`, a thing's `source`, the variants a
+ * `messages/en.json`, so a slot's `from`, a panel's `source`, the variants a
  * `copy` words and every message key are checked by tsc. `messageKeys` is
  * undefined when the package has no
  * catalog; keys are then any string, and the build's PKU358 still checks them.
