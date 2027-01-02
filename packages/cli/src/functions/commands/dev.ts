@@ -113,10 +113,10 @@ import {
   fillMissing,
   frontendEnv,
   missingRequiredSecrets,
-  secretsNotIn,
+  eachSecretNotIn,
   readEnvFile,
-  usesEnvFiles,
 } from './dev-env.js'
+import { usesEnvFiles } from '../../utils/uses-env-files.js'
 import {
   parseFrontendNames,
   selectDevFrontends,
@@ -367,17 +367,14 @@ export const dev = pikkuSessionlessFunc<
           // Without a `.env` to write them to, nobody makes these here.
           usesEnvFiles() ? generatedSecrets : []
         )
-    const warnOfMissing = (names: readonly string[]) => {
-      for (const name of names) {
-        logger.warn(
-          usesEnvFiles()
-            ? `dev: required secret ${name} is not set — add ${name}=... to .env or export it before running pikku dev`
-            : `dev: required secret ${name} is not set`
-        )
-      }
-    }
+    const warnOfMissing = (name: string) =>
+      logger.warn(
+        usesEnvFiles()
+          ? `dev: required secret ${name} is not set — add ${name}=... to .env or export it before running pikku dev`
+          : `dev: required secret ${name} is not set`
+      )
     // A host's module may bring them, so those are looked for once it has run.
-    if (!platformServices?.length) warnOfMissing(missingSecrets)
+    if (!platformServices?.length) missingSecrets.forEach(warnOfMissing)
     let watcher: FSWatcher | undefined
     let runningFrontends: RunningFrontends | undefined
     let runningBackends: RunningBackends | undefined
@@ -679,9 +676,7 @@ export const dev = pikkuSessionlessFunc<
 
     if (platformServices?.length) {
       // Not waited for: a host's secrets may take a while to answer.
-      void secretsNotIn(localServices.secrets, missingSecrets).then(
-        warnOfMissing
-      )
+      void eachSecretNotIn(localServices.secrets, missingSecrets, warnOfMissing)
     }
 
     // Built once the platform services have run, as they may hold the secrets.

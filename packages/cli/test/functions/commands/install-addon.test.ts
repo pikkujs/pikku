@@ -235,6 +235,37 @@ describe('installAddonIntoApp', () => {
     }
   })
 
+  test('with PIKKU_ENV_FILE=0 the base URL is a note, and .env is not touched or named', async () => {
+    const before = process.env.PIKKU_ENV_FILE
+    process.env.PIKKU_ENV_FILE = '0'
+    try {
+      for (const [baseUrl, said] of [
+        ['https://erp.example.com', /set DOLIBARR_BASE_URL to https:\/\/erp/],
+        [undefined, /names no absolute server — set DOLIBARR_BASE_URL$/],
+        ['https://a.example.com\nX=1', /not written — set DOLIBARR_BASE_URL$/],
+      ] as const) {
+        const root = await mkdtemp(join(tmpdir(), 'install-addon-'))
+        created.push(root)
+        const srcDir = join(root, 'src')
+        await mkdir(srcDir, { recursive: true })
+        await writeFile(join(root, '.env'), 'OWN=1\n')
+        const { written, notes } = installAddonIntoApp(
+          install({ projectRoot: root, srcDir, mode: 'none', baseUrl })
+        )
+        assert.ok(!written.includes('.env'))
+        assert.equal(await readFile(join(root, '.env'), 'utf8'), 'OWN=1\n')
+        assert.ok(
+          notes.some((note) => said.test(note)),
+          notes.join('\n')
+        )
+        assert.doesNotMatch(notes.join('\n'), /\.env/)
+      }
+    } finally {
+      if (before === undefined) delete process.env.PIKKU_ENV_FILE
+      else process.env.PIKKU_ENV_FILE = before
+    }
+  })
+
   test('an existing dependency is left as it is', async () => {
     const root = await mkdtemp(join(tmpdir(), 'install-addon-'))
     created.push(root)

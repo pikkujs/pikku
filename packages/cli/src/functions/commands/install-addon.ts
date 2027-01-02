@@ -1,4 +1,4 @@
-import { usesEnvFiles } from './dev-env.js'
+import { usesEnvFiles } from '../../utils/uses-env-files.js'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { dirname, join, relative } from 'path'
 

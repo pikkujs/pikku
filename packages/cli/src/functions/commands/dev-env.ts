@@ -1,6 +1,7 @@
 import type { SecretService } from '@pikku/core/services'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { usesEnvFiles } from '../../utils/uses-env-files.js'
 
 const ENV_HEADER = [
   '# Local development only — this file is gitignored and never deployed.',
@@ -20,15 +21,6 @@ export const parseEnv = (text: string): Record<string, string> => {
   }
   return out
 }
-
-/**
- * False when a host keeps every value itself (`PIKKU_ENV_FILE=0`): then the
- * CLI neither reads nor writes a `.env` file, nor tells anyone to use one.
- */
-export const usesEnvFiles = (
-  // eslint-disable-next-line node/no-process-env -- the host says so to the process it starts
-  env: Env = process.env
-): boolean => env.PIKKU_ENV_FILE !== '0'
 
 const readIfThere = (path: string): Record<string, string> =>
   existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {}
@@ -156,16 +148,19 @@ export const missingRequiredSecrets = (
 }
 
 /**
- * Those of `names` that `secrets` does not have either. One it could not look
- * up is left out: that is not the same as not being there.
+ * Calls `missing` with each of `names` that `secrets` does not have either, as
+ * soon as that is known: one lookup that never answers keeps nothing back. One
+ * that fails says nothing, as that is not the same as not being there.
  */
-export const secretsNotIn = async (
+export const eachSecretNotIn = async (
   secrets: Pick<SecretService, 'hasSecret'> | undefined,
-  names: readonly string[]
-): Promise<string[]> => {
-  if (!secrets) return [...names]
-  const found = await Promise.all(
-    names.map((name) => secrets.hasSecret(name).catch(() => true))
+  names: readonly string[],
+  missing: (name: string) => void
+): Promise<void> => {
+  const has = async (name: string) => (await secrets?.hasSecret(name)) ?? false
+  await Promise.all(
+    names.map(async (name) => {
+      if (!(await has(name).catch(() => true))) missing(name)
+    })
   )
-  return names.filter((_, index) => !found[index])
 }

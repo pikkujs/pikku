@@ -64,3 +64,33 @@ if (!process.env.NESTED) {
     assert.doesNotMatch(output, /no bun was found/)
   }
 )
+
+test(
+  'with PIKKU_ENV_FILE=0 no value of a .env file reaches the CLI',
+  { skip: existsSync(bin) ? false : 'not built' },
+  async () => {
+    await writeFile(join(project, '.env'), 'FROM_FILE=yes\n')
+    await writeFile(join(project, 'bunfig.toml'), 'preload = ["./show.ts"]\n')
+    await writeFile(
+      join(project, 'show.ts'),
+      "process.on('exit', () => console.log('FILE>' + process.env.FROM_FILE + '<'))\n"
+    )
+    const shown = (command: string[], setting: string) => {
+      const { stdout, stderr } = spawnSync(
+        command[0]!,
+        [...command.slice(1), bin, '--help'],
+        {
+          cwd: project,
+          encoding: 'utf8',
+          env: { ...process.env, PIKKU_ENV_FILE: setting },
+        }
+      )
+      return /FILE>(.*)</.exec(stdout)?.[1] ?? stdout + stderr
+    }
+    assert.equal(shown(['node'], '1'), 'yes')
+    assert.equal(shown(['node'], '0'), 'undefined')
+    // A host that starts bun itself tells bun the same; the CLI adds nothing.
+    assert.equal(shown(['bun', '--no-env-file'], '1'), 'yes')
+    assert.equal(shown(['bun', '--no-env-file'], '0'), 'undefined')
+  }
+)

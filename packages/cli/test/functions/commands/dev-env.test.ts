@@ -16,11 +16,11 @@ import {
   fillMissing,
   frontendEnv,
   missingRequiredSecrets,
-  secretsNotIn,
-  usesEnvFiles,
+  eachSecretNotIn,
   parseEnv,
   readEnvFile,
 } from '../../../src/functions/commands/dev-env.js'
+import { usesEnvFiles } from '../../../src/utils/uses-env-files.js'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'dev-env-'))
 const fixed = (name: string, value = 'GENERATED') => ({
@@ -151,17 +151,45 @@ describe('missingRequiredSecrets', () => {
   })
 })
 
-describe('secretsNotIn', () => {
-  test('keeps what the host does not have, and not what it could not look up', async () => {
-    const secrets = {
-      hasSecret: async (name: string) => {
-        if (name === 'UNREACHABLE') throw new Error('away')
-        return name === 'IN_VAULT'
-      },
+describe('eachSecretNotIn', () => {
+  const missingFrom = async (
+    hasSecret: ((name: string) => Promise<boolean>) | undefined,
+    names: string[]
+  ) => {
+    const missing: string[] = []
+    const all = eachSecretNotIn(hasSecret && { hasSecret }, names, (name) =>
+      missing.push(name)
+    )
+    await Promise.race([all, new Promise((done) => setTimeout(done, 20))])
+    return missing
+  }
+
+  test('names what the host does not have, and not what it could not look up', async () => {
+    const hasSecret = async (name: string) => {
+      if (name === 'UNREACHABLE') throw new Error('away')
+      return name === 'IN_VAULT'
     }
     const names = ['IN_VAULT', 'UNREACHABLE', 'NOWHERE']
-    assert.deepStrictEqual(await secretsNotIn(secrets, names), ['NOWHERE'])
-    assert.deepStrictEqual(await secretsNotIn(undefined, names), names)
+    assert.deepStrictEqual(await missingFrom(hasSecret, names), ['NOWHERE'])
+    assert.deepStrictEqual(await missingFrom(undefined, names), names)
+  })
+
+  test('a lookup that never answers keeps no other warning back', async () => {
+    const hasSecret = (name: string) =>
+      name === 'PENDING'
+        ? new Promise<boolean>(() => {})
+        : Promise.resolve(false)
+    assert.deepStrictEqual(
+      await missingFrom(hasSecret, ['PENDING', 'MISSING']),
+      ['MISSING']
+    )
+  })
+
+  test('a lookup that throws before it is a promise is one that failed', async () => {
+    const hasSecret = () => {
+      throw new Error('not ready')
+    }
+    assert.deepStrictEqual(await missingFrom(hasSecret, ['KEY']), [])
   })
 })
 
@@ -179,6 +207,7 @@ describe('PIKKU_ENV_FILE=0', () => {
     writeFileSync(join(dir, '.env'), 'FROM_FILE=1\n')
     const before = process.env.PIKKU_ENV_FILE
     try {
+      delete process.env.PIKKU_ENV_FILE
       assert.deepStrictEqual(readEnvFile(join(dir, '.env')), { FROM_FILE: '1' })
       process.env.PIKKU_ENV_FILE = '0'
       assert.equal(usesEnvFiles(), false)
