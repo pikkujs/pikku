@@ -405,7 +405,7 @@ export async function runProjectChecks(
         rootPkgPath,
         lines(
           'Add it to the root package.json:',
-          '  "packageManager": "bun@1.4.3"',
+          '  "packageManager": "bun@1.5.0"',
           'then run `bun install` to generate bun.lock and commit both.'
         )
       )
@@ -416,7 +416,7 @@ export async function runProjectChecks(
         rootPkgPath,
         lines(
           'Set the root package.json to bun:',
-          '  "packageManager": "bun@1.4.3"',
+          '  "packageManager": "bun@1.5.0"',
           'then migrate the lockfile:',
           '  bun install && rm -f yarn.lock pnpm-lock.yaml package-lock.json',
           'and commit bun.lock.'

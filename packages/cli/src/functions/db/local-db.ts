@@ -195,27 +195,6 @@ export type ResolvedDb = ResolvedSqliteDb | ResolvedPostgresDb
 
 // ─── Resolution ───────────────────────────────────────────────────────────────
 
-/**
- * Parse a DATABASE_URL string into the subset of UserConfigShape that resolveDb understands.
- * - postgres(ql):// → { postgresUrl }
- * - libsql:// or http(s):// → {} (remote, not handled by the CLI layer)
- * - any other `scheme://` is refused, so it is never opened as a file of that name
- * - anything else → { sqliteDb } (local file path)
- */
-export function parseDatabaseUrl(
-  url: string
-): Pick<UserConfigShape, 'sqliteDb' | 'postgresUrl'> {
-  if (/^postgres(ql)?:\/\//.test(url)) return { postgresUrl: url }
-  if (/^(libsql|https?):\/\//.test(url)) return {}
-  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url)?.[1]
-  if (scheme && !/^(file|sqlite)$/i.test(scheme)) {
-    throw new Error(
-      `DATABASE_URL has the unsupported scheme '${scheme}://'. Use a postgres:// URL or a path to a SQLite file.`
-    )
-  }
-  return { sqliteDb: url }
-}
-
 const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i
 
 /**
@@ -224,7 +203,10 @@ const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i
  * URL's host in libpq, and a comma list is several hosts. The message names the
  * host alone, because the URL carries the password.
  */
-export function assertLocalDatabase(resolved: ResolvedDb): void {
+export function assertLocalDatabase(
+  resolved: ResolvedDb,
+  action = 'migrate'
+): void {
   const connectionString =
     'connectionString' in resolved ? resolved.connectionString : undefined
   if (!connectionString) return
@@ -241,7 +223,7 @@ export function assertLocalDatabase(resolved: ResolvedDb): void {
     !url.searchParams.has('hostaddr')
   if (!local) {
     throw new Error(
-      `Refusing to migrate a database that is not local (host: ${url?.hostname || 'unreadable'}).`
+      `Refusing to ${action} a database that is not local (host: ${url?.hostname || 'unreadable'}).`
     )
   }
 }

@@ -1,3 +1,4 @@
+import { LocalVariablesService } from '@pikku/core/services'
 import assert from 'node:assert/strict'
 import { describe, test, beforeEach, afterEach } from 'node:test'
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -57,8 +58,16 @@ const scopeNames = async (db: Kysely<KyselyPikkuDB>) =>
     .map((r) => r.name)
     .sort()
 
-const run = async (fn: any, data: any = {}) =>
-  fn.func({ logger, config: config() } as any, data, {} as any)
+const run = async (fn: any, data: any = {}, env: Record<string, string> = {}) =>
+  fn.func(
+    {
+      logger,
+      config: config(),
+      variables: new LocalVariablesService(env),
+    } as any,
+    data,
+    {} as any
+  )
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'pikku-scopes-cmd-'))
@@ -203,4 +212,19 @@ describe('pikku scopes audit', () => {
       /every scope in the database is still declared/
     )
   })
+})
+
+describe('pikku scopes with a DATABASE_URL on another machine', () => {
+  for (const [name, command] of Object.entries({ scopesAudit, scopesPrune })) {
+    test(`${name} refuses one that createConfig does not name`, async () => {
+      await assert.rejects(
+        run(
+          command,
+          { yes: true },
+          { DATABASE_URL: 'postgres://app:secret@db.example.com/app' }
+        ),
+        /Refusing to change the scopes of a database that is not local/
+      )
+    })
+  }
 })

@@ -1,6 +1,8 @@
 //! Port of Go `internal/visit/check_references.go`.
 
-use tsrs_ast::{Kind, Node, SourceFile};
+use std::collections::HashSet;
+
+use tsrs_ast::{self as ast, Kind, Node, SourceFile, Symbol};
 use tsrs_checker::{Type, TypeFlags};
 use tsrs_core::P;
 
@@ -22,8 +24,26 @@ fn is_generated(file: &str) -> bool {
     file.contains("/.pikku/") || file.contains(".gen.")
 }
 
+/// An import of a file some generator writes, which a fresh checkout does not
+/// have yet: Pikku's own output, or the translations Paraglide compiles when
+/// the app is first built.
 fn is_generated_import(from: &str) -> bool {
-    from.contains(".pikku/") || from.contains(".gen")
+    from.starts_with("#pikku") || from.contains(".pikku/") || from.contains(".gen") || from.contains("/paraglide/")
+}
+
+fn unquoted(specifier: P<Node>) -> &'static str {
+    tsutil::node_text(specifier).trim_matches(['\'', '"'])
+}
+
+/// Whether an export clause exports `name`, and what it is called in the file
+/// the clause reads from. `export * as name` is that whole file, so it has no
+/// name there.
+fn reexported_name(clause: P<Node>, name: &str) -> Option<Option<String>> {
+    if clause.kind() != Kind::NamedExports {
+        return clause.name().is_some_and(|n| n.text() == name).then_some(None);
+    }
+    let element = clause.elements().iter().copied().find(|e| e.name().is_some_and(|n| n.text() == name))?;
+    Some(Some(element.property_name().map_or_else(|| name.to_string(), |original| original.text().to_string())))
 }
 
 /// Whether a relative import names a file on disk.
@@ -73,6 +93,45 @@ impl Context<'_> {
         !self.checker.skip_alias(sym).declarations().is_empty()
     }
 
+    /// Whether a module takes `name` from a generated file that has not been
+    /// written yet, so that it only looks as if nothing exports it.
+    fn reexports_unwritten(&mut self, module: P<Symbol>, name: &str, seen: &mut HashSet<P<Symbol>>) -> bool {
+        if !seen.insert(module) {
+            return false;
+        }
+        let mut wildcards = Vec::new();
+        for declaration in module.declarations() {
+            if declaration.kind() != Kind::SourceFile {
+                continue;
+            }
+            for &stmt in declaration.statements() {
+                if !ast::is_export_declaration(stmt) {
+                    continue;
+                }
+                let specifier = stmt.module_specifier();
+                let Some(clause) = stmt.as_export_declaration().export_clause() else {
+                    wildcards.extend(specifier);
+                    continue;
+                };
+                let Some(original) = reexported_name(clause, name) else { continue };
+                // A name exported by name is that one, whatever `export *` brings.
+                let Some(specifier) = specifier else { return false };
+                let Some(target) = self.checker.get_symbol_at_location_exported(specifier) else {
+                    return is_generated_import(unquoted(specifier));
+                };
+                return original.is_some_and(|original| self.reexports_unwritten(target, &original, seen));
+            }
+        }
+        // `export *` leaves the default export behind.
+        if name == "default" {
+            return false;
+        }
+        wildcards.into_iter().any(|specifier| match self.checker.get_symbol_at_location_exported(specifier) {
+            None => is_generated_import(unquoted(specifier)),
+            Some(target) => self.reexports_unwritten(target, name, seen),
+        })
+    }
+
     fn report_reference(&mut self, sf: P<SourceFile>, node: P<Node>, message: String) {
         let line = tsrs_scanner::get_ecma_line_of_position(sf.get(), tsutil::node_start(node) as u32) + 1;
         self.critical_once(SOURCE_REFERENCE_UNRESOLVED, format!("{message} ({}:{line})", sf.file_name()));
@@ -88,7 +147,7 @@ impl Context<'_> {
         if !(from.starts_with('.') || from.starts_with('#')) || from.starts_with("#pikku") {
             return;
         }
-        if self.checker.get_symbol_at_location_exported(specifier).is_none() {
+        let Some(module) = self.checker.get_symbol_at_location_exported(specifier) else {
             // A file that is there but that this tsconfig cannot read, such as
             // `.tsx` without `jsx`, is for the type-check to say.
             // Nor is a file codegen has yet to write, or one that another
@@ -98,14 +157,15 @@ impl Context<'_> {
                 self.report_reference(sf, specifier, format!("Cannot resolve the import '{from}'"));
             }
             return;
-        }
+        };
         let Some(bindings) = clause.as_import_clause().named_bindings else { return };
         if bindings.kind() != Kind::NamedImports {
             return;
         }
         for element in bindings.as_named_imports().elements.nodes().iter() {
             let Some(name) = element.name() else { continue };
-            if !self.declared(name) {
+            let imported = element.property_name().unwrap_or(name);
+            if !self.declared(name) && !self.reexports_unwritten(module, imported.text(), &mut HashSet::new()) {
                 self.report_reference(sf, name, format!("'{from}' has no export '{}'", tsutil::node_text(name)));
             }
         }

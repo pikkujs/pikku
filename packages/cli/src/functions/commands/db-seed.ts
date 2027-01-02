@@ -2,12 +2,13 @@ import { LocalSecretService } from '@pikku/core/services'
 import { resolve } from 'node:path'
 import { pikkuSessionlessFunc } from '#pikku/function'
 import {
+  assertLocalDatabase,
   resolveDb,
   devSeed,
   firstTableWithRows,
   seedFromFolder,
 } from '../db/local-db.js'
-import { loadUserConfigForDb } from './db-shared.js'
+import { loadRunningDbConfig } from './db-shared.js'
 import {
   backendForContent,
   createLocalContent,
@@ -36,7 +37,11 @@ export const dbSeed = pikkuSessionlessFunc<
       )
       throw new Error('pikku db seed refused: NODE_ENV=production')
     }
-    const userConfig = await loadUserConfigForDb({ config, logger })
+    const userConfig = await loadRunningDbConfig({
+      config,
+      logger,
+      variables,
+    })
     if (!userConfig) return
     const resolved = resolveDb(
       userConfig,
@@ -51,6 +56,7 @@ export const dbSeed = pikkuSessionlessFunc<
       )
       throw new Error('no database configured')
     }
+    if (userConfig.fromEnvironment) assertLocalDatabase(resolved, 'seed')
     const filled = from ? undefined : await firstTableWithRows(resolved)
     if (filled) {
       const message = `pikku db seed refused: ${filled} already has rows. Seeding only works on an empty database; run pikku db reset to start again.`

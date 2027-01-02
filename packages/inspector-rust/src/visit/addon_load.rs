@@ -483,7 +483,7 @@ impl Loader<'_> {
         self.log.debug(format!("Loaded {count} addon functions for '{ns}' from {}", decl.pkg));
         self.register_addon_types(&meta_path, ns);
 
-        self.load_addon_mcp_tools(ns, decl, &meta);
+        self.load_addon_mcp_tools(ns, decl, &meta, &meta_path);
         if let Flex::List(names) = &decl.expose {
             for f in names {
                 if !meta.has(f) {
@@ -607,7 +607,7 @@ impl Loader<'_> {
         }
     }
 
-    fn load_addon_mcp_tools(&mut self, ns: &str, decl: &AddonDecl, meta: &OJson) {
+    fn load_addon_mcp_tools(&mut self, ns: &str, decl: &AddonDecl, meta: &OJson, meta_path: &str) {
         if matches!(decl.mcp, Flex::Unset | Flex::Bool(false)) {
             return;
         }
@@ -627,6 +627,7 @@ impl Loader<'_> {
             }
             _ => {}
         }
+        let mut undescribed = 0;
         if let OJson::Obj(fns) = meta {
             for (f, fm) in fns.iter() {
                 let wanted = if is_list { selected.iter().any(|s| s == f) } else { fm.get("mcp").is_some_and(OJson::truthy) };
@@ -637,7 +638,10 @@ impl Loader<'_> {
                 let description = match (fm.get("description"), fm.get("title")) {
                     (Some(d), _) if d.truthy() => d.clone(),
                     (_, Some(t)) if t.truthy() => t.clone(),
-                    _ => OJson::string(f),
+                    _ => {
+                        undescribed += 1;
+                        OJson::string(f)
+                    }
                 };
                 let nullish = |v: Option<&OJson>| v.cloned().unwrap_or(OJson::Null);
                 let mut o = OJson::new_object();
@@ -663,6 +667,14 @@ impl Loader<'_> {
                 tool.from_addon = true;
                 self.state.mcp_endpoints.tools_meta.set(tool_name, tool);
             }
+        }
+        // The descriptions live in the verbose copy alone, which `tsc` does not
+        // carry into a package's dist.
+        if undescribed > 0 && !meta_path.ends_with("-verbose.gen.json") {
+            self.log.warn(format!(
+                "wireAddon('{ns}'): {undescribed} MCP tool(s) have no description, so clients see only their names. {} has no function/pikku-functions-meta-verbose.gen.json, the file descriptions are read from. Build it with `pikku all && tsc && pikku dist`.",
+                decl.pkg
+            ));
         }
         for f in selected {
             if !meta.has(f) {
