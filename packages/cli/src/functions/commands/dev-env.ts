@@ -1,3 +1,4 @@
+import type { SecretService } from '@pikku/core/services'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
@@ -138,4 +139,19 @@ export const missingRequiredSecrets = (
     names.add(definition.secretId)
   }
   return [...names]
+}
+
+/**
+ * Those of `names` that `secrets` does not have either. One it could not look
+ * up is left out: that is not the same as not being there.
+ */
+export const secretsNotIn = async (
+  secrets: Pick<SecretService, 'hasSecret'> | undefined,
+  names: readonly string[]
+): Promise<string[]> => {
+  if (!secrets) return [...names]
+  const found = await Promise.all(
+    names.map((name) => secrets.hasSecret(name).catch(() => true))
+  )
+  return names.filter((_, index) => !found[index])
 }
