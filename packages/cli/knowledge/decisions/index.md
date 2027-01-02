@@ -159,3 +159,5 @@ A rule that was chosen, and what it rules out.
 - [A host delivers an app's messages as an injected service](a-host-delivers-an-apps-messages-as-a-service.md) — messageDeliveryService replaces the providers behind the messaging service and the router; a failed delivery never falls back to a provider, and a send around the service is PKU959
 
 <!-- /pikku:knowledge-index -->
+
+- [Generated project source is written before what derives from it](generated-project-source-is-written-before-what-derives-from-it.md) — pikku all writes the mesh RPC, webhook, webhook source, remote job, workflow route and CLI channel files before services, middleware, the typed maps and the bootstrap

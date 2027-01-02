@@ -377,6 +377,21 @@ export const pikkuAllProbeScaffolds = pikkuSessionlessFunc<
   }),
 })
 
+export const pikkuAllProbeDeclaredWirings = pikkuSessionlessFunc<
+  void,
+  { workflows: boolean; cli: boolean }
+>({
+  func: async ({ getInspectorState }) => {
+    const { workflows, cli } = await getInspectorState()
+    return {
+      workflows:
+        Object.keys(workflows.meta).length > 0 ||
+        Object.keys(workflows.graphMeta).length > 0,
+      cli: Object.keys(cli.meta.programs).length > 0,
+    }
+  },
+})
+
 export const pikkuAllProbeAfterScaffold = pikkuSessionlessFunc<
   void,
   {

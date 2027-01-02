@@ -14,14 +14,14 @@ import {
  */
 export const scopesPrune = pikkuSessionlessFunc<{ yes?: boolean }, void>({
   remote: true,
-  func: async ({ logger, config }, { yes }) => {
+  func: async ({ logger, config, variables }, { yes }) => {
     const declared = await loadDeclaredScopes(config.scopesMetaJsonFile, logger)
     if (!declared) {
       throw new Error('scope metadata not found')
     }
 
     const opened = await openScopeService(
-      { config, logger },
+      { config, logger, variables },
       declared,
       'pikku scopes prune'
     )

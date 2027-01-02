@@ -176,6 +176,13 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
             null
           )
           break
+        case 'pikkuAdminFunctions':
+          await workflow.do(
+            'Scaffold pikkuAdminFunctions',
+            'pikkuAdminFunctions',
+            null
+          )
+          break
         case 'pikkuVirtualUserFunctions':
           await workflow.do(
             'Scaffold pikkuVirtualUserFunctions',
@@ -271,6 +278,30 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       ])
     }
     await workflow.do('CLI types', 'pikkuCLITypes', {})
+
+    // These write declarations into project source, so they run before anything
+    // derived from what the project declares.
+    // knowledge: generated-project-source-is-written-before-what-derives-from-it
+    if (!plan.addon) {
+      await workflow.do('Mesh RPC', 'pikkuMeshRPC', null)
+      await workflow.do('Webhook', 'pikkuWebhook', null)
+      await workflow.do('Webhook sources', 'pikkuWebhookSources', null)
+      await workflow.do('Remote jobs', 'pikkuRemoteJobs', null)
+      const declared = await workflow.do(
+        'Probe declared wirings',
+        'pikkuAllProbeDeclaredWirings',
+        null
+      )
+      if (declared.workflows) {
+        await workflow.do('Workflow routes', 'pikkuWorkflowRoutes', null)
+      }
+      if (declared.cli) {
+        await workflow.do('CLI entry', 'pikkuCLIEntry', null)
+      }
+      await workflow.do('Re-inspect after wirings', 'pikkuAllInspect', {
+        refresh: true,
+      })
+    }
 
     const [middleware, permissions] = await Promise.all([
       workflow.do('Middleware', 'pikkuMiddleware', null),
@@ -465,29 +496,6 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       null
     )
 
-    let meshRPC = false
-    let webhook = false
-    let webhookSources = false
-    let remoteJobs = false
-    let workflowRoutes = false
-    if (!plan.addon) {
-      meshRPC = await workflow.do('Mesh RPC', 'pikkuMeshRPC', null)
-      webhook = await workflow.do('Webhook', 'pikkuWebhook', null)
-      webhookSources = await workflow.do(
-        'Webhook sources',
-        'pikkuWebhookSources',
-        null
-      )
-      remoteJobs = await workflow.do('Remote jobs', 'pikkuRemoteJobs', null)
-    }
-    if (!plan.addon && workflows) {
-      workflowRoutes = await workflow.do(
-        'Workflow routes',
-        'pikkuWorkflowRoutes',
-        null
-      )
-    }
-
     const unresolved = await workflow.do(
       'Probe unresolved schemas',
       'pikkuAllProbeUnresolvedSchemas',
@@ -495,15 +503,7 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
     )
 
     let regeneratedSchemas = false
-    if (
-      workflows ||
-      meshRPC ||
-      webhook ||
-      webhookSources ||
-      remoteJobs ||
-      workflowRoutes ||
-      unresolved.unresolvedSchemas
-    ) {
+    if (workflows || unresolved.unresolvedSchemas) {
       await workflow.do('Re-inspect after workflows', 'pikkuAllInspect', {
         refresh: true,
       })
@@ -646,37 +646,9 @@ export const allWorkflow = pikkuWorkflowFunc<void, void>({
       allImports.push(plan.files.mcpWirings)
     }
 
-    let cliChannelGenerated = false
     if (cli) {
-      cliChannelGenerated = await workflow.do(
-        'CLI entry',
-        'pikkuCLIEntry',
-        null
-      )
       allImports.push(plan.files.cliWiringMeta)
       allImports.push(plan.files.cliWirings)
-    }
-
-    let cliChannels = false
-    if (cliChannelGenerated) {
-      await workflow.do('Re-inspect after CLI channel', 'pikkuAllInspect', {
-        refresh: true,
-      })
-      cliChannels = await workflow.do(
-        'Channels after CLI',
-        'pikkuCommandChannels',
-        null
-      )
-      await workflow.do('Functions after CLI', 'pikkuFunctions', null)
-      await workflow.do('Schemas after CLI', 'pikkuSchemas', null)
-    }
-
-    if (cliChannels) {
-      await workflow.do('Channels map after CLI', 'pikkuChannelsMap', null)
-    }
-    if (cliChannels && !channels) {
-      allImports.push(plan.files.channelsWiringMeta)
-      allImports.push(plan.files.channelsWiring)
     }
 
     await workflow.do('Nodes meta', 'pikkuNodesMeta', null)

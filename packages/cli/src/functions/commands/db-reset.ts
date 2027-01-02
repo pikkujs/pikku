@@ -1,7 +1,13 @@
 import { pikkuSessionlessFunc } from '#pikku/function'
-import { resolveDb, reset, migrateAndCodegen, devSeed } from '../db/local-db.js'
+import {
+  assertLocalDatabase,
+  resolveDb,
+  reset,
+  migrateAndCodegen,
+  devSeed,
+} from '../db/local-db.js'
 import { wiredAddons } from '../db/addon-declarations.js'
-import { loadUserConfigForDb } from './db-shared.js'
+import { loadRunningDbConfig } from './db-shared.js'
 import { repairStubScenarioBarrel } from '../../utils/stale-leaves.js'
 
 /**
@@ -25,7 +31,11 @@ export const dbReset = pikkuSessionlessFunc<{ noSeed?: boolean }, void>({
       throw new Error('pikku db reset refused: NODE_ENV=production')
     }
 
-    const userConfig = await loadUserConfigForDb({ config, logger })
+    const userConfig = await loadRunningDbConfig({
+      config,
+      logger,
+      variables,
+    })
     if (!userConfig) return
 
     const resolved = resolveDb(
@@ -41,6 +51,10 @@ export const dbReset = pikkuSessionlessFunc<{ noSeed?: boolean }, void>({
       )
       throw new Error('no database configured')
     }
+
+    // A DATABASE_URL left in the shell must not cost anyone a shared database.
+    // One the project's own config names is the project's to wipe.
+    if (userConfig.fromEnvironment) assertLocalDatabase(resolved, 'reset')
 
     await reset(resolved, config.rootDir)
     logger.info(
