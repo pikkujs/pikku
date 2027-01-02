@@ -23,6 +23,7 @@ import {
   bunMissingMessage,
   RUNTIME_REEXEC_ENV,
 } from '../src/utils/runtime-check.js'
+import { usesEnvFiles } from '../src/utils/uses-env-files.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -41,8 +42,11 @@ const __dirname = dirname(__filename)
  * `bunx --bun pikku …` (which projects use so the CLI gets bun's `node:sqlite`)
  * the process is bun and that method does not exist. Parse the file ourselves in
  * that case rather than losing every secret in it.
+ *
+ * Not for a host that keeps every value itself (`PIKKU_ENV_FILE=0`).
  */
 function loadEnvFile(): void {
+  if (!usesEnvFiles()) return
   const envPath = join(process.cwd(), '.env')
   if (!existsSync(envPath)) return
   try {
@@ -152,7 +156,12 @@ const isDirectlyExecutable = (path: string): boolean => {
  */
 const reexecUnderBun = (): Promise<void> =>
   new Promise((resolveMissing) => {
-    const args = [__filename, ...process.argv.slice(2)]
+    const args = [
+      // Bun loads `.env` files before it runs anything.
+      ...(usesEnvFiles() ? [] : ['--no-env-file']),
+      __filename,
+      ...process.argv.slice(2),
+    ]
     const env = { ...process.env, [RUNTIME_REEXEC_ENV]: '1' }
     // Becoming bun keeps the pid, so whoever stops this process stops the CLI,
     // SIGKILL included. Windows cannot, and starts a child.

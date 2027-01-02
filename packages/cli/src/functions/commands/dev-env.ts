@@ -1,6 +1,7 @@
 import type { SecretService } from '@pikku/core/services'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { usesEnvFiles } from '../../utils/uses-env-files.js'
 
 const ENV_HEADER = [
   '# Local development only — this file is gitignored and never deployed.',
@@ -21,7 +22,7 @@ export const parseEnv = (text: string): Record<string, string> => {
   return out
 }
 
-export const readEnvFile = (path: string): Record<string, string> =>
+const readIfThere = (path: string): Record<string, string> =>
   existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {}
 
 /** Copy `values` into `target`, never replacing a value that is already set. */
@@ -72,6 +73,10 @@ export const betterAuthGeneratedSecrets = (
     generate: () => randomBytes(32).toString('base64'),
   }))
 
+/** The values of a `.env` file: none when it is not there, or when the host keeps them (`usesEnvFiles`). */
+export const readEnvFile = (path: string): Record<string, string> =>
+  usesEnvFiles() ? readIfThere(path) : {}
+
 /** A declared secret the platform would generate in a deployment, generated here instead. */
 export const declaredGeneratedSecrets = (
   definitions: ReadonlyArray<{
@@ -103,8 +108,7 @@ export const ensureDevSecrets = (
   env: Env = process.env
 ): string[] => {
   if (secrets.length === 0) return []
-  if (!existsSync(envPath)) writeFileSync(envPath, ENV_HEADER)
-  let text = readFileSync(envPath, 'utf8')
+  let text = existsSync(envPath) ? readFileSync(envPath, 'utf8') : ENV_HEADER
   if (text.length > 0 && !text.endsWith('\n')) text += '\n'
   const missing = secrets.filter(
     (secret) =>
@@ -133,7 +137,9 @@ export const missingRequiredSecrets = (
   const known = new Set(generated.map((secret) => secret.name))
   const names = new Set<string>()
   for (const definition of definitions) {
-    if (definition.optional || definition.generate) continue
+    if (definition.optional) continue
+    // Made here and kept in `.env`; without one the host makes it.
+    if (definition.generate && usesEnvFiles(env)) continue
     if (known.has(definition.secretId)) continue
     if (env[definition.secretId] !== undefined) continue
     names.add(definition.secretId)
@@ -142,16 +148,19 @@ export const missingRequiredSecrets = (
 }
 
 /**
- * Those of `names` that `secrets` does not have either. One it could not look
- * up is left out: that is not the same as not being there.
+ * Calls `missing` with each of `names` that `secrets` does not have either, as
+ * soon as that is known: one lookup that never answers keeps nothing back. One
+ * that fails says nothing, as that is not the same as not being there.
  */
-export const secretsNotIn = async (
+export const eachSecretNotIn = async (
   secrets: Pick<SecretService, 'hasSecret'> | undefined,
-  names: readonly string[]
-): Promise<string[]> => {
-  if (!secrets) return [...names]
-  const found = await Promise.all(
-    names.map((name) => secrets.hasSecret(name).catch(() => true))
+  names: readonly string[],
+  missing: (name: string) => void
+): Promise<void> => {
+  const has = async (name: string) => (await secrets?.hasSecret(name)) ?? false
+  await Promise.all(
+    names.map(async (name) => {
+      if (!(await has(name).catch(() => true))) missing(name)
+    })
   )
-  return names.filter((_, index) => !found[index])
 }

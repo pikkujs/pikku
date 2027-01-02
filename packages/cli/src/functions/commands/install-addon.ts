@@ -1,3 +1,4 @@
+import { usesEnvFiles } from '../../utils/uses-env-files.js'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { dirname, join, relative } from 'path'
 
@@ -303,16 +304,18 @@ export function installAddonIntoApp(install: AddonInstall): InstallResult {
       ? install.baseUrl
       : ''
   const envPath = join(install.projectRoot, '.env')
-  if (addEnvLine(envPath, `${install.screamingName}_BASE_URL`, envBaseUrl)) {
+  const baseUrlName = `${install.screamingName}_BASE_URL`
+  const where = usesEnvFiles() ? ' in .env' : ''
+  if (!usesEnvFiles()) {
+    if (envBaseUrl) notes.push(`set ${baseUrlName} to ${envBaseUrl}`)
+  } else if (addEnvLine(envPath, baseUrlName, envBaseUrl)) {
     written.push(rel(envPath))
   }
   if (!install.baseUrl) {
-    notes.push(
-      `the spec names no absolute server — set ${install.screamingName}_BASE_URL in .env`
-    )
+    notes.push(`the spec names no absolute server — set ${baseUrlName}${where}`)
   } else if (!envBaseUrl) {
     notes.push(
-      `the spec's server URL contains a line break or control character, so it was not written — set ${install.screamingName}_BASE_URL in .env`
+      `the spec's server URL contains a line break or control character, so it was not written — set ${baseUrlName}${where}`
     )
   }
   return { written, notes }
