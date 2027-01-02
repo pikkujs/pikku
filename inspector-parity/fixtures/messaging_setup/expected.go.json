@@ -174,7 +174,7 @@
   {
    "level": "critical",
    "code": "PKU371",
-   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_second.ts. A package declares its Studio screens, widgets, things, messaging and trigger sources in one definePlugin call; merge the second into the first"
+   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_second.ts. A package declares its Studio screens, widgets, panels, messaging and trigger sources in one definePlugin call; merge the second into the first"
   },
   {
    "level": "critical",
@@ -189,7 +189,7 @@
   {
    "level": "critical",
    "code": "PKU371",
-   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_third.ts. A package declares its Studio screens, widgets, things, messaging and trigger sources in one definePlugin call; merge the second into the first"
+   "message": "definePlugin is called twice in this package: in <fixture>/src/studio.ts and in <fixture>/src/z_third.ts. A package declares its Studio screens, widgets, panels, messaging and trigger sources in one definePlugin call; merge the second into the first"
   },
   {
    "level": "critical",
