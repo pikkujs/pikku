@@ -20,7 +20,7 @@
  *                              there is no "files" at all
  *  10. pikku new addon --ui  → package.json carries the studio block and
  *                              ships agents and skills
- *  11. widgets, things and
+ *  11. widgets, panels and
  *      arranged screens      → reach the meta as written, project RPC
  *                              sources and destructive actions included
  *  12. #pikku/addon/screens  → definePlugin typed against the addon's
@@ -255,22 +255,22 @@ if (
     JSON.stringify(meta.arrangedScreens, null, 2)
   )
 }
-const thing = meta.things?.find((entry) => entry.kind === 'meta')
-const forget = thing?.actions?.find((action) => action.id === 'forget')
+const panel = meta.panels?.find((entry) => entry.kind === 'meta')
+const forget = panel?.actions?.find((action) => action.id === 'forget')
 if (
-  thing?.source !== 'console:getAllMeta' ||
+  panel?.source !== 'console:getAllMeta' ||
   forget?.run !== 'admin:flagPrune' ||
   forget.destructive !== true ||
   forget.confirm !== 'studio_verifier_forget__confirm'
 ) {
-  fail('the thing is not in the meta as written', JSON.stringify(meta.things))
+  fail('the panel is not in the meta as written', JSON.stringify(meta.panels))
 }
 const mini = meta.widgets?.find((widget) => widget.id === 'mini')
 if (mini?.component !== './widgets/Mini.js') {
   fail('the widget is not in the meta as written', JSON.stringify(meta.widgets))
 }
 console.log(
-  '✓ widgets, things and arranged screens reach the meta, project RPC sources and destructive actions included'
+  '✓ widgets, panels and arranged screens reach the meta, project RPC sources and destructive actions included'
 )
 
 const pluginTypesPath = join(

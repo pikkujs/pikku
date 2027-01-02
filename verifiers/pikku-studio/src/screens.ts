@@ -54,7 +54,7 @@ export default definePlugin({
       component: () => import('./widgets/Mini.js'),
     },
   },
-  things: {
+  panels: {
     meta: {
       label: 'studio_verifier_meta__label',
       source: 'console:getAllMeta',
