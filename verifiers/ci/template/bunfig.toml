@@ -26,6 +26,7 @@ no-restricted-properties = [ "error", { object = "process", property = "env", me
 "pikku/no-raw-control" = "error"
 "pikku/no-idle-own-part" = "error"
 "pikku/no-own-look" = "warn"
+"pikku/no-card-only-function" = "error"
 
 [[lint.overrides]]
 files = [ "**/start.ts", "**/server.ts", "**/bin/**", "**/scripts/**", "**/artifacts/**", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx" ]
@@ -38,6 +39,7 @@ no-restricted-properties = "off"
 "pikku/no-plain-error" = "off"
 "pikku/no-forbidden-in-function" = "off"
 "pikku/no-session-guard" = "off"
+"pikku/no-card-only-function" = "off"
 "pikku/export-const-arrow" = "off"
 "pikku/function-spacing" = "off"
 "pikku/no-raw-control" = "off"

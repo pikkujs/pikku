@@ -416,6 +416,7 @@ test('a config without the policy rules is refused for every key, and fs-extra i
       [
         'lint-enforce-block-look',
         'lint-enforce-blocks',
+        'lint-enforce-card-state',
         'lint-enforce-cli-commands',
         'lint-enforce-content-service',
         'lint-enforce-function-style',
@@ -447,6 +448,7 @@ test('turning a key off stops requiring and reporting its rules', async () => {
         enforceFunctionStyle: 'off',
         enforceBlocks: 'off',
         enforceBlockLook: 'off',
+        enforceCardState: 'off',
       },
     },
     async () => {
